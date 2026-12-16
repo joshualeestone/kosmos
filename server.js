@@ -36733,7 +36733,8 @@ if (require.main === module) {
   }
   /* kosmos#10482: on Windows, the board that owns the install runs Kosmos.exe's registration step (Start menu, Settings
      > Apps, the Path entry for `kosmos`) at each start, because an in-app update starts the board, never Kosmos.exe
-     (engine/win32registration.js). Off the board's thread; never fatal, never waited on. */
+     (engine/win32registration.js). A few quick checks run here; reading Kosmos.exe and running it happen off the
+     board's thread. Never fatal, never waited on. */
   try { require('./engine/win32registration').atStart(); } catch (err) {
     process.stderr.write('Kosmos could not refresh its registration at start (' + ((err && err.code) || 'an error') + ').\n');
   }

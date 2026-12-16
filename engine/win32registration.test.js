@@ -8,6 +8,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const cp = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -84,11 +85,32 @@ test('#10482: nothing is started off Windows, under its own step, for a board th
   }
 });
 
+/* The real error execFile gives when its time limit stops a child, not a hand-made one: a hand-built
+   { code: 'ETIMEDOUT' } is not what node produces (it is killed: true, a signal and code null). */
+function realTimeoutError() {
+  return new Promise((resolve) => {
+    cp.execFile(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { timeout: 100, windowsHide: true }, (err) => resolve(err));
+  });
+}
+
+test('#10482: a run stopped by its time limit says so, read from execFile\'s real error', async () => {
+  const err = await realTimeoutError();
+  assert.ok(err && err.killed === true, 'the fixture is not a real time-limit kill: ' + JSON.stringify(err && { killed: err.killed, code: err.code, signal: err.signal }));
+  const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(err, '')) });
+  assert.deepEqual(await reg.atStart(o), { ran: true, answer: null });
+  assert.match(logs.join(' | '), /could not refresh its registration \(it did not finish within 30 s and was stopped\)/);
+});
+
 test('#10482: a failed, unreadable or throwing run is logged and never rejects', async () => {
   {
-    const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(Object.assign(new Error('t'), { code: 'ETIMEDOUT' }), '')) });
+    const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(Object.assign(new Error('spawn'), { code: 'ENOENT' }), '')) });
     assert.deepEqual(await reg.atStart(o), { ran: true, answer: null });
-    assert.match(logs.join(' | '), /could not refresh its registration \(ETIMEDOUT\)/);
+    assert.match(logs.join(' | '), /could not refresh its registration \(ENOENT\)/);
+  }
+  {
+    const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(Object.assign(new Error('exit'), { code: 3 }), '')) });
+    await reg.atStart(o);
+    assert.match(logs.join(' | '), /\(it exited with code 3\)/);
   }
   {
     const { o, logs } = seams({ run: (f, a, opt, cb) => setImmediate(() => cb(null, 'not json')) });

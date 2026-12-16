@@ -29,8 +29,10 @@ const path = require('node:path');
    build. The bound is far above that, for a cold start under an antivirus scan. */
 const RUN_TIMEOUT_MS = 30000;
 const FLAG = '--refresh-registration';
-/* Set in the Kosmos.exe the board runs. If a launcher that predates the flag were ever run with it, it would take the
-   flag for an ordinary start and could start a board; a board started under this never runs the step again. */
+/* Set in the Kosmos.exe the board runs. A SECOND safety only: knowsFlag (below) is what keeps a launcher that predates
+   the flag from being run at all, and the new launcher's flag branch starts no board. If one ever were run with it, it
+   would take the flag for an ordinary start and could start a board; a board started under this never runs the step
+   again. Do not remove knowsFlag on the strength of this guard. */
 const RUNNING_ENV = 'KOSMOS_REGISTRATION_RUNNING';
 
 /**
@@ -56,6 +58,18 @@ function readAnswer(stdout) {
   const s = (v) => (typeof v === 'string' && v ? v : null);
   if (!a.done) return { done: false, reason: s(a.reason) || 'no reason given' };
   return { done: true, shortcut: s(a.shortcut), entry: s(a.entry), path: s(a.path) };
+}
+
+/**
+ * Why a run failed, in words. execFile's own shapes: a time limit kills the child and calls back with killed true, a
+ * signal and code null (so code alone would say nothing); a spawn failure carries a string code (ENOENT, EPERM); a
+ * non-zero exit carries a number.
+ */
+function runFailure(err) {
+  if (err && err.killed) return 'it did not finish within ' + Math.round(RUN_TIMEOUT_MS / 1000) + ' s and was stopped';
+  if (err && typeof err.code === 'string' && err.code) return err.code;
+  if (err && typeof err.code === 'number') return 'it exited with code ' + err.code;
+  return 'it failed';
 }
 
 /** The board.log lines for one answer. */
@@ -96,7 +110,7 @@ function atStart(opts) {
       if (!yes) { log(o, 'Kosmos did not refresh its registration: its Kosmos.exe is older than that step.'); done(false); return; }
       try {
         run(exe, [FLAG], { encoding: 'utf8', timeout: RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024, env: { ...env, [RUNNING_ENV]: '1' } }, (err, stdout) => {
-          if (err) { log(o, 'Kosmos could not refresh its registration (' + ((err && err.code) || 'it failed') + ').'); done(true); return; }
+          if (err) { log(o, 'Kosmos could not refresh its registration (' + runFailure(err) + ').'); done(true); return; }
           const a = readAnswer(stdout);
           if (!a) { log(o, 'Kosmos could not read the answer from its registration step.'); done(true); return; }
           for (const line of describe(root, a)) log(o, line);
@@ -110,4 +124,4 @@ function atStart(opts) {
   });
 }
 
-module.exports = { atStart, readAnswer, describe, knowsFlag, RUN_TIMEOUT_MS, FLAG, RUNNING_ENV };
+module.exports = { atStart, readAnswer, describe, runFailure, knowsFlag, RUN_TIMEOUT_MS, FLAG, RUNNING_ENV };
