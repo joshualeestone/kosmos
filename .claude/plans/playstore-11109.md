@@ -10,6 +10,6 @@ repo, and the reviewer access text has no placeholder and no private value.
   emulator with the #11225 tab bar fix.
 - Reviewer access follows the iPhone review's notes: one account, its values only in Play Console and the private secrets
   map, and four checks to run before a submission.
-- Weakest premise: the reviewer steps were read from the code, not yet walked on a clean Android phone; check 3 in the
-  document is that walk.
+- Weakest premise: the reviewer steps were read from the code (review 1 corrected the Allow step), not yet walked on a
+  clean Android phone; check 3 in the document is that walk. The 500 character limit is from memory.
 - Not here: uploading to Play Console, which waits for the release that carries the native app.
