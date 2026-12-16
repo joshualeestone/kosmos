@@ -56,6 +56,15 @@ check(Tasks.decisionUnknownLine(rows: 1) == Tasks.decisionUnknownSome && Tasks.d
 for (k, v) in Tasks.needsWhy {
     check(page.contains("  " + k + ": ['" + v + "',"), "the \(k) reason is the board's PJ_NEEDS_WHY")
 }
+// kosmos#11284: the row's button says the board's word for the reason of the agent it opens.
+for (k, v) in Tasks.needsWhy {
+    let r = row(1, "decision") { $0.waitingOn = [.init(who: "eli", reason: k == "held" ? "question" : k, held: k == "held")] }
+    check(page.contains("  " + k + ": ['" + v + "', '" + Tasks.decisionAct(r) + "']"), "a row waiting for \(k) has the board's button word, not \(Tasks.decisionAct(r))")
+}
+check(Tasks.decisionAct(row(1, "decision") { $0.waitingOn = [.init(who: "rex", reason: "trust"), .init(who: "cleo", reason: "question")] }) == "Open",
+      "two agents waiting: the word is for the first, whose chat the button opens")
+check(repoText("ios/Kosmos/TasksView.swift").contains("answerWord(act, onBoard:") && repoText("ios/Kosmos/TasksView.swift").contains(".accessibilityLabel(act)")
+      && repoText("ios/Kosmos/TasksView.swift").contains("AnswerAction(on: decision, word: act)"), "the row draws, speaks and offers that word")
 check(page.contains("'<span>all subtasks built, ready for you to check</span>'"), "premise: the board still says all subtasks built, ready for you to check")
 check(page.contains("const WANT_TASK = PARAMS.get('task');"), "premise: the board opens ?task= at boot")
 
