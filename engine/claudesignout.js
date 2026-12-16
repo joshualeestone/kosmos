@@ -17,8 +17,8 @@
  * It signs out every agent on the main folder and the person's own terminal, so a caller must have the person's yes.
  */
 
+const fs = require('node:fs');
 const os = require('node:os');
-const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { envDelete } = require('./win32env');
 
@@ -30,19 +30,19 @@ let runner = null;
 function setRunner(fn) { runner = typeof fn === 'function' ? fn : null; }
 
 /**
- * Whether the real Claude's main folder may be another one than the account this board shows. AGENT_WORKFORCE_HOME and
- * AGENT_WORKFORCE_CLAUDE_CONFIG move what Kosmos reads and not what Claude uses, and a changed HOME may still reach the
- * real person's Keychain, so a board on a sandbox could sign out the real person. Under the test runner, or when the
- * real home cannot be read, the answer is always yes.
+ * Whether this process may run the real logout: only a board started for real (live execution, off until server.js's own
+ * start turns it on), that is not a dry run, not under the test runner, has no data folder of its own (a test board,
+ * engine/testboardhome.js), and uses this account's real home. Claude reads its own folders whatever Kosmos's settings
+ * say, so any other board would sign out the real person. Anything that cannot be read answers no.
  */
-function elsewhere() {
-  if (process.env.NODE_TEST_CONTEXT) return true;
-  if (process.env.AGENT_WORKFORCE_CLAUDE_CONFIG) return true;
-  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+function mayRunForReal() {
   try {
-    const real = norm(os.userInfo().homedir);
-    return norm(os.homedir()) !== real || norm(process.env.AGENT_WORKFORCE_HOME || os.homedir()) !== real;
-  } catch { return true; }
+    if (process.env.NODE_TEST_CONTEXT || process.env.AGENT_WORKFORCE_DRY_RUN || process.env.AGENT_WORKFORCE_CLAUDE_CONFIG) return false;
+    if (!require('./live-execution').liveExecutionAllowed() || require('./testboardhome').isTestBoard()) return false;
+    const real = (p) => { const r = fs.realpathSync.native(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+    const own = real(os.userInfo().homedir);
+    return real(os.homedir()) === own && real(process.env.AGENT_WORKFORCE_HOME || os.homedir()) === own;
+  } catch { return false; }
 }
 
 function runLogout(env) {
@@ -54,8 +54,8 @@ function runLogout(env) {
 }
 
 async function once() {
-  if (!runner && elsewhere()) {
-    return { state: STATES.REFUSED, because: 'This Kosmos uses a test folder, so it does not sign the real Claude out.' };
+  if (!runner && !mayRunForReal()) {
+    return { state: STATES.REFUSED, because: 'This Kosmos could not tell that it uses this computer\u2019s own Claude, so it did not sign it out.' };
   }
   const sub = require('./subscription');
   const before = await sub.checkLive();
@@ -82,4 +82,4 @@ function signOutMain() {
   return running;
 }
 
-module.exports = { signOutMain, setRunner, STATES, LOGOUT_MS };
+module.exports = { signOutMain, setRunner, mayRunForReal, STATES, LOGOUT_MS };

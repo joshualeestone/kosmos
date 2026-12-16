@@ -26,6 +26,7 @@ const row = (isDefault) => ({
   provider: 'anthropic', providerName: 'Anthropic / Claude', email: isDefault ? 'main@example.com' : 'other@example.com',
   label: isDefault ? 'main@example.com' : 'other@example.com', dir: isDefault ? '/home/.claude' : '/home/.claude-other',
   organization: null, isDefault, keyTail: null, memoryShared: true, offerable: true,
+  bulkTargetable: true,
   connection: { state: 'connected', badge: 'working', plan: null, checkedLive: true, because: 'because working', observedAt: Date.now() - 12000, observedAgeMs: 12000 },
 });
 
@@ -43,13 +44,14 @@ const row = (isDefault) => ({
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto('file://' + PAGE);
     await page.evaluate(async ({ rows, said, failed }) => {
-      window.__sent = []; window.__fail = false;
+      window.__sent = []; window.__fail = false; window.__agent = null;
       let list = rows;
       const real = window.fetch;
       window.fetch = (u, opts) => {
         const url = String(u);
         if (url.indexOf('/api/accounts/claude') !== -1 && opts && opts.method === 'DELETE') {
           const body = JSON.parse(opts.body); window.__sent.push(body);
+          if (window.__agent) return Promise.resolve({ ok: false, json: async () => ({ error: 'stub: ada is on it', usedBy: [window.__agent] }) });
           if (window.__fail) return Promise.resolve({ ok: false, json: async () => ({ error: failed, usedBy: [] }) });
           list = list.filter((r) => r.dir !== body.dir);
           return Promise.resolve({ ok: true, json: async () => ({ forgotten: true, because: said }) });
@@ -122,6 +124,21 @@ const row = (isDefault) => ({
     const sent = await k.evaluate(() => window.__sent);
     ok(sent.length === 1 && sent[0].signOut === true && sent[0].dir === '/home/.claude', 'the ticked Remove did not ask for the sign-out: ' + JSON.stringify(sent));
     ok(await main(k).count() === 0, 'the removed row is still listed');
+
+    // With an agent on the account, the offer to move it still says whether Claude is signed out too.
+    const m = await open(1100);
+    await m.evaluate(() => { window.__agent = 'ada'; });
+    await main(m).click(); await tick(m).click(); await main(m).click();
+    await m.waitForFunction(() => /^Move /.test(document.querySelector('[data-forget="/home/.claude"]').textContent), null, { timeout: 5000 }).catch(() => ok(false, 'no offer to move the agent'));
+    ok(/^Move ada to .+, remove and sign Claude out\?$/.test(await text(main(m))), 'the move offer hides the sign-out: ' + await text(main(m)));
+    ok((await main(m).getAttribute('aria-label')).indexOf(await text(main(m))) === 0, 'the move offer\'s spoken name does not start with its words');
+    await tick(m).click();
+    ok(/^Move ada to .+ and remove\?$/.test(await text(main(m))), 'unticking does not change the move offer: ' + await text(main(m)));
+
+    // Safari gives a pressed button no focus, so the page must: without it, pressing elsewhere would leave it armed.
+    const s = await open(1100);
+    await main(s).evaluate((b) => { b.click(); });
+    ok(await main(s).evaluate((b) => b === document.activeElement), 'the armed button does not hold the focus');
 
     // Tabbing on past the choice ends the confirm.
     const t = await open(1100);
