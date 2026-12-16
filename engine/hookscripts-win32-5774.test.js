@@ -216,6 +216,17 @@ test('kosmos#8451: a script named through a known folder in a line read twice is
     const r = sc.pathsOfWords(sc.shellWords(c, dirs), 'C:\\A', dirs).runPaths;
     assert.ok(has(r, want), c + ': ' + want + ' not among ' + JSON.stringify(r));
   }
+  // Review 5: a variable that is itself a list, and the folder an inner shell looks in once it has dropped the backslashes.
+  const list = { ...full, LD_LIBRARY_PATH: 'D:\\a;E:\\b' };
+  for (const want of ['D:\\a\\foo', 'E:\\b\\foo']) {
+    const r = sc.pathsOfWords(sc.shellWords('PATH="$LD_LIBRARY_PATH:$PATH" foo', list), 'C:\\A', list).runPaths;
+    assert.ok(has(r, want), want + ' not among ' + JSON.stringify(r));
+  }
+  const deep = { ...full, CLAUDE_PROJECT_DIR: 'C:\\W\\ada' };
+  for (const c of ['bash -c "PATH=$CLAUDE_PROJECT_DIR/bin:$PATH foo"', 'eval "PATH=$CLAUDE_PROJECT_DIR/bin:$PATH foo"']) {
+    const r = sc.pathsOfWords(sc.shellWords(c, deep), 'C:\\W\\ada', deep).runPaths;
+    for (const want of ['C:\\W\\ada\\bin\\foo', 'C:\\W\\ada\\Wada\\bin\\foo']) assert.ok(has(r, want), c + ': ' + want + ' not among ' + JSON.stringify(r));
+  }
   // Review 3: a folder that is a drive's root, or that has a doubled backslash, and a typed folder a variable also names.
   for (const T of ['H:\\', 'H:\\\\w', 'h:/']) {
     const at = { ...full, HOME: T };

@@ -180,7 +180,7 @@ function cachedReaders(cache) {
 /* kosmos#8451: a known folder as a shell line holds it. On Windows Kosmos has C:\x, and its backslashes are lost when the
    word is read again (bash -c, a here-string, trap, eval) and hide it from every check for a slash; Git Bash holds
    /c/x. Forward slashes name the same file and survive both. A variable Git Bash does not convert does lose them there
-   (C:Workada/x.sh); Kosmos names the file the line meant. A network folder (\\server\share) too. */
+   (C:Workada/x.sh): pathsOfWords reads such a line that way too (`more`). A network folder (\\server\share) as well. */
 function shellValue(v) {
   return process.platform === 'win32' && typeof v === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\[^\\])/.test(v) ? v.replace(/\\/g, '/').replace(/(?!^)\/{2,}/g, '/') : v;
 }
@@ -691,12 +691,21 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
   const pathDirs = pathDirsIn ? [...pathDirsIn] : [];   // review 6: folders a PATH= assignment put in front (review 23: carried into bash -c)
   const codePaths = [];  // review 7: the paths in an interpreter's code position, where a folder is code too
   const UNKNOWN_CWD = UNKNOWN_RUN_CWD;
+  /* kosmos#8451 review 5: a folder from a variable Git Bash does not convert (CLAUDE_PROJECT_DIR) is C:\x in the line the
+     inner shell reads, which drops its backslashes and may look in the agent's own folder (C:x/y.sh). That reading is
+     named as well as the folder the line meant. */
+  const asHeld = (text, names) => names.map((n) => vars[n]).filter((v) => shellValue(v) !== v).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(shellValue(v)).join(v), text);
   const more = (line, end = null) => {   // end: filled with where the line left the shell (eval)
     if (depth >= 3) { unsafe.push('commands nested too deep for Kosmos to read'); return; }   // review 8: named, not dropped
     const here = cmdCwd || lastCwd;
-    const r = pathsOfWords(shellWords(line, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
-      { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds, end });
-    paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
+    const read = (text, into) => {
+      const r = pathsOfWords(shellWords(text, vars), cwd, vars, depth + 1, cwds, anchored, deferRunners, pathDirs,
+        { lastCwd: here === UNKNOWN_CWD ? UNKNOWN_CWD : here, cwdUnknown: cwdUnknown || here === UNKNOWN_CWD, posixCwds, end: into });
+      paths.push(...r.paths); runPaths.push(...r.runPaths); codePaths.push(...r.codePaths); runners.push(...(r.runners || [])); unsafe.push(...r.unsafe);
+    };
+    read(line, end);
+    const held = asHeld(line, Object.keys(vars).filter((n) => !GIT_BASH_CONVERTS.includes(n)));
+    if (held !== line) read(held, null);
   };
   let cwdReal = cwd;
   try { cwdReal = fs.realpathSync.native(cwd); } catch { /* as given */ }
@@ -724,12 +733,12 @@ function pathsOfWords(words, cwd, vars = {}, depth = 0, cwdsIn = null, anchoredI
     const pieces = split(value);
     /* kosmos#8451: split again with each known folder as Kosmos holds it (C:\x): its \x piece is on this drive, where /x
        is drive X. Both are kept: a typed C:/x has the same text as a variable's (review 3). */
-    const asHeld = Object.values(vars).filter((v) => shellValue(v) !== v).sort((a, b) => b.length - a.length).reduce((t, v) => t.split(shellValue(v)).join(v), value);
-    if (asHeld !== value) { const more2 = split(asHeld); for (const p of more2) if (!pieces.includes(p)) pieces.push(p); if (more2.unsure) pieces.unsure = true; }
+    const held = asHeld(value, Object.keys(vars));
+    if (held !== value) { const more2 = split(held); for (const p of more2) if (!pieces.includes(p)) pieces.push(p); if (more2.unsure) pieces.unsure = true; }
     /* kosmos#8451: and a folder in it that a known one starts (C:\x, C:\x/bin), whole. Bash splits it at its colon, but a
        program it starts may get it as meant, and the split alone puts a D: folder on the agent folder's drive (review 2).
        A typed C:/t that no variable names is only split, as Git Bash does. */
-    const known = process.platform === 'win32' ? Object.values(vars).map(shellValue).filter((v) => /^[A-Za-z]:\//.test(v)).map((v) => v.toLowerCase()) : [];
+    const known = process.platform === 'win32' ? Object.values(vars).flatMap((v) => (shellValue(v) !== v || /^[A-Za-z]:\//.test(v) ? shellValue(v).split(/;|:(?![\\/])/) : [])).filter((v) => /^[A-Za-z]:\//.test(v)).map((v) => v.toLowerCase()) : [];   // a list variable: each folder in it
     if (known.length) for (const m of value.matchAll(/(?:^|[:;])([A-Za-z]:[\\/][^:;]*)/g)) if (known.some((v) => shellValue(m[1]).toLowerCase().startsWith(v)) && !pieces.includes(m[1])) pieces.push(m[1]);
     if (pieces.unsure) unsafe.push('a PATH with too many home or temp folders in it to read every way the shell may');
     for (const c of pieces) {
