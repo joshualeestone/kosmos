@@ -2730,9 +2730,24 @@ async function taskActivity(ctx, args) {
    and close do since #4491): the route names the sender from it and leaves the
    sender off the notified list, which a Windows agent (no pane) could not
    otherwise get. */
-const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] "<what to say>"   (up to 2000 characters; with --file the words are optional)';
+const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and $ arrive as written)';
 /* kosmos#11297, as install/kosmos _take_files: --file for a task message, read as a reply's and a post's are (takeFileArg). */
 const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
+/* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
+const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
+/* kosmos#11294, as install/kosmos _take_stdin_flag: `--stdin` before `--`, wherever it sits among the options, reads the words
+   from standard input, as post, msg and reply do (#2909); past `--` it is a word. Returns { fromStdin, rest }. */
+function takeStdinFlag(args) {
+  const rest = [];
+  let past = false;
+  let fromStdin = false;
+  for (const a of args) {
+    if (!past && a === '--') past = true;
+    else if (!past && a === '--stdin') { fromStdin = true; continue; }
+    rest.push(a);
+  }
+  return { fromStdin, rest };
+}
 /* kosmos#7408, as install/kosmos _take_to: `--to <agent>` (several, up to 10) before `--` names agents to tell besides
    the assignees; past `--` it is words. Returns { to, rest }, or null once it has said why. */
 function takeTo(ctx, args) {
@@ -2767,14 +2782,26 @@ async function taskMessage(ctx, args) {
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
   if (!took) return 2;
-  const tookFiles = takeFileArg(ctx, took.rest, TASK_FILE_WORDS);   // kosmos#11297
+  const st = takeStdinFlag(took.rest);   // kosmos#11294: before --file, so a --stdin is never read as a word
+  const tookFiles = takeFileArg(ctx, st.rest, TASK_FILE_WORDS);   // kosmos#11297
   if (tookFiles.code) return tookFiles.code;
   const files = tookFiles.files;
   const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, tookFiles.rest);   // kosmos#4889
   if (!left) return 2;
-  const text = left.join(' ');
-  if (!project || !num || (!text && !files.length)) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
+  let text = left.join(' ');
+  if (!project || !num) { ctx.err(TASK_MESSAGE_USAGE); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
+  if (st.fromStdin && text) { ctx.err('Give the message on stdin OR as arguments, not both: ' + TASK_MSG_STDIN_HOW + ' < message.md'); return 2; }
+  // kosmos#11297: files alone are a message (their names stand in for the words).
+  if (!st.fromStdin && !text && !files.length) { ctx.err(TASK_MESSAGE_USAGE); stdinNeedsFlag(ctx, TASK_MSG_STDIN_HOW); return 2; }
+  /* kosmos#11294: the words from stdin, read once every argument is known good; on any failure after this they are kept
+     in a private file (keepPipedCopy), as post, msg and reply keep theirs. */
+  if (st.fromStdin) {
+    const piped = await readPipedMessage(ctx, 'sent', TASK_MSG_STDIN_HOW + ' < message.md');
+    if (piped.code !== undefined) return piped.code;
+    text = piped.text;
+  }
+  const keep = (maybeArrived) => { if (st.fromStdin) keepPipedCopy(ctx, text, maybeArrived); };
   /* kosmos#10276, as install/kosmos: this message's send id (the same one if the same command is run again), so the board
      records it once. Keyed by the project, the task number, the --to list and the words. None outside an installed Kosmos. */
   /* Review 1: a kept id is reused for an hour, not a direct message's day: the same words on the same task hours later
@@ -2785,8 +2812,10 @@ async function taskMessage(ctx, args) {
   if (!r.reached) {
     // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
     // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.
-    if (sid && !r.refused && !r.notConnected) return maybe(ctx.err, TASK_SEND_ID_AGAIN);
-    return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.') : ctx.unreachable('send that message');
+    if (sid && !r.refused && !r.notConnected) { keep(true); return maybe(ctx.err, TASK_SEND_ID_AGAIN); }
+    if (r.timedOut) { keep(true); return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your message may have been recorded; check the task before sending it again.'); }
+    keep(false);
+    return ctx.unreachable('send that message');
   }
   /* kosmos#10276: recorded (now, or the first time), so the id is not needed for a repeat; the same words sent again are a
      new message. Review 1: only then. A refusal keeps the id, as install/kosmos: the board may refuse the second run
@@ -2814,8 +2843,9 @@ async function taskMessage(ctx, args) {
     else if (/^ Nobody (else )?is assigned to it/.test(told)) ctx.out('To tell an agent anyway, name it: --to <agent>.');
     return 0;
   }
-  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.'); return 1; }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.'); keep(false); return 1; }
   ctx.err('Kosmos gave an answer we could not read when sending that message.');
+  keep(true);
   return 1;
 }
 
