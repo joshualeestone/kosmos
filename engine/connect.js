@@ -688,6 +688,8 @@ function publicView(s, platform = process.platform) {
     configDir: s.configDir || null,
     phase: s.phase,
     before: s.before || null,
+    /* kosmos#11253: which interruption this is, so the page moves to it once and not again. The dead flow's last write. */
+    interruptedAt: s.phase === PHASE.INTERRUPTED ? (s.updatedAt || null) : null,
     progress: s.progress || null,
     url: s.url || null,
     /* kosmos#8728: a remote-started sign-in opens no browser on this computer, so the page shows the link Claude
