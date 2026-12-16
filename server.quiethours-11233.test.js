@@ -103,15 +103,26 @@ const quiet = (on) => fetch(base + '/api/settings', { method: 'POST', headers: {
 const hourNow = () => new Date().getUTCHours();
 // Quiet hours over the current UTC hour, on a UTC clock, ending `ms` from now on the module's clock.
 // Returns the end hour, read once with the start, so a run that crosses a real hour cannot disagree with itself.
+let shift = 0;
 function quietEndingIn(ms) {
   const t = Date.now();
   const h = new Date(t).getUTCHours();
   store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 1) % 24 } });
   const end = Math.floor(t / 3600000) * 3600000 + 3600000;
-  const shift = end - ms - t;
+  shift = end - ms - t;
   phonenotify.setClock(() => Date.now() + shift);
   return (h + 1) % 24;
 }
+// kosmos#11259: quiet hours end when a test says so, never on a real-time wait. A test sets them to end a minute ahead
+// (no reply over HTTP is that slow), then this moves the module's clock just past the end and asks the hold at once.
+// `macInUse`: a Mac is seen in use on the new clock first, as its page would on its next poll.
+function endQuiet({ macInUse = false } = {}) {
+  const t = Date.now() + shift;
+  shift += Math.floor(t / 3600000) * 3600000 + 3600000 - t + 10;
+  if (macInUse) phonenotify.macInUse();
+  phonenotify.quietRecheck();
+}
+const AHEAD = 60000;
 test.afterEach(() => { phonenotify.setClock(null); phonenotify.resetQuietForTests(); store.writeSettings({ quietHours: null }); });
 
 test('the setting saves and reads back; a bad one is refused; null turns it off', async () => {
@@ -129,7 +140,7 @@ test('the setting saves and reads back; a bad one is refused; null turns it off'
 });
 
 test('during quiet hours: kept at once, said to the agent, nothing buzzed; at the end one push, for the newest', async () => {
-  const end = quietEndingIn(2500);   // slack for three replies on a loaded machine
+  const end = quietEndingIn(AHEAD);
   const before = chat.readThread(chat.DIRECT, 'ada').messages.length;
   const r = await fetch(base + '/api/reply', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('ada').token }, body: JSON.stringify({ text: 'Done' }) });
@@ -142,16 +153,18 @@ test('during quiet hours: kept at once, said to the agent, nothing buzzed; at th
   const newest = await reply('ada', 'And this');
   assert.deepEqual(ids(), [], 'a push went during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 3);
-  await wait(2800);
+  endQuiet();
+  await wait(100);
   assert.deepEqual(ids(), [newest], 'not exactly one push, for the newest reply');
   assert.equal(phonenotify.quietHeldForTests(), 0);
 });
 
 test('the gates at the end: replies switched off meanwhile, nothing goes', async () => {
-  quietEndingIn(500);
+  quietEndingIn(AHEAD);
   await reply('ada', 'Done');
   onDisk({ replied: false });
-  await wait(800);
+  endQuiet();
+  await wait(100);
   assert.deepEqual(ids(), []);
 });
 
@@ -188,43 +201,47 @@ test('the computer slept past the end: the hold wakes, asks again, and sends; wh
 });
 
 test('the person wrote to the agent while it waited: not sent', async () => {
-  quietEndingIn(300);
+  quietEndingIn(AHEAD);
   await reply('ada', 'Done');
   phonenotify.setPersonWroteAt(() => phonenotify.now() + 1);
   try {
-    await wait(700);
+    endQuiet();
+    await wait(100);
     assert.deepEqual(ids(), []);
     assert.equal(phonenotify.quietHeldForTests(), 0);
   } finally { phonenotify.setPersonWroteAt((s) => chat.personWroteAt(s)); }
 });
 
 test('a Mac showed it: the waiting push is not sent', async () => {
-  quietEndingIn(300);
+  quietEndingIn(AHEAD);
   await reply('ada', 'Done');
   assert.equal(phonenotify.macShown('ada'), 1);
-  await wait(700);
+  endQuiet();
+  await wait(100);
   assert.deepEqual(ids(), []);
 });
 
 test('two agents answer, then a Mac shows the first: the newest, the second, still goes', async () => {
-  quietEndingIn(400);
+  quietEndingIn(AHEAD);
   await reply('ada', 'Done');
   await reply('kai', 'Also done');
   assert.equal(phonenotify.quietHeldForTests(), 2, 'both answers count toward the one waiting push');
   assert.equal(phonenotify.macShown('ada'), 1, 'a Mac showing ada did not take ada\'s answer out');
   assert.equal(phonenotify.quietHeldForTests(), 1, 'kai\'s answer stopped waiting too');
-  await wait(900);
+  endQuiet();
+  await wait(100);
   const got = ids();
   assert.equal(got.length, 1, 'not exactly one push at the end: ' + JSON.stringify(got));
   assert.match(got[0], /kai/, 'the push at the end is not the newest answer');
 });
 
 test('two agents answer, then a Mac shows the NEWEST: the older one, still unseen, goes at the end', async () => {
-  quietEndingIn(400);
+  quietEndingIn(AHEAD);
   await reply('ada', 'Done');
   await reply('kai', 'Also done');
   assert.equal(phonenotify.macShown('kai'), 1);
-  await wait(900);
+  endQuiet();
+  await wait(100);
   const got = ids();
   assert.equal(got.length, 1, 'ada\'s unseen answer never buzzed: ' + JSON.stringify(got));
   assert.match(got[0], /ada/);
@@ -234,11 +251,12 @@ test('the person wrote to the newest agent: the older one still goes', async () 
   let wroteKai = null;
   phonenotify.setPersonWroteAt((s) => (s === 'kai' ? wroteKai : null));
   try {
-    quietEndingIn(400);
+    quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     await reply('kai', 'Also done');
     wroteKai = phonenotify.now() + 1;
-    await wait(900);
+    endQuiet();
+    await wait(100);
     const got = ids();
     assert.equal(got.length, 1, JSON.stringify(got));
     assert.match(got[0], /ada/);
@@ -249,14 +267,15 @@ test('the push at the end keeps its own answer\'s time: a message written after 
   let wroteAda = null;
   phonenotify.setPersonWroteAt((s) => (s === 'ada' ? wroteAda : null));
   try {
-    quietEndingIn(600);
+    quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     await wait(150);
     const between = phonenotify.now();   // after ada's answer, before kai's
     await wait(150);
     await reply('kai', 'Also done');
     assert.equal(phonenotify.macShown('kai'), 1);
-    await wait(700);
+    endQuiet();
+    await wait(100);
     assert.equal(ids().length, 1, 'ada\'s answer did not go at the end: ' + JSON.stringify(ids()));
     wroteAda = between;   // the person wrote to ada after the answer that buzzed
     await reply('ada', 'Next');
@@ -268,11 +287,12 @@ test('the push at the end keeps its own answer\'s time: a message written after 
 test('at the end, a Mac in use gets its chance first, as for any answer', async () => {
   phonenotify.setMacHoldForTests(600);
   try {
-    quietEndingIn(300);
+    quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     const keepInUse = setInterval(() => phonenotify.macInUse(), 50);
     try {
-      await wait(500);   // quiet hours have ended; the Mac is in use, so the push waits for it
+      endQuiet({ macInUse: true });
+      await wait(100);   // quiet hours have ended; the Mac is in use, so the push waits for it (600 ms)
       assert.deepEqual(ids(), [], 'the push went at once though a Mac was in use');
       assert.equal(phonenotify.macShown('ada'), 1, 'the Mac had nothing of ada\'s waiting');
       await wait(800);
