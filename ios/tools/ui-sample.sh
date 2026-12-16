@@ -76,7 +76,7 @@ done
 # kosmos#7945 follow-up: LaunchHandoverUITests measures that the Connecting wait's ring sits at the screen's centre, where
 # the launch screen draws it, on the Agents tab and on Projects, and at the largest text size (3 checks).
 # kosmos#7348: SendMovesOnceUITests, a send paced as a real Mac answers does not step as it settles, nor as the agent picks it up (3 checks).
-# kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull (6 checks).
+# kosmos#8072: EndPullUITests, pulling a chat past its newest message: the dots, ending, staying put, a second pull, a message landing in the bounce back and its control (8 checks, kosmos#11220).
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#9864: 3, all in a room: the two chat checks went with the old chat list, the only chat list that drew the ring.
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front: plainly; through a brief
@@ -98,7 +98,7 @@ done
 #   app back on the same Settings with nothing pushed over it (2 checks; no chat list, so this plain-arm run only).
 # kosmos#9815: a class in ios/KosmosUITests/ that is not on this list (or the --uikit one) must be on
 #   ios/tools/ui-not-on-ci.txt with its reason, or ios.ui-classes-on-ci-9815.test.js fails.
-classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:6 WarmReturnChatUITests:6 TextSetupUITests:9 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
+classes="AttachMenuUITests:14 RoomTitleUITests:2 RoomAlsoAnswersUITests:2 KeyboardSlideUITests:6 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:4 LaunchHandoverUITests:3 BlankRingUITests:3 SendMovesOnceUITests:3 EndPullUITests:8 WarmReturnChatUITests:6 TextSetupUITests:9 WebFileUITests:1 AccountScreenUITests:4 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -243,7 +243,8 @@ if [ "$uikit" = 1 ]; then
   # kosmos#8221 slice 7: EarlierPagesUITests, earlier messages at the top of the UIKit list (2 checks, this arm only).
   # kosmos#8221 slice 8: LongPressKeyboardUITests (7) and DeleteMessageUITests (3), long press to copy or delete on the UIKit
   #   list; each chat launch asserts the UIKit list drew it (UIKitListArm.assertDrawn). This arm only.
-  # kosmos#8221 slice 9: EndPullUITests (6), the pull past the newest message, a message landing during it included.
+  # kosmos#8221 slice 9: EndPullUITests (8), the pull past the newest message, a message landing during it included
+  #   (and, kosmos#11220, in its bounce back, with a control).
   # kosmos#8221 slice 10: ChatSearchUITests (1) and ChatDragUITests (1), search and the drag that takes the keyboard down,
   #   each launch now asserting the UIKit list drew it. Neither is in the plain arm's list (the 260-message chat's blank, above).
   # kosmos#8221 slice 11: A11yScrollUITests (12), a scroll up without a finger is not held at the end: animated and slow, a
@@ -263,7 +264,7 @@ if [ "$uikit" = 1 ]; then
   #   EarlierDoubleAskUITests (2), a page landing is not asked for again before the list says where the top is; one control.
   # kosmos#8221 slice 17: EarlierDeleteShiftUITests (2), after a delete the next page is asked from the window as it is (no
   #   message drawn twice); one control.
-  classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:6 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:16 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
+  classes="KeyboardSlideUITests:6 StopAddingUITests:2 SendMovesOnceUITests:3 ComposerSendUITests:3 EarlierPagesUITests:2 LongPressKeyboardUITests:7 DeleteMessageUITests:3 EndPullUITests:8 ChatSearchUITests:1 ChatDragUITests:1 A11yScrollUITests:12 ChatGapUITests:3 A11yFocusUITests:16 A11yActionsUITests:3 EarlierDroppedUITests:4 EarlierDoubleAskUITests:2 EarlierDeleteShiftUITests:2 ChatDiagSendUITests:2"   # kosmos#9634: the banner on the new list too
   # kosmos#8958: UnsentDraftUITests (3), the unsent draft's row on the UIKit list too. On its own line, as above.
   classes="$classes UnsentDraftUITests:3"
   # kosmos#9639: TableBubbleUITests on the UIKit list too (2 checks).
