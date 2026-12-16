@@ -2042,13 +2042,14 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
       }
     }
     /* kosmos#11206 item 3 (feedback): delivered, and its use has passed (made for an event that is over). It counts as done.
-       Only when something on record says the work was done: the task's own record, a finished part or a finished subtask.
+       Only when something on record says the work was done: the task's own record, a finished part, or a finished or built subtask.
        Otherwise "no longer needed" would record work nobody did as done, which is what --not-run is for. Only for a task
        still open: a reason already recorded by an earlier close is not rewritten. */
     if (noLongerNeeded) {
-      if (before) throw new Error('task ' + t.number + ' is closed already, so why it closed stays as it is');
+      if (before && t.closedNoLongerNeeded !== true) throw new Error('task ' + t.number + ' is closed already, so why it closed stays as it is');
+      if (before && t.closedAt) changed.closedAt = t.closedAt;   // review 2: said twice, nothing changes
       const kids = treeOf(p).progress(t.number);
-      if (!ranOnRecord(t).any && !partsOf(t).some((x) => x && x.closedAt) && !(kids.done > kids.unrun)) {
+      if (!before && !ranOnRecord(t).any && !partsOf(t).some((x) => x && x.closedAt) && !(kids.done > kids.unrun) && !(kids.built > 0)) {
         throw new Error('nothing on task ' + t.number + ' says its work was done, so it cannot be closed as delivered. Mark it built first if it was, or close it with --not-run if it never ran');
       }
       changed.closedNoLongerNeeded = true;

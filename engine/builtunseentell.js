@@ -111,7 +111,8 @@ function tellText(item) {
   const named = list.slice(0, NAMED_MAX).map((x) => '#' + x.n + (x.sentence ? ' "' + plain(x.sentence, 60) + '"' : '') + ' (' + x.days + ' days' + (x.review ? ', waits on a review' : '') + ')');
   const more = list.length - named.length;
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
-    + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + ' --mine --built lists yours). '
+    + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' --built lists every built one). ' : ' --mine --built lists yours). ')   // review 2: --mine leaves out a task this agent only reviews
+   
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';

@@ -154,6 +154,14 @@ test('item 1: months of built work is one line an agent, not one a task', () => 
   assert.equal(run(id).length, 0);
 });
 
+test('review 2: a line naming a task the agent only reviews points at a list that shows it', () => {
+  const id = project();
+  built(id, { holders: [REX, ADA], waitingOn: 'review' }); built(id, { holders: [REX, ADA], waitingOn: 'review' });
+  const sent = run(id);
+  assert.match(sent.find((x) => x.s === ADA).text, /\(kosmos task list \S+ --built lists every built one\)/);
+  assert.match(sent.find((x) => x.s === REX).text, /--mine --built lists yours\)/);
+});
+
 test('item 1: a builder off the project: another agent the mark names is told, else nobody, and it is not spent', () => {
   const id = project({ agents: [ADA] });
   const n = built(id);
@@ -194,7 +202,12 @@ test('item 3: closed as delivered and no longer needed counts as done, says so, 
   const ev = taskchat.read(id, n).filter((e) => e.kind === 'closed').pop();
   assert.equal(ev.noLongerNeeded, true);
   assert.equal(phrase(ev, () => null), 'Closed: delivered, and no longer needed');
-  assert.throws(() => tasks.close(id, n, { noLongerNeeded: true }), /closed already/);
+  const at = stored(id, n).closedAt; const rows = taskchat.read(id, n).length;
+  tasks.close(id, n, { noLongerNeeded: true });
+  assert.equal(stored(id, n).closedAt, at, 'said twice moved when it closed');
+  assert.equal(taskchat.read(id, n).length, rows);
+  const done = built(id); tasks.close(id, done);
+  assert.throws(() => tasks.close(id, done, { noLongerNeeded: true }), /closed already/);
   const other = tasks.create(id, { sentence: 'The new one' }).number;
   tasks.close(id, n, { replacedBy: other });
   assert.equal(stored(id, n).closedNoLongerNeeded, undefined, 'two reasons at once');
@@ -215,7 +228,9 @@ test('item 3: refused when nothing says the work was done; a finished subtask sa
   patch(id, kid, { parent: n });
   tasks.close(id, kid, { notRun: true });
   assert.throws(() => tasks.close(id, n, { noLongerNeeded: true }), /nothing on task/, 'a piece that never ran is no evidence');
-  tasks.reopen(id, kid); tasks.close(id, kid);
+  tasks.reopen(id, kid); tasks.setBuilt(id, kid, { by: REX, note: 'ready' });
+  tasks.close(id, n, { noLongerNeeded: true }); tasks.reopen(id, n);   // a built piece is work done
+  tasks.close(id, kid);
   tasks.close(id, n, { noLongerNeeded: true });
   assert.equal(stored(id, n).closedNoLongerNeeded, true);
   // Review 1: the piece is the only evidence, and neither later reason may turn it into work never done.
