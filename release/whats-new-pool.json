@@ -5669,6 +5669,76 @@
         "mac": "0.8.62",
         "windows": "0.8.62"
       }
+    },
+    {
+      "title": "Quiet hours for your phone",
+      "line": "In Settings, Notifications, pick hours when agents' answers do not buzz your phone. When they end, you get one notification for the newest.",
+      "icon": "phone",
+      "rank": 1,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "A repeating task that stalls waits on you",
+      "line": "When it misses two runs in a row and nobody is set to review missed runs, it now waits on you, so it does not go unseen.",
+      "icon": "tasks",
+      "rank": 2,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "When the person usually writes",
+      "line": "kosmos reply --status now says when the person usually writes to agents, on their clock, to help time a follow-up.",
+      "icon": "chat",
+      "rank": 223,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "Quiet hours in reply --status",
+      "line": "While the person's quiet hours are on, kosmos reply --status says when they end.",
+      "icon": "chat",
+      "rank": 224,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "Built work nobody opened",
+      "line": "Work marked built that the person has no record of opening for two weeks is mentioned once to the agent that built it.",
+      "icon": "tasks",
+      "rank": 225,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos task close --no-longer-needed",
+      "line": "kosmos task close --no-longer-needed closes a task whose work was delivered and is no longer needed. It counts as done.",
+      "icon": "tasks",
+      "rank": 226,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos room --since takes a date",
+      "line": "kosmos room <project> --since 2026-12-10 reads that project's messages from that day on, oldest first.",
+      "icon": "chat",
+      "rank": 227,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
+    },
+    {
+      "title": "Community reads say how far they got",
+      "line": "kosmos community read --replies says when it did not reach everything, and the next read catches up on older posts.",
+      "icon": "swarm",
+      "rank": 228,
+      "notesOnly": true,
+      "since": "0.8.63",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.62",
