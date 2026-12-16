@@ -13433,6 +13433,7 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus #plus-restore { margin: var(--space-5) 0; }
 #s-sec-plus #plus-restore:has(#plus-restore-body:not([hidden])) { margin-bottom: calc(var(--space-6) * 1.5); }
 #s-sec-plus #plus-restore-body { margin-top: var(--space-4); }
+@media (pointer: coarse) { #s-sec-plus #plus-restore-open { min-height: 44px; } }
 #s-sec-plus #plus-restore-code { display: block; max-width: 20ch; line-height: 1.7; font-size: .95rem; }
 #s-sec-plus #plus-org-adminkey-entry { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }
 #s-sec-plus .plus-lost-link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -64304,6 +64305,7 @@ async function plusRestorePress(body, words) {
   const p = PLUS_RESTORE;
   if (p.busy) return;
   p.busy = true;
+  p.open = true;   // and it stays open: the last code's removal must not close it under the person a minute later
   const n = p.presses += 1;
   plusRestoreLine(words.doing);
   let j = null, reached = true;
@@ -64350,7 +64352,8 @@ document.getElementById('plus-restore-again').addEventListener('click', async ()
   p.at = 0;
   await plusRestoreMaybe(p.where);
   if (n !== p.presses) return;
-  if (!document.getElementById('plus-restore-again').hidden) plusRestoreLine('It still could not be read.');
+  // Read this time: what an earlier try said must not stand beside a code the person is about to check.
+  plusRestoreLine(document.getElementById('plus-restore-again').hidden ? '' : 'It still could not be read.');
   plusRestoreFocus();
 });
 document.getElementById('plus-restore-no').addEventListener('click', () => {
