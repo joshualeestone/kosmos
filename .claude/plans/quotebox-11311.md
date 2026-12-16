@@ -24,6 +24,10 @@ and a test holds that.
 
 **Weakest premise:** that a dialog always replaces the prompt's footer. The code already rests on it (the idle rule in `classify`).
 
+**What the false reading was hiding:** with the card no longer asking, a message could be typed behind the unsent text and one Enter send
+both. The existing guard reads the box first, but could not read one so full that its first row is out of sight. That box is now reported
+as `overfull` and the message is refused, as it is for any box holding text. Tested, with an empty box as the control.
+
 **Still read as asking, as before (each errs toward asking, never toward calm):**
 - a prompt whose footer has neither ⏵⏵ nor "? for shortcuts" under it, which may be so in the default and plan modes while the box holds
   text. No such screen has been recorded, so the rule is not widened on a guess. Agents Kosmos starts run in a mode that draws ⏵⏵.
