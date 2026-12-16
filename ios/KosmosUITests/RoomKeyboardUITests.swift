@@ -24,7 +24,11 @@ final class RoomKeyboardUITests: XCTestCase {
         KeyboardSlideUITests.assertAbove(newest, box, app.keyboards.firstMatch)
     }
 
-    // KOSMOS_SAMPLE_ROOM_SCROLLUP moves the reader up the room 3 s after opening, as a reader's own scroll does.
+    // KOSMOS_SAMPLE_ROOM_SCROLLUP moves the reader up the room 3 s after opening, then a short real drag ends the move as a person's
+    // does. kosmos#7872: the debug scroll names Post 181 as the row the list is pinned to, and as iOS measured the rows above, that
+    // row came to rest 274 pt below the screen (CI run 49700407906). iOS then put it at the bottom of the shorter list just before
+    // the keyboard's notice, moving the reader 542 pt, past every row the keyboard hold could still read. A drag leaves the pin on
+    // the row at the bottom of the screen; nothing in the app pins a post by name.
     func testRoomReadHigherUpStaysWhereItWas() throws {
         let app = Self.launch(["KOSMOS_SAMPLE_ROOM_SCROLLUP": "40", "KOSMOS_SAMPLE_TRACE": "1"])
         let box = Self.box(app)
@@ -42,15 +46,27 @@ final class RoomKeyboardUITests: XCTestCase {
         // kosmos#7690: chosen once the list has gone still: on CI's runner it moved about 490 pt after the scroll-up marker, before the
         // keyboard was asked for, and a row read during that move was gone whatever the hold did. Two looks with no change.
         func firstRow() -> XCUIElement? { rows.allElementsBoundByIndex.filter({ $0.isHittable && $0.frame.minY > top }).min(by: { $0.frame.minY < $1.frame.minY }) }
-        var still: (String, CGFloat)?
-        for _ in 0..<10 {
-            guard let f = firstRow() else { Thread.sleep(forTimeInterval: 0.5); continue }
-            let now = (f.label, f.frame.minY)
-            if let s = still, s.0 == now.0, abs(s.1 - now.1) < 1 { break }
-            still = now
-            Thread.sleep(forTimeInterval: 1)
+        func stillRow() -> (String, CGFloat)? {
+            var still: (String, CGFloat)?
+            for _ in 0..<10 {
+                guard let f = firstRow() else { Thread.sleep(forTimeInterval: 0.5); continue }
+                let now = (f.label, f.frame.minY)
+                if let s = still, s.0 == now.0, abs(s.1 - now.1) < 1 { break }
+                still = now
+                Thread.sleep(forTimeInterval: 1)
+            }
+            return still
         }
-        guard let chosen = still else { XCTFail("no post on screen after the scroll up"); return }
+        guard let jumped = stillRow() else { XCTFail("no post on screen after the scroll up"); return }
+        // The drag: 120 pt down the posts, held at its end so it does not fling. It must move the list, or the pin is still the
+        // debug scroll's and this is not a person's move.
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = app.frame.midX, y = (top + box.frame.minY) / 2
+        origin.withOffset(CGVector(dx: x, dy: y - 60)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: y + 60)),
+                                                             withVelocity: .slow, thenHoldForDuration: 0.3)
+        guard let chosen = stillRow() else { XCTFail("no post on screen after the drag"); return }
+        let dragged = app.staticTexts[jumped.0]
+        XCTAssertTrue(!dragged.exists || abs(dragged.frame.minY - jumped.1) > 40, "the drag never moved the list: '\(jumped.0)' is still at \(Int(jumped.1))")
         let label = chosen.0, y0 = chosen.1
         let row = app.staticTexts[label]
         let beforeTap = row.exists ? Int(row.frame.minY) : -1
