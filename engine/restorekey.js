@@ -38,7 +38,7 @@ const FINGERPRINT_RE = /^[0-9a-f]{64}$/;
 const SAY = {
   badOrg: 'This computer\'s company cannot be named in a restore. Contact Kosmos support.',
   otherOrg: 'This computer is set up to receive a restore for another company. Remove that first.',
-  left: 'This computer still keeps the key it was to receive a restore with, for a company it is no longer in. You can remove it.',
+  left: 'This computer still keeps a code for receiving a restore from a company it is no longer in. You can remove it.',
   unreadable: 'What this computer keeps to receive a restore could not be read. Remove it and start again.',
   notNow: 'What this computer keeps to receive a restore could not be read just now. Try again. If it keeps happening, contact Kosmos support.',
   notSaved: 'This computer could not be set up to receive a restore, because its key could not be saved. Try again.',

@@ -16664,7 +16664,7 @@ const server = http.createServer(async (req, res) => {
      removes the one shown, and { remove: true } alone only one that cannot be read or belongs to another company. While a
      Leave or a join waits for its answer, or the enrollment cannot be read, nothing is shown or removed: the company can refuse the
      leave or have taken the join, and the key must still be there then. Once this computer is in no company, a key
-     left from one is offered for removal. Off unless KOSMOS_ORG_RESTORE=1 in the board's environment: no screen calls this yet. Any member's computer may make one:
+     left from one is offered for removal. Off unless KOSMOS_ORG_RESTORE=1 in the board's environment: Settings, Kosmos+ (plusRestoreMaybe) calls this. Any member's computer may make one:
      it opens nothing until a company admin registers its code and two of them sign a restore to it. */
   if (pathname === '/api/org/restorekey' && (req.method === 'GET' || req.method === 'POST')) {
     const rk = require('./engine/restorekey');

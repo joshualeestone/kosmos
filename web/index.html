@@ -13430,6 +13430,10 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus #plus-org-reviewers-list { margin-bottom: var(--space-6); }   /* the sentences' gap reads as about 16px with their leading; the button has none */
 /* kosmos#7892: the admin key block's last button (Make, or Copy entry) keeps the same gap above Leave company. */
 #s-sec-plus #plus-org-adminkey { margin-bottom: var(--space-6); }
+#s-sec-plus #plus-restore { margin: var(--space-5) 0; }
+#s-sec-plus #plus-restore:has(#plus-restore-body:not([hidden])) { margin-bottom: calc(var(--space-6) * 1.5); }
+#s-sec-plus #plus-restore-body { margin-top: var(--space-4); }
+#s-sec-plus #plus-restore-code { display: block; max-width: 20ch; line-height: 1.7; font-size: .95rem; }
 #s-sec-plus #plus-org-adminkey-entry { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }
 #s-sec-plus .plus-lost-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 #s-sec-plus .plus-foot .plus-signin-link { font-weight: 600; }
@@ -22231,6 +22235,31 @@ window.kosmosMeasureScrollbarWidth();
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
           <div class="frow" id="plus-org-words-row" hidden><button class="btn uprime" type="button" id="plus-org-words">Read the family's words</button></div>
+          <!-- kosmos#11288 slice 2: this computer's code for receiving a company's restore (/api/org/restorekey, plusRestoreMaybe).
+               Closed to one line until pressed; open by itself while a code is kept here. plusRestoreShow moves the block out of
+               this company view when a code is left from a company this computer is no longer in. Hidden while the route is off. -->
+          <div id="plus-restore" hidden>
+            <button type="button" class="plus-lost-link" id="plus-restore-open" aria-expanded="false" aria-controls="plus-restore-body">Receive a company restore</button>
+            <div id="plus-restore-body" hidden>
+              <p class="fhint" id="plus-restore-what"></p>
+              <p class="fhint" id="plus-restore-coderow" hidden><code id="plus-restore-code"></code></p>
+              <p class="fhint" id="plus-restore-keep" hidden>Keep it until the restore has arrived. Nothing arrives until two admins approve it.</p>
+              <div class="frow" id="plus-restore-row">
+                <button class="btn" type="button" id="plus-restore-make" hidden>Make a code</button>
+                <button class="btn" type="button" id="plus-restore-copy" hidden>Copy code</button>
+                <button class="btn" type="button" id="plus-restore-remove" hidden>Remove code</button>
+                <button class="btn" type="button" id="plus-restore-again" hidden>Try again</button>
+              </div>
+              <div id="plus-restore-ask" hidden>
+                <p class="fhint" id="plus-restore-sure">Remove this code? A restore approved for it can no longer be opened.</p>
+                <div class="frow">
+                  <button class="btn danger-btn" type="button" id="plus-restore-yes" aria-describedby="plus-restore-sure">Remove</button>
+                  <button class="btn" type="button" id="plus-restore-no" aria-describedby="plus-restore-sure">Cancel</button>
+                </div>
+              </div>
+              <p class="fhint" id="plus-restore-msg" role="status"></p>
+            </div>
+          </div>
           <div class="frow" id="plus-org-leave-row"><button class="btn" type="button" id="plus-org-leave">Leave company</button></div>
           <div id="plus-org-leave-ask" hidden>
             <p class="fhint" id="plus-org-leave-sure"></p>
@@ -64208,6 +64237,119 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
   msg.textContent = selectForCopy(el, btn) ? 'Kosmos could not copy it. Select the entry and press ' + copyKeysWord() + '.'
     : 'Kosmos could not copy it. Click the entry, press ' + selectAllKeysWord() + ', then ' + copyKeysWord() + '.';
 });
+/* kosmos#11288 slice 2: this computer's code for receiving a company's restore. Read from /api/org/restorekey at most once
+   a minute while this view is painted. Everything shown is set as text. */
+// where: the company this view is for ('' for none). presses: a count that moves with every press and every change of
+// where, so an answer asked for before one is dropped. open: what the person chose, or null to follow what is kept here.
+// asking: the code whose removal is being asked about, so the question never stands over another code.
+const PLUS_RESTORE = { where: null, at: 0, busy: false, state: null, presses: 0, open: null, asking: '', line: '' };
+function plusRestoreShow() {
+  const $ = (id) => document.getElementById('plus-restore' + id);
+  const box = $('');
+  if (!box) return;
+  const p = PLUS_RESTORE, s = p.state || {};
+  const key = s.key && typeof s.key.code === 'string' ? s.key : null;
+  const err = typeof s.error === 'string' ? s.error : '';
+  if (!key || key.code !== p.asking) p.asking = '';
+  box.hidden = !(key || err || s.offer === true || p.line);
+  const open = p.open === null ? !!(key || err || p.line) : p.open;
+  $('-open').setAttribute('aria-expanded', String(open));
+  $('-body').hidden = !open;
+  const made = key && new Date(key.createdAt);
+  $('-what').hidden = !key && !err && s.offer !== true;
+  $('-what').textContent = err || (key
+    ? 'This computer\'s code' + (Number.isFinite(+made) ? ', made ' + made.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : '') + '. Give it to a company admin, and check that every character matches:'
+    : 'Your company can send a member\'s backed up work to this computer. Make a code and give it to a company admin. Nothing arrives until two admins approve it.');
+  $('-coderow').hidden = !key;
+  $('-code').textContent = key ? key.code : '';
+  $('-keep').hidden = !key || !!p.asking;
+  $('-make').hidden = s.offer !== true || !!key;
+  $('-copy').hidden = !key;
+  $('-remove').hidden = !key && s.remove !== true;
+  $('-again').hidden = !err || s.remove === true;   // it could not be read just now: the press asks again
+  $('-row').hidden = !!p.asking;
+  $('-ask').hidden = !p.asking;
+  for (const b of ['-make', '-remove', '-yes', '-no']) $(b).disabled = p.busy;
+  $('-msg').textContent = p.line;
+}
+function plusRestoreMaybe(where) {
+  const box = document.getElementById('plus-restore');
+  if (!box) return;
+  const p = PLUS_RESTORE;
+  if (p.where !== where) {   // nothing said or asked under one company waits under another's view
+    Object.assign(p, { where, at: 0, busy: false, state: null, open: null, asking: '', line: '' });
+    p.presses += 1;
+    // Above Leave in a company's view; on its own when there is none, where only a code left behind shows.
+    if (where) { const leave = document.getElementById('plus-org-leave-row'); leave.parentNode.insertBefore(box, leave); }
+    else { const out = document.getElementById('plus-org-out'); out.parentNode.insertBefore(box, out); }
+  }
+  plusRestoreShow();
+  if (p.busy || Date.now() - p.at < 60000) return;
+  p.at = Date.now();
+  const n = p.presses;
+  fetch('/api/org/restorekey', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || n !== p.presses) return;
+    p.state = j;
+    plusRestoreShow();
+  }).catch(() => { /* the next minute tries again */ });
+}
+async function plusRestorePress(body, words) {
+  const p = PLUS_RESTORE;
+  if (p.busy) return;
+  p.busy = true;
+  const n = p.presses += 1;
+  p.line = words.doing;
+  plusRestoreShow();
+  let j = null, reached = true;
+  try {
+    const r = await fetch('/api/org/restorekey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    j = await r.json().catch(() => null);
+  } catch { reached = false; }
+  if (n !== p.presses) return;   // the view is another company's by now
+  p.busy = false;
+  p.asking = '';
+  p.line = j && j.ok === true ? words.done : j && typeof j.because === 'string' ? j.because : (reached ? '' : 'Kosmos could not be reached. ') + words.failed;
+  if (j && j.ok === true) p.state = j.key ? { offer: false, key: j.key } : null;
+  p.at = 0;   // and read what this computer now holds
+  plusRestoreMaybe(p.where);
+  // The button pressed is hidden or was disabled by now, so a keyboard goes to what can be done next, unless the person
+  // has moved on to something else.
+  const on = document.activeElement;
+  if (!on || on === document.body || document.getElementById('plus-restore').contains(on)) plusRestoreFocus();
+}
+function plusRestoreFocus() {
+  const next = ['-copy', '-make', '-remove', '-again', '-open'].map((b) => document.getElementById('plus-restore' + b)).find((b) => !b.hidden);
+  next.focus();
+}
+document.getElementById('plus-restore-open').addEventListener('click', (e) => {
+  PLUS_RESTORE.open = e.currentTarget.getAttribute('aria-expanded') !== 'true';
+  plusRestoreShow();
+});
+document.getElementById('plus-restore-make').addEventListener('click', () => plusRestorePress({},
+  { doing: 'Making the code.', done: '', failed: 'No code was made. Try again.' }));
+document.getElementById('plus-restore-remove').addEventListener('click', () => {
+  const key = PLUS_RESTORE.state && PLUS_RESTORE.state.key;
+  if (!key) { plusRestorePress({ remove: true }, { doing: 'Removing the code.', done: 'The code is removed.', failed: 'The code was not removed. Try again.' }); return; }
+  PLUS_RESTORE.asking = key.code;
+  PLUS_RESTORE.line = '';
+  plusRestoreShow();
+  document.getElementById('plus-restore-no').focus();
+});
+document.getElementById('plus-restore-again').addEventListener('click', () => { PLUS_RESTORE.at = 0; plusRestoreMaybe(PLUS_RESTORE.where); });
+document.getElementById('plus-restore-no').addEventListener('click', () => {
+  PLUS_RESTORE.asking = '';
+  plusRestoreShow();
+  document.getElementById('plus-restore-remove').focus();
+});
+document.getElementById('plus-restore-yes').addEventListener('click', () => {
+  if (PLUS_RESTORE.asking) plusRestorePress({ remove: true, code: PLUS_RESTORE.asking }, { doing: 'Removing the code.', done: 'The code is removed.', failed: 'The code was not removed. Try again.' });
+});
+document.getElementById('plus-restore-copy').addEventListener('click', async (e) => {
+  const n = PLUS_RESTORE.presses;
+  const say = (line) => { if (n === PLUS_RESTORE.presses) { PLUS_RESTORE.line = line; plusRestoreShow(); } };
+  const got = await copyTextOrdered(document.getElementById('plus-restore-code').textContent, e.currentTarget, () => say('Copied.'));
+  say(got ? 'Copied.' : 'Kosmos could not copy it. Select the code and press ' + copyKeysWord() + '.');
+});
 function plusOrgPaint() {
   const st = PLUS_ORG.state || {};
   const here = st.enrolled === true && st.org;
@@ -64240,6 +64382,7 @@ function plusOrgPaint() {
   document.getElementById('plus-org-out').hidden = !full || !!here;
   if (!here) plusOrgLeaveArm(false);   // a Leave confirmation never stays open under a view that is gone (review 31)
   plusAdminKeyMaybe(!!here && st.org.kind !== 'family');   // kosmos#7892
+  if (PLUS_ORG.state) plusRestoreMaybe(here && st.org.kind !== 'family' ? String(st.org.id || st.org.name || 'company') : '');   // kosmos#11288
   // A record whose company's words are not on record here sends nothing until the board re-accepts them on its own
   // (#5791), and the joined view says so (review 34).
   /* kosmos#6239: a family's words not accepted here wait for a parent (wordsNeeded, from /api/org): the joined view says so
