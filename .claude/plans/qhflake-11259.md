@@ -21,11 +21,15 @@ a Mac in use), so the answer went at once and the assertion failed.
   machine could let the next answer fall outside it, and the test would then pass with the end push's time wrong.
 - The Mac-in-use test checks straight after `endQuiet` (which is synchronous) and has the Mac show the answer at once,
   so the 600 ms Mac hold cannot fire first; the repeating "in use" timer is gone.
-- Something that must happen is waited for by polling (`until`, up to 5 or 10 s), never by a fixed sleep: the
-  "computer slept" test's wake (it keeps its 50 ms tick, which is what it tests) and the icon-number recount (2.5 s
-  settle). Fixed waits remain only to show that something did NOT happen (a slow machine can only make those pass
-  later, never fail), plus the push-at-end test's two 150 ms waits, which only separate three times.
-- "the gates at the end" also asserts the hold ended, so it cannot pass with quiet hours never ending.
+- Something that must happen on a timer is waited for by polling (`until`, up to 5 or 10 s), never by a fixed sleep:
+  the "computer slept" test's wake (it keeps its 50 ms tick, which is what it tests), the hold's own end timer (a new
+  test: the clock moves to 50 ms before the end and the hold re-arms), and the icon-number recount.
+- Other checks of a push that went follow `endQuiet()`, a reply or a settings change directly. They hold because those
+  sends are synchronous in this file (no icon-number source is set, so `go()` sends at once); the short waits before
+  them are padding. A test that sets an icon-number source must poll instead. Fixed waits otherwise show only that
+  something did NOT happen, plus the push-at-end test's two 150 ms waits, which only separate three times.
+- "the gates at the end" and the Mac-in-use test also assert the hold ended, so neither can pass with quiet hours
+  never ending.
 
 ## Why the push-at-end test still tells the two answer times apart
 
