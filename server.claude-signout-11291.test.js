@@ -122,7 +122,7 @@ test('kosmos#11291: a sign-out that did not happen leaves the account listed, an
     out.again = await del({ dir: DIR, signOut: true }, PERSON);
   `);
   assert.deepEqual([o.failed.code, o.failed.listed, o.failed.json.signOut], [400, true, 'still']);
-  assert.match(o.failed.json.error, /still signed in on this computer\. So this account was not removed\. Try again/);
+  assert.match(o.failed.json.error, /still signed in on this computer\. So this account was not removed\. To try again, press Remove and choose to sign Claude out once more/);
   assert.deepEqual([o.again.code, o.again.listed], [200, false]);
 });
 
@@ -209,4 +209,20 @@ test('kosmos#11291: something thrown after the sign-out still says Claude is sig
   assert.deepEqual([o.plain.code, o.plain.json.error], [400, 'we could not read that request'], 'CONTROL');
   assert.deepEqual([o.r.code, o.r.json.signOut], [400, 'signed_out']);
   assert.match(o.r.json.error, /^Claude is signed out, but something went wrong/);
+});
+
+test('kosmos#11291: details kept from an unconfirmed sign-out are not used once they are old', () => {
+  const o = drive(`
+    clears = true; works = false;
+    out.first = await del({ dir: DIR, signOut: true }, PERSON);
+    works = true;
+    const realNow = Date.now;
+    Date.now = () => realNow() + 11 * 60 * 1000;
+    out.late = await del({ dir: DIR, signOut: true }, PERSON);
+    Date.now = realNow;
+    fs.writeFileSync(cfg, SIGN_IN);
+    out.hidden = hidden();
+  `);
+  assert.deepEqual([o.first.code, o.late.code, o.hidden], [400, 200, false]);
+  assert.doesNotMatch(o.late.json.because, /stays hidden/);
 });
