@@ -87,9 +87,18 @@ test('kosmos#9987 (Windows): a board restarted within the hour after that still 
     update.setWindowsHelperWitnessMs(20);
     const first = boardLife();
     await update.refresh(); await settle();
+    // Review (challenge loop after the rebase): the hour runs from when the witness SAW the failure, not from the
+    // attempt's start (which on Windows is minutes earlier, begin() downloading first). A gap is made between the two, so a
+    // stamp dated from startedAt is caught.
+    const startedAt = Date.parse(JSON.parse(fs.readFileSync(first.record, 'utf8')).startedAt);
+    await wait(5);
+    const beforeWitness = Date.now();
+    assert.ok(Number.isFinite(startedAt) && startedAt < beforeWitness, 'control: the record\'s start is not before the witness');
     await wait(80); await settle();
     assert.equal(fs.existsSync(first.stamp), true, 'the hour\'s hold was not kept for a later board life');
-    assert.equal(JSON.parse(fs.readFileSync(first.stamp, 'utf8')).to, V, 'the stamp does not name the version that did not land');
+    const stamp = JSON.parse(fs.readFileSync(first.stamp, 'utf8'));
+    assert.equal(stamp.to, V, 'the stamp does not name the version that did not land');
+    assert.ok(Date.parse(stamp.at) >= beforeWitness, 'the hour is dated from the attempt\'s start, not from when the witness saw it fail: ' + stamp.at);
     const next = boardLife(first.root);
     await update.refresh(); await settle();
     assert.equal(next.begins.length, 0, 'the restarted board started another automatic attempt within the hour');
