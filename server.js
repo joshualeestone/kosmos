@@ -29666,8 +29666,7 @@ const server = http.createServer(async (req, res) => {
           if (readSince !== null && !sinceDay && !ROOM_POST_ID.test(want)) { refuse(400, '--since takes a post id, like m42 (the id in brackets before each post in kosmos room), or a date, like 2026-12-10.'); return; }
           if (!sinceDay && !ROOM_POST_ID.test(want)) { refuse(400, 'That is not a post id. A post id looks like m42: it is the id in brackets before each post in kosmos room.'); return; }
           /* kosmos#11209: the rows from midnight of that day on (this computer's clock), oldest first, paged like the post
-             id form. A row whose time cannot be read is not counted as on or after the day: it is passed over until the
-             first row that is, and every row after that one is shown. Archived rows from the day are counted, not shown. */
+             id form. Archived rows from the day are counted, not shown. */
           const at = sinceDay ? (() => {
             const from = sinceDay.getTime();
             for (let i = 0; i < rows.length; i++) { const t = Date.parse(rows[i] && rows[i].at); if (Number.isFinite(t) && t >= from) return i - 1; }

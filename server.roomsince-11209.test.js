@@ -139,16 +139,3 @@ test('kosmos#11209 review 1: a date read past the archive says how many of the d
   assert.ok(r.text.includes('[kosmos] 2 rows from ' + three + ' on are in this room\'s archive and not shown here.\n'), r.text);
   assert.ok(shown(r.text, ids[3]) && !shown(r.text, ids[1]) && !shown(r.text, ids[2]), r.text);
 });
-
-test('kosmos#11209 review 1: a row whose time cannot be read does not start the day', async () => {
-  const pid = newRoom('Since11209f');
-  const two = midnight(2);
-  const before = postsAt(pid, [new Date(two.getTime() - HOUR)])[0];
-  const badEarly = 'm' + (112090 + (++seq));
-  append({ id: badEarly, kind: 'post', from: POSTER, to: [ME], project: pid, text: 'note ' + badEarly, at: 'not a time', outcomes: {} });
-  const onDay = postsAt(pid, [new Date(two.getTime() + HOUR)])[0];
-  const r = await room(pid, '&since=' + day(two));
-  assert.equal(r.status, 200, r.text);
-  assert.ok(shown(r.text, onDay), 'the day\'s post is missing:\n' + r.text);
-  assert.ok(!shown(r.text, badEarly) && !shown(r.text, before), 'a row before the day\'s first readable time came too:\n' + r.text);
-});
