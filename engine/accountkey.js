@@ -64,4 +64,4 @@ function answer(status, json) {
   return { fail: 'The key was not changed: ' + why + '.' };
 }
 
-module.exports = { PROVIDERS, USAGE, target, body, answer };
+module.exports = { USAGE, target, body, answer };
