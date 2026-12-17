@@ -8,7 +8,9 @@ What each needs seen can be shown by the sample board in a UI test on GitHub's h
 1. **The Tasks list could be drawn from the read before the newest one.** iOS 16's `onChange` can run the closure of the view
    from before the change, whose own `read` is the old list. Seen: after Leave it the row and its button stayed in Needs Your
    Decision, and a pull to refresh kept the old list. Runs 49979431404 and 49985790898: the pull test and Leave it's count fail
-   on the old code and pass on the new. Fix: one value (`ListInput`, the chosen project too) is handed to the closure. A project's page had the same shape (its name and purpose boxes
+   on the old code and pass on the new. Fix: one value (`ListInput`) is handed to the closure. The chosen project is in it
+   only so that a pick is a change: it is a Binding, which reads the current value, and these functions also clear it. `leaving`
+   is in it too, so the list is updated once more when a Leave it ends; `Tasks.settled`'s logic tests cover both values. A project's page had the same shape (its name and purpose boxes
    after a rename on the computer); fixed the same way, not seen failing.
 2. **Leave it's answer stayed off screen on a scrolled row.** The scroll to the header line did not move the list. Four forms
    were run (49983252076, 49986609298), with pictures:
