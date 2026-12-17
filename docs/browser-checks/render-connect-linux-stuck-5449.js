@@ -587,7 +587,10 @@ function check(name, pass, detail) {
           keep(); const started = frConnectStart(); document.getElementById(id).click(); await started; await frames(3); out.unseen = !sees();
           out.between = [Boolean(frOtherOpenForm()), hid('fr-claude-confirm'), FR_CLAUDE_OWED !== null]; answer(); await wait(400); await frames();
           out.form = !hid(form); out.expanded = document.getElementById(id).getAttribute('aria-expanded'); out.question = !hid('fr-claude-confirm'); out.said = line.textContent;
-          body.scrollTop = body.scrollHeight; await frames(); if (kind === 'meta later') frMuseCollapse(); else frCollapseProviders(); await frames(); out.seen = sees();
+          // A form can open low enough that Claude's line is in view beside it: then it has been seen and nothing is owed. Otherwise it is
+          // still owed, and comes into view once the form closes.
+          out.beside = sees(); out.owed = FR_CLAUDE_OWED !== null;
+          if (out.owed) { body.scrollTop = body.scrollHeight; await frames(); } if (kind === 'meta later') frMuseCollapse(); else frCollapseProviders(); await frames(); out.seen = sees();
         } else if (/sign-in/.test(kind)) {
           const line = document.getElementById('fr-openai-msg');
           document.getElementById('fr-openai-sub-step').hidden = false; frOpenaiSubStart(); out.starting = line.textContent; await frConnectStart(); await frames(); const top = body.scrollTop;
@@ -609,7 +612,7 @@ function check(name, pass, detail) {
       if (how === 'meta') check(`${engine}: a press of Claude's Connect closes Meta's form, and the code step is brought into view`, got.open && got.closed && got.moves > 0 && got.owed === null, say);
       else if (how === 'switch') check(`${engine}: switching from one provider to another does not move the page; closing the second form does, once`, String(got.between) === 'false,0,true' && String(got.came) === 'true,0,true' && got.moves === 1, say);
       else if (how === 'chatgpt key') check(`${engine}: a ChatGPT key refused after a press of Claude's Connect closed its form is said, and does not move the page (CONTROL: with the form open it is brought into view)`, got.control === 1 && got.told === 1 && got.still && got.said === 'That key was refused.' && !got.open && got.moves > 0, say);
-      else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question is a line, in view once the form closes`, got.unseen && String(got.between) === 'false,true,true' && got.seen && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
+      else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question is a line, seen beside it or once it closes`, got.unseen && String(got.between) === 'false,true,true' && got.beside === !got.owed && got.seen && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
       else if (/sign-in/.test(how)) check(`${engine}: ${how} after a press of Claude's Connect closed its form: nothing moves, nothing is left running`, /Starting/.test(got.starting) && got.still && got.said === '' && got.session === null && got.cancels === (how === 'chatgpt sign-in started' ? 1 : 0) && got.moves > 0, say);
       else if (how === 'other line') check(`${engine}: another provider's line changing meanwhile is not this form being done: Claude's failure is still shown once it closes`, got.owed && got.moves === 1, say);
       else if (how === 'meta asked') check(`${engine}: meta asked before a press of Claude's Connect: its form does not open by itself afterwards (CONTROL: without that press it opens)`, got.control && !got.open && got.moves > 0, say);
