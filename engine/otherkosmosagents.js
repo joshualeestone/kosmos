@@ -1,0 +1,120 @@
+'use strict';
+/*
+ * kosmos#11426: the agents of every OTHER Kosmos on this computer, and the account folder each one's launch file names.
+ *
+ * Account folders (`.claude-*`, `.codex-*`, `.gemini-*`, `.grok-*`) sit under AGENT_WORKFORCE_HOME, which a Kosmos (a
+ * world) never changes: a world changes only its data roots (worlds.WORLD_ROOT_ENV_VARS). So every Kosmos on a computer
+ * shares one set of account folders, and "does an agent use this folder?" has to ask the other Kosmoses too. This reads
+ * them without loading their stores: the world registry, each other Kosmos's own profiles folder (its agent names) and
+ * removed list, and each agent's launch file through create.readJobVerdict with that Kosmos's id.
+ *
+ * Fail-closed, like the walk it adds to (server.js agentsByAccountWalk): `complete` is false whenever something could
+ * not be read, and a caller deciding something it cannot undo must then refuse. Two answers are NOT failures:
+ *   - no registry file (only the default Kosmos has ever existed), and
+ *   - a data folder that is none of the registry's Kosmoses (a sandbox, a folder given by hand), which cannot say which
+ *     Kosmoses share its computer. orgrollup.otherWorlds answers that case the same way.
+ *
+ * `includeRemoved`: a removed agent keeps its launch file so it can be put back, and put back it starts on the folder
+ * that file names. A caller choosing a folder to hand out counts it (true); Disconnect and Remove do not (false), as
+ * for this Kosmos's own removed agents (server.js knownAgentNames).
+ *
+ * deps (tests): { base, registryRaw, myRoot, readJobVerdict, readdir, readFile }.
+ */
+const fs = require('fs');
+const path = require('path');
+
+function otherKosmosAgents(runner, opts) {
+  const o = opts || {};
+  const d = o.deps || {};
+  const worlds = require('./worlds');
+  const store = require('./store');
+  const create = require('./create');
+  const readdir = d.readdir || ((p) => fs.readdirSync(p));
+  const readFile = d.readFile || ((p) => fs.readFileSync(p, 'utf8'));
+  const readJobVerdict = d.readJobVerdict || ((name, id) => create.readJobVerdict(name, id));
+  const entries = [];   // { sessionName, home, worldId, worldName }
+
+  let base;
+  try { base = d.base || require('./worldenv').bootedBaseDir() || worlds.baseRoot(worlds.preWorldEnv(process.env)); }
+  catch { return { entries, complete: false }; }
+  if (!base) return { entries, complete: false };
+
+  // The registry is read here, not through worlds.readRegistry: that one answers an unreadable or corrupt file with
+  // the default Kosmos alone, which would read as "no other Kosmos" when we could not look.
+  let raw;
+  try { raw = d.registryRaw !== undefined ? d.registryRaw : readFile(worlds.registryPath(base)); }
+  catch (e) { return { entries, complete: !!(e && e.code === 'ENOENT') }; }
+  if (raw === null) return { entries, complete: true };   // deps: no registry file
+  let obj;
+  try { obj = JSON.parse(raw); } catch { return { entries, complete: false }; }
+  if (!obj || typeof obj !== 'object' || !Array.isArray(obj.worlds)) return { entries, complete: false };
+  const list = worlds.readRegistry(base).worlds;   // the same file, now known to parse: its own id guard applies
+
+  let me;
+  try { me = path.resolve(d.myRoot || store.ROOT); } catch { return { entries, complete: false }; }
+  const all = [];
+  for (const w of list) {
+    try { all.push({ w, root: worlds.worldStoreRoot(base, w) }); } catch { /* an unsafe id: not a Kosmos to read */ }
+  }
+  if (!all.some((x) => path.resolve(x.root) === me)) return { entries, complete: true };
+
+  let complete = true;
+  for (const { w, root } of all) {
+    if (path.resolve(root) === me) continue;
+    let files;
+    try { files = readdir(path.join(root, store.PROFILES_DIRNAME)); }
+    catch (e) { if (!(e && e.code === 'ENOENT')) complete = false; continue; }
+    const names = files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
+      .filter((n) => create.NAME_RE.test(n));
+    let gone = new Set();
+    if (!o.includeRemoved) {
+      try {
+        const parsed = JSON.parse(readFile(path.join(root, path.basename(require('./remove').REMOVED_FILE))));
+        if (!Array.isArray(parsed)) { complete = false; continue; }
+        gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && require('./remove').hidesCard(r)).map((r) => r.name));
+      } catch (e) {
+        if (!(e && e.code === 'ENOENT')) { complete = false; continue; }
+      }
+    }
+    for (const name of names) {
+      if (gone.has(name)) continue;
+      let v;
+      try { v = readJobVerdict(name, w.id); } catch { complete = false; continue; }
+      if (!v || !v.job) { if (!(v && v.absent)) complete = false; continue; }
+      if (v.job.runner !== runner) continue;
+      entries.push({ sessionName: name, home: v.job.configDir || null, worldId: w.id, worldName: String(w.name || w.id) });
+    }
+  }
+  return { entries, complete };
+}
+
+/*
+ * kosmos#11426 case 2: THIS Kosmos's removed agents, with the folder each one's launch file names. A removed agent is
+ * left out of the account walk on purpose (a removal is never refused for it), but put back it starts on that folder,
+ * so a caller handing out a folder counts it. The removed list is read here rather than through
+ * remove.removedAgents(), which answers an unreadable list with none. Same `{ entries, complete }` shape.
+ * deps (tests): { readFile, readJobVerdict }.
+ */
+function removedAgentsHere(runner, opts) {
+  const d = (opts && opts.deps) || {};
+  const create = require('./create');
+  const readFile = d.readFile || ((p) => fs.readFileSync(p, 'utf8'));
+  const readJobVerdict = d.readJobVerdict || ((name) => create.readJobVerdict(name));
+  const entries = [];
+  let parsed;
+  try { parsed = JSON.parse(readFile(require('./remove').REMOVED_FILE)); }
+  catch (e) { return { entries, complete: !!(e && e.code === 'ENOENT') }; }
+  if (!Array.isArray(parsed)) return { entries, complete: false };
+  let complete = true;
+  for (const r of parsed) {
+    if (!r || typeof r.name !== 'string' || !create.NAME_RE.test(r.name)) continue;
+    let v;
+    try { v = readJobVerdict(r.name); } catch { complete = false; continue; }
+    if (!v || !v.job) { if (!(v && v.absent)) complete = false; continue; }
+    if (v.job.runner !== runner) continue;
+    entries.push({ sessionName: r.name, home: v.job.configDir || null });
+  }
+  return { entries, complete };
+}
+
+module.exports = { otherKosmosAgents, removedAgentsHere };

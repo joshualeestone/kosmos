@@ -3974,6 +3974,38 @@ function agentsByAccountWalk(runner, { skipGuide = false, readRoster = null } = 
    `runner` scopes the walk to ONE provider's agents (a codex account is never held
    by a gemini agent). This is the exact logic the OpenAI DELETE route grew inline;
    that route now calls this so the four providers cannot drift. */
+/* kosmos#11426: the agents of ANOTHER Kosmos on this computer on account folder `dir` (the default account when
+   `isDefault` and the agent carries no configDir), each named with its Kosmos. { names, complete }, fail-closed like
+   enumerateAgentsOnAccount. Kept apart from that function's `usedBy` on purpose: the disconnect-and-stop paths stop
+   the agents in `usedBy`, and this board must never stop, or try to stop, an agent of another Kosmos. A removed agent
+   there does not count, as here. */
+function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
+  let got;
+  try { got = require('./engine/otherkosmosagents').otherKosmosAgents(runner, { includeRemoved: false }); }
+  catch { return { names: [], complete: false }; }
+  let complete = got.complete;
+  const names = [];
+  for (const { sessionName, home, worldName } of got.entries) {
+    let onIt = false;
+    try { onIt = home ? path.resolve(home) === path.resolve(dir) : isDefault; }
+    catch { complete = false; continue; }
+    if (onIt) names.push(`${sessionName} (in the Kosmos called ${worldName})`);
+  }
+  return { names, complete };
+}
+/* kosmos#11426: the refusal when another Kosmos's agents use the account, or null. Says what to do, in that Kosmos. */
+function usedElsewhereRefusal(dir, isDefault, runner) {
+  const el = agentsOfOtherKosmosOnAccount(dir, isDefault, runner);
+  if (!el.complete) return { error: 'we could not check the agents of the other Kosmoses on this computer, so nothing was changed', usedBy: [] };
+  if (!el.names.length) return null;
+  const one = el.names.length === 1;
+  return {
+    error: `${el.names.join(', ')} ${one ? 'uses' : 'use'} this account, so nothing was changed. Open that Kosmos and give ${one ? 'it' : 'them'} another account first.`,
+    usedBy: [],
+    usedElsewhere: el.names,
+    stopUnavailable: true,
+  };
+}
 function enumerateAgentsOnAccount(dir, isDefault, runner) {
   const walk = agentsByAccountWalk(runner);
   let complete = walk.complete;
@@ -4550,11 +4582,22 @@ const { CLAIM_FILE, CLAIM_STALE_MS } = require('./engine/accountclaim');
 /* kosmos#11412: the `inUse` question a label-less add asks before taking an existing keyless work folder. A lapsed key
    account is such a folder and its agents still name it, so a new key there would quietly run those agents on another
    person's key. One walk per request, read only when a keyless folder comes up; a walk that could not read everything
-   counts every such folder as used (a fresh slot is still free). */
+   counts every such folder as used (a fresh slot is still free).
+   kosmos#11426: the account folders are shared by every Kosmos on this computer, so the walk also counts the agents of
+   the other Kosmoses, and this Kosmos's removed agents (put back, one starts on the folder its launch file names). */
 function accountFolderInUse(runner) {
   let walk = null;
   return (dir) => {
-    if (!walk) { try { walk = agentsByAccountWalk(runner); } catch { walk = { entries: [], complete: false }; } }
+    if (!walk) {
+      try {
+        const okA = require('./engine/otherkosmosagents');
+        const here = agentsByAccountWalk(runner);
+        const removed = okA.removedAgentsHere(runner);
+        const others = okA.otherKosmosAgents(runner, { includeRemoved: true });
+        walk = { entries: [...here.entries, ...removed.entries, ...others.entries],
+          complete: here.complete && removed.complete && others.complete };
+      } catch { walk = { entries: [], complete: false }; }
+    }
     if (!walk.complete) return true;
     let target;
     try { target = path.resolve(dir); } catch { return true; }
@@ -4748,6 +4791,8 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
         sendJson(res, 400, { error: 'we could not check which agents are on this account, so nothing was changed', usedBy: [] });
         return;
       }
+      const elsewhere = usedElsewhereRefusal(dir, isDefault, runner);   // kosmos#11426
+      if (elsewhere) { sendJson(res, 400, elsewhere); return; }
       /* #3391: a Grok subscription account holds a sign-in, not a key; say which. */
       let what = 'key';
       try { const who = mod.identityOf(dir); if (who && who.authMode === 'subscription') what = 'sign-in'; if (who && who.authMode === 'endpoint') what = 'endpoint setting'; if (who && who.authMode === 'aws') what = 'AWS profile setting'; } catch { /* keep "key" */ }
@@ -19639,6 +19684,8 @@ const server = http.createServer(async (req, res) => {
           });
           return;
         }
+        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'codex');   // kosmos#11426, before any stop below
+        if (elsewhere) { sendJson(res, 400, elsewhere); return; }
 
         /* #2570 option 2, DISCONNECT AND STOP. With no `stopAgents` in the body
            the behaviour below is exactly what #1659 shipped: the engine refuses
@@ -20153,6 +20200,8 @@ const server = http.createServer(async (req, res) => {
           });
           return;
         }
+        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'claude');   // kosmos#11426, before any stop below
+        if (elsewhere) { sendJson(res, 400, elsewhere); return; }
         /* kosmos#10943 review 3 (blocker): an agent moved off the DEFAULT whose session has not restarted yet still runs
            on the default's sign-in, though its launch file (all the walk above reads) already names the new account.
            Clearing the sign-in under it is what this card must never do, so the default is not removed until it

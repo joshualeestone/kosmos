@@ -1,0 +1,51 @@
+# kosmos#11426: account folders and the agents of other Kosmoses (and removed agents)
+
+## Problem
+Account folders (`.claude-*`, `.codex-*`, `.gemini-*`, `.grok-*`) sit under `AGENT_WORKFORCE_HOME`. A Kosmos (a world)
+changes only its data roots (`worlds.WORLD_ROOT_ENV_VARS`), never that, so every Kosmos on a computer shares the
+folders. `agentsByAccountWalk` (server.js) reads only the open Kosmos and leaves removed agents out, then says it is
+complete. So:
+1. a label-less add (#11412's `accountFolderInUse`) can take a keyless folder an agent of another Kosmos names, and
+   Disconnect / Remove can take an account from under such an agent;
+2. a label-less add can take a keyless folder a removed agent of this Kosmos names; put back, it starts there.
+
+## Change
+- `engine/otherkosmosagents.js` (new):
+  - `otherKosmosAgents(runner, { includeRemoved })`: the agents of every OTHER Kosmos in the world registry, from each
+    one's own profiles folder and launch files (`create.readJobVerdict(name, worldId)`), with folder and Kosmos name.
+    Fail-closed: an unreadable or corrupt registry, profiles folder or removed list, or a launch file that is neither
+    read nor proven absent, makes `complete` false. Not failures: no registry file (only the default Kosmos ever
+    existed), and a data folder that is none of the registry's Kosmoses (a sandbox), as `orgrollup.otherWorlds` answers.
+    The registry is read directly because `worlds.readRegistry` answers a corrupt file with the default alone.
+  - `removedAgentsHere(runner)`: this Kosmos's removed agents and the folders their launch files name, reading the
+    removed list directly (`remove.removedAgents` answers an unreadable list with none).
+- server.js:
+  - `accountFolderInUse` adds both (others with removed agents included): a folder handed out must not be one any of
+    them comes back to.
+  - `agentsOfOtherKosmosOnAccount` / `usedElsewhereRefusal`: Disconnect and Remove for the key routes (Gemini, Grok and
+    the other `handleApikeyAccountDelete` providers), OpenAI and Claude refuse when another Kosmos's agent is on the
+    account, with `usedElsewhere` naming each agent and its Kosmos and `usedBy: []`.
+
+## Decisions
+- Other Kosmoses' agents are kept OUT of `usedBy`. The disconnect-and-stop paths stop every name in `usedBy`; this
+  board must never stop, or try to stop, an agent of another Kosmos. The refusal is placed right after the
+  completeness check, before any stop, and says to move them in that Kosmos.
+- A removed agent does not block Disconnect / Remove in another Kosmos either (the card's rule, and `knownAgentNames`'
+  for this one): the other Kosmos's removed list is read and applied, and an unreadable one is "cannot tell".
+- No child process per Kosmos (as orgrollup does for its reads): only names, the removed list and launch files are
+  needed, all readable by path, so no other store is loaded into this process.
+- The GET accounts list's "unlisted" rows are unchanged (out of scope: they list, they decide nothing).
+
+## Weakest premise
+That a profile file is the full list of another Kosmos's agents. It is what `register.known()` uses for this one, and a
+running agent always has one, but an agent adopted from panes with no profile in that Kosmos would be missed. Its
+roster cannot be read without loading that store.
+
+## Tests
+`server.otherkosmos-11426.test.js` (8): the reader (and a sandbox folder outside the registry reads none; another
+runner's agent is not counted); case 1 add; case 2 add; Gemini Disconnect refuses, `usedBy` empty; CONTROL a removed
+agent of another Kosmos does not block; OpenAI and Claude Remove refuse with `stopAgents: true` and take nothing; a
+corrupt registry is "cannot tell" for both Disconnect and the add.
+Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
+OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), corrupt registry read as none
+(fail 1).
