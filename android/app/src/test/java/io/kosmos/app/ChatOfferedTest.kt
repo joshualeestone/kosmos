@@ -36,6 +36,7 @@ class ChatOfferedTest {
         assertEquals("Kosmos said hello to wake Dana.", line("state" to "placed"))
         assertEquals("Kosmos said hello to wake Dana. It may not have reached them.", line("state" to "unconfirmed"))
         assertEquals("Kosmos tried to say hello to wake Dana, but it did not reach them. It is not running.", line("state" to "could_not", "because" to "it is not running"))
+        assertEquals("no state known", "Kosmos tried to say hello to wake Dana, but it did not reach them.", line())
         assertEquals("Kosmos said hello to wake them.", Chat.wakeLine(Chat.Wake.Placed, ""))
     }
 
@@ -77,9 +78,18 @@ class ChatOfferedTest {
         fun p(state: Chat.PendingState, after: Int = 1) = listOf(Chat.Pending("p0", "Yes", 0, state, after = "2026-12-05T10:00:0$after.000Z"))
         assertNull("taken", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Kept("2026-12-05T10:00:02.000Z"))))
         assertNull(offered(ask(1, "Yes"), pending = p(Chat.PendingState.Taken)))
+        assertNull("it may have arrived, and has nothing to tap", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Unconfirmed)))
+        assertNull("kept, as its row will be", offered(ask(1, "Yes"), pending = p(Chat.PendingState.KeptUndelivered("2026-12-05T10:00:02.000Z", "Not sent"))))
         assertFalse("refused: press again", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Failed("It is not running.")))!!.off)
         assertTrue("no answer: it may have arrived", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Failed(null)))!!.off)
         assertFalse("sent before this question", offered(ask(2, "Yes"), pending = p(Chat.PendingState.Failed(null)))!!.off)
+    }
+
+    @Test fun withoutAReadTheAnswersGoAndAnsweredOnesChangeNothing() {
+        val open = thread(ask(1, "A"), ask(2, "Yes"))
+        assertNull("none, not the older reply's either", Chat.offered(Chat.withoutChoices(open), emptyList(), false))
+        val answered = thread(ask(1, "Yes"), row("Yes", 2))
+        assertTrue("the same thread, so the next read stays small", Chat.withoutChoices(answered) === answered)
     }
 
     // MARK: a press
@@ -114,6 +124,27 @@ class ChatOfferedTest {
         assertEquals(2, p.state.value.thread!!.rows.size)
         assertTrue(p.state.value.pending.isEmpty())
     } }
+
+    @Test fun aConversationNotReadYetOffersNothing() = runBlocking {
+        var up = true
+        val p = ChatPoller("https://studio.kosmosplus.com/", "dana", { r ->
+            asked.add(r)
+            if (!up) BoardReply(0, null) else BoardReply(200, mapOf("messages" to rows, "olderCount" to 0), contentType = "application/json", etag = "e1")
+        }, { "tok" }, now = { Agents.isoDate("2026-12-05T10:00:05Z")!! }, sleep = {})
+        p.readOnce()
+        val id = p.state.value.thread!!.rows.single().id
+        assertTrue(p.canAnswer(id, "Yes"))
+        p.reopen()
+        assertFalse("opened again: it may have been answered on the board", p.canAnswer(id, "Yes"))
+        p.readOnce()
+        assertTrue("back with the read, which asked for the whole thread", p.canAnswer(id, "Yes"))
+        assertNull(asked.last().headers["If-None-Match"])
+        up = false
+        p.readOnce()
+        assertFalse("the computer is not answering", p.canAnswer(id, "Yes"))
+        assertFalse(p.answer(id, "Yes"))
+        assertTrue(posts().isEmpty())
+    }
 
     @Test fun aRefusedAnswerCanBePressedAgainAndOneWithNoAnswerCannot() = runBlocking {
         var reply = BoardReply(409, mapOf("error" to "it is busy"), contentType = "application/json")

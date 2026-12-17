@@ -76,9 +76,11 @@ class ChatOfferedAnswersTest {
         rule.onNodeWithContentDescription("Answers").assertDoesNotExist()
     }
 
-    @Test fun whileAMessageIsInTheAirTheButtonsAreOff() {
+    @Test fun whileAMessageOrAPressIsInTheAirTheButtonsAreOff() {
         state = ChatPoller.State(thread = thread(ask("Yes", "Not yet")), pending = listOf(Chat.Pending("p0", "Yes", now, after = "2026-12-05T10:00:01.000Z")))
         show()
+        button("Not yet").assertIsNotEnabled().performClick()
+        rule.runOnIdle { state = state.copy(pending = emptyList(), pressing = true) }
         button("Not yet").assertIsNotEnabled().performClick()
         assertTrue(pressed.isEmpty())
     }

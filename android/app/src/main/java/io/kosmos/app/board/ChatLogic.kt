@@ -364,16 +364,20 @@ object Chat {
     /** kosmos#10699: the answers drawn under one row; [off] while a press would send nothing. */
     data class Offered(val rowId: String, val options: List<String>, val off: Boolean)
 
+    /** The row whose answers are open (the board's dmOpenOptionsAt): the newest agent reply that offers some, while the
+     *  person has written nothing after it. Kosmos's rows and an automatic one do not count. */
+    private fun openOffer(t: Thread?): Row? =
+        t?.rows.orEmpty().lastOrNull { (it.who == Who.AGENT && it.options.isNotEmpty() && it.atRaw != null) || (it.who == Who.PERSON && !it.automatic) }
+            ?.takeIf { it.who == Who.AGENT }
+
     /**
-     * The answer buttons to draw now (the board's dmOpenOptionsAt): on the newest agent reply that offers some, while the
-     * person has written nothing after it. Kosmos's rows and an automatic one do not count. [pending] is what this phone
+     * The answer buttons to draw now, on the open row ([openOffer]). [pending] is what this phone
      * sent: one the Mac took answers it before a read brings its row, so the buttons never come back for a moment in
      * between. Off while a message or a press is in the air, and while a message sent since got no answer: it may have
      * arrived, and its own Try again looks first, where a second press would send the answer twice.
      */
     fun offered(thread: Thread?, pending: List<Pending>, inTheAir: Boolean): Offered? {
-        val row = thread?.rows.orEmpty().lastOrNull { (it.who == Who.AGENT && it.options.isNotEmpty() && it.atRaw != null) || (it.who == Who.PERSON && !it.automatic) }
-            ?.takeIf { it.who == Who.AGENT } ?: return null
+        val row = openOffer(thread) ?: return null
         // The Mac's `at` is an ISO time, so it orders as text.
         val since = pending.filter { p -> p.after?.let { it >= row.atRaw!! } == true }
         if (since.any { it.state !is PendingState.Failed && it.state != PendingState.Sending }) return null
@@ -529,11 +533,16 @@ object Chat {
      *  line stays while these keep the pressed key; a press on any other key sends nothing. */
     fun liveChoices(t: Thread): Choices? = t.choices ?: liveAsk(t.rows)?.let { choicesFor(it, t) }
 
-    /** No thread read, no buttons (ChatView.dropChoices): the Mac's buttons and every row's deny-only No go. The same
+    /** No thread read, no buttons (ChatView.dropChoices): the Mac's buttons, every row's deny-only No and, while one is
+     *  open, the offered answers (kosmos#10699: the question may have been answered on the board since) go. The same
      *  thread back when there is nothing to drop (the poller keeps its ETag then). */
-    fun withoutChoices(t: Thread): Thread =
-        if (t.choices == null && t.rows.none { it.denyOnly != null }) t
-        else t.copy(choices = null, rows = t.rows.map { if (it.denyOnly == null) it else it.copy(denyOnly = null) })
+    fun withoutChoices(t: Thread): Thread {
+        val offers = openOffer(t) != null
+        if (t.choices == null && !offers && t.rows.none { it.denyOnly != null }) return t
+        return t.copy(choices = null, rows = t.rows.map { r ->
+            if (r.denyOnly == null && (!offers || r.options.isEmpty())) r else r.copy(denyOnly = null, options = if (offers) emptyList() else r.options)
+        })
+    }
 
     /** What a live ask's choices are drawn as (ChatView.choicesView's order): the deny-only card, then a permission's
      *  card when its Allow and Deny are among the options, else the question's buttons (a permission whose card does not
