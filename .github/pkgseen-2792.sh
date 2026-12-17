@@ -18,75 +18,54 @@ curl -sSf https://installkosmos.com/dist/latest.json | sed -n 's/.*"version":"\(
   done ) &
 SHOTS=$!
 
-# Every word in the Installer's windows and sheets, and its buttons with whether they can be pressed.
+# What the Installer's front window holds. Errors are printed, never swallowed.
 words() {
   /usr/bin/osascript 2>&1 <<'OSA'
-tell application "System Events"
-  if not (exists process "Installer") then return "NO INSTALLER PROCESS"
-  set out to ""
-  tell process "Installer"
-    repeat with w in windows
-      set out to out & "WINDOW " & (name of w as text) & linefeed
-      repeat with e in (entire contents of w)
-        try
-          set r to role of e as text
-          if r is "AXButton" then
-            set out to out & "  BUTTON " & (title of e as text) & " enabled=" & (enabled of e as text) & linefeed
-          else if r is "AXStaticText" or r is "AXTextArea" then
-            set out to out & "  TEXT " & (value of e as text) & linefeed
-          end if
-        end try
-      end repeat
-    end repeat
-  end tell
+tell application "System Events" to tell process "Installer"
+  set out to "windows: " & (count of windows)
+  try
+    set out to out & linefeed & "buttons: " & (name of every button of window 1 as text)
+  on error m
+    set out to out & linefeed & "buttons error: " & m
+  end try
+  try
+    set out to out & linefeed & "sheet: " & (value of every static text of sheet 1 of window 1 as text) & " / " & (name of every button of sheet 1 of window 1 as text)
+  end try
   return out
 end tell
 OSA
 }
-# Press the first enabled button with one of these names, wherever it is in the Installer.
-press() {
-  /usr/bin/osascript - "$@" 2>&1 <<'OSA'
-on run names
-  tell application "System Events" to tell process "Installer"
-    set frontmost to true
-    repeat with w in windows
-      repeat with e in (entire contents of w)
-        try
-          if (role of e as text) is "AXButton" and (enabled of e) then
-            if names contains (title of e as text) then
-              set t to title of e as text
-              click e
-              return "pressed " & t
-            end if
-          end if
-        end try
-      end repeat
-    end repeat
-  end tell
-  return "nothing to press"
-end run
-OSA
-}
-
-open "$PKG"
-last=""; pressed_install=0; LIMIT=${LIMIT:-600}
-while [ $(( $(date +%s) - T0 )) -lt "$LIMIT" ]; do
-  sleep 4
-  w=$(words)
-  if [ "$w" != "$last" ]; then say "the Installer says:"; printf '%s\n' "$w" | tee -a "$OUT/log.txt"; last=$w; fi
-  case "$w" in
-    *"was successful"*|*"installation failed"*|*"can’t be installed"*|*"can't be installed"*|*"cannot be installed"*)
-      say "that is an ending"; break ;;
+press() {   # 1 = by name, 2 = Return key, 3 = click the place where Continue / Install is (bottom right)
+  case "$1" in
+    1) /usr/bin/osascript -e 'tell application "System Events" to tell process "Installer"' -e 'set frontmost to true' -e "click button \"$2\" of window 1" -e 'end tell' 2>&1 ;;
+    2) /usr/bin/osascript -e 'tell application "System Events"' -e 'tell process "Installer" to set frontmost to true' -e 'key code 36' -e 'end tell' 2>&1 ;;
+    3) /usr/bin/osascript -e 'tell application "System Events"' -e 'tell process "Installer"' -e 'set frontmost to true' -e 'set {x, y} to position of window 1' -e 'set {w, h} to size of window 1' -e 'end tell' -e 'click at {x + w - 58, y + h - 26}' -e 'end tell' 2>&1 ;;
   esac
-  if [ "$pressed_install" = 0 ]; then
-    p=$(press Continue Install Agree); say "$p"
-    case "$p" in "pressed Install") pressed_install=1; say "INSTALL PRESSED" ;; esac
-  fi
+}
+started() { sudo grep -aE "resolve_install_user|Kosmos: install page" /var/log/install.log 2>/dev/null | grep -q .; }
+ended() { sudo grep -aE 'Installed "Kosmos"|Install failed|PackageKit: Install Failed' /var/log/install.log 2>/dev/null | grep -q .; }
+
+open "$PKG"; sleep 10
+say "$(words)"
+for round in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  started && break
+  case $(( (round - 1) % 4 )) in
+    0) say "Continue by name: $(press 1 Continue)" ;;
+    1) say "Install by name: $(press 1 Install)" ;;
+    2) say "Return key: $(press 2)" ;;
+    3) say "click in place: $(press 3)" ;;
+  esac
+  sleep 5
+  say "$(words)"
 done
+started && say "THE INSTALL STEP IS RUNNING" || say "the install step never started"
+while started && ! ended && [ $(( $(date +%s) - T0 )) -lt "${LIMIT:-600}" ]; do sleep 1; done
+ended && say "THE INSTALL STEP ENDED"
 sleep 45   # what the screen does after the ending
-say "Installer at the end:"; words | tee -a "$OUT/log.txt"
+say "$(words)"
 touch "$OUT/stop"; wait "$SHOTS"
 say "installed: $(sed -n 1p "$HOME/.local/share/kosmos/VERSION" 2>/dev/null || echo none)"
-sudo grep -E "Kosmos|kosmos|resolve_install_user|arch" /var/log/install.log | tail -60 > "$OUT/install-log.txt"
-echo "shots: $(ls "$OUT" | grep -c '\.jpg$')"; head -3 "$OUT/shot.err"
+sudo grep -aE "Kosmos|kosmos|resolve_install_user" /var/log/install.log | grep -av " Env: " | tail -80 > "$OUT/install-log.txt"
+say "board job keeps the dead count address: $(grep -c 'http://127.0.0.1:9/api/created' "$HOME"/Library/LaunchAgents/*kosmos*.plist 2>/dev/null | tr '\n' ' ')"
+echo "shots: $(ls "$OUT" | grep -c '\.jpg$')"
 exit 0
