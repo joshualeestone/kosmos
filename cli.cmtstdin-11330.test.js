@@ -132,3 +132,11 @@ test('#11330 CONTROL: without --corrects, msg --stdin <agent> <words> keeps its 
   assert.doesNotMatch(out.stdout + out.stderr, /A correction/);
   assert.equal(seen.length, 0, JSON.stringify(seen));
 }));
+
+test('#11330 CONTROL: without --corrects, a late --stdin (msg leo extra --stdin) keeps its own refusal', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const out = await runCli(['msg', 'leo', 'extra', '--stdin'], envFor(port), 'words\n');
+  assert.equal(out.code, 2, out.stdout + out.stderr);
+  assert.match(out.stdout + out.stderr, /--stdin must come before the agent name/);
+  assert.doesNotMatch(out.stdout + out.stderr, /A correction/);
+  assert.equal(seen.length, 0, JSON.stringify(seen));
+}));
