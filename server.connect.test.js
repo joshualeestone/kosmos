@@ -1031,6 +1031,9 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null;   // kosmos#11324
+    const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
+    const frRevealClaude = ${pageFunction('frRevealClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
     globalThis.__els = __els;
     globalThis.__actions = () => __actions;
@@ -2057,7 +2060,7 @@ test('kosmos#8783: the late link (a tick after the code step) brings the box int
     + 'function onCloudMachine() { return true; }\n' + pageFunction('signinOpensNoBrowserHere').toString() + '\n'
     + script.match(/const CLOUD_SIGNIN_SAY = \{[^}]*\};/)[0] + '\n' + pageFunction('frCloudSigninDetail').toString() + '\n'
     + 'const document = { getElementById: (id) => globalThis.__els8783[id] || null };\n'
-    + 'function frConnRevealCode() { globalThis.__rv(); }');
+    + 'function frRevealClaude() { globalThis.__rv(); }');   // kosmos#11324: the link asks the rule, which is tested on its own
   const st = { phase: 'signin-awaiting-code' };
   paintUrl('https://claude.ai/oauth/a', st);
   assert.equal(reveals, 1, 'the link arrived and the box was not brought into view');
@@ -2086,6 +2089,51 @@ test('kosmos#8783: frConnRevealCode scrolls the whole sign-in box, then the fiel
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const fn = raw.slice(raw.indexOf('function frConnRevealCode()'), raw.indexOf('\n}\n', raw.indexOf('function frConnRevealCode()')));
   assert.doesNotMatch(fn, /\.focus\(/, 'the field must not be focused (the keyboard covers the sign-in link)');
+});
+
+test('kosmos#11324: what Claude\'s box could not show while another form was open is shown once, after it closes, if it still says the same', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const fns = ['frRevealClaude', 'frOwesClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
+    const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
+    return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  }).join('\n');
+  const w = new Function(`
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
+    const w = { moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [] };
+    const pane = { querySelector: () => (w.open ? {} : null) };
+    const document = { getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
+    class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
+    const requestAnimationFrame = (f) => { w.frames.push(f); };
+    const frClaudeInView = () => w.box;
+    function frConnRevealCode() { w.moves += 1; }
+    ${fns}
+    w.reveal = frRevealClaude; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; };
+    w.frame = () => { for (const f of w.frames.splice(0)) f(); };
+    w.close = () => { w.open = false; if (w.changed) w.changed(); w.frame(); };
+    return w;`);
+  const held = () => { const x = w(); x.reveal(); x.frame(); return x; };
+
+  let x = held();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [0, 'stuck|a', 1], 'with a form open the page must not move, and the box is owed');
+  x.reveal(); x.frame();
+  assert.equal(x.watching, 1, 'one watch, however often it is held back');
+  x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'the form closed: shown once, and nothing is watched any more');
+
+  x = held(); x.changed(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'one panel gave way to the next: a form is still open');
+
+  x = held(); x.says('signin-completing|'); x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [0, null, 0], 'the box says something else by now: nothing to show');
+
+  x = held(); x.step(6); x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'closed by leaving the step: not seen, so still owed for coming back');
+
+  x = w(); x.box = true; x.reveal(); x.frame(); x.close();
+  assert.equal(x.moves, 0, 'it was in view beside the form: seen, so never moved to');
+
+  x = w(); x.open = false; x.reveal();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'CONTROL: no other form open: the page moves at once, as before');
 });
 
 test('kosmos#8783: the wizard body fades its bottom edge only while content sits below (Mona Lisa\'s design)', () => {
