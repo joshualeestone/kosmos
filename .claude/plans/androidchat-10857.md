@@ -31,5 +31,5 @@ Addresses #10857 and #10699 (the Android halves; the iPhone and the board have b
 ## Checks
 - `ChatOfferedTest` (rules and sends) and `chat/ChatOfferedAnswersTest` (the real chat screen, native text measuring). Each rule was taken out in turn to see a test fail.
 - The app's readers were run on the answers of a throwaway board started from this code, not only on rows written by hand.
-- Looked at on an emulator (Android 15, 2026-12-16), the app's real screens against a throwaway board started from this code, no account: the wake hello and a typed hello, short and 80-character answers at normal and double text size, a double press (the board got one message), the search row. Not seen: a real phone, TalkBack, a sign-in.
+- Looked at on an emulator (Android 15, 2026-12-16), the app's real screens against a throwaway board started from this code, no account: the wake hello and a typed hello, short and 80-character answers at normal and double text size, a double press (the board got one message), the search row. Looked at again after the last fix, at double text size with the connection cut and restored: a reader part way up stayed on the same lines while the buttons went and came back, and a reader at the end had every answer in view. Not seen: a real phone, TalkBack, a sign-in, a real push.
 - The whole Android suite's result is in the PR.
