@@ -83,7 +83,9 @@ function clean(v, lines = false) {
   if (typeof v === 'number' || typeof v === 'boolean') return v;
   const s = lines
     ? String(v).replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ')
-      .replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '')   // reviews 2-4: a line of only spaces, tabs or no-break spaces is blank too; none at either end
+      .replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/[^\S\n]+$/, '').replace(/^\n+|\n+$/g, '')
+      // reviews 2-5: a line of only spaces, tabs or no-break spaces is blank too, and none is left at either end (callers
+      // trim, but a control character survives trim() and becomes a space only here: "\x07\nok")
     : String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
   return s.length > FIELD_MAX ? s.slice(0, FIELD_MAX) : s;
 }
