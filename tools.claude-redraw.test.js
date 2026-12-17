@@ -819,7 +819,7 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and a write
     assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read', installer: true } } }), '2.1.345');
     assert.equal(fs.readFileSync(w.passedFile(), 'utf8'), '{"version":"2.1.345"}\n', 'kept ' + junk);
   }
-  assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.tmp')), [], 'a temp file was left');
+  assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.')), [], 'a temp file was left');
   fresh();
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
   w.writeState(JSON.parse(JSON.stringify(KNOWN)));
