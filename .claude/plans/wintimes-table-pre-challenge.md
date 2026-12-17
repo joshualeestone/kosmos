@@ -2,12 +2,12 @@
 pre_challenge: true
 method: challenge-loop
 branch: wintimes-table
-diff_hash: 9fb23a2022c1212cdb535a12b7d5c9ec76fa31422c0b3dec82817f4119f75b8a
+diff_hash: 8b5e6147bb588a88f2047500df789d1e6b3d76bca7ff5e19790b8c396ad6c376
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T09:34:10Z
-iterations: 2
-converged: true
+timestamp: 2026-12-17T10:06:20Z
+iterations: 3
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -20,6 +20,7 @@ converged: true
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
 | 1 | 1 | WARNING | tools/windows-test-times.json | BRANCH | About 552 of 1097 entries are 0 s (sub-second files, the tool records whole seconds) | DEFERRED | the old table had the same share (443 of 879); balancing is no worse |
+| 3 | 3 | WARNING | tools.signin-dates-9977.test.js:196 | SELF | the exemption lets the table hold anything; nothing tests that it holds only test names and numbers | DEFERRED | the guard only looks for the reader's name, so the risk is small; a shape test would cost another round on a PR the queue waits for; worth a small follow-up |
 | 2 | 1 | CONVENTION | .claude/plans/wintimes-table.md | BRANCH | short plan, but it covers finished-means, why, how, rejected, weakest premise | DEFERRED | the reviewer itself found it complete; noted, not a defect |
 
 ### Iteration 1 (Sonnet): 1 warning, 1 convention note, 2 nits
@@ -34,3 +35,14 @@ converged: true
 ### Validation
 - validation_log_run_or_skip PASSED (hash 9fb23a2022c1); subdir CLAUDE.md audit rc=0.
 - engine/windows-tests-1777.test.js and tools.windows-test-times-9562.test.js: 34 of 34.
+
+### After CI (run 50021870911): tools.signin-dates-9977's privacy check found the table naming that test file
+- FIXED (e24b9c70f2): tools/windows-test-times.json on that check's MAY_NAME_IT, a literal path. Rejected: deleting the one key (it comes back with every rebuild).
+
+### Iteration 3 (Sonnet, at e24b9c70f2): 1 warning, 1 nit
+- [WARNING] nothing pins the table to test names and numbers: DEFERRED (ledger 3); converged recorded false for it.
+- [NIT] the comment's "holds nothing else" is true today but untested. Not taken (same as the warning).
+- [STRENGTH] the exemption is a literal path; the table's 1097 keys all end .test.js and every value is a number; every other tree-walking test passes (193 run, 0 fail); dropping the key would be worse.
+
+### Validation at e24b9c70f2
+- validation_log_run_or_skip PASSED (hash 8b5e6147bb58); audit rc=0. tools.signin-dates-9977, windows-tests-1777, windows-test-times-9562: 64 of 64.
