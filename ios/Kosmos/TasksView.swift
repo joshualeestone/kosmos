@@ -121,9 +121,11 @@ struct TasksTab: View {
         guard let flight = leaving.start() else { return }
         let epoch = client.chatEpoch
         Task {
-            var got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
+            let sent = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
             #if DEBUG
-            if got == nil { got = client.sampleLeaveMissed(project: t.projectId, number: t.number) }
+            let got = sent ?? client.sampleLeaveMissed(project: t.projectId, number: t.number)
+            #else
+            let got = sent
             #endif
             guard epoch == client.chatEpoch else { leaving.ended(flight); return }
             let line = Tasks.leaveMissedWords(number: t.number, status: got?.1.statusCode ?? 0, body: got?.0)

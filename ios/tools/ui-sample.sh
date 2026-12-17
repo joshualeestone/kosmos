@@ -292,7 +292,7 @@ if [ "$uikit" = 1 ]; then
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
   #   kosmos#11129: Pin tapped in both places; kosmos#11028: Leave it on a scrolled row, refused and left, and a pull;
   #   kosmos#10691: the rating ask's whole screen.
-  classes="$classes DesignShotsUITests:12"
+  classes="$classes DesignShotsUITests:13"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
