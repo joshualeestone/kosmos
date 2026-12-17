@@ -7348,8 +7348,14 @@ const HAIKU_ASSUMED_LIMIT = 200000;
 const HAIKU_1M_MODELS = /^claude-haiku-5-5$/;
 const HAIKU_MODELS = /^claude-haiku-/;
 
+/* #9760: a Bedrock inference-profile id (us.anthropic.claude-sonnet-5-5) is the Claude model behind a geography prefix,
+   and its -v1:0 version suffix. Group 1 is that Claude model's own id. */
+const BEDROCK_MODEL_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/;
+
 function limitFor(model) {
   if (!model) return null;
+  const bedrock = BEDROCK_MODEL_ID.exec(model);
+  if (bedrock) return limitFor(bedrock[1]);   // #9760: its memory is the Claude model's
   if (CONTEXT_LIMITS[model]) return { limit: CONTEXT_LIMITS[model], assumed: false };
   const undated = model.replace(/-\d{8}$/, '');
   if (CONTEXT_LIMITS[undated]) return { limit: CONTEXT_LIMITS[undated], assumed: false };
@@ -8839,8 +8845,7 @@ function readableModelId(id) {
 function modelDisplayName(id) {
   if (!id) return null;
   if (MODEL_NAMES[id]) return MODEL_NAMES[id];
-  // #9760: a Bedrock inference-profile id (us.anthropic.claude-sonnet-5-5) is the Claude model behind a geography prefix.
-  const bedrock = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/.exec(id);   // and its -v1:0 version suffix
+  const bedrock = BEDROCK_MODEL_ID.exec(id);   // #9760
   if (bedrock) return modelDisplayName(bedrock[1]);
   // Dated IDs (…-20251001) are the same model with a snapshot suffix.
   const undated = id.replace(/-\d{8}$/, '');

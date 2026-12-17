@@ -1192,8 +1192,9 @@ select:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
 /* #5510: the kind-of-business select sizes to its longest option ("A construction or trades business", 290px), which
    ran 3px past the Settings panel on a 360px phone. It may be no wider than its row; a long option is then shortened
    in the closed select only (the open list shows it whole). render-settings-fit-5510.js holds it. #5080: the language
-   select in the box below it shares the rule. */
-#community-industry, #agent-language { max-width: 100%; }
+   select in the box below it shares the rule. #9760: the agent's model select too, whose one option on Bedrock
+   ("Runs on AWS Bedrock Claude Sonnet 5.5") ran it 9px past its card on a 393px phone. */
+#community-industry, #agent-language, #d-model { max-width: 100%; }
 /* #2697 (Josh, design channel 2026-09-10, on the agent Profile tab): the three
    Profile fields each ran the full container width. Josh asked for Name ~25%,
    What they do ~50%, Reports to ~25%, each left-aligned on its own row. Scoped to
@@ -69328,7 +69329,11 @@ async function paintAccountPicker(a) {
     /* #1492: surface the fix at the point of pain. A signed-out account is why a
        stranded agent will not run, and the move above is the way off it (or sign
        the account back in). Directive, and honest about which path is on offer. */
-    msg.textContent = signedInTarget
+    /* #9760: a Bedrock account is never signed in or out here: "signed out" means its AWS profile is not set up on this
+       computer yet, so say that instead of asking for a sign-in it does not have. */
+    msg.textContent = acctLive && acctLive.authMode === 'aws'
+      ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or change it in Settings, AI Models.')
+      : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
       : 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models.';
   } else if (msg && !msg.textContent && unknownLive) {
@@ -69342,7 +69347,10 @@ async function paintAccountPicker(a) {
        the same cache without re-checking -- promising a retry that does not happen is
        the very not-true claim this branch exists to avoid. Same no-promise phrasing
        as the board-summary "We could not check your accounts just now." */
-    msg.textContent = 'We could not check just now whether the account this agent runs on is signed in.';
+    // #9760: a Bedrock account's check is local and never confirms AWS's sign-in, so this is its normal state, not a fault.
+    msg.textContent = acctLive && acctLive.authMode === 'aws'
+      ? 'AWS checks the sign-in when this agent runs.'
+      : 'We could not check just now whether the account this agent runs on is signed in.';
   } else if (msg && !msg.textContent && world.isKeyed && !currentDir) {
     /* #2338/#1492: the picker is LIVE (there are movable OpenAI accounts, so `ours` is
        true) but we could not resolve the account this agent currently runs on -- a
