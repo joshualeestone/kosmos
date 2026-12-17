@@ -994,6 +994,10 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     chk(await go33(900) && await page.evaluate(() => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
     chk(await go33(1200) === false, 'B33 premise: away as the chat opens');
     await page.evaluate(() => { document.getElementById('asb-close').classList.remove('on'); asbOpen(); });
+    await page.click('#asp-fold');
+    await page.waitForTimeout(300);
+    chk(await seen33(), 'B33 opening and closing the chat brings it back');
+    await page.evaluate(() => asbOpen());
     await go33(1300);
     await page.click('#asp-fold');
     await page.waitForTimeout(300);
