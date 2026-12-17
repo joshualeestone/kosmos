@@ -249,6 +249,22 @@ test('#2140 accountModels CONTROL: a 200 with a chat model still returns ok (the
   assert.ok(out.models.some((m) => /gpt-4o/i.test((m && (m.label || m.arg || m.key)) || '')), 'the good path must still list the account model');
 });
 
+test('#11421: a key whose name is taken, or with no codex to store it, is refused without being sent to OpenAI', async () => {
+  const dir = nodePath.join(SANDBOX, '.codex-takenfirst');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(nodePath.join(dir, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"sk-first"}');
+  let asked = 0;
+  openai.setFetcher(async () => { asked += 1; return { status: 200, body: { data: [] } }; });
+  try {
+    const key = 'sk-proj-takenfirst0000000000';
+    const taken = await openai.addWithKeyLive({ key, label: 'takenfirst', codexBin: FAKE_CODEX });
+    assert.match(taken.because, /already an OpenAI account by that name/);
+    const noRunner = await openai.addWithKeyLive({ key, label: 'norunnerfirst', codexBin: nodePath.join(SANDBOX, 'no-such-codex') });
+    assert.match(noRunner.because, /could not find the OpenAI runner/);
+    assert.equal(asked, 0, 'a key that could not be added was sent to OpenAI');
+  } finally { openai.setFetcher(null); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('#1315: a locally-invalid add (bad shape) passes straight through and never asks OpenAI', async () => {
   let asked = false;
   openai.setFetcher(async () => { asked = true; return { status: 200, body: { data: [] } }; });
@@ -1232,8 +1248,8 @@ test('#2095: a live-rejected add into a REUSED auth-less dir writes no name side
   try {
     const out = await openai.addWithKeyLive({ key: 'sk-proj-deadnamedkeyDEAD', label: 'reusename', codexBin: FAKE_CODEX });
     assert.equal(out.ok, false);
-    // The load-bearing assertion: no name sidecar. If one were left, nextWorkDir would later reuse this auth-less slot and rowFor would
-    // read this dead account's typed name onto a DIFFERENT account.
+    // The load-bearing assertion: no name sidecar. If one were left, nextWorkDir would later reuse this auth-less slot
+    // and rowFor would read this dead account's typed name onto a DIFFERENT account.
     assert.equal(fs.existsSync(nodePath.join(dir, '.kosmos-name')), false, 'a rejected key must leave no name file');
     assert.equal(fs.existsSync(nodePath.join(dir, 'auth.json')), false, 'a rejected key must leave no auth.json');
     assert.equal(openai.readName(dir), null);
