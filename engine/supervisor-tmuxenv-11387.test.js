@@ -112,9 +112,11 @@ test('kosmos#11387: an agent that starts the server leaves none of its own varia
 
 test('on a running server a pane still gets the names tmux takes from every client, such as the ssh agent', { skip: SKIP }, () => {
   start('"$TMUX_BIN" new-session', { SSH_AUTH_SOCK: '/board/sock' }, []);
+  // tmux 3.7's names are added to this tmux's own list, so an older tmux is tested with them too.
+  priv(['set-option', '-ga', 'update-environment', 'WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE']);
   // The names are this tmux's own list, read from it, so a tmux that takes another one is seen here.
   const names = priv(['show-options', '-gv', 'update-environment']).stdout.split(/\s+/).filter((s) => /^[A-Z][A-Z0-9_]*$/.test(s));
-  assert.ok(names.includes('SSH_AUTH_SOCK'), `could not read update-environment: ${names}`);
+  assert.ok(names.includes('SSH_AUTH_SOCK') && names.includes('XDG_SESSION_DESKTOP'), `could not read update-environment: ${names}`);
   const vars = Object.fromEntries(names.map((k) => [k, `client-${k}`]));
   assert.deepEqual(start('tmux_new_session', vars, names), vars);
 });
