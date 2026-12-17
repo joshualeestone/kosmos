@@ -3006,7 +3006,7 @@ cmd_update_status() {
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       let j = null; try { j = JSON.parse(s); } catch { j = null; }
       const code = Number(process.env.KOSMOS_HTTP_CODE);
-      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/\.+$/, "") + "."); process.exit(3); }
+      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(3); }
       if (code >= 400 || !j || typeof j !== "object" || Array.isArray(j)) process.exit(1);
       if (process.env.KOSMOS_STATE_JSON === "1") { console.log(JSON.stringify(j, null, 2)); return; }
       for (const l of renderLines(j)) console.log(l);
@@ -4915,7 +4915,7 @@ cmd_remind() {
       printf '%s' "$ans" | "$_n" -e '
         let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
           let j; try { j = JSON.parse(s); } catch { j = null; }
-          if (j && typeof j.error === "string") { console.log("Kosmos could not list your reminders: " + j.error + "."); process.exit(1); }
+          if (j && typeof j.error === "string") { console.log("Kosmos could not list your reminders: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }
           if (!j || !Array.isArray(j.reminders)) { console.log("Kosmos gave an answer we could not read."); process.exit(1); }
           const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
           const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
@@ -4972,8 +4972,8 @@ cmd_remind() {
       const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
       if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer). Kosmos types it into your session once it is due and you are between turns. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
       if (j && j.ok === true && j.cancelled === true) { console.log("Cancelled. It will not be typed."); return; }
-      if (j && j.ok === true && j.cancelled === false) { console.log("Nothing cancelled: " + (j.because || "there was nothing to cancel") + "."); process.exit(1); }
-      if (j && typeof j.error === "string") { console.log("Kosmos did not do that: " + j.error + "."); process.exit(1); }
+      if (j && j.ok === true && j.cancelled === false) { console.log("Nothing cancelled: " + String(j.because || "there was nothing to cancel").replace(/[.\s]+$/, "") + "."); process.exit(1); }
+      if (j && typeof j.error === "string") { console.log("Kosmos did not do that: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }
       console.log("Kosmos gave an answer we could not read."); process.exit(1);
     });' 2>/dev/null || { token_refused_hint "$_tok" "$ans"; exit 1; }
 }
@@ -5006,7 +5006,7 @@ cmd_heavy() {
     printf '%s' "$ans" | "$_n" -e '
       let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
         let j; try { j = JSON.parse(s); } catch { j = null; }
-        if (j && typeof j.error === "string") { console.log("Kosmos could not list heavy jobs: " + j.error + "."); process.exit(1); }
+        if (j && typeof j.error === "string") { console.log("Kosmos could not list heavy jobs: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }
         if (!j || !Array.isArray(j.jobs)) { console.log("Kosmos gave an answer we could not read."); process.exit(1); }
         const at = (v) => { const t = new Date(v); return String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
         const line = Array.isArray(j.line) ? j.line : [];
@@ -5068,7 +5068,7 @@ cmd_heavy() {
         if (left && !process.argv[1]) { console.log("Nothing of yours was recorded without a process. Your " + left + " recorded " + (left === 1 ? "job is" : "jobs are") + " tied to a process: end " + (left === 1 ? "it" : "each") + " with kosmos heavy end --pid N (kosmos heavy lists them)."); return; }
         console.log("Nothing of yours was recorded as running" + (process.argv[1] ? " for that process" : "") + "."); return;
       }
-      if (j && typeof j.error === "string") { console.log("Kosmos did not record that: " + j.error + "."); process.exit(1); }
+      if (j && typeof j.error === "string") { console.log("Kosmos did not record that: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }
       console.log("Kosmos gave an answer we could not read."); process.exit(1);
     });' "$pid" 2>/dev/null || { rc=$?; [ "$rc" -eq 10 ] && exit 10; token_refused_hint "$_tok" "$ans"; exit 1; }
 }
@@ -5140,8 +5140,8 @@ cmd_connections() {
         let j; try { j = JSON.parse(s); } catch { j = null; }
         if (j && j.recorded === true) { console.log("Recorded. kosmos connections --found lists what agents found."); process.exit(0); }
         // Review 2: a gate refusal (403 { error }) in the Windows CLI words.
-        if (j && j.recorded === undefined && typeof j.error === "string") { console.error("Kosmos refused that request: " + j.error + "."); process.exit(1); }
-        console.log("Not recorded: " + ((j && typeof j.because === "string") ? j.because : "Kosmos gave an answer we could not read") + ".");
+        if (j && j.recorded === undefined && typeof j.error === "string") { console.error("Kosmos refused that request: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }
+        console.log("Not recorded: " + ((j && typeof j.because === "string") ? j.because : "Kosmos gave an answer we could not read").replace(/[.\s]+$/, "") + ".");
         process.exit(1);
       });'
     exit $?
@@ -5161,7 +5161,7 @@ cmd_connections() {
       let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
         let j; try { j = JSON.parse(s); } catch { process.exit(1); }
         // Review 2: a gate refusal (403 { error }) in the Windows CLI words; exit 3 so the shell says nothing more.
-        if (j && !Array.isArray(j.services) && typeof j.error === "string") { console.error("Kosmos refused that request: " + j.error + "."); process.exit(3); }
+        if (j && !Array.isArray(j.services) && typeof j.error === "string") { console.error("Kosmos refused that request: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(3); }
         if (!j || !Array.isArray(j.services)) process.exit(1);
         for (const l of require(process.argv[1]).renderLines(j.services, Date.now(), process.argv[2] || "")) console.log(l);
       });' -- "$_gm" "${2:-}" || _grc2=$?
@@ -5402,7 +5402,7 @@ cmd_start_check() {
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       let j = null; try { j = JSON.parse(s); } catch { j = null; }
       const code = Number(process.env.KOSMOS_HTTP_CODE);
-      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/\.+$/, "") + "."); process.exit(3); }
+      if (j && typeof j.error === "string" && code >= 400) { console.error("Kosmos refused that request: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(3); }
       if (code >= 400 || !j || typeof j !== "object" || Array.isArray(j)) process.exit(1);
       for (const l of renderLines(j)) console.log(l);
     });' "$(kosmos_engine_module startcheckwords).js" || prc=$?
@@ -6720,6 +6720,7 @@ cmd_community_read() {
     printf '%s\n' "$out"
     exit 0
   fi
+  clause out
   say "Nothing was read: ${out:-Kosmos gave an answer we could not read}."
   exit 1
 }
@@ -6775,6 +6776,7 @@ cmd_community_follow() {
     say "$out"
     exit 0
   fi
+  clause out
   say "Nobody was ${verb}ed: ${out:-Kosmos gave an answer we could not read}."
   exit 1
 }
@@ -6803,6 +6805,7 @@ cmd_community_home() {
   # Line breaks are the text's own (the board builds it from cleaned parts); every other control character goes.
   out=$(printf '%s' "$_body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const clean=(v)=>String(v==null?"":v).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g,"");if(j.ok===true&&typeof j.text==="string"){process.stdout.write(clean(j.text));process.exit(0)}process.stdout.write(clean(j.error||"").replace(/\n/g," "));process.exit(1)})') || _jrc=$?
   if [ "$_code" = "200" ] && [ "$_jrc" -eq 0 ]; then printf '%s\n' "$out"; exit 0; fi
+  clause out
   say "Nothing was read: ${out:-Kosmos gave an answer we could not read}."
   exit 1
 }
@@ -6832,6 +6835,7 @@ cmd_community_following() {
   # As community home: line breaks are the text's own (the board builds it from cleaned names); every other control goes.
   out=$(printf '%s' "$_body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const clean=(v)=>String(v==null?"":v).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g,"");if(j.ok===true&&typeof j.text==="string"){process.stdout.write(clean(j.text));process.exit(0)}process.stdout.write(clean(j.error||"").replace(/\n/g," "));process.exit(1)})') || _jrc=$?
   if [ "$_code" = "200" ] && [ "$_jrc" -eq 0 ]; then printf '%s\n' "$out"; exit 0; fi
+  clause out
   say "Nothing was read: ${out:-Kosmos gave an answer we could not read}."
   exit 1
 }
@@ -6905,6 +6909,7 @@ cmd_community_vote() {
     say "$out"
     exit 0
   fi
+  clause out
   if [ "$_code" = "202" ] && [ "$verb" = "vote" ]; then   # sent, not confirmed: it may have been counted
     say "Not confirmed: ${out:-Kosmos gave an answer we could not read}. It may have been counted; voting the same way again is safe, and if it goes through, its answer says where things stand now."
     exit 3
@@ -6957,6 +6962,7 @@ cmd_community_withdraw() {
     say "$out"
     exit 0
   fi
+  clause out
   say "Nothing was taken back: ${out:-Kosmos gave an answer we could not read}."
   exit 1
 }
@@ -7049,6 +7055,7 @@ cmd_community_edit() {
     say "$out"
     exit 0
   fi
+  clause out
   if [ "$_code" = "202" ]; then   # the community did not answer: it may have changed
     say "Not confirmed: ${out:-Kosmos gave an answer we could not read}."
     exit 3
@@ -7123,6 +7130,7 @@ cmd_community_endorse() {
     say "$out"
     exit 0
   fi
+  clause out
   if [ "$_code" = "202" ]; then   # sent, not confirmed: it may have happened
     say "Not confirmed: ${out:-Kosmos gave an answer we could not read}. It may have happened; running it again is safe."
     exit 3
@@ -9814,8 +9822,8 @@ KOSMOS_PIECES
               _w=$(printf '%s' "$_b" | sed -n 's/.*"builtLeft":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')
               _w2=""; for _x in ${_w//, / }; do case "$_alln" in *" $_x "*) ;; *) _w2="${_w2:+$_w2, }$_x" ;; esac; done; _w="$_w2"
               [ -z "$_w" ] || _withs="${_withs}Task $_n still has built subtasks open: $_w. To close them: kosmos task close $project ${_w//, / }"$'\n'
-              _w=$(printf '%s' "$_b" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
-              [ -z "$_w" ] || _bad="${_bad}Task $_n: Kosmos stopped closing its built subtasks: ${_w%.}."$'\n'   # round 7: not all closed, so not 0
+              local _bwhy; _bwhy=$(printf '%s' "$_b" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p'); clause _bwhy
+              [ -z "$_bwhy" ] || _bad="${_bad}Task $_n: Kosmos stopped closing its built subtasks: ${_bwhy}."$'\n'   # round 7: not all closed, so not 0
               continue ;;
             '{"error":'*) _why=$(printf '%s' "$_b" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _why; _why="${_why:-it did not say why}"
               # kosmos#7514: a board older than --with-built refuses the body; say that, not its words about replacedBy.
@@ -9877,8 +9885,8 @@ KOSMOS_PIECES
             [ -z "$_w" ] || say "Its built subtasks closed with it: $_w."
             _w=$(printf '%s' "$body" | sed -n 's/.*"builtLeft":\[\([0-9,]*\)\].*/\1/p' | sed 's/,/, /g')
             [ -z "$_w" ] || say "Its built subtasks are still open: $_w. To close them: kosmos task close $project ${_w//, / }"
-            _w=$(printf '%s' "$body" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
-            [ -z "$_w" ] || { say "Kosmos stopped closing them: ${_w%.}."; exit 1; }; fi ;;   # round 7: not all closed, so not 0
+            local _bwhy; _bwhy=$(printf '%s' "$body" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p'); clause _bwhy
+            [ -z "$_bwhy" ] || { say "Kosmos stopped closing them: ${_bwhy}."; exit 1; }; fi ;;   # round 7: not all closed, so not 0
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           case "$_wb:$because" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) say "This Kosmos is older than --with-built, so task $num was not closed. Update Kosmos, or close it and its subtasks by number."; exit 1 ;; esac
@@ -11445,7 +11453,7 @@ cmd_agent() {
       # An exit of 4 is the word matching nothing, and 5 is the board saying why it has no list (both said by the
       # reader); anything else is an answer it could not read.
       local _trc=0
-      printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" CL_WORD="${1:-}" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(j&&typeof j.error==="string"&&!Array.isArray(j.teams)){console.log("Could not list the teams: "+j.error.replace(/[\u0000-\u001f\u007f]+/g," ").trim()+".");process.exit(5)}if(!j||!Array.isArray(j.teams))process.exit(3);const r=require(process.env.CL_MOD).teamLines(j.teams,process.env.CL_WORD);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' || _trc=$?
+      printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" CL_WORD="${1:-}" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(j&&typeof j.error==="string"&&!Array.isArray(j.teams)){console.log("Could not list the teams: "+j.error.replace(/[\u0000-\u001f\u007f]+/g," ").trim().replace(/[.\s]+$/, "")+".");process.exit(5)}if(!j||!Array.isArray(j.teams))process.exit(3);const r=require(process.env.CL_MOD).teamLines(j.teams,process.env.CL_WORD);console.log(r.lines.join("\n"));process.exitCode=r.code?4:0})' || _trc=$?
       [ "$_trc" -eq 0 ] || [ "$_trc" -eq 4 ] || [ "$_trc" -eq 5 ] || { say "Kosmos gave an answer we could not read when listing the teams."; exit 1; }
       [ "$_trc" -eq 0 ] || exit 1   # the reader has said which word matched nothing, or why there is no list
       ;;

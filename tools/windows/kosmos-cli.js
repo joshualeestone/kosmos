@@ -893,7 +893,7 @@ async function verbMsg(ctx, args) {
 /* kosmos#10591, as install/kosmos: a group's answer is the board's own lines, one per agent, and an outcome for the exit
    code (all 0; some 1, safe to send again; maybe 3, do not; none 1). */
 function sayGroup(ctx, g, to, keepPiped, haveSid) {
-  if (typeof g.refused === 'string') { ctx.err('Nothing was sent: ' + (g.refused || 'Kosmos did not say why') + '.'); keepPiped(); return 1; }
+  if (typeof g.refused === 'string') { ctx.err('Nothing was sent: ' + (clause(g.refused) || 'Kosmos did not say why') + '.'); keepPiped(); return 1; }
   const gid = typeof g.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(g.id) ? g.id : '';
   const report = typeof g.report === 'string' ? g.report : '';
   ctx.out('One message' + (gid ? ', ' + gid + ',' : '') + ' to ' + to + ':');
@@ -1363,7 +1363,7 @@ async function verbPost(ctx, args) {
       if (pin !== null) say('It was not pinned: this Kosmos is older than --pin. Update Kosmos, then kosmos room pin ' + project + ' <post-id> --kind ' + pin + '.');
       return;
     }
-    if (typeof p.because === 'string') { say('It was not pinned: ' + p.because + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
+    if (typeof p.because === 'string') { say('It was not pinned: ' + clause(p.because) + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };
   /* kosmos#11171, as install/kosmos: whether the room took it as the correction it was sent as. */
@@ -1476,7 +1476,7 @@ async function verbPost(ctx, args) {
        switched off in this project, or there is no other member), so it is never "everyone on it has it". No outcomes
        at all (an older board) keeps the old verdict. */
     const nobody = !!d.outcomes && typeof d.outcomes === 'object' && !Array.isArray(d.outcomes) && outs.length === 0;
-    const why = typeof d.because === 'string' && d.because ? d.because : '';   // round 4: a pause; the post did address them
+    const why = typeof d.because === 'string' ? clause(d.because) : '';   // round 4: a pause; the post did address them
     const hint = ' To wake an agent, start with \'YourName -> Their Name:\', @-name them, or use @all; to answer the person, write plainly.';
     const nobodyHint = ' To reach a switched-off member anyway, name them: start with \'YourName -> Their Name:\' or @-name them (@all does not reach them).';   // kosmos#8569: a named member is reached even when switched off
     ctx.out(nobody ? 'Posted to ' + project + '.' + (why ? '' : ' It woke no agent on this computer: no other member of this project is switched on here (or none is on this computer). The person can still read it in the room.' + nobodyHint)
@@ -2040,7 +2040,7 @@ async function roomPin(ctx, args, verb) {
     }
     return 0;
   }
-  const because = r.json && typeof r.json.error === 'string' ? r.json.error : '';
+  const because = r.json && typeof r.json.error === 'string' ? clause(r.json.error) : '';
   ctx.err('Kosmos did not ' + verb + ' that post: ' + (because || 'it did not say why') + '.');
   return 1;
 }
@@ -2081,7 +2081,7 @@ async function verbNotice(ctx, args) {
     return 3;
   }
   if (r.status >= 200 && r.status < 300) { ctx.out('Written to ' + project + ' as a Kosmos notice from ' + source + '.'); return 0; }
-  const because = r.json && typeof r.json.error === 'string' ? r.json.error : '';
+  const because = r.json && typeof r.json.error === 'string' ? clause(r.json.error) : '';
   if (r.status === 404) {
     ctx.err(/no project by that name/.test(because) ? 'There is no project called "' + project + '", so there is no room to write into.'
       : 'This board does not know kosmos notice yet: update Kosmos, then try again.');
@@ -2527,7 +2527,7 @@ async function taskClose(ctx, args) {
           // kosmos#7514: a hint never names a subtask this same command closes (it is one of `all`).
           const left = closedWithOf(one.json.task, 'builtLeft').split(', ').filter((x) => x && !all.includes(x)).join(', ');
           if (left) withs.push('Task ' + n + ' still has built subtasks open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
-          if (typeof one.json.task.builtLeftWhy === 'string' && one.json.task.builtLeftWhy) bad.push('Task ' + n + ': Kosmos stopped closing its built subtasks: ' + one.json.task.builtLeftWhy.replace(/\.$/, '') + '.');   // round 7: not 0
+          if (typeof one.json.task.builtLeftWhy === 'string' && one.json.task.builtLeftWhy) bad.push('Task ' + n + ': Kosmos stopped closing its built subtasks: ' + clause(one.json.task.builtLeftWhy) + '.');   // round 7: not 0
           continue;
         }
         // As install/kosmos: an error the board left empty did not say why; anything else is an answer we could not read.
@@ -2583,7 +2583,7 @@ async function taskClose(ctx, args) {
     const left = closedWithOf(r.json.task, 'builtLeft');
     if (left) ctx.out('Its built subtasks are still open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
     // Round 7: not all closed, so not 0.
-    if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + r.json.task.builtLeftWhy.replace(/\.$/, '') + '.'); return 1; }
+    if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + clause(r.json.task.builtLeftWhy) + '.'); return 1; }
     return 0;
   }
   if (olderBoard(ctx.refusedBy(r))) { ctx.err('This Kosmos is older than --with-built, so task ' + num + ' was not closed. Update Kosmos, or close it and its subtasks by number.'); return 1; }
@@ -3462,7 +3462,7 @@ async function taskCheck(ctx, args) {
       continue;
     }
     // #8668, as install/kosmos: name the check, and say what was not recorded.
-    if (ctx.refusedBy(r)) { ctx.err('Kosmos did not report check ' + which + ' on task ' + num + ': ' + String(ctx.refusedBy(r)).replace(/\.$/, '') + '. Nothing was recorded for check ' + which + '; a check Kosmos already accepted is unchanged.' + stop); return 1; }
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos did not report check ' + which + ' on task ' + num + ': ' + ctx.refusedBy(r) + '. Nothing was recorded for check ' + which + '; a check Kosmos already accepted is unchanged.' + stop); return 1; }
     ctx.err('Kosmos gave an answer we could not read when reporting that check.' + stop);
     return 1;
   }
@@ -3537,7 +3537,7 @@ async function taskReview(ctx, args) {
     ctx.out('Kosmos told nobody. To tell whoever holds it, run: kosmos task message ' + project + ' ' + num + ' "<what to say>"');
     return 0;
   }
-  if (ctx.refusedBy(r)) { ctx.err('Kosmos did not record that review: ' + String(ctx.refusedBy(r)).replace(/\.$/, '') + '.'); return 1; }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos did not record that review: ' + ctx.refusedBy(r) + '.'); return 1; }
   ctx.err('Kosmos gave an answer we could not read when recording that review. Nothing is known to be recorded: see kosmos task activity ' + project + ' ' + num + ' before you run it again.');
   return 1;
 }
@@ -4022,7 +4022,7 @@ async function verbRemind(ctx, args) {
   const j = r.json;
   if (r.status === 200 && j && j.ok === true && j.reminder) { ctx.out('Set ' + j.reminder.id + ' for ' + remindWhen(j.reminder.at) + ' (the clock of this computer). Kosmos types it into your session once it is due and you are between turns. kosmos remind cancel ' + j.reminder.id + ' takes it back.'); return 0; }
   if (r.status === 200 && j && j.ok === true && j.cancelled === true) { ctx.out('Cancelled. It will not be typed.'); return 0; }
-  if (r.status === 200 && j && j.ok === true && j.cancelled === false) { ctx.err('Nothing cancelled: ' + (j.because || 'there was nothing to cancel') + '.'); return 1; }
+  if (r.status === 200 && j && j.ok === true && j.cancelled === false) { ctx.err('Nothing cancelled: ' + (clause(j.because) || 'there was nothing to cancel') + '.'); return 1; }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos did not do that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
   ctx.err('Kosmos gave an answer we could not read.');
   return 1;
@@ -4355,7 +4355,7 @@ async function agentTeams(ctx, args) {
   if (!r.reached) return ctx.unreachable('list the teams');
   const j = r.json;
   if (j && typeof j.error === 'string' && !Array.isArray(j.teams)) {
-    ctx.err('Could not list the teams: ' + j.error.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() + '.');
+    ctx.err('Could not list the teams: ' + clause(j.error.replace(/[\u0000-\u001f\u007f]+/g, ' ')).trim() + '.');
     return 1;
   }
   const teams = j && Array.isArray(j.teams) ? j.teams : null;
@@ -5706,7 +5706,7 @@ async function verbConnections(ctx, args) {
     if (!rf.reached) return ctx.unreachable('record that');
     if (ctx.refusedBy(rf)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(rf) + '.'); return 1; }
     if (rf.json && rf.json.recorded === true) { ctx.out('Recorded. kosmos connections --found lists what agents found.'); return 0; }
-    ctx.out('Not recorded: ' + (rf.json && typeof rf.json.because === 'string' ? rf.json.because : 'Kosmos gave an answer we could not read') + '.');
+    ctx.out('Not recorded: ' + (rf.json && typeof rf.json.because === 'string' ? clause(rf.json.because) : 'Kosmos gave an answer we could not read') + '.');
     return 1;
   }
   if (args && args[0] === '--found') {

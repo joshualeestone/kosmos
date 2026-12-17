@@ -5,7 +5,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * already ended in one printed "..". One helper, clause(), takes it off first, as tools/windows/kosmos-cli.js does.
  *   - the refusals of a spread of commands, typed against a stub board;
  *   - the helper gives what the Windows clause() gives;
- *   - every line that joins a reason to a stop has its reason trimmed where it is read.
+ *   - a sweep of the Windows command for a reason joined to a stop without clause();
+ *   - a sweep of install/kosmos as text: a reason read in shell or in inline node is trimmed before a stop is added.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,7 +35,7 @@ async function withBoard(answer, fn) {   // the health page for healthy(), `answ
     res.writeHead(answer.code, { 'content-type': 'application/json' }); res.end(JSON.stringify(answer.body));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  try { return await fn({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '%42' }); }
+  try { return await fn({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(server.address().port), TMUX_PANE: '%42', KOSMOS_AGENT_TOKEN: 'a'.repeat(64) }); }
   finally { await new Promise((r) => server.close(r)); }
 }
 
@@ -45,6 +46,9 @@ const REFUSALS = [
   [['task', 'reopen', 'p', '3'], error, 'Kosmos could not reopen that task: '],
   [['agent', 'list'], error, 'Kosmos could not list the agents: '],
   [['room', 'pin', 'p', 'm3'], error, 'Kosmos did not pin that post: '],
+  [['community', 'home'], error, 'Nothing was read: '],
+  [['remind', 'list'], error, 'Kosmos could not list your reminders: '],
+  [['agent', 'teams'], error, 'Could not list the teams: '],
 ];
 test('a refusal ends in one full stop, whether or not its reason had one', { skip: SKIP }, async () => {
   for (const [args, shape, lead] of REFUSALS) {
@@ -54,6 +58,16 @@ test('a refusal ends in one full stop, whether or not its reason had one', { ski
       assert.notEqual(out.code, 0, args.join(' ') + ' was refused, so it must not exit 0');
     }
   }
+});
+
+test('the Windows command trims a reason it reads straight from an answer (refusedBy trims the rest)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8');
+  assert.match(src, /refusedBy: \(r\) => .*\? clause\(r\.json\.error\) : null,/);
+  const JOIN = /\.(?:because|refused|error|builtLeftWhy)\b(?:\.\w+\([^;]*?\))*(?: \|\| '[^']*')?(?: : '[^']*')?\)? \+ '\./;
+  const raw = (text) => text.split('\n').filter((l) => JOIN.test(l) && !/clause\([^;]*\.(?:because|refused|error|builtLeftWhy)/.test(l));
+  assert.deepEqual(raw(src), []);
+  const before = src.replace('clause(p.because)', 'p.because').replace('clause(g.refused)', 'g.refused').replace('clause(r.json.task.builtLeftWhy)', "r.json.task.builtLeftWhy.replace(/\\.$/, '')");
+  assert.equal(raw(before).length, 3, 'CONTROL: each untrimmed join is seen');
 });
 
 test('clause() gives what the Windows clause() gives', { skip: SKIP }, () => {
@@ -72,7 +86,8 @@ test('clause() gives what the Windows clause() gives', { skip: SKIP }, () => {
    come before the first line that joins it to a full stop. A second read starts over, so a read in one arm of a case
    can hide a missing clause for a later arm: give each thing read its own variable. */
 const NAMED = /(?:because|why)$/;
-const FIELD = /([A-Za-z_]\w*)=\$\(.*"(?:error|because|refused)":/;
+const FIELD = /([A-Za-z_]\w*)=\$\(.*(?:"(?:error|because|refused|builtLeftWhy)":|\bj\.(?:error|because)\b)/;
+const INLINE = /\bj\.(?:error|because)\b[^;]*?\+ ?"\."/g;   // in node: a reason, then + "."
 function untrimmed(src) {
   const lines = src.split('\n').map((l) => (/^\s*#/.test(l) ? '' : l));
   const reasons = new Set(lines.map((l) => FIELD.exec(l)).filter(Boolean).map((m) => m[1]));
@@ -89,17 +104,23 @@ function untrimmed(src) {
       if (next && next[2]) bad.push((i + 1) + ' ' + v + ': ' + l.trim().slice(0, 120));
     }
   });
-  return { bad, reads, trimmed };
+  let inline = 0;
+  lines.forEach((l, i) => {
+    for (const m of l.matchAll(INLINE)) { inline += 1; if (!m[0].includes('.replace(/[.\\s]+$/, "")')) bad.push((i + 1) + ' node: ' + m[0].slice(0, 120)); }
+  });
+  return { bad, reads, trimmed, inline };
 }
 test('every reason that a line joins to a full stop is trimmed where it is read', () => {
   const r = untrimmed(SRC);
-  assert.ok(r.reads > 50 && r.trimmed > 50, 'the sweep read too little to mean anything: ' + JSON.stringify(r));
+  assert.ok(r.reads > 50 && r.trimmed > 50 && r.inline > 8, 'the sweep read too little to mean anything: ' + JSON.stringify(r));
   assert.deepEqual(r.bad, [], 'run clause on each of these, or a reason that ends in a full stop prints two');
 });
 test('CONTROL: the sweep sees a read whose clause is gone, and a new join under any name', () => {
-  const one = SRC.replace('; clause _ckerr', '');
-  assert.notEqual(one, SRC);
-  assert.equal(untrimmed(one).bad.length, 1);
+  for (const gone of ['; clause _ckerr', '; clause _bwhy', '\n  clause out', '.replace(/[.\\s]+$/, "")']) {
+    const one = SRC.replace(gone, '');
+    assert.notEqual(one, SRC, gone);
+    assert.equal(untrimmed(one).bad.length, 1, gone);
+  }
   const fresh = SRC + '\n_said=$(printf \'%s\' "$body" | sed -n \'s/.*"error":"\\([^"]*\\)".*/\\1/p\')\nsay "No: ${_said:-it did not say why}."\n';
   assert.deepEqual(untrimmed(fresh).bad.map((b) => b.split(' ')[1]), ['_said:']);
 });
