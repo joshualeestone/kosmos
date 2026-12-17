@@ -586,13 +586,17 @@ _take_files() {
 KOSMOS_FROM_STDIN=0
 TASK_MSG_STDIN_HOW="kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
 _take_stdin_flag() {
-  local _past=0 _a _keep=()
+  local _past=0 _a _keep=() _path=0
   KOSMOS_FROM_STDIN=0
   for _a in ${KOSMOS_TO_REST[@]+"${KOSMOS_TO_REST[@]}"}; do
+    # Review 4: the word after --file is its path, as _take_to keeps the pair, so `--file --stdin x` is refused by
+    # _take_files as a path that is an option, never read as --stdin with x attached.
+    if [ "$_path" = 1 ]; then _path=0; _keep+=("$_a"); continue; fi
     if [ "$_past" = 0 ]; then
       case "$_a" in
         --) _past=1 ;;
         --stdin) KOSMOS_FROM_STDIN=1; continue ;;
+        --file) _path=1 ;;
       esac
     fi
     _keep+=("$_a")
