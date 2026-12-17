@@ -400,9 +400,25 @@ test('#9760 piece 1b: with Bedrock\'s switch on, GET offers it as an aws vendor 
     // A second account with the same name is refused, as for every vendor.
     r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1', label: 'br' });
     assert.equal(r.status, 409);
+    // The Bedrock form sends no name: each unnamed account is named for its profile and region, so a second one can be
+    // added, and the check's own flag says the profile was found.
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1' });
+    const first = await r.json();
+    assert.equal(r.status, 200, 'an unnamed Bedrock account was refused: ' + JSON.stringify(first));
+    assert.equal(first.connection.profileFound, true, 'the add did not pass on that the profile was found');
+    assert.ok(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-acme-us-east-1', 'kosmos-vendor.json')), 'not stored under its profile and region');
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-west-2' });
+    assert.equal(r.status, 200, 'a second unnamed Bedrock account was refused: ' + JSON.stringify(await r.json()));
+    assert.ok(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-acme-us-west-2', 'kosmos-vendor.json')));
+    // The same profile and region again: refused in words that do not ask for a name the form does not have.
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1' });
+    assert.equal(r.status, 409);
+    const dup = (await r.json()).error;
+    assert.match(dup, /this AWS profile and region are already added/);
+    assert.doesNotMatch(dup, /another name/);
   } finally {
     sw.setVendorAt(SANDBOX, 'bedrock', false);
     fs.rmSync(awsDir, { recursive: true, force: true });
-    fs.rmSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br'), { recursive: true, force: true });
+    for (const d of ['br', 'acme-us-east-1', 'acme-us-west-2']) fs.rmSync(nodePath.join(SANDBOX, '.kosmos-bedrock-' + d), { recursive: true, force: true });
   }
 });

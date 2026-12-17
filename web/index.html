@@ -1195,13 +1195,8 @@ select:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
 /* #5510: the kind-of-business select sizes to its longest option ("A construction or trades business", 290px), which
    ran 3px past the Settings panel on a 360px phone. It may be no wider than its row; a long option is then shortened
    in the closed select only (the open list shows it whole). render-settings-fit-5510.js holds it. #5080: the language
-   select in the box below it shares the rule. #9760: the agent's model select too, whose one option on Bedrock
-   ("Runs on AWS Bedrock Claude Sonnet 5.5") ran it 9px past its card on a 393px phone. */
-#community-industry, #agent-language, #d-model { max-width: 100%; }
-/* #9760: #d-current-rows is a flex item of its own row, so its floor is its widest line: on Bedrock the model select's one
-   long option ("Runs on AWS Bedrock Claude Sonnet 5.5"), which ran the block 8px past its card on a 393px phone. With
-   the floor lowered, the select's max-width above holds it to the row. */
-#d-current-rows, #d-model { min-width: 0; }
+   select in the box below it shares the rule. */
+#community-industry, #agent-language { max-width: 100%; }
 /* #2697 (Josh, design channel 2026-09-10, on the agent Profile tab): the three
    Profile fields each ran the full container width. Josh asked for Name ~25%,
    What they do ~50%, Reports to ~25%, each left-aligned on its own row. Scoped to
@@ -69256,9 +69251,10 @@ async function paintAccountPicker(a) {
   { const hint = document.getElementById('d-move-hint');
     const PER_HOME = { openai: 'Codex', google: 'Gemini', xai: 'Grok', alibaba: 'Qwen', deepseek: 'DeepSeek', glm: 'Z.ai GLM', minimax: 'MiniMax', kimi: 'Kimi', bedrock: 'AWS Bedrock' };
     const chat = Object.hasOwn(PER_HOME, world.keyedProvider) ? PER_HOME[world.keyedProvider] : '';
-    const words = (chat
+    const words = chat
       ? 'Moving it to another account takes its files and projects with it; its earlier ' + chat + ' chat stays with the account it was on.'
-      : MOVE_HINT_STOCK.replace(/ Moving is how .*$/, '')) + ' Moving is how you take an agent off an account that is running out.';
+        + MOVE_HINT_STOCK.slice(MOVE_HINT_STOCK.indexOf(' Moving is how'))
+      : MOVE_HINT_STOCK;
     if (hint && hint.textContent !== words) hint.textContent = words; }
   /* #1959: decide from the OBSERVED-liveness badge (acctUsableLogin), not raw
      state === 'connected'. signedOut is now true for a `rejected` current account

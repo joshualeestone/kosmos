@@ -214,10 +214,8 @@ test('#9760: a Muse or Antigravity agent gets the stock move sentence back, and 
   assert.match(branch, /moveHint\.textContent = MOVE_HINT_STOCK/, 'the no-account branch no longer puts the stock sentence back');
 });
 
-test('#9760: the Bedrock saved message and the not-set-up words read the check\'s flags, which the server passes on', () => {
-  const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
-  assert.equal((SERVER.match(/const connection = \{ state: live\.state, because: live\.because, \.\.\.\(live\.profileFound === true \? \{ profileFound: true \} : \{\}\) \};/g) || []).length, 2,
-    'an add handler no longer passes profileFound on');
+test('#9760: the Bedrock saved message and the not-set-up words read the check\'s flags', () => {
+  // That the Bedrock add passes profileFound on is proved by sending one: server.compat-accounts-7206.test.js (piece 1b).
   assert.match(PAGE, /const awsFound = aws && !!\(out && out\.connection && out\.connection\.profileFound === true\);/, 'the saved message no longer reads profileFound');
   assert.match(PAGE, /\? \(!awsFound && out && out\.connection && out\.connection\.because \? 'It is saved\. '/, 'a found profile no longer hides the check\'s reason');
   assert.match(PAGE, /acctLive\.authMode === 'aws' && acctLive\.connection && acctLive\.connection\.profileMissing === true/, 'the not-set-up words no longer read profileMissing');

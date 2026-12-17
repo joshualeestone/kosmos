@@ -4836,7 +4836,7 @@ function handleQwenAccountStore(req, res) {
       catch { giveBack(); sendJson(res, 400, { error: 'we could not save this Qwen account on this computer' }); return; }
       if (typeof body.name === 'string' && body.name.trim()) qwenAccounts.writeName(named.dir, body.name);
       const account = qwenAccounts.list().find((a) => a.dir === named.dir) || null;
-      const connection = { state: live.state, because: live.because, ...(live.profileFound === true ? { profileFound: true } : {}) };   // #9760: the saved message reads it
+      const connection = { state: live.state, because: live.because };
       sendJson(res, 200, { ok: true, account: account ? { ...account, connection } : null, connection });
     })
     .catch(() => sendJson(res, 400, { error: 'we could not add that Qwen account' }));
@@ -4881,7 +4881,12 @@ function handleCompatAccountStore(req, res) {
         };
       const problem = compatAccounts.accountProblem(acct);
       if (problem) { sendJson(res, 400, { error: problem }); return; }
-      const named = compatAccounts.dirForLabel(v.id, typeof body.label === 'string' && body.label.trim() ? body.label : 'main');
+      /* #9760: the Bedrock form has no name field, so with no name its folder is named for the profile and region (two
+         Bedrock accounts would otherwise both be "main", and the second could never be added). A named add keeps its name. */
+      const givenLabel = typeof body.label === 'string' && body.label.trim() ? body.label : '';
+      const awsUnnamed = !givenLabel && compatAccounts.kindOf(v) === 'aws';
+      const fromAws = awsUnnamed ? compatAccounts.cleanLabel(acct.profile + '-' + acct.region) : '';
+      const named = compatAccounts.dirForLabel(v.id, givenLabel || fromAws || 'main');
       if (!named.ok) { sendJson(res, 400, { error: named.because }); return; }
       /* Claimed before the live check, as the Qwen add does: a plain mkdir fails on a folder already there, so of two
          adds racing for one label exactly one gets it. A claimed folder this add cannot fill is removed. Review 1 (the
@@ -4923,7 +4928,9 @@ function handleCompatAccountStore(req, res) {
       }
       if (claimErr) {
         sendJson(res, claimErr.code === 'EEXIST' ? 409 : 400, { error: claimErr.code === 'EEXIST'
-          ? `there is already a ${v.name} account called ${named.label} on this computer; give this one another name`
+          ? (awsUnnamed
+            ? `this AWS profile and region are already added as a ${v.name} account on this computer`
+            : `there is already a ${v.name} account called ${named.label} on this computer; give this one another name`)
           : `we could not make a place for this ${v.name} account on this computer` });
         return;
       }
