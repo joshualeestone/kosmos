@@ -7,6 +7,8 @@ Addresses #11333. Built on oneshow-11256 (PR #11320), which changes the same che
 ## The fault
 `frRevealReason` moves the page on the next animation frame. The check read the position 80 ms after the words appeared. When a frame took longer than that, CI reported a reason out of view that came into view a moment later (Linux WebKit, ChatGPT, 601 with the limit at 551). Nothing measured points at a fault in the page.
 
+Every miss found in four CI runs (ten, in ChatGPT and Muse) has the same scroll position and line as a Linux WebKit run whose page never scrolls, to the pixel. So each was read before the page moved; none was a page that moved and stopped short.
+
 ## The change
 Only the check and its README row. No product code.
 - **`settled(page, id)`:** waits until the step's scroll position and the line's place are the same over four of the page's own frames. The page asks for its frame before the check does, so its move has happened by then. After 8 seconds without rest it is an error, never a reading.
@@ -22,7 +24,6 @@ Only the check and its README row. No product code.
 ## Weakest part
 A page that moved more than four frames after the words would be read too early. Nothing on this step does that today: it asks for one frame, and the scrolling is not animated.
 
-The Muse case in CI was not reproduced. That a late frame caused it too is likely, not measured.
 
 ## Checks
 Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`. In these late runs the Settings arms (7 per engine) still had normal frames; see round 2.
