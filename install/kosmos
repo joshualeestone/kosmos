@@ -1922,7 +1922,7 @@ _busy_person_hint() {
 # KOSMOS_SECURITY_BIN and KOSMOS_OSASCRIPT_BIN let a test stand in for macOS, `security` and `osascript`.
 _session_desktop() {   # prints "desktop" or "none"; nothing when macOS does not say (0x10 is sessionHasGraphicAccess)
   local _osa="${KOSMOS_OSASCRIPT_BIN:-/usr/bin/osascript}"
-  { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_osa" -l JavaScript -e "ObjC.bindFunction('SessionGetInfo', ['int', ['unsigned int', 'unsigned int *', 'unsigned int *']]); var id = Ref(), at = Ref(); \$.SessionGetInfo(0xffffffff, id, at) !== 0 ? '' : (at[0] & 0x10) ? 'desktop' : 'none'" 2>/dev/null; } 2>/dev/null
+  { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_osa" -l JavaScript -e 'ObjC.bindFunction("SessionGetInfo", ["int", ["unsigned int", "unsigned int *", "unsigned int *"]]); var id = Ref(), at = Ref(); $.SessionGetInfo(0xffffffff, id, at) !== 0 ? "" : (at[0] & 0x10) ? "desktop" : "none"' 2>/dev/null; } 2>/dev/null
 }
 keychain_note() {
   [ -n "${KOSMOS_NO_KEYCHAIN_NOTE:-}" ] && return 0
