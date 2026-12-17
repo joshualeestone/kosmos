@@ -69123,6 +69123,11 @@ async function paintAccountPicker(a) {
      listener, which is unaffected, so the feature degrades rather than dies. Named so the
      coupling is known rather than rediscovered. */
   if (!sel || !go) return;
+  /* #9760: the stock move sentence goes back before anything below waits or returns early; only the per-provider
+     line further down replaces it, so the last agent's words (its earlier AWS Bedrock chat, say) never stay under this
+     one while the accounts load. render-bedrock-agent-9760 reads it mid-load. */
+  { const moveHint = document.getElementById('d-move-hint');
+    if (moveHint && moveHint.textContent !== MOVE_HINT_STOCK) moveHint.textContent = MOVE_HINT_STOCK; }
   /* #4569 (Josh): an empty menu and a Move button that can never be pressed is a dead control, so for an agent
      with no account to move to, the row is not drawn at all; the line under it says why. */
   const moveRow = sel.parentElement;
@@ -69138,10 +69143,6 @@ async function paintAccountPicker(a) {
     if (msg) msg.textContent = a.runner === 'muse'
       ? 'It runs on your Meta sign-in through Muse Code, so there is no account to move it to.'
       : 'It runs on your Google subscription through Antigravity, so there is no account to move it to.';
-    /* #9760: the per-provider sentence is written further down, past this return, so put back the stock one here;
-       otherwise the last account agent's words (its earlier AWS Bedrock chat, say) stay under this one. */
-    const moveHint = document.getElementById('d-move-hint');
-    if (moveHint && moveHint.textContent !== MOVE_HINT_STOCK) moveHint.textContent = MOVE_HINT_STOCK;
     return;
   }
   /* 🛑 `ACCOUNTS_UNREADABLE` HAS TO BE A RE-FETCH TRIGGER, NOT JUST A FLAG. A failed read
@@ -69365,7 +69366,7 @@ async function paintAccountPicker(a) {
     /* #9760: a Bedrock account is never signed in or out here: "signed out" means its AWS profile is not set up on this
        computer yet, so say that instead of asking for a sign-in it does not have. */
     msg.textContent = acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileMissing === true
-      ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or change it in Settings, AI Models.')
+      ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or add another AWS profile in Settings, AI Models.')
       : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
       : 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models.';

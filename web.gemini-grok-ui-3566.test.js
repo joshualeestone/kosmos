@@ -207,11 +207,8 @@ test('#9760: a Muse or Antigravity agent gets the stock move sentence back, and 
   const markup = PAGE.match(/id="d-move-hint"[^>]*>([^<]*)</);
   assert.ok(stock && markup, 'MOVE_HINT_STOCK or #d-move-hint moved; re-anchor');
   assert.equal(stock[1], markup[1], 'the painter\'s stock sentence and the markup\'s say different things');
-  // The no-account branch (Muse, Antigravity) returns before the per-provider sentence is written, so it resets it itself.
-  const a = PAGE.indexOf("if (a && (a.runner === 'antigravity' || a.runner === 'muse')) {");
-  assert.ok(a > -1, 'the no-account branch moved; re-anchor');
-  const branch = PAGE.slice(a, PAGE.indexOf('\n    return;\n', a));
-  assert.match(branch, /moveHint\.textContent = MOVE_HINT_STOCK/, 'the no-account branch no longer puts the stock sentence back');
+  // Whether the stock sentence comes back (after a Bedrock agent, mid-load, and for Muse) is run, not read here:
+  // docs/browser-checks/render-bedrock-agent-9760.js.
 });
 
 test('#9760: the Bedrock saved message and the not-set-up words read the check\'s flags', () => {
