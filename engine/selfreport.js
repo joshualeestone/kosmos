@@ -800,6 +800,18 @@ function read(sessionName) {
   return latestOf(tail.rows, tail.cut);
 }
 
+/* kosmos#11392: a deleted agent's reports go with it (engine/delete-leftover.js), so a new agent made later under the
+   name does not start out reading the old one's last report. Measured on Windows: an old agent's automatic "blocked,
+   not signed in" line made a new Grok agent of the same name read Sign-in Issue from birth, and every message to it
+   was held on that card state, so no turn could ever run to replace the line. Only Delete calls this; a removal keeps
+   the file for a Restore. True when the file is gone (or was never there). */
+function forget(sessionName) {
+  let file;
+  try { file = fileFor(sessionName); } catch { return false; }
+  LOST_TIMES.delete(sessionName);
+  try { fs.rmSync(file, { force: true }); return true; } catch { return false; }
+}
+
 /* #6209: `tailBytes` lets one reader look further back than TAIL_BYTES (the summary-overdue sweep, whose question is
    about hours of work, which a busy agent's 64 KB does not hold). Clamped to [TAIL_BYTES, HISTORY_MAX_BYTES]. */
 const HISTORY_MAX_BYTES = 4 * 1024 * 1024;
@@ -953,5 +965,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { reportedByRunSince /* kosmos#10422 */, isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, launchedAtOf /* kosmos#9398 */, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { forget /* kosmos#11392 */, reportedByRunSince /* kosmos#10422 */, isMuseFrontBlock /* kosmos#9820 */, lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, launchedAtOf /* kosmos#9398 */, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };
