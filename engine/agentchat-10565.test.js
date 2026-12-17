@@ -26,7 +26,7 @@ const SKIP = require('../test-support/skip-on-win32').skipOnWin32('it runs the s
 
 const SUP = fs.readFileSync(path.join(__dirname, '..', 'bin', 'agent-supervisor.sh'), 'utf8');
 const grab = (name) => (SUP.match(new RegExp(`\\n${name}\\(\\) \\{\\n[\\s\\S]*?\\n\\}\\n`)) || [''])[0];
-const FNS = grab('pane_path_of_env') + grab('tmux_new_session') + grab('_phys_dir') + (SUP.match(/\n_path_left_out\(\) \{[^\n]*\}\n/) || [''])[0] + grab('abs_path_only');
+const FNS = grab('pane_path_of_env') + grab('tmux_new_session') + grab('_phys_dir') + (SUP.match(/\n_path_left_out\(\) \{[^\n]*\}\n/) || [''])[0] + grab('abs_path_only') + grab('held_dir');   // kosmos#10781: the block asks held_dir where the held copy lives
 // The supervisor's block, from PERM_ARGS=() to the end of its if/elif/fi.
 const BLOCK = (SUP.match(/\n    PERM_ARGS=\(\)\n    CHAT_ARGS=\(\)\n[\s\S]*?\n(?=    if \[ -n "\$MODEL" \]; then\n)/) || [''])[0];
 // The supervisor's own helper the block calls to drop a launch secret.
@@ -92,6 +92,7 @@ const plugins = (file) => JSON.parse(fs.readFileSync(file, 'utf8')).enabledPlugi
 const hasHook = (file) => JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).hooks || {}).includes(perm.MARKER);
 
 test('the supervisor still carries the block this file runs', () => {
+  assert.ok(!/\$\(held_dir\)/.test(BLOCK) || /\nheld_dir\(\) \{/.test(FNS), 'the block calls held_dir but this file did not copy it (kosmos#10781)');
   assert.ok(BLOCK.includes('agent-chat-config.js') && BLOCK.includes('DISCORD_STATE_DIR='), 'the chat block is gone from the supervisor');
   assert.ok(BLOCK.includes('agent-permission-config.js') && REMOVE_SECRET, 'the permission fallback or remove_launch_secret is gone');
   assert.ok(LAUNCH, 'the claude launch line with --model is not where this test expects it');
