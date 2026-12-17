@@ -203,6 +203,47 @@ test('#10781 2a: turned off during the download, the refresh changes nothing', {
   assert.deepEqual(leftovers(r), []);
 });
 
+test('#10781 2a: a lasting failure is not downloaded again for a day, and its attempts are counted', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const bad = { program: Buffer.from('#!/bin/sh\necho evil\n') };
+  const now = 1765000000000;
+  assert.equal((await refresh(r, stand(bad), { now })).why, hf.WHY.CHECKSUM);
+  const s2 = stand(bad);
+  const again = await refresh(r, s2, { now: now + 60000 });
+  assert.equal(again.waiting, true, 'a version that failed its checksum was downloaded again a minute later');
+  assert.deepEqual(s2.asked, [hf.PASSED_URL], 'a waiting refresh asked for more than the passed file');
+  assert.equal(noted(r).attempts, 1);
+  const s3 = stand(bad);
+  assert.equal((await refresh(r, s3, { now: now + hf.RETRY_MS + 1 })).why, hf.WHY.CHECKSUM, 'CONTROL: a day later it is tried again');
+  assert.equal(s3.asked.length, 3);
+  assert.equal(noted(r).attempts, 2, 'the repeated failure was not counted');
+  const s4 = stand({ passed: { version: '2.1.352' }, manifest: MANIFEST('2.1.352') });
+  assert.equal((await refresh(r, s4, { now: now + hf.RETRY_MS + 2 })).done, true, 'a newer passed version waited on the older one\'s failure');
+});
+
+test('#10781 2a: the passed file is never read off https', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const s = stand();
+  const get = async (url, o) => { const res = await s.get(url, o); if (url === hf.PASSED_URL) res.url = 'http://elsewhere.example/claude-passed.json'; return res; };
+  assert.equal((await hf.refresh({ root: r, get, key: KEY, verify: () => true, starts: () => true })).why, hf.WHY.NO_PASSED);
+  assert.deepEqual(s.asked, [hf.PASSED_URL]);
+});
+
+test('#10781 2a: the timer runs one refresh at a time and stops', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  let inFlight = 0; let most = 0; let calls = 0;
+  const slow = async () => { calls++; inFlight++; most = Math.max(most, inFlight); await new Promise((d) => setTimeout(d, 40)); inFlight--; return { ok: false, status: 404 }; };
+  const t = hf.start({ root: r, get: slow, key: KEY, every: 5 });
+  try {
+    await new Promise((d) => setTimeout(d, 150));
+    assert.ok(calls >= 2, 'the timer did not refresh again: ' + calls);
+    assert.equal(most, 1, 'two refreshes ran at once');
+  } finally { t.stop(); }
+  const after = calls;
+  await new Promise((d) => setTimeout(d, 80));
+  assert.ok(calls <= after + 1, 'the timer kept running after stop');
+});
+
 test('#10781 2a: on a Mac the signature check is the default, elsewhere none', () => {
   assert.equal(hf.defaultVerify('darwin'), hf.signedByAnthropic);
   assert.notEqual(hf.defaultVerify('linux'), hf.signedByAnthropic);
