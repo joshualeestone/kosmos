@@ -21,29 +21,33 @@ const LEFT = { offer: false, key: null, error: 'For a company it is no longer in
 
 function world() {
   const els = {}, moved = [];
-  const el = (id) => (els[id] ||= { id, textContent: '', hidden: false, disabled: false, attrs: {}, focused: 0, on: {},
+  const el = (id) => (els[id] ||= { id, textContent: '', hidden: false, disabled: false, attrs: {}, dataset: {}, querySelectorAll: () => [], focused: 0, on: {},
     setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, focus() { this.focused += 1; ctx.document.activeElement = this; }, contains: (n) => String(n.id).startsWith('plus-restore'),
     addEventListener(k, f) { this.on[k] = f; }, parentNode: { insertBefore: (box, before) => moved.push([box.id, before.id]) } });
-  const asked = [];
+  // Slice 6 asks its own route whether a restore is here; kept apart, so `asked` stays this block's own.
+  const asked = [], arrivals = [];
   const ctx = { document: { getElementById: el, activeElement: null, body: { id: 'body' } }, Date, JSON, String, Number, Object, console,
     copyTextOrdered: async () => ctx.copies, copyKeysWord: () => 'Cmd-C', copies: true,
-    fetch: (url, init) => new Promise((resolve, reject) => asked.push({ url, body: init && init.body, method: (init && init.method) || 'GET', fail: reject,
+    fetch: (url, init) => new Promise((resolve, reject) => (url === '/api/org/restore' ? arrivals : asked).push({ url, body: init && init.body, method: (init && init.method) || 'GET', fail: reject,
       answer: (body, status = 200) => resolve({ ok: status < 400, status, json: async () => body }) })) };
   // The block from its constant to the function after it, listeners included.
   const at = SCRIPT.indexOf('const PLUS_RESTORE = '), end = SCRIPT.indexOf('function plusOrgPaint()');
   assert.ok(at > 0 && end > at);
-  vm.runInNewContext(SCRIPT.slice(at, end) + '\nthis.S = PLUS_RESTORE; this.maybe = plusRestoreMaybe;', ctx);
+  // Slice 6's panel sits in the same block and is drawn with it; it words an ended restore with the page's own function.
+  vm.runInNewContext(page.liftAll(SCRIPT, ['pbfLastWords']) + '\n' + SCRIPT.slice(at, end) + '\nthis.S = PLUS_RESTORE; this.maybe = plusRestoreMaybe;', ctx);
   const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
   const $ = (id) => el('plus-restore' + id);
   const press = (id) => $(id).on.click({ currentTarget: $(id) });
   const read = async (body, where = 'org_1') => { ctx.S.at = 0; ctx.maybe(where); asked.pop().answer(body); await settle(); };
-  return { ctx, $, press, asked, settle, read, moved };
+  return { ctx, $, press, asked, arrivals, settle, read, moved };
 }
 
 test('#11288: nothing shows while the route offers nothing (the switch is off, or a family)', async () => {
   const w = world();
   await w.read({ offer: false, key: null });
   assert.equal(w.$('').hidden, true);
+  w.ctx.maybe('org_1');
+  assert.equal(w.arrivals.length, 1, 'whether a restore is here is asked of this computer once a minute, not at every paint');
 });
 
 test('#11288: an offer is one closed line until pressed, and then says what it is for', async () => {
