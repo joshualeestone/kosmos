@@ -22,7 +22,9 @@ web page can start, and a saved code that never changes.
 The deleted tests were the only ones for three rules live code still uses:
 - the random value's shape and comparison: `HandoffNonceTest`;
 - the agent-name rule against `web/sw.js` `TAP_SESSION`: `AgentSessionRuleTest`, now on both Kotlin copies;
-- the look-alike hosts: `ShellLoadLogicTest.isMacHostRefusesLookalikes`.
+- the look-alike hosts: `ShellLoadLogicTest.isMacHostRefusesLookalikes`, and the Kelvin sign, which lowercases to an
+  ASCII k, in `PushLogicTest` and `BoardAllowTest`. `Board.macURL` lowercased before it checked, so it took that one;
+  it now checks first.
 `BoardWebHandOffTest` becomes `BoardWebLinkGateTest`: an `intent:` link opens nothing, with a control that a link does open.
 
 ## Rejected
@@ -32,6 +34,8 @@ The deleted tests were the only ones for three rules live code still uses:
 
 ## Changes for someone
 A `kosmos-open://` link from outside the app stops opening anything. Nothing known sends one without a code.
+A sign-in page the old app left open in Chrome still holds its code, so its button stops opening the app until that tab is
+reloaded or closed.
 
 ## Weakest part
 The tap was seen in a small test screen around the app's own parts, not in its main screen with a signed-in account, and

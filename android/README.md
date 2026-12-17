@@ -286,8 +286,8 @@ Which fingerprints go in that list:
   `docs/phone-push-go-live.md` "Artifact checks" shows the same file by hand. A mismatch
   means Play rotated the key, the wrong certificate was copied, or the login site serves
   an older list; stop the rollout in every case.
-  The same two keys must be on a person's own address too, which their Mac's
-  connector serves, so a new key reaches people only with a Mac release.
+  Each Mac's connector serves the same two keys on the person's own address, which the
+  browser-based app's full-screen open needed (removed in #11310).
 - Never the debug key in production: it is per-machine and public.
 
 Re-measure a fingerprint rather than copying it:
