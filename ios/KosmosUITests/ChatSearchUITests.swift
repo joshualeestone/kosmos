@@ -28,6 +28,18 @@ final class ChatSearchUITests: XCTestCase {
         return XCTWaiter().wait(for: [x], timeout: timeout) == .completed
     }
 
+    /* kosmos#11405: more words into a search already begun, with the cursor put back first if iOS took it. Measured on a slow
+       runner 12-17, on a test and its retry: the first key waited 4.6 to 5.3 s inside the simulator's own keyboard, before the
+       app was told of the letter; iOS gives up on an app that does not answer its keyboard for about 5 s, and takes the cursor.
+       Said when it happens, since an app that drops the cursor by itself would look the same here. */
+    static func typeMore(_ words: String, _ field: XCUIElement) {
+        if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true {
+            print("UI-NOTE kosmos#11405: the search had lost the keyboard before '\(words)'; tapped back in")
+            field.tap()
+        }
+        field.typeText(words)
+    }
+
     func testASearchShowsItsMatchesAtTheNewestAndClearingBringsTheChatBack() {
         let app = Self.launch()
         let newest = Self.message(app, 260)
@@ -50,7 +62,7 @@ final class ChatSearchUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "search-matches"; shot.lifetime = .keepAlways; add(shot)
 
         // No match: the line says so, and nothing else is drawn.
-        field.typeText("9x")
+        Self.typeMore("9x", field)
         let none = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches'")).firstMatch
         XCTAssertTrue(none.waitForExistence(timeout: 5), "no 'Nothing here matches' line for a search with no match")
         XCTAssertTrue(Self.gone(last), "Message 159 still drawn under a search it no longer matches")
