@@ -218,7 +218,8 @@ test('#9760: the Bedrock saved message and the not-set-up words read the check\'
   const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   assert.equal((SERVER.match(/const connection = \{ state: live\.state, because: live\.because, \.\.\.\(live\.profileFound === true \? \{ profileFound: true \} : \{\}\) \};/g) || []).length, 2,
     'an add handler no longer passes profileFound on');
-  assert.match(PAGE, /out\.connection\.profileFound === true\) && out && out\.connection && out\.connection\.because/, 'the saved message no longer reads profileFound');
+  assert.match(PAGE, /const awsFound = aws && !!\(out && out\.connection && out\.connection\.profileFound === true\);/, 'the saved message no longer reads profileFound');
+  assert.match(PAGE, /\? \(!awsFound && out && out\.connection && out\.connection\.because \? 'It is saved\. '/, 'a found profile no longer hides the check\'s reason');
   assert.match(PAGE, /acctLive\.authMode === 'aws' && acctLive\.connection && acctLive\.connection\.profileMissing === true/, 'the not-set-up words no longer read profileMissing');
   assert.doesNotMatch(PAGE, /is set up here/, 'a check is matching the account line\'s words again');
 });
