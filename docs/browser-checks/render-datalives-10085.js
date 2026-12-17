@@ -58,7 +58,7 @@ async function arm(browser, cloud) {
   check('cloud: never says we do not store the data, or cannot read it', !STORE.test(cloud.text) && !SEALED.test(cloud.text), cloud.text);
   for (const [n, t] of [['own computer', own.text], ['cloud', cloud.text]]) {
     check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
-    check(`${n}: every kind of thing that reaches us is listed`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Names.', 'Help before your AI is connected.', 'A start signal.'].every((w) => t.includes(w)), t);
+    check(`${n}: the list is shown, all nine lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company.'].every((w) => t.includes(w)), t);
   }
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);

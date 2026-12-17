@@ -18,7 +18,10 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
   always true.
 - Cloud is written "on a machine we run for you", with nothing about how it is stored or protected.
 - Not "and cannot see it": the daily report and Cloud make it untrue.
-- GIF search is not listed: it is off. Turning it on adds its line.
+- GIF search is listed: the app sends the words to us whenever somebody uses it, whether or not our side answers yet.
+- Backups are not listed: personal backup is off unless turned on for a computer, and company backup is off. Each needs
+  its line when it is on for people.
 
 ## Weakest part
-The list is words, not a reading of the switches. A new thing that reaches Kosmos must add its line by hand.
+The list is words, not a reading of the switches. web.datalives-10085.test.js fails when a new file talks to our
+servers, but not when a listed file starts sending more.
