@@ -101554,7 +101554,7 @@ async function frRecheck() {
   const again = document.getElementById('fr-alt');
   const wasAgain = !again.hidden;
   if (wasAgain) again.disabled = true;
-  msg.textContent = 'Looking again…';
+  frHoldOpenForm(() => { msg.textContent = 'Looking again…'; });
   try {
     const res = await fetch('/api/first-run', { cache: 'no-store' });
     if (!res.ok) throw new Error('status ' + res.status);
@@ -101571,13 +101571,12 @@ async function frRecheck() {
      * kept -- it is the PAINT that is out of date, not the data.
      */
     if (FR_STEP !== 5) return true;
-    msg.textContent = '';
-    frPaintSubscription();
+    frHoldOpenForm(() => { msg.textContent = ''; frPaintSubscription(); });
     return true;
   } catch (err) {
     // ⚠️ And the old answer stays on screen, unchanged. A failed re-check must
     // not silently downgrade "connected" to anything.
-    msg.textContent = 'We could not check again just now (' + err.message + ').';
+    frHoldOpenForm(() => { msg.textContent = 'We could not check again just now (' + err.message + ').'; });
     // The primary button must never stay dead behind a failed fetch --
     // frConnectStart disables it and counts on a repaint to hand it back.
     const next = document.getElementById('fr-next');
@@ -101640,7 +101639,7 @@ async function frConnResume() {
     const doneAnyway = FR && FR.subscription && FR.subscription.state === 'connected';
     if (frConnActive(st.phase) || ((st.phase === 'stuck' || st.phase === 'interrupted') && !doneAnyway)) {
       FR_CONN_LAST = null;
-      frPaintConnect({ ...st, arriving: true });
+      frHoldOpenForm(() => frPaintConnect({ ...st, arriving: true }));
       if (frConnActive(st.phase)) frConnWatch();
       return;
     }
@@ -101686,11 +101685,11 @@ function frConnWatch() {
       FR_CONN_FAILS += 1;
       if (FR_CONN_FAILS === 10) {
         FR_CONN_LAST = null;
-        document.getElementById('fr-sub').innerHTML = frCheckRow({
+        frHoldOpenForm(() => { document.getElementById('fr-sub').innerHTML = frCheckRow({
           state: 'unknown',
           title: 'We cannot see the connection attempt right now',
           detail: 'Kosmos stopped answering. It may be restarting; this screen keeps trying.',
-        });
+        }); });
       }
       return;
     }
@@ -101723,14 +101722,14 @@ function frConnWatch() {
         if (say) say.textContent = FR_CONN_SAY.connected;
         // Transitional truth on screen NOW: if the recheck fetch fails, the
         // stale "Finishing the sign-in" panel must not stand as the record.
-        document.getElementById('fr-sub').innerHTML = frCheckRow({
+        frHoldOpenForm(() => { document.getElementById('fr-sub').innerHTML = frCheckRow({
           state: 'ok', title: 'Connected', detail: 'Fetching the details\u2026',
-        });
+        }); });
       }
       frConnSettle();
       return;
     }
-    frPaintConnect(st);
+    frHoldOpenForm(() => frPaintConnect(st));
     if (!frConnActive(st.phase)) {
       frConnStopWatch();
       /**
@@ -102399,6 +102398,35 @@ function frMayMoveToClaude() {
   const setup = document.getElementById('firstrun'), step = document.getElementById('fr-pane-5');
   if (setup && setup.hidden) return false;
   return !(step && typeof step.querySelector === 'function' && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)'));
+}
+/* kosmos#11253: run `paint`, which redraws Claude's box because the board said something, and keep another provider's open form
+   where the person has it. The box is above the form: when it grows or goes, and its buttons come or leave at the bottom, the
+   form slides, out of view if it was near an edge. Browsers that hold the place themselves do not always do it (WebKit on
+   Linux). So what is left of the slide is undone, and the field in use or a reason on screen is brought back only if this
+   paint took it out of view. It all happens inside the paint, so a person's own scroll before or after it stands; with the
+   form off screen, or none open, it only paints. */
+function frHoldOpenForm(paint) {
+  const body = document.querySelector('#firstrun .fr-body'), step = document.getElementById('fr-pane-5');
+  const form = body && step && !frMayMoveToClaude() && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)');
+  const at = (el) => {
+    const b = body.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { top: r.top, part: r.height > 0 && r.bottom > b.top && r.top < b.bottom, all: r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 };
+  };
+  const was = form && at(form);
+  if (!was || !was.part) { paint(); return; }
+  const using = document.activeElement, claude = document.getElementById('fr-sub');
+  const keep = [using, ...step.querySelectorAll('[role="status"]')]
+    .filter((el) => el && el !== step && step.contains(el) && !(claude && claude.contains(el)) && (el === using || el.textContent.trim()) && at(el).all);
+  paint();
+  const slid = at(form).top - was.top;
+  if (Math.abs(slid) >= 1) body.scrollTop += slid;
+  // In whole pixels, rounded towards the field: a scroll lands on one, and a field left half a pixel out is still cut off.
+  for (const el of keep) {
+    const under = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+    if (under > 0) body.scrollTop += Math.ceil(under);
+    const over = body.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    if (over > 0) body.scrollTop -= Math.ceil(over);
+  }
 }
 /* kosmos#11253: is the interruption the board dates `at` one this browser has not shown yet? Says yes once for each one, and
    remembers it past a reload; with no storage it remembers it for this page. */
