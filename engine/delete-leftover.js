@@ -1632,6 +1632,9 @@ function* delSteps(name, opts) {
   try { require('./ownbounds').forget(p.name); } catch { /* #5154 slice B: its own-bound give-up episodes go too */ }
   try { require('./instructionreread').forget(p.name); } catch { /* kosmos#7149: its copy of what it last read, and its changes file */ }
   try { require('./liveness').forget(p.name); } catch { /* #5957 slice 3: and its last report */ }
+  /* kosmos#11392: and its self-reports. Left behind, a new agent under this name reads the old one's last report as its
+     own card state: an automatic "not signed in" from a Windows Grok agent held every message to the new one for good. */
+  try { require('./selfreport').forget(p.name); } catch { /* best-effort, as the records above */ }
   /* kosmos#5948: and any messages a Windows Gemini or Grok agent kept while it was signed out or out of usage, so a new
      agent made later under this name never gets them as its first turn (a removal keeps them, for a Restore). */
   try {

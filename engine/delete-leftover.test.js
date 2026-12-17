@@ -467,6 +467,29 @@ test('#5957 slice 3: deleting a leftover clears its last report', () => {
   assert.equal(liveness.read('idlegone').found, false, 'the last report outlived the delete');
 });
 
+test('kosmos#11392: deleting a leftover clears its self-reports, so a new agent under the name does not read the old one\'s last report', () => {
+  const selfreport = require('./selfreport');
+  leftoverAgent('authgone');
+  leftoverAgent('authkept');
+  const blocked = { state: 'blocked', because: 'Not signed in. To authenticate without a browser, run: grok login --device-code', on: 'provider api (authentication_failed)', owner: 'provider', by: 'auto' };
+  assert.equal(selfreport.record('authgone', blocked).recorded, true, 'precondition: the report was written');
+  assert.equal(selfreport.record('authkept', blocked).recorded, true, 'precondition: the bystander report was written');
+  assert.equal(selfreport.read('authgone').state, 'blocked', 'precondition: the old agent\'s last report reads blocked');
+  quiet();
+  const done = mac.del('authgone');
+  assert.equal(done.outcome, leftover.OUTCOME.DELETED, done.because);
+  assert.equal(fs.existsSync(selfreport.fileFor('authgone')), false, 'the self-report file outlived the delete');
+  assert.notEqual(selfreport.read('authgone').state, 'blocked', 'a new agent under the name would still read the old block');
+  // CONTROL: another agent's reports are untouched, so the check above is about this delete and not an empty store.
+  assert.equal(selfreport.read('authkept').state, 'blocked', 'CONTROL: a bystander\'s report was removed too');
+});
+
+test('kosmos#11392: forgetting a name that never reported is not a failure', () => {
+  const selfreport = require('./selfreport');
+  assert.equal(fs.existsSync(selfreport.fileFor('neverreported11392')), false, 'precondition: no file');
+  assert.equal(selfreport.forget('neverreported11392'), true);
+});
+
 test('#5000: a trusted name is put back at the start by the delete, so a new agent under it is not trusted', () => {
   const cs = require('./communitystore');
   leftoverAgent('trusty');
