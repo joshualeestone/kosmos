@@ -36,8 +36,16 @@ const grokAccounts = require('./engine/grokaccounts');
 const runners = require('./engine/runners');
 const { start, server } = require('./server');
 
+/* A stand-in grok for the subscription sign-in: it prints the device prompt and waits, so a sign-in stays pending on
+   the folder it chose until it is cancelled. A shell script, so the sign-in arm skips on Windows (as
+   server.grok-subscription-3391.test.js does). */
+const FAKE_GROK = path.join(SANDBOX, 'fake-grok.sh');
+fs.writeFileSync(FAKE_GROK, '#!/bin/bash\nprintf "\\nTo sign in, open this URL in your browser:\\n\\n  https://accounts.x.ai/oauth2/device?user_code=ZXCV-BNMM\\n"\nexec sleep 30\n', { mode: 0o755 });
+const SKIP_FAKE_RUNNER = require('./test-support/skip-on-win32').skipOnWin32('the stand-in grok is a shell script, which Windows cannot run by name');
+const { eventually } = require('./test-support/eventually');
+
 const _origResolveBin = runners.resolveBin;
-runners.resolveBin = (p) => ({ present: true, bin: `/mock/${p}` });
+runners.resolveBin = (p) => ({ present: true, bin: p === 'grok' ? FAKE_GROK : `/mock/${p}` });
 
 let base;
 test.before(async () => { await start(0); base = `http://127.0.0.1:${server.address().port}`; });
@@ -115,4 +123,20 @@ test('#11412 CONTROL: a keyless folder no agent names is still reused, and an ag
   const r = await post('/api/accounts/gemini/apikey', { key: 'AIzaSy-free-slot-key-11412111' });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).account.dir, spot.dir, 'a free keyless folder was skipped');
+});
+
+test('#11412 grok sign-in: a label-less subscription sign-in skips a lapsed account folder its agent still names', { skip: SKIP_FAKE_RUNNER }, async () => {
+  grokAccounts.setGrokTimers({ forceKill: 200 });
+  const old = lapsed(grokAccounts);
+  agentOn('grok-signin-lapsed-11412', 'grok', old.dir);
+  const r = await post('/api/accounts/grok/subscription/start', {});
+  assert.equal(r.status, 200);
+  const { sessionId } = await r.json();
+  try {
+    assert.equal(grokAccounts.isSignInPending(old.dir), false, 'the sign-in took the folder the lapsed account\'s agent still uses');
+    assert.equal(fs.readFileSync(path.join(old.dir, '.kosmos-name'), 'utf8'), 'Old account', 'the lapsed account lost its name');
+  } finally {
+    await post('/api/accounts/grok/subscription/cancel', { sessionId });
+  }
+  await eventually(() => grokAccounts.isSignInPending(old.dir), (pending) => !pending, { timeoutMs: 5000, stepMs: 50 }).catch(() => {});
 });
