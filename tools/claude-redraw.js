@@ -371,7 +371,14 @@ function writePassed(state) {
   const v = passedVersion(state);
   if (!v) return null;
   let had = null;
-  try { const j = JSON.parse(fs.readFileSync(passedFile(), 'utf8')); if (j && isVersion(j.version)) had = j.version; } catch { /* none yet, or unreadable: written afresh */ }
+  let raw = null;
+  try { raw = fs.readFileSync(passedFile(), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (raw !== null) {
+    let j = null;
+    try { j = JSON.parse(raw); } catch { /* damaged: set aside below */ }
+    if (j && isVersion(j.version)) had = j.version;
+    else { fs.renameSync(passedFile(), passedFile() + '.damaged'); log(`claude-passed.json was damaged; set aside as ${passedFile()}.damaged and written again`); }
+  }
   if (had && cmp(had, v) >= 0) return had;
   fs.mkdirSync(stateDir(), { recursive: true });
   const tmp = `${passedFile()}.${process.pid}`;
