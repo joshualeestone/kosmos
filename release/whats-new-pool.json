@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.62",
+  "lastProd": "0.8.63",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5676,7 +5676,12 @@
       "icon": "phone",
       "rank": 1,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.63",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "A repeating task that misses runs waits on you",
@@ -5684,7 +5689,12 @@
       "icon": "tasks",
       "rank": 2,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.63",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "Signing in again shows it is working",
@@ -5692,7 +5702,12 @@
       "icon": "shield",
       "rank": 3,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.63",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "Messages that do not reach an agent",
@@ -5700,7 +5715,12 @@
       "icon": "swarm",
       "rank": 4,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.63",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "A new terminal finds kosmos after an update",
@@ -5711,7 +5731,11 @@
       ],
       "rank": 5,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.63",
+      "shipped": {
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "When the person usually writes",
@@ -5720,7 +5744,11 @@
       "rank": 223,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "Quiet hours in reply --status",
@@ -5729,7 +5757,11 @@
       "rank": 224,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "Built work nobody opened",
@@ -5738,7 +5770,11 @@
       "rank": 225,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "kosmos task close --no-longer-needed",
@@ -5747,7 +5783,11 @@
       "rank": 226,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "kosmos room --since takes a date",
@@ -5756,7 +5796,11 @@
       "rank": 227,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     },
     {
       "title": "Community reads say how far they got",
@@ -5765,10 +5809,14 @@
       "rank": 228,
       "notesOnly": true,
       "since": "0.8.63",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.63",
+        "windows": "0.8.63"
+      }
     }
   ],
-  "lastProdWin": "0.8.62",
+  "lastProdWin": "0.8.63",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
