@@ -105307,6 +105307,8 @@ async function tipsLoad() {
     if (r && r.ok === true && Array.isArray(r.seen)) {
       TIPS_STATE = { ok: true, seen: [...new Set([...(had ? had.seen : []), ...r.seen])], off: had ? had.off : r.off === true };
       if (r.seen.includes('tour')) TIP_TOUR_SAVED = true;
+      /* kosmos#11338: a restored Kosmos has no agents until the person starts one, but they are not new. */
+      if (r.restored === true) TIP_NEW_BOARD = false;
     } else if (!had) TIPS_STATE = { ok: false, seen: [], off: true };   // a save that answered meanwhile is newer: keep it
   } catch { if (!(TIPS_STATE && TIPS_STATE.ok)) TIPS_STATE = { ok: false, seen: [], off: true }; }
 }
@@ -105411,7 +105413,8 @@ function tipsCheck() {
 
 /* Tips show by themselves only for someone new. The tour waits for the board's first answer and
    then shows only when there are no agents: its first step is "Make your first agent", and a board
-   that already has agents (an upgrade) was set up by someone who knows their way round. Screen tips
+   that already has agents (an upgrade) was set up by someone who knows their way round, and so was one
+   made by a restore, whose agents are there but stopped (kosmos#11338). Screen tips
    follow the tour, so they never start on their own on such a board. */
 function tipAutoOk(t) {
   if (t.id === 'tour') {

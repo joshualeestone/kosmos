@@ -17284,7 +17284,8 @@ const server = http.createServer(async (req, res) => {
   }
   /* ---- First-run help and first-visit tips (#3574): which tips are closed, and the off switch ---- */
   if (pathname === '/api/tips' && (req.method === 'GET' || req.method === 'HEAD')) {
-    try { const r = tips.read(); sendJson(res, 200, { ok: r.ok, seen: r.seen, off: r.off, because: r.because || null }); }
+    /* kosmos#11338: `restored`, this Kosmos was made by a restore, so its person is not new to Kosmos. */
+    try { const r = tips.read(); sendJson(res, 200, { ok: r.ok, seen: r.seen, off: r.off, because: r.because || null, restored: require('./engine/restoredagents').isHere() }); }
     catch { sendJson(res, 500, { error: 'we could not read your tips' }); }
     return;
   }

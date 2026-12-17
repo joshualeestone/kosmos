@@ -1,0 +1,24 @@
+# restoredtour-11338: no beginners' tour over a restored Kosmos (kosmos#11338)
+
+## Done when
+- A Kosmos made by a restore opens with nothing over it, and starting its first agent brings no tips by itself.
+- An empty new Kosmos still gets the tour.
+
+## What was wrong
+The tour is for somebody new, and the page takes "no agents at the board's first answer" for new. Restored agents are
+stopped and kept in their own list, so the count is 0. What was seen (`tips.json`) is per Kosmos and is not in a backup.
+
+## Decisions
+- `GET /api/tips` gains `restored` (engine/restoredagents.isHere), and the page then treats the board as one that already
+  had agents when it opened. That path exists and is tested (T23, T26): no tour, no tips that start by themselves.
+- Not written into the restored Kosmos as "tour seen": the smaller tips would then start instead.
+- Not by turning tips off: that is the person's setting. The Settings switch is unchanged.
+
+## Weakest premise
+That somebody who restores knows Kosmos already. A backup can be restored only with a recovery code made on a Kosmos they used.
+
+## Checks
+- docs/browser-checks/render-help-tips-3574.js T36, with a control: the same empty board, not restored, shows the tour.
+- server.test.js, the tips route: false on an ordinary board, true on a restored one.
+- Both were seen to fail with the page's line removed, with the server answering false, and with it answering true.
+- A real restore from 0.8.63, opened with the released code (tour over it) and with this branch (nothing over it).
