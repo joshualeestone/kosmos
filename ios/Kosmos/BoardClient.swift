@@ -689,7 +689,7 @@ final class BoardClient: ObservableObject {
                 #"{"projectId":"p-site","projectName":"Website","number":11,"sentence":"Shipping page copy","state":"closed","createdAt":""# + iso(40000) + #""}"#,
                 #"{"projectId":"springcatalogue","projectName":"Spring catalogue","number":2,"sentence":"Collect last year's sales figures","state":"closed","createdAt":""# + iso(50000) + #""}"#,
             ].joined(separator: ",") + "]}"
-            tasksList = Board.parseTasks(Data(Board.sampleHeld(all, .tasks).utf8))
+            tasksList = Board.parseTasks(Data(Board.sampleMissed(Board.sampleHeld(all, .tasks)).utf8))
             // kosmos#7342: counts as a real board sends them (waiting = the agents' 6 + the projects' 3), so the Projects
             // tab shows its number in shots too.
             let rawSample = #"{"counts":{"waiting":9,"projectsUnread":3},"agents":[{"sessionName":"cleo","name":"Cleo","role":"Project manager","state":"needs_you","dmUnread":2,"stateReportedBy":"agent","cardWord":"Question","cardTone":"asked","context":{"percent":45},"needsReason":"question","stateProjectName":"Spring catalogue","waitingSince":""# + iso(3) + #""},{"sessionName":"dana","name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working","context":{"percent":72}},{"sessionName":"eli","name":"Eli","role":"Researcher","state":"needs_you","awaitingApproval":true,"cardWord":"Needs permission","cardTone":"needs_you","context":{"percent":88},"needsReason":"permission","stateProjectName":"Market study","waitingSince":""# + iso(12) + #""},{"sessionName":"farah","name":"Farah","role":"Bookkeeper","state":"idle","cardWord":"Idle","cardTone":"quiet","context":{"percent":20}},{"sessionName":"hana","name":"Hana","role":"Support","state":"auth_failed","stuckError":{"stuck":true,"state":"auth_failed"},"cardWord":"Sign-in Issue","cardTone":"needs_you","needsReason":"stuck_auth"},{"sessionName":"ivy","name":"Ivy","role":"Editor","state":"restarting","cardWord":"Switching to Opus","cardTone":"quiet"},{"sessionName":"gus","name":"Gus","role":"Social media","state":"stopped","running":false,"cardWord":"Not running","cardTone":"needs_you","needsReason":"other"}]}"#
@@ -1118,6 +1118,22 @@ final class BoardClient: ObservableObject {
         guard let held = admitted, let request = build(held.url) else { return nil }
         return await env.send(request)
     }
+
+    #if DEBUG
+    // kosmos#10161: what Leave it gets in the sample with KOSMOS_SAMPLE_MISSED=left: the Mac's 200, with the task back on
+    // its repeat as the next read would show it. Nil in every other run (the sample has no Mac, so
+    // KOSMOS_SAMPLE_MISSED=refused gets no answer).
+    func sampleLeaveMissed(project: String, number: Int) -> (Data, HTTPURLResponse)? {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] == "left", let read = tasksList,
+              let url = URL(string: "https://sample.invalid/"),
+              let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return nil }
+        let back = #"{"tasks":[{"projectId":"p-site","projectName":"Website","number":\#(number),"sentence":"Morning link check \#(number)","state":"scheduled","repeat":{"every":"day"},"repeatWords":"daily","repeatNextWords":"tomorrow at 9am","createdAt":"2026-10-23T14:00:00Z"}]}"#
+        guard let scheduled = Board.parseTasks(Data(back.utf8))?.tasks.first else { return nil }
+        tasksList = Board.TasksRead(tasks: read.tasks.map { $0.projectId == project && $0.number == number ? scheduled : $0 },
+                                    rosterUnknown: read.rosterUnknown, asking: read.asking)
+        return (Data("{}".utf8), ok)
+    }
+    #endif
 
     // Messages sent from a chat that its conversation does not hold yet, by agent, and each chat's unsent words. Kept
     // while the app runs, so neither is lost by leaving the chat (Mona Lisa's slice 3a spec).
