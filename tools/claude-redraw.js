@@ -24,7 +24,8 @@
  *
  * SILENCE IS NOT A PASS. Four results, each with its own words: every screen reads; a screen no longer reads; a screen
  * never came; could not run. A version is marked passed only after a full run in which every screen came and read, and in
- * which the controls below held. Exit: 0 all read or nothing new, 1 a screen no longer reads, 2 anything else.
+ * which the controls below held. Exit: 0 all read or nothing new, 1 a screen no longer reads, 2 anything else
+ * (an unwritable claude-passed.json included).
  *
  * It is for a Mac: elsewhere the signature is not checked, and no job is installed.
  *
@@ -360,11 +361,12 @@ function writeState(s) {
 }
 
 /* kosmos#10781 slice 2b: the version boards may hold their own Claude Code at, {"version":"x.y.z"} and nothing else
-   (a board takes the checksum from Anthropic's manifest): the newest version whose full run read every screen, taken
+   (a board takes the checksum from Anthropic's manifest): the newest version Claude Code's installer has served whose
+   full run read every screen (never an npm-only build that may be withdrawn), taken
    from this watch's own record on every turn. The release promote publishes it (kosmos#11337) and refuses a lower one. */
 const passedFile = () => path.join(stateDir(), 'claude-passed.json');
 function passedVersion(state) {
-  const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read').map(([v]) => v).sort(cmp);
+  const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read' && r.installer).map(([v]) => v).sort(cmp);
   return read.length ? read[read.length - 1] : null;
 }
 function writePassed(state) {
@@ -546,6 +548,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     if (out.odd && out.odd !== state.odd) tell(`cannot run a Claude Code that is out under a name it does not know (${out.odd}), so nobody checks that one. The others are checked as always.`);
     state.odd = out.odd;
     for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { first: now, ...state.versions[v], seen: now };
+    if (isVersion(out.installer)) state.versions[out.installer].installer = true;   // kosmos#10781: only a version people are actually served is passed to boards
   }
   const due = out ? toRun(out, state, now) : [];
   if (out && !due.length) log(`nothing new: the installer serves ${out.installer}, npm has ${out.latest} and ${out.next}`);
@@ -584,15 +587,14 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     }
     writeState(state);
   }
-  if (!send()) code = 2;
-  state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
-  writeState(state);
   try { writePassed(state); delete state.passedFails; delete state.passedSaid; } catch (e) {
     log('could not write claude-passed.json:', e.message);
     code = code || 2;
     state.passedFails = (state.passedFails || 0) + 1;
     if (state.passedFails >= TRIES && now - (state.passedSaid || 0) >= AGAIN) { state.passedSaid = now; tell(`could not write ${passedFile()} for ${state.passedFails} turns in a row (${e.message}), so the release keeps publishing an older passed Claude Code version until it is fixed.`); }
   }
+  if (!send()) code = 2;
+  state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
   return code;
 }

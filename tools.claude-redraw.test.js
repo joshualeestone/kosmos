@@ -37,7 +37,7 @@ async function turn(over) {
 test('every version out that has no result of its own is run, oldest first, each once', async () => {
   assert.deepEqual(w.toRun(OUT, { versions: {} }), ['2.1.341', '2.1.345', '2.1.350']);
   const at = { seen: T0 };
-  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read' } } }, T0), ['2.1.341', '2.1.350']);
+  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read', installer: true } } }, T0), ['2.1.341', '2.1.350']);
   assert.deepEqual(w.toRun({ ...OUT, next: '2.1.1000' }, { versions: { '2.1.341': { result: 'unread' } } }, T0), ['2.1.345', '2.1.1000'], 'by number, not by letters');
   const newer = { versions: { '2.1.345': { ...at, tries: 1 }, '2.1.350': { ...at, result: 'read' } } };
   const moved = { next: '2.1.350', latest: '2.1.350', installer: '2.1.350' };
@@ -803,18 +803,20 @@ test('kosmos#10781: claude-passed.json names the newest version that read', asyn
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
   w.writeState(JSON.parse(JSON.stringify(KNOWN)));
   await turn();
-  assert.equal(fs.readFileSync(pf, 'utf8'), '{"version":"2.1.350"}\n');
-  // The record is the source: a lost record writes an older version, which the release promote refuses (kosmos#11337).
-  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
-  assert.equal(w.passedVersion({ versions: { '2.1.9': { result: 'read' }, '2.1.10': { result: 'read' }, '2.1.11': { result: 'unread' }, 'x': { result: 'read' } } }), '2.1.10', 'compared as text, or counted an unread one');
+  assert.equal(fs.readFileSync(pf, 'utf8'), '{"version":"2.1.345"}\n', 'an npm-only build the installer does not serve was passed');
+  await turn({ now: T0 + HOUR, lookFn: async () => ({ ...OUT, installer: '2.1.350' }) });
+  assert.equal(fs.readFileSync(pf, 'utf8'), '{"version":"2.1.350"}\n', 'the installer serves 2.1.350 now and it read');
+  // The record is the source: a record missing newer versions writes an older one, which the promote refuses (kosmos#11337).
+  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read', installer: true } } }), '2.1.345');
+  assert.equal(w.passedVersion({ versions: { '2.1.9': { result: 'read', installer: true }, '2.1.10': { result: 'read', installer: true }, '2.1.11': { result: 'unread', installer: true }, '2.1.12': { result: 'read' }, 'x': { result: 'read', installer: true } } }), '2.1.10', 'compared as text, or counted an unread or never-served one');
 });
 
-test('kosmos#10781: claude-passed.json is rewritten from the record, and repeated write failures are said once', async () => {
+test('kosmos#10781: claude-passed.json is rewritten from the record, and a write still failing is said after 3 turns, then every 6 hours', async () => {
   fresh();
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
   for (const junk of ['not json', '{"version":"x"}', '{"version":"2.1.999"}', '{"version":"2.1.345","extra":1}']) {
     fs.writeFileSync(w.passedFile(), junk);
-    assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
+    assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read', installer: true } } }), '2.1.345');
     assert.equal(fs.readFileSync(w.passedFile(), 'utf8'), '{"version":"2.1.345"}\n', 'kept ' + junk);
   }
   assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.')), [], 'a temp file was left');
@@ -829,7 +831,7 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and repeate
   }
   assert.equal(said.filter((t) => /could not write .*claude-passed\.json/.test(t)).length, 1, 'repeated failures were said ' + said.length + ' times');
   const later = await turn({ now: T0 + 9 * HOUR, sayFn: (t) => { said.push(t); return true; } });
-  assert.equal(later.state.passedSaid, T0 + 9 * HOUR, 'a write still failing six hours later was not said again (the watch delivers it after the first is read)');
+  assert.equal(later.state.passedSaid, T0 + 9 * HOUR, 'a write still failing six hours later was not said again');
   fs.rmSync(w.passedFile(), { recursive: true, force: true });
   const ok = await turn({ now: T0 + 10 * HOUR });
   assert.equal(ok.code, 0, 'CONTROL: the same turn with the file writable');
