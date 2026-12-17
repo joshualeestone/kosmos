@@ -169,6 +169,45 @@ test('a symlinked account folder is refused',{ skip: process.platform === 'win32
   assert.equal(keyOf(grokAccounts, target), 'xai-target-key-1', 'the key was written through the link');
 });
 
+test('a key that lands in the folder while the provider is asked (an add that ran start to finish) is not written over', async () => {
+  const dir = account(grokAccounts, 'raceadd', null);
+  grokAccounts.setFetcher(async () => { grokAccounts.storeKey(dir, 'xai-added-meanwhile-key-1'); return { status: 200, body: {} }; });
+  const r = await post('/api/accounts/grok/key', { dir, key: 'xai-anykey-11389abcd' });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /changed while this one was being checked/);
+  assert.equal(keyOf(grokAccounts, dir), 'xai-added-meanwhile-key-1', 'the replace wrote over the key that landed mid-check');
+});
+
+test('a provider check that throws changes nothing and says it could not check (not "could not read that request")', async () => {
+  const dir = account(grokAccounts, 'checkthrows', 'xai-old-one-stays-1');
+  const orig = grokAccounts.validateLive;
+  grokAccounts.validateLive = async () => { throw new Error('socket hang up'); };
+  try {
+    const r = await post('/api/accounts/grok/key', { dir, key: 'xai-anykey-11389abcd' });
+    assert.equal(r.status, 502);
+    assert.match((await r.json()).error, /could not check that key with Grok just now, so nothing was changed/);
+  } finally { grokAccounts.validateLive = orig; }
+  assert.equal(keyOf(grokAccounts, dir), 'xai-old-one-stays-1');
+});
+
+test('on Windows, the folder spelled in another case (as a job may spell it) is still the account', { skip: process.platform !== 'win32' ? 'case-insensitive folders are a Windows rule' : false }, async () => {
+  const dir = account(grokAccounts, 'casedlapsed', null);
+  grokAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  const r = await post('/api/accounts/grok/key', { dir: dir.toUpperCase(), key: 'xai-cased-key-11389abcd' });
+  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
+  assert.equal(keyOf(grokAccounts, dir), 'xai-cased-key-11389abcd');
+});
+
+test('a lapsed sign-in account (its sign-in file gone, nothing left in the folder) can take a key: it becomes a key account', async () => {
+  // Decided, and said in the plan: with no credential left there is nothing a key would override, and the agents on
+  // the account need one of the two to work again; a sign-in file that IS there (readable or not) is refused above.
+  const dir = account(grokAccounts, 'wassignin', null);
+  grokAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  const r = await post('/api/accounts/grok/key', { dir, key: 'xai-was-signin-11389abcd' });
+  assert.equal(r.status, 200);
+  assert.equal(grokAccounts.identityOf(dir).authMode, 'apikey');
+});
+
 test('a request without a dir or a key is refused', async () => {
   for (const body of [{ key: 'xai-x-11389abcd' }, { dir: account(grokAccounts, 'nokey', null) }, null]) {
     const r = await post('/api/accounts/grok/key', body);

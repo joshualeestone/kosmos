@@ -57,7 +57,7 @@ test('kosmos#11389: an agent is refused before anything is read or sent (a key i
   assert.match(h.all(), /your person's to put on an account, not an agent's/);
 });
 
-test('kosmos#11389: no key on stdin, no --stdin, a key as an argument, or a wrong shape: the usage, nothing sent', async () => {
+test('kosmos#11389: no key on stdin, no --stdin, a key as an argument, or a wrong shape: refused, and no key sent', async () => {
   const cases = [
     [['accounts', 'key', 'grok', 'Work key', '--stdin'], { stdin: '   ' }, /No key came on standard input/],
     [['accounts', 'key', 'grok', 'Work key'], {}, /Usage: kosmos accounts key/],
@@ -67,7 +67,9 @@ test('kosmos#11389: no key on stdin, no --stdin, a key as an argument, or a wron
   for (const [argv, opts, want] of cases) {
     const h = harness(opts);
     assert.equal(await cli.main(argv, h.io), 2, argv.join(' '));
-    assert.equal(h.sent.length, 0, argv.join(' '));
+    // An empty stdin is found after the account is looked up (install/kosmos's order); the usage cases send nothing.
+    assert.equal(h.sent.filter((s) => s.method === 'POST').length, 0, argv.join(' '));
+    if (opts.stdin === undefined) assert.equal(h.sent.length, 0, argv.join(' '));
     assert.match(h.all(), want, argv.join(' '));
     assert.ok(!h.all().includes('secret-key'), 'the key was printed: ' + argv.join(' '));
   }
@@ -112,7 +114,7 @@ test('kosmos#11389: a key too long to be one, or one cut short, is refused befor
     const h = harness();
     h.io.readStdin = async () => piped;
     assert.equal(await cli.main(['accounts', 'key', 'grok', 'Work key', '--stdin'], h.io), 2);
-    assert.equal(h.sent.length, 0);
+    assert.deepEqual(h.sent.map((s) => s.method), ['GET'], 'a key that should be refused was sent');
     assert.match(h.all(), want);
   }
 });

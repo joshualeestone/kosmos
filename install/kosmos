@@ -5274,7 +5274,7 @@ cmd_accounts() {
 # refused with no board token where the proof can run, and on an installed layout whose proof is gone); the request runs
 # in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
 # a maybe (exit 3), since the key may have been saved. (The send could be one helper shared with cmd_connect; that
-# refactor is left to a change that can run the Mac and Linux CLI tests, as this one could not on its Windows box.)
+# refactor is kosmos#11413, for a change that can run the Mac and Linux CLI tests, as this one could not on Windows.)
 cmd_accounts_key() {
   local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
   local _mod; _mod="$(kosmos_engine_module accountkey).js"

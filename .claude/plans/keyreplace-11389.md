@@ -40,8 +40,21 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
   sentences live in engine/accountkey.js (`SAY`), so the two CLIs say the same words.
 - A key saved without the provider confirming it (it could not be reached) says it is not yet known to work.
 
+## Guards added after review round 2
+- The key file is compared before and after the provider's live check (absent, or size and time): an add that ran
+  start to finish meanwhile leaves no claim but a different key, and the replace then refuses (409) rather than write
+  over it.
+- The home and default compares are case-insensitive on Windows and go through the real path (a job may spell the
+  home in another case, as signedoutaccounts' samePlace allows); the folder itself must still not be a symlink.
+- A provider check that throws answers 502 "could not check that key ... nothing was changed".
+- A lapsed SIGN-IN account (its auth.json gone, nothing left in the folder) can take a key and becomes a key account.
+  Decided: with no credential left there is nothing a key overrides, and its agents need one of the two to work again;
+  a sign-in file that is there (readable or not) is refused.
+- The Windows CLI looks the account up before reading the key, in install/kosmos's order, and a missing engine module
+  says the install looks incomplete.
+
 ## Left for later, on purpose
-- One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board". Not done
+- One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests
   fail the same way when forced to), so refactoring a working, security-sensitive `cmd_connect` unverified would be
   worse than the duplication. A Mac lane should do it, with the CLI tests.
