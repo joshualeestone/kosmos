@@ -1,0 +1,77 @@
+'use strict';
+
+/* kosmos#11433: a Claude agent whose sign-in was refused, then signed in again without a restart, answers its next message,
+   and its card must stop saying the sign-in is broken. */
+
+// Sandbox the store BEFORE requiring anything (store.js resolves its root at module load).
+require('../test-support/tmpscope');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-selfreport-11433-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const selfreport = require('./selfreport');
+
+const RUN = 'a0a0a0a0a001';
+const idle = { state: 'idle', because: 'finished responding', auto: true, instance: RUN, runner: 'claude' };
+const working = { state: 'working', because: 'answering a prompt', auto: true, instance: RUN, runner: 'claude' };
+const block = (kind) => ({ state: 'blocked', on: 'provider api (' + kind + ')', owner: 'provider', auto: true, instance: RUN, runner: 'claude' });
+const put = (who, entry) => selfreport.record(who, entry).recorded;
+
+test('kosmos#11433: a Claude turn that ends well clears its sign-in block, in the same run', () => {
+  const who = 'signed-in-again-11433';
+  assert.equal(put(who, idle), true);
+  assert.equal(put(who, block('authentication_failed')), true);
+  assert.equal(put(who, working), false, 'a turn that has only started cleared it');
+  assert.equal(selfreport.read(who).state, 'blocked');
+  assert.equal(put(who, idle), true, 'the card keeps saying the sign-in is broken');
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
+test('kosmos#11433: several refused turns in a row, with a server error among them, still clear', () => {
+  const who = 'several-11433';
+  assert.equal(put(who, idle), true);
+  for (const kind of ['authentication_failed', 'server_error', 'authentication_failed']) assert.equal(put(who, block(kind)), true);
+  assert.equal(put(who, idle), true);
+  assert.equal(selfreport.read(who).state, 'idle');
+});
+
+test('kosmos#11433: a refused turn after that blocks it again', () => {
+  const who = 'again-11433';
+  for (const e of [idle, block('authentication_failed'), idle, block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(selfreport.read(who).state, 'blocked');
+});
+
+test('kosmos#11433: a question or a block the agent raised before the refusal is kept', () => {
+  const ask = 'question-11433';
+  assert.equal(put(ask, { state: 'needs_you', because: 'which account should this use?', instance: RUN }), true);
+  assert.equal(put(ask, block('authentication_failed')), true);
+  assert.equal(put(ask, idle), false, 'a question under the block was lost');
+  const own = 'own-block-11433';
+  assert.equal(put(own, { state: 'blocked', on: 'provider api (authentication_failed)', owner: 'Josh', instance: RUN }), true);
+  assert.equal(put(own, idle), false, 'a block the agent reported itself was cleared');
+});
+
+test('kosmos#11433: another runner, or an unknown one, keeps its sign-in block', () => {
+  for (const runner of ['codex', 'gemini', 'grok', 'qwen', undefined]) {
+    const who = 'runner-' + runner + '-11433';
+    assert.equal(put(who, { ...block('authentication_failed'), runner }), true);
+    assert.equal(put(who, { ...idle, runner }), false, runner + ' was cleared');
+  }
+});
+
+test('kosmos#11433: a usage limit, billing and a bad request keep their block on Claude', () => {
+  for (const kind of ['rate_limit', 'billing_error', 'invalid_request', 'unknown', 'an api error']) {
+    const who = 'kind-' + kind.replace(/ /g, '-') + '-11433';
+    assert.equal(put(who, block(kind)), true);
+    assert.equal(put(who, idle), false, kind + ' was cleared');
+  }
+});
+
+test('kosmos#11433: the runner is not stored on the line', () => {
+  const who = 'not-stored-11433';
+  assert.equal(put(who, idle), true);
+  assert.doesNotMatch(fs.readFileSync(selfreport.fileFor(who), 'utf8'), /runner/);
+});
