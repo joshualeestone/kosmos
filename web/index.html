@@ -102499,8 +102499,9 @@ async function frConnectStart(opts) {
   if (!confirmed && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
   if (confirmed) FR_CONN_CONFIRMED = true;
   /* kosmos#11324: a press of Claude's Connect is the person coming to Claude, so another provider's form closes here too, as it
-     does when the download question opens. A form that is open when the answer lands was opened after this press. */
-  if (typeof frCollapseProviders === 'function') frCollapseProviders('claude');
+     does when the download question opens. A form that is open when the answer lands was opened after this press.
+     A ChatGPT sign-in under way is left alone: it finishes on OpenAI's page, and its step here is what says so. */
+  if (typeof frCollapseProviders === 'function') frCollapseProviders('claude', frOpenaiSubRunning());
   return frConnectStartConfirmed(confirmed, opts && opts.opener);
 }
 
@@ -103130,7 +103131,8 @@ let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said 
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
-  if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
+  const left = typeof frLeftSignIn === 'function' && frLeftSignIn();   // left open by the press that asked for Claude: it holds nothing back
+  if (frMayMoveToClaude() || left) { frOwesClaude(null); frConnRevealCode(); return; }
   frHoldClaude(FR_CONN_LAST);
 }
 /* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open,
@@ -103448,6 +103450,7 @@ let FR_CONFIRM_OPENER = null;
 function frProviderPressed(opening) {
   frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;
   frCollapseProviders.opening = opening;
+  frCollapseProviders.left = false;
   return frCollapseProviders.seq;
 }
 function frProviderAnswered(press) {   // true: still the last press
@@ -103456,8 +103459,12 @@ function frProviderAnswered(press) {   // true: still the last press
   requestAnimationFrame(frPayClaude);   // when no form came of it
   return true;
 }
-function frCollapseProviders(keep) {
+/* kosmos#11324: is a ChatGPT sign-in under way (asked for, or started and not over), and did the last press leave it open? */
+const frOpenaiSubRunning = () => Boolean(frOpenaiSubAbort.starting || ACCT_OPENAI_SUB_SESSION);
+const frLeftSignIn = () => Boolean(frCollapseProviders.left) && frOpenaiSubRunning();
+function frCollapseProviders(keep, leaveSignIn) {
   frProviderPressed(Boolean(keep) && keep !== 'claude');
+  frCollapseProviders.left = Boolean(leaveSignIn);
   if (keep === 'claude' && typeof frMuseCollapse === 'function') frMuseCollapse();   // a press of Claude's Connect closes Meta's form too
   // #3731: Gemini's and Grok's panels are part of the one-open-panel rule too.
   for (const which of ['google', 'xai']) if (keep !== which && typeof frKeyedCollapse === 'function') frKeyedCollapse(which);
@@ -103465,7 +103472,7 @@ function frCollapseProviders(keep) {
     const box = document.getElementById('fr-claude-confirm');
     if (box && !box.hidden) frClaudeConfirmClose();
   }
-  if (keep !== 'openai') {
+  if (keep !== 'openai' && !leaveSignIn) {
     let shut = false;
     /* #2621: the picker and the subscription step are part of OpenAI's panel too, so
        collapsing OpenAI (e.g. the person clicks Claude's Connect) must hide them and
@@ -103685,6 +103692,7 @@ function frOpenaiSubReset() {
    the person moved on to. Mirrors what Settings' acctPick does on switch-away. */
 function frOpenaiSubAbort() {
   frOpenaiSubAbort.seq = (frOpenaiSubAbort.seq || 0) + 1;   // kosmos#11324: a start still on its way is over too
+  frOpenaiSubAbort.starting = frCollapseProviders.left = false;
   acctOpenaiSubStop();
   ACCT_OPENAI_SUB_SESSION = null;
   frOpenaiSubReset();
@@ -103786,6 +103794,7 @@ async function frOpenaiSubStart() {
   const go = document.getElementById('fr-openai-sub-go');
   const msg = document.getElementById('fr-openai-msg');
   const mine = frOpenaiSubAbort.seq;
+  frOpenaiSubAbort.starting = true;
   // kosmos#11324: its form was closed, or another way chosen, while the start was on its way: nothing to show, and nothing left running.
   const over = (id) => {
     if (mine === frOpenaiSubAbort.seq) return false;
@@ -103811,10 +103820,12 @@ async function frOpenaiSubStart() {
     }
     ACCT_OPENAI_SUB_SESSION = out.sessionId;
     ACCT_OPENAI_SUB_MODE = out.mode;
+    frOpenaiSubAbort.starting = false;
     frOpenaiSubShowStart(out);
     frOpenaiSubWatch();
   } catch (err) {
     if (over(null)) return;
+    frOpenaiSubAbort.starting = false;
     /* #3335: the sign-in did not start. On the immediate-open path the manual Sign-in
        button is hidden, so re-show it here to leave a retry, and say why. */
     if (go) { go.hidden = false; go.disabled = false; }
