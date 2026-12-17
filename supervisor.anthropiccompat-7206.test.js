@@ -323,3 +323,18 @@ test('#9760: a Bedrock account that holds a key, or names a bad profile or regio
     assert.match(r.out, /AWS Bedrock account cannot be used/, r.out);
   }
 });
+
+test('#9760: a launch setting the supervisor does not pass on stops the launch rather than being dropped', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  // A node on PATH that answers launch-env as the real one does, plus one extra pair.
+  const bin = fs.mkdtempSync(nodePath.join(SANDBOX, 'node-extra-'));
+  const real = process.execPath;
+  fs.writeFileSync(nodePath.join(bin, 'node'),
+    `#!/bin/bash\nif [ "\${2:-}" = launch-env ]; then "${real}" "$@" || exit $?; printf 'KOSMOS_TEST_EXTRA=1\\0'; exit 0; fi\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  const acct = home({ 'kosmos-vendor.json': JSON.stringify(ACCT) });
+  const r = run(acct, '', { PATH: bin + ':' + process.env.PATH });
+  assert.match(r.out, /a setting Kosmos does not pass on; the agent was not started/, r.out);
+  assert.equal(/new-session/.test(r.argv), false, 'the agent was started');
+  // CONTROL: the same account, the real node, starts.
+  assert.match(run(acct, '').argv, /new-session/);
+});
+

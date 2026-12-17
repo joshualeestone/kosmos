@@ -91,7 +91,7 @@ const VENDORS = Object.freeze({
      hold. The model ids are the US cross-region inference profiles Claude Code 2.1.351 names for Bedrock (read from
      the installed program 2026-12-17), so the regions are the US ones those profiles serve. No live AWS account has
      answered yet: the first real call, and a live check, wait for Josh to name the AWS account (#9760, 12-17). Off
-     until its own switch (compat-bedrock-on) exists. The agent runs with that profile for all its work, so it can use
+     until its switch (compat-bedrock-on) is created. The agent runs with that profile for all its work, so it can use
      whatever the profile allows in AWS, not only Bedrock: piece 1b's form asks for a profile limited to Bedrock. */
   bedrock: Object.freeze({
     id: 'bedrock',
@@ -575,8 +575,8 @@ function launchEnv(dir) {
 }
 
 /* The supervisor's entry: `node anthropiccompat.js launch-env <dir>` prints NAME=VALUE pairs NUL-separated (exit 0),
-   the names to unset first being LAUNCH_VARS less what the account sets (the supervisor keeps the AWS ones off a
-   key vendor's list); or the refusal sentence (exit 2). Any other failure prints a sentence
+   the names to unset first being LAUNCH_VARS less what the account sets, which the supervisor works out from its own
+   copy of the list (and it keeps the AWS ones off a key vendor's list); or the refusal sentence (exit 2). Any other failure prints a sentence
    too (exit 3), never a stack trace the supervisor would drop. */
 if (require.main === module) {
   try {
