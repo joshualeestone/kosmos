@@ -1,0 +1,56 @@
+# bedrock-9760: a Kosmos agent on a company's own AWS Bedrock (Claude models, Mac), built dark
+
+Card: kosmos#9760. Decided 12-17 00:4x CST (comment 7797432362): piece 1 of the 12-02 sizing (7364979076), AWS
+profile only, Claude models, Mac first, off unless its switch is on. Nothing spends money: the first live Bedrock call
+waits for Josh to name an AWS account.
+
+## Shape (why a vendor row, not a new module)
+The #7206 vendor accounts (engine/anthropiccompat.js) already carry everything around an account: the folder
+convention ~/.kosmos-<vendor>-<label>, one switch marker per vendor, the provider menus, company policy, the org
+rollup, delete/forget guards, the supervisor's unset-first launch. A Bedrock account is one more row there, of a
+different KIND: it holds an AWS profile name and a region instead of a key, and its launch selects Bedrock instead
+of pointing ANTHROPIC_BASE_URL somewhere.
+
+- VENDORS gains `bedrock` with `kind: 'aws'` (every existing row is the default kind, 'key'): name "AWS Bedrock",
+  models = Claude inference-profile ids Claude Code itself uses for Bedrock, regions = a fixed list, no baseUrl, no
+  checkUrl, no keyPage.
+- Account file (same name, kosmos-vendor.json, mode 600): `{ vendor: 'bedrock', model, profile, region }`. No secret
+  in it at all. accountProblem/normalize/readAccount branch on kind: profile is an AWS profile name
+  (letters, digits, `-`, `_`, `.`, 1..64), region one of the list.
+- launchEnv for kind 'aws': CLAUDE_CODE_USE_BEDROCK=1, AWS_PROFILE, AWS_REGION, ANTHROPIC_MODEL and the small, fast,
+  default and subagent model ids, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1. No ANTHROPIC_BASE_URL, no token.
+- LAUNCH_VARS (unset first) gains every AWS credential variable that would override the profile:
+  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_BEARER_TOKEN_BEDROCK, AWS_PROFILE,
+  AWS_DEFAULT_PROFILE, AWS_REGION, AWS_DEFAULT_REGION. Unset for EVERY vendor launch, so a key vendor's agent cannot
+  be pushed onto Bedrock by an inherited variable either.
+- bin/agent-supervisor.sh: the vendor case matches `.kosmos-bedrock-?*` too; for a Bedrock account nothing is a
+  launch secret (there is none), the pairs go in as -e, and the AWS variables join the unset list.
+- The connection check (validateLive / checkLive) for kind 'aws' is LOCAL in this slice: the profile must be named in
+  the person's ~/.aws/config or ~/.aws/credentials (read, never printed or copied). The live check
+  (GET /inference-profiles, no tokens) needs AWS SigV4 and a real account; it is slice 1c, after Josh names one.
+- Switch: marker `compat-bedrock-on`, off. Mac only, as every vendor row.
+
+## Slices
+- 1a (this branch first): engine row, account read/store, launch env, supervisor case, tests (a recording fake for
+  the launch line; no AWS).
+- 1b: the page: an "AWS Bedrock" account form (profile, region, model) beside the key form, and the menus.
+- 1c (waits for Josh's AWS account): the live check and one measured run; then the switch can be considered.
+
+## Rejected
+- A separate module (engine/bedrockaccounts.js): every one of the 16 readers of anthropiccompat would need a second
+  branch to see it, and missing one is the defect class #7206's 22-path survey found.
+- Storing AWS access keys or a Bedrock API key: never. A profile name is not a secret; the AWS sign-in stays the
+  person's own (`aws sso login`).
+- Ergo (Codex) and the company console setting: later pieces, per the decision.
+
+## Weakest premise
+That the SSO profile path works for an agent Kosmos launched (launchd/tmux environment, SSO token cache, refresh
+mid-session). Measured on 12-02 with a credentials-file profile only. If it fails, piece 1 needs a token-minting step.
+Second: the exact Bedrock model ids. They are read from the installed Claude Code, not from a live AWS account.
+
+## Checks
+- Every existing vendor test stays green (anthropiccompat-7206, create.compat-7206, the supervisor launch tests).
+- New tests: the row's account problems; readAccount kinds; launchEnv for bedrock (exact env, no token, no base URL);
+  LAUNCH_VARS includes every AWS variable; the supervisor launch line for a bedrock folder (fake runner records env):
+  CLAUDE_CODE_USE_BEDROCK=1 and AWS_PROFILE set, an inherited AWS_ACCESS_KEY_ID removed (control: a key vendor's line
+  also removes it); switch off refuses with the not-yet sentence.
