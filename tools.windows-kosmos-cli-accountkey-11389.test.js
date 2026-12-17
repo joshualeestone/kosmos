@@ -83,6 +83,50 @@ test('kosmos#11389: a name the board does not have, and a key the provider refus
   assert.match(h.all(), /The key was not changed: xAI did not accept this key\./);
 });
 
+test('kosmos#11389: with no board token to prove the board with, the key is never sent (kosmos#6464, as connect)', async () => {
+  const h = harness();
+  h.io.hook.readBoardToken = () => null;
+  const code = await cli.main(['accounts', 'key', 'grok', 'Work key', '--stdin'], h.io);
+  assert.notEqual(code, 0, h.all());
+  assert.equal(h.sent.filter((s) => s.method === 'POST').length, 0, 'the key went out unproven');
+  assert.ok(!h.all().includes('secret-key'), 'the key was printed');
+});
+
+test('kosmos#11389: piped in PowerShell (where it never arrives): said at once, stdin never read, nothing sent', async () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ps-11389-'));
+  const file = path.join(dir, 'argv.json');
+  fs.writeFileSync(file, JSON.stringify(['accounts', 'key', 'grok', 'Work key', '--stdin']));
+  let read = 0;
+  const h = harness();
+  h.io.readStdin = async () => { read += 1; return { text: KEY, ended: true }; };
+  assert.equal(await cli.main([cli.ARGV_FILE_FLAG, file, '--kosmos-ps-pipeline'], h.io), 2, h.all());
+  assert.equal(read, 0);
+  assert.equal(h.sent.length, 0);
+  assert.match(h.all(), /piped into kosmos in PowerShell does not reach it/);
+  assert.match(h.all(), /printf '%s' "\$KEY" \| kosmos accounts key grok "Work key" --stdin/, 'the way to run it from Git Bash');
+});
+
+test('kosmos#11389: a key too long to be one, or one cut short, is refused before anything is sent', async () => {
+  for (const [piped, want] of [[{ text: '', ended: false, overflow: true }, /too long to be a key/], [{ text: KEY, ended: false }, /may be cut short/]]) {
+    const h = harness();
+    h.io.readStdin = async () => piped;
+    assert.equal(await cli.main(['accounts', 'key', 'grok', 'Work key', '--stdin'], h.io), 2);
+    assert.equal(h.sent.length, 0);
+    assert.match(h.all(), want);
+  }
+});
+
+test('kosmos#11389: a key saved without the provider confirming it says so (a mistyped key is not taken for a fix)', async () => {
+  const h = harness({ post: () => [200, { because: 'The new key is saved. Agents on this account use it from their next turn.', account: { connection: { state: 'unknown' } } }] });
+  assert.equal(await cli.main(['accounts', 'key', 'grok', 'Work key', '--stdin'], h.io), 0, h.all());
+  assert.match(h.lines.out.join('\n'), /could not check it with the provider just now/);
+  // CONTROL: a confirmed key says only that it is saved.
+  const ok = harness({ post: () => [200, { because: 'The new key is saved.', account: { connection: { state: 'connected' } } }] });
+  assert.equal(await cli.main(['accounts', 'key', 'grok', 'Work key', '--stdin'], ok.io), 0);
+  assert.doesNotMatch(ok.lines.out.join('\n'), /could not check/);
+});
+
 test('kosmos#11389: plain kosmos accounts is unchanged (CONTROL: the list, one GET, no key read)', async () => {
   let read = 0;
   const h = harness();

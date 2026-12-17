@@ -5267,9 +5267,14 @@ cmd_accounts() {
 # ---- kosmos accounts key     (kosmos#11389 slice 2)
 # A new key on a Gemini or Grok key account that exists (POST /api/accounts/<route>/key), so an account whose key lapsed
 # comes back with its name and its agents. The decisions and words live once, in engine/accountkey.js, which the Windows
-# CLI's verbAccountsKey calls too. The key comes on standard input only, never as an argument (a command line is kept in
-# shell history and shown in a process list), and is passed between steps on a pipe, never in an argument or a variable
-# exported to a child. A key is the person's: an agent is refused, by the marks cmd_marketplace uses.
+# CLI's verbAccountsKey calls too. A key is the person's: an agent is refused, by the marks cmd_marketplace uses.
+# The key is handled as cmd_connect handles a service token: it comes on standard input only (never an argument, which
+# shell history and process lists keep), goes stdin -> node -> a private (mode 600) file as the request body, and is
+# never a shell variable or an environment variable; it is sent only to a board this command can prove (kosmos#6464:
+# refused with no board token where the proof can run, and on an installed layout whose proof is gone); the request runs
+# in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
+# a maybe (exit 3), since the key may have been saved. (The send could be one helper shared with cmd_connect; that
+# refactor is left to a change that can run the Mac and Linux CLI tests, as this one could not on its Windows box.)
 cmd_accounts_key() {
   local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
   local _mod; _mod="$(kosmos_engine_module accountkey).js"
@@ -5284,22 +5289,27 @@ cmd_accounts_key() {
     esac
   done
   if [ "$_stdin" != 1 ] || [ "${#_w[@]}" -ne 2 ]; then say "$_usage"; exit 2; fi
-  if _invoked_by_agent; then
-    say "A key is your person's to put on an account, not an agent's. Tell the person who runs this computer: kosmos accounts key ${_w[0]} \"${_w[1]}\" --stdin"
-    exit 1
-  fi
-  local _pipe_it="Pipe it in: kosmos accounts key ${_w[0]} \"${_w[1]}\" --stdin < key.txt"
-  if [ -t 0 ]; then say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2; fi
-  _read_stdin_quiet || { say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2; }
-  case "$KOSMOS_STDIN_TEXT" in *[![:space:]]*) ;; *) say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2 ;; esac
+  # The engine's words for this command's refusals: say <which> (agent | empty | tooLong), with the words the person typed.
+  _ak_say() { say "$("$_node" -e 'const s = require(process.argv[1]).SAY[process.argv[2]]; process.stdout.write(typeof s === "function" ? s(process.argv[3], process.argv[4]) : s);' "$_mod" "$1" "${_w[0]}" "${_w[1]}")"; }
+  if _invoked_by_agent; then _ak_say agent; exit 1; fi
+  if [ -t 0 ]; then _ak_say empty; exit 2; fi
   if ! healthy; then say_not_up "no key can be changed"; exit 1; fi
   local _bt; _bt="$(board_token || true)"
+  # kosmos#6464, as cmd_connect: the key travels in the BODY, so it goes only to a board this command can prove.
+  if [ -z "$_bt" ] && kosmos_proof_runnable; then
+    say "Kosmos is running, but this computer could not read its board token, so it cannot check that Kosmos is what answers. No key was sent. Restarting Kosmos usually fixes this; if it does not, reinstalling does."
+    exit 1
+  fi
+  if [ -f "$KOSMOS_HOME/app/server.js" ] && ! kosmos_proof_runnable; then
+    say "This Kosmos install is missing part of itself, so it cannot check that Kosmos is what answers. No key was sent. Reinstalling Kosmos fixes this."
+    exit 1
+  fi
+  # Which account the name means, from the board's list: "<route>\t<dir>", or the refusal (exit 3).
   local body rc=0 code
   body=$(kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' "$URL/api/accounts" 2>/dev/null) || rc=$?
   if [ "$rc" -ne 0 ]; then say_unreached "read which accounts are set up" "$rc"; exit 1; fi
   code="${body##*$'\n'}"
   body="${body%$'\n'*}"
-  # Which account the name means: "<route>\t<dir>" on stdout, or the refusal (exit 3).
   local _t prc=0
   _t="$(printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" "$_node" -e '
     const { target } = require(process.argv[1]);
@@ -5312,15 +5322,54 @@ cmd_accounts_key() {
   if [ "$prc" -eq 3 ]; then say "$_t"; exit 1; fi
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts, so no key was changed."; exit 1; fi
   local _route="${_t%%$'\t'*}" _dir="${_t#*$'\t'}"
-  # The body is built from the key on a pipe, and handed to curl on a pipe.
-  local put prc2=0
-  put=$(printf '%s' "$KOSMOS_STDIN_TEXT" | "$_node" -e '
+  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-accountkey.XXXXXX")" || { say "We could not make a private file for the key, so no key was sent."; exit 1; }
+  # As cmd_connect: the writer and the request run in the background and are waited on, so an interrupt is acted on at
+  # once; the trap removes the key's file, marks the stop file kosmos_curl checks, and stops what is running.
+  local _out="" _cpid="" _npid="" _stopd=""
+  _akey_stop() {
+    if [ -n "$_npid" ]; then kill -TERM "$_npid" 2>/dev/null || true; wait "$_npid" 2>/dev/null || true; fi
+    [ -n "$_stopd" ] && { : > "$_stopd/stop"; } 2>/dev/null || true
+    rm -f "$tmp"
+    if [ -n "$_cpid" ]; then pkill -TERM -P "$_cpid" 2>/dev/null || true; wait "$_cpid" 2>/dev/null || true; fi
+    rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; exit "$1"
+  }
+  trap '_akey_stop 130' INT
+  trap '_akey_stop 143' TERM
+  trap '_akey_stop 129' HUP
+  # stdin -> node -> the private file, as the request body. 3: nothing but white space came; 4: too long to be a key.
+  local wrc=0
+  "$_node" -e '
     const { body } = require(process.argv[1]);
-    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { process.stdout.write(body(process.argv[2], s)); });' "$_mod" "$_dir" \
-    | kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" \
-      -H 'content-type: application/json' --data-binary @- 2>/dev/null) || prc2=$?
-  KOSMOS_STDIN_TEXT=""
-  if [ "$prc2" -ne 0 ]; then say_unreached "put the new key on that account" "$prc2"; exit 1; fi
+    const chunks = []; let total = 0;
+    process.stdin.on("data", (d) => { total += d.length; if (total > 4096) process.exit(4); chunks.push(d); }).on("end", () => {
+      const k = Buffer.concat(chunks).toString("utf8").trim(); if (!k) process.exit(3);
+      require("fs").writeFileSync(process.argv[2], body(process.argv[3], k), { mode: 0o600 });
+    });' "$_mod" "$tmp" "$_dir" <&0 &
+  _npid=$!
+  wait "$_npid" || wrc=$?
+  _npid=""
+  if [ "$wrc" -ne 0 ]; then
+    rm -f "$tmp"; trap - INT TERM HUP
+    if [ "$wrc" -eq 3 ]; then _ak_say empty; exit 2; fi
+    if [ "$wrc" -eq 4 ]; then _ak_say tooLong; exit 2; fi
+    say "We could not hold the key in a private file, so no key was sent."
+    exit 1
+  fi
+  local put="" prc2=0
+  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-accountkey-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so no key was sent."; exit 1; }
+  _stopd="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-accountkey-stop.XXXXXX")" || _stopd=""
+  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" \
+    -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
+  _cpid=$!
+  wait "$_cpid" || prc2=$?
+  _cpid=""
+  put="$(cat "$_out" 2>/dev/null)"
+  rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
+  case "$prc2" in 7|96|97|98) say_unreached "put the new key on that account" "$prc2"; exit 1 ;; esac
+  # kosmos#11125, as cmd_connect: a timeout or a cut after the key was sent may have saved it: exit 3.
+  if [ "$prc2" -eq 28 ]; then say "Kosmos was slow to answer and we stopped waiting. The key may have been changed; check with: kosmos accounts"; exit 3; fi
+  if _write_maybe_rc "$prc2"; then say "Kosmos did not finish answering. The key may have been changed; check with: kosmos accounts"; exit 3; fi
+  if [ "$prc2" -ne 0 ] || [ -z "$put" ]; then say "We could not reach Kosmos, so no key was changed."; exit 1; fi
   code="${put##*$'\n'}"
   put="${put%$'\n'*}"
   local _said arc=0

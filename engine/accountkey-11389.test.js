@@ -55,6 +55,8 @@ test('kosmos#11389: the request body carries the folder and the trimmed key, and
 test('kosmos#11389: the answer: the board\'s sentence on success, its reason (one full stop) on a refusal', () => {
   assert.deepEqual(ak.answer(200, { because: 'The new key is saved. Agents on this account use it from their next turn.' }).lines,
     ['The new key is saved. Agents on this account use it from their next turn.']);
+  assert.equal(ak.answer(200, { because: 'Saved.', account: { connection: { state: 'unknown' } } }).lines.length, 2, 'an unchecked key is said to be unchecked');
+  assert.equal(ak.answer(200, { because: 'Saved.', account: { connection: { state: 'connected' } } }).lines.length, 1, 'CONTROL: a checked key is not');
   assert.equal(ak.answer(400, { error: 'xAI did not accept this key.' }).fail, 'The key was not changed: xAI did not accept this key.');
   assert.equal(ak.answer(502, null).fail, 'The key was not changed: the board gave no reason.');
 });

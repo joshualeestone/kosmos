@@ -27,6 +27,28 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
   A key is the person's: an agent is refused before anything is read or sent, by the marks `kosmos marketplace` uses.
   A terminal (no pipe) is refused rather than echoing a typed key.
 
+## Guards added after review round 1
+- Route: a request presenting an agent token is refused (403); a Grok auth.json in the folder, readable or not, is a
+  sign-in (the add route's holdsCredentials rule); a fresh add claim (accountclaim CLAIM_FILE) refuses; the folder is
+  looked at again after the provider's live check (an add, a sign-in or a sign-in file may have arrived), and a store
+  failure answers without a path.
+- CLIs, as `kosmos connect` (kosmos#6464): the key is sent only to a board the CLI can prove (Windows `secret: true`;
+  bash: refused with no board token where the proof runs, and on an installed layout whose proof is gone). Windows:
+  a PowerShell pipe is refused at once, a key over 4096 bytes is "too long", a key that stopped without ending is "may
+  be cut short". Bash: the key goes stdin -> node -> a private mode-600 file (never a shell variable), the request runs
+  in the background with the same interrupt cleanup as connect, and a timeout or cut is a maybe (exit 3). The refusal
+  sentences live in engine/accountkey.js (`SAY`), so the two CLIs say the same words.
+- A key saved without the provider confirming it (it could not be reached) says it is not yet known to work.
+
+## Left for later, on purpose
+- One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board". Not done
+  here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests
+  fail the same way when forced to), so refactoring a working, security-sensitive `cmd_connect` unverified would be
+  worse than the duplication. A Mac lane should do it, with the CLI tests.
+- `grokaccounts/geminiaccounts.nextWorkDir` hands out an existing keyless `.<provider>-workN` folder as a free slot for a
+  label-less add, and a lapsed account an agent still uses is exactly such a folder. The claim check here keeps the
+  two routes from racing; whether nextWorkDir should skip a keyless folder that agents use is a separate change (filed).
+
 ## Design choices
 - A new route, not a `replace` flag on the add route: the add route's whole design is "never write into an existing
   account" (claims, label guards); a separate verb keeps that rule intact and reviewable.

@@ -119,7 +119,48 @@ test('a Grok subscription account (a sign-in, no key) is refused: there is no ke
   assert.equal(keyOf(grokAccounts, dir), null);
 });
 
-test('a symlinked account folder is refused', { skip: process.platform === 'win32' ? 'symlinks need elevation on Windows' : false }, async () => {
+test('a request that presents an agent token is refused (a key is the person\'s), before the key goes anywhere', async () => {
+  const dir = account(grokAccounts, 'agentasks', 'xai-keep-this-one-1');
+  let asked = 0;
+  grokAccounts.setFetcher(async () => { asked += 1; return { status: 200, body: {} }; });
+  const r = await fetch(base + '/api/accounts/grok/key', { method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': 'deadbeef' },
+    body: JSON.stringify({ dir, key: 'xai-agent-key-11389abcd' }) });
+  assert.equal(r.status, 403);
+  assert.match((await r.json()).error, /the person's to put on an account, not an agent's/);
+  assert.equal(asked, 0);
+  assert.equal(keyOf(grokAccounts, dir), 'xai-keep-this-one-1');
+});
+
+test('a Grok sign-in file Kosmos cannot read is still a sign-in: refused, no key written beside it', async () => {
+  const dir = account(grokAccounts, 'unreadableauth', null);
+  fs.writeFileSync(nodePath.join(dir, 'auth.json'), '{not json', { mode: 0o600 });
+  let asked = 0;
+  grokAccounts.setFetcher(async () => { asked += 1; return { status: 200, body: {} }; });
+  const r = await post('/api/accounts/grok/key', { dir, key: 'xai-anykey-11389abcd' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /signs in rather than using a key/);
+  assert.equal(asked, 0);
+  assert.equal(keyOf(grokAccounts, dir), null);
+});
+
+test('an add that has claimed the folder is not raced: refused before, and refused if the claim lands during the check', async () => {
+  const { CLAIM_FILE } = require('./engine/accountclaim');
+  const before = account(grokAccounts, 'claimedbefore', null);
+  fs.writeFileSync(nodePath.join(before, CLAIM_FILE), 'x');
+  grokAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  let r = await post('/api/accounts/grok/key', { dir: before, key: 'xai-anykey-11389abcd' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /being set up in that folder right now/);
+  assert.equal(keyOf(grokAccounts, before), null);
+  // The claim arrives while the provider is being asked: the folder is looked at again before writing.
+  const during = account(grokAccounts, 'claimedduring', null);
+  grokAccounts.setFetcher(async () => { fs.writeFileSync(nodePath.join(during, CLAIM_FILE), 'x'); return { status: 200, body: {} }; });
+  r = await post('/api/accounts/grok/key', { dir: during, key: 'xai-anykey-11389abcd' });
+  assert.equal(r.status, 400);
+  assert.equal(keyOf(grokAccounts, during), null, 'the key was written over an add that claimed the folder mid-check');
+});
+
+test('a symlinked account folder is refused',{ skip: process.platform === 'win32' ? 'symlinks need elevation on Windows' : false }, async () => {
   const target = account(grokAccounts, 'realtarget', 'xai-target-key-1');
   const link = nodePath.join(SANDBOX, grokAccounts.DIR_PREFIX + 'linked');
   fs.symlinkSync(target, link);

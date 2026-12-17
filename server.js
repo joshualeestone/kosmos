@@ -4844,15 +4844,22 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
      - not a folder Kosmos made for this provider (~/.<provider>-<label>): the default account is the person's own CLI
        home, as removeAccount says, so Kosmos does not write a key there;
      - a symlink, or no folder at all;
-     - a subscription sign-in (a Grok account with auth.json and no key): it has no key to replace;
-     - a sign-in still in progress on it.
-   Then the key's shape, then the provider's own live check (validateLive), and only a key the provider did not refuse
-   is stored (storeKey: atomic, mode 600, refuses a symlinked folder itself too). */
+     - a sign-in file in it (a Grok auth.json), readable or not: an auth.json Kosmos cannot describe is still someone's
+       sign-in (the add route's holdsCredentials rule), and a key written beside it would win over it from then on;
+     - a sign-in still in progress on it, or an add that has claimed it (accountclaim), so the two never race;
+     - an agent: a key is the person's (the CLI refuses an agent too; this is the rule, the CLI is a courtesy).
+   Then the key's shape, then the provider's own live check (validateLive). The folder is looked at again AFTER that
+   await (an add, a sign-in or a sign-in file may have arrived while the provider answered), and only then is a key the
+   provider did not refuse stored (storeKey: atomic, mode 600, refuses a symlinked folder itself too). */
 function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
   readBody(req)
     .then(async (raw) => {
       let body = null;
       try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+      if (presentedAgentToken(req, body)) {
+        sendJson(res, 403, { error: 'a key is the person\'s to put on an account, not an agent\'s' });
+        return;
+      }
       const dir = body && typeof body.dir === 'string' ? body.dir.trim() : '';
       if (!dir || !body || typeof body.key !== 'string') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
       if (!runners.resolveBin(runner).present || runners.installing(runner)) {
@@ -4868,24 +4875,36 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       if (path.dirname(clean) !== path.resolve(mod.homeDir()) || !path.basename(clean).startsWith(mod.DIR_PREFIX)) {
         sendJson(res, 400, { error: notOurs }); return;
       }
-      let st = null;
-      try { st = fs.lstatSync(clean); } catch { st = null; }
-      if (!st || st.isSymbolicLink() || !st.isDirectory()) { sendJson(res, 400, { error: notOurs }); return; }
-      let who = null;
-      try { who = mod.identityOf(clean); } catch { who = null; }
-      if (who && who.authMode && who.authMode !== 'apikey') {
-        sendJson(res, 400, { error: `that ${providerLabel} account signs in rather than using a key, so there is no key to replace; sign it in again instead` });
-        return;
-      }
-      if (typeof mod.isSignInPending === 'function' && mod.isSignInPending(clean)) {
-        sendJson(res, 400, { error: 'a sign-in for that account is still in progress; finish or cancel it first' }); return;
-      }
+      /* What makes this folder not one to write a key into, or null. Asked before the provider is, and again after. */
+      const refusal = () => {
+        let st = null;
+        try { st = fs.lstatSync(clean); } catch { st = null; }
+        if (!st || st.isSymbolicLink() || !st.isDirectory()) return notOurs;
+        let who = null;
+        try { who = mod.identityOf(clean); } catch { who = null; }
+        let signInFile = false;
+        try { signInFile = typeof mod.authFile === 'function' && fs.existsSync(mod.authFile(clean)); } catch { signInFile = true; }
+        if (signInFile || (who && who.authMode && who.authMode !== 'apikey')) {
+          return `that ${providerLabel} account signs in rather than using a key, so there is no key to replace; sign it in again instead`;
+        }
+        if (typeof mod.isSignInPending === 'function' && mod.isSignInPending(clean)) {
+          return 'a sign-in for that account is still in progress; finish or cancel it first';
+        }
+        let claimAge = null;
+        try { claimAge = Date.now() - fs.statSync(path.join(clean, CLAIM_FILE)).mtimeMs; } catch { claimAge = null; }
+        if (claimAge !== null && claimAge < CLAIM_STALE_MS) return 'a new account is being set up in that folder right now; try again in a minute';
+        return null;
+      };
+      const before = refusal();
+      if (before) { sendJson(res, 400, { error: before }); return; }
       const shape = mod.keyProblem(body.key);
       if (shape) { sendJson(res, 400, { error: shape }); return; }
       const live = await mod.validateLive(String(body.key).trim());
       if (live.state === mod.STATE.NONE) { sendJson(res, 400, { error: live.because }); return; }
-      try { mod.storeKey(clean, body.key); } catch (err) {
-        sendJson(res, 500, { error: 'we could not save the key: ' + String((err && err.message) || err) }); return;
+      const after = refusal();   // the provider's answer took time: look again before writing
+      if (after) { sendJson(res, 400, { error: after }); return; }
+      try { mod.storeKey(clean, body.key); } catch {
+        sendJson(res, 500, { error: 'we could not store that key on this computer' }); return;
       }
       sendJson(res, 200, { account: { dir: clean, name: (() => { try { return mod.readName(clean); } catch { return null; } })(), connection: { state: live.state } },
         because: `The new key is saved. Agents on this account use it from their next turn.` });
