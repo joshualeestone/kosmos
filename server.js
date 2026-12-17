@@ -6262,16 +6262,16 @@ function dmServedText(text, name, card) {
   return guideThread && typeof text === 'string' ? guideMasked((card && card.sessionName) || name, text) : text;
 }
 /* kosmos#11342: when the person last sent an agent words that went (or may have) but could not be written into the
-   conversation, by agent. The page and both apps close an agent's answer buttons on the person's next ROW, and there is
+   conversation, by agent (one time each; a URL may spell the name in another case). The page and the apps close an agent's answer buttons on the person's next ROW, and there is
    none, so the same answer could be sent twice. Rows up to then are served without their `options` instead. Kept in
    memory: the disk that would hold it is the one that just refused. A row that was written needs none of this. */
 const DM_UNWRITTEN_ANSWER = new Map();
 function dmNoteUnwritten(name, delivery, recorded) {
   if (recorded || !delivery || (delivery.state !== chat.DELIVERY.PLACED && delivery.state !== chat.DELIVERY.UNCONFIRMED)) return;
   const at = Date.parse(delivery.at || '');
-  DM_UNWRITTEN_ANSWER.set(name, Number.isFinite(at) ? at : Date.now());
+  DM_UNWRITTEN_ANSWER.set(name.toLowerCase(), Number.isFinite(at) ? at : Date.now());
 }
-const dmAnswerClosed = (name, m) => DM_UNWRITTEN_ANSWER.has(name) && Date.parse(m.at) <= DM_UNWRITTEN_ANSWER.get(name);
+const dmAnswerClosed = (name, m) => Date.parse(m.at) <= DM_UNWRITTEN_ANSWER.get(name.toLowerCase());   // never said: undefined, so false
 function dmServeRows(rows, name, card) {
   if (!Array.isArray(rows)) return rows;
   const masked = rows.map((m) => (m && typeof m.text === 'string' ? {
