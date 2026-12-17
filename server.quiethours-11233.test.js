@@ -361,10 +361,10 @@ function quietStartingIn(ms) {
   phonenotify.setClock(() => Date.now() + shift);
   return () => { phonenotify.setClock(() => Date.now() + shift + 3600000); phonenotify.quietRecheck(); };
 }
-/* kosmos#11434: quiet hours that start only when the test says so. Until begin() the module's clock stands ten minutes
-   before their start, so replies made first can never cross it however slowly they run (a timed start of one second
-   was crossed on a loaded Windows runner). The module reads its clock when it decides a push, so begin() needs no
-   recheck. Returns { begin, end }. */
+/* kosmos#11434: quiet hours that start only when the test says so. Until begin() the module's clock runs from ten
+   minutes before their start, so replies made first cannot cross it however slowly they run (a timed start of one
+   second was crossed on a loaded Windows runner). The real timers a test still depends on (the gathering window, a
+   Mac hold) are checked by a fixture assertion before each begin(). Returns { begin, end }. */
 function quietStartingOnCue() {
   const t = Date.now();
   const h = new Date(t).getUTCHours();
@@ -372,10 +372,10 @@ function quietStartingOnCue() {
   const startAt = Math.floor(t / 3600000) * 3600000 + 3600000;
   const before = startAt - 10 * 60 * 1000 - t;
   phonenotify.setClock(() => Date.now() + before);
-  let shift = before;
+  let offset = before;
   return {
-    begin: () => { shift = startAt + 1 - Date.now(); phonenotify.setClock(() => Date.now() + shift); },
-    end: () => { phonenotify.setClock(() => Date.now() + shift + 3600000); phonenotify.quietRecheck(); },
+    begin: () => { offset = startAt + 1 - Date.now(); phonenotify.setClock(() => Date.now() + offset); },
+    end: () => { phonenotify.setClock(() => Date.now() + offset + 3600000); phonenotify.quietRecheck(); },
   };
 }
 const LATE_WINDOW = 3000;  // the gathering window in the tests below, for the replies made before and after quiet.begin()
@@ -412,6 +412,7 @@ test('#11242: an older answer that joins late goes neither before another agent\
   await reply('ada', 'On it');
   await reply('ada', 'Done');
   assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun, so it was not gathered');
+  assert.equal(ids().length, 1, 'fixture: the gathered answer went before quiet hours began');
   quiet.begin();
   const kai = await reply('kai', 'Made during quiet hours');
   await atEnd();
@@ -427,6 +428,7 @@ test('#11242: nor does it replace the same agent\'s newer one, and it is still c
   const quiet = quietStartingOnCue();
   await reply('ada', 'On it');
   await reply('ada', 'Nearly');
+  assert.equal(ids().length, 1, 'fixture: the gathered answer went before quiet hours began');
   quiet.begin();
   const newest = await reply('ada', 'Made during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1, 'fixture: the gathered one joined too early');
@@ -439,14 +441,15 @@ test('#11242: nor does it replace the same agent\'s newer one, and it is still c
 }));
 
 test('#11242: an answer waiting for a Mac in use when quiet hours start waits for their end', async () => {
-  phonenotify.setMacHoldForTests(1500);   // ends after quiet.begin() below
+  phonenotify.setMacHoldForTests(3000);
   try {
     const quiet = quietStartingOnCue();
     phonenotify.macInUse();
     const id = await reply('ada', 'Done');
     assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
+    assert.deepEqual(ids(), [], 'fixture: the Mac hold ended before quiet hours began');
     quiet.begin();
-    await until(() => phonenotify.quietHeldForTests() === 1, 5000);   // the Mac's hold ends inside quiet hours
+    await until(() => phonenotify.quietHeldForTests() === 1, 8000);   // the Mac's hold ends inside quiet hours
     assert.deepEqual(ids(), [], 'it buzzed during quiet hours');
     assert.equal(phonenotify.quietHeldForTests(), 1);
     phonenotify.resetMacForTests();   // the Mac is no longer in use
@@ -457,17 +460,21 @@ test('#11242: an answer waiting for a Mac in use when quiet hours start waits fo
 });
 
 test('#11242: an answer whose newer one already buzzed does not join, so it cannot take another agent\'s place', () => lateWindow(async (atEnd) => {
-  phonenotify.setMacHoldForTests(2000);   // ends after quiet.begin() below, and before atEnd
+  const HOLD = 2800;   // the Mac hold: under LATE_WINDOW + 150, so it ends before atEnd() returns
+  phonenotify.setMacHoldForTests(HOLD);
   try {
     const quiet = quietStartingOnCue();
     await reply('kai', 'On it');
     const kai = await reply('kai', 'Done');   // gathered
     phonenotify.macInUse();
+    const nearlyAt = Date.now();   // before the request: the server starts the hold while answering it
     await reply('ada', 'Nearly');   // waits for the Mac
     phonenotify.setGuideCheckForTests(() => true);   // the Mac can no longer show it
     const newer = await reply('ada', 'Done');
     assert.equal(ids().includes(newer), true, 'fixture: ada\'s newer answer did not buzz at once');
     assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
+    assert.equal(ids().includes(kai), false, 'fixture: kai\'s gathered answer went before quiet hours began');
+    assert.ok(Date.now() - nearlyAt < HOLD, 'fixture: ada\'s older answer stopped waiting for the Mac before quiet hours began');
     quiet.begin();
     await atEnd();
     assert.equal(phonenotify.quietHeldForTests(), 1, 'ada\'s older answer joined, or kai\'s did not');
