@@ -265,6 +265,13 @@ test('#9760: the Add screen names a vendor whose own switch is on among what wor
   // eslint-disable-next-line no-new-func
   const bare = new Function(src)();
   assert.equal(bare.acctAddIntroCompat(bare.ACCT_ADD_INTRO), bare.ACCT_ADD_INTRO, 'with no switch state present it changes nothing');
+  // compatAsk tells whether Muse is on from the sentence shown; it must see Muse in every form the helper writes.
+  const museTest = PAGE.match(/const museOn = (\/[^;]*\/)\.test\(intro\.textContent\);/);
+  assert.ok(museTest, 'compatAsk\'s Muse check moved; re-anchor');
+  // eslint-disable-next-line no-new-func
+  const museRe = new Function('return ' + museTest[1] + ';')();
+  for (const k of [off, br, both]) assert.ok(museRe.test(k.acctAddIntroCompat(k.ACCT_ADD_INTRO_MUSE)), 'Muse read as off in: ' + k.acctAddIntroCompat(k.ACCT_ADD_INTRO_MUSE));
+  assert.ok(!museRe.test(br.acctAddIntroCompat(br.ACCT_ADD_INTRO)), 'CONTROL: the sentence without Muse reads as off');
 });
 
 test("Mona Lisa's review: Add waits while Qwen is still to be set up or downloading, and opens when it is set up (or Ollama is not there)", async () => {

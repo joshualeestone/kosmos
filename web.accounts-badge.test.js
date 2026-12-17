@@ -33,7 +33,10 @@ test('paintAccounts() renders three real states, not one hardcoded one', () => {
     'the connected branch no longer reads a.connection.state -- the badge may be unconditional again');
   assert.match(fn, /a\.connection\.state === 'none'/, 'the not-connected branch is gone');
   assert.match(fn, /class="acct-none"/, 'the not-connected branch lost its distinct CSS class');
-  assert.match(fn, /class="acct-unknown"/, 'the could-not-check branch lost its distinct CSS class');
+  // #9760: the connBadge branches now write class="acct-unknown' + (a Bedrock flag); count those two, so the agy pill's
+  // own class="acct-unknown" literal elsewhere in the function cannot stand in for them.
+  assert.equal((fn.match(/class="acct-unknown' \+ \(a\.authMode === 'aws' \? ' acct-aws' : ''\) \+ '"/g) || []).length, 2,
+    'the could-not-check branches lost their distinct CSS class');
 
   // The real sentence must be BOTH the title and the visible text (#761
   // item 8's rule, applied here in challenge-loop iteration 2) -- not a

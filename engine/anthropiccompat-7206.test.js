@@ -464,13 +464,16 @@ test('#9760: the Bedrock check is local: it reads only AWS section names, sends 
     const ep = { vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme', region: 'us-west-2' };
     let r = await compat.validateLive(ep);
     assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no AWS settings yet/);
+    assert.equal(r.profileMissing, true, '#9760: the page reads this flag, not the words'); assert.equal(r.profileFound, undefined);
     fs.mkdirSync(nodePath.join(awsHome, '.aws'));
     fs.writeFileSync(nodePath.join(awsHome, '.aws', 'config'), '[default]\nregion = us-east-1\n[profile other]\nsso_start_url = https://x\n[profile noted] # team sso\n');
     r = await compat.validateLive(ep);
     assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no profile called acme/);
+    assert.equal(r.profileMissing, true);
     fs.appendFileSync(nodePath.join(awsHome, '.aws', 'config'), '[profile acme]\nsso_session = s\n');
     r = await compat.validateLive(ep);
     assert.equal(r.state, compat.STATE.UNKNOWN, 'a profile that exists is not proof AWS accepts it'); assert.equal(r.because, 'Set up here. AWS checks it when an agent starts.');
+    assert.equal(r.profileFound, true, '#9760: the saved message reads this flag'); assert.equal(r.profileMissing, undefined);
     // A credentials-file profile counts too; the default profile is named "default" in both files.
     fs.writeFileSync(nodePath.join(awsHome, '.aws', 'credentials'), '[keyed]\naws_access_key_id = AKIAEXAMPLE\n');
     assert.equal((await compat.validateLive({ ...ep, profile: 'keyed' })).state, compat.STATE.UNKNOWN);

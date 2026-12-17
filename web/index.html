@@ -40547,9 +40547,9 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
     const unknown = !!(out && out.connection && out.connection.state === 'unknown');
     const goldBox = frCheckRow({ state: unknown ? 'unknown' : 'ok', title: unknown ? vName + ' account saved' : vName + ' is connected',
       detail: aws
-        /* #9760: decided by the check's state, not its words: for a Bedrock account 'unknown' is the profile-found answer
-           (awsProfileCheck never says connected), so it gets the sentence below; any other state says its own reason. */
-        ? (!unknown && out && out.connection && out.connection.because
+        /* #9760: decided by the check's own profileFound flag, not its words: only a found profile gets the sentence
+           below; any other answer (a check that could not run, say) says its own reason. */
+        ? (!(out && out.connection && out.connection.profileFound === true) && out && out.connection && out.connection.because
           ? 'It is saved. ' + asSentence(out.connection.because)
           : 'The profile is on this computer. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
         : unknown
@@ -69104,6 +69104,8 @@ function acctMoveWorld(a, accounts) {
   return { isCodex, isKeyed, keyedProvider, movable, currentDir, currentRow };
 }
 
+/* #9760: the stock move sentence, as the page's markup says it (#d-move-hint); a test keeps the two equal. */
+const MOVE_HINT_STOCK = 'Moving it to another account takes everything it has done with it. Moving is how you take an agent off an account that is running out.';
 async function paintAccountPicker(a) {
   const sel = document.getElementById('d-account');
   const go = document.getElementById('d-account-go');
@@ -69129,6 +69131,10 @@ async function paintAccountPicker(a) {
     if (msg) msg.textContent = a.runner === 'muse'
       ? 'It runs on your Meta sign-in through Muse Code, so there is no account to move it to.'
       : 'It runs on your Google subscription through Antigravity, so there is no account to move it to.';
+    /* #9760: the per-provider sentence is written further down, past this return, so put back the stock one here;
+       otherwise the last account agent's words (its earlier AWS Bedrock chat, say) stay under this one. */
+    const moveHint = document.getElementById('d-move-hint');
+    if (moveHint && moveHint.textContent !== MOVE_HINT_STOCK) moveHint.textContent = MOVE_HINT_STOCK;
     return;
   }
   /* 🛑 `ACCOUNTS_UNREADABLE` HAS TO BE A RE-FETCH TRIGGER, NOT JUST A FLAG. A failed read
@@ -69243,7 +69249,7 @@ async function paintAccountPicker(a) {
     const chat = Object.hasOwn(PER_HOME, world.keyedProvider) ? PER_HOME[world.keyedProvider] : '';
     const words = (chat
       ? 'Moving it to another account takes its files and projects with it; its earlier ' + chat + ' chat stays with the account it was on.'
-      : 'Moving it to another account takes everything it has done with it.') + ' Moving is how you take an agent off an account that is running out.';
+      : MOVE_HINT_STOCK.replace(/ Moving is how .*$/, '')) + ' Moving is how you take an agent off an account that is running out.';
     if (hint && hint.textContent !== words) hint.textContent = words; }
   /* #1959: decide from the OBSERVED-liveness badge (acctUsableLogin), not raw
      state === 'connected'. signedOut is now true for a `rejected` current account
@@ -69350,7 +69356,7 @@ async function paintAccountPicker(a) {
        the account back in). Directive, and honest about which path is on offer. */
     /* #9760: a Bedrock account is never signed in or out here: "signed out" means its AWS profile is not set up on this
        computer yet, so say that instead of asking for a sign-in it does not have. */
-    msg.textContent = acctLive && acctLive.authMode === 'aws'
+    msg.textContent = acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileMissing === true
       ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or change it in Settings, AI Models.')
       : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
