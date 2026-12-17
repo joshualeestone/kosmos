@@ -16,7 +16,8 @@ const path = require('node:path');
 
 const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const BOX = HTML.slice(HTML.indexOf('id="data-lives"'), HTML.indexOf('</section>', HTML.indexOf('id="data-lives"')));
-const LINES = [...BOX.matchAll(/<li><b>([^<]+)<\/b>/g)].map((m) => m[1]);
+// A line can be written twice, once for each version, in the group that is true there (render-datalives-10085.js checks which shows).
+const LINES = [...new Set([...BOX.matchAll(/<li[^>]*><b>([^<]+)<\/b>/g)].map((m) => m[1]))];
 
 const NOTHING = 'nothing: ';   // followed by why no line is needed
 const OFF = 'off: ';           // followed by what turns it on; its line is due when it is on for people

@@ -24,7 +24,10 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
 - "We don't keep it" (the Guide) and the country are about our side: read from the coordinator and the site for the facts
   table on the card, not from this repo.
 - Backups are not listed: personal backup is off unless turned on for a computer, and company backup is off. Each needs
-  its line when it is on for people.
+  its line when it is on for people. The company switch is on our side, not in this repo, so no test here fails when it
+  is turned on: re-read the box first.
+- Connection check-ins are written twice: they stop with Kosmos+ on a person's own computer, and a Cloud machine refuses
+  to turn them off, so there the line is under "Always".
 
 - The list is in three groups, by what a person can do: on until you turn it off, only if you use it, always (Mona Lisa's
   design look on #11359). The hard part of each line stays in view ("it can mention your work", "public", "can't be turned

@@ -35,7 +35,7 @@ async function arm(browser, cloud) {
     const box = document.getElementById('data-lives');
     const folds = [...box.querySelectorAll('details')];
     const closed = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
-    const names = folds.map((d) => d.querySelector('summary').textContent.trim());
+    const names = folds.filter((d) => d.getClientRects().length > 0).map((d) => d.querySelector('summary').textContent.trim());
     for (const d of folds) d.open = true;
     const text = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
     const drawn = box.getClientRects().length > 0;
@@ -50,14 +50,15 @@ async function arm(browser, cloud) {
     for (const h of box.querySelectorAll('h5')) {
       const list = box.querySelector('ul[aria-labelledby="' + h.id + '"]');
       groups[h.textContent] = [...list.children].map((li) => {
+        const shown = getComputedStyle(li).display !== 'none';
         const a = li.querySelector('a[href^="#"]');
-        if (!a) return { line: li.querySelector('b').textContent, opens: null };
+        if (!a) return { line: li.querySelector('b').textContent, shown, opens: null };
         const sw = document.querySelector(a.getAttribute('href') + ' button');
         for (let n = sw; n; n = n.parentElement) if (!n.matches('.dsec')) n.hidden = false;   // the board shows it once it has read the setting
         sw.disabled = false;
         settingsGo('mac');
         a.click();
-        return { line: li.querySelector('b').textContent, opens: document.activeElement === sw };
+        return { line: li.querySelector('b').textContent, shown, opens: document.activeElement === sw };
       });
     }
     return { text, closed, names, groups, drawn, plus, opened };
@@ -83,10 +84,13 @@ async function arm(browser, cloud) {
     check(`${n}: the list is shown, all twelve lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Phone notifications.', 'Invites to a project.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.', 'Your internet address.'].every((w) => t.includes(w)), t);
   }
   check('both say we see who connects, when and how much', [own.text, cloud.text].every((t) => /we see who connects, when and how much/.test(t)), cloud.text);
+  const groupOf = (g, line) => Object.keys(g).find((k) => g[k].some((l) => l.line === line && l.shown));
+  check('check-ins: only with Kosmos+ on an own computer, always on a cloud machine', groupOf(own.groups, 'Connection check-ins.') === 'Only if you use it' && groupOf(cloud.groups, 'Connection check-ins.') === 'Always', JSON.stringify([own.groups, cloud.groups]));
   check('cloud: no line calls the machine "this computer"', /this computer/.test(own.text) && !/this computer/.test(cloud.text), cloud.text);
   check('closed: the hard part of a line shows without More, and the rest does not', /it can mention your work/.test(own.closed) && /community is public/.test(own.closed) && /It can't be turned off/.test(own.closed) && !/kind of business/.test(own.closed) && /kind of business/.test(own.text), own.closed);
-  check('each More says what it is about, and no two read the same', own.names.length > 4 && new Set(own.names).size === own.names.length && own.names.every((n) => /^More about /.test(n)), own.names.join(' | '));
-  const ON = own.groups['On until you turn it off'], USE = own.groups['Only if you use it'], ALWAYS = own.groups.Always;
+  check('each More says what it is about, and no two read the same', [own.names, cloud.names].every((l) => l.length > 4 && new Set(l).size === l.length && l.every((n) => /^More about /.test(n))), own.names.join(' | ') + ' || ' + cloud.names.join(' | '));
+  const seen = (v, k) => v.groups[k].filter((l) => l.shown);
+  const ON = seen(own, 'On until you turn it off'), USE = seen(own, 'Only if you use it'), ALWAYS = seen(own, 'Always');
   check('every line under "On until you turn it off" has a link that opens its switch', ON.length === 3 && ON.every((l) => l.opens === true), JSON.stringify(ON));
   check('no line in the other groups claims a switch', USE.length === 6 && ALWAYS.length === 3 && USE.concat(ALWAYS).every((l) => l.opens === null), JSON.stringify([USE, ALWAYS]));
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
