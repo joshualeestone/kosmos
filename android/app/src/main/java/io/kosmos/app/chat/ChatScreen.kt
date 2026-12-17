@@ -624,8 +624,8 @@ private fun Conversation(
     onAnswer: (String, String) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
-    // kosmos#10699: not in a search, which leaves rows out, so it cannot tell what the person wrote after them.
-    val offered = if (loaded == null) Chat.offered(thread, state.pending, state.sending || state.pressing) else null
+    // kosmos#10699: not while searching, which leaves rows out, so it cannot tell what the person wrote after them.
+    val offered = if (loaded?.searching != true) Chat.offered(thread, state.pending, state.sending || state.pressing) else null
     // The buttons' own clock: read again when an armed choice or the answered lock runs out, so they come back on then
     // (ChatView's redraw(after:)), on the poller's own clock (the one that stamped them).
     // On the frame where armed or answered changes, choiceClock is still the old time until the effect runs: harmless,

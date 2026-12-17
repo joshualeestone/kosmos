@@ -5,20 +5,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.kosmos.app.board.Chat
@@ -77,6 +81,17 @@ class ChatOfferedAnswersTest {
         show()
         button("Not yet").assertIsNotEnabled().performClick()
         assertTrue(pressed.isEmpty())
+    }
+
+    /** A search for the question's words leaves the person's answer out of the list: the buttons must not come back. */
+    @Test fun aSearchNeverBringsAnsweredButtonsBack() {
+        state = ChatPoller.State(thread = thread(ask("Yes", "Not yet"), said("Not yet")))
+        show()
+        rule.onNodeWithContentDescription("Search this conversation").performClick()
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isRoot()) and SemanticsMatcher("the search box") { n ->
+            n.config.getOrNull(SemanticsProperties.EditableText)?.text.isNullOrEmpty() }).performTextInput("Shall")
+        rule.onNodeWithText("Shall I send it?", substring = true).assertExists()
+        button("Not yet").assertDoesNotExist()
     }
 
     @Test fun theLongestAnswerIsWholeAtTheLargestTextSize() {
