@@ -219,18 +219,39 @@ pane_path_of_env() {
   done
   printf '%s' "$_p"
 }
-# kosmos#11382: when this new-session is what starts the tmux server (right after a reboot launchd starts every agent at
-# once, so an agent, not the board, usually does), tmux copies this client's environment into the server's global one.
-# A per-account agent's CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_CLI_HOME or GROK_HOME would then become that global, and the
-# #3417 pin below puts every later default-account pane on that account. So new-session runs without them: this agent's
-# own account reaches its pane by -e (the forwarding loop), and on a running server the client's variables other than
-# PATH are not used (see pane_path_of_env above). Other variables that leak the same way: kosmos#11387.
+# The variables a new-session keeps from this job (kosmos#11387); every other exported one is dropped before it.
+# When new-session is what starts the tmux server (right after a reboot launchd starts every agent at once, so an agent,
+# not the board, usually does), tmux copies this client's environment into the server's global one, and every later pane
+# on the machine inherits it: one agent's account (#11382), board port, token or provider key. What an agent's own pane
+# needs goes to it by -e or the one-use secrets file, and a running server takes only PATH and the names in the first
+# line of the list below from a client, so a pane never could rely on the rest. Kept, because they are the same for every agent of
+# this person:
+#   1. tmux's own update-environment names: a running server takes these from EVERY client, so a new session made
+#      without one has it removed (measured on 3.6a: a pane lost SSH_AUTH_SOCK)
+#   2. what tmux itself reads (TMUX_TMPDIR and TMUX say which server), and the person's home, name and shell
+#   3. language, time zone and folders
+#   4. the desktop session (Linux: the keyring and systemctl --user)
+#   5. the network this machine is on: proxies and company certificates
+# The four account variables are dropped by name as well: a bash built without compgen lists nothing, and #11382 must
+# hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
+# arguments.
 tmux_new_session() {
-  local _pp
+  local _pp _tmux="$TMUX_BIN" _v
   _pp="$(pane_path_of_env)"
   (
     unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
-    if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
+    while IFS= read -r _v; do
+      case "$_v" in
+        '') ;;
+        DISPLAY|KRB5CCNAME|MSYSTEM|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY) ;;
+        TMUX|TMUX_TMPDIR|TERM|TERMINFO|TERMINFO_DIRS|HOME|PATH|SHELL|USER|LOGNAME) ;;
+        LANG|LANGUAGE|LC_ALL|LC_COLLATE|LC_CTYPE|LC_MESSAGES|LC_MONETARY|LC_NUMERIC|LC_TIME|TZ|TMPDIR|__CF_USER_TEXT_ENCODING) ;;
+        WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|XDG_CONFIG_DIRS|XDG_DATA_HOME|XDG_DATA_DIRS|XDG_CACHE_HOME|XDG_STATE_HOME|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|WSL_DISTRO_NAME|WSL_INTEROP) ;;
+        http_proxy|https_proxy|no_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|GIT_SSL_CAINFO) ;;
+        *) unset "$_v" 2>/dev/null || true ;;
+      esac
+    done <<< "$(compgen -e 2>/dev/null || true)"
+    if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session "$@"; else "$_tmux" new-session "$@"; fi
   )
 }
 LOG="${5:-}"

@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SHIPPED = process.env.SUPERVISOR_UNDER_TEST || path.join(__dirname, 'bin', 'agent-supervisor.sh');
 const TOKEN = '49'.repeat(32);
@@ -125,7 +126,7 @@ for (const provider of PROVIDERS) {
         `agent-${provider}`,
         path.join(f.root, 'work'),
         f.runner,
-        f.tmux,
+        tmuxWith(f.tmux, { EVIDENCE: evidence, ARGV_RECORD: argvRecord, MODE_RECORD: modeRecord }),
         '',
         '',
         provider,
@@ -136,9 +137,6 @@ for (const provider of PROVIDERS) {
           AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
           PATH: process.env.PATH,
           HOME: f.root,
-          EVIDENCE: evidence,
-          ARGV_RECORD: argvRecord,
-          MODE_RECORD: modeRecord,
           AGENT_WORKFORCE_HOME: f.root,
           AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
           GEMINI_CLI_HOME: path.join(f.root, 'gemini-home'),
@@ -179,7 +177,7 @@ test('a refused tmux launch removes the unconsumed secret file without logging i
   try {
     const result = spawnSync('/bin/bash', [
       path.join(f.root, 'bin', 'agent-supervisor.sh'), 'agent-refused', path.join(f.root, 'work'),
-      f.runner, f.tmux, '', '', 'claude',
+      f.runner, tmuxWith(f.tmux, { EVIDENCE: path.join(f.root, 'unused-evidence.txt'), ARGV_RECORD: argvRecord, MODE_RECORD: modeRecord, REFUSE_LAUNCH: '1' }), '', '', 'claude',
     ], {
       encoding: 'utf8',
       timeout: 20000,
@@ -187,10 +185,6 @@ test('a refused tmux launch removes the unconsumed secret file without logging i
         AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
-        EVIDENCE: path.join(f.root, 'unused-evidence.txt'),
-        ARGV_RECORD: argvRecord,
-        MODE_RECORD: modeRecord,
-        REFUSE_LAUNCH: '1',
         AGENT_WORKFORCE_HOME: f.root,
         AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
       },
@@ -210,7 +204,7 @@ test('an unavailable supervisor entry path launches without handing secrets to t
   const supervisorPath = path.join(f.root, 'bin', 'agent-supervisor.sh');
   try {
     const result = spawnSync('/bin/bash', [
-      supervisorPath, 'agent-fallback', path.join(f.root, 'work'), f.runner, f.tmux, '', '', 'claude',
+      supervisorPath, 'agent-fallback', path.join(f.root, 'work'), f.runner, tmuxWith(f.tmux, { EVIDENCE: evidence, ARGV_RECORD: argvRecord, MODE_RECORD: path.join(f.root, 'mode.txt'), DELETE_SUPERVISOR: '1', SUPERVISOR_PATH: supervisorPath }), '', '', 'claude',
     ], {
       encoding: 'utf8',
       timeout: 20000,
@@ -218,13 +212,8 @@ test('an unavailable supervisor entry path launches without handing secrets to t
         AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
-        EVIDENCE: evidence,
-        ARGV_RECORD: argvRecord,
-        MODE_RECORD: path.join(f.root, 'mode.txt'),
         AGENT_WORKFORCE_HOME: f.root,
         AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
-        DELETE_SUPERVISOR: '1',
-        SUPERVISOR_PATH: supervisorPath,
       },
     });
     assert.equal(result.status, 0, result.stderr || 'the fallback launch failed');
@@ -249,7 +238,7 @@ test('an inherited secret with a newline cannot inject another environment varia
   try {
     const result = spawnSync('/bin/bash', [
       path.join(f.root, 'bin', 'agent-supervisor.sh'), 'agent-newline', path.join(f.root, 'work'),
-      f.runner, f.tmux, '', '', 'claude',
+      f.runner, tmuxWith(f.tmux, { EVIDENCE: evidence, ARGV_RECORD: argvRecord, MODE_RECORD: path.join(f.root, 'mode.txt') }), '', '', 'claude',
     ], {
       encoding: 'utf8',
       timeout: 20000,
@@ -258,9 +247,6 @@ test('an inherited secret with a newline cannot inject another environment varia
         PATH: process.env.PATH,
         HOME: f.root,
         GH_TOKEN: 'held-value\nINJECTED_SECRET=wrong',
-        EVIDENCE: evidence,
-        ARGV_RECORD: argvRecord,
-        MODE_RECORD: path.join(f.root, 'mode.txt'),
         AGENT_WORKFORCE_HOME: f.root,
         AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
       },
@@ -290,7 +276,7 @@ test('a NODE_OPTIONS door cannot require code in the provider', { skip: SKIP_POS
   try {
     const result = spawnSync('/bin/bash', [
       path.join(f.root, 'bin', 'agent-supervisor.sh'), 'agent-node-options', path.join(f.root, 'work'),
-      f.runner, f.tmux, '', '', 'claude',
+      f.runner, tmuxWith(f.tmux, { ARGV_RECORD: path.join(f.root, 'argv.bin'), MODE_RECORD: path.join(f.root, 'mode.txt') }), '', '', 'claude',
     ], {
       encoding: 'utf8',
       timeout: 20000,
@@ -298,8 +284,6 @@ test('a NODE_OPTIONS door cannot require code in the provider', { skip: SKIP_POS
         AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
-        ARGV_RECORD: path.join(f.root, 'argv.bin'),
-        MODE_RECORD: path.join(f.root, 'mode.txt'),
         AGENT_WORKFORCE_HOME: f.root,
         AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
       },
@@ -326,7 +310,7 @@ test('only engine-listed token doors reach the provider and Kosmos launch values
   try {
     const result = spawnSync('/bin/bash', [
       path.join(f.root, 'bin', 'agent-supervisor.sh'), 'agent-name-boundary', path.join(f.root, 'work'),
-      f.runner, f.tmux, '', '', 'claude',
+      f.runner, tmuxWith(f.tmux, { EVIDENCE: evidence, ENV_RECORD: environment, ARGV_RECORD: path.join(f.root, 'argv.bin'), MODE_RECORD: path.join(f.root, 'mode.txt') }), '', '', 'claude',
     ], {
       encoding: 'utf8',
       timeout: 20000,
@@ -336,10 +320,6 @@ test('only engine-listed token doors reach the provider and Kosmos launch values
         HOME: f.root,
         CLAUDE_CONFIG_DIR: path.join(f.root, 'right-claude-home'),
         KOSMOS_PORT: '4514',
-        EVIDENCE: evidence,
-        ENV_RECORD: environment,
-        ARGV_RECORD: path.join(f.root, 'argv.bin'),
-        MODE_RECORD: path.join(f.root, 'mode.txt'),
         AGENT_WORKFORCE_HOME: f.root,
         AGENT_WORKFORCE_DATA: path.join(f.root, 'data'),
       },

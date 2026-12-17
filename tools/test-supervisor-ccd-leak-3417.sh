@@ -45,6 +45,7 @@ printf '%s\n' "$PWD/engine" > "$SB/bin/engine-path"
 # CLAUDE_CONFIG_DIR that reports the leak dir, and a new-session recorder.
 cat > "$SB/tmux" <<'STUB'
 #!/bin/sh
+STUB_DIR="$(dirname "$0")"   # kosmos#11387: new-session is not given the supervisor's variables
 case "$1" in
   has-session)      exit 1 ;;
   show-environment) printf 'CLAUDE_CONFIG_DIR=%s\n' "$STUB_SERVER_CCD"; exit 0 ;;

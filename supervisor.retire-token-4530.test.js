@@ -30,6 +30,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs the supervisor (bin/agent-supervisor.sh) and its fake runners through /bin/bash by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
 
 const REPO = __dirname;
+const { tmuxWith } = require('./test-support/tmux-with');
 const SHIPPED = process.env.SUPERVISOR_UNDER_TEST || path.join(REPO, 'bin', 'agent-supervisor.sh');
 const NAME = 'relaunch4530';
 
@@ -97,15 +98,13 @@ function fixture(runnerKind = 'claude') {
   const env = {
     PATH: path.join(root, 'shim') + ':' + process.env.PATH,
     HOME: path.join(root, 'home'),
-    EVIDENCE: evidence,
-    TMUX_STATE: path.join(root, 'state'),
-    NAME,
     AGENT_WORKFORCE_HOME: root,
     AGENT_WORKFORCE_DATA: path.join(root, 'data'),
     AGENT_WORKFORCE_CLAUDE_CONFIG: path.join(root, 'home', '.claude.json'),
     CLAUDE_CONFIG_DIR: path.join(root, 'home', '.claude'),
   };
-  const args = [path.join(root, 'bin', 'agent-supervisor.sh'), NAME, path.join(root, 'work'), runner, tmux, '', '', runnerKind];
+  const args = [path.join(root, 'bin', 'agent-supervisor.sh'), NAME, path.join(root, 'work'), runner,
+    tmuxWith(tmux, { EVIDENCE: evidence, TMUX_STATE: path.join(root, 'state'), NAME }), '', '', runnerKind];
   const tokens = () => (fs.existsSync(evidence) ? fs.readFileSync(evidence, 'utf8').split('\n').filter(Boolean) : []);
   /* The store is read in a child process with the same data root, so this file never
      freezes store.ROOT on the real Application Support. */

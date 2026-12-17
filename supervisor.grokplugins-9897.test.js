@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const SANDBOX = fs.realpathSync.native(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-grokplugins-9897-')));
@@ -48,10 +49,9 @@ function setEnabled(home, enabled) {
 }
 function launch(p, { runner = 'grok', model = 'grok-4.6', sup = SUP, claudeConfigDir = null, serverConfigDir = null } = {}) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
-  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: p.home, REC: rec, AGENT_WORKFORCE_HOME: p.home, AGENT_WORKFORCE_DATA: nodePath.join(p.home, 'data') };
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', TMPDIR: process.env.TMPDIR || '', HOME: p.home, AGENT_WORKFORCE_HOME: p.home, AGENT_WORKFORCE_DATA: nodePath.join(p.home, 'data') };
   if (claudeConfigDir) env.CLAUDE_CONFIG_DIR = claudeConfigDir;
-  if (serverConfigDir) env.FAKE_SERVER_CCD = serverConfigDir;
-  const r = spawnSync('/bin/bash', [sup, `agent-p${n}`, p.work, FAKE_GROK, FAKE_TMUX, '', model, runner], { env, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', [sup, `agent-p${n}`, p.work, FAKE_GROK, tmuxWith(FAKE_TMUX, { REC: rec, FAKE_SERVER_CCD: serverConfigDir || undefined }), '', model, runner], { env, encoding: 'utf8', timeout: 30000 });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), argv: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };
 }
 /* Review 4: the launcher's call also reads the computer's managed Claude settings and any .claude settings above the

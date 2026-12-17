@@ -21,6 +21,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const WALL = nodePath.join(__dirname, 'engine', 'keychainwall.js');
@@ -68,7 +69,7 @@ function launch(name, runner, modelArg, extraEnv = {}) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   const bin = TOOL[runner];
   const model = modelArg !== undefined ? modelArg : { codex: 'gpt-5.2', grok: 'grok-4.6', gemini: 'gemini-2.5-pro' }[runner];
-  const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, FAKE_TMUX, '', model, runner], { env: { ...ENV, ...extraEnv, REC: rec }, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', [SUP, name, WORK, bin, tmuxWith(FAKE_TMUX, { REC: rec }), '', model, runner], { env: { ...ENV, ...extraEnv }, encoding: 'utf8', timeout: 30000 });
   // The launch-secrets file gets a fresh random name at every launch; it is the one word that differs run to run.
   const words = (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [])
     .map((w) => w.replace(/(\/launch-secrets\/agent-secrets\.)[A-Za-z0-9]+$/, '$1RANDOM'));
@@ -334,7 +335,7 @@ test('an engine that cannot answer leaves the launch as it was and says so once,
   fs.copyFileSync(SUP, sup);
   fs.writeFileSync(nodePath.join(inst, 'bin', 'engine-path'), eng);
   const run = (rec) => {
-    const r = spawnSync('/bin/bash', [sup, 'wall-broken', WORK, FAKE_GROK, FAKE_TMUX, '', 'grok-4.6', 'grok'], { env: { ...ENV, REC: rec }, encoding: 'utf8', timeout: 30000 });
+    const r = spawnSync('/bin/bash', [sup, 'wall-broken', WORK, FAKE_GROK, tmuxWith(FAKE_TMUX, { REC: rec }), '', 'grok-4.6', 'grok'], { env: { ...ENV }, encoding: 'utf8', timeout: 30000 });
     return { out: (r.stdout || '') + (r.stderr || ''), words: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8').split('\n').filter(Boolean) : [] };
   };
   setList(['wall-broken']);

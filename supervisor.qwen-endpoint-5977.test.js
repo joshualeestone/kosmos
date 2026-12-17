@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-qwen-5977-'));
@@ -43,8 +44,8 @@ function home(files, prefix) {
 }
 function run(codexHome, model) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
-  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, REC: rec, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), CODEX_HOME: codexHome };
-  const r = spawnSync('/bin/bash', [SUP, `agent-q${n}`, SANDBOX, '/usr/bin/true', FAKE_TMUX, '', model || '', 'codex'],
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), CODEX_HOME: codexHome };
+  const r = spawnSync('/bin/bash', [SUP, `agent-q${n}`, SANDBOX, '/usr/bin/true', tmuxWith(FAKE_TMUX, { REC: rec }), '', model || '', 'codex'],
     { env, encoding: 'utf8', timeout: 30000 });
   const argv = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';
   const secrets = fs.existsSync(`${rec}.secrets`) ? fs.readFileSync(`${rec}.secrets`, 'utf8') : '';

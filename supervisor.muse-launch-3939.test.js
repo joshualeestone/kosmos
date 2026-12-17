@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-muse-3939-'));
@@ -29,8 +30,8 @@ fs.writeFileSync(FAKE_TMUX, [
 
 function launch(runner, sup = SUP) {
   const rec = nodePath.join(SANDBOX, `rec-${runner}-${Math.random().toString(36).slice(2)}.txt`);
-  const r = spawnSync('/bin/bash', [sup, `a-${runner}`, SANDBOX, '/usr/bin/true', FAKE_TMUX, '', '', runner], {
-    env: { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), REC: rec },
+  const r = spawnSync('/bin/bash', [sup, `a-${runner}`, SANDBOX, '/usr/bin/true', tmuxWith(FAKE_TMUX, { REC: rec }), '', '', runner], {
+    env: { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data') },
     encoding: 'utf8', timeout: 20000,
   });
   return { r, rec: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };

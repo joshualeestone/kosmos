@@ -42,6 +42,7 @@ trap 'rm -rf "$SB" "$AGENT_WORKFORCE_DATA"' EXIT
 # subject here, not the launch.
 cat > "$SB/tmux" <<'STUB'
 #!/bin/sh
+STUB_DIR="$(dirname "$0")"   # kosmos#11387: new-session is not given the supervisor's variables
 C="$STUB_DIR/count"
 case "$1" in
   has-session)
