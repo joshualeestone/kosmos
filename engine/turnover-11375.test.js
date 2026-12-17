@@ -73,7 +73,11 @@ for (const [runner, spec] of Object.entries(AT_REST)) {
     held(QUESTION, { worked: 9000, ended: 5000 }, 'a later turn has started');
     held(QUESTION, { worked: 5000, ended: 5000 }, 'the two at the same moment: not known to be over');
     held(BLOCKED, { worked: 9000, ended: 5000 }, 'blocked, and a later turn has started');
-    held({ ...QUESTION, auto: true }, { worked: -5000, ended: 5000 }, 'an automatic report is a prompt on its screen');
+    const auto = cardWith(spec, { ...QUESTION, auto: true }, { worked: -5000, ended: 5000 });
+    assert.equal(auto.askingAtPrompt, false, 'an automatic report is a prompt on its screen, not the agent\'s own question');
+    // Gemini's prompt standing there again ends its automatic question (kosmos#10792), so that card is idle, not waiting.
+    assert.equal(auto.state, runner === 'gemini' ? 'idle' : 'needs_you');
+    assert.equal(rem.tellableCard(auto), runner === 'gemini');
   });
 }
 
