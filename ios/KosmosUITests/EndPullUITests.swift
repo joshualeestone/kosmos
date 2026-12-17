@@ -8,8 +8,10 @@ final class EndPullUITests: XCTestCase {
 
     private func launch(_ extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        // kosmos#9932: traced, so a red here prints why a pull did not count ("allowed", "past the end"); measured needed on iOS 17.5.
-        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_PULL_SECONDS": "4", "KOSMOS_SAMPLE_TRACE": "1"]
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_PULL_SECONDS": "4"]
+        // kosmos#9932: the oldest-iOS job (TEST_RUNNER_KOSMOS_UI_TRACE=1) traces every launch, so a red there prints why a pull did
+        // not count; the main runs stay untraced, since each trace line is a file write that can shift these timed checks.
+        if ProcessInfo.processInfo.environment["KOSMOS_UI_TRACE"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1" }
         for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launch()
         UIKitListArm.assertDrawn(app)

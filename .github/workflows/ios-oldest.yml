@@ -68,6 +68,8 @@ jobs:
           xcrun simctl list runtimes available | grep '^iOS '
 
       - name: keyboard and chat list on the oldest iOS runtime (UIKit list)
+        env:
+          TEST_RUNNER_KOSMOS_UI_TRACE: "1"   # kosmos#9932: EndPullUITests traces each launch here only
         run: |
           set -o pipefail
           UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/oldest-result.xcresult" ios/tools/ui-sample.sh --uikit --oldest \
