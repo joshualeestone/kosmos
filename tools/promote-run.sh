@@ -60,7 +60,7 @@ while [ $# -gt 0 ]; do
   case "$a" in
     --site) SITE="$val" ;; --version) V="$val" ;; --sha) MSHA="$val" ;; --linux-sha) LSHA="$val" ;;
     --setup-sha) SSHA="$val" ;; --commit) NC="$val" ;; --approval) APPROVAL="$val" ;; --port) PORT="$val" ;;
-    --hand-check) HAND="$val" ;; --claude-passed) CP="$val" ;;
+    --hand-check) HAND="$val" ;; --claude-passed) [ -n "$val" ] || usage "--claude-passed needs a file"; CP="$val" ;;
   esac
 done
 [ -n "$SITE" ] && [ -n "$V" ] && [ -n "$MSHA" ] && [ -n "$LSHA" ] && [ -n "$SSHA" ] && [ -n "$NC" ] && [ -n "$APPROVAL" ] || usage "every one of --site --version --sha --linux-sha --setup-sha --commit --approval is required"
@@ -219,7 +219,9 @@ ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not 
 if [ "$ahead" != 0 ]; then
   # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|dist/claude-passed\.json|setup|setup\.sha256)$')"
-  CPD="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"   # carried: it must still read as a version
+  # A carried dist/claude-passed.json must still read as a version. It is not compared with origin's again: the run that
+  # made this commit (it bears this script's trailer) compared it with the same parent, origin's main.
+  CPD="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"
   [ "$ahead" = 1 ] && [ "$extra" = 0 ] && { [ -z "$CPD" ] || CPOUT="$(cp_version "$SITE/dist/claude-passed.json")"; } && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
@@ -383,7 +385,7 @@ echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md). ${CPOUT:+ Check that the served dist/claude-passed.json names $CPOUT.} Then clear SITE_DEPLOY_HOLD."; exit 0; }
+    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md).${CPOUT:+ Check that the served dist/claude-passed.json names $CPOUT.} Then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read, and an rc 75 means a live pointer changed while it ran, often the site's own deploy of this push: measure from outside, then run this again, which reports DONE if it is live)"
 fi
 verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release)${CPOUT:+ and that the served dist/claude-passed.json names $CPOUT} before saying so, then clear SITE_DEPLOY_HOLD."
