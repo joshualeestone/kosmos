@@ -21,5 +21,7 @@ ones must show the sentence, and an Apple silicon Mac must go straight to the We
 package will run a program to determine if the software can be installed"), on every Mac. If the hosted Apple silicon
 photos show it, this branch is dropped: one extra screen for every person is a worse trade than a vague refusal for
 the few on Intel (Josh, 12-17: no extra things on a screen). #2792 then closes with Apple's own sentence.
+**Measured 12-17 (run 50177094597):** no alert on Apple silicon, macOS 15 or 26: straight to the Welcome page. Intel on
+macOS 15 shows our sentence. Intel on macOS 26 drew a blank window in 16 s of photos; its log says the check refused it.
 
 **Not in 0.8.65.**
