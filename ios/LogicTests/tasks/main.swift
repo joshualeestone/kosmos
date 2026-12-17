@@ -596,7 +596,7 @@ let afterP1 = Tasks.keepingPlaces(drawnP1, with: Board.TasksRead(tasks: [row(1, 
 check(afterP1.contains(where: { $0.group.key == "assigned" && $0.rows.map(\.number) == [1] }) && afterP1.first(where: { $0.group.key == "decision" }) == nil,
       "filtered to one project, its left row still moves, and the other project's row is not drawn")
 check(Tasks.stillLeft([row(5, "decision", project: "p2").id], drawn: drawnP1, laidOut: false).isEmpty, "a left row of a project not shown is forgotten")
-check(viewCode.contains("forgetSettled(laidOut: false)") && viewCode.contains("forgetSettled(laidOut: true)"), "both the live read and the layout forget settled rows")
+check(viewCode.contains("forgetSettled(now, laidOut: false)") && viewCode.contains("forgetSettled(now, laidOut: true)"), "both the live read and the layout forget settled rows")
 // Review 1: what is handed back, both ways, and a layout while a Leave it is in the air.
 check(Tasks.settled([missedDown.id], drawn: leftMoved, laidOut: false, leaving: false) == [missedDown.id], "a moved row is handed back to forget")
 check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: false, leaving: false).isEmpty, "one still waiting to move is not")
