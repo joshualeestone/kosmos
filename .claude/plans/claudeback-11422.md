@@ -22,9 +22,16 @@ again", which opened AI Models with nothing there for that account, and the boar
 - OpenAI, Gemini and Grok rows in Settings: one follow-up card after #11414.
 - The main account (`~/.claude`): it has its own rules (#10943).
 
+## "No restart needed"
+Checked with Claude Code 2.1.351, a pretend API and made-up sign-ins: the running agent used the new sign-in in all 13 cases.
+On a test board, a message held while the agent was signed out was delivered 81 and 85 seconds after the sign-in.
+- If the agent failed only seconds before the sign-in, its next message can fail once more (after 15 seconds it worked).
+- The message that failed is not tried again.
+- Two neighbours have their own cards: the agent's card keeps saying its sign-in is broken (#11433), and a held message does
+  not arrive where Claude Code draws its own cursor (#11430).
+
 ## Weakest part
-Not seen with a real Claude sign-in: the tests stop at "the sign-in starts in the account's own folder". Whether an agent
-that is already running picks the new sign-in up without a restart is the same question as for Sign in again today.
+Not seen with a real Claude account, nor on Windows. The tests stop at "the sign-in starts in the account's own folder".
 
 ## Done when
 - The agent's Sign in again leads to a row with a working Sign in again (docs/browser-checks/render-claudeback-11422.js).
