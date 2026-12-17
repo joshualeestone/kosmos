@@ -193,7 +193,10 @@ test('a failure inside the read is exit 2 with one line, and no message text (it
  * own job" in the ruling's words: its step 1h prints the dates on the cut machine, and only in a real cut (never under
  * CI, a node --test run or a sandbox HOME), to the cut's own terminal and log. A literal, never a pattern, so no other
  * tools/ file gains it by its name. */
-const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || f === 'tools/release.sh' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/plans/');
+const MAY_NAME_IT = (f) => f === 'engine/signindates.js' || f === 'tools/signin-dates.js' || f === 'tools/release.sh' || /\.test\.[cm]?js$/.test(f) || f.startsWith('.claude/plans/')
+  // kosmos#11360: the Windows time table lists every Windows test file by name with its seconds, this file's own name among
+  // them, and holds nothing else.
+  || f === 'tools/windows-test-times.json';
 function filesNaming(root, pattern) {
   const fs = require('fs');
   const found = [];
