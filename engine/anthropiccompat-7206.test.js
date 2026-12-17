@@ -455,6 +455,23 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   } finally { sw.setVendor('bedrock', false); }
 });
 
+test('#9760: awsLabel names an unnamed Bedrock account by profile and region, fingerprinting what it cannot spell; awsNamed says which rows it named', () => {
+  assert.equal(compat.awsLabel('acme', 'us-east-1'), 'acme-us-east-1');
+  const upper = compat.awsLabel('Acme', 'us-east-1');
+  assert.match(upper, /^acme-us-east-1-[0-9a-f]{8}$/);
+  assert.notEqual(upper, compat.awsLabel('acme', 'us-east-1'), 'Acme and acme share a folder');
+  assert.notEqual(compat.awsLabel('a/b', 'us-east-1'), compat.awsLabel('a-b', 'us-east-1'), 'a/b and a-b share a folder');
+  const ep = { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'Acme', region: 'us-east-1' };
+  const byAws = nodePath.join(SANDBOX, '.kosmos-bedrock-' + upper);
+  const given = nodePath.join(SANDBOX, '.kosmos-bedrock-work');
+  compat.storeAccount(byAws, ep); compat.storeAccount(given, ep);
+  try {
+    const rows = compat.list('bedrock');
+    assert.equal(rows.find((a) => a.dir === byAws).awsNamed, true, 'a folder Kosmos named from the profile and region is not marked so');
+    assert.equal(rows.find((a) => a.dir === given).awsNamed, false, 'a folder given a name is marked as named by Kosmos');
+  } finally { for (const d of [byAws, given]) fs.rmSync(d, { recursive: true, force: true }); }
+});
+
 test('#9760: the Bedrock check is local: it reads only AWS section names, sends nothing, and never says connected', async () => {
   const awsHome = fs.mkdtempSync(nodePath.join(SANDBOX, 'awshome-'));
   const prevHome = process.env.AGENT_WORKFORCE_HOME;

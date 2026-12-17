@@ -33346,6 +33346,8 @@ function paintKeyedProviderOptions(sel, accounts, known, current, failed) {
      open list does not keep a stale pill after the accounts arrive. Same value, no change event. */
   if (sel.dataset && sel.dataset.pcombo) sel.value = sel.value;  // eslint-disable-line no-self-assign
 }
+/** #9760: a Bedrock account's AWS profile and region, as the person typed them. */
+function acctAwsWhere(a) { return 'AWS profile ' + a.awsProfile + (a.awsRegion ? ', ' + a.awsRegion : ''); }
 function acctPrimaryName(a) {
   const named = acctChosenName(a);
   if (named) return named;
@@ -33355,9 +33357,9 @@ function acctPrimaryName(a) {
     try { host = new URL(String(a.baseUrl || '')).host; } catch { host = ''; }
     return a.local ? 'Qwen on this computer' : (host || a.label || 'Qwen endpoint');
   }
-  /* #9760: an AWS Bedrock account is named by the AWS profile and region it uses, as they are (its folder name is a
-     lowercased copy of the same thing). */
-  if (a && a.authMode === 'aws' && a.awsProfile) return 'AWS profile ' + a.awsProfile + (a.awsRegion ? ', ' + a.awsRegion : '');
+  /* #9760: an AWS Bedrock account Kosmos named from its profile and region is shown by them, as they are; one given a
+     name keeps that name (the label, below), with its profile and region on the line under it. */
+  if (a && a.authMode === 'aws' && a.awsProfile && a.awsNamed === true) return acctAwsWhere(a);
   /* #3566: any keyed provider (OpenAI, Gemini, Grok) is named by its key tail. Spelled
      inline rather than through acctProvider so this helper stays self-contained. */
   const isKeyed = !!(a && /^(openai|google|xai|alibaba|deepseek|glm|minimax|kimi|bedrock)$/i.test(String(a.provider || '')));
@@ -34766,7 +34768,8 @@ async function paintAccounts(opts) {
        Claude rows and for unnamed OpenAI rows (whose primary label already IS the
        key last-4, so repeating it would be noise). */
     const keyDetail = acctHasChosenName(a) && a.keyTail
-      ? '<span class="acct-keytail">' + esc('API key ending ' + a.keyTail) + '</span>' : '';
+      ? '<span class="acct-keytail">' + esc('API key ending ' + a.keyTail) + '</span>'
+      : a && a.authMode === 'aws' && a.awsProfile && a.awsNamed === false ? '<span class="acct-keytail">' + esc(acctAwsWhere(a)) + '</span>' : '';
     /* Empty for every row whose name is already unique, which is nearly all of
        them. Present only where two rows would otherwise read alike. */
     const qual = acctQual.get(String(a.dir || '')) || '';
@@ -69366,7 +69369,10 @@ async function paintAccountPicker(a) {
       : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
       : 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models.';
-  } else if (msg && !msg.textContent && unknownLive) {
+  } else if (msg && !msg.textContent && unknownLive
+    /* #9760: a Bedrock account whose profile was found is unknown by design (AWS is never asked), so it skips this line
+       and reaches the ones below (nowhere to move to, say); a Bedrock check that could not run still says so here. */
+    && !(acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileFound === true)) {
     /* #1959 NIT: we could not read this account's live check, so we do NOT claim it
        is signed out (the cannot-run sentence above would be a definite claim about a
        state we do not know). Say only what is true -- we could not check -- and leave
@@ -69377,11 +69383,7 @@ async function paintAccountPicker(a) {
        the same cache without re-checking -- promising a retry that does not happen is
        the very not-true claim this branch exists to avoid. Same no-promise phrasing
        as the board-summary "We could not check your accounts just now." */
-    // #9760: a Bedrock account whose profile was found is unknown by design (AWS is never asked), so it says nothing; a
-    // Bedrock check that could not run at all still says so.
-    msg.textContent = acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileFound === true
-      ? ''
-      : 'We could not check just now whether the account this agent runs on is signed in.';
+    msg.textContent = 'We could not check just now whether the account this agent runs on is signed in.';
   } else if (msg && !msg.textContent && world.isKeyed && !currentDir) {
     /* #2338/#1492: the picker is LIVE (there are movable OpenAI accounts, so `ours` is
        true) but we could not resolve the account this agent currently runs on -- a

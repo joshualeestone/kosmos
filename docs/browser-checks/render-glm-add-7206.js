@@ -297,7 +297,7 @@ const chk = (ok, label, extra) => {
   // The saved row in the list: no Check now (the local check can never confirm a working profile), and its Disconnect and
   // Delete say a profile setting, never a key.
   await q(() => {
-    window.__accounts = [{ provider: 'bedrock', dir: '/x/.kosmos-bedrock-main', label: 'main', authMode: 'aws', awsProfile: 'bedrock-only', awsRegion: 'us-west-2', connection: { state: 'unknown', because: 'checked when the agent starts' } }];
+    window.__accounts = [{ provider: 'bedrock', dir: '/x/.kosmos-bedrock-main', label: 'bedrock-only-us-west-2', authMode: 'aws', awsProfile: 'bedrock-only', awsRegion: 'us-west-2', awsNamed: true, connection: { state: 'unknown', because: 'checked when the agent starts' } }];
     paintAccounts();
   });
   await settle();
@@ -311,6 +311,19 @@ const chk = (ok, label, extra) => {
   });
   chk(brRow.listed && brRow.check === 0, 'AWS Bedrock row: painted, with no Check now button', JSON.stringify(brRow));
   chk(brRow.who === 'AWS profile bedrock-only, us-west-2' && brRow.detail === null, 'AWS Bedrock row: named by its AWS profile and region, once (not its folder name, and no second line saying it again)', JSON.stringify(brRow));
+  // One given a name (from the command line) keeps it, with its profile and region on the line under it.
+  await q(() => {
+    window.__accounts = [{ provider: 'bedrock', dir: '/x/.kosmos-bedrock-work', label: 'work', authMode: 'aws', awsProfile: 'bedrock-only', awsRegion: 'us-west-2', awsNamed: false, connection: { state: 'unknown', because: 'checked when the agent starts' } }];
+    paintAccounts();
+  });
+  await settle();
+  const namedBr = await q(() => {
+    const who = [...document.querySelectorAll('.acct-who b')].map((e) => e.textContent);
+    const detail = ([...document.querySelectorAll('.acct-keytail')].map((e) => e.textContent).find((t) => /AWS profile/.test(t))) || null;
+    return { who, detail };
+  });
+  chk(namedBr.who.includes('work') && namedBr.detail === 'AWS profile bedrock-only, us-west-2',
+    'AWS Bedrock row given a name: keeps the name, with its profile and region on the line under it', JSON.stringify(namedBr));
   chk(brRow.titles.some((t) => /AWS profile setting is set aside/.test(t)) && brRow.titles.some((t) => /Deletes this AWS Bedrock account/.test(t)) && !brRow.titles.some((t) => /saved API key|Its key is set aside/.test(t)),
     'AWS Bedrock row: Disconnect and Delete say a profile setting, never a key', JSON.stringify(brRow.titles));
   await q(() => { window.__accounts = null; });

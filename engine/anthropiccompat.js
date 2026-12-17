@@ -255,7 +255,11 @@ function rowFor(dir) {
     email: null,
     authMode: kindOf(v) === 'aws' ? 'aws' : 'key',   // #9760: the page learns 'aws' in piece 1b
     keyTail: acct && typeof acct.key === 'string' && acct.key.length >= 16 ? acct.key.slice(-4) : null,   // never a large share of a short key
-    ...(kindOf(v) === 'aws' ? { awsProfile: acct ? acct.profile : null, awsRegion: acct ? acct.region : null } : {}),
+    ...(kindOf(v) === 'aws' ? {
+      awsProfile: acct ? acct.profile : null, awsRegion: acct ? acct.region : null,
+      // #9760: true when the folder was named by Kosmos from the profile and region, false when a name was given
+      awsNamed: !!acct && path.basename(dir).slice(dirPrefix(vendor).length) === awsLabel(acct.profile, acct.region),
+    } : {}),
     model: acct ? acct.model : null,
     accountProblem: got.kind === 'ok' ? null : (got.because || 'we could not read this account'),
   };
@@ -283,6 +287,15 @@ function list(vendor) {
 
 function cleanLabel(label) {
   return String(label == null ? '' : label).trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** #9760: the label a Bedrock account added with no name is stored under: its profile and region. A profile name the
+    label cannot spell exactly (capitals, or . _ @ / : + = ,) gets 8 hex characters of its sha256, so two different
+    profiles (Acme and acme, a/b and a-b) never share a folder. */
+function awsLabel(profile, region) {
+  const p = String(profile == null ? '' : profile);
+  return cleanLabel(p + '-' + String(region == null ? '' : region))
+    + (cleanLabel(p) === p ? '' : '-' + require('node:crypto').createHash('sha256').update(p).digest('hex').slice(0, 8));
 }
 
 /** The account folder for a vendor and label, or a refusal. */
@@ -602,7 +615,7 @@ module.exports = {
   STATE, VENDORS, ENDPOINT_BASENAME, LAUNCH_VARS, vendorOf, kindOf, awsProfileCheck,
   enabled, anyEnabled, notYet, ON_MARKER, markerFor,
   homeDir, dirPrefix, forgottenPrefix, endpointFile, vendorOfName, isCompatHome, accountProblem, readAccount,
-  list, cleanLabel, dirForLabel, storeAccount,
+  list, cleanLabel, awsLabel, dirForLabel, storeAccount,
   setFetcher, askModels, validateLive, checkLive, listLive, resetLiveCacheForTest,
   defaultDir, identityOf, forgetAccount, removeAccount,
   launchEnv,
