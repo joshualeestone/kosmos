@@ -256,18 +256,6 @@ enum Tasks {
         }
     }
 
-    // kosmos#11028 item 2: the first row the list draws, by the id it is drawn with. Leave it's answer is the header line above
-    // it: from far down, a scroll to the header itself did not move a List at all (seen on iOS 26, the hosted simulator), and a
-    // scroll to this row did.
-    static let completedID = "closed-label"
-    static func firstDrawnID(_ drawn: [Section]) -> String? {
-        for s in drawn {
-            if s.group.key == "closed" { return completedID }   // Completed's own label, open or shut
-            if let id = s.asking.first?.id ?? nest(s.rows).first?.row.id { return id }
-        }
-        return nil
-    }
-
     // A live update while the list is on screen (slice 1's rule): every row keeps the group and place it was drawn in,
     // with its fresh words; a row that is gone goes; a new row joins its own group, at the end. A row that changed
     // group moves only when the list is laid out again (on appearing, or a pull to refresh), never under the thumb.

@@ -259,7 +259,13 @@ struct TasksView: View {
                     .padding(.top, 4)
             }
             Section {
-                EmptyView()
+                // kosmos#7078: the board's tsk-msg line after a New task, where the board puts it. A row, not part of the header:
+                // kosmos#11028 item 2 scrolls to it, and a scroll to a header does not move a List from far down.
+                if let notice {
+                    Text(notice).font(.footnote).foregroundColor(Palette.primary)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .id(Self.noticeAnchor)
+                }
             } header: {
                 VStack(alignment: .leading, spacing: 4) {
                     // kosmos#7343: the "77 Tasks on 4 Projects" line is gone (the count tiles say it); a chosen project
@@ -268,14 +274,7 @@ struct TasksView: View {
                         Text(Tasks.title(read, drawn: shown, project: project))
                             .font(.subheadline).foregroundColor(Palette.secondary).textCase(nil)
                     }
-                    // kosmos#7078: the board's tsk-msg line after a New task, where the board puts it.
-                    if let notice {
-                        Text(notice).font(.footnote).foregroundColor(Palette.primary).textCase(nil)
-                    }
                 }
-                // kosmos#11028 item 2: as the page's msg.focus(), Leave it's answer is scrolled to. Review 1: on the header
-                // itself, a visible element, as Settings' targets are (this section has no rows to land on).
-                .id(Self.noticeAnchor)
             }
             ForEach(shown, id: \.group.key) { s in
                 if s.group.key == "closed" {
@@ -287,7 +286,7 @@ struct TasksView: View {
                         }
                         .accessibilityLabel("Completed, \(s.rows.count), " + (completedOpen ? "expanded" : "collapsed"))
                         .listRowBackground(Palette.card)
-                        .id(Tasks.completedID)
+                        .id("closed-label")
                     }
                 } else {
                     Section {
@@ -305,13 +304,11 @@ struct TasksView: View {
         .scrollContentBackground(.hidden)
         .background(Palette.ground)
         .dotsRefresh { await refresh(); pulls &+= 1 }
-        // kosmos#11028 item 2: Leave it's answer is the header line, so on a row scrolled down a refusal (closed, 404,
-        // unreachable) would change nothing a sighted person can see. Its line is brought into view, as the page does: by
-        // the first row (Tasks.firstDrawnID), set low so the line above it shows; the line itself when no row is drawn.
+        // kosmos#11028 item 2: Leave it's answer is the line at the list's top, so on a row scrolled down a refusal (closed, 404,
+        // unreachable) would change nothing a sighted person can see. Its line is brought into view, as the page's msg.focus()
+        // does, on the next turn: the line's row is new when the answer comes.
         .onChange(of: leaveAnswers) { _ in
-            withAnimation(reduceMotion ? nil : .default) {
-                if let first = Tasks.firstDrawnID(shown) { scroller.scrollTo(first, anchor: .bottom) } else { scroller.scrollTo(Self.noticeAnchor, anchor: .top) }
-            }
+            DispatchQueue.main.async { withAnimation(reduceMotion ? nil : .default) { scroller.scrollTo(Self.noticeAnchor, anchor: .top) } }
         }
         // A moment after appearing: at appear the rows are not drawn yet and a scroll goes nowhere, and `shown` is
         // already set by then, so a change of it never fires either (both tried, both shot the top of the list).
@@ -322,7 +319,7 @@ struct TasksView: View {
                 // A row inside a closed Completed is not drawn and cannot be scrolled to: then Completed itself.
                 guard let last = shown.last else { return }
                 let closedShut = last.group.key == "closed" && !completedOpen
-                scroller.scrollTo(closedShut ? Tasks.completedID : (last.rows.last?.id ?? last.group.key), anchor: .bottom)
+                scroller.scrollTo(closedShut ? "closed-label" : (last.rows.last?.id ?? last.group.key), anchor: .bottom)
                 // scrollTo lines the row up with the visible edge, which stops short of the bottom inset a person's
                 // own scroll ends at (Mona Lisa's review: the open shot sat flush on the tab bar). Then the true end.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Self.sampleScrollToVeryEnd() }

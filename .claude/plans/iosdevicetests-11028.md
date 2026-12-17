@@ -7,18 +7,27 @@ What each needs seen can be shown by the sample board in a UI test on GitHub's h
 ## What the first runs found (both in the app today)
 1. **The Tasks list could be drawn from the read before the newest one.** iOS 16's `onChange` can run the closure of the view
    from before the change, whose own `read` is the old list. Seen: after Leave it the row and its button stayed in Needs Your
-   Decision, and a pull to refresh kept the old list. Run 49979431404: the pull test fails on the old code and passes on the new.
-   Fix: one value (`ListInput`) is handed to the closure. A project's page had the same shape (its name and purpose boxes
+   Decision, and a pull to refresh kept the old list. Runs 49979431404 and 49985790898: the pull test and Leave it's count fail
+   on the old code and pass on the new. Fix: one value (`ListInput`, the chosen project too) is handed to the closure. A project's page had the same shape (its name and purpose boxes
    after a rename on the computer); fixed the same way, not seen failing.
-2. **Leave it's answer stayed off screen on a scrolled row.** The scroll to the header line did not move the list. Run
-   49983252076: scrolling to the header fails; scrolling to the first row passes, and the answer shows.
-   Fix: scroll to the first row drawn, set low.
+2. **Leave it's answer stayed off screen on a scrolled row.** The scroll to the header line did not move the list. Four forms
+   were run (49983252076, 49986609298), with pictures:
+
+   | form | normal text | largest text |
+   |---|---|---|
+   | scroll to the header (the app today) | the list does not move | not run |
+   | scroll to the first task, set low | the answer shows | **the answer is hidden behind the bar** (the first task fills the screen) |
+   | first task, then the header | the answer does not show | the answer does not show |
+   | the answer as a row of the list, scrolled to | shows | shows |
+
+   Fix: the last. The line New task writes is the same line, so it moves with it; it looks the same.
 
 ## What (tests and Debug-only samples)
 | card | test in `DesignShotsUITests` | shows |
 |---|---|---|
 | #11129 | `testPinTapped` | Pin tapped in a room and in a direct conversation; Unpin and Undo in both |
 | #11028, #10161 | `testLeaveItOnAScrolledRow` | Leave it on the oldest row: refused (no answer) and left; its line is in view, the count follows |
+| #11028 | `testLeaveItsAnswerAtTheLargestText` | the refusal in view at the largest text |
 | #10161 | `testAPullLaysOutTheNewRead` | a pull draws the list from its own read |
 | #10691 | `testTheRatingAsk` | the whole screen on the 5th open, kept as a picture |
 
@@ -27,7 +36,8 @@ next read has the task back on its repeat.
 
 ## Decided
 - In `DesignShotsUITests`, because its jobs already keep pictures a person can open.
-- The rating test asserts only that the app asked. Apple's sheet is another process's, so a person reads the picture.
+- "In view" is the line's frame below the bar's buttons. `isHittable` said yes to a line hidden behind the bar.
+- The rating test asserts that the app asked and that the sheet's Not Now is there; a person reads the picture for the rest.
 
 ## Not covered
 - A real Mac's answer to Leave it or Pin: the sample answers in memory. The requests are in the logic tests.
