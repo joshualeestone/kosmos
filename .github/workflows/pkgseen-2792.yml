@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: []
+        os: [macos-15]
     if: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: []
+        os: [macos-15]
     if: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
