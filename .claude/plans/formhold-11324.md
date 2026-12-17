@@ -39,6 +39,9 @@ Round 2 (Opus): a press of Claude's Connect left Meta's form open, so the code s
 
 Round 3 (Sonnet): the README row's last sentence read as cut off; removed. Two others are not faults: what is compared to forget a held-back failure is built from the same raw phase and reason on both sides, and a provider's press always ends in a form, another press, or a line that says it is connected.
 
+Round 4 (Opus): a new global broke `web.provider-collapse.test.js`; the count of presses sits on `frCollapseProviders` itself now, and that test covers it. Meta's form, asked for before a press of Claude's Connect, could still open after it; it looks at the same count now. A ChatGPT key refused after its form was closed moved the page; the reason is still said, without moving it. Any provider's line changing read as "this form is done"; only the open form's own line does now.
+Not changed: a failure that lands in the moment between one provider's form closing and the next one opening moves the page, as with no form open.
+
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 

@@ -116,6 +116,18 @@ test('a panel that is already shut is not closed again', () => {
   assert.deepEqual(w.closed, [], 'it closed an already-closed Claude panel');
 });
 
+test('kosmos#11324: a press passes by an earlier one whose form is still on its way, and Claude\'s closes Meta\'s form', () => {
+  const w = world(false, false);
+  const calls = [];
+  w.ctx.frMuseCollapse = () => calls.push('muse');
+  w.ctx.frCollapseProviders('openai');
+  const mine = w.ctx.frCollapseProviders.seq;
+  assert.deepEqual([w.ctx.FR_PROVIDER_OPENING, calls.length], [true, 0], 'another provider\'s form is on its way; Meta\'s is left alone');
+  w.ctx.frCollapseProviders('claude');
+  assert.notEqual(w.ctx.frCollapseProviders.seq, mine, 'ChatGPT\'s press cannot tell that it was passed by');
+  assert.deepEqual([w.ctx.FR_PROVIDER_OPENING, calls.length], [false, 1], 'Claude\'s press closes Meta\'s form, and no other form is on its way');
+});
+
 test('both openers actually call it (source, and this is the weaker half)', () => {
   const claude = SCRIPT.slice(SCRIPT.indexOf('function frClaudeConfirmOpen(opener) {'));
   assert.match(claude.slice(0, 700), /frCollapseProviders\('claude'\)/,
