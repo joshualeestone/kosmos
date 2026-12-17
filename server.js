@@ -6261,11 +6261,22 @@ function dmServedText(text, name, card) {
   const guideThread = isSetupGuide(name) || Boolean(card && isSetupGuide(card.sessionName));
   return guideThread && typeof text === 'string' ? guideMasked((card && card.sessionName) || name, text) : text;
 }
+/* kosmos#11342: when the person last sent an agent words that went (or may have) but could not be written into the
+   conversation, by agent. The page and both apps close an agent's answer buttons on the person's next ROW, and there is
+   none, so the same answer could be sent twice. Rows up to then are served without their `options` instead. Kept in
+   memory: the disk that would hold it is the one that just refused. A row that was written needs none of this. */
+const DM_UNWRITTEN_ANSWER = new Map();
+function dmNoteUnwritten(name, delivery, recorded) {
+  if (recorded || !delivery || (delivery.state !== chat.DELIVERY.PLACED && delivery.state !== chat.DELIVERY.UNCONFIRMED)) return;
+  const at = Date.parse(delivery.at || '');
+  DM_UNWRITTEN_ANSWER.set(name, Number.isFinite(at) ? at : Date.now());
+}
+const dmAnswerClosed = (name, m) => DM_UNWRITTEN_ANSWER.has(name) && Date.parse(m.at) <= DM_UNWRITTEN_ANSWER.get(name);
 function dmServeRows(rows, name, card) {
   if (!Array.isArray(rows)) return rows;
   const masked = rows.map((m) => (m && typeof m.text === 'string' ? {
     ...m, text: dmServedText(m.text, name, card),
-    ...(Array.isArray(m.options) ? { options: m.options.map((o) => dmServedText(o, name, card)) } : {}),   // kosmos#10699
+    ...(Array.isArray(m.options) ? { options: dmAnswerClosed(name, m) ? undefined : m.options.map((o) => dmServedText(o, name, card)) } : {}),   // kosmos#10699
   } : m));
   const reacted = masked.map((m) => {
     if (!m || m.from !== name) return m;
@@ -26612,6 +26623,7 @@ const server = http.createServer(async (req, res) => {
           require('./engine/limitqueue').settle(name, inputKept.id);
           delivery = inputKept.refused;
         }
+        if (!automatic) dmNoteUnwritten(name, delivery, kept.recorded === true);   // kosmos#11342
         sendJson(res, 200, {
           delivery,
           recorded: kept.recorded === true,
