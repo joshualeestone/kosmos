@@ -44,3 +44,22 @@ jobs:
           name: seen-${{ matrix.os }}
           path: ${{ runner.temp }}/seen
           retention-days: 7
+  # kosmos#2792: a package built (unsigned) from branch pkgintel-2792, opened on both kinds of Mac. Does Installer put its
+  # own warning in front of a package that runs a check, and does an Intel Mac get our sentence?
+  intel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and open the branch's package, photograph the first seconds
+        run: bash .github/pkgintel-2792.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: intel-${{ matrix.os }}
+          path: ${{ runner.temp }}/seen
+          retention-days: 7
