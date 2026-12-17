@@ -52,11 +52,10 @@ test('#5948: a named account folder an agent uses, with no listed row, comes bac
   assert.match(r.connection.because, /no longer on this computer, and Gk, Gk Two use it\. To fix it, move them to another account, in AI Settings on each agent\u2019s page\. You can add one in Settings > AI Models\.$/);
 });
 
-test('#5948 CONTROLS: a listed folder, a default-account agent, a Claude agent and an unknown runner add nothing', () => {
+test('#5948 CONTROLS: a listed folder, a default-account agent and an unknown runner add nothing', () => {
   assert.deepEqual(signedOutRows([card('gk', 'grok')], { xai: [{ dir: H('.grok-work') }] }, readJob, readName), [],
     'a folder the list already shows was added again');
   assert.deepEqual(signedOutRows([card('cx', 'codex')], { openai: [] }, readJob, readName), [], 'a default-account agent was read as signed out');
-  assert.deepEqual(signedOutRows([card('cl', 'claude')], {}, readJob, readName), []);
   // An unknown runner, read where the module reads it (the job first): no row.
   assert.deepEqual(signedOutRows([card('cl')], {}, () => ({ configDir: H('.muse-x'), runner: 'muse' }), readName), []);
   assert.deepEqual(signedOutRows([card('nobody', 'grok')], { xai: [] }, readJob, readName), [], 'an agent with no job');

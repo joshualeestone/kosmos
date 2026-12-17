@@ -24,6 +24,9 @@ const PROVIDER_OF_RUNNER = Object.freeze({
   codex: { provider: 'openai', providerName: 'OpenAI', prefix: '.codex-', files: ['auth.json'], sharedKey: null },
   gemini: { provider: 'google', providerName: 'Gemini', prefix: '.gemini-', files: ['.kosmos-gemini-apikey'], sharedKey: 'GEMINI_API_KEY' },
   grok: { provider: 'xai', providerName: 'Grok', prefix: '.grok-', files: ['.kosmos-grok-apikey', 'auth.json'], sharedKey: 'XAI_API_KEY' },
+  /* kosmos#11422. `files` is the pasted key only: a Claude sign-in is an entry INSIDE .claude.json, a file signing out
+     leaves behind, so `signedIn` looks for that entry. No shared key: the supervisor hands a Claude pane none. */
+  claude: { provider: 'anthropic', providerName: 'Claude', prefix: '.claude-', files: ['.kosmos-claude-apikey'], sharedKey: null, signedIn: claudeSignedIn, listedIn: claudeListedIn },
 });
 const SHOWN_AGENTS = 3;   // a folder many agents share names the first few, then a count
 
@@ -49,6 +52,22 @@ function folderThere(dir) {
     if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return false;
     return null;
   }
+}
+/* Whether .claude.json in this folder still names an account. Not there, or there without one: no. A file that cannot be
+   read or parsed throws, so the row reads "not checked", never "gone". */
+function claudeSignedIn(dir) {
+  let raw;
+  try { raw = fs.readFileSync(path.join(dir, '.claude.json'), 'utf8'); } catch (e) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return false;
+    throw e;
+  }
+  const who = JSON.parse(raw).oauthAccount;
+  return !!who && typeof who === 'object';
+}
+/* Whether accounts.list() looks in this folder: a `.claude-*` folder right under the home. Signing in again to any other
+   would never bring its account back to the list. */
+function claudeListedIn(dir) {
+  return path.basename(dir).startsWith('.claude-') && samePlace(path.dirname(dir)) === samePlace(require('./accounts').homeDir());
 }
 
 /* One folder, however it is spelled: a symlinked or differently-cased home names the same folder (best effort). */
@@ -83,6 +102,8 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
     if (!dir) continue;
     // #5977: a codex agent on a Qwen account has no OpenAI sign-in (no auth.json) and is not a signed-out OpenAI account.
     if (runner === 'codex' && require('./qwenaccounts').isQwenHome(dir)) continue;
+    // #7206: a vendor account run through Claude Code keeps its key its own way, and is not a Claude account.
+    if (runner === 'claude' && require('./anthropiccompat').isCompatHome(dir)) continue;
     if (!defaultPlaces.has(p.provider)) {   // once per provider, like listedPlaces
       let d = null;
       let unsure = false;   // the default could not be asked: a pinned default folder must not read "gone"
@@ -110,20 +131,21 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
       for (const f of p.files) {
         try { if (exists(path.join(dir, f))) { unreadable = true; break; } } catch { faulted = true; }
       }
+      if (!unreadable && p.signedIn) { try { unreadable = p.signedIn(dir) === true; } catch { faulted = true; } }
       if (!unreadable && faulted) { unreadable = true; folderUnsure = true; }
       byDir.set(key, {
         provider: p.provider, providerName: p.providerName, dir,
         label: base.startsWith(p.prefix) ? base.slice(p.prefix.length) : base,
         name: name || null, isDefault: false, email: null, authMode: null, keyTail: null,
         signedOut: false, unreadable, folderUnsure, sharedKey: false, sharedKeyUnsure: false,
-        defaultUnsure: !!(dfltRec && dfltRec.unsure), usedBy: [],
+        defaultUnsure: !!(dfltRec && dfltRec.unsure), outside: !!p.listedIn && !p.listedIn(dir), usedBy: [], sessions: [],
       });
       const row = byDir.get(key);
       if (!unreadable && p.sharedKey) {
         // A door that cannot be read is unsure: never "gone", and never said to hold a key nobody saw.
         try { row.sharedKey = hasSharedKey(p.sharedKey) === true; } catch { row.sharedKey = true; row.sharedKeyUnsure = true; }
       }
-      row.signedOut = !row.unreadable && !row.sharedKey && !row.defaultUnsure;
+      row.signedOut = !row.unreadable && !row.sharedKey && !row.defaultUnsure && !row.outside;
       // Every row Kosmos could look in is asked (a shared key may stand in for a folder that is gone): a folder with a
       // file seen in it, or one that could not be looked in, is there.
       let there = null;
@@ -131,15 +153,17 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
       row.folderGone = there === false;
     }
     byDir.get(key).usedBy.push(c.name || c.sessionName);
+    byDir.get(key).sessions.push(c.sessionName);
   }
   return [...byDir.values()].map((r) => {
     const shown = r.usedBy.slice(0, SHOWN_AGENTS).join(', ')
       + (r.usedBy.length > SHOWN_AGENTS ? ' and ' + (r.usedBy.length - SHOWN_AGENTS) + ' more' : '');
     const who = shown + (r.usedBy.length === 1 ? ' uses' : ' use') + ' it';
-    // kosmos#11414: a new account never takes a folder agents still use, so the way out that always works is the move.
+    // kosmos#11414: a new account never takes a folder agents still use, so for those the way out is the move.
     const one = r.usedBy.length === 1;   // one agent is named; several are "them", each moved from its own page
-    const fix = ' To fix it, move ' + (one ? shown : 'them') + ' to another account, in AI Settings on '
-      + (one ? 'its' : 'each agent\u2019s') + ' page. You can add one in Settings > AI Models.';
+    const fix = r.provider === 'anthropic' ? ' To fix it, sign in again to this account in Settings > AI Models.'   // #11422: its row is there
+      : ' To fix it, move ' + (one ? shown : 'them') + ' to another account, in AI Settings on '
+        + (one ? 'its' : 'each agent\u2019s') + ' page. You can add one in Settings > AI Models.';
     return {
       ...r,
       connection: connectionOf(r, who, fix),
@@ -159,6 +183,7 @@ function connectionOf(r, who, fix) {
   }
   if (r.folderUnsure) return unlisted('Kosmos could not look in its folder');
   if (r.unreadable) return unlisted('a sign-in or key file is in its folder, but Kosmos could not read it or does not look in that folder');
+  if (r.outside) return unlisted('its sign-in or key is gone from its folder, which is not one Kosmos looks in');
   if (r.sharedKeyUnsure) {
     return unlisted('its own sign-in or key is gone from its folder, Kosmos could not read this computer\'s shared ' + r.providerName + ' key to tell whether one stands in');
   }

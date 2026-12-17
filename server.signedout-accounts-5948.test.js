@@ -128,7 +128,7 @@ test('#5948 review 15: an agent whose job could not be read (not missing) leaves
   assert.equal(again.unlistedComplete, true);
 });
 
-test('#5948 review 18: a Claude agent whose job cannot be read does not make the keyed-account check incomplete', async () => {
+test('#11422: a Claude agent whose job cannot be read leaves the check incomplete too: its account may be signed out', async () => {
   const fleet = require('./test-support/fleet');
   const realRead = create.readJob, realMissing = create.jobMissing;
   create.readJob = (n, ...rest) => (n === 'claudeone' ? null : realRead(n, ...rest));
@@ -136,7 +136,7 @@ test('#5948 review 18: a Claude agent whose job cannot be read does not make the
   const board = fleet.install([fleet.agent('claudeone', { state: 'idle' })]);
   let body;
   try { body = await (await fetch(base + '/api/accounts')).json(); } finally { board.restore(); create.readJob = realRead; create.jobMissing = realMissing; }
-  assert.equal(body.unlistedComplete, true);
+  assert.equal(body.unlistedComplete, false);
 });
 
 test('#5948 review 21: through the route, an UNTAGGED gemini agent (its card reads claude) and a codex agent each report their gone account', async () => {
