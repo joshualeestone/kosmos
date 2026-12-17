@@ -14263,6 +14263,8 @@ window.kosmosMeasureScrollbarWidth();
          the update/offline notices rather than overwriting them; role=status per
          the pack; renders only when data.loginAdvisories is non-empty. -->
     <div id="login-adv-slot"></div>
+    <!-- kosmos#11388: agents running on another AI account than Kosmos started them on (status accountDrifts). -->
+    <div id="acct-drift-slot"></div>
     <!-- #6714: agents that will not come back if this computer restarts, one compact notice each (Start at login,
          Remove, x). It asks for action, so it sits with the login notice, above the facts. -->
     <!-- #6714 review 18: the result of a start sits in its own slot, so the notices below keep repainting while it is read. -->
@@ -27330,6 +27332,34 @@ function paintLoginAdvisories(advs) {
     if (next) next.focus();
   }));
 }
+/* kosmos#11388: agents running on another AI account than Kosmos started them on (engine/accountdrift.js). data.accountDrifts
+   is [{ agents, names, running, launched, runningEmail, launchedEmail }]: running and launched are the config folder,
+   or null for the default account. An account is named by its email, else by the folder's last part, never the whole
+   path (it holds the home folder's name). Absent or empty clears the slot; dataset.v keeps an unchanged notice still. */
+function acctDriftAccount(email, ccd) {
+  if (typeof email === 'string' && email) return email;
+  if (ccd == null) return 'the default account';
+  const last = String(ccd).replace(/\/+$/, '').split('/').pop();
+  return last ? 'the account in ' + last : 'an unnamed account';
+}
+function paintAccountDrifts(drifts) {
+  const slot = document.getElementById('acct-drift-slot');
+  if (!slot) return;
+  const list = Array.isArray(drifts) ? drifts.filter((d) => d && Array.isArray(d.agents) && d.agents.length) : [];
+  if (!list.length) { slot.innerHTML = ''; delete slot.dataset.v; return; }
+  const sig = JSON.stringify(list.map((d) => [d.agents, d.names, d.running, d.launched, d.runningEmail, d.launchedEmail]));
+  if (slot.dataset.v === sig) return;
+  slot.dataset.v = sig;
+  slot.innerHTML = list.map((d) => {
+    const n = d.agents.length;
+    const names = (Array.isArray(d.names) && d.names.length === n) ? d.names : d.agents;
+    const head = n === 1 ? 'An agent is on a different AI account than Kosmos started it on' : n + ' agents are on a different AI account than Kosmos started them on';
+    const words = names.join(', ') + ': Kosmos started ' + (n === 1 ? 'it' : 'them') + ' on ' + acctDriftAccount(d.launchedEmail, d.launched)
+      + ', and ' + (n === 1 ? 'it is' : 'they are') + ' running on ' + acctDriftAccount(d.runningEmail, d.running) + '.';
+    return '<div class="utoast acct-drift notice"><span class="udot" aria-hidden="true"></span>'
+      + '<div class="utxt" role="status"><b>' + esc(head) + '</b><small>' + esc(words) + '</small></div></div>';
+  }).join('');
+}
 /* #5359: "This computer restarted at 7:15 PM", read once when the page opens (engine/restartnote.js decides when there
    is one; the board keeps it a day or until dismissed). The same .utoast as the login notice, its words role=status. */
 function rebootWhen(iso) {
@@ -30604,6 +30634,7 @@ async function tick() {
     updateRecPill();
     renderUpdateToast(data.update, data.updateManual);   // kosmos#7938
     paintLoginAdvisories(data.loginAdvisories); // #3532: warn before a login expires
+    paintAccountDrifts(data.accountDrifts);   // kosmos#11388
     paintUpdateAbort(data.updateAbort); // #2055: null-when-healthy; renders only on this successful read
     paintCloudUpdateFailed(data);       // kosmos#9925: a Cloud update that ended without the new version
     paintHeavyJobs(data.heavyJobs);     // kosmos#9543: a quiet line in Settings, not a box over the page (kosmos#9217)
