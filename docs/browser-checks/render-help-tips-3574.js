@@ -298,7 +298,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
       await page.reload({ waitUntil: 'networkidle' });
       chk(await tipsRunning(page), 'T36 precondition: the tips code is running and the board has answered');
       await page.waitForTimeout(2800);
-      const back36 = await page.evaluate(() => ({ agents: (LAST || []).length, newBoard: TIP_NEW_BOARD }));
+      const back36 = await page.evaluate(() => ({ agents: Array.isArray(LAST) ? LAST.length : 'no answer', newBoard: TIP_NEW_BOARD }));
       chk(back36.agents === 0 && !(await cardState(page)).shown, 'T36 a restored Kosmos with no agents yet shows no tour', JSON.stringify(back36));
       withAgent();
       const started36 = await page.waitForFunction(() => !!document.querySelector('#grid [data-agent="beatrix"]'), null, { timeout: 8000 }).then(() => true, () => false);
@@ -318,7 +318,7 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
     resetStore({ seen: [], off: false });
     await page.reload({ waitUntil: 'networkidle' });
     chk(await waitTitle(page, TOUR, 6000), 'T36 control: the same empty board, not restored, shows the tour');
-    /* The page is a new board now, so an agent appearing would save the tour as met, into T27's store: T27 reloads first. */
+    /* The page is a new board now, so an agent appearing would save the tour as met, into T27's store: leave it first. */
     await page.goto('about:blank');
     withAgent();
     // T27: the same, with tips off at load and turned on after the last agent went. The decision was

@@ -105061,7 +105061,7 @@ let TIP_STEP = 0;               // the tour step showing
 let TIP_AUTO = false;           // the open tip showed by itself
 /* var, not let: the status handler (tick, far above) writes this, and a let would only be safe for as
    long as nothing calls tick before this line runs. var has no dead zone. */
-var TIP_NEW_BOARD = null;       // latched at the board's first answer this session: had no agents
+var TIP_NEW_BOARD = null;       // latched at the board's first answer this session: had no agents (false at once if made by a restore)
 let TIP_TOUR_SAVED = false;     // the board has said 'tour' is in its seen list
 let TIP_TOUR_NEXT_TRY = 0;      // when recording the met tour may be tried (again)
 let TIP_TOUR_RETRY_MS = 5000;   // doubles on each failed try, to a minute
