@@ -25,8 +25,26 @@ escapes `\n` inside a string, so a row can never split. Found by Homer in the Wi
 - server.js:31654 `?words=1` (engine/taskactphrase.js phrase): `task activity` on both CLIs prints one line per event.
   Decide: flatten in phrase() for the CLIs, or indent continuation lines. The page keeps its own copy (tkActPhrase).
 - engine/messages.js:2397 names taskactphrase only in a comment.
-- Still to read: tasks.js:3995 onlyAck, the web conversation and activity rendering, the iPhone task page, and any
-  notice that quotes a message (wake, digest, told).
+- tasks.js:3995 onlyAck reads chat.acknowledgementOnly, which runs cleanMessage (every whitespace run to one space):
+  "thanks\n" stays an ack. Delivery into a session (chat.deliver) cleans the same way, from the request's own text.
+- tasklist lastSaidWords runs q() = one(), whitespace to one space: already one line.
+- taskactphrase phrase() for an agent (`?words=1`, what both CLIs print for `task activity`) quotes the text with
+  quoted(), which flattens whitespace: already one line. DECIDED: keep the CLI one line per event; a CLI reader sees
+  "first second", and the page and phone show the lines.
+- feedbackday reads its own notes file, never 'said' rows; receipt.js reads tool output. Neither is affected.
+- iPhone TaskPageView activityRow: Text with no lineLimit and fixedSize vertical, so \n already draws as a line break.
+  No change.
+- Web tkActRowsHtml: the phrase is esc()'d and put in .tkact-what; adding white-space: pre-line draws the break.
+
+## Built (12-17 04:2x)
+- engine/taskchat.js clean(v, lines): keep \n (\r\n, \r to \n) only for a 'said' row's text; tab and every other
+  control character still a space. Two comments that said "single-line" corrected (taskchat.js, tasks.js).
+- web/index.html: .tkact .tkact-what gets white-space: pre-line.
+- server.task-message-lines-11358.test.js (5 tests): round trip through the route; the row stays one physical line;
+  other fields and other kinds stay one line; each one-line edge flattens; the CSS rule.
+- docs/browser-checks/render-taskmsgfile-11297.js G6: a two-line message draws two lines tall, the one-line control one.
+- Mutations, each red then restored: store flattens again (3 red), every field keeps lines (1), no CR to LF (2), no
+  pre-line (1 unit, and G6 red in both themes in the browser check).
 
 ## Plan
 1. In `clean()`, keep `\n`; flatten `\r` (so CRLF becomes LF) and every other control character as now. Tab: flatten,

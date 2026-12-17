@@ -3121,8 +3121,8 @@ function setParent(projectId, n, parent) {
    delivery in the route mirrors the room, whose delivery also lives at its route
    with the roster, and keeps this engine function pure. A message is validated
    non-empty here and the task must exist -- a message to a missing project/task is a
-   404, never a stray transcript file. taskchat.record bounds and single-lines the
-   text itself, and returns false (never throws) on a write failure, which for a
+   404, never a stray transcript file. taskchat.record bounds the text (keeping its line
+   breaks, kosmos#11358), and returns false (never throws) on a write failure, which for a
    user-initiated message is surfaced rather than swallowed (the message IS the
    operation, unlike a lifecycle side-record).
    kosmos#9945: the row records who wrote it, as an `edited` row does (setText): `by`, an agent's session name, or

@@ -1,4 +1,4 @@
-// Browser-check-surface: tk-activity tkActRowsHtml paintTaskActivity pjAttachmentCards tkact-files pv-preview
+// Browser-check-surface: tk-activity tkActRowsHtml paintTaskActivity pjAttachmentCards tkact-files pv-preview tkact-what
 'use strict';
 /**
  * A picture an agent sends with `kosmos task message --file`, in the task's conversation on its page (kosmos#11297).
@@ -12,6 +12,8 @@
  *  - G3 a click on the card opens the full-page preview (#pv-preview), as a room post's file does,
  *  - G4 a CONTROL message with no file has no files line,
  *  - G5 light 1400 and dark 390: no sideways scroll, and no page errors. Screenshots go to $SHOTS when it is set.
+ *  - G6 (kosmos#11358) a message sent with a line break draws as two lines: its words keep the break and the line is at
+ *    least two of its own line heights tall, while the one-line CONTROL message (G4) is one line tall.
  *
  * Not part of `npm test` -- it needs a browser. See README.md in this directory.
  *
@@ -77,6 +79,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR
   chk(second.status === 200, 'G2 CONTROL: the route recorded a message of only a file', JSON.stringify(second));
   const plain = await say(2, { text: 'two boxes of screws' });
   chk(plain.status === 200, 'G4 CONTROL: the route recorded the words-only message', JSON.stringify(plain));
+  const twoLines = await say(2, { text: 'first the screws\nthen the hinge' });
+  chk(twoLines.status === 200, 'G6 CONTROL: the route recorded the two-line message', JSON.stringify(twoLines));
 
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   const openTask = async (page, n) => {
@@ -118,6 +122,14 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR
       await openTask(page, 2);
       const control = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#tk-activity .tkact-what')].map((r) => r.textContent), files: document.querySelectorAll('#tk-activity .tkact-files').length }));
       chk(control.rows.includes('two boxes of screws') && control.files === 0, `${tag} G4 a message with no file has no files line`, JSON.stringify(control));
+      const lines = await page.evaluate(() => [...document.querySelectorAll('#tk-activity .tkact-what')].map((el) => {
+        const lh = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.2;
+        return { text: el.innerText, lines: Math.round(el.getBoundingClientRect().height / lh) };
+      }));
+      const two = lines.find((l) => l.text.startsWith('first the screws'));
+      const one = lines.find((l) => l.text === 'two boxes of screws');
+      chk(!!two && two.text === 'first the screws\nthen the hinge' && two.lines >= 2 && !!one && one.lines === 1,
+        `${tag} G6 a line break draws as a second line; the one-line control stays one line`, JSON.stringify({ two, one }));
       chk(errs.length === 0, `${tag} G5 no page errors`, JSON.stringify(errs));
       await page.close();
     }
