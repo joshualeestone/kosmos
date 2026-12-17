@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: datalives-10085
-diff_hash: 971fdf87356d3a181c35f5f33b9df6d0fe01b569da994e00a8d962ca471b0f11
+diff_hash: 1ac6d6d32ecf89ac62b7d4bbc25680d319668e7cc3269b24ef9577d6a86c6a5e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T09:44:49Z
-iterations: 11
+timestamp: 2026-12-17T10:01:58Z
+iterations: 13
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 11 (8 on the first layout, then 3 after the design look on the pull request regrouped the list)
+**Iterations:** 13 (8 on the first layout, then 5 after the design look on the pull request regrouped the list)
 **Converged:** Yes
 **Fixed:** every BLOCKER and WARNING below except those marked deferred | **Deferred:** 4 | **Asked (awaiting user):** 0
 
@@ -101,9 +101,26 @@ The owner then found two things this round did not: the box said the privacy pol
 - [WARNING] web/index.html - the agent count is under "Always" though one send can be skipped --> DEFERRED: no heading fits it exactly; the line says both, and the plan gives the reason
 - [WARNING] web/index.html - Cloud shows no sealed sentence --> not a defect: it would mislead there, and the browser check requires it to be absent
 - Duplicate of a deferred finding: the guard. Its example, the update check, sends only the version it asks for
+**Converged** on the second layout. A second design look then asked for three small changes (934c75075e), so the loop went on.
+
+#### Iteration 12
+**Reviewer model:** opus
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - the number on a notification counts things that are waiting, not agents --> FIXED (5e06a61ff0)
+- [WARNING] web/index.html - follows, votes and ratings go to the community too --> FIXED (5e06a61ff0)
+- [WARNING] web/index.html - Share it again appears only after Add your other computer --> FIXED here and in the Kosmos+ box (5e06a61ff0), and in the voice check that reads that sentence (37fa30d08b)
+- [NIT] web/index.html - two links both named "Automation" --> FIXED (5e06a61ff0)
+
+#### Iteration 13
+**Reviewer model:** sonnet
+**New findings:** 0 fixed
+- Duplicates of deferred findings: the headline, "owns and can see", and what the sender guard cannot see
+- [WARNING] web/index.html - check-ins under "Only if you use it" --> not a defect: they are sent only while the computer is signed in to Kosmos+
+- [WARNING] web/index.html - a link to a switch that is not ready yet focuses no switch --> not a defect: it lands on the switch's section; the browser check opens all three links
 **Converged**: whole branch, nothing to change.
 
 ### NITs (non-blocking)
+- [NIT] web/index.html - the account line does not mention payment (iteration 12)
 - [NIT] web/index.html - "With Kosmos+ switched off" could say "remote access off" (iteration 8)
 - [NIT] web.datalives-10085.test.js - invitestep.js is off by default and sends only a signed request (iteration 8)
 - [NIT] web.datalives-10085.test.js - a sender that names neither an address nor a route is not seen; the test and the plan say so (iterations 2, 7, 8)
