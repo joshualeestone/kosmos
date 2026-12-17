@@ -506,6 +506,9 @@ const CASES = [
       await pg.waitForTimeout(1500);
       const inner = await pg.$eval('#acct-drift-slot', (el) => el.innerHTML.trim()).catch(() => 'NO-SLOT');
       chk(inner === '', key + ': no drift leaves the slot empty', JSON.stringify(inner));
+      // An empty slot takes no room: the notices stack with a gap, and an empty one must not add one.
+      const shown = await pg.$eval('#acct-drift-slot', (el) => getComputedStyle(el).display).catch(() => 'NO-SLOT');
+      chk(shown === 'none', key + ': the empty slot takes no room', shown);
     }
     chk(errs.length === 0, key + ': no console errors', errs.join(' | '));
     await pg.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});

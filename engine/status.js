@@ -11218,7 +11218,8 @@ function paneReadOfPs(text, pid) {
 function envSeenInPs(text) {
   const t = String(text || '');
   if (!/(^|\s)HOME=\S/.test(t)) return false;
-  // `ps eww <pid>`: a header, then PID TT STAT TIME COMMAND...; the command is the fifth field.
+  // `ps eww <pid>`: a header, then PID TT STAT TIME COMMAND...; the command is the fifth field (a command path holding a
+  // space is cut there, so a shell installed under such a path reads as not a shell: none is, on either platform).
   const row = t.split('\n').map((l) => l.trim()).filter(Boolean).find((l) => /^\d+\s/.test(l));
   const cmd = row ? row.split(/\s+/)[4] : '';
   if (!cmd) return false;
@@ -11240,7 +11241,7 @@ async function paneCcdReadAsync(target) {
    never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
    skips; a landed read that changed what was known clears the advisory's cache, so the next poll shows it. Read again
    after LOGIN_ADV_TTL_MS, or after PANE_LOGIN_RETRY_MS when the last read settled nothing. */
-const paneCcdWarm = new Map();   // target -> { at, asking, have, got, gen, seen }
+const paneCcdWarm = new Map();   // target -> { at, gotAt, asking, have, got, gen, seen }
 /* Splinter's review: a sign-in that completes bumps loginexpiry's generation, which already clears the advisory's own
    cache; a pane read under an older generation is read again on the next poll too (served as it was until the new read
    lands), so a sign-in never waits on this cache's TTL. Entries no poll has asked about for two TTLs are dropped (review
@@ -11254,10 +11255,11 @@ function paneCcdReadWarm(target, now = Date.now()) {
   const fresh = e.have && e.got && e.got.ccd !== undefined ? LOGIN_ADV_TTL_MS : PANE_LOGIN_RETRY_MS;
   if (!e.asking && (now - e.at >= fresh || e.gen !== gen)) {
     e.asking = true; e.at = now; e.gen = gen;
+    const began = now;
     Promise.resolve().then(() => paneCcdReadAsync(target)).then((got) => {
       const next = got || { ccd: undefined, pid: null };
       const changed = !e.have || !e.got || e.got.ccd !== next.ccd;
-      e.got = next; e.have = true;
+      e.got = next; e.have = true; e.gotAt = began;   // kosmos#11388: when the reading now held was taken
       if (changed) loginAdvCache.at = 0;
     }, () => {}).then(() => { e.asking = false; });
   }
@@ -11275,7 +11277,7 @@ function notePaneRead(target, got, now) {
   if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
   if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
   if (e && e.asking) return got;
-  paneCcdWarm.set(target, { at: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
+  paneCcdWarm.set(target, { at: now, gotAt: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
   return got;
 }
 
@@ -11477,24 +11479,27 @@ function claudeEmailOf(ccd) {
 }
 
 /* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
-   values and why). The running account is the login notice's pane read (paneCcdReadWarm, the same warm map; it never
-   waits, and until a read lands nothing is said), and only while the process it read is alive. The launch file is
+   values and why). The running account is the login notice's pane read through paneCcdReadWarm (the same warm map: it
+   never waits, until a read lands nothing is said, and on the held path it can start that map's own async read), and
+   only while the process it read is alive and started before the reading was taken (else the pid was reused and the
+   reading is an earlier process's). The launch file is
    read once per process (again when the read's pid changes; a failed read is tried again after a login TTL). A
    difference counts only when that process started after the launch file last changed: one started before was
    launched from an earlier version, so its difference may be a restart still to come (a move writes the new file,
    then restarts the agent). The file changes on any rewrite (a model change too), so a real difference can also wait
    for the next restart to show: the error is toward silence. Unknown start or change time: nothing is said. Two
    folders signed in to the same email are one account to a person, so that pair is not shown. The start times of
-   all the processes that differ are read in one ps, only when they differ, once per process.
+   all the processes that differ are read in one ps (synchronous, 2 s at most), only when they differ, once per
+   process; one that could not be read is asked again after a login TTL.
    Claude agents only; never on Windows, where no pane environment can be read. */
-let accountDriftSeams = null;   // tests: { platform, read(target), launch(name), alive(pid), startsOf(pids), home, displayName(n), emailOf(ccd) }
-const accountDriftLaunch = new Map();   // name -> { pid, got, at, start }
+let accountDriftSeams = null;   // tests: { platform, read(target) -> { ccd, envSeen, pid, readAt }, launch(name), alive(pid), startsOf(pids), home, displayName(n), emailOf(ccd) }
+const accountDriftLaunch = new Map();   // name -> { pid, got, at, start, startAt }
 const accountDriftLook = new Map();     // 'e:' + ccd or 'n:' + name -> { at, v }: emails and names, once a login TTL
 function accountDriftLabel(ccd, home) {
   if (ccd == null) return null;   // the default account
   const ad = require('./accountdrift');
   const f = ad.folderOf(ccd, home);
-  return ad.sameAccount(f, home, home) ? '' : path.basename(f);   // '' = the home folder itself, never its name
+  return ad.sameAccount(f, home, home) ? '' : (path.basename(f) || f);   // '' = the home folder itself, never its name
 }
 function computeAccountDrifts(panes, nowMs, opts = {}) {
   const seams = accountDriftSeams;
@@ -11503,7 +11508,11 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   if (platform === 'win32') return [];
   const ad = require('./accountdrift');
   const home = (seams && seams.home) || require('node:os').homedir();
-  const read = seams && seams.read ? seams.read : (target) => paneCcdReadWarm(target, nowMs);
+  const read = seams && seams.read ? seams.read : (target) => {
+    const got = paneCcdReadWarm(target, nowMs);
+    const w = paneCcdWarm.get(target);
+    return { ...got, readAt: w && Number.isFinite(w.gotAt) ? w.gotAt : null };
+  };
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
   const launchOf = seams && seams.launch ? seams.launch : (name) => ad.launchCcd(name, { platform });
   const startsOf = seams && seams.startsOf ? seams.startsOf : (pids) => ad.startsOf(pids);
@@ -11531,7 +11540,7 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     if (!r || r.envSeen !== true || r.ccd === undefined || !/^\d+$/.test(String(r.pid || '')) || !alive(String(r.pid))) continue;
     const e = entry(p.name, String(r.pid));
     const d = ad.driftOf(r, e.got, home);
-    if (d) found.push([p.name, d, e]);
+    if (d) found.push([p.name, d, e, Number.isFinite(r.readAt) ? r.readAt : null]);
   }
   // A pid's start never changes: read once (a failed read again after a login TTL), all of them in one ps.
   const ask = found.filter(([, , e]) => e.start === undefined || (e.start === null && nowMs - e.startAt >= LOGIN_ADV_TTL_MS)).map(([, , e]) => e);
@@ -11540,7 +11549,10 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     try { got = startsOf(ask.map((e) => e.pid)); } catch { got = null; }
     for (const e of ask) { e.start = got && got.has(e.pid) ? got.get(e.pid) : null; e.startAt = nowMs; }
   }
-  const groups = ad.groupDrifts(found.map(([n, d, e]) => [n, afterFile(e) ? d : null]));
+  // A reading taken before its process started belongs to an earlier process with the same pid (start is whole seconds,
+  // rounded down, so a start after the reading is certain); an unknown reading time says nothing.
+  const readHere = (e, readAt) => readAt != null && e.start != null && e.start <= readAt;
+  const groups = ad.groupDrifts(found.map(([n, d, e, readAt]) => [n, afterFile(e) && readHere(e, readAt) ? d : null]));
   if (!groups.length) return groups;
   /* The names the person gave them, and each account's email (null when unreadable: the page then names the folder),
      as the login notice does; both kept a login TTL, so a notice that stands is not a file read per poll. */
@@ -11552,7 +11564,9 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     return v;
   };
   const nameOf = seams && seams.displayName ? seams.displayName : (n) => { try { return readIdentity(n).displayName || n; } catch { return n; } };
-  const emailOf = seams && seams.emailOf ? seams.emailOf : claudeEmailOf;
+  // A set value is read as the folder Claude Code opens (a leading ~ expanded), the same folder the compare used.
+  const emailRead = seams && seams.emailOf ? seams.emailOf : claudeEmailOf;
+  const emailOf = (ccd) => emailRead(ccd == null ? null : ad.folderOf(ccd, home));
   // The page gets each account's email and folder name, never a full path (it holds the home folder's name).
   return groups.map((g) => ({ agents: g.agents, names: g.agents.map((n) => look('n:' + n, () => nameOf(n))),
     running: accountDriftLabel(g.running, home), launched: accountDriftLabel(g.launched, home),
