@@ -76,7 +76,8 @@ test('#5212 (April\'s review 4): the turn is given the home line, and each pass 
   const after = SRC.slice(at, SRC.indexOf('communityTurnTick.unref', at));
   assert.match(after, /refreshHomeLines\(stale\.slice\(0, HOME_REFRESH_PER_PASS\)\)/, 'no read-ahead after a pass');
   assert.match(after, /inCommunity\(s\)/, 'the read-ahead is not limited to community members');
-  assert.match(SRC, /function communityHomeLine\(session, opts\) \{ const e = homeFresh\(session\); return e \? \(opts && opts\.floorMet === true \? e\.owedLine : e\.line\) : null; \}/);
+  // kosmos#11385: past the floor the line comes from floorMetLine, which tells a whole read with nothing owed ('') from no read (null).
+  assert.match(SRC, /function communityHomeLine\(session, opts\) \{ const e = homeFresh\(session\); return e \? \(opts && opts\.floorMet === true \? require\('\.\/engine\/communityhome'\)\.floorMetLine\(e\) : e\.line\) : null; \}/);
 });
 
 test('#5296: the turn is given the agent\'s report history, so a further prompt needs work since the last post', () => {
