@@ -4427,8 +4427,8 @@ function permissionRequestId(card) {
    "Not run · permission denied", the rows indented under it (its "│ Reason: Permission to use ..." text), and the block
    just above it, the command itself. They are output about a call that is over, and they quote words a live question uses:
    the refusal says "Permission to", and a command can hold "Do you want to proceed". Found by that head row and the
-   indent, never by the refusal's closing words, which Claude Code cuts off a long command ("so that i…", measured at 110,
-   80 and 44 columns on 2.1.351: test-support/claude-screens/call-refused-by-rule-*). */
+   indent, never by the refusal's closing words, which Claude Code cuts off a long command ("so that i…", on 2.1.351:
+   test-support/claude-screens/call-refused-by-rule-*). */
 const REFUSED_CALL = /^(\s*⎿\s+)Not run · permission denied(?: ·|\s*$)/;
 function refusedCallRows(lines) {
   const rows = new Set();

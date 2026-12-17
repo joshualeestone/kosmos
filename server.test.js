@@ -10762,6 +10762,10 @@ test('#11353 an agent that asks about a refused step shows its own question, wit
   const path = require('node:path');
   const screen = fs.readFileSync(path.join(__dirname, 'test-support', 'claude-screens', 'call-refused-by-rule-short-80x50-2.1.351.txt'), 'utf8');
   const ASK = 'A rule refused one step: posting the bakery note. May I post it?';
+  const projectsEngine = require('./engine/projects');
+  const pr = projectsEngine.create({ name: 'Refused Step 11353' });
+  projectsEngine.writeAll(projectsEngine.readAll().map((x) => (x.id === pr.id ? { ...x, agents: ['zeta'] } : x)));
+  const onProject = async () => JSON.parse((await req('/api/project/' + pr.id + '/thread/zeta')).body).question;
   const board = fleet.install([fleet.agent('zeta', { state: 'needs_you' })]);
   let shown = screen;
   chatEngine.setRunner((args) => ({ ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? shown : '', err: '' }));
@@ -10772,11 +10776,16 @@ test('#11353 an agent that asks about a refused step shows its own question, wit
     const q = body.messages.find((m) => m.kind === 'question');
     assert.ok(q, 'the question is in the conversation');
     assert.equal(q.text, ASK, 'in the agent\'s own words, not its raw screen');
+    const there = await onProject();
+    assert.ok(there && there.text === ASK, 'and so on the project\'s page');
     // CONTROL: a real prompt on the screen still comes before the reported words.
     shown = fs.readFileSync(path.join(__dirname, 'test-support', 'claude-screens', 'permission-prompt-bash-2.1.296.txt'), 'utf8');
     const live = JSON.parse((await req('/api/agent/zeta/thread')).body).messages.find((m) => m.kind === 'question');
     assert.ok(live && /Do you want to proceed\?/.test(live.text), 'the live prompt is what the person is shown');
+    const liveThere = await onProject();
+    assert.ok(liveThere && /Do you want to proceed\?/.test(liveThere.text), 'on the project\'s page too');
   } finally {
+    projectsEngine.writeAll(projectsEngine.readAll().filter((x) => x.id !== pr.id));
     chatEngine.setRunner(null);
     fs.rmSync(selfreportEngine.fileFor('zeta'), { force: true });
     fleet.restore();
