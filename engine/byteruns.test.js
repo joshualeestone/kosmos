@@ -49,9 +49,10 @@ test('a full stop after the run ends it and is not a decimal point', () => {
 });
 
 test('the way Node prints a list, over several lines, is masked', () => {
-  for (const printed of [util.inspect(NUMBERS), JSON.stringify(NUMBERS, null, 2), JSON.stringify(Buffer.from(MADE_UP))]) {
+  for (const printed of [util.inspect(NUMBERS), JSON.stringify(NUMBERS, null, 2), JSON.stringify(Buffer.from(MADE_UP)), JSON.stringify(util.inspect(NUMBERS))]) {
     const said = maskByteRuns(printed, 'X');
     assert.ok(said.includes('X') && !/[0-9]/.test(said), said);
+    assert.equal(said.split('X').length, 2, 'one run, not several: ' + said);
   }
 });
 
@@ -72,6 +73,22 @@ test('ordinary lines with numbers stay as they are', () => {
 test('the shortest run masked is MIN_RUN numbers long', () => {
   assert.equal(maskByteRuns(run(MIN_RUN - 1), 'X'), run(MIN_RUN - 1));
   assert.equal(maskByteRuns(run(MIN_RUN), 'X'), 'X');
+});
+
+test('what counts: half of 16 in a row at 32 or more, none over 255, no decimals, no wide gap', () => {
+  const list = (...parts) => parts.flatMap(([n, value]) => Array(n).fill(value)).join(', ');
+  const masked = (text) => maskByteRuns(text, 'X');
+  assert.equal(masked(list([8, 100], [8, 0])), 'X');
+  assert.equal(masked(list([7, 100], [9, 0])), list([7, 100], [9, 0]));
+  assert.equal(masked(list([16, 32])), 'X');
+  assert.equal(masked(list([16, 31])), list([16, 31]));
+  assert.equal(masked(list([16, 255])), 'X');
+  assert.equal(masked(list([16, 256])), list([16, 256]));
+  assert.equal(masked(run(MIN_RUN) + ', 2.50'), 'X, 2.50');
+  assert.equal(masked('2.50, ' + run(MIN_RUN)), '2.50, X');
+  const wide = (spaces) => Array(MIN_RUN).fill(100).join(',' + ' '.repeat(spaces));
+  assert.equal(masked(wide(63)), 'X');
+  assert.equal(masked(wide(64)), wide(64));
 });
 
 test('a run over several lines is masked on each of them, behind its time', () => {
@@ -129,6 +146,11 @@ test('a line that was cut when it was stored still says so when a run in it is m
 test('in the diagnostics file a labelled run leaves none of its numbers', () => {
   const file = build({ fileLines: ['secret: [' + run(MIN_RUN) + ']'] });   // the real redactor
   assert.ok(file.includes('secret') && !/100/.test(file), file);
+});
+
+test('in a card a labelled run leaves none of its numbers either', () => {
+  const file = build({ cards: [{ sessionName: 'made-up-agent', name: 'secret: [' + run(MIN_RUN) + ']', runner: 'claude', state: 'idle' }] });   // the real redactor
+  assert.ok(file.includes('made-up-agent') && !/100/.test(file), file);
 });
 
 test('the diagnostics file masks a run in a card as well as in the log', () => {
