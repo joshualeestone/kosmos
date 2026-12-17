@@ -472,13 +472,17 @@ function dirForLabel(label) {
 /** The first free unlabelled work slot, the way openaiaccounts.nextWorkDir hands
     one out. A dir that exists but holds neither a key file nor a sign-in is free too
     (a cancelled add leaves exactly that shape and must not eat a spot forever). */
-function nextWorkDir(exclude) {
+function nextWorkDir(exclude, inUse) {
   for (let n = 1; n <= 500; n += 1) {
     const label = `work${n}`;
     const dir = path.join(homeDir(), DIR_PREFIX + label);
     if (exclude && exclude.has(dir)) continue;
     if (!fs.existsSync(dir)) return { label, dir };
-    if (!fs.existsSync(keyFile(dir)) && !fs.existsSync(authFile(dir))) return { label, dir };
+    if (!fs.existsSync(keyFile(dir)) && !fs.existsSync(authFile(dir))) {
+      // kosmos#11412: a lapsed account's folder its agents still name is not free (see geminiaccounts.nextWorkDir).
+      if (typeof inUse === 'function' && inUse(dir)) continue;
+      return { label, dir };
+    }
   }
   return null;
 }
@@ -765,7 +769,7 @@ function parseGrokLoginOutput(text) {
 /* A fresh dir for a sign-in: a named one must not already hold an account or a live
    sign-in; otherwise the first free work slot. madeDir says whether WE created it,
    so cleanup never deletes a dir it did not make. */
-function resolveFreshGrokDir(label) {
+function resolveFreshGrokDir(label, inUse) {
   let spot;
   if (label != null && String(label).trim()) {
     const got = dirForLabel(label);
@@ -780,7 +784,7 @@ function resolveFreshGrokDir(label) {
     // Skip slots a live sign-in holds AND slots an API-key add has claimed.
     const skip = new Set(activeGrokDirs);
     for (;;) {
-      spot = nextWorkDir(skip);
+      spot = nextWorkDir(skip, inUse);
       if (!spot) return { error: 'we could not find a free spot for another account' };
       // A symlinked slot is skipped, not fatal (the unnamed key add does the same).
       let link = null;
@@ -861,7 +865,7 @@ function grokSocketPath(dir, sessionId) { return path.join(dir, String(sessionId
  * @param {{label?:string, grokBin:string, reauthDir?:string}} args
  * @returns {{ok:true, sessionId:string} | {ok:false, because:string}}
  */
-function startGrokLogin({ label, grokBin, reauthDir } = {}) {
+function startGrokLogin({ label, grokBin, reauthDir, inUse } = {}) {
   const bin = String(grokBin || '');
   if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
   let reauth = null;
@@ -870,7 +874,7 @@ function startGrokLogin({ label, grokBin, reauthDir } = {}) {
     if (reauth.error) return { ok: false, because: reauth.error };
     if (activeGrokDirs.has(reauth.dir)) return { ok: false, because: 'a sign-in for that account is already in progress' };
   }
-  const spot = resolveFreshGrokDir(reauth ? null : label);
+  const spot = resolveFreshGrokDir(reauth ? null : label, inUse);
   if (spot.error) return { ok: false, because: spot.error };
   activeGrokDirs.add(spot.dir);
   // Held for the life of the sign-in, so a second sign-in again refuses it. A forget or remove of the account

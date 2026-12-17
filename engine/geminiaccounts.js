@@ -234,13 +234,20 @@ function dirForLabel(label) {
   return { ok: true, label: slug, dir: path.join(homeDir(), DIR_PREFIX + slug) };
 }
 
-function nextWorkDir(exclude) {
+/* kosmos#11412: `inUse(dir)`, when given, is asked about an EXISTING keyless folder before it is handed out. A key
+   account whose key lapsed has exactly that shape, yet its agents still name it, so a new key landing there would
+   take over those agents and drop the old account's name. The board passes its agent walk (incomplete counts as
+   used); a folder that does not exist yet is never asked about. */
+function nextWorkDir(exclude, inUse) {
   for (let n = 1; n <= 500; n += 1) {
     const label = `work${n}`;
     const dir = path.join(homeDir(), DIR_PREFIX + label);
     if (exclude && exclude.has(dir)) continue;
     if (!fs.existsSync(dir)) return { label, dir };
-    if (!fs.existsSync(keyFile(dir))) return { label, dir };
+    if (!fs.existsSync(keyFile(dir))) {
+      if (typeof inUse === 'function' && inUse(dir)) continue;
+      return { label, dir };
+    }
   }
   return null;
 }

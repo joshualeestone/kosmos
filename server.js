@@ -4546,6 +4546,23 @@ function claudeAgentsByAccount({ readRoster = null } = {}) {
    logged or echoed back -- the response carries the label + the live verdict only. */
 /* #3566: the exclusive-create marker a label-less add holds on its slot while the key is checked. */
 const { CLAIM_FILE, CLAIM_STALE_MS } = require('./engine/accountclaim');
+/* kosmos#11412: the `inUse` question a label-less add asks before taking an existing keyless work folder. A lapsed key
+   account is such a folder and its agents still name it, so a new key there would quietly run those agents on another
+   person's key. One walk per request, read only when a keyless folder comes up; a walk that could not read everything
+   counts every such folder as used (a fresh slot is still free). */
+function accountFolderInUse(runner) {
+  let walk = null;
+  return (dir) => {
+    if (!walk) { try { walk = agentsByAccountWalk(runner); } catch { walk = { entries: [], complete: false }; } }
+    if (!walk.complete) return true;
+    let target;
+    try { target = path.resolve(dir); } catch { return true; }
+    return walk.entries.some(({ home }) => {
+      if (!home) return false;
+      try { return path.resolve(home) === target; } catch { return true; }
+    });
+  };
+}
 function handleApikeyAccountStore(req, res, { mod, runner, providerLabel }) {
   readBody(req)
     .then(async (raw) => {
@@ -4585,10 +4602,11 @@ function handleApikeyAccountStore(req, res, { mod, runner, providerLabel }) {
            itself, because nextWorkDir deliberately hands out an existing keyless dir (a
            cancelled add) as free, and that dir must stay reusable. A symlinked slot is refused. */
         const exclude = new Set();
+        const inUse = accountFolderInUse(runner);   // kosmos#11412: never a lapsed account's folder its agents still name
         named = null;
         let failed = false;
         for (let n = 0; n < 50 && !named && !failed; n += 1) {
-          const spot = mod.nextWorkDir(exclude);
+          const spot = mod.nextWorkDir(exclude, inUse);
           if (!spot) break;
           /* #3391: a slot a Grok subscription sign-in holds is not free: its cleanup would
              delete a key stored here, and its success would be overridden by it. */
@@ -18826,7 +18844,7 @@ const server = http.createServer(async (req, res) => {
         if (body.reauthDir != null && typeof body.reauthDir !== 'string') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         /* #3391 part 2: `reauthDir` signs in again AS an existing Grok subscription account;
            the engine validates it and moves the new sign-in over it only on an email match. */
-        const out = grokAccounts.startGrokLogin({ label: body.label, grokBin: resolved.bin, reauthDir: body.reauthDir || undefined });
+        const out = grokAccounts.startGrokLogin({ label: body.label, grokBin: resolved.bin, reauthDir: body.reauthDir || undefined, inUse: accountFolderInUse('grok') });   // kosmos#11412
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         // The URL and code are printed by grok AFTER this returns; read them from status.
         sendJson(res, 200, { sessionId: out.sessionId });
