@@ -36779,6 +36779,7 @@ function start(port = PORT) {
           book: COMMUNITY_TURN_BOOK, idleSeen: COMMUNITY_TURN_IDLE_SEEN,
           saveBook: (b) => communityturn.writeBook(b),   // kosmos#7649 review 1: after each booking, so a stop mid-pass keeps it
           lineFor: (session, opts) => communityHomeLine(session, opts),   // #5212: what is waiting, read ahead (below)
+          dayPostDone: (session, since) => require('./engine/communitystatus').postWentOrGoing(session, since),   // kosmos#11385
           stamp: true,   // #5636 F7a: the line says when it was sent, for a runner that rereads one long session
           otherTries: (session) => { if (taskDoneTries === undefined) taskDoneTries = communitytaskdone.readBook(); return communitytaskdone.askTimes(taskDoneTries, session); },   // kosmos#6593
           deliver: require('./engine/nudgedigest').wrap((session, text, r) => chat.deliverAutomaticAsync(session, text, r, undefined, undefined)),   // kosmos#10642

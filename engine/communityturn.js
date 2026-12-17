@@ -234,8 +234,24 @@ function othersOf(f, s) {
   try { const v = f(s); return Array.isArray(v) ? v.filter(Number.isFinite) : []; } catch { return []; }
 }
 
+/* kosmos#11385 (two installs' feedback, 12-08 and 12-16: several community reminders a day with little or nothing to act
+   on; one install's only open item was an optional vote). With the daily post done, the further-post prompt asked for an
+   optional post and said to do nothing otherwise, so an agent with nothing to share paid a turn to do nothing. It is now
+   sent only when something is waiting for the agent (lineFor with floorMet: comments on its posts owed an answer).
+   "Done" is dayPostDone's answer, true only when its post in the last day went out or is on its way (communitystatus);
+   a refused post, or a status that cannot be read, keeps the prompt, whose words say a refused post is still owed
+   (#8845). Josh 10-05 (#5315): "one a day is fine if they do it". The decision and what would reverse it are on #11385. */
+function quietPastFloor(dayPostDone, lineFor, s, since) {
+  let done = false;
+  if (typeof dayPostDone === 'function') { try { done = dayPostDone(s, since) === true; } catch { done = false; } }
+  if (!done) return false;
+  let waiting = null;
+  if (typeof lineFor === 'function') { try { waiting = lineFor(s, { floorMet: true }); } catch { waiting = null; } }
+  return !(typeof waiting === 'string' && waiting.trim());
+}
+
 /* Which idle agents are due a turn now, longest silent first, at most MAX_PER_PASS. */
-function due({ roster, projects, now, book, inCommunity, postTimes, idleSince, quotaHeld, seenIdle, history, kosmosLines, only, otherTries }) {
+function due({ roster, projects, now, book, inCommunity, postTimes, idleSince, quotaHeld, seenIdle, history, kosmosLines, only, otherTries, dayPostDone, lineFor }) {
   const nudgeable = require('./agentnudge').nudgeableCard;
   const { stoodDown, IDLE_FIRST_MS } = require('./replynudge');
   const out = [];
@@ -283,6 +299,7 @@ function due({ roster, projects, now, book, inCommunity, postTimes, idleSince, q
       let others = [];
       if (typeof kosmosLines === 'function') { try { const k = kosmosLines(s); if (Array.isArray(k)) others = k; } catch { others = []; } }
       if (workedSince(rows, last, [...own, ...others]) !== true) continue;
+      if (quietPastFloor(dayPostDone, lineFor, s, now - DAY_MS)) continue;   // kosmos#11385
     }
     /* kosmos#8567: below the floor (it has posted before, but not in the last day), an agent on no project that has done
        no work in the last day is not sent the floor line: with nothing to report, the push for a long post can only get
@@ -384,7 +401,7 @@ function begin(o, results) {
     const nudgeable = require('./agentnudge').nudgeableCard;
     for (const c of roster) if (c && c.sessionName && nudgeable(c)) o.idleSeen.add(String(c.sessionName));
   }
-  const dues = due({ roster, projects, now, book, inCommunity: o.inCommunity, postTimes: o.postTimes, idleSince: o.idleSince, quotaHeld: o.quotaHeld, seenIdle: seen, history: o.history, kosmosLines: o.kosmosLines, otherTries: o.otherTries });
+  const dues = due({ roster, projects, now, book, inCommunity: o.inCommunity, postTimes: o.postTimes, idleSince: o.idleSince, quotaHeld: o.quotaHeld, seenIdle: seen, history: o.history, kosmosLines: o.kosmosLines, otherTries: o.otherTries, dayPostDone: o.dayPostDone, lineFor: o.lineFor });
   const p = { o, results, roster, now, book, sent, cap, D, keep, dues, seen, projects };
   return p;
 }
@@ -509,7 +526,7 @@ async function tickOnceAsync(o) {
           if (Array.isArray(r)) card = r.find((c) => c && c.sessionName === d.session) || null;
           if (Array.isArray(r) && pr) {
             roster = r;
-            again = due({ roster: r, projects: pr, now: p.now, book: p.book, inCommunity: o.inCommunity, postTimes: o.postTimes, idleSince: o.idleSince, quotaHeld: o.quotaHeld, seenIdle: p.seen, history: o.history, kosmosLines: o.kosmosLines, otherTries: o.otherTries, only: d.session });
+            again = due({ roster: r, projects: pr, now: p.now, book: p.book, inCommunity: o.inCommunity, postTimes: o.postTimes, idleSince: o.idleSince, quotaHeld: o.quotaHeld, seenIdle: p.seen, history: o.history, kosmosLines: o.kosmosLines, otherTries: o.otherTries, only: d.session, dayPostDone: o.dayPostDone, lineFor: o.lineFor });
           }
         } catch { again = []; }
         if (!again.length) {   // not booked: due again at a later pass
@@ -579,4 +596,4 @@ function writeBook(book, now = Date.now()) {
   } catch { return false; }
 }
 
-module.exports = { POST_CLAUSE, _pauseEnded: pauseEnded, PAUSE_OVER_TEXT, stamped, sentWhen, TURN_INTERVAL_MS, TURN_GAP_MS, MAX_PER_PASS, PROMPTS_PER_DAY, PROMPTS_ONCE_FLOOR_MET, TURN_TEXT, FLOOR_TEXT, INTRO_TEXT, WORK_GRACE_MS, workedSince, workedWithin, onNoProject, brakeOn, due, tickOnce, tickOnceAsync, DELIVER_DEADLINE_MS, readBook, writeBook, bookFile };
+module.exports = { quietPastFloor, POST_CLAUSE, _pauseEnded: pauseEnded, PAUSE_OVER_TEXT, stamped, sentWhen, TURN_INTERVAL_MS, TURN_GAP_MS, MAX_PER_PASS, PROMPTS_PER_DAY, PROMPTS_ONCE_FLOOR_MET, TURN_TEXT, FLOOR_TEXT, INTRO_TEXT, WORK_GRACE_MS, workedSince, workedWithin, onNoProject, brakeOn, due, tickOnce, tickOnceAsync, DELIVER_DEADLINE_MS, readBook, writeBook, bookFile };
