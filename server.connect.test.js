@@ -1006,7 +1006,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     let FR_CONN_LAST = null;
     let FR_STEP = 3;
     const __els = {};
-    const document = { getElementById: (id) => (__els[id] = __els[id] || { innerHTML: '', textContent: '', style: {}, onclick: null, onkeydown: null }) };
+    const document = { querySelector: () => null, getElementById: (id) => (__els[id] = __els[id] || { innerHTML: '', textContent: '', style: {}, onclick: null, onkeydown: null }) };
     const frConnPaintProgress = ${realProgress.toString()};
     const frConnPaintUrl = ${realPaintUrl.toString()};
     let __actions = null;
@@ -1033,6 +1033,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
     const frProviderLines = () => [];
+    function frSawClaude() {}
     const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
     const frRevealClaude = ${pageFunction('frRevealClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
@@ -2094,15 +2095,16 @@ test('kosmos#8783: frConnRevealCode scrolls the whole sign-in box, then the fiel
 
 test('kosmos#11324: what Claude\'s box could not show while another form was open is shown once, after it closes, if it still says the same', () => {
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-  const fns = ['frRevealClaude', 'frOwesClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
+  const fns = ['frRevealClaude', 'frOwesClaude', 'frSawClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
     const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const w = new Function(`
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
-    const w = { moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
+    const w = { scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
     const pane = { querySelector: () => (w.open ? {} : null) };
-    const document = { getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
+    const body = { addEventListener: (_, f) => w.scrolls.add(f), removeEventListener: (_, f) => w.scrolls.delete(f) };
+    const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
     class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
     const requestAnimationFrame = (f) => { w.frames.push(f); };
     const frClaudeInView = () => w.box;
@@ -2139,6 +2141,10 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
   assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'the form closed because it is done: the page stays with that line, and the box is still owed');
   x = w(); x.lines = ['Gemini is connected', '']; x.reveal(); x.frame(); x.close();
   assert.equal(x.moves, 1, 'CONTROL: a line that was there before does not hold it back');
+
+  x = held(); x.box = true; for (const f of [...x.scrolls]) f(); x.box = false; x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching, x.scrolls.size], [0, null, 0, 0], 'the person scrolled to it by themselves: seen, so never moved to, and nothing is watched any more');
+  assert.match(raw.slice(raw.indexOf('function frGo(step)'), raw.indexOf('function frGo(step)') + 4000), /if \(step !== 5\) FR_CLAUDE_OWED_LEFT = true;/, 'frGo no longer notes that the step was left');
 
   x = w(); x.box = true; x.reveal(); x.frame(); x.close();
   assert.equal(x.moves, 0, 'it was in view beside the form: seen, so never moved to');

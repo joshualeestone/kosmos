@@ -498,6 +498,39 @@ function check(name, pass, detail) {
         got.early === got.left && [got.first, got.left, got.back, got.twice].join() === want.join(), JSON.stringify(got));
       check(`${engine}: a press of Claude's Connect closes another provider's form (${held ? 'held' : 'seen'})`, got.others === false, JSON.stringify(got));
     }
+    // 8e. What was held back is forgotten when it no longer stands: the person scrolled up and saw it; or the step was left and the
+    //     board says "connected" on coming back, so the same failure later, met on arriving, is an old one. A key half typed in a form
+    //     that a press of Claude's Connect closes is still there when the form is opened again.
+    for (const how of ['scrolled', 'connected']) {
+      await back.goto('file://' + PAGE);
+      const got = await back.evaluate(async ([failed, kind]) => {
+        const frames = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r)); };
+        let now = { phase: 'idle' };
+        window.fetch = async (u) => { if (/connect(\/start)?$/.test(String(u))) return { ok: true, json: async () => now }; throw new Error('no board'); };
+        const real = frConnRevealCode; let moves = 0; frConnRevealCode = () => { moves += 1; real(); };
+        const body = document.querySelector('#firstrun .fr-body');
+        frOpen(); frGo(1); frGo(5); await frames();
+        frKeyedChoose('xai', 'key'); document.getElementById('fr-grok-key').value = 'half-a-k'; await frames();
+        body.scrollTop = body.scrollHeight; await frames();
+        now = failed; FR_CONN_LAST = null; frHoldOpenForm(() => frPaintConnect(failed)); await frames();
+        const out = { owed: FR_CLAUDE_OWED !== null };
+        if (kind === 'scrolled') {
+          document.getElementById('fr-sub').scrollIntoView({ block: 'nearest' }); body.scrollTop -= 40; await frames();
+          out.forgotten = FR_CLAUDE_OWED === null;
+          body.scrollTop = body.scrollHeight; await frames(); frCollapseProviders(); await frames();
+          frKeyedChoose('xai', 'key'); await frames(); frClaudeInstallNeeded = () => false; now = { phase: 'signin-launching' }; frConnectStart(); await frames();
+          out.shut = document.getElementById('fr-grok-flow').hidden; frKeyedChoose('xai', 'key'); out.key = document.getElementById('fr-grok-key').value;
+        } else {
+          frGo(1); await frames(); now = { phase: 'connected' }; frGo(5); await frames(); out.forgotten = FR_CLAUDE_OWED === null && FR_CLAUDE_OWED_WATCH === null;
+          frGo(1); await frames(); now = failed; frGo(5); await frames();
+        }
+        return { ...out, moves };
+      }, [FAILED, how]);
+      if (how === 'scrolled') {
+        check(`${engine}: a failure held back that the person scrolled to is seen: closing the form does not move the page`, got.owed && got.forgotten && got.moves === 0, JSON.stringify(got));
+        check(`${engine}: a key half typed is still there when its form is opened again after Claude's Connect closed it`, got.shut && got.key === 'half-a-k', JSON.stringify(got));
+      } else check(`${engine}: a failure held back is forgotten when the board says something else on coming back`, got.owed && got.forgotten && got.moves === 0, JSON.stringify(got));
+    }
     // 8d. The other form closes because its key was accepted: the page stays with "Grok is connected", and Claude's failure is shown on
     //     the next visit. And an OpenAI form, which stays open when the step is left, holds it on every visit until it closes.
     for (const how of ['accepted', 'openai']) {
