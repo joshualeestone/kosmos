@@ -128,6 +128,15 @@ test('kosmos#11324: a press passes by an earlier one whose form is still on its 
   assert.deepEqual([w.ctx.frCollapseProviders.opening, calls.length], [false, 1], 'Claude\'s press closes Meta\'s form, and no other form is on its way');
 });
 
+test('kosmos#11324: a ChatGPT sign-in under way is left alone when the press says so, and the next press forgets that', () => {
+  const w = world(false, false);
+  w.els['fr-openai-sub-step'].hidden = false;
+  w.ctx.frCollapseProviders('claude', true);
+  assert.deepEqual([w.els['fr-openai-sub-step'].hidden, w.aborted.length, w.ctx.frCollapseProviders.left], [false, 0, true], 'the sign-in was closed or stopped');
+  w.ctx.frCollapseProviders('google');
+  assert.deepEqual([w.els['fr-openai-sub-step'].hidden, w.aborted.length, w.ctx.frCollapseProviders.left], [true, 1, false], 'another provider\'s press must still close and stop it');
+});
+
 test('both openers actually call it (source, and this is the weaker half)', () => {
   const claude = SCRIPT.slice(SCRIPT.indexOf('function frClaudeConfirmOpen(opener) {'));
   assert.match(claude.slice(0, 700), /frCollapseProviders\('claude'\)/,

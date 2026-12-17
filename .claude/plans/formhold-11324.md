@@ -20,7 +20,7 @@ Addresses #11324. Built on interruptfold-11253 (PR #11322), which is in main.
 What is owed lives in the page: after a reload an old failure is met on arriving and does not move the page, as on main.
 
 ## Found while writing the page check (fixed here)
-- **A press of Claude's Connect with another form open** left that form open, so the code step the person had just asked for would have been held back. The press now closes other providers' forms, as it already did when the download question opens.
+- **A press of Claude's Connect with another form open** left that form open, so the code step the person had just asked for would have been held back. The press now closes other providers' forms, as it already did when the download question opens. A ChatGPT sign-in under way is the exception: it is left alone.
 - **Connect's late answer "a download is needed first"** opened that question and closed the other form, with the key half typed in it. With another form open it now says so in Claude's line, and the next press asks.
 - **A key refused late** can take the page off Claude's code field (`frRevealReason` had no guard). It now leaves the page alone while the cursor is in that field.
 
@@ -46,6 +46,8 @@ Round 5 (Sonnet): this plan's table of checks named an older commit; updated. Th
 Round 6 (Opus): a form that is on its way was not seen by the guard, so Claude's late download question took the place of a ChatGPT or Meta form asked for after it. `frMayMoveToClaude` says no for a form on its way too now, and Meta's press is counted like the others. A ChatGPT sign-in still starting when Claude's Connect closes its form is over: it moves nothing, and the board is told to stop it. ChatGPT's Connect says "expanded" only once its form opens. Claude's own line stops clear of the bottom fade.
 
 Round 7 (Sonnet): nothing new. The run after it was red on five of the page check's own cases, with the page right in each: two looked for something owed while Claude's line was in view, and one gave the board's answer 150 ms, which WebKit on Linux can use up in six frames. The check now keeps an answer back until it has looked, and follows Claude's line until it is in view. The run after that was red on one more expectation: ChatGPT's form opens with Claude's line in view above it, so the line has been seen and is not owed. The check now accepts that only when the line really is in view.
+
+Round 8 (Opus): two things this branch did worse than main, both measured. A press of Claude's Connect stopped a ChatGPT sign-in that was under way and left its old line on screen; Liu Kang decided main's behaviour comes back before this ships (m10779), so the sign-in is left alone, and Claude's code step is still brought into view, as on main. A refused Claude code can leave the code field out of view while another form is open; that has its own card.
 
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
