@@ -11241,7 +11241,7 @@ async function paneCcdReadAsync(target) {
    never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
    skips; a landed read that changed what was known clears the advisory's cache, so the next poll shows it. Read again
    after LOGIN_ADV_TTL_MS, or after PANE_LOGIN_RETRY_MS when the last read settled nothing. */
-const paneCcdWarm = new Map();   // target -> { at, gotAt, asking, have, got, gen, seen, whole, wholeAt }
+const paneCcdWarm = new Map();   // target -> { at, asking, have, got, gen, seen, whole, wholeAt }
 /* Splinter's review: a sign-in that completes bumps loginexpiry's generation, which already clears the advisory's own
    cache; a pane read under an older generation is read again on the next poll too (served as it was until the new read
    lands), so a sign-in never waits on this cache's TTL. Entries no poll has asked about for two TTLs are dropped (review
@@ -11259,7 +11259,7 @@ function paneCcdReadWarm(target, now = Date.now()) {
     Promise.resolve().then(() => paneCcdReadAsync(target)).then((got) => {
       const next = got || { ccd: undefined, pid: null };
       const changed = !e.have || !e.got || e.got.ccd !== next.ccd;
-      e.got = next; e.have = true; e.gotAt = began;
+      e.got = next; e.have = true;
       // kosmos#11388: the last whole reading and when it was taken, kept through a read that failed, so the account
       // notice does not blink off for one bad ps; its process must still be alive for it to count.
       if (next.ccd !== undefined && /^\d+$/.test(String(next.pid || ''))) { e.whole = next; e.wholeAt = began; }
@@ -11280,7 +11280,7 @@ function notePaneRead(target, got, now) {
   if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
   if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
   if (e && e.asking) return got;
-  paneCcdWarm.set(target, { at: now, gotAt: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now, whole: got, wholeAt: now });
+  paneCcdWarm.set(target, { at: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now, whole: got, wholeAt: now });
   return got;
 }
 
@@ -11475,7 +11475,7 @@ function claudeEmailOf(ccd) {
       const id = accounts.identityOf(path.join(accounts.homeDir(), '.claude'));
       return id && typeof id.email === 'string' && id.email ? id.email : null;
     }
-    const acct = JSON.parse(fs.readFileSync(path.posix.join(set, '.claude.json'), 'utf8')).oauthAccount;
+    const acct = JSON.parse(fs.readFileSync(path.join(set, '.claude.json'), 'utf8')).oauthAccount;
     const email = acct && (typeof acct.emailAddress === 'string' ? acct.emailAddress : acct.email);
     return typeof email === 'string' && email ? email : null;
   } catch { return null; }
