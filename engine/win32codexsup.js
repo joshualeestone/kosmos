@@ -430,7 +430,9 @@ function superviseCodexStreaming(spec, opts) {
       rekey = () => win32keyed.turnEnv(runner, base, dir);
       turnEnv = rekey();
     }
-    if (typeof o.rekey === 'function') rekey = o.rekey;   // kosmos#11389: the tests' stand-in for the account read
+    /* kosmos#11389: the tests' stand-in for the account read. In production only Gemini and Grok get a rekey (above);
+       Codex, Antigravity and Muse run every turn on the env of the start, as before. */
+    if (typeof o.rekey === 'function') rekey = o.rekey;
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
        (pid + id), which is what makes `win32codexlive` see this agent as up. */
