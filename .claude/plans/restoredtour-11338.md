@@ -28,3 +28,7 @@ That somebody who restores knows Kosmos already. A backup can be restored only w
   (T36, seen to fail without it).
 - Fixed: the control left a new board open while an agent was added, which could have saved the tour as met into T27's store.
 - Kept: a restored Kosmos never starts a screen tip by itself, as on any board that already had agents.
+
+## Review round 2 (opus, blind, whole branch): no blocker, no bug
+- Fixed: T36's first arm now needs the board's own answer, not an empty list that was never filled. Two comments corrected.
+- Kept: if the restore mark cannot be read at all, the board counts as restored and only the tour is lost.
