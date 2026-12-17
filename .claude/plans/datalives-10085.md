@@ -14,7 +14,7 @@ Card kosmos#10085. Draft for Josh: the words wait for his yes, the rest does not
 The facts table on the card (2026-12-17), measured from the code. A line with no row there does not go in.
 
 ## Decided
-- No company check: GET /api/org spends one-time notes, so the line reads "If your company manages this Kosmos" and is
+- No company check: GET /api/org spends one-time notes, so the line reads "if your company manages Kosmos on this computer" and is
   always true.
 - Cloud is written "on a machine we run for you", with nothing about how it is stored or protected.
 - "The company owns and can see" is Josh's ruling of 2026-10-09, stated as the rule it is. The view itself reads the
@@ -27,5 +27,5 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
   its line when it is on for people.
 
 ## Weakest part
-The list is words, not a reading of the switches. web.datalives-10085.test.js fails when a new file talks to our
-servers, but not when a listed file starts sending more.
+The list is words, not a reading of the switches. web.datalives-10085.test.js fails when a new file names one of our
+addresses or routes, but not when a file that names neither builds what is sent, or a listed file starts sending more.

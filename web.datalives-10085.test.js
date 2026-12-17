@@ -34,16 +34,16 @@ const COVERS = {
   'engine/communitystore.js': 'Community posts.',
   'engine/companycommunity.js': 'Community posts.',
   'engine/createdbeacon.js': 'A start signal.',
-  'engine/enrolsign.js': 'Reports for your company or family.',
+  'engine/enrolsign.js': NOTHING + 'the public key of a device an admin adds, and their signature',
   'engine/federation.js': 'Names.',
   'engine/fedmembers.js': SEALED + 'asks who is on a shared project and removes one, by id',
   'engine/fedseats.js': SEALED + 'asks which computers share a project',
   'engine/feedbacksend.js': 'Daily report.',
   'engine/feedpublish.js': 'Community posts.',
   'engine/gifs.js': 'GIF search.',
-  'engine/handoverrecv.js': OFF + 'a company backup',
-  'engine/handoversend.js': OFF + 'a company backup',
-  'engine/handoversign.js': OFF + 'a company backup',
+  'engine/handoverrecv.js': OFF + 'handing an agent to a colleague (KOSMOS_ORG_HANDOVER)',
+  'engine/handoversend.js': OFF + 'handing an agent to a colleague (KOSMOS_ORG_HANDOVER)',
+  'engine/handoversign.js': OFF + 'handing an agent to a colleague (KOSMOS_ORG_HANDOVER)',
   'engine/hostedguide.js': 'Help before your AI is connected.',
   'engine/invitestep.js': 'Your Kosmos+ account.',
   'engine/mac-standing.js': 'Connection check-ins.',
@@ -104,7 +104,10 @@ test('a company or family report: what build() sends is what the line was read a
   assert.deepEqual(Object.keys(body.agents[0]).sort(), ['model', 'name', 'provider', 'status'], 'an agent in the report changed');
   assert.deepEqual(Object.keys(body.projects[0]).sort(), ['agents', 'name'], 'a project in the report changed');
   assert.deepEqual(Object.keys(body).sort(), ['agents', 'at', 'backup', 'lastActive', 'policyRefused', 'policyUsage', 'policyVersion', 'projectUsage', 'projects', 'reason', 'truncated', 'usage', 'usageWithheld', 'v', 'world'], 'the report itself changed');
-  for (const w of ['last backed up', 'whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  // Added after build(), by every sender of a report.
+  const src = fs.readFileSync(path.join(__dirname, 'engine', 'orgenroll.js'), 'utf8');
+  assert.deepEqual([...src.matchAll(/send: 'print', fields: \{ ([^}]*) \}/g)].map((m) => m[1]), ['computerPrint: p.print'], 'what goes beside a report changed');
+  for (const w of ['a code that identifies this computer', 'last backed up', 'whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {
