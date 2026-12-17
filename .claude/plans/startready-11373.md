@@ -40,6 +40,8 @@ Both controls were run (old page: Part 10 FAIL, Part 11 PASS; always-seeded: Par
 - Restarts of a RUNNING agent through the restart dialog may also come back within one poll and fall to the manual
   "say hello" line (documented as accepted in the wait's comment). Their before-look is ready, so it cannot help;
   telling a new session from the old one needs a session start time in `/api/status`, which it does not carry.
-- The weakest premise: the before-look is itself a snapshot. If launchd restarted the agent after that snapshot and
-  before the POST, a later ready look could be the window the POST is about to close. That needs a launchd restart
-  inside the few ms between the look and the POST, on an agent the panel showed as off.
+- The weakest premise: the before-look is itself a snapshot, up to `SESSION_CACHE_MS` (engine/status.js, 2 s today)
+  old, plus the time to the POST. If something else (launchd, a self-heal reconnect) brought the agent back inside
+  that window, the look still reads not ready, and a later ready poll of the window the POST replaces is accepted:
+  the hello can go into a window about to close. That needs a relaunch within about 2 s before the press, on an
+  agent the panel was showing as off.
