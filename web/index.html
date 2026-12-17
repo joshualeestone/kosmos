@@ -84757,7 +84757,7 @@ function tkPaintHoldUntil(p, t) {
   // kosmos#8395: the holder's suggested answer, beside the question it answers (so the reason ends its sentence before it).
   const sug = held ? tskHoldSuggestWords(t).trim() : '';
   const confirmed = held ? tskHoldConfirmedWords(t) : '';
-  const why = held && typeof t.onHoldBecause === 'string' && t.onHoldBecause ? '<span class="tk-hold-why" style="overflow-wrap:anywhere;">Why: ' + esc(t.onHoldBecause) + ((tskHoldConfirmedWords(t) || sug) && !/[.!?]$/.test(t.onHoldBecause) ? '.' : '') + '</span> ' + (tskHoldConfirmedWords(t) ? '<span class="tk-hold-why">' + esc(tskHoldConfirmedWords(t)) + '</span> ' : '') : '';   // kosmos#7749
+  const why = held && typeof t.onHoldBecause === 'string' && t.onHoldBecause ? '<span class="tk-hold-why" style="overflow-wrap:anywhere;">Why: ' + esc(t.onHoldBecause) + ((confirmed || sug) && !/[.!?]$/.test(t.onHoldBecause) ? '.' : '') + '</span> ' + (confirmed ? '<span class="tk-hold-why">' + esc(confirmed) + '</span> ' : '') : '';   // kosmos#7749
   const why2 = why + (sug ? '<span class="tk-hold-suggest" style="overflow-wrap:anywhere;">' + esc(sug) + '</span> ' : '');
   const html = why2 + (!u ? ''
     : ev ? 'Waiting for: ' + esc(ev) + (/[.!?]$/.test(ev) ? '' : '.')
