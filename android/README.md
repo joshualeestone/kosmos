@@ -19,8 +19,8 @@ This was the Android store shell for Kosmos: a **Trusted Web Activity
 browser chrome, starting at the Kosmos+ sign-in page (`login.kosmosplus.com`). Almost all of it
 comes from `androidbrowserhelper` (a launcher activity and a notification
 delegation service) plus a few configuration values. The app code was
-`KosmosLauncherActivity` (removed in #11304), and `OpenAddressActivity` with its address rule
-(removed in #11310), which opened the person's own board full
+`KosmosLauncherActivity` (removed in #11304), and `OpenAddressActivity` (removed in #11310),
+which opened the person's own board full
 screen after sign-in (see "Opening your own Kosmos" below).
 
 The reasoning for *why a TWA* (rather than a from-scratch native client or a

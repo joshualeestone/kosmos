@@ -19,11 +19,22 @@ class OldHandoffNonceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val prefs = app.getSharedPreferences(OldHandoffNonce.PREFS, Context.MODE_PRIVATE)
 
-    @Test fun startingTheAppDropsTheOldCodeAndNothingElse() {
+    private fun saveAnOldCode() =
         prefs.edit().putString("handoffNonce", "0123456789abcdef0123456789abcdef").putString("other", "kept").commit()
+
+    @Test fun forgetDropsTheOldCodeAndNothingElse() {
+        OldHandoffNonce.forget(app)
+        assertTrue("with nothing saved it writes nothing", prefs.all.isEmpty())
+        saveAnOldCode()
+        OldHandoffNonce.forget(app)
+        assertEquals(mapOf("other" to "kept"), prefs.all)
+    }
+
+    /** The wiring: the app's own start calls it. */
+    @Test fun startingTheAppDropsTheOldCode() {
+        saveAnOldCode()
         Robolectric.buildActivity(MainActivity::class.java).create()
         assertFalse(prefs.contains("handoffNonce"))
-        assertEquals("kept", prefs.getString("other", null))
     }
 
     @Test fun nothingInTheAppAnswersTheOldLink() {
