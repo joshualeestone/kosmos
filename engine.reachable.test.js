@@ -510,6 +510,7 @@ const TRIAGED_5548 = {
   LAUNCH_VARS: ['engine/anthropiccompat.js', TEST_SEAM + ' (#7206: the lockstep test keeps bin/agent-supervisor.sh\'s unset list equal to it; the supervisor names the variables itself)'],
   promptOnTaskDone: ['engine/communitytaskdone.js', TEST_SEAM + ' (kosmos#7649: the board calls promptOnTaskDoneAsync; the synchronous sender is kept as the reference the parity test compares the async path against, both through decide and settle)'],
   _pauseEnded: ['engine/communityturn.js', INTERNAL + ' (#7230 review 2: tickOnce calls pauseEnded inside the module; the test pins its no-idle-report answer directly)'],
+  _readWaiting: ['engine/communityturn.js', TEST_SEAM + ' (kosmos#11385: the in-memory map of read waits quietPastFloor keeps; engine/communityturn.test.js clears it between cases so one case\'s wait cannot leak into the next)'],
   newPoolMemo: ['engine/agyquota.js', TEST_SEAM + ' (an isolated memo for a test; production uses the module default)'],
   stopAll: ['engine/fedseats.js', TEST_SEAM + ' (its docblock: only tests call it; board shutdown closes stdin)'],
   clearFirstTurnCache: ['engine/groksession.js', TEST_SEAM + ' (added because the cache survived the tests\' reset)'],
