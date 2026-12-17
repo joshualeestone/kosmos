@@ -992,6 +992,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     chk(await page.evaluate(() => getComputedStyle(document.getElementById('asb-close')).visibility) === 'hidden', 'B33 and its X goes with it');
     await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });   // where the last page had put it
     chk(await go33(900) && await page.evaluate(() => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
+    chk(await go33(1200) === false, 'B33 premise: away as the chat opens');
     await page.evaluate(() => { document.getElementById('asb-close').classList.remove('on'); asbOpen(); });
     await go33(1300);
     await page.click('#asp-fold');
