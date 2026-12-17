@@ -8,16 +8,17 @@ inverse, not dim. Kosmos read that one letter as text a person had typed, so it 
 With the terminal's own cursor the whole suggestion is dim and this does not happen.
 
 ## Change
-`engine/status.js`: in a row of the input box, one inverse letter followed directly by dim text belongs to the suggestion.
+`engine/status.js`: when the first letter in the input box is inverse and dim text follows it directly, that letter belongs to
+the suggestion. Anywhere else in the box it still counts as typed: when in doubt, hold.
 
 ## Why that is safe
 The danger is the other way round: typed text read as an empty box, which Kosmos would paste into. Measured on Claude Code
-2.1.351 in an 80x24 window: with the cursor on a typed letter (one letter alone, the first, or the last of several), the next
-thing tmux writes is a plain reset, never dim. Those rows are in the test.
+2.1.351 in an 80x24 window: with the cursor on a typed letter (one letter alone, the first or last of several, the last of `/compact`
+with its hint showing), the next thing tmux writes is a plain reset, never dim.
 
 ## Weakest part
 - It rests on how this version of Claude Code draws its cursor and how tmux writes it down.
-- A completion after typed words, under the drawn cursor, is a constructed row in the test, not a captured one.
+- A suggestion drawn after typed words, under the drawn cursor, keeps its first letter. The box is held then anyway.
 
 ## Done when
 - `engine/chat.composer-6249.test.js` passes and its first row fails on main (it answers "O").

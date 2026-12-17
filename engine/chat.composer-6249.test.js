@@ -363,8 +363,11 @@ test('#11430: a suggestion under the cursor Claude Code draws is not typed text,
     [M + '/com\x1b[7mp\x1b[0m', '/comp'],
   ];
   for (const [row, want] of cases) assert.deepEqual(chat.composerText(row + RULE80), { ok: true, text: want }, JSON.stringify(row));
-  // Not captured: a completion after typed words, drawn the same way.
-  assert.equal(chat.composerText(M + 'look at @READ\x1b[7mM\x1b[0;2mE.md\x1b[0m' + RULE80).text, 'look at @READ');
+  // Not captured, the same suggestion with other codes round it.
+  assert.equal(chat.composerText(M + '\x1b[0;7m\x1b[38;5;231mO\x1b[0;2mnce\x1b[0m' + RULE80).text, '');
+  assert.equal(chat.composerText(M + '\x1b[7mO\x1b[2mnce\x1b[0m' + RULE80).text, '');
+  // Further on it can be a letter a person typed, with a hint after it: kept, even where it is the suggestion's.
+  assert.equal(chat.composerText(M + '/compac\x1b[7mt\x1b[0;2m [instructions]\x1b[0m' + RULE80).text, '/compact');
 });
 
 test('#6249 round 1: no retry Enter once the pane is no longer an agent\'s (async, where the retry lives)', async () => {

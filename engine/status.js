@@ -1938,11 +1938,7 @@ async function snapshotUnheld({ after = false } = {}) {
 const COMPOSER_RULE = /^─{10,}/;
 /* #6256 item 6: `dimIn` is the dim state the row starts in. tmux's capture writes an escape only where the style
    changes, carried across row ends, so a dim run that wraps onto a second row has no escape of its own there. */
-/* kosmos#11430: where Claude Code draws its own cursor, the first letter of its dim suggestion is drawn inverse, with the
-   rest dim right after it. That letter is the suggestion's. A typed letter under the cursor is followed by a plain reset. */
-const CURSOR_ON_SUGGESTION = /(\x1b\[(?:0;)?7m(?:\x1b\[[0-9;:]*m)*)[^\x1b](?=\x1b\[(?:0;)?2m)/gu;
 function visibleWithoutDim(line, dimIn = false, state = null) {
-  line = line.replace(CURSOR_ON_SUGGESTION, '$1');
   let out = '';
   let dim = dimIn;
   const re = /\x1b\[([0-9;:]*)m/g;   // the colon form (38:5:246) too
@@ -1969,6 +1965,10 @@ function visibleWithoutDim(line, dimIn = false, state = null) {
 /* #6256 item 7: the rule under the box is found on the row's raw text (every escape removed, dim kept), so a theme
    that drew the rule dim still ends the box there rather than merging the footer into it. */
 const rawRow = (line) => String(line).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+/* kosmos#11430: where Claude Code draws its own cursor, the first letter of a suggestion in its empty box is drawn inverse,
+   with the rest dim right after it. That letter is the suggestion's. Only the box's first letter: further on it can be a
+   typed one, with a dim hint after it, and typed text must never be lost. */
+const CURSOR_ON_SUGGESTION = /^((?:\x1b\[[0-9;:]*m)*❯[ \u00a0](?:\x1b\[[0-9;:]*m)*\x1b\[(?:0;)?7m(?:\x1b\[[0-9;:]*m)*)[^\x1b](?=\x1b\[(?:0;)?2m)/u;
 /* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most).
    kosmos#11311: a box with an end out of sight answers its visible rows, and "↓ 5 more" for rows hidden below, with `cut: true`. */
 function composerText(ansi, opts) {
@@ -1987,7 +1987,7 @@ function composerText(ansi, opts) {
   /* Review 2: the carry restarts at a row that begins with the box's ❯ (tmux would have written the dim-off before a
      ❯ drawn plain), so a dim run left open higher in the scrollback can never make typed text in the box read as empty
      (the dangerous direction: an empty-looking box is pasted into). */
-  const rows = lines.map((line) => visibleWithoutDim(line, rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
+  const rows = lines.map((line) => visibleWithoutDim(line.replace(CURSOR_ON_SUGGESTION, '$1'), rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
   let at = -1;
   for (let i = 0; i < rows.length; i += 1) if (rows[i].startsWith('❯ ') || rows[i] === '❯') at = i;
   if (at < 0) return { ok: false };
