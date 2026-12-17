@@ -2353,7 +2353,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 @media (max-width: 40rem) { .asp { right: 12px; left: 12px; width: auto; max-width: none; } .asb-nudge { display: none; }
   /* kosmos#11315: out of the way while the person reads down a page (asbAwayWatch), so it never sits on the list they read. */
   .asb { transition: opacity .15s, visibility .15s; }
-  .asb.away { opacity: 0; visibility: hidden; } }
+  .asb.away, .asb.away ~ .asb-close { opacity: 0; visibility: hidden; } }
 @media (max-width: 40rem) and (prefers-reduced-motion: reduce) { .asb { transition: none; } }
 /* #3564 (Josh, 2026-09-24, mock approved 12:13): Agent Swarms. Built as chaoskosmos-site
    design/agent-swarms.html (c8284df). A swarm is one agent to the person; the cluster is its avatar. */
@@ -105970,7 +105970,7 @@ function asbPaint() {
   const th0 = document.getElementById('asp-th');
   if (th0 && !th0.childElementCount) th0.appendChild(asbOpening());
   bub.querySelector('.asb-dot').hidden = !ASB.dot || ASB.open;
-  if (ASB.dot) bub.classList.remove('away');
+  if (ASB.dot || ASB.open) bub.classList.remove('away');
   /* Something new to read outranks working; and "working" is all the board knows, not what it is working on. */
   const lab = ASB.dot && !ASB.open ? 'Open the setup assistant, there is something new to read'
     : working && !ASB.open ? 'Open the setup assistant, ' + who + ' is ' + WORKING_VERB : 'Open the setup assistant';
@@ -106487,16 +106487,24 @@ function asbCloseShow(on) {
   const x = document.getElementById('asb-close');
   if (x) x.classList.toggle('on', !!on && !document.getElementById('asb')?.hidden);
 }
-/* kosmos#11315: on a phone the bubble leaves while the page is scrolled down and is back on the first scroll up, at the
-   top of the page, and whenever a reply is waiting. A page too short to scroll keeps it. The stylesheet makes .away mean
-   something only at a phone's width. */
+/* kosmos#11315: on a phone the bubble leaves while the person scrolls the page down. It is back on the first scroll up,
+   at the top of the page, when a reply is waiting and when the chat opens. Only a finger or a wheel sends it away: the page
+   scrolls itself too (to a new line, above the keyboard), and so does a screen reader, whose user would lose the button.
+   The stylesheet makes .away mean something only at a phone's width. */
 function asbAwayWatch() {
-  let last = window.scrollY;
+  let last = window.scrollY, hand = 0;
+  const byHand = () => Date.now() - hand < 400;   // Chrome on Android reports a moving finger only every 200 ms
+  for (const kind of ['touchmove', 'wheel']) window.addEventListener(kind, () => { hand = Date.now(); }, { passive: true });
   window.addEventListener('scroll', () => {
+    if (byHand()) hand = Date.now();   // the glide after the finger lifts is the person's scroll still
     const y = Math.max(0, window.scrollY), by = y - last;
     if (Math.abs(by) < 8 && y > 8) return;   // a finger resting, not a direction
     last = y;
-    document.getElementById('asb')?.classList.toggle('away', by > 0 && y > 8 && !ASB.dot);
+    const bub = document.getElementById('asb'), down = by > 0 && y > 8;
+    if (down && !byHand()) return;
+    const was = bub.classList.contains('away');
+    bub.classList.toggle('away', down && !ASB.dot && !ASB.open);
+    if (was && !down) asbLift(bub);   // its place was measured before the page moved
   }, { passive: true });
 }
 function asbCloseWire() {

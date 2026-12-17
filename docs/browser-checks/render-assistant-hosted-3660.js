@@ -74,19 +74,19 @@ const state = (page) => page.evaluate(() => {
   const b = document.getElementById('asb');
   const note = document.querySelector('#asp .asp-note');
   return { layer: !!document.getElementById('asblayer'), bubble: vis('asb'), nudge: vis('asb-nudge'), panel: vis('asp'),
-    src: b ? (b.querySelector('img').getAttribute('src') || '') : '', note: note ? note.textContent : '',
+    src: b ? (document.querySelector('#asp .asp-h img').getAttribute('src') || '') : '', note: note ? note.textContent : '',
     you: [...document.querySelectorAll('#asp-th .asp-m.you')].map((m) => m.textContent),
     him: [...document.querySelectorAll('#asp-th .asp-m.him')].map((m) => m.textContent),
     msg: (document.getElementById('asp-msg') || {}).textContent || '', box: (document.getElementById('asp-say') || {}).value || '',
     live: (document.getElementById('asp-live') || {}).textContent || '' };
 });
 const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeout: ms }).then(() => true, () => false);
-/* The bubble shows the guide josh: its /avatar URL (a guide with a picture) or, since #3828 (#3707),
+/* The assistant is the guide josh: the chat's picture (the corner has none since kosmos#11315) is its /avatar URL (a guide with a picture) or, since #3828 (#3707),
    its initial drawn on a disc, a data: SVG from face() whose text node is J (this fixture's guide has
    no picture). Runs in the page. Used by H8 and H19, which both required the URL alone and so either
    failed (H8, which blocked the 0.6.95 cut) or silently timed out (H19). */
 const BUBBLE_ON_JOSH = () => {
-  const img = document.querySelector('#asb img');
+  const img = document.querySelector('#asp .asp-h img');
   const src = img ? img.getAttribute('src') || '' : '';
   if (ASB.guide !== 'josh') return false;
   if (/\/api\/agent\/josh\/avatar/.test(src)) return true;
@@ -99,7 +99,7 @@ const BUBBLE_ON_JOSH = () => {
 const BUBBLE_SHOWN_ON_JOSH = () => {
   const b = document.getElementById('asb');
   if (!b || b.hidden || ASB.guide !== 'josh') return false;
-  const img = b.querySelector('img');
+  const img = document.querySelector('#asp .asp-h img');
   const src = img ? img.getAttribute('src') || '' : '';
   if (/\/api\/agent\/josh\/avatar/.test(src)) return true;
   if (!src.startsWith('data:image/svg+xml')) return false;

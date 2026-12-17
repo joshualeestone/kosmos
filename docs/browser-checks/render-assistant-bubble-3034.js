@@ -56,7 +56,8 @@ const bubble = (page) => page.evaluate(() => {
   const vis = (id) => { const el = document.getElementById(id); return !!el && !el.hidden && el.getClientRects().length > 0; };
   const b = document.getElementById('asb');
   return { layer: !!document.getElementById('asblayer'), bubble: vis('asb'), nudge: vis('asb-nudge'), panel: vis('asp'), ask: vis('asp-ask'), hide: vis('asp-hide'),
-    dot: !!b && !b.querySelector('.asb-dot').hidden && vis('asb'), src: b ? (b.querySelector('img').getAttribute('src') || '') : '' };
+    dot: !!b && !b.querySelector('.asb-dot').hidden && vis('asb'), src: b ? (document.querySelector('#asp .asp-h img').getAttribute('src') || '') : '',   // kosmos#11315: the picture is the chat's
+    face: b ? { img: !!b.querySelector('img'), words: b.querySelector('.asb-ico').textContent } : null };
 });
 const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeout: ms }).then(() => true, () => false);
 
@@ -165,7 +166,7 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     const two = await bubble(page);
     /* #3707: this guide has no picture (the fixture saves none), so the bubble shows its initial on its disc, as its
        board card does, never a broken image. Both <img>s, and each one has really drawn. */
-    const face2 = await page.evaluate(() => [document.querySelector('#asb img'), document.querySelector('#asp .asp-h img')].map((i) => ({
+    const face2 = await page.evaluate(() => [document.querySelector('#asp .asp-h img')].map((i) => ({
       src: (i.getAttribute('src') || '').slice(0, 40), svg: decodeURIComponent(i.getAttribute('src') || ''), drawn: i.complete && i.naturalWidth > 0 })));
     chk(face2.every((x) => x.src.startsWith('data:image/svg+xml') && x.drawn && />J<\/text>/.test(x.svg)), 'B2 with no picture, the guide shows its initial (J) on its disc, not a broken image (#3707)',
       JSON.stringify(face2.map((x) => ({ src: x.src, drawn: x.drawn }))));
@@ -959,6 +960,46 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     await boot();
     await page.waitForTimeout(3800);
     chk(!(await bubble(page)).bubble, 'B10b once the board names no guide, a fresh page shows no bubble');
+
+    /* B33 (kosmos#11315, a person asked for the face to go and for the bubble to stop covering a list on a phone): a question
+       mark in the corner and no picture; on a phone it is gone while the page goes down and back on the way up. */
+    seedGuide('josh');
+    await boot();
+    chk(await waitFor(page, () => { const b = document.getElementById('asb'); return b && !b.hidden; }, 15000), 'B33 premise: the bubble shows');
+    const face33 = (await bubble(page)).face;
+    chk(face33 && !face33.img && face33.words === '?', 'B33 the corner shows a question mark and no picture', JSON.stringify(face33));
+    await page.evaluate(() => { document.body.style.paddingBottom = '3000px'; });
+    const seen33 = () => page.evaluate(() => { const b = document.getElementById('asb'); return !b.hidden && getComputedStyle(b).visibility === 'visible'; });
+    const go33 = async (y) => { await page.mouse.move(6, 420); await page.mouse.wheel(0, y - await page.evaluate(() => window.scrollY)); await page.waitForTimeout(350); return seen33(); };
+    const at33 = async () => ({ top: await go33(0), down: await go33(600), more: await go33(900), up: await go33(840), downAgain: await go33(1000), end: await go33(0) });
+    const wide33 = await at33();
+    chk(Object.values(wide33).every(Boolean), 'B33 CONTROL: on a computer it stays put however the page moves', JSON.stringify(wide33));
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone33 = await at33();
+    chk(JSON.stringify(phone33) === JSON.stringify({ top: true, down: false, more: false, up: true, downAgain: false, end: true }), 'B33 on a phone: gone on the way down, back on the way up and at the top', JSON.stringify(phone33));
+    await go33(600);
+    await page.evaluate(() => { ASB.dot = true; asbPaint(); });
+    await page.waitForTimeout(350);
+    chk(await seen33() && await go33(900), 'B33 a reply waiting brings it back, and it stays while the page goes down');
+    await page.evaluate(() => { ASB.dot = false; asbPaint(); window.scrollTo(0, 0); });
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.scrollTo(0, 700));
+    await page.waitForTimeout(350);
+    chk(await page.evaluate(() => window.scrollY) === 700 && await seen33(), 'B33 the page moving by itself does not take the bubble away');
+    chk(await go33(1000) === false, 'B33 premise: away again');
+    await page.evaluate(() => document.getElementById('asb-close').classList.add('on'));
+    await page.waitForTimeout(250);
+    chk(await page.evaluate(() => getComputedStyle(document.getElementById('asb-close')).visibility) === 'hidden', 'B33 and its X goes with it');
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });   // where the last page had put it
+    chk(await go33(900) && await page.evaluate(() => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
+    await page.evaluate(() => { document.getElementById('asb-close').classList.remove('on'); asbOpen(); });
+    await go33(1300);
+    await page.click('#asp-fold');
+    await page.waitForTimeout(300);
+    chk(await seen33() && await page.evaluate(() => document.activeElement.id) === 'asb', 'B33 closing the chat leaves the bubble there, with the keyboard on it');
+    await page.evaluate(() => { document.body.style.paddingBottom = ''; });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    unseed();
 
     chk(errs.length === 0, 'B11 no page errors', errs.join(' | '));
   } finally {
