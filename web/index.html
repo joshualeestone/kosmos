@@ -105320,6 +105320,7 @@ async function tipsSave(patch) {
     const r = await res.json();
     if (res.ok && r && r.ok) {
       if (Array.isArray(r.seen) && r.seen.includes('tour')) TIP_TOUR_SAVED = true;
+      if (r.restored === true) TIP_NEW_BOARD = false;   // as tipsLoad: this answer can be the first real one
       const local = TIPS_STATE && TIPS_STATE.ok ? TIPS_STATE.seen : [];
       /* off comes from the answer only when this save set it: an answer to a seen-only save that lands
          after "Stop showing tips" was clicked must not turn tips back on here. */

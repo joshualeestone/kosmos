@@ -22,3 +22,9 @@ That somebody who restores knows Kosmos already. A backup can be restored only w
 - server.test.js, the tips route: false on an ordinary board, true on a restored one.
 - Both were seen to fail with the page's line removed, with the server answering false, and with it answering true.
 - A real restore from 0.8.63, opened with the released code (tour over it) and with this branch (nothing over it).
+
+## Review round 1 (sonnet, blind): no blocker, no bug
+- Fixed: after a failed read, a save could be the page's first answer, and it did not say the Kosmos is restored. It does now
+  (T36, seen to fail without it).
+- Fixed: the control left a new board open while an agent was added, which could have saved the tour as met into T27's store.
+- Kept: a restored Kosmos never starts a screen tip by itself, as on any board that already had agents.

@@ -12735,7 +12735,7 @@ test('the tips route (#3574): nothing seen on a fresh board, seen only grows, re
   assert.equal(fresh.restored, false);
   const ra = require('./engine/restoredagents');
   const realHere = ra.isHere;
-  try { ra.isHere = () => true; assert.equal(JSON.parse((await req('/api/tips')).body).restored, true); } finally { ra.isHere = realHere; }
+  try { ra.isHere = () => true; assert.equal(JSON.parse((await req('/api/tips')).body).restored, true); assert.equal(JSON.parse((await put({ seen: [] })).body).restored, true, 'a save can be the first answer a page gets'); } finally { ra.isHere = realHere; }
   const one = await put({ seen: ['tour'] });
   assert.equal(one.status, 200, one.body);
   assert.deepEqual(JSON.parse(one.body).seen, ['tour']);
