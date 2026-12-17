@@ -4418,6 +4418,27 @@ function permissionRequestId(card) {
   const parts = ['kind', 'title', 'says', 'target', 'detail', 'reason'].map((k) => String(card[k] == null ? '' : card[k]));
   return require('node:crypto').createHash('sha256').update(parts.join('\u001f'), 'utf8').digest('hex');
 }
+/* kosmos#11353: the rows Claude Code draws for a call a permission rule refused, as a Set of row numbers: the row saying
+   "Not run · permission denied", the rows indented under it (its "│ Reason: Permission to use ..." text), and the block
+   just above it, the command itself. They are output about a call that is over, and they quote words a live question uses:
+   the refusal says "Permission to", and a command can hold "Do you want to proceed". Found by that head row and the
+   indent, never by the refusal's closing words, which Claude Code cuts off a long command ("so that i…", measured at 110,
+   80 and 44 columns on 2.1.351: test-support/claude-screens/call-refused-by-rule-*). */
+const REFUSED_CALL = /^(\s*⎿\s+)Not run · permission denied(?: ·|\s*$)/;
+function refusedCallRows(lines) {
+  const rows = new Set();
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = REFUSED_CALL.exec(lines[i]);
+    if (!m) continue;
+    const under = (l) => l.trim() !== '' && l.slice(0, m[1].length).trim() === '';
+    rows.add(i);
+    for (let k = i + 1; k < lines.length && under(lines[k]); k += 1) rows.add(k);
+    let top = i - 1;
+    while (top >= 0 && under(lines[top])) top -= 1;
+    if (top >= 0 && /^\s*⎿\s+\$ /.test(lines[top])) for (let k = top; k < i; k += 1) rows.add(k);
+  }
+  return rows;
+}
 function questionIn(text, runner) {
   const whole = String(text == null ? '' : text);
   if (!whole.trim()) return null;
@@ -4449,7 +4470,9 @@ function questionIn(text, runner) {
   // The LAST match, not the first: a pane accumulates, and an older question
   // that has already been answered may still be on screen above the live one.
   let at = -1;
+  const refused = refusedCallRows(lines);   // kosmos#11353
   for (let i = 0; i < lines.length; i += 1) {
+    if (refused.has(i)) continue;
     /* ALL runners' markers (#249): the markers do not depend on which runner
        drew the pane (only the Gemini box above does), and a Codex question
        must be findable too. */

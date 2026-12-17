@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.351
+▝▜██████▀  Haiku 5.5 · API Usage Billing
+ ▝▝   ▝▝   /private/tmp/shop/bakery
+
+
+❯ SCREEN short
+
+  Did not run 1 call
+  ⎿  $ printf refused-step-test
+  ⎿  Not run · permission denied · rule from shared project settings
+     │ Reason: Permission to use Bash with command printf refused-step-test has
+     │ been denied.
+
+⏺ Done.
+
+✻ Brewed for 0s · done 2:26 AM
+
+❯ SCREEN long
+
+  Did not run 1 call
+  ⎿  $ printf "one two three four five six" && echo "Do you want to proceed with
+     the bakery order for Saturday" && echo "a second long piece of the same
+     command so that it wraps over several rows"
+  ⎿  Not run · permission denied · rule from shared project settings
+     │ Reason: Permission to use Bash with command printf "one two three four
+     │ five six" && echo "Do you want to proceed with the bakery order for
+     │ Saturday" && echo "a second long piece of the same command so that i…
+
+⏺ Done.
+
+✻ Baked for 0s · done 2:26 AM
+
+❯ SCREEN multi
+
+  Did not run 1 call
+  ⎿  $ printf one
+     echo "line two of the command"…
+  ⎿  Not run · permission denied · rule from shared project settings
+     │ Reason: Permission to use Bash with command printf one
+
+⏺ Done.
+
+✻ Brewed for 0s · done 2:26 AM
+
+  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and re…
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts
