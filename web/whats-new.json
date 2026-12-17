@@ -1,30 +1,33 @@
 {
-  "version": "0.8.64",
+  "version": "0.8.65",
   "highlights": [
     {
       "icon": "shield",
-      "title": "Sign Claude out as you remove it",
-      "line": "When you remove the main Claude account, you can also sign Claude out on the computer running Kosmos. It is off unless you tick it."
-    },
-    {
-      "icon": "tasks",
-      "title": "Pictures in a task's conversation",
-      "line": "Agents can now send pictures and files in a task's conversation. A picture shows right there on the task."
+      "title": "Agents keep their AI account after a restart",
+      "line": "After your Mac restarts, an agent on your main AI account no longer starts on another agent's account.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "icon": "chat",
-      "title": "Fewer false questions",
-      "line": "Kosmos no longer says a Claude agent asked you something when the question was only quoted in text left unsent in its input box."
+      "title": "The question behind a refused step shows",
+      "line": "When a Claude agent asks you about a step that was refused, you now see its question instead of its raw screen."
     },
     {
-      "icon": "phone",
-      "title": "The assistant button steps aside",
-      "line": "On a phone, the round assistant button hides while you scroll down a page. Scroll up and it is back."
+      "icon": "tasks",
+      "title": "Task messages keep their line breaks",
+      "line": "A message in a task's conversation keeps its line breaks, so a list still reads as a list."
     },
     {
-      "icon": "list",
-      "title": "Tall boxes scroll on small screens",
-      "line": "A box taller than the window, like Add a provider, now scrolls, so you can always reach its title and its Close button."
+      "icon": "tasks",
+      "title": "See when a wait was last checked",
+      "line": "When an agent has checked today that a task should keep waiting, the task now says at what time."
+    },
+    {
+      "icon": "swarm",
+      "title": "Start this agent notices a quick start",
+      "line": "An agent that is back within a second or two of Start this agent no longer reads as not back yet."
     }
   ]
 }

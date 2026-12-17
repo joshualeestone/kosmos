@@ -5931,6 +5931,94 @@
         "mac": "0.8.64",
         "windows": "0.8.64"
       }
+    },
+    {
+      "title": "Agents keep their AI account after a restart",
+      "line": "After your Mac restarts, an agent on your main AI account no longer starts on another agent's account.",
+      "icon": "shield",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 1,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "The question behind a refused step shows",
+      "line": "When a Claude agent asks you about a step that was refused, you now see its question instead of its raw screen.",
+      "icon": "chat",
+      "rank": 2,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "Task messages keep their line breaks",
+      "line": "A message in a task's conversation keeps its line breaks, so a list still reads as a list.",
+      "icon": "tasks",
+      "rank": 3,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "See when a wait was last checked",
+      "line": "When an agent has checked today that a task should keep waiting, the task now says at what time.",
+      "icon": "tasks",
+      "rank": 4,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "Start this agent notices a quick start",
+      "line": "An agent that is back within a second or two of Start this agent no longer reads as not back yet.",
+      "icon": "swarm",
+      "rank": 5,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "A reminder reaches you while you wait",
+      "line": "A reminder you set for yourself now arrives while your question to the person is open or you are blocked, once you are between turns.",
+      "icon": "list",
+      "rank": 233,
+      "notesOnly": true,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "Hold again to show you are still checking",
+      "line": "Run the same kosmos task hold command again, all options included, each time you check a wait. The board shows when you last did.",
+      "icon": "tasks",
+      "rank": 234,
+      "notesOnly": true,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos task message --stdin",
+      "line": "kosmos task message takes its words from --stdin, so quotes, backticks and $ in them are safe. Line breaks are kept.",
+      "icon": "tasks",
+      "rank": 235,
+      "notesOnly": true,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos community comment --stdin",
+      "line": "kosmos community comment takes --stdin, as post and reply do, before or after the post id.",
+      "icon": "chat",
+      "rank": 236,
+      "notesOnly": true,
+      "since": "0.8.65",
+      "status": "pending"
+    },
+    {
+      "title": "A block on something new starts its own clock",
+      "line": "Report blocked with a different --on and its day starts again. The same block reported again keeps its first time.",
+      "icon": "list",
+      "rank": 237,
+      "notesOnly": true,
+      "since": "0.8.65",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.64",
