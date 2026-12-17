@@ -8,6 +8,8 @@
      claude-held/current            the version to run, one line, digits and dots only
      claude-held/<version>/claude   that version's program
      claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
+     claude-held/no-update-settings.json, settings/<name>.json  the settings file a held start is given (noUpdateSettings)
+     claude-held/refresh.json       the last fetch of a checked version, and .fetch-* while one downloads (engine/heldfetch.js)
 
    🛑 The updater is kept off in two layers. The supervisor sets DISABLE_AUTOUPDATER=1 on every pane whose program lives
    in a claude-held folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path; and every held start is given

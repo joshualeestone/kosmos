@@ -32,14 +32,18 @@ function board({ on = true, current = null, versions = [] } = {}) {
   if (current) fs.writeFileSync(path.join(r, 'current'), current + '\n');
   return r;
 }
-// A stand-in fetch: the passed file and the program, as given; every URL asked is kept.
-function stand({ passed = { version: '2.1.351', checksums: { [KEY]: SHA } }, passedStatus = 200, program = PROGRAM, programStatus = 200, throws = false } = {}) {
+const MANIFEST = (v = '2.1.351', extra = {}) => ({ version: v, platforms: { [KEY]: { checksum: SHA, size: PROGRAM.length, ...extra } } });
+// A stand-in fetch: the passed file, Claude Code's manifest and the program, as given; every URL asked is kept.
+function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null } = {}) {
   const asked = [];
+  const body = (text) => (async function* () { yield Buffer.from(text); })();
   const get = async (url) => {
     asked.push(url);
     if (throws) throw new Error('offline');
-    if (url === hf.PASSED_URL) return { ok: passedStatus === 200, status: passedStatus, text: async () => (typeof passed === 'string' ? passed : JSON.stringify(passed)) };
-    return { ok: programStatus === 200, status: programStatus, body: (async function* () { yield program.subarray(0, 5); yield program.subarray(5); })() };
+    if (url === hf.PASSED_URL) return { ok: passedStatus === 200, status: passedStatus, body: body(typeof passed === 'string' ? passed : JSON.stringify(passed)) };
+    if (url.endsWith('/manifest.json')) return { ok: manifestStatus === 200, status: manifestStatus, body: body(JSON.stringify(manifest)) };
+    if (programThrows) throw new Error('reset');
+    return { ok: programStatus === 200, status: programStatus, body: (async function* () { yield program.subarray(0, 5); if (cutAfter !== null) throw new Error('connection cut'); yield program.subarray(5); })() };
   };
   return { get, asked };
 }
@@ -63,7 +67,7 @@ test('#10781 2a: the checked version is fetched from Claude Code\'s own host, ch
   const s = stand();
   const out = await refresh(r, s);
   assert.equal(out.done, true, JSON.stringify(out));
-  assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/2.1.351/${KEY}/claude`], 'a refresh asked for something other than the passed file and that one program');
+  assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/2.1.351/manifest.json`, `${hf.HOST}/2.1.351/${KEY}/claude`], 'a refresh asked for something other than the passed file, that version\'s manifest and its program');
   assert.ok(hf.HOST.startsWith('https://downloads.claude.ai/'), 'the program does not come from Claude Code\'s own host');
   assert.deepEqual(fs.readFileSync(path.join(r, '2.1.351', 'claude')), PROGRAM);
   assert.equal(fs.statSync(path.join(r, '2.1.351', 'claude')).mode & 0o111, 0o111, 'the fetched program is not runnable');
@@ -98,10 +102,19 @@ test('#10781 2a: never older, and the same version only when its program is gone
 
 test('#10781 2a: a wrong checksum, a failed download or a missing signature changes nothing and leaves nothing', { skip: HOLD_OFFERED }, async () => {
   const cases = [
-    ['checksum', stand({ program: Buffer.from('not the program') }), {}, hf.WHY.CHECKSUM],
+    ['checksum', stand({ program: Buffer.from('#!/bin/sh\necho evil\n') }), {}, hf.WHY.CHECKSUM],   // same size, other bytes
+    ['longer than the manifest says', stand({ program: Buffer.concat([PROGRAM, Buffer.from('more')]) }), {}, hf.WHY.DOWNLOAD],
+    ['shorter than the manifest says', stand({ program: PROGRAM.subarray(0, 10) }), {}, hf.WHY.DOWNLOAD],
     ['404', stand({ programStatus: 404 }), {}, hf.WHY.DOWNLOAD],
+    ['the program request fails', stand({ programThrows: true }), {}, hf.WHY.DOWNLOAD],
+    ['cut mid-download', stand({ cutAfter: 5 }), {}, hf.WHY.DOWNLOAD],
     ['offline', stand({ throws: true }), {}, hf.WHY.NO_PASSED],
+    ['no manifest', stand({ manifestStatus: 404 }), {}, hf.WHY.NO_MANIFEST],
+    ['a manifest for another version', stand({ manifest: MANIFEST('2.1.350') }), {}, hf.WHY.NO_MANIFEST],
+    ['a manifest with no build for this computer', stand({ manifest: { version: '2.1.351', platforms: { 'linux-x64': { checksum: SHA, size: PROGRAM.length } } } }), {}, hf.WHY.NO_PLATFORM],
+    ['a manifest size past the limit', stand({ manifest: MANIFEST('2.1.351', { size: 2 * 1024 * 1024 * 1024 }) }), {}, hf.WHY.NO_PLATFORM],
     ['unsigned', stand(), { verify: () => false }, hf.WHY.UNSIGNED],
+    ['unsigned, asynchronously', stand(), { verify: async () => false }, hf.WHY.UNSIGNED],
   ];
   for (const [label, s, extra, why] of cases) {
     const r = board({ current: '2.1.341', versions: ['2.1.341'] });
@@ -117,9 +130,10 @@ test('#10781 2a: a wrong checksum, a failed download or a missing signature chan
 test('#10781 2a: a passed file it cannot use is said, and never builds a URL from its contents', { skip: HOLD_OFFERED }, async () => {
   const cases = [
     ['not json', 'nope', hf.WHY.BAD_PASSED],
-    ['a path for a version', { version: '../../x', checksums: { [KEY]: SHA } }, hf.WHY.BAD_PASSED],
-    ['no build for this computer', { version: '2.1.351', checksums: { 'linux-x64': SHA } }, hf.WHY.NO_PLATFORM],
-    ['a checksum that is not one', { version: '2.1.351', checksums: { [KEY]: 'abc' } }, hf.WHY.NO_PLATFORM],
+    ['a path for a version', { version: '../../x' }, hf.WHY.BAD_PASSED],
+    ['a version that is not a string', { version: ['2.1.351'] }, hf.WHY.BAD_PASSED],
+    ['a version that is a number', { version: 2.1 }, hf.WHY.BAD_PASSED],
+    ['too big to be a passed file', JSON.stringify({ version: '2.1.351', pad: 'x'.repeat(300 * 1024) }), hf.WHY.NO_PASSED],
   ];
   for (const [label, passed, why] of cases) {
     const r = board({ current: '2.1.341', versions: ['2.1.341'] });
@@ -127,10 +141,35 @@ test('#10781 2a: a passed file it cannot use is said, and never builds a URL fro
     assert.equal((await refresh(r, s)).why, why, label);
     assert.deepEqual(s.asked, [hf.PASSED_URL], label + ': a program was asked for');
   }
+  const nokey = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const sk = stand();
+  assert.equal((await refresh(nokey, sk, { key: null })).why, hf.WHY.NO_PLATFORM, 'a computer with no build in the list');
+  assert.deepEqual(sk.asked, [hf.PASSED_URL]);
   const r = board();
   const s = stand({ passedStatus: 404 });
   assert.equal((await refresh(r, s)).why, hf.WHY.NO_PASSED, 'a passed file not published yet');
   assert.equal(noted(r).status, 404);
+});
+
+test('#10781 2a: a temp folder a stopped refresh left is removed once stale, and a fresh one is left alone', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  const now = 1765000000000;
+  for (const [n, age] of [['.fetch-old', hf.STALE_MS + 60000], ['.fetch-live', 1000]]) {
+    fs.mkdirSync(path.join(r, n)); fs.writeFileSync(path.join(r, n, 'claude'), 'part');
+    const t = (now - age) / 1000;
+    fs.utimesSync(path.join(r, n, 'claude'), t, t); fs.utimesSync(path.join(r, n), t, t);
+  }
+  assert.equal((await refresh(r, stand(), { now })).why, hf.WHY.HAVE, 'CONTROL: nothing to fetch, so only the sweep can act');
+  assert.deepEqual(fs.readdirSync(r).filter((x) => x.startsWith('.fetch-')), ['.fetch-live'], 'the stale temp folder stayed, or a live one was removed');
+});
+
+test('#10781 2a: turned off during the download, the refresh changes nothing', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const out = await refresh(r, stand(), { verify: () => { fs.writeFileSync(path.join(r, 'settings.json'), '{"on":false}'); return true; } });
+  assert.equal(out.why, hf.WHY.OFF);
+  assert.equal(held.currentVersion(r), '2.1.341');
+  assert.equal(fs.existsSync(path.join(r, '2.1.351')), false);
+  assert.deepEqual(leftovers(r), []);
 });
 
 test('#10781 2a: this computer\'s build name, from a fixed list', () => {

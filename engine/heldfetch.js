@@ -3,15 +3,14 @@
    into its held folder (engine/heldclaude.js), and points `current` at it. While the hold is off (everyone, until a
    later slice gives a person the setting) nothing here reads, downloads or writes anything.
 
-   The passed file names a version and a sha256 per platform: {"version":"2.1.351","checksums":{"darwin-arm64":"<hex>"}}.
-   The program itself always comes from Claude Code's own download host, the one the watch and the installer use, so
-   the passed file cannot point a board anywhere else: the URL is a constant host, a digits-and-dots version and a
-   platform from a fixed list.
+   The passed file only CHOOSES a version: {"version":"2.1.351"}. Everything about the program itself comes from Claude
+   Code's own download host, the one the watch and the installer use: that version's manifest gives the sha256 and the
+   size for this computer, and the program is downloaded beside it. The URLs are a constant host, a digits-and-dots
+   version and a platform from a fixed list. On a Mac the program must also be signed by Anthropic's team.
 
-   What a refresh guarantees, whatever fails: `<version>/claude` is either absent or a whole program whose checksum
-   matched (it is renamed into place from a temp folder), `current` names only such a version, a version at or below the
-   held one changes nothing, at most two versions are kept, and no temp folder is left. Each refresh writes refresh.json
-   (when, which version, done or why not). */
+   A refresh never moves `current` to an older version, keeps at most two versions, and puts a program in place only
+   by renaming a whole, checked download into it. Each refresh writes refresh.json (when, which version, done or why
+   not). */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +21,9 @@ const HOST = 'https://downloads.claude.ai/claude-code-releases';
 const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // published by slice 2b; 404 until then
 const EVERY_MS = 6 * 60 * 60 * 1000;
 const KEEP = 2;
+const SMALL = 256 * 1024;                   // the passed file and the manifest are a few hundred bytes
+const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
+const STALE_MS = 30 * 60 * 1000;            // longer than a download may take (10 minutes)
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;
 const SHA = /^[0-9a-f]{64}$/;
 const PLATFORMS = new Set(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'linux-arm64-musl', 'linux-x64-musl']);
@@ -33,6 +35,7 @@ const WHY = {
   OFF: 'hold-off',
   NO_PASSED: 'passed-file-unreadable',
   BAD_PASSED: 'passed-file-not-understood',
+  NO_MANIFEST: 'manifest-unreadable',
   NO_PLATFORM: 'no-build-for-this-computer',
   DOWNLOAD: 'download-failed',
   CHECKSUM: 'checksum-mismatch',
@@ -40,7 +43,12 @@ const WHY = {
   WRITE: 'could-not-write',
 };
 
-const cmp = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').map(Number)); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const parts = (v) => v.split('.').map(Number);
+function cmp(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+}
 
 /* This computer's name in Claude Code's build list. Linux without glibc is the musl build. Windows: none (not offered). */
 function platformKey(platform = process.platform, arch = process.arch, glibc) {
@@ -53,33 +61,70 @@ function platformKey(platform = process.platform, arch = process.arch, glibc) {
   return PLATFORMS.has(key) ? key : null;
 }
 
-/* The passed file's text -> { version, sha } for this computer, or a WHY. */
-function understand(text, key) {
+/* The passed file's text -> { version } or { why }. */
+function understand(text) {
   let j;
   try { j = JSON.parse(text); } catch { return { why: WHY.BAD_PASSED }; }
-  if (!j || typeof j !== 'object' || !VERSION.test(String(j.version))) return { why: WHY.BAD_PASSED };
-  const sha = j.checksums && typeof j.checksums === 'object' ? j.checksums[key] : undefined;
-  if (!key || !SHA.test(String(sha || ''))) return { why: WHY.NO_PLATFORM, version: j.version };
-  return { version: j.version, sha };
+  if (!j || typeof j !== 'object' || typeof j.version !== 'string' || !VERSION.test(j.version)) return { why: WHY.BAD_PASSED };
+  return { version: j.version };
 }
 
-/* On a Mac, the program must be signed by Anthropic's team (the checksum only says the download is whole). */
-function signedByAnthropic(file) {
+/* A version's manifest text -> { sha, size } for this computer, or { why }. */
+function fromManifest(text, version, key) {
+  let j;
+  try { j = JSON.parse(text); } catch { return { why: WHY.NO_MANIFEST }; }
+  if (!j || typeof j !== 'object' || j.version !== version) return { why: WHY.NO_MANIFEST };
+  const p = key && j.platforms && typeof j.platforms === 'object' ? j.platforms[key] : undefined;
+  if (!p || typeof p.checksum !== 'string' || !SHA.test(p.checksum) || !Number.isSafeInteger(p.size) || p.size <= 0 || p.size > MAX_PROGRAM) return { why: WHY.NO_PLATFORM };
+  return { sha: p.checksum, size: p.size };
+}
+
+/* A small reply's text, refused past `max` bytes. */
+async function smallText(res, max = SMALL) {
+  if (!res.body) { const t = await res.text(); if (Buffer.byteLength(t) > max) throw new Error('too big'); return t; }
+  const got = []; let n = 0;
+  for await (const c of res.body) { n += c.length; if (n > max) throw new Error('too big'); got.push(Buffer.from(c)); }
+  return Buffer.concat(got).toString('utf8');
+}
+
+async function getSmall(get, url) {
   try {
-    require('node:child_process').execFileSync('/usr/bin/codesign', ['--verify', '--strict', `-R=anchor apple generic and certificate leaf[subject.OU] = "${SIGNER}"`, file], { timeout: 120000, stdio: 'ignore' });
-    return true;
-  } catch { return false; }
+    const res = await get(url, { signal: AbortSignal.timeout(20000) });
+    if (!res.ok) return { status: res.status };
+    return { text: await smallText(res) };
+  } catch { return {}; }
+}
+
+/* On a Mac, the program must be signed by Anthropic's team. Asynchronous, so the board keeps answering meanwhile. */
+function signedByAnthropic(file) {
+  return new Promise((resolve) => {
+    require('node:child_process').execFile('/usr/bin/codesign', ['--verify', '--strict', `-R=anchor apple generic and certificate leaf[subject.OU] = "${SIGNER}"`, file], { timeout: 120000 }, (err) => resolve(!err));
+  });
 }
 
 function versionsIn(r) {
   try { return fs.readdirSync(r).filter((n) => VERSION.test(n)).sort(cmp); } catch { return []; }
 }
 
-/* Keep `current` and the version it replaced; remove every other version folder (only digits-and-dots names). */
+/* Keep the named versions; remove every other version folder (only digits-and-dots names). */
 function prune(r, keepNames) {
   for (const n of versionsIn(r)) {
     if (keepNames.includes(n)) continue;
     try { fs.rmSync(path.join(r, n), { recursive: true, force: true }); } catch { /* the next refresh tries again */ }
+  }
+}
+
+/* Temp folders a stopped refresh left: only those whose newest file is older than STALE_MS. */
+function sweep(r, now) {
+  let names = [];
+  try { names = fs.readdirSync(r).filter((n) => n.startsWith('.fetch-')); } catch { return; }
+  for (const n of names) {
+    const d = path.join(r, n);
+    try {
+      let newest = fs.statSync(d).mtimeMs;
+      for (const f of fs.readdirSync(d)) newest = Math.max(newest, fs.statSync(path.join(d, f)).mtimeMs);
+      if (now - newest > STALE_MS) fs.rmSync(d, { recursive: true, force: true });
+    } catch { /* the next refresh tries again */ }
   }
 }
 
@@ -88,43 +133,70 @@ function note(r, out, now) {
   return out;
 }
 
-/* One refresh. opts: { root, get (fetch), key (platform), verify (file -> bool), now, url }. Never throws. */
+/* Download `url` into `file`, exactly `size` bytes. Returns { sha } of what was written, or { fail }. */
+async function download(get, url, file, size) {
+  let res;
+  try { res = await get(url, { signal: AbortSignal.timeout(10 * 60000) }); } catch { return { fail: true }; }
+  if (!res || !res.ok || !res.body) return { fail: true, status: res ? res.status : null };
+  const hash = crypto.createHash('sha256');
+  const fh = await fs.promises.open(file, 'wx', 0o700);
+  let n = 0;
+  try {
+    for await (const c of res.body) {
+      n += c.length;
+      if (n > size) return { fail: true };
+      const b = Buffer.from(c);
+      hash.update(b);
+      await fh.writeFile(b);
+    }
+    await fh.sync();
+  } catch { return { fail: true }; } finally { await fh.close(); }
+  if (n !== size || fs.statSync(file).size !== size) return { fail: true };
+  return { sha: hash.digest('hex') };
+}
+
+/* One refresh. opts: { root, get (fetch), key (platform), verify (file -> bool or Promise), now, url }. Never throws. */
 async function refresh(opts = {}) {
+  try { return await refreshOnce(opts); } catch { return { done: false, why: WHY.WRITE }; }
+}
+
+async function refreshOnce(opts) {
   const r = opts.root || heldclaude.root();
   const now = opts.now || Date.now();
   if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // nothing read, nothing written
+  sweep(r, now);
   const get = opts.get || fetch;
   const key = opts.key !== undefined ? opts.key : platformKey();
   const verify = opts.verify || (process.platform === 'darwin' ? signedByAnthropic : () => true);
-  let text;
-  try {
-    const res = await get(opts.url || PASSED_URL, { signal: AbortSignal.timeout(20000) });
-    if (!res.ok) return note(r, { done: false, why: WHY.NO_PASSED, status: res.status }, now);
-    text = await res.text();
-  } catch { return note(r, { done: false, why: WHY.NO_PASSED }, now); }
-  const want = understand(text, key);
-  if (want.why) return note(r, { done: false, why: want.why, version: want.version || null }, now);
+
+  const passed = await getSmall(get, opts.url || PASSED_URL);
+  if (passed.text === undefined) return note(r, { done: false, why: WHY.NO_PASSED, status: passed.status || null }, now);
+  const want = understand(passed.text);
+  if (want.why) return note(r, { done: false, why: want.why }, now);
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
   if (cur && (cmp(want.version, cur) < 0 || (cmp(want.version, cur) === 0 && curWhole))) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+  if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
+
+  const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
+  if (man.text === undefined) return note(r, { done: false, why: WHY.NO_MANIFEST, version: want.version, status: man.status || null }, now);
+  const build = fromManifest(man.text, want.version, key);
+  if (build.why) return note(r, { done: false, why: build.why, version: want.version }, now);
 
   let tmp = null;
   try {
     fs.mkdirSync(r, { recursive: true, mode: 0o700 });
     tmp = fs.mkdtempSync(path.join(r, '.fetch-'));
     const file = path.join(tmp, 'claude');
-    let res;
-    try { res = await get(`${HOST}/${want.version}/${key}/claude`, { signal: AbortSignal.timeout(10 * 60000) }); } catch { res = null; }
-    if (!res || !res.ok || !res.body) return note(r, { done: false, why: WHY.DOWNLOAD, version: want.version, status: res ? res.status : null }, now);
-    const hash = crypto.createHash('sha256');
-    const fd = fs.openSync(file, 'wx', 0o700);
-    try { for await (const c of res.body) { hash.update(c); fs.writeSync(fd, c); } fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    if (hash.digest('hex') !== want.sha) return note(r, { done: false, why: WHY.CHECKSUM, version: want.version }, now);
+    const got = await download(get, `${HOST}/${want.version}/${key}/claude`, file, build.size);
+    if (got.fail) return note(r, { done: false, why: WHY.DOWNLOAD, version: want.version, status: got.status || null }, now);
+    if (got.sha !== build.sha) return note(r, { done: false, why: WHY.CHECKSUM, version: want.version }, now);
     fs.chmodSync(file, 0o755);
-    if (!verify(file)) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
+    if (!(await verify(file))) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
+    if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // turned off while it downloaded: change nothing
     const dest = path.join(r, want.version);
-    fs.rmSync(dest, { recursive: true, force: true });   // only a version newer than the held one, or the held one whose program is not whole
+    fs.rmSync(dest, { recursive: true, force: true });   // a newer version than the held one, or the held one not whole
     fs.renameSync(tmp, dest);
     tmp = null;
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
@@ -133,20 +205,21 @@ async function refresh(opts = {}) {
   } catch {
     return note(r, { done: false, why: WHY.WRITE, version: want.version }, now);
   } finally {
-    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* reaped by the next refresh's sweep */ } }
-    // Temp folders a killed refresh left behind (none can be in use: refreshes are serialised by `running`).
-    try { for (const n of fs.readdirSync(r)) if (n.startsWith('.fetch-')) fs.rmSync(path.join(r, n), { recursive: true, force: true }); } catch { /* none */ }
+    if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* swept by a later refresh */ } }
   }
 }
 
 /* The board's timer: a refresh now and every 6 hours, one at a time. It costs nothing while the hold is off. */
 let running = null;
+let timer = null;
 function start(opts = {}) {
-  const once = () => { if (!running) running = refresh(opts).catch(() => null).finally(() => { running = null; }); return running; };
-  once();
-  const t = setInterval(once, opts.every || EVERY_MS);
-  if (t.unref) t.unref();
-  return { once, stop: () => clearInterval(t) };
+  const once = () => { if (!running) running = refresh(opts).finally(() => { running = null; }); return running; };
+  if (!timer) {
+    once();
+    timer = setInterval(once, opts.every || EVERY_MS);
+    if (timer.unref) timer.unref();
+  }
+  return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { WHY, HOST, PASSED_URL, KEEP, platformKey, understand, refresh, start, prune };
+module.exports = { WHY, HOST, PASSED_URL, KEEP, STALE_MS, platformKey, understand, fromManifest, refresh, start, prune };
