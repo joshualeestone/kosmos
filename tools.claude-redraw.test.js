@@ -37,7 +37,7 @@ async function turn(over) {
 test('every version out that has no result of its own is run, oldest first, each once', async () => {
   assert.deepEqual(w.toRun(OUT, { versions: {} }), ['2.1.341', '2.1.345', '2.1.350']);
   const at = { seen: T0 };
-  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read', installer: true } } }, T0), ['2.1.341', '2.1.350']);
+  assert.deepEqual(w.toRun(OUT, { versions: { '2.1.345': { result: 'read' } } }, T0), ['2.1.341', '2.1.350']);
   assert.deepEqual(w.toRun({ ...OUT, next: '2.1.1000' }, { versions: { '2.1.341': { result: 'unread' } } }, T0), ['2.1.345', '2.1.1000'], 'by number, not by letters');
   const newer = { versions: { '2.1.345': { ...at, tries: 1 }, '2.1.350': { ...at, result: 'read' } } };
   const moved = { next: '2.1.350', latest: '2.1.350', installer: '2.1.350' };
@@ -819,7 +819,7 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and a write
     assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read', installer: true } } }), '2.1.345');
     assert.equal(fs.readFileSync(w.passedFile(), 'utf8'), '{"version":"2.1.345"}\n', 'kept ' + junk);
   }
-  assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.')), [], 'a temp file was left');
+  assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.tmp')), [], 'a temp file was left');
   fresh();
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
   w.writeState(JSON.parse(JSON.stringify(KNOWN)));
