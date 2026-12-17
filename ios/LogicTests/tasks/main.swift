@@ -571,7 +571,9 @@ check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number)
 check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
 check(viewCode.contains(".onChange(of: listInput) { now in if now.pulls != laidOutPulls { layOut(now) } else { update(now) } }"), "a new read, a release (also one that comes after an equal read) and a pull each reach the list, with the new values")
 check(viewCode.contains("ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, pulls: pulls)"), "the value handed over carries all four")
-check(viewCode.contains("guard let read = now.read else") && !viewCode.contains("guard let read else"), "the list is drawn from the value handed over, never from the view's own read (kosmos#10161)")
+let listCode = viewCode.components(separatedBy: " struct TasksView: View {").dropFirst().first ?? ""
+check(listCode.contains("private func layOut("), "CONTROL: the list's own code was found (the tab above it has a read of its own)")
+check(listCode.contains("guard let read = now.read else") && !listCode.contains("guard let read else"), "the list is drawn from the value handed over, never from the view's own read (kosmos#10161)")
 
 section("kosmos#11028 item 3: a left row is forgotten once it has moved, or once a layout places it")
 check(Tasks.stillLeft([missedDown.id], drawn: drawnDecision, laidOut: false) == [missedDown.id], "still under Needs Your Decision after a live read: it is still waiting for its move")
