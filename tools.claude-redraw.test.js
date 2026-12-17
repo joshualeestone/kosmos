@@ -828,8 +828,10 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and repeate
     assert.equal(r.code, 2, 'a turn whose passed file could not be written exited ' + r.code);
   }
   assert.equal(said.filter((t) => /could not write .*claude-passed\.json/.test(t)).length, 1, 'repeated failures were said ' + said.length + ' times');
+  const later = await turn({ now: T0 + 9 * HOUR, sayFn: (t) => { said.push(t); return true; } });
+  assert.equal(later.state.passedSaid, T0 + 9 * HOUR, 'a write still failing six hours later was not said again (the watch delivers it after the first is read)');
   fs.rmSync(w.passedFile(), { recursive: true, force: true });
-  const ok = await turn({ now: T0 + 5 * HOUR });
+  const ok = await turn({ now: T0 + 10 * HOUR });
   assert.equal(ok.code, 0, 'CONTROL: the same turn with the file writable');
   assert.equal(ok.state.passedFails, undefined);
 });
