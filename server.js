@@ -4629,6 +4629,44 @@ function accountFolderInUse(runner) {
     });
   };
 }
+/* #5948: accounts an agent uses whose sign-in or key is gone (engine/signedoutaccounts.js), beside the rows each list
+   already gives. `complete` is false when an agent or its job could not be read. kosmos#11422: one walk for the accounts
+   list and for signing in again, so a folder the list shows as signed out is exactly one that can be signed in to. */
+function unlistedAccountsNow(listed) {
+  let rows = [];
+  let complete = true;
+  try {
+    const readers = { openai: openaiAccounts, google: geminiAccounts, xai: grokAccounts,
+      anthropic: { readName: () => null, defaultDir: () => path.join(accounts.homeDir(), '.claude') } };   // #11422: a Claude account has no typed name
+    const soa = require('./engine/signedoutaccounts');
+    const tokendoor = require('./engine/tokendoor');
+    // The account walk's names (knownAgentNames): the roster's cards, then known profiles not on it.
+    const known = knownAgentNames();
+    // A walk that could not read the roster or the profiles is incomplete: kosmos accounts must not then say none.
+    complete = known.complete !== false;
+    const onRoster = new Set((known.roster || []).map((c) => c && c.sessionName));
+    const cards = [...(known.roster || []), ...[...known.names].filter((n) => !onRoster.has(n)).map((n) => ({ sessionName: n, name: n }))];
+    const runnerOf = new Map((known.roster || []).filter((c) => c && c.sessionName).map((c) => [c.sessionName, c.runner || null]));
+    rows = soa.signedOutRows(cards, listed,
+      // A job that could not be READ (not one that is absent) leaves the walk incomplete, as enumerateAgentsOnAccount
+      // counts it: a lapsed account behind it must not turn into "none set up".
+      (n) => {
+        // The job is always read (it is the authority: an untagged gemini pane's card says claude). Only the walk's
+        // completeness is scoped: a card whose roster runner is not keyed does not mark it incomplete.
+        const cardRunner = runnerOf.get(n);
+        const counts = !cardRunner || Object.prototype.hasOwnProperty.call(soa.PROVIDER_OF_RUNNER, cardRunner);
+        let j;
+        try { j = create.readJob(n); } catch (e) { if (counts) complete = false; throw e; }
+        if (!j && counts) { let absent = false; try { absent = create.jobMissing(n); } catch { absent = false; } if (!absent) complete = false; }
+        return j;
+      },
+      (p, d) => readers[p].readName(d),
+      undefined, (p) => readers[p].defaultDir(),
+      // The secrets/env door a launch falls back to when a folder's own key is missing (tokendoor.fileFor).
+      (v) => soa.fileThere(tokendoor.fileFor(v)));   // any other fault: unsure, never "gone"
+  } catch { rows = []; complete = false; }
+  return { rows, complete };
+}
 function handleApikeyAccountStore(req, res, { mod, runner, providerLabel }) {
   readBody(req)
     .then(async (raw) => {
@@ -18493,38 +18531,7 @@ const server = http.createServer(async (req, res) => {
         } catch { museSub = []; }
         /* #5948: an account an agent uses whose sign-in or key is gone is not in the lists above (they list a folder only
            when it holds a credential). Sent apart, so no account picker offers it; `kosmos accounts` prints it. */
-        let unlistedAccounts = [];
-        let unlistedComplete = true;
-        try {
-          const readers = { openai: openaiAccounts, google: geminiAccounts, xai: grokAccounts };
-          const soa = require('./engine/signedoutaccounts');
-          const tokendoor = require('./engine/tokendoor');
-          // The account walk's names (knownAgentNames): the roster's cards, then known profiles not on it.
-          const known = knownAgentNames();
-          // A walk that could not read the roster or the profiles is incomplete: kosmos accounts must not then say none.
-          unlistedComplete = known.complete !== false;
-          const onRoster = new Set((known.roster || []).map((c) => c && c.sessionName));
-          const cards = [...(known.roster || []), ...[...known.names].filter((n) => !onRoster.has(n)).map((n) => ({ sessionName: n, name: n }))];
-          const runnerOf = new Map((known.roster || []).filter((c) => c && c.sessionName).map((c) => [c.sessionName, c.runner || null]));
-          unlistedAccounts = soa.signedOutRows(cards,
-            { openai: openaiRows, google: geminiRows, xai: grokRows },
-            // A job that could not be READ (not one that is absent) leaves the walk incomplete, as enumerateAgentsOnAccount
-            // counts it: a lapsed account behind it must not turn into "none set up".
-            (n) => {
-              // The job is always read (it is the authority: an untagged gemini pane's card says claude). Only the walk's
-              // completeness is scoped: a card whose roster runner is not keyed does not mark it incomplete.
-              const cardRunner = runnerOf.get(n);
-              const counts = !cardRunner || Object.prototype.hasOwnProperty.call(soa.PROVIDER_OF_RUNNER, cardRunner);
-              let j;
-              try { j = create.readJob(n); } catch (e) { if (counts) unlistedComplete = false; throw e; }
-              if (!j && counts) { let absent = false; try { absent = create.jobMissing(n); } catch { absent = false; } if (!absent) unlistedComplete = false; }
-              return j;
-            },
-            (p, d) => readers[p].readName(d),
-            undefined, (p) => readers[p].defaultDir(),
-            // The secrets/env door a launch falls back to when a folder's own key is missing (tokendoor.fileFor).
-            (v) => soa.fileThere(tokendoor.fileFor(v)));   // any other fault: unsure, never "gone"
-        } catch { unlistedAccounts = []; unlistedComplete = false; }
+        const { rows: unlistedAccounts, complete: unlistedComplete } = unlistedAccountsNow({ openai: openaiRows, google: geminiRows, xai: grokRows, anthropic: claude });
         /* #5977: Qwen accounts, badged from their live check alone (the endpoint lists the model, or says no): an
            endpoint reached with its model is signed_in_unverified until an agent is seen using it. */
         const qwen = (qwenRows || []).map((a) => ({ ...a, connection: { ...(a.connection || {}), badge: observed.verdict({ checkLiveState: a.connection && a.connection.state }).badge } }));
@@ -22563,7 +22570,24 @@ const server = http.createServer(async (req, res) => {
              account that is genuinely here and send the person back to the
              duplicate-making route. */
           const want = path.resolve(body.accountDir);
-          const known = accounts.list().find((a) => a.dir === want);
+          let known = accounts.list().find((a) => a.dir === want);
+          /* kosmos#11422: signing out takes an account off that list while its agents still use it, so one of those may
+             be signed in to again: the folder is its agents' own, never a new account. A folder that is gone is set up
+             as a new one is, or its agents would come back with no history. */
+          if (!known) {
+            const gone = unlistedAccountsNow({ anthropic: accounts.list() }).rows
+              .find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
+            if (gone) {
+              if (!fs.existsSync(want)) {
+                const prep = accounts.prepare(gone.label);
+                if (!prep.ok || prep.dir !== want || !prep.memoryShared) {
+                  sendJson(res, 500, { error: prep.ok ? 'we could not set up that account\'s folder again, so we did not start the sign-in' : prep.because });
+                  return null;
+                }
+              }
+              known = { dir: want, isDefault: false };
+            }
+          }
           /* 🛑 REFUSED RATHER THAN CREATED. An unknown folder must not become a
              new account by the back door: that is the very defect this route mode
              exists to remove, and it would arrive here wearing a helpful name. */
