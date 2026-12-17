@@ -237,24 +237,24 @@ pane_path_of_env() {
 # hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
 # arguments.
 tmux_new_session() {
-  local _pp _tmux="$TMUX_BIN" _v _lost=""
+  local _pp _tmux="$TMUX_BIN" _name="${SESSION:-}" _v _lost=""
   _pp="$(pane_path_of_env)"
   (
     unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
     while IFS= read -r _v; do
       case "$_v" in
-        ''|_pp|_tmux|_v|_lost) ;;
+        ''|_pp|_tmux|_name|_v|_lost) ;;
         DISPLAY|KRB5CCNAME|MSYSTEM|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY) ;;
         TMUX|TMUX_TMPDIR|TERM|TERMINFO|TERMINFO_DIRS|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|DYLD_FALLBACK_LIBRARY_PATH|HOME|PATH|SHELL|USER|LOGNAME) ;;
         LANG|LANGUAGE|LC_*|LOCALE_ARCHIVE|TZ|TMPDIR|__CF_USER_TEXT_ENCODING) ;;
         WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|XDG_CONFIG_DIRS|XDG_DATA_HOME|XDG_DATA_DIRS|XDG_CACHE_HOME|XDG_STATE_HOME|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|WSL_DISTRO_NAME|WSL_INTEROP) ;;
         http_proxy|https_proxy|no_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|GIT_SSL_CAINFO|AWS_CA_BUNDLE|CODEX_CA_CERTIFICATE|NODE_USE_SYSTEM_CA|NODE_USE_ENV_PROXY) ;;
         *)
-          case "$_v" in ANTHROPIC_*|AWS_*|CLAUDE_CODE_USE_*|CLAUDE_CODE_CLIENT_*|GOOGLE_*|VERTEX_*|CLOUD_ML_*|*_OAUTH_TOKEN|*_AUTH_TOKEN|*_API_KEY|*_BASE_URL) _lost="$_lost $_v" ;; esac
+          case "$_v" in ANTHROPIC_*|AWS_*|CLAUDE_CODE_USE_*|CLAUDE_CODE_CLIENT_*|GOOGLE_*|VERTEX_*|CLOUD_ML_*|*_OAUTH_TOKEN|*_AUTH_TOKEN|*_API_KEY|*_BASE_URL|GH_TOKEN|GITHUB_TOKEN|CLOUDFLARE_API_TOKEN) _lost="$_lost $_v" ;; esac
           unset "$_v" 2>/dev/null || true ;;
       esac
     done <<< "$(compgen -e 2>/dev/null || true)"
-    if [ -n "$_lost" ]; then echo "$(date): ${SESSION:-}: set in this job's own environment, so not handed to the agent:$_lost" >&2; fi
+    if [ -n "$_lost" ]; then echo "$(date): $_name: set in this job's own environment, so not handed to the agent:$_lost" >&2; fi
     if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session "$@"; else "$_tmux" new-session "$@"; fi
   )
 }
