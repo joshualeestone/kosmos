@@ -14,6 +14,10 @@ in 35 s.
 - `engine/selfreport.js`: `forget(name)` removes `fileFor(name)` (force, so an absent file is success) and drops the
   name's `LOST_TIMES` cache entry.
 - `engine/delete-leftover.js`: call it beside `liveness.forget`, best-effort like its neighbours.
+- `engine/create.js`: call it again beside `liveness.forget` before a new agent takes the name, the same backstop its
+  neighbours have, so a file a Delete before this fix left (every 0.8.64-and-earlier box) cannot poison a new agent.
+  Create already refuses a name on the removed list, so no card owns the file at that point.
+- A file that would not go is said in the log in both places (as the kept-messages step does).
 - Removal (`remove.js`) is unchanged: a removed agent can be restored and keeps its reports.
 
 ## Design choice
