@@ -105,8 +105,8 @@ test('#11294: --stdin records the words verbatim, from either command', async ()
     assert.equal(r.code, 0, label + ': ' + r.text);
     assert.match(r.text, /Message recorded on task/, label + ': ' + r.text);
     assert.equal(said(n).length, 1, label);
-    /* The task's record flattens a line break to a space (taskchat's one-line JSONL rows), for typed words too. */
-    assert.equal(said(n)[0].text, RICH.replace('\n', ' '), label + ': the words arrive as written, with the trailing newline trimmed');
+    /* kosmos#11358: the task's record keeps a line break inside the words (JSON writes it as \n, so a row never splits). */
+    assert.equal(said(n)[0].text, RICH, label + ': the words arrive as written, with the trailing newline trimmed');
   }
 });
 
