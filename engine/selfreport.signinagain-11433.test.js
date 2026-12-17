@@ -13,6 +13,8 @@ process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const selfreport = require('./selfreport');
+const sendertoken = require('./sendertoken');
+const store = require('./store');
 
 const RUN = 'a0a0a0a0a001';
 const idle = { state: 'idle', because: 'finished responding', auto: true, instance: RUN, runner: 'claude' };
@@ -74,4 +76,22 @@ test('kosmos#11433: the runner is not stored on the line', () => {
   const who = 'not-stored-11433';
   assert.equal(put(who, idle), true);
   assert.doesNotMatch(fs.readFileSync(selfreport.fileFor(who), 'utf8'), /runner/);
+});
+
+test('kosmos#11433: after a restart, a sign-in block over the ended run\'s other blocks still clears (kosmos#8782)', () => {
+  for (const kind of ['rate_limit', 'billing_error', 'an api error']) {
+    const who = 'ended-run-' + kind.replace(/ /g, '-') + '-11433';
+    const now = 'b0b0b0b0b002';
+    fs.mkdirSync(sendertoken.DIR, { recursive: true });
+    fs.writeFileSync(path.join(sendertoken.DIR, store.safeKey(who) + '.json'), JSON.stringify({ tokens: [{ token: 'test-token', instance: now }] }));
+    for (const e of [idle, block(kind), block('authentication_failed')]) assert.equal(put(who, e), true);
+    assert.equal(put(who, { ...idle, instance: now }), true, kind + ' under the sign-in block kept it');
+    assert.equal(selfreport.read(who).state, 'idle');
+  }
+});
+
+test('kosmos#11433: in the same run, a usage limit under the sign-in block keeps it', () => {
+  const who = 'limit-under-11433';
+  for (const e of [idle, block('rate_limit'), block('authentication_failed')]) assert.equal(put(who, e), true);
+  assert.equal(put(who, idle), false);
 });

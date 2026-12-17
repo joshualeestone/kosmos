@@ -17,15 +17,21 @@ turn's end does not clear that block, so the card keeps saying the sign-in is br
 - `engine/selfreport.js`: a Claude agent's automatic end-of-turn idle clears an automatic sign-in block, as it already does a
   server error. A heartbeat does not. A question or block the agent raised itself, also one under the sign-in block, stays.
 - `server.js`: the report route tells the guard which assistant the sender runs.
+- `engine/status.js`: the old refusal stays on the agent's screen, and the account check is asked again every 30 seconds. In
+  that moment the card went back to "sign-in is not working". It no longer does when the agent's last report says a turn
+  ended. A check that says signed out, or a new refusal, still shows.
 
 ## Decided
 - Claude only. Grok sends an idle for an interrupted turn, and Gemini and Grok on Windows have their own clear
   (win32holdkeeper). Their messages are held while the block stands, so a wrong clear would lose them.
+- A usage limit under the sign-in block, in the same run, keeps the block, as before.
 - Usage limits, billing and bad requests keep their rules. They were not measured.
 
 ## Weakest part
 It rests on Claude Code never firing Stop for a refused turn. If a later version does, the card reads idle until the next
 refusal; messages are still held by the account's own check, which this does not touch.
+
+While the next turn runs, the old line can still show for a moment at a re-check, as before.
 
 ## Done when
 - The new tests pass, and fail without the change.
