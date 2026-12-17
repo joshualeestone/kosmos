@@ -142,6 +142,7 @@ test('--hook says nothing and exits 0 on a refusal, other words, or a board that
     assert.equal(seen.length, 1, 'asked once, not again after the cap');
     const held = await seen[0].held;
     assert.ok(held < 3000, 'the 1 s cap holds a turn for about a second, not the 15 s a verb waits: ' + held + ' ms');
+    assert.ok(out.ms < 12000, 'and nothing after it waits either: ' + out.ms + ' ms');   // loose: this one counts a busy Mac's slow start too
   }, { hang: true });
 });
 
@@ -163,7 +164,7 @@ test('--help prints the usage and never asks the board, so it cannot take (clear
 
 test('--hook against a port with nothing listening says nothing, exits 0, and stays inside its cap', { skip: SKIP_POSIX_SHELL }, async () => {
   const closed = await closedPort();
-  // No board sees this one, so only the whole run can be timed: a busy Mac can slow one, a lost cap slows all three (kosmos#11344).
+  // No board sees this one, so only the whole run can be timed: a busy Mac can slow one, a wait the hook makes slows all three (kosmos#11344).
   let out;
   for (let i = 0; i < 3 && !(out && out.ms < 3000); i += 1) {
     out = await runCli(['file-notices', '--hook'], envFor(closed));
