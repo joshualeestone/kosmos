@@ -131,12 +131,16 @@ test('a provider setting that is dropped is named in the log, without its value,
   const r = run({ ANTHROPIC_API_KEY: 'canary-1', AWS_PROFILE: 'canary-2', CLAUDE_CODE_USE_BEDROCK: 'canary-3', GEMINI_API_KEY: 'canary-4',
     CLAUDE_CODE_OAUTH_TOKEN: 'canary-5', GOOGLE_APPLICATION_CREDENTIALS: 'canary-6', CLOUD_ML_REGION: 'canary-7', OPENAI_BASE_URL: 'canary-8', GH_TOKEN: 'canary-9', SESSION: 'exported', KOSMOS_PORT: '4999', ...SHARED });
   assert.equal(r.status, 0, r.stderr);
-  const names = (/ada: set in this job's own environment, so not handed to the agent:(.*)\n$/.exec(r.stderr) || [])[1] || '';
+  const names = (/ada: this job's own value of these was not passed on:(.*)\n$/.exec(r.stderr) || [])[1] || '';
   assert.deepEqual(names.trim().split(' ').sort(), ['ANTHROPIC_API_KEY', 'AWS_PROFILE', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK',
     'CLOUD_ML_REGION', 'GEMINI_API_KEY', 'GH_TOKEN', 'GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_BASE_URL'], r.stderr);
   assert.doesNotMatch(r.stdout + r.stderr, /canary/, 'a value reached the log');
   assert.equal(r.stdout, '', 'stdout is the pane id a caller reads');
   assert.equal(run({ KOSMOS_PORT: '4999', ...SHARED }).stderr, '');
+});
+
+test('the supervisor still drops the two tokens by name before the launch, for a bash without compgen (#3769)', { skip: SKIP }, () => {
+  assert.match(SUP, /\n *unset CLOUDFLARE_API_TOKEN GH_TOKEN\n/);
 });
 
 test('the supervisor\'s own variables are unchanged after the call, and tmux\'s exit code comes back', { skip: SKIP }, () => {
