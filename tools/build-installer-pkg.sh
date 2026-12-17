@@ -132,10 +132,15 @@ cat > "$BUILD/distribution.xml" <<XML
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <installation-check script="needsAppleSilicon()"/>
   <script><![CDATA[
-    // Refuses only a Mac that says it is Intel; anything unreadable goes on to setup.sh's own check.
+    // Refuses only a Mac that says it is Intel; anything unreadable, or an error, goes on to setup.sh's own check.
     function needsAppleSilicon() {
-      if (system.sysctl("hw.optional.arm64") == 1) return true;
-      if (system.sysctl("hw.machine") != "x86_64") return true;
+      try {
+        if (system.sysctl("hw.optional.arm64") == 1) return true;
+        if (system.sysctl("sysctl.proc_translated") == 1) return true;
+        if (system.sysctl("hw.machine") != "x86_64") return true;
+      } catch (e) {
+        return true;
+      }
       my.result.type = "Fatal";
       my.result.title = "Kosmos can’t be installed on this Mac";
       my.result.message = "Kosmos needs a Mac with Apple silicon (M1 or newer).";

@@ -8,6 +8,7 @@
 # failed." A real user hit exactly this (an Intel or old-macOS Mac was let in,
 # downloaded, then died generic).
 #
+# It also runs the Intel check's own JavaScript, taken from the Distribution, against made-up Macs.
 # This is a SOURCE guard, and deliberately so: the pkg build signs + notarizes
 # (certs + a cut), so it cannot be run here. It asserts the Distribution the
 # build EMITS declares the gates, and that the macOS floor matches setup.sh's
@@ -65,15 +66,17 @@ if CHECK_OUT="$(printf '%s' "$DIST" | node -e '
   if (/[$`\\]/.test(body)) { console.log("the check holds $, a backtick or a backslash, which the unquoted heredoc of the build would change"); process.exit(1); }
   const words = /die "(Kosmos needs a Mac with Apple silicon \(M1 or newer\)\.)/.exec(require("node:fs").readFileSync(process.argv[1], "utf8"));
   const run = (macs) => { const my = { result: {} };
-    const ok = new Function("system", "my", body + "\nreturn " + call + ";")({ sysctl: (k) => macs[k] }, my); return { ok, ...my.result }; };
+    const ok = new Function("system", "my", body + "\nreturn " + call + ";")({ sysctl: (k) => { if (macs.throws) throw new Error("no"); return macs[k]; } }, my); return { ok, ...my.result }; };
   const bad = [];
   const intel = run({ "hw.machine": "x86_64" });
   if (intel.ok !== false || intel.type !== "Fatal") bad.push("an Intel Mac is not refused");
+  if (run({ "hw.optional.arm64": 0, "hw.machine": "x86_64" }).ok !== false) bad.push("an Intel Mac that reports hw.optional.arm64 as 0 is not refused");
   if (!words || intel.message !== words[1]) bad.push("an Intel Mac is not told what setup.sh tells it: " + intel.message);
   for (const [name, mac] of [["Apple silicon", { "hw.optional.arm64": 1, "hw.machine": "arm64" }],
     ["Apple silicon, read as text", { "hw.optional.arm64": "1", "hw.machine": "arm64" }],
     ["Apple silicon under Rosetta", { "hw.optional.arm64": 1, "hw.machine": "x86_64" }],
-    ["a Mac that answers nothing", {}]]) if (run(mac).ok !== true) bad.push(name + " is refused");
+    ["a translated process that cannot see arm64", { "hw.optional.arm64": 0, "sysctl.proc_translated": 1, "hw.machine": "x86_64" }],
+    ["a Mac that answers nothing", {}], ["a Mac whose sysctl throws", { throws: true }]]) if (run(mac).ok !== true) bad.push(name + " is refused");
   if (bad.length) { console.log(bad.join("; ")); process.exit(1); }' "$SETUP_SH" 2>&1)"; then
   pass "an Intel Mac is refused in setup.sh's words; Apple silicon, Rosetta and an unreadable Mac are not"
 else
