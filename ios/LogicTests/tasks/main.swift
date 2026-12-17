@@ -554,7 +554,7 @@ check(leftMoved.contains(where: { s in s.group.key == "assigned" && s.rows.map(\
 check(leftMoved.first(where: { $0.group.key == "working" })?.rows.map(\.number) == [2], "other rows keep their places")
 let movedTiles = Tasks.tiles(leftMoved, rosterUnknown: false).first { $0.label == "Needs you" }?.count
 check(movedTiles == 0, "the Needs you tile counts it out")
-check(tabCode.contains("released: leftIds") || viewCode.contains("released: leftIds"), "the list's live read passes the left rows")
+check(viewCode.contains("released: now.leftIds"), "the list's live read passes the left rows")
 check(tabCode.range(of: #"if got != nil \{ leftIds\.insert\(t\.id\) \}.*await client\.refreshTasks\(\)"#, options: .regularExpression) != nil, "a row is released on any answer (a 409 too), before the list is read again")
 // Review 9: a released row already in its fresh group keeps its place on later reads (not re-appended under the thumb).
 let settledDrawn = Tasks.sections(Board.TasksRead(tasks: [row(1, "working", created: 30), row(2, "working", created: 20), row(3, "working", created: 10)], rosterUnknown: false), project: nil)
@@ -569,7 +569,9 @@ let missedAgain = Board.TasksRead(tasks: [missedDown, row(2, "working")], roster
 let notPulled = Tasks.keepingPlaces(movedOnce, with: missedAgain, project: nil, released: [missedDown.id])
 check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number) == [1], "a left row that misses again keeps its place until the next layout")
 check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
-check(viewCode.contains(".onChange(of: leftIds) { _ in update() }"), "a release that comes after an equal read still moves the row")   // kosmos#11028: the vacuous tabCode half is gone
+check(viewCode.contains(".onChange(of: listInput) { now in if now.pulls != laidOutPulls { layOut(now) } else { update(now) } }"), "a new read, a release (also one that comes after an equal read) and a pull each reach the list, with the new values")
+check(viewCode.contains("ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, pulls: pulls)"), "the value handed over carries all four")
+check(viewCode.contains("guard let read = now.read else") && !viewCode.contains("guard let read else"), "the list is drawn from the value handed over, never from the view's own read (kosmos#10161)")
 
 section("kosmos#11028 item 3: a left row is forgotten once it has moved, or once a layout places it")
 check(Tasks.stillLeft([missedDown.id], drawn: drawnDecision, laidOut: false) == [missedDown.id], "still under Needs Your Decision after a live read: it is still waiting for its move")
@@ -597,7 +599,7 @@ check(Tasks.settled([missedDown.id], drawn: leftMoved, laidOut: false, leaving: 
 check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: false, leaving: false).isEmpty, "one still waiting to move is not")
 check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: true, leaving: false) == [missedDown.id], "a layout's row is handed back")
 check(Tasks.settled([missedDown.id], drawn: drawnDecision, laidOut: true, leaving: true).isEmpty, "but not while a Leave it is in the air: that layout may have drawn a read from before its answer")
-check(viewCode.contains("let done = Tasks.settled(leftIds, drawn: shown, laidOut: laidOut, leaving: leavingMissed) if !done.isEmpty { forgetLeft(done) }"), "the list hands back exactly what Tasks.settled names")
+check(viewCode.contains("let done = Tasks.settled(now.leftIds, drawn: shown, laidOut: laidOut, leaving: now.leaving) if !done.isEmpty { forgetLeft(done) }"), "the list hands back exactly what Tasks.settled names")
 check(tabCode.contains("forgetLeft: { leftIds.subtract($0) }"), "the tab drops what the list hands back")
 
 section("kosmos#11028 item 2: Leave it's answer is brought into view")

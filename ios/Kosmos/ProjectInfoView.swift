@@ -197,8 +197,9 @@ struct ProjectInfoView: View {
         .sheet(isPresented: $editingText, onDismiss: dropUnsavedText) { editSheet.appTextSize() }   // kosmos#9832: the app's text size
         // Review 1: on every appearance, not only the first (a rename on the computer while the page was open), each box apart.
         .onAppear { refillIfUntouched(project) }
-        .onChange(of: project.name) { _ in refillIfUntouched(project) }
-        .onChange(of: project.description) { _ in refillIfUntouched(project) }
+        // The new row is the one handed over: this closure can belong to the view from before the change, whose own `project` is
+        // the old row (as TasksView's ListInput).
+        .onChange(of: project) { now in refillIfUntouched(now) }
         // Review 2: a stored value that changes while no save is running always wins (a change on the computer), so a
         // choice can never stick on a value that is no longer stored; a result line from before goes with it.
         // Final review: a result line stays only while it still describes what is stored.
