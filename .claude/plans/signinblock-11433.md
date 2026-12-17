@@ -32,6 +32,12 @@ It rests on Claude Code never firing Stop for a refused turn. If a later version
 refusal; messages are still held by the account's own check, which this does not touch.
 
 While the next turn runs, the old line can still show for a moment at a re-check, as before.
+So it can where the agent's process and transcript cannot be read: on Windows, for an agent with no run stamp, and for one
+pointed at another API address or using a key.
+
+Measured on a sandboxed board with Claude Code 2.1.351 and a pretend API: 48 looks over 4 minutes after the new sign-in, all
+idle. The agent there had a run stamp and took the API address from its settings file; without those two, and with `ps` blocked
+by the sandbox, one look in five fell back to the old line.
 
 ## Done when
 - The new tests pass, and fail without the change.
