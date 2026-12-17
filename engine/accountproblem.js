@@ -119,6 +119,8 @@ function accountProblemOf(card) {
       + ` in to that account shares.${until}`;
     return { kind: 'usage', provider, notify: false, text, summary: text };
   }
+  // #7206 / #9760: the vendor row this provider name belongs to, if it is one (a key vendor, or AWS Bedrock).
+  const compatRow = Object.values(require('./anthropiccompat').VENDORS).find((v) => v.name === provider);
   if (card.state === 'rate_limited') {
     /* Which reader saw it. A Codex pane's usage limit comes only from Codex's own sentence, anchored
        at the start of a row (engine/status.js CODEX_LIMIT_MARKERS), so it is a firm reading. Every
@@ -129,7 +131,7 @@ function accountProblemOf(card) {
     const firm = card.runner === 'codex';
     if (!firm && said && /\bcontext\b/i.test(said)) return null;
     /* #9760 piece 1b: Bedrock bills the person's AWS account, which has no credits to add; AWS throttles instead. */
-    if (Object.values(require('./anthropiccompat').VENDORS).some((v) => v.kind === 'aws' && v.name === provider)) {
+    if (compatRow && compatRow.kind === 'aws') {
       const atext = `It looks like ${who} has hit an AWS limit on ${provider}, so it has stopped. AWS is limiting it; send it a message once the limit resets.`;
       return { kind: 'usage', provider, notify: false, text: atext, summary: atext };
     }
@@ -158,7 +160,6 @@ function accountProblemOf(card) {
     }
     /* #9760 piece 1b: a Bedrock account is an AWS profile on this Mac, not a key, and the local check cannot say whether
        AWS accepts it; what usually fails is an expired AWS sign-in. */
-    const compatRow = Object.values(require('./anthropiccompat').VENDORS).find((v) => v.name === provider);
     if (compatRow && compatRow.kind === 'aws') {
       const atext = `${who} cannot reach ${provider} with its AWS profile, so it cannot do anything. Sign in to AWS again on this computer (for a single sign-on profile, run aws sso login with that profile in Terminal), then restart it.`;
       return { kind: 'signin', provider, notify: true, text: atext, summary: atext };
