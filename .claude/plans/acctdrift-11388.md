@@ -29,7 +29,11 @@ is silent.
    `groupDrifts(readings)`.
 2. engine/status.js: `computeAccountDrifts(panes, nowMs)` reusing the login notice's per-pane reads. Judged only while
    the process that read came from is alive, and the launch file is read once per process (again when the pid
-   changes), so a move is never judged across two processes. Emails and names are kept a login TTL. Snapshot field
+   changes; a failed read is tried again after a login TTL). A difference counts only when the process started after
+   the launch file last changed (ps start time, to the second, against the file's change time; the shared second
+   counts, since #11382's wrong-account restart follows the write at once), so a move is never judged across two
+   processes, even by a board that restarted in between. A launch value holding whitespace is not compared (ps cannot
+   show it whole). Emails and names are kept a login TTL. Snapshot field
    `accountDrifts: [{ agents, names, running, launched, runningEmail, launchedEmail }]`, where running and launched
    are a folder's last part ('' for the home folder itself, null for the default account); no full path leaves the
    board.

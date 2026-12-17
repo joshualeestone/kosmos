@@ -11208,7 +11208,9 @@ function paneCcdRead(target) {
    and (kosmos#11388) whether the text speaks for the agent's environment at all. That needs two things: a HOME= entry,
    which the supervisor always passes (rootFromPsEnv's rule; a shell started by login(1) shows no environment), and a
    leader that is not a shell. A shell's environment is the shell's, and a shell that then ran
-   `CLAUDE_CONFIG_DIR=x claude` shows none of x, so "absent" there is not "unset". */
+   `CLAUDE_CONFIG_DIR=x claude` shows none of x, so "absent" there is not "unset". Known limit: a leader that is
+   neither a shell nor claude (a wrapper such as `env` or a script runner) passes, though its child may hold another
+   value; Kosmos starts claude itself as the pane's leader, so no such pane exists today. */
 const PANE_SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'tcsh', 'csh']);
 function paneReadOfPs(text, pid) {
   return { ccd: require('./loginexpiry').ccdFromPsEnv(text), pid, envSeen: envSeenInPs(text) };
@@ -11475,13 +11477,15 @@ function claudeEmailOf(ccd) {
 }
 
 /* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
-   values and why). The running account is the login notice's own pane read (paneCcdReadWarm: it asks tmux and ps
-   nothing new and never waits; until a read lands, nothing is said), and only while the process it read is alive. The
-   launch file is read once per process: again whenever the read's pid changes, so a move (new launch file, then a
-   restart, so a new pid) is judged against the launch file of the process that is running, never across the two.
+   values and why). The running account is the login notice's own pane read (paneCcdReadWarm: the same warm map, so it
+   adds no ps read of its own and never waits; until a read lands, nothing is said), and only while the process it read is
+   alive. The launch file is read once per process (again when the read's pid changes; a failed read is tried again
+   after a login TTL). A difference counts only when that process started after the launch file last changed: one
+   started before was launched from an earlier version (a move writes the new file, then restarts the agent), so its
+   difference is a restart still to come, not a wrong account. Unknown start or change time: nothing is said.
    Claude agents only; never on Windows, where no pane environment can be read. */
-let accountDriftSeams = null;   // tests: { platform, read(target), launch(name), alive(pid), home, displayName(n), emailOf(ccd) }
-const accountDriftLaunch = new Map();   // name -> { pid, got }
+let accountDriftSeams = null;   // tests: { platform, read(target), launch(name), alive(pid), startedAt(pid), home, displayName(n), emailOf(ccd) }
+const accountDriftLaunch = new Map();   // name -> { pid, got, at, start }
 const accountDriftLook = new Map();     // 'e:' + ccd or 'n:' + name -> { at, v }: emails and names, once a login TTL
 function accountDriftLabel(ccd, home) {
   if (ccd == null) return null;   // the default account
@@ -11499,12 +11503,27 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   const read = seams && seams.read ? seams.read : (target) => paneCcdReadWarm(target, nowMs);
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
   const launchOf = seams && seams.launch ? seams.launch : (name) => ad.launchCcd(name, { platform });
-  const launch = (name, pid) => {
+  const startedAt = seams && seams.startedAt ? seams.startedAt : (pid) => {
+    const d = shDetail('/bin/ps', ['-o', 'pid=,lstart=', '-p', pid], 2000);
+    const at = d && d.ran && d.status === 0 ? Date.parse(require('./clientupdate').parseStarts(d.out).get(pid) || '') : NaN;
+    return Number.isFinite(at) ? at : null;
+  };
+  const entry = (name, pid) => {
     const e = accountDriftLaunch.get(name);
-    if (e && e.pid === pid) return e.got;
-    const got = launchOf(name);
-    accountDriftLaunch.set(name, { pid, got });
-    return got;
+    if (e && e.pid === pid && (e.got || nowMs - e.at < LOGIN_ADV_TTL_MS)) return e;
+    const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined };
+    accountDriftLaunch.set(name, fresh);
+    return fresh;
+  };
+  const judge = (r, name) => {
+    const pid = String(r.pid);
+    const e = entry(name, pid);
+    const d = ad.driftOf(r, e.got, home);
+    if (!d) return null;
+    if (e.start === undefined) e.start = startedAt(pid);   // a pid's start never changes: read once, only on a difference
+    // ps gives the start to the whole second, rounded down; a restart right after the file is written (#11382: it is
+    // that restart that comes up on the wrong account) can share the file's second, so that second counts as after.
+    return e.start != null && e.got.mtimeMs != null && e.start + 1000 > e.got.mtimeMs ? d : null;
   };
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
@@ -11515,7 +11534,7 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     const r = read(p.target);
     // Not read yet, no environment seen, or the process read is gone: nothing to judge, and no launch file read.
     if (!r || r.envSeen !== true || r.ccd === undefined || !/^\d+$/.test(String(r.pid || '')) || !alive(String(r.pid))) return [p.name, null];
-    return [p.name, ad.driftOf(r, launch(p.name, String(r.pid)), home)];
+    return [p.name, judge(r, p.name)];
   }));
   if (!groups.length) return groups;
   /* The names the person gave them, and each account's email (null when unreadable: the page then names the folder),
@@ -11532,7 +11551,7 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   // The page gets each account's email and folder name, never a full path (it holds the home folder's name).
   return groups.map((g) => ({ agents: g.agents, names: g.agents.map((n) => look('n:' + n, () => nameOf(n))),
     running: accountDriftLabel(g.running, home), launched: accountDriftLabel(g.launched, home),
-    runningEmail: look('e:' + String(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + String(g.launched), () => emailOf(g.launched)) }));
+    runningEmail: look('e:' + JSON.stringify(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + JSON.stringify(g.launched), () => emailOf(g.launched)) }));
 }
 
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
