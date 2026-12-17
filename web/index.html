@@ -16386,17 +16386,18 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="dhint" style="margin:6px 0 0;">Make one at <a class="xlink" id="acct-compat-keypage" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener">platform.deepseek.com</a>.</p>
       </div>
-      <!-- #9760 piece 1b: a Bedrock account is an AWS profile on this Mac and a region. Kosmos never sees an AWS key. -->
+      <!-- #9760 piece 1b: a Bedrock account is an AWS profile on the computer running Kosmos, and a region. Kosmos never sees an AWS key. -->
       <div id="acct-compat-awsbox" hidden>
         <label class="flabel" for="acct-compat-profile">AWS profile name</label>
         <div class="frow">
-          <input type="text" id="acct-compat-profile" autocomplete="off" spellcheck="false" maxlength="64" aria-label="AWS profile name" placeholder="bedrock">
+          <input type="text" id="acct-compat-profile" autocomplete="off" spellcheck="false" maxlength="64" aria-label="AWS profile name" placeholder="For example, bedrock">
         </div>
+        <p class="fhint" style="margin:6px 0 0;">A profile from the AWS settings on the computer running Kosmos. Pick one that can reach Bedrock and nothing else, because your agents can do whatever it allows.</p>
         <label class="flabel" for="acct-compat-region" style="margin-top:8px;">Region</label>
         <div class="frow">
           <select id="acct-compat-region" aria-label="AWS region"></select>
         </div>
-        <p class="dhint" style="margin:6px 0 0;">The profile is one in this Mac's AWS settings (the files under .aws in your home folder). Use one that can reach Bedrock and nothing else: your agents can do whatever it allows. For a single sign-on profile, sign in first in Terminal with <code>aws sso login --profile</code> and its name.</p>
+        <p class="fhint" style="margin:6px 0 0;">If your company uses single sign-on, sign in first on that computer: <code>aws sso login --profile</code> and the profile's name.</p>
       </div>
       <label class="flabel" for="acct-compat-name" style="margin-top:8px;">Name (optional)</label>
       <div class="frow">
@@ -40499,7 +40500,7 @@ document.getElementById('acct-qwen-go').addEventListener('click', async () => {
 
 /* #7206: add a DeepSeek, Z.ai GLM, MiniMax or Kimi account. The key is checked with that vendor by the board before anything is
    saved (never with Anthropic); a refused key saves nothing and says so. #9760: an AWS Bedrock account sends a profile name and
-   a region instead, which the board looks for in this Mac's AWS settings. */
+   a region instead, which the board looks for in this computer's AWS settings. */
 document.getElementById('acct-compat-go').addEventListener('click', async () => {
   const keyField = document.getElementById('acct-compat-key');
   const nameField = document.getElementById('acct-compat-name');
@@ -40522,7 +40523,7 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
   const mine = ACCT_COMPAT_GEN;
   const stillHere = () => ACCT_COMPAT_GEN === mine && !document.getElementById('acct-compat-flow').hidden;
   go.disabled = true;
-  msg.textContent = aws ? 'Looking for that profile on this Mac\u2026' : 'Checking the key with ' + vName + '\u2026';
+  msg.textContent = aws ? 'Looking for that profile on this computer\u2026' : 'Checking the key with ' + vName + '\u2026';
   try {
     const res = await fetch('/api/accounts/compat', {
       method: 'POST',
@@ -40540,7 +40541,7 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
       detail: aws
         ? (out && out.connection && out.connection.because && !/is set up here/.test(out.connection.because)
           ? 'It is saved. ' + asSentence(out.connection.because)
-          : 'The profile is on this Mac. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
+          : 'The profile is on this computer. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
         : unknown
           ? 'It is saved, but ' + vName + ' did not answer just now. It is checked again when an agent uses it.'
           : vName + ' accepted the key.' });
@@ -106280,7 +106281,7 @@ function asbFallbackWords(f) {
       ? ' Its Qwen endpoint is refusing it (check the key or the model on the Qwen account; for Qwen on this computer, open Ollama).'
       : ' Qwen is not answering at its address (for Qwen on this computer, open Ollama). It picks up again by itself once it answers.')
     : f.problem === 'rate_limited' && f.runner === 'antigravity' ? ' The Google quota refills by itself.'
-    /* #9760 piece 1b: a Bedrock account is an AWS profile on this Mac: no credits to add and no Kosmos sign-in to renew. */
+    /* #9760 piece 1b: a Bedrock account is an AWS profile on this computer: no credits to add and no Kosmos sign-in to renew. */
     : p === 'AWS Bedrock' ? (f.problem === 'auth_failed'
       ? ' It cannot reach AWS Bedrock with its AWS profile: sign in to AWS again on this computer (for a single sign-on profile, aws sso login in Terminal).'
       : f.problem === 'rate_limited' ? ' AWS is limiting it; it picks up again once the limit resets.'
