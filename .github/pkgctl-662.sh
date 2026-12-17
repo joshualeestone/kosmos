@@ -5,9 +5,7 @@ printf '<!doctype html><html><head><title>Plain</title></head><body style="font:
 cp install/pkg-scripts/installing.html "$P/installing.html"
 python3 -I -c 'import re,sys; s=open(sys.argv[1]).read(); open(sys.argv[2],"w").write(re.sub(r"<script>.*?</script>", "", s, flags=re.S))' "$P/installing.html" "$P/noscript.html"
 echo "mac: $(sw_vers -productVersion) $(uname -m)"; grep -c "<script>" "$P/installing.html" "$P/noscript.html"
-open -a Safari; sleep 10
+open -a Safari; sleep 15
 for pg in plain noscript installing; do
-  osascript -e "tell application \"Safari\" to set URL of front document to \"file://$P/$pg.html\"" 2>&1
-  sleep 10; screencapture -x -t jpg "$OUT/$pg.jpg"
-  osascript -e 'tell application "Safari" to get name of front document' 2>&1 | sed "s/^/$pg title: /"
+  open -a Safari "$P/$pg.html"; sleep 12; screencapture -x -t jpg "$OUT/$pg.jpg"; echo "$pg shot"
 done
