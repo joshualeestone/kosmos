@@ -68,7 +68,7 @@ esac
 STUB
 chmod 755 "$SB/tmux"
 mkdir -p "$SB/knownhome"   # #3383c: a KNOWN HOME so the re-injection assertion below is deterministic
-STUB_DIR="$SB" HOME="$SB/knownhome" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+HOME="$SB/knownhome" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" envtest "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" > "$SB/out.log" 2>&1 || true
 ARGS="$SB/new-session.args"
 if [ -s "$ARGS" ]; then ok "the supervisor reached new-session"; else bad "new-session was never asked for: $(cat "$SB/out.log" | tail -5)"; fi
@@ -114,7 +114,7 @@ printf '%s\n' "$PWD/engine" > "$SB2/bin/engine-path"
 # ⚠️ NAMED, not created inline. As a bare command-prefix assignment this made a
 # directory that no variable held, so no trap could ever have removed it.
 DATA2="$(mktemp -d "${TMPDIR:-/tmp}/test-supervisor-env.XXXXXXXXXX")"
-AGENT_WORKFORCE_DATA="$DATA2" STUB_DIR="$SB2" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+AGENT_WORKFORCE_DATA="$DATA2" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB2/bin/agent-supervisor.sh" ptrtest "$SB2/work" /usr/bin/true "$SB2/tmux" "$SB2/start.log" > "$SB2/out.log" 2>&1 || true
 ARGS2="$SB2/new-session.args"
 if [ -s "$ARGS2" ]; then ok "the pointer run reached new-session"; else bad "pointer run never reached new-session: $(tail -3 "$SB2/out.log")"; fi
@@ -157,7 +157,7 @@ DATA3="$(mktemp -d "${TMPDIR:-/tmp}/test-supervisor-env.XXXXXXXXXX")"
 # path so stripping PATH cannot lose the interpreter itself; PATH exported inside
 # the subshell so the supervisor and everything it spawns sees the launchd set.
 (
-  export AGENT_WORKFORCE_DATA="$DATA3" STUB_DIR="$SB3" AGENT_WORKFORCE_WAIT_POLL_SECS=1
+  export AGENT_WORKFORCE_DATA="$DATA3" AGENT_WORKFORCE_WAIT_POLL_SECS=1
   export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
   /bin/bash "$SB3/bin/agent-supervisor.sh" nodetest "$SB3/work" /usr/bin/true "$SB3/tmux" "$SB3/start.log"
 ) > "$SB3/out.log" 2>&1 || true
@@ -210,7 +210,7 @@ STUBJS
 DATA4="$(mktemp -d "${TMPDIR:-/tmp}/test-supervisor-env.XXXXXXXXXX")"
 MARKER4="$SB4/dismiss-ran"
 (
-  export AGENT_WORKFORCE_DATA="$DATA4" STUB_DIR="$SB4" AGENT_WORKFORCE_WAIT_POLL_SECS=1
+  export AGENT_WORKFORCE_DATA="$DATA4" AGENT_WORKFORCE_WAIT_POLL_SECS=1
   export DISMISS_MARKER="$MARKER4"
   export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
   /bin/bash "$SB4/bin/agent-supervisor.sh" codextest "$SB4/work" /usr/bin/true "$SB4/tmux" "$SB4/start.log" "" codex
@@ -244,7 +244,7 @@ printf '%s\n' 'gh-canary-3769' > "$SB5/secrets/github.token"
 printf '%s\n' 'door-canary-3769' > "$SB5/secrets/env/BRAVE_API_KEY"
 guide_run() {
   rm -f "$SB5/new-session.args" "$SB5/pane-secrets"
-  STUB_DIR="$SB5" HOME="$SB5/knownhome" GH_TOKEN='inherited-canary-3769' AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  HOME="$SB5/knownhome" GH_TOKEN='inherited-canary-3769' AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
     bash "$SB5/bin/agent-supervisor.sh" guidetest "$SB5/work" /usr/bin/true "$SB5/tmux" "$SB5/start.log" > "$SB5/out.log" 2>&1 || true
 }
 guide_run
@@ -269,7 +269,7 @@ printf '%s\n' 'xai-own-key-3769' > "$SB5/secrets/env/XAI_API_KEY"
 guide_run
 if grep -q 'xai-own-key-3769' "$SB5/new-session.args" "$SB5/pane-secrets" 2>/dev/null; then bad "#3769: a Claude guide got the Grok key door"; else ok "#3769: a Claude guide does not get another runner's key door"; fi
 rm -f "$SB5/new-session.args" "$SB5/pane-secrets"
-STUB_DIR="$SB5" HOME="$SB5/knownhome" GH_TOKEN='inherited-canary-3769' AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+HOME="$SB5/knownhome" GH_TOKEN='inherited-canary-3769' AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB5/bin/agent-supervisor.sh" guidetest "$SB5/work" /usr/bin/true "$SB5/tmux" "$SB5/start.log" "" grok > "$SB5/out.log" 2>&1 || true
 if grep -qx 'XAI_API_KEY=xai-own-key-3769' "$SB5/pane-secrets" && ! grep -q 'xai-own-key-3769' "$SB5/new-session.args"; then ok "#3769: a Grok guide on a default key gets its own XAI_API_KEY privately, so it can sign in"; else bad "#3769: a Grok guide lost its own key or exposed it in argv"; fi
 if grep -q 'canary-3769' "$SB5/new-session.args" "$SB5/pane-secrets" 2>/dev/null; then bad "#3769: the Grok guide got another token"; else ok "#3769: and no other token"; fi
@@ -282,7 +282,7 @@ if grep -q 'canary-3769' "$SB5/new-session.args" "$SB5/pane-secrets" 2>/dev/null
 DATA6="$(mktemp -d "${TMPDIR:-/tmp}/test-supervisor-env.XXXXXXXXXX")"; mkdir -p "$DATA6/Kosmos"   # store.ROOT is <data>/Kosmos
 tokenonly_run() {
   rm -f "$SB2/new-session.args" "$SB2/pane-secrets"
-  AGENT_WORKFORCE_DATA="$DATA6" STUB_DIR="$SB2" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_DATA="$DATA6" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
     bash "$SB2/bin/agent-supervisor.sh" "$1" "$SB2/work" /usr/bin/true "$SB2/tmux" "$SB2/start.log" > "$SB2/out.log" 2>&1 || true
 }
 printf '%s\n' '{"agents":["pilotagent"]}' > "$DATA6/Kosmos/agent-token-only.json"
@@ -324,7 +324,7 @@ tokenonly_stub() {
 module.exports = { mint: () => ($1), tokenOnlyFor: () => true };
 STUBJS
   rm -f "$SB3/new-session.args" "$SB3/pane-secrets"
-  ( export AGENT_WORKFORCE_DATA="$DATA3" STUB_DIR="$SB3" AGENT_WORKFORCE_WAIT_POLL_SECS=1
+  ( export AGENT_WORKFORCE_DATA="$DATA3" AGENT_WORKFORCE_WAIT_POLL_SECS=1
     /bin/bash "$SB3/bin/agent-supervisor.sh" pilotagent "$SB3/work" /usr/bin/true "$SB3/tmux" "$SB3/start.log" ) > "$SB3/out.log" 2>&1 || true
 }
 tokenonly_stub "{ ok: true, token: 'deadbeef' }"

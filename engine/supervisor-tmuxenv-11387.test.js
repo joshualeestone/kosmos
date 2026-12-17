@@ -61,7 +61,7 @@ const OWN = {
 const SHARED = {
   SSH_AUTH_SOCK: '/agent/sock', LANG: 'en_US.UTF-8', TZ: 'America/Chicago', SHELL: '/bin/sh',
   XDG_RUNTIME_DIR: '/run/user/501', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/501/bus',
-  HTTPS_PROXY: 'http://proxy.example:3128', NODE_EXTRA_CA_CERTS: '/etc/company ca.pem',
+  HTTPS_PROXY: 'http://proxy.example:3128', NODE_EXTRA_CA_CERTS: '/etc/company ca.pem', AWS_CA_BUNDLE: '/etc/company.pem',
 };
 
 // What each pane runs: it writes the variables named in its arguments, as JSON, then waits.
@@ -123,6 +123,18 @@ test('a bash without compgen still drops the four account variables (#11382)', {
   const acct = { CLAUDE_CONFIG_DIR: '/b/claude', CODEX_HOME: '/b/codex', GEMINI_CLI_HOME: '/b/gemini', GROK_HOME: '/b/grok' };
   start('tmux_new_session', { ...acct, ...SHARED }, [], { before: 'enable -n compgen' });
   assert.deepEqual(serverGlobal(Object.keys(acct)), {});
+});
+
+test('a provider setting that is dropped is named in the log, without its value, and nothing is said when there is none', { skip: SKIP }, () => {
+  const script = ['set -u', FNS, 'PANE_ENV=()', 'SESSION=ada', 'TMUX_BIN=/usr/bin/true', 'tmux_new_session x'].join('\n');
+  const run = (vars) => spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...vars } });
+  const r = run({ ANTHROPIC_API_KEY: 'canary-1', AWS_PROFILE: 'canary-2', CLAUDE_CODE_USE_BEDROCK: 'canary-3', GEMINI_API_KEY: 'canary-4', KOSMOS_PORT: '4999', ...SHARED });
+  assert.equal(r.status, 0, r.stderr);
+  const names = (/ada: set in this job's own environment, so not handed to the agent:(.*)\n$/.exec(r.stderr) || [])[1] || '';
+  assert.deepEqual(names.trim().split(' ').sort(), ['ANTHROPIC_API_KEY', 'AWS_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'GEMINI_API_KEY'], r.stderr);
+  assert.doesNotMatch(r.stdout + r.stderr, /canary/, 'a value reached the log');
+  assert.equal(r.stdout, '', 'stdout is the pane id a caller reads');
+  assert.equal(run({ KOSMOS_PORT: '4999', ...SHARED }).stderr, '');
 });
 
 test('the supervisor\'s own variables are unchanged after the call, and tmux\'s exit code comes back', { skip: SKIP }, () => {

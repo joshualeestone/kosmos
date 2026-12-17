@@ -67,7 +67,7 @@ if [ -f "$SB/new-session.args" ]; then bad "control: new-session args already ex
 env -u CODEX_HOME -u CLAUDE_CONFIG_DIR \
   AGENT_WORKFORCE_CODEX_HOME="$DEFAULT_HOME" \
   AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" STUB_SERVER_CODEX_HOME="$LEAK_HOME" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  STUB_SERVER_CODEX_HOME="$LEAK_HOME" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" codexleaktest "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/out.log" 2>&1 || true
 
 ARGS="$SB/new-session.args"
@@ -99,7 +99,7 @@ fi
 env -u CODEX_HOME -u CLAUDE_CONFIG_DIR \
   AGENT_WORKFORCE_CODEX_HOME="$DEFAULT_HOME" \
   AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" STUB_SERVER_CODEX_HOME="$LEAK_HOME" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  STUB_SERVER_CODEX_HOME="$LEAK_HOME" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" claudeleaktest "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" > "$SB/out-claude.log" 2>&1 || true
 if grep -qE "^CODEX_HOME=" "$SB/new-session.args" 2>/dev/null; then
   bad "a claude agent got CODEX_HOME pinned -- the block is not codex-arm-scoped"

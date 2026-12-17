@@ -219,24 +219,25 @@ pane_path_of_env() {
   done
   printf '%s' "$_p"
 }
-# The variables a new-session keeps from this job (kosmos#11387); every other exported one is dropped before it.
+# The variables a new-session keeps from this job (kosmos#11387); every other one compgen lists is dropped before it
+# (exported functions, and names that are not shell names, are not listed).
 # When new-session is what starts the tmux server (right after a reboot launchd starts every agent at once, so an agent,
 # not the board, usually does), tmux copies this client's environment into the server's global one, and every later pane
 # on the machine inherits it: one agent's account (#11382), board port, token or provider key. What an agent's own pane
-# needs goes to it by -e or the one-use secrets file, and a running server takes only PATH and the names in the first
-# line of the list below from a client, so a pane never could rely on the rest. Kept, because they are the same for every agent of
-# this person:
+# needs goes to it by -e or the one-use secrets file. A running server takes only PATH and the names in the first line of
+# the list below from a client. Kept, because they are the same for every agent of this person:
 #   1. tmux's own update-environment names: a running server takes these from EVERY client, so a new session made
 #      without one has it removed (measured on 3.6a: a pane lost SSH_AUTH_SOCK)
 #   2. what tmux itself reads (TMUX_TMPDIR and TMUX say which server), and the person's home, name and shell
 #   3. language, time zone and folders
 #   4. the desktop session (Linux: the keyring and systemctl --user)
 #   5. the network this machine is on: proxies and company certificates
+# A provider setting dropped here (one set for the whole login, say) is named in the log, never its value.
 # The four account variables are dropped by name as well: a bash built without compgen lists nothing, and #11382 must
 # hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
 # arguments.
 tmux_new_session() {
-  local _pp _tmux="$TMUX_BIN" _v
+  local _pp _tmux="$TMUX_BIN" _v _lost=""
   _pp="$(pane_path_of_env)"
   (
     unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
@@ -247,10 +248,13 @@ tmux_new_session() {
         TMUX|TMUX_TMPDIR|TERM|TERMINFO|TERMINFO_DIRS|HOME|PATH|SHELL|USER|LOGNAME) ;;
         LANG|LANGUAGE|LC_ALL|LC_COLLATE|LC_CTYPE|LC_MESSAGES|LC_MONETARY|LC_NUMERIC|LC_TIME|TZ|TMPDIR|__CF_USER_TEXT_ENCODING) ;;
         WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|XDG_CONFIG_DIRS|XDG_DATA_HOME|XDG_DATA_DIRS|XDG_CACHE_HOME|XDG_STATE_HOME|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|WSL_DISTRO_NAME|WSL_INTEROP) ;;
-        http_proxy|https_proxy|no_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|GIT_SSL_CAINFO) ;;
-        *) unset "$_v" 2>/dev/null || true ;;
+        http_proxy|https_proxy|no_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|GIT_SSL_CAINFO|AWS_CA_BUNDLE|CODEX_CA_CERTIFICATE|NODE_USE_SYSTEM_CA|NODE_USE_ENV_PROXY) ;;
+        *)
+          case "$_v" in ANTHROPIC_*|AWS_*|CLAUDE_CODE_USE_*|*_API_KEY) _lost="$_lost $_v" ;; esac
+          unset "$_v" 2>/dev/null || true ;;
       esac
     done <<< "$(compgen -e 2>/dev/null || true)"
+    if [ -n "$_lost" ]; then echo "$(date): ${SESSION:-}: set in this job's own environment, so not handed to the agent:$_lost" >&2; fi
     if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session "$@"; else "$_tmux" new-session "$@"; fi
   )
 }
@@ -706,8 +710,8 @@ if [ -z "$adopt" ]; then
   # What the launchd job knows that the pane must too (#577, #540). tmux
   # does NOT hand a client's environment to a session it makes on an
   # already-running server (probed: 0 of 1 variables arrive), and when THIS
-  # job is what starts the server, every later session inherits this
-  # agent's values. So each of these rides new-session's -e or the pane
+  # job is what starts the server, tmux_new_session drops them first
+  # (kosmos#11387). So each of these rides new-session's -e or the pane
   # never sees it: the board it belongs to (KOSMOS_PORT), and the account it
   # runs on (CLAUDE_CONFIG_DIR for claude, CODEX_HOME for codex). Absent
   # means the default, the plist's own rule, so nothing is passed for it.
@@ -750,9 +754,8 @@ if [ -z "$adopt" ]; then
     # roots are still the real base: that block exports the world's roots without the marker that
     # records the originals, so a check after it reads the world folder as the base, finds no
     # world there and answers "not restored" (the first version did exactly that; its test caught
-    # it). Kept in a shell variable, NEVER exported: a supervisor that cold-starts the tmux server
-    # hands it this shell's environment, and an exported guard would then reach every later pane
-    # in every world. It rides only this pane's -e, below.
+    # it). Kept in a shell variable, NEVER exported: it is about this agent's world alone.
+    # It rides only this pane's -e, below.
     if [ -n "${KOSMOS_WORLD:-}" ] && [ "$KOSMOS_WORLD" != default ]; then
       if [ -n "$_eng" ] && [ -n "$NODE_BIN" ] && [ -f "$_eng/restoreworld.js" ]; then
         RESTORED_WORLD="$("$NODE_BIN" -e '

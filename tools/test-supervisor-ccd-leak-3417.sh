@@ -65,7 +65,7 @@ env -u CLAUDE_CONFIG_DIR -u CODEX_HOME \
   AGENT_WORKFORCE_DATA="$DATA" \
   AGENT_WORKFORCE_CLAUDE_CONFIG="$CFG" \
   AGENT_WORKFORCE_CLAUDE_SETTINGS="$SET" \
-  STUB_DIR="$SB" STUB_SERVER_CCD="$SRV_CCD" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  STUB_SERVER_CCD="$SRV_CCD" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" ccdleaktest "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" > "$SB/out.log" 2>&1 || true
 
 ARGS="$SB/new-session.args"

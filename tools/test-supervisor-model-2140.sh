@@ -50,7 +50,7 @@ STUB
 # Run the supervisor once with a given MODEL ($6) and RUNNER ($7).
 run_arm() {
   local dir="$1" session="$2" model="$3" runner="$4"
-  STUB_DIR="$dir" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
     bash "$dir/bin/agent-supervisor.sh" "$session" "$dir/work" /usr/bin/true "$dir/tmux" "$dir/start.log" "$model" "$runner" \
     > "$dir/out.log" 2>&1 || true
 }
