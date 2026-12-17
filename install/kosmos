@@ -1863,22 +1863,30 @@ _busy_person_hint() {
 # `security show-keychain-info`. Measured 2026-10-02 (keychain UNLOCKED in the desktop arms): over SSH it fails with
 # "User interaction is not allowed", rc 36; in the agents' tmux server and in a desktop session it answers, rc 0; a
 # missing keychain is rc 50. Only rc 36 gives the note: any other failure is not this cause, and a wrong note sends a
-# person to fix something that is not broken. A LOCKED keychain, measured 2026-10-04 on a throwaway keychain on a Mac
-# whose screen was locked: rc 152 ("Unable to obtain authorization") in 0.21 s, so no note; SecurityAgent started and
-# exited by itself within seconds. NOT measured: an awake desktop with a person at the screen, where SecurityAgent may
-# draw a password dialog that outlives a cut probe (kosmos#5246, needs a device). The probe is still cut at 3 s, and a
-# cut probe says nothing.
+# person to fix something that is not broken.
+# kosmos#5246: in a session WITH a desktop it is never asked. Measured 2026-12-16 on two throwaway Macs (macOS 15.8.3
+# and 26.7.3), desktop awake, login keychain LOCKED: the check drew macOS's password window, and the window was still up
+# 30 s after the check had been cut at 3 s. A desktop session never gave rc 36 either, so asking there only costs. So
+# _session_desktop asks macOS first whether this session has a desktop, which draws nothing in any of the four cases
+# (desktop or SSH, locked or unlocked), and only a plain "none" goes on to the keychain. No answer means no note.
+# Rejected for that question: whether the keychain is locked (bin/kosmos-kc). It is silent too, but over SSH it says
+# "locked" while the desktop's is unlocked, so it cannot tell the two apart.
 # Rejected: the SSH variables (tmux copies them into windows of a session that CAN read the Keychain) and
 # `launchctl managername` (it says Background in all three contexts). Advice, never a refusal: a board that is up and
 # wrong beats one that is down. KOSMOS_NO_KEYCHAIN_NOTE=1 silences it (the installer: the board it starts on the
-# direct path is handed to launchd a few steps later, so the note would be wrong). KOSMOS_UNAME and
-# KOSMOS_SECURITY_BIN let a test stand in for macOS and for `security`.
+# direct path is handed to launchd a few steps later, so the note would be wrong). KOSMOS_UNAME,
+# KOSMOS_SECURITY_BIN and KOSMOS_OSASCRIPT_BIN let a test stand in for macOS, `security` and `osascript`.
+_session_desktop() {   # prints "desktop" or "none"; nothing when macOS does not say (0x10 is sessionHasGraphicAccess)
+  local _osa="${KOSMOS_OSASCRIPT_BIN:-/usr/bin/osascript}"
+  { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_osa" -l JavaScript -e "ObjC.bindFunction('SessionGetInfo', ['int', ['unsigned int', 'unsigned int *', 'unsigned int *']]); var id = Ref(), at = Ref(); \$.SessionGetInfo(0xffffffff, id, at) !== 0 ? '' : (at[0] & 0x10) ? 'desktop' : 'none'" 2>/dev/null; } 2>/dev/null
+}
 keychain_note() {
   [ -n "${KOSMOS_NO_KEYCHAIN_NOTE:-}" ] && return 0
   [ "${KOSMOS_UNAME:-$(uname -s 2>/dev/null)}" = Darwin ] || return 0
   local _sec="${KOSMOS_SECURITY_BIN:-security}" _rc=0
   command -v "$_sec" >/dev/null 2>&1 || return 0
   { [ -f /usr/bin/perl ] && [ -x /usr/bin/perl ]; } || return 0   # the 3 s cut needs it; a macOS without it simply gets no note (the safe side)
+  [ "$(_session_desktop)" = none ] || return 0   # kosmos#5246: before the keychain is touched
   # The braces send bash's OWN "killed by a signal" report (on a cut) to /dev/null too, not only the probe's output.
   { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_sec" show-keychain-info >/dev/null 2>&1; } 2>/dev/null || _rc=$?
   [ "$_rc" = 36 ] || return 0
