@@ -26,10 +26,12 @@ supervisor the file changed, and a restart loses the in-memory conversation id).
 Consequences named so they are not surprises:
 - For Gemini a key that appears or disappears between turns can move `GEMINI_CLI_HOME` (Kosmos's key home versus the
   account home), so a kept conversation id would name a session in the other home. The supervisor compares the CLI
-  home (`GEMINI_CLI_HOME`, `GROK_HOME`) before and after each rebuild and drops the conversation id when it moved, so
-  the turn starts a fresh session instead of relying on the CLI's resume failure being recognised as a lost session
-  (no Gemini resume-failure text from another home has been measured). The key change is the reason, and it is the
-  change the person made.
+  home (`GEMINI_CLI_HOME`, `GROK_HOME`) before and after each rebuild. A move WITH a key change drops the conversation
+  id (said in the agent's log as `fresh-session`), so the turn starts a fresh session instead of relying on the CLI's
+  resume failure being recognised as a lost session (no Gemini resume-failure text from another home has been
+  measured); the key change is the reason, and it is the change the person made. A move with the SAME key is a key
+  home that could not be written this turn (`pinKeyAuth` fails, an antivirus or indexer holding its settings): the last
+  env is kept, so a passing write failure costs neither the conversation nor a turn on a home that chose a login.
 - The hook file in the Grok home (for a default-account agent, the person's own ~/.grok) is checked every turn
   instead of every start, so if something else keeps changing it Kosmos puts its own back each turn. That is what the
   Mac supervisor already does before every launch (#7976); an unchanged file is not rewritten.
@@ -49,8 +51,11 @@ existing account, while `kosmos accounts` tells the person to "add the key ... i
   first turn; the retry reads it;
 - CONTROL: the same wiring with only the per-turn read switched off (a rebuild yielding nothing) stays signed out;
 - a rebuild that throws keeps the last env;
-- a rebuild that moves the CLI home starts a fresh conversation, while the same home resumes it (control in the same
-  test).
+- a key change that moves the CLI home starts a fresh conversation and logs `fresh-session` once, while the same home
+  resumes it (control in the same test);
+- a home that moves with the same key keeps the last env and resumes the conversation.
+`engine/win32keyed.test.js` also checks the premise with the real `turnEnv`: a Gemini key file that appears between
+two turns (the person's settings choosing a login) moves `GEMINI_CLI_HOME` to the key home.
 `engine/win32keyed.test.js`: a hook file that cannot be written is logged once for three turns on one home, and
 again for a second home; once set up, the same failure coming back is logged again.
 Control run: with the `pump()` rebuild line removed, the first, wired and throw tests fail.
