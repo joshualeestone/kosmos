@@ -63,7 +63,7 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   settings its own tools were given, as before; CLAUDE_CODE_USE_BEDROCK and the other Bedrock switches are removed for
   every launch. AWS_CA_BUNDLE is never removed (a company TLS proxy). A Bedrock agent can use its profile for any AWS
   call the profile allows: 1b's form asks for a profile limited to Bedrock.
-- The page is untouched: /api/accounts/compat lists only key-kind vendors, so even with compat-bedrock-on the page
+- The page is untouched: /api/accounts/compat lists only key-kind vendors, listLive (the account list) leaves out AWS-kind rows, so even with compat-bedrock-on the page
   never offers its key form for Bedrock; the #6233 menu-words test exempts bedrock by name, and the exemption goes red
   the moment a menu row appears (1b removes it).
 - The add route refuses an AWS-kind vendor even with its switch on (round 1): it takes keys only, and 1b brings the
@@ -75,3 +75,5 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   and the caught throw turned off masking by value for every secret).
 - Model defaults for a Bedrock agent: Sonnet, Opus and Haiku ids from the row; the small, fast model is Haiku.
 - Tests: 66 in the four vendor files, 352 in the eleven other files that name the touched code; all pass.
+- Round 5: Claude Code 2.1.351's other provider switches (Mantle, Anthropic-on-AWS, gateway, Google Cloud) and their
+  addresses and keys are launch variables too, removed for every launch. Profile names may carry @ / : + = , (SSO).
