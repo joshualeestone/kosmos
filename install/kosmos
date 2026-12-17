@@ -4870,7 +4870,7 @@ cmd_reply_channel() {
 #   kosmos remind cancel r12
 # --stdin reads the text from standard input instead.
 remind_usage() {
-  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns, even while you wait on someone; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)'
+  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns; a question or blocker of your own does not hold it, except on Grok, Muse and some Gemini agents outside Windows; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)'
 }
 cmd_remind() {
   local sub="${1:-}" _tok="" _bt _n body ans rc=0 when_k="" when_v="" text="" use_stdin=0 id=""
@@ -4943,7 +4943,7 @@ cmd_remind() {
       let j; try { j = JSON.parse(s); } catch { j = null; }
       const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
-      if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer). Kosmos types it into your session once it is due and you are between turns, even while you wait on someone. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
+      if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer). Kosmos types it into your session once it is due and you are between turns. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
       if (j && j.ok === true && j.cancelled === true) { console.log("Cancelled. It will not be typed."); return; }
       if (j && j.ok === true && j.cancelled === false) { console.log("Nothing cancelled: " + (j.because || "there was nothing to cancel") + "."); process.exit(1); }
       if (j && typeof j.error === "string") { console.log("Kosmos did not do that: " + j.error + "."); process.exit(1); }
