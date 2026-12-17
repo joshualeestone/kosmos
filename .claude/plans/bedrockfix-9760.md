@@ -31,10 +31,9 @@ they name (search each changed function's name in the tests before the push).
 
 ## Weakest premise
 
-Two profiles whose names differ only in characters the folder name drops (`a.b` and `a-b`) share a folder name, so the
-second is refused as already added. Profile names like that are rare; the person can still add it from the command line
-with a name.
-
-
-That nothing on the agent page needs the model block for a Bedrock agent. Mona's 12-17 pictures show the page works
+- Two profiles whose names differ only in what the folder name drops or folds (`a.b` and `a-b`, or `Prod` and `prod`:
+  AWS profile names are case-sensitive, folder names here are lowercased) share a folder name, so the second is
+  refused as already added. Profile names like that are rare; it can still be added from the command line with a name.
+  The folder name stays short: the profile is capped at 64 characters before it is named, so at most about 90.
+- That nothing on the agent page needs the model block for a Bedrock agent. Mona's 12-17 pictures show the page works
 without it; a later Bedrock model choice (more than one model per account) would bring it back.
