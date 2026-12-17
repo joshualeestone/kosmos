@@ -72,7 +72,7 @@ const FIELD_MAX = 4000;
 /* kosmos#11358: `lines` keeps a line break (\n; \r\n, a lone \r, U+0085, U+2028 and U+2029 become \n) and still flattens every other control
    character, and keeps at most one blank line in a row (a run of empty lines would draw a row pages tall; spaces before a break go first, so a
    line of only spaces or tabs counts as blank). The number of lines is not capped: the 2000-character limit bounds it. Only a
-   message's own words ask for it (a 'said' row's text): JSON.stringify writes the break as the two
+   message's own words (and a bulk close's note, which is recorded as one) ask for it (a 'said' row's text): JSON.stringify writes the break as the two
    characters \n, so the row stays one physical line all the same. Every other field stays one line, and so does any
    place that shows a message on one line or types it into a session: each flattens at its own edge
    (chat.cleanMessage, tasklist's q, taskactphrase for the CLIs). */
@@ -83,7 +83,7 @@ function clean(v, lines = false) {
   if (typeof v === 'number' || typeof v === 'boolean') return v;
   const s = lines
     ? String(v).replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ')
-      .replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')   // reviews 2 and 3: a line of only spaces, tabs or no-break spaces is blank too
+      .replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '')   // reviews 2-4: a line of only spaces, tabs or no-break spaces is blank too; none at either end
     : String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
   return s.length > FIELD_MAX ? s.slice(0, FIELD_MAX) : s;
 }

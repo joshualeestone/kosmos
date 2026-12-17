@@ -111,6 +111,9 @@ test('a run of empty lines keeps at most one blank line', () => {
   // review 2: a line of only spaces or tabs is blank too
   assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a' + '\n\t '.repeat(50) + '\nb  \nc' }), true);
   assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\n\nb\nc');
+  // review 4: no blank line at either end (a bulk close's note is not trimmed before it is recorded)
+  assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: '\n \n done\n\n \n' }), true);
+  assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, ' done');
   // review 3: the Unicode line breaks are line breaks, and a line of only no-break spaces is blank
   assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a\u2028b\u2029c\u0085d' + '\n\u00a0'.repeat(5) + '\ne' }), true);
   assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\nb\nc\nd\n\ne');
