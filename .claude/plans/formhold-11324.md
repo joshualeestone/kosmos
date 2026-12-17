@@ -35,8 +35,18 @@ All three are from reading the code. The page check tries each one.
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 
-## Still to do
-- The second run, Mac and Linux.
+## From a run: provider messages and the page (card, item 4)
+- **Off another provider's form:** no. Grok's refusal, arriving after Gemini's form was opened, writes nothing and moves nothing.
+- **Off Claude's code field:** yes, without the guard (the control moved the page 696 px in Chromium, 729 in WebKit). Fixed here.
 
-## Checks so far
-`server.connect.test.js` (76) and eleven more test files that touch these functions pass.
+## Checks
+Run on 2026-12-17 on the code of 48ec926e53, Chromium and WebKit.
+
+| What | Where | Result |
+|---|---|---|
+| `render-connect-linux-stuck-5449.js` (sections 8, 8b to 8d are new) | Mac | 280 of 280 |
+| the same | Linux container | 280 of 280 |
+| `render-firstrun-reasons-11254.js` | Mac | 202 of 202 |
+| "Connected" stays in view after a held-back failure, Gemini and Grok, both sizes | Mac | in view in all 8 |
+
+Every case of section 8 has its control, with the guard and the holding off: the form leaves the view, or is closed. The unit tests that touch these functions pass.
