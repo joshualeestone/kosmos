@@ -107,8 +107,9 @@ test('#11311: the box as Claude Code 2.1.349 draws it with an end out of sight, 
     'unsent-box-more-above-80x24-2.1.349.txt': /^quoted line 30 .*closing words of the long message 11311$/,
     'unsent-box-more-above-named-80x24-2.1.349.txt': /^quoted line 25 .*closing words of the long message 11311$/,
     'unsent-box-more-above-longname-60x24-2.1.349.txt': /^quoted line 10 .*quoted line 16$/,
-    'unsent-box-more-both-ends-80x24-2.1.349.txt': /^quoted line 8 .*quoted line 14 of the report$/,
-    'unsent-box-more-below-80x24-2.1.349.txt': /^Report from another agent, .*quoted line 6 of the report$/,
+    'unsent-box-more-both-ends-80x24-2.1.349.txt': /^quoted line 8 .*quoted line 14 of the report ↓ 22 more$/,
+    'unsent-box-more-below-80x24-2.1.349.txt': /^Report from another agent, .*quoted line 6 of the report ↓ \d+ more$/,
+    'unsent-box-taller-than-pane-scrollback40-80x24-2.1.349.txt': /^quoted line 3 of .*1\. Yes 2\. No$/,
     'unsent-box-taller-than-pane-80x24-2.1.349.txt': /^quoted line 16 .*closing words of the long message 11311$/,
   };
   for (const [f, text] of Object.entries(recorded)) {

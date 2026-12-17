@@ -113,6 +113,11 @@ test('kosmos#11311: a long line left under a "more" edge is pressed by the next 
   const t = arm([boxUnderEdge(LONG + ' and words of a person', KEEP)]);
   assert.equal(chat.deliver('al', 'a later line', roster).inputHeld, true);
   assert.equal(t.enters() + t.pasted(), 0);
+  const below = scrolled.replace(RULE, '─── ↓ 5 more ' + '─'.repeat(67));
+  assert.notEqual(below, scrolled);
+  const b = arm([below]);
+  assert.equal(chat.deliver('al', 'a later line', roster).inputHeld, true, 'our line ends in sight, so the rows below it are not ours');
+  assert.equal(b.enters() + b.pasted(), 0);
   const NEXT = 'a short line that comes after the long one';
   const t2 = arm([scrolled, EMPTY, EMPTY, box(NEXT), EMPTY]);
   const v = chat.deliver('al', NEXT, roster);
