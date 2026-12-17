@@ -110,3 +110,81 @@ test('one restore at a time, whichever kind, and each kind sees and stops only i
   assert.deepEqual([last.restored, last.finished, 'secret' in last], [2, true, false]);
   assert.equal(job.status().last, null, 'Off dropped the personal answer');
 });
+
+const NONE = { state: 'none', running: false, startedAt: null };
+async function ended(answer) {
+  const c = children();
+  await board.refresh({ look: async () => RELEASED });
+  assert.equal(board.start(ID, 'k1', c.deps).ok, true);
+  c.made[0].emit('message', { done: answer });
+  await settle();
+  return c;
+}
+
+test('a restore that arrived whole is not offered again, and its result goes when another code is made', async () => {
+  await ended({ ok: true, restored: 41, finished: true });
+  const { last, ...rest } = await board.status({ fresh: true, deps: { look: async () => assert.fail('asked') } });
+  assert.deepEqual([rest, last.restored], [NONE, 41]);
+  assert.equal(board.start(ID, 'k1').code, 'another_restore');
+  board.codeChanged();
+  assert.deepEqual(await board.status(), { ...NONE, last: null });
+});
+
+test('a restore that ended another way is asked about at once, and can be started again', async () => {
+  await ended({ ok: true, restored: 1, failed: 1 });
+  let asks = 0;
+  const s = await board.status({ fresh: true, deps: { look: async () => { asks += 1; return RELEASED; } } });
+  assert.deepEqual([asks, s.state, s.last.failed], [1, 'released', 1]);
+});
+
+test('when Kosmos+ does not answer, what it said last stands; what it refuses is said, with whether the code was confirmed', async () => {
+  const down = async () => ({ state: 'unreachable', because: 'Kosmos+ could not be reached.' });
+  const no = async () => ({ state: 'unreachable', because: 'Kosmos+ says no.', code: 'restore_not_yours' });
+  await board.refresh({ look: down });
+  assert.deepEqual([(await board.status()).state, (await board.status()).confirmed], ['unreachable', undefined]);
+  for (const said of [{ state: 'waiting' }, RELEASED]) {
+    await board.refresh({ look: async () => said });
+    await board.refresh({ look: down });
+    assert.equal((await board.status()).state, said.state);
+  }
+  assert.equal(board.start(ID, 'k1', children().deps).ok, true);
+  job._resetForTests();
+  await board.refresh({ look: no });
+  assert.deepEqual([(await board.status()).state, (await board.status()).confirmed], ['unreachable', true]);
+  board.codeChanged();
+  await board.refresh({ look: no });
+  assert.equal((await board.status()).confirmed, undefined, 'a new code has not been confirmed');
+});
+
+test('an answer about a code that is gone is dropped, and the new code is asked about without waiting for it', async () => {
+  let answer = null;
+  const old = board.refresh({ look: () => new Promise((r) => { answer = r; }) });
+  await settle();
+  board.codeChanged();
+  await board.refresh({ look: async () => ({ state: 'waiting' }) });
+  answer(RELEASED);
+  await old;
+  assert.equal((await board.status()).state, 'waiting');
+});
+
+test('a personal restore is told when the one slot is the company\'s, and the other way round', async () => {
+  await board.refresh({ look: async () => RELEASED });
+  const c = children();
+  assert.equal('otherRunning' in job.status(), false);
+  board.start(ID, 'k1', c.deps);
+  assert.deepEqual([job.status().running, job.status().otherRunning], [false, true]);
+  assert.equal('otherRunning' in (await board.status()), false);
+});
+
+test('stopped while only telling Kosmos+ is left, the files that arrived are the answer', async () => {
+  await board.refresh({ look: async () => RELEASED });
+  const c = children();
+  board.start(ID, 'k1', c.deps);
+  c.made[0].emit('message', { arrived: { ok: true, restored: 7, world: { id: 'w', name: 'W' } } });
+  await settle();
+  assert.equal((await board.status()).running, true, 'not the end yet');
+  assert.equal(board.stop().ok, true);
+  await settle();
+  const { last } = await board.status();
+  assert.deepEqual([last.ok, last.restored, last.world.id, last.code, last.finished], [true, 7, 'w', undefined, undefined]);
+});

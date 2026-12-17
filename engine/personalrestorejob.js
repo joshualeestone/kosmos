@@ -142,12 +142,13 @@ function runChild(ask, deps = {}) {
     // A child gone without its answer. On close, not exit: close comes after the channel is read to its end, so an
     // answer sent just before the child exited is always read first.
     child.on('close', (code, signal) => {
-      if (!settled && errTail.trim()) { try { console.warn('personal restore: the child ended without an answer; its last words: ' + errTail.trim()); } catch { /* no console */ } }
+      if (!settled && errTail.trim()) { try { console.warn(ask.kind + ' restore: the child ended without an answer; its last words: ' + errTail.trim()); } catch { /* no console */ } }
       done({ gone: true, code, signal });
     });
     child.on('message', (m) => {
       if (settled || !m || typeof m !== 'object') return;
       if ('done' in m) { done(m.done); return; }
+      if ('arrived' in m) { if (deps.onArrived) deps.onArrived(m.arrived); return; }
       const q = m.mac;
       if (!q || !Number.isSafeInteger(q.id)) return;
       const answer = (got) => { if (!settled) { try { child.send({ macAnswer: { id: q.id, got } }); } catch { /* the child is gone */ } } };
@@ -183,14 +184,16 @@ function startOf(kind, key, id, deps = {}) {
   if (typeof key !== 'string' || !key || key.length > 1024) return refused('That backup is not on Kosmos+ any more.', 'no_such_backup');
   if (restoring) return refused('A restore is already running on this computer.', 'restore_running');
   if (kind === 'personal' && turningOff) return refused('Personal backup is being turned off, so nothing was restored.', 'not_on');
-  const mine = { kind, startedAt: Date.now(), stopped: false, child: null };
+  const mine = { kind, startedAt: Date.now(), stopped: false, child: null, arrived: null };
   restoring = mine;
   /* The worlds' base is the board's, read here: the child cannot see which world this board booted into
      (worldenv.bootedBaseDir is this process's own), and a world made under another base never reaches the switcher. */
   let base = null;
   try { base = deps.base || baseOfBoard(); } catch { base = null; }
   if (typeof base !== 'string' || !path.isAbsolute(base)) { restoring = null; return refused('this Kosmos could not tell where to put the restore, so nothing was restored'); }
-  runChild({ op: 'restore', kind, key, base, ...(id ? { id } : {}) }, Object.assign({}, deps, { onChild: (c) => { mine.child = c; } })).then((r) => r, () => null).then((r) => {
+  runChild({ op: 'restore', kind, key, base, ...(id ? { id } : {}) }, Object.assign({}, deps, { onChild: (c) => { mine.child = c; }, onArrived: (r) => { mine.arrived = r; } })).then((r) => r, () => null).then((r) => {
+    // A company restore whose files were already in their Kosmos when it ended: that is its answer, not the stop.
+    if (mine.arrived && (!r || r.gone)) r = mine.arrived;
     // r: the child's answer; { gone, code, signal } when it ended without one; null when it never started.
     const how = r && r.gone ? (r.signal ? ` (it was ended by ${r.signal})` : Number.isSafeInteger(r.code) ? ` (it exited with code ${r.code})` : '') : '';
     const cut = !r ? { ok: false, because: 'the restore could not start on this computer' }
@@ -223,7 +226,8 @@ function statusOf(kind, opts = {}) {
     if (was.details) shown.details = { failedCount: counted(was.details.failed), leftOutAtBackup: was.details.leftOutAtBackup };
   }
   const here = !!restoring && restoring.kind === kind;
-  return { running: here, startedAt: here ? restoring.startedAt : null, last: shown };
+  // otherRunning: the one slot is the other kind's, so a start here is refused though nothing of this kind runs.
+  return { running: here, startedAt: here ? restoring.startedAt : null, last: shown, ...(restoring && !here ? { otherRunning: true } : {}) };
 }
 
 /* The person's Stop. The answer arrives through start's own settle, so the slot frees there, as on any end. */
@@ -272,7 +276,7 @@ function resetForTests() {
 function forKind(kind) {
   if (!Object.hasOwn(ROUTES_OF, kind)) throw new Error('no such kind of restore');
   return { list: (id, deps) => listOf(kind, id, deps), start: (key, id, deps) => startOf(kind, key, id, deps),
-    status: (opts) => statusOf(kind, opts), stop: () => stopOf(kind) };
+    status: (opts) => statusOf(kind, opts), stop: () => stopOf(kind), dropLast: () => { last[kind] = null; } };
 }
 const list = (deps) => listOf('personal', null, deps);
 const start = (key, deps) => startOf('personal', key, null, deps);

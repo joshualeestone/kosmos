@@ -192,6 +192,7 @@ async function restoreFiles(pick, opts = {}) {
     const out = await shared.withKeys(d, keys, pick, opts, howFor(found.restore));
     // With files that failed, the restore is kept, so the person can try it again or pick an older backup.
     if (out.ok !== true || out.failed) return out;
+    if (typeof opts.onArrived === 'function') opts.onArrived(out);
     return Object.assign(out, { finished: await finish(d, opts, found.restore.id, keys.code) });
   });
 }
