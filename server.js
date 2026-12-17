@@ -3958,11 +3958,6 @@ function agentsByAccountWalk(runner, { skipGuide = false, readRoster = null } = 
   }
   return { entries, complete, roster: known.roster };   // kosmos#7152 review 3: the roster read here, so a caller need not take a second
 }
-/* kosmos#11426: the agents of ANOTHER Kosmos on this computer on account folder `dir` (the default account when
-   `isDefault` and the agent carries no configDir), each named with its Kosmos. { names, complete }, fail-closed like
-   enumerateAgentsOnAccount. Kept apart from that function's `usedBy` on purpose: the disconnect-and-stop paths stop
-   the agents in `usedBy`, and this board must never stop, or try to stop, an agent of another Kosmos. A removed agent
-   there does not count, as here. */
 /* kosmos#11426: one folder compare for the walks that now include another Kosmos's launch files, which may spell a
    folder in another case on Windows (a case-blind file system there). */
 function sameAccountFolder(a, b) {
@@ -3970,6 +3965,11 @@ function sameAccountFolder(a, b) {
   const y = path.resolve(b);
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
 }
+/* kosmos#11426: the agents of ANOTHER Kosmos on this computer on account folder `dir` (the default account when
+   `isDefault` and the agent carries no configDir), each named with its Kosmos. { names, kosmoses, complete }, fail-closed like
+   enumerateAgentsOnAccount. Kept apart from that function's `usedBy` on purpose: the disconnect-and-stop paths stop
+   the agents in `usedBy`, and this board must never stop, or try to stop, an agent of another Kosmos. A removed agent
+   there does not count, as here. */
 function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
   let got;
   try { got = require('./engine/otherkosmosagents').otherKosmosAgents(runner, { includeRemoved: false }); }
@@ -3993,7 +3993,12 @@ function usedElsewhereRefusal(dir, isDefault, runner, here) {
   const el = agentsOfOtherKosmosOnAccount(dir, isDefault, runner);
   if (!el.complete) return { error: 'we could not check the agents of the other Kosmoses on this computer, so nothing was changed', usedBy: [] };
   if (!el.names.length) return null;
-  const mine = (Array.isArray(here) ? here : []).filter((n) => typeof n === 'string' && n);
+  // This Kosmos's own agents by the name the person knows too (the profile's display name), as the others are.
+  const mine = (Array.isArray(here) ? here : []).filter((n) => typeof n === 'string' && n).map((n) => {
+    try { const prof = store.readProfile(n); if (prof && typeof prof.displayName === 'string' && prof.displayName.trim()) return prof.displayName.trim(); }
+    catch { /* the machine name */ }
+    return n;
+  });
   const all = [...el.names, ...mine];
   const one = all.length === 1;
   const where = el.kosmoses === 1 ? 'that Kosmos' : 'each of those Kosmoses';

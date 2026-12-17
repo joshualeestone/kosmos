@@ -182,7 +182,7 @@ test('#11426 reader: an unreadable removed list or profiles folder in another Ko
   assert.equal(okA.otherKosmosAgents('gemini').complete, true, 'CONTROL: without the broken Kosmos the answer is complete');
 });
 
-test('#11426 reader: this Kosmos is found in the registry through a symlinked spelling of its folder', require('./test-support/skip-on-win32').skipOnWin32('a symlink needs rights a Windows runner may not have'), () => {
+test('#11426 reader: this Kosmos is found in the registry through a symlinked spelling of its folder', { skip: require('./test-support/skip-on-win32').skipOnWin32('a symlink needs rights a Windows runner may not have') }, () => {
   const link = path.join(SANDBOX, 'data-link');
   if (!fs.existsSync(link)) fs.symlinkSync(BASE, link);
   const got = okA.otherKosmosAgents('gemini', { deps: { myRoot: link } });
@@ -230,7 +230,7 @@ test('#11426: Disconnect refuses, naming the Kosmos, when another Kosmos\'s agen
   const dir = geminiAccount('sharedwork');
   workAgentOn('wkuser', 'gemini', dir, { displayName: 'Wren' });
   // An agent of THIS Kosmos on the same account: named in the words, never offered to stop.
-  store.writeProfile('heregem', { role: 'writer' });
+  store.writeProfile('heregem', { role: 'writer', displayName: 'Hugo' });
   const pp = jobfix.jobPath('heregem');
   fs.mkdirSync(path.dirname(pp), { recursive: true });
   fs.writeFileSync(pp, jobfix.jobFor('heregem', '/mock/gemini', '/bin/tmux', null, dir, 'gemini'));
@@ -240,7 +240,7 @@ test('#11426: Disconnect refuses, naming the Kosmos, when another Kosmos\'s agen
   assert.deepEqual(j.usedBy, [], 'another Kosmos\'s agent must never be in usedBy, which disconnect-and-stop stops');
   assert.deepEqual(j.usedElsewhere, ['Wren (in the Kosmos called Work)'], 'the refusal must use the name the person knows the agent by');
   assert.match(j.error, /Open that Kosmos/);
-  assert.match(j.error, /heregem/, 'this Kosmos\'s own agent on the account was not named');
+  assert.match(j.error, /Hugo/, 'this Kosmos\'s own agent on the account was not named by its display name');
   assert.equal(fs.existsSync(geminiAccounts.keyFile(dir)), true, 'the account was taken despite the refusal');
 });
 
@@ -291,11 +291,10 @@ test('#11426: a registry that cannot be read is "cannot tell": Disconnect refuse
     assert.match(j.error, /could not check/);
     geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
     const keyless = lapsedGemini();
-    const free = geminiAccounts.nextWorkDir(undefined, () => true);   // the first folder that does not exist yet
     const a = await send('POST', '/api/accounts/gemini/apikey', { key: 'AIzaSy-unreadable-reg-key-114260' });
     assert.equal(a.status, 200, JSON.stringify(await a.json()));
     assert.equal(fs.existsSync(geminiAccounts.keyFile(keyless.dir)), false, 'a keyless folder was handed out while we could not tell');
-    assert.notEqual(free.dir, keyless.dir, 'CONTROL: the keyless folder must be an existing one');
+    assert.equal(fs.existsSync(keyless.dir), true, 'CONTROL: the keyless folder must exist, or nothing could have taken it');
   } finally {
     fs.writeFileSync(REGISTRY, GOOD_REGISTRY);
   }
