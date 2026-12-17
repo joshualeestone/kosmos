@@ -38,23 +38,28 @@ env:
 jobs:
   oldest:
     name: keyboard and chat list on the oldest iOS
-    # kosmos#9932 (Splinter 11:25 and 12:13): macos-latest carries iOS 26.2 at the oldest. macos-15 carries iOS 18.5
-    # and 18.6 beside Xcode 26.x (runner-images macos-15-arm64, 2026-11-30), so the app is built once there with its
-    # newest Xcode 26 and drawn on its oldest runtime. If that Xcode cannot build the app, this run is red at the build,
-    # and the next step is to build on macos-latest and run those products here (ui-sample.sh --build-only/--products).
-    runs-on: macos-15
-    timeout-minutes: 75
+    # kosmos#9932: macos-latest's newest image carries iOS 26.2 at the oldest, and macos-15's newest Xcode (26.3) cannot
+    # build the app: run 48883750563 and run 49970878318 each failed on a different "unable to type-check in reasonable
+    # time", in code the newer compilers build, so chasing them on 26.3 never ends. So the app is built with the same
+    # Xcode as ios.yml (macos-latest's default), and an OLDER iOS runtime is downloaded onto that runner first, the oldest
+    # of the candidates below that Apple serves to this Xcode; ui-sample.sh --oldest then draws on it.
+    runs-on: macos-latest
+    timeout-minutes: 100   # the runtime download is several GB
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: the newest Xcode 26 on this image (its default is Xcode 16, which cannot build the app)
+      - name: download an older iOS runtime (the oldest of these Apple serves to this Xcode)
         run: |
-          x=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | grep -E '/Xcode_26\.[0-9]+(\.[0-9]+)?\.app$' | sort -V | tail -1)
-          [ -n "$x" ] || { echo "::error::no Xcode 26 on this image"; ls -d /Applications/Xcode*.app; exit 1; }
-          sudo xcode-select -s "$x/Contents/Developer"
-          echo "selected: $x" >> "$GITHUB_STEP_SUMMARY"
+          xcodebuild -version
+          got=""
+          for v in 17.5 18.6; do
+            if xcodebuild -downloadPlatform iOS -buildVersion "$v"; then got="$v"; break; fi
+            echo "::warning::iOS $v could not be downloaded for this Xcode; trying the next"
+          done
+          [ -n "$got" ] || { echo "::error::no older iOS runtime could be downloaded"; exit 1; }
+          echo "downloaded: iOS $got" >> "$GITHUB_STEP_SUMMARY"
 
       - name: which runtime (every iOS runtime this runner carries)
         run: |
