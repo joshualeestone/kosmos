@@ -1,0 +1,70 @@
+'use strict';
+// Browser-check-surface: data-lives plus-data-lives dl-lead data-cloud-only
+/**
+ * kosmos#10085: Settings > Computer, "Where your data lives".
+ * The lead sentence, "We don't store your data", is not true on a Cloud machine, so the page there must never show it,
+ * nor the line that says we cannot read what passes through sealed. CONTROL: a person's own computer shows both, so
+ * the reading can find them. The Kosmos+ box names the machine it is on, and its link opens this box.
+ * HERMETIC: loads web/index.html over file://, no board. Cloud is the served metas the board writes.
+ *
+ *   NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-datalives-10085.js
+ */
+const nodePath = require('path');
+const { chromium } = require('playwright');
+
+const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
+const results = [];
+function check(name, pass, detail) {
+  results.push({ name, pass: Boolean(pass) });
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${!pass && detail ? '  ' + detail : ''}`);
+}
+
+async function arm(browser, cloud) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.setInterval = () => 0; });
+  await page.goto('file://' + PAGE);
+  const got = await page.evaluate((isCloud) => {
+    if (isCloud) {
+      for (const [n, v] of [['kosmos-platform', 'linux'], ['kosmos-cloud-machine', '1']]) document.querySelector('meta[name="' + n + '"]').setAttribute('content', v);
+    }
+    applyPlatformCopy(document);
+    showTab('settings'); settingsGo('mac');
+    // innerText leaves out what is not shown, but only for an element that is itself drawn.
+    const box = document.getElementById('data-lives');
+    const text = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
+    const drawn = box.getClientRects().length > 0;
+    const plus = document.querySelector('.plus-privacy').textContent;
+    settingsGo('plus');
+    document.getElementById('plus-data-lives').click();
+    return { text, drawn, plus, opened: !document.getElementById('s-sec-mac').hidden && document.activeElement === box };
+  }, cloud);
+  await page.close();
+  return Object.assign(got, { errors });
+}
+
+(async () => {
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+  const own = await arm(browser, false);
+  const cloud = await arm(browser, true);
+  const STORE = /We don't store your data/i;
+  const SEALED = /we can't read them/i;
+  const HOSTED = /Your Kosmos is on a machine we run for you/;
+  check('both boxes are drawn', own.drawn && cloud.drawn);
+  check('CONTROL own computer: the sentence and the sealed line are shown', STORE.test(own.text) && SEALED.test(own.text), own.text);
+  check('own computer: Cloud is named as a choice, and it is not told it is one', /Kosmos Cloud is the choice/.test(own.text) && !HOSTED.test(own.text), own.text);
+  check('cloud: leads with the machine we run', HOSTED.test(cloud.text), cloud.text);
+  check('cloud: never says we do not store the data, or cannot read it', !STORE.test(cloud.text) && !SEALED.test(cloud.text), cloud.text);
+  for (const [n, t] of [['own computer', own.text], ['cloud', cloud.text]]) {
+    check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
+    check(`${n}: every kind of thing that reaches us is listed`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Names.', 'Help before your AI is connected.', 'A start signal.'].every((w) => t.includes(w)), t);
+  }
+  check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
+  check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
+  check('no page errors', own.errors.length + cloud.errors.length === 0, own.errors.concat(cloud.errors).join(' | '));
+  await browser.close();
+  const failed = results.filter((r) => !r.pass);
+  console.log(`\n${results.length - failed.length}/${results.length} passed`);
+  process.exit(failed.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
