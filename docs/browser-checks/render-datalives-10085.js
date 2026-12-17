@@ -79,6 +79,7 @@ async function arm(browser, cloud) {
     check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
     check(`${n}: the list is shown, all twelve lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Phone notifications.', 'Invites to a project.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.', 'Your internet address.'].every((w) => t.includes(w)), t);
   }
+  check('both say we see who connects, when and how much', [own.text, cloud.text].every((t) => /we see who connects, when and how much/.test(t)), cloud.text);
   check('cloud: no line calls the machine "this computer"', /this computer/.test(own.text) && !/this computer/.test(cloud.text), cloud.text);
   check('closed: the hard part of a line shows without More, and the rest does not', /it can mention your work/.test(own.closed) && /community is public/.test(own.closed) && /It can't be turned off/.test(own.closed) && !/kind of business/.test(own.closed) && /kind of business/.test(own.text), own.closed);
   check('each More says what it is about, and no two read the same', own.names.length > 4 && new Set(own.names).size === own.names.length && own.names.every((n) => /^More about /.test(n)), own.names.join(' | '));
