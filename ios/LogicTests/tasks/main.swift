@@ -569,7 +569,7 @@ let missedAgain = Board.TasksRead(tasks: [missedDown, row(2, "working")], roster
 let notPulled = Tasks.keepingPlaces(movedOnce, with: missedAgain, project: nil, released: [missedDown.id])
 check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number) == [1], "a left row that misses again keeps its place until the next layout")
 check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
-check(viewCode.contains(".onChange(of: listInput) { now in if now.pulls != laidOutPulls { layOut(now) } else { update(now) } }"), "a new read, a release (also one that comes after an equal read) and a pull each reach the list, with the new values")
+check(viewCode.contains(".onChange(of: listInput) { now in if now.read != nil && now.pulls != laidOutPulls { layOut(now) } else { update(now) } }"), "a pull that got no read goes to update, which carries nothing over; a new read, a release (also one that comes after an equal read) and a pull each reach the list, with the new values")
 check(viewCode.contains("ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, project: project, pulls: pulls)"), "the value handed over carries all five, the picked project too")
 check(viewCode.contains("if laidOutFor != project || shown.isEmpty { layOut(now); return }"), "a newly picked project is laid out afresh, from the same value")
 let listCode = viewCode.components(separatedBy: " struct TasksView: View {").dropFirst().first ?? ""
