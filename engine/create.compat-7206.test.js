@@ -293,6 +293,16 @@ test('#9760 piece 1b: a Bedrock inference-profile id reads as its Claude model; 
   assert.doesNotMatch(status.modelDisplayName('us.anthropic.titan-x'), /Claude/, 'a non-Claude id behind the prefix was named Claude');
 });
 
+test('#9760: a Bedrock inference-profile id has its Claude model\'s memory size, so the agent\'s memory is not Unknown', () => {
+  const status = require('./status');
+  const plain = status.limitFor('claude-sonnet-5-5');
+  assert.ok(plain && plain.limit > 0, 'CONTROL: the plain Claude id has a memory size');
+  assert.deepEqual(status.limitFor('us.anthropic.claude-sonnet-5-5'), plain);
+  assert.deepEqual(status.limitFor('eu.anthropic.claude-sonnet-5-5-v1:0'), plain, 'the -v1:0 version suffix');
+  assert.deepEqual(status.limitFor('us.anthropic.claude-haiku-5-5'), status.limitFor('claude-haiku-5-5'));
+  assert.equal(status.limitFor('us.anthropic.titan-x'), null, 'a non-Claude id behind the prefix was given a Claude size');
+});
+
 test('a DeepSeek agent\'s problems name DeepSeek and its key, never a Claude sign-in; a Claude agent is unchanged', () => {
   const { accountProblemOf } = require('./accountproblem');
   const failing = cardsFor({ [DS]: ['auth_failed', 'Dee'], [CL]: ['auth_failed', 'Cee'] });
