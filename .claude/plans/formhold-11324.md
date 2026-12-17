@@ -37,6 +37,8 @@ Round 1 (Sonnet): a failure held back was never forgotten when the board said so
 
 Round 2 (Opus): a press of Claude's Connect left Meta's form open, so the code step the person had just asked for was held back; it closes now. Switching from one provider to another counted as a closed form for the moment before the next one opened, and moved the page; it waits for that form now. ChatGPT's form could open by itself after the press (its tool check or its download finishing later); it does not now. The lines written under Claude's box (a download is needed, the start failed, Cancel refused) are owed like a failure. A box taller than the window counts as seen when it fills the window.
 
+Round 3 (Sonnet): the README row's last sentence read as cut off; removed. Two others are not faults: what is compared to forget a held-back failure is built from the same raw phase and reason on both sides, and a provider's press always ends in a form, another press, or a line that says it is connected.
+
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 
