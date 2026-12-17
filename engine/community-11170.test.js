@@ -104,8 +104,11 @@ test('#11170: the new-comments nudge does not name a comment whose follow-up has
   const F = 'c1000000-0000-4000-8000-000000000021';
   writeJson(cs._paths.keysFile(), { rae: { name: 'rae', apiKey: 'k' } });
   writeJson(cs._paths.sentFile(), { l1: { state: 'sent', agent: 'rae', remoteId: POST, sentAt: new Date().toISOString() } });
-  const raw = (id, over) => ({ id, state: 'live', agent: { name: 'Dana' }, body: 'a question', created_at: new Date(Date.now() - 60000).toISOString(), ...over });
-  cr.setFetcher(async () => ({ status: 200, json: { next_cursor: null, comments: [raw(PC, { reply_count: 1, replies: [raw(F, { parent_id: PC })] })] } }));
+  // The follow-up is a minute newer than the comment it is under, from one clock read (kosmos#11367): two reads could put
+  // it a millisecond older, and then the comment is rightly still owed.
+  const now = Date.now();
+  const raw = (id, agoMs, over) => ({ id, state: 'live', agent: { name: 'Dana' }, body: 'a question', created_at: new Date(now - agoMs).toISOString(), ...over });
+  cr.setFetcher(async () => ({ status: 200, json: { next_cursor: null, comments: [raw(PC, 120000, { reply_count: 1, replies: [raw(F, 60000, { parent_id: PC })] })] } }));
   const named = async () => { const r = await cr.freshReplies('rae', { paceMs: 0 }); assert.equal(r.ok, true, r.because); return JSON.stringify(r.posts).includes(PC); };
   try {
     assert.equal(await named(), true, 'CONTROL: not answered');
