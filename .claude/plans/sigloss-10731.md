@@ -23,9 +23,11 @@ while bash was inside the command substitution. The check polls through command 
 
 ## The call
 
-Change the test, not the check. `sigsend` sends the signal; if the check is still running 4 s later AND still catches
-that signal (the trap never ran; once it has, cleanup's `trap ''` sets it to ignored), it sends it again, at most twice
-more, and the passing case prints a note naming each reading. The case passes only on exit 2 with its agent removed, so a broken trap
+Change the test, not the check. `sigsend` sends the signal; if 4 s later the check is still running, still catches that
+signal, and the fake board has recorded no removal since the send (removing its agents is the first thing cleanup
+does, so a check whose trap ran and is only slow is left alone), it sends it again, at most twice more, and the passing
+case prints a note naming each reading. Whether cleanup's `trap ''` clears the caught bit was not measured; nothing
+relies on it. The case passes only on exit 2 with its agent removed, so a broken trap
 still fails. Without /proc (the Mac) nothing can tell, so nothing is resent there.
 
 A control case runs a copy of the check whose trap swallows the first signal: it must exit 2, agent removed, with the

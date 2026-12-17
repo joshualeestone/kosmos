@@ -845,24 +845,27 @@ sigafter() {
   one="$(sigpend "$pid" "$sig")"
   case "$one" in exited*) printf '%s' "$one" ;; *) sleep 3; printf '%s; 3 s later: %s' "$one" "$(sigpend "$pid" "$sig")" ;; esac
 }
-# sigsend <pid> <signal name>: sends it, and again (at most twice more) while it is lost. bash 5.2 (ubuntu-latest's) can drop a
-# trapped signal that lands while it runs a command substitution, which the check does every poll: measured on a hosted
-# ubuntu-24.04 runner (kosmos#10731), a tight $(...) loop lost 12 of 2000 HUPs and 9 of 2000 PIPEs, bash 5.3 lost none.
-# Lost means: still running 4 s later and the signal still CAUGHT, so the trap has not run within 4 s (lost, or put off
-# behind a foreground child; the check's longest one after its first agent is a sleep 1). Once the trap has run,
-# cleanup's trap '' (its first line) sets it to ignored, so a check that is only slow to finish its cleanup is not
-# sent another. Up to two resends: the CONTROL below swallows its first signal on purpose, so its verdict would
-# otherwise rest on one. Without /proc (the Mac) nothing
-# can tell, so nothing is sent again. The case still passes only on exit 2 with its agents removed, so a broken trap
-# still fails. Sets krc, lost (the reading before each resend, or empty) and after.
+# sigsend <pid> <signal name>: sends it, and again (at most twice more) while it is lost. bash 5.2 (ubuntu-latest's)
+# can drop a trapped signal that lands while it runs a command substitution, which the check does every poll: measured
+# on a hosted ubuntu-24.04 runner (kosmos#10731), a tight $(...) loop lost 12 of 2000 HUPs and 9 of 2000 PIPEs; bash
+# 5.3 lost none. Lost means, 4 s after the send: the check is still running, the signal is still CAUGHT (/proc), and
+# the fake board has recorded no removal since the send. Removing its agents is the first thing the check's cleanup
+# does, so a check whose trap ran and is only slow to finish is not sent another. (Whether cleanup's trap '' also
+# clears the CAUGHT bit was not measured, so nothing here relies on it.) A trap put off behind a foreground child
+# for over 4 s would read as lost; the check's longest one after its first agent is a sleep 1. Up to two resends: the
+# CONTROL below swallows its first signal on purpose, so its verdict would otherwise rest on one. Without /proc (the
+# Mac) nothing can tell, so nothing is sent again. The case still passes only on exit 2 with its agents removed, so a
+# broken trap still fails. Sets krc, lost (the reading before each resend, or empty) and after.
 sigsend() {
-  local pid="$1" sig="$2" num cgt i tries=0
+  local pid="$1" sig="$2" num cgt i r0 tries=0
   num="$(kill -l "$sig" 2>/dev/null)"
+  r0=$(( $(cat "${ST}.removed" 2>/dev/null | wc -l) ))
   kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; lost=""
   while :; do
     i=0
     while [ "$i" -lt 40 ]; do case "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" in ''|Z*) break ;; esac; sleep 0.1; i=$((i+1)); done
     [ "$i" -ge 40 ] && [ "$tries" -lt 2 ] && [ -n "$num" ] && [ -r "/proc/$pid/status" ] || break
+    [ "$(( $(cat "${ST}.removed" 2>/dev/null | wc -l) ))" = "$r0" ] || break
     cgt="$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
     [ "$(( (0x${cgt:-0} & (1 << (num - 1))) != 0 ))" = 1 ] || break
     tries=$((tries + 1)); lost="${lost:+$lost; then }$(sigpend "$pid" "$sig")"
