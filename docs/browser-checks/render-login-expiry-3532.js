@@ -474,7 +474,7 @@ const CASES = [
 
   /* kosmos#11388: an agent on another AI account than Kosmos started it on. The same stub at the network edge, for
      data.accountDrifts; the page's own poll and paintAccountDrifts draw it. [] is the control. */
-  const DRIFT = [{ agents: ['mona'], names: ['Mona Lisa'], running: '/Users/someone/.claude-account-c', launched: null,
+  const DRIFT = [{ agents: ['mona'], names: ['Mona Lisa'], running: '.claude-account-c', launched: null,
     runningEmail: null, launchedEmail: 'mona@example.com' }];
   for (const [key, drifts, phone] of [['drift', DRIFT, false], ['drift phone', DRIFT, true], ['drift none (CONTROL)', [], false]]) {
     const pg = await b.newPage({ viewport: { width: 1400, height: 800 } });
@@ -497,7 +497,7 @@ const CASES = [
       chk(/An agent is on a different AI account than Kosmos started it on/.test(txt), key + ': the notice renders its headline', JSON.stringify(txt));
       chk(/Mona Lisa: Kosmos started it on mona@example\.com, and it is running on the account in \.claude-account-c\./.test(txt),
         key + ': it names the agent and both accounts', JSON.stringify(txt));
-      chk(!txt.includes('/Users/someone'), key + ': the home folder path is not shown', JSON.stringify(txt));
+      chk(!txt.includes('/'), key + ': no path is shown', JSON.stringify(txt));
       const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       chk(wide <= 0, key + ': no sideways scroll', String(wide));
       const box = await pg.$('#acct-drift-slot');

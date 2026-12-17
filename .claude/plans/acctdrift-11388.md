@@ -22,17 +22,25 @@ is silent.
   has no job, a non-Claude agent, Windows (no pane environment; the login notice reads the job there, so the two
   would always agree).
 
-## Plan
+## Plan (as built; review round 1 changed steps 2 and 3, see below)
 1. engine/accountdrift.js (new): `launchCcdFromText(text, linux)` (the plist/unit parse, moved from
-   setup-assistant.agentJobConfigDirs, which then calls it), `launchCcd(name, platform)` ({ ok, ccd } or null),
-   `sameAccount(a, b)` and `driftOf(name, running, launched)`, `groupDrifts(readings)` like clientupdate.groupUpdates.
-2. engine/status.js: `computeAccountDrifts(panes, nowMs)` reusing the login notice's per-pane reads; snapshot field
-   `accountDrifts: [{ running, launched, agents }]`. Job file reads cached per name for the login TTL.
-3. web/index.html: the agent card shows one line when its sessionName is in accountDrifts: "On another AI account
-   than it was started with: running on <folder>, its launch file names <folder>." Folder shown by its last part
-   (".claude-account-b"), "the default account" for unset; never the home path.
-4. Tests: accountdrift unit (parse both formats, XML escapes, set/unset/same/different, ~ and trailing slash,
-   skips); status compute with seams; the card line (page test + browser check).
+   setup-assistant.agentJobConfigDirs, which now calls it), `launchCcd(name, opts)` (`{ ccd }`, or null when there is
+   no readable Claude job), `folderOf`, `sameAccount(a, b, home)`, `driftOf(read, launched, home)` and
+   `groupDrifts(readings)`.
+2. engine/status.js: `computeAccountDrifts(panes, nowMs)` reusing the login notice's per-pane reads. Judged only while
+   the process that read came from is alive, and the launch file is read once per process (again when the pid
+   changes), so a move is never judged across two processes. Emails and names are kept a login TTL. Snapshot field
+   `accountDrifts: [{ agents, names, running, launched, runningEmail, launchedEmail }]`, where running and launched
+   are a folder's last part ('' for the home folder itself, null for the default account); no full path leaves the
+   board.
+3. web/index.html: one notice in its own slot beside the sign-in notice (not a line on the agent card: the sign-in
+   notice is where a person already looks for an account problem, and one notice covers several agents on the same
+   pair). Words: "An agent is on a different AI account than Kosmos started it on. <Name>: Kosmos started it on
+   <account>, and it is running on <account>." An account is its email, else "the account in <folder>", "the account
+   in your home folder", or "the default account". A phone keeps the second line.
+4. Tests: engine/accountdrift-11388.test.js (parse, compare, the pane-read parse, the snapshot field, a move, the
+   caches, the page notice lifted from the page); render-login-expiry-3532 draws it at desktop and phone with an
+   empty control.
 
 ## Not here (follow-ups on the card)
 - Putting it back automatically: a restart may inherit the same server environment (#11382), so the line states the
@@ -44,7 +52,10 @@ That the pane leader's environment is the agent's account. The login notice alre
 #7194 and #9486); a pane where the leader is a shell that started claude (recover-sessions) reads as unset and could
 show a false line. Check: the login notice's read follows the same leader, so test what it does for that case first.
 
-**Checked 12-17:** ccdFromPsEnv returns null (unset) for ANY text without the variable, including a shell whose
-environment macOS hides. So the pane read also records whether it saw an environment at all (a HOME= entry, the
-supervisor always passes one; rootFromPsEnv's rule), and a drift is judged only on a read that saw one. Otherwise
-skipped: silence, never a false line.
+**Checked 12-17:** ccdFromPsEnv returns null (unset) for ANY text without the variable. So the pane read also records
+whether it speaks for the agent's environment (`envSeen`): a HOME= entry (the supervisor always passes one;
+rootFromPsEnv's rule; a shell started by login(1) shows none), and, after review round 1, a leader that is not a
+shell (a shell that then ran `CLAUDE_CONFIG_DIR=x claude` shows its own environment, without x). Otherwise skipped:
+silence, never a false line. Remaining gap: a non-shell wrapper (say `env` or a script runner) that sets the variable
+for its child would read as the wrapper's environment; the supervisor launches claude directly, so none exists today
+(measured 12-17: every one of the 21 tmux pane leaders on the fleet computer is `claude`).
