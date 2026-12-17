@@ -1076,7 +1076,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse }
   }
   // A reauth stages in a fresh unlabelled slot and ignores `label` (the account
   // keeps its own name); a new sign-in resolves by label as before.
-  const spot = resolveFreshChatgptDir(reauth ? null : label, { own: Boolean(reauth), inUse });
+  const spot = resolveFreshChatgptDir(reauth ? null : label, { own: Boolean(reauth), inUse: reauth ? undefined : inUse });
   if (spot.error) return { ok: false, because: spot.error };
   // Reserve the work slot for the life of this sign-in, so a concurrent start is
   // handed a different one (see resolveFreshChatgptDir / nextWorkDir). For a reauth,

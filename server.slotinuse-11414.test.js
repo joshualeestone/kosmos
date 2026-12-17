@@ -120,6 +120,16 @@ test('#11414 an OpenAI key added WITH the signed-out account\'s own name still g
   } finally { fs.rmSync(used, { recursive: true, force: true }); }
 });
 
+test('#11414 the advice for two agents names the move once, on each agent\'s page', () => {
+  const used = signedOut('codex', 1);
+  agentOn('advice-two-a-11414', 'codex', used); agentOn('advice-two-b-11414', 'codex', used);
+  try {
+    const row = require('./engine/signedoutaccounts').signedOutRows([{ sessionName: 'advice-two-a-11414', name: 'Ada' }, { sessionName: 'advice-two-b-11414', name: 'Bo' }],
+      { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
+    assert.match(row.connection.because, /To fix it, move them to another account, in AI Settings on each agent’s page\. You can add one in Settings > AI Models\.$/);
+  } finally { fs.rmSync(used, { recursive: true, force: true }); }
+});
+
 /* The advice is the move, so the move is run for each provider the advice is given for. */
 for (const [runner, provider, mod] of [['codex', 'openai', null], ['gemini', 'google', './engine/geminiaccounts'], ['grok', 'xai', './engine/grokaccounts']]) {
   test(`#11414 the advice on a signed-out ${runner} account works: its agent moves to another account`, () => {
