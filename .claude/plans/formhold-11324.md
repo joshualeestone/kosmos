@@ -19,9 +19,16 @@ Closing the other form can be its success ("Grok is connected"), and the page th
 
 What is owed lives in the page: after a reload an old failure is met on arriving and does not move the page, as on main.
 
+## Found while writing the page check (fixed here)
+- **A press of Claude's Connect with another form open** left that form open, so the code step the person had just asked for would have been held back. The press now closes other providers' forms, as it already did when the download question opens.
+- **Connect's late answer "a download is needed first"** opened that question and closed the other form, with the key half typed in it. With another form open it now says so in Claude's line, and the next press asks.
+- **A key refused late** can take the page off Claude's code field (`frRevealReason` had no guard). It now leaves the page alone while the cursor is in that field.
+
+All three are from reading the code. The page check tries each one.
+
 ## Still to do
-- The page check: 8 cases (two engines, 390x844 and 1024x640, a Gemini and a Grok key) for the failure, the code step, the late link, Connect's answer and a refused Cancel, each with a control without the guard or the holding; held back, then shown once after closing and on coming back; with no form open as before.
-- From a run: can #11255's messages (`frRevealReason`, no guard) move the page off another form, or off Claude's code field? From reading, the second looks possible. And an OpenAI form that stays open after leaving the step.
+- Run the page check (sections 8, 8b, 8c of `render-connect-linux-stuck-5449.js`), each control included, Mac and Linux.
+- The weakest part above, and an OpenAI form that stays open after leaving the step.
 
 ## Checks so far
-`server.connect.test.js` (13 matching tests) and three connect test files (35) pass. Nothing run in a browser.
+`server.connect.test.js` (76) and four more connect and guard test files (41) pass. Nothing run in a browser yet.
