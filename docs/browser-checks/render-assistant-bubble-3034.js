@@ -960,6 +960,84 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     await page.waitForTimeout(3800);
     chk(!(await bubble(page)).bubble, 'B10b once the board names no guide, a fresh page shows no bubble');
 
+    /* B33 (kosmos#11315, a person asked for the bubble to stop covering a list on a phone): on a phone it is gone while the page goes down and back on the way up. */
+    seedGuide('josh');
+    await boot();
+    chk(await waitFor(page, () => { const b = document.getElementById('asb'); return b && !b.hidden; }, 15000), 'B33 premise: the bubble shows');
+    await page.evaluate(() => { document.body.style.paddingBottom = '3000px'; });
+    const seen33 = () => page.evaluate(() => { const b = document.getElementById('asb'); return !b.hidden && getComputedStyle(b).visibility === 'visible'; });
+    // A scroll by the person, and what `read` says in the same turn as the scroll event, before a tick can repaint.
+    const inTurn33 = (by, read) => page.evaluate(([dy, src]) => new Promise((done) => {
+      window.addEventListener('scroll', () => done((0, eval)('(' + src + ')')()), { once: true });
+      window.dispatchEvent(new Event('touchmove')); window.scrollBy(0, dy);
+    }), [by, String(read)]);
+    const go33 = async (y) => { await page.mouse.move(6, 420); await page.mouse.wheel(0, y - await page.evaluate(() => window.scrollY)); await page.waitForTimeout(350); return seen33(); };
+    const at33 = async () => ({ top: await go33(0), down: await go33(600), more: await go33(900), up: await go33(840), downAgain: await go33(1000), end: await go33(0) });
+    const wide33 = await at33();
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });
+    await go33(600);
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });
+    chk(await inTurn33(-300, () => document.getElementById('asb').style.bottom) === '431px', 'B33 CONTROL: on a computer a scroll does not move it');
+    chk(Object.values(wide33).every(Boolean), 'B33 CONTROL: on a computer it stays put however the page moves', JSON.stringify(wide33));
+    await go33(600);
+    chk(await page.evaluate(() => !document.getElementById('asb').classList.contains('away')), 'B33 CONTROL: on a computer it is never marked away');
+    await go33(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone33 = await at33();
+    chk(JSON.stringify(phone33) === JSON.stringify({ top: true, down: false, more: false, up: true, downAgain: false, end: true }), 'B33 on a phone: gone on the way down, back on the way up and at the top', JSON.stringify(phone33));
+    chk(await go33(600) === false, 'B33 premise: away before the reply');
+    await page.evaluate(() => { ASB.dot = true; asbPaint(); });
+    await page.waitForTimeout(350);
+    chk(await seen33() && await go33(900), 'B33 a reply waiting brings it back, and it stays while the page goes down');
+    await page.evaluate(() => { ASB.dot = false; asbPaint(); window.scrollTo(0, 0); });
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.scrollTo(0, 700));
+    await page.waitForTimeout(350);
+    chk(await page.evaluate(() => window.scrollY) === 700 && await seen33(), 'B33 the page moving by itself does not take the bubble away');
+    chk(await go33(1000) === false, 'B33 premise: away again');
+    await page.evaluate(() => document.getElementById('asb-close').classList.add('on'));
+    await page.waitForTimeout(250);
+    chk(await page.evaluate(() => getComputedStyle(document.getElementById('asb-close')).visibility) === 'hidden', 'B33 and its X goes with it');
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });   // where the last page had put it
+    chk(await inTurn33(-100, () => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
+    await inTurn33(200, () => true);
+    await page.waitForTimeout(250);
+    chk(!(await seen33()), 'B33 a finger sends it away as a wheel does');
+    // The end of the page: an iPhone goes past it and springs back. Chromium cannot, so the page is told it did.
+    chk(await go33(99999) === false, 'B33 premise: away at the end of the page');
+    chk(await page.evaluate(() => {
+      const end = window.scrollY, b = document.getElementById('asb'), real = Object.getOwnPropertyDescriptor(window, 'scrollY');
+      for (const y of [end + 70, end + 30, end]) { Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y }); window.dispatchEvent(new Event('wheel')); window.dispatchEvent(new Event('scroll')); }
+      Object.defineProperty(window, 'scrollY', real);
+      return b.classList.contains('away') && window.scrollY === end;
+    }), 'B33 springing back from the end of the page does not bring it back');
+    // Off, the page scrolled down, and on again (its switch is far down Settings): there at once.
+    await go33(0);
+    await page.evaluate(() => { window.b33Shows = asbShows; asbShows = () => false; asbPaint(); });
+    await go33(900);
+    await page.evaluate(() => { asbShows = window.b33Shows; asbPaint(); });
+    chk(await seen33(), 'B33 switched on far down a page, it shows at once');
+    // Off while it is away, and on again with no scroll between.
+    chk(await go33(1200) === false, 'B33 premise: away as it is switched off');
+    await page.evaluate(() => { asbShows = () => false; asbPaint(); asbShows = window.b33Shows; asbPaint(); });
+    chk(await page.evaluate(() => { const b = document.getElementById('asb'); return !b.hidden && !b.classList.contains('away'); }), 'B33 switched off while away, it is there when switched on again');
+    chk(await go33(1500) === false, 'B33 premise: away as the chat opens');
+    await page.evaluate(() => { document.getElementById('asb-close').classList.remove('on'); asbOpen(); });
+    await page.click('#asp-fold');
+    await page.waitForTimeout(300);
+    chk(await seen33(), 'B33 opening and closing the chat brings it back');
+    // Scrolled behind the open chat and folded at once, before a poll can repaint it.
+    await page.evaluate(() => asbOpen());
+    await page.evaluate(() => new Promise((done) => {
+      window.addEventListener('scroll', () => { asbFold(); done(); }, { once: true });
+      window.dispatchEvent(new Event('wheel')); window.scrollBy(0, 300);
+    }));
+    await page.waitForTimeout(300);
+    chk(await seen33() && await page.evaluate(() => document.activeElement.id) === 'asb', 'B33 closing the chat leaves the bubble there, with the keyboard on it');
+    await page.evaluate(() => { document.body.style.paddingBottom = ''; });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    unseed();
+
     chk(errs.length === 0, 'B11 no page errors', errs.join(' | '));
   } finally {
     await browser.close();
