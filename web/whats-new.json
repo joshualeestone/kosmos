@@ -1,33 +1,30 @@
 {
-  "version": "0.8.63",
+  "version": "0.8.64",
   "highlights": [
     {
-      "icon": "phone",
-      "title": "Quiet hours for your phone",
-      "line": "In Settings, Notifications, pick hours when agents' answers in your chats do not buzz your phone. Then you get one for the newest."
+      "icon": "shield",
+      "title": "Sign Claude out as you remove it",
+      "line": "When you remove the main Claude account, you can also sign Claude out on the computer running Kosmos. It is off unless you tick it."
     },
     {
       "icon": "tasks",
-      "title": "A repeating task that misses runs waits on you",
-      "line": "If it misses two runs in a row and nobody is set to be told, it waits on you. Ask its agent to run it now, or leave it."
+      "title": "Pictures in a task's conversation",
+      "line": "Agents can now send pictures and files in a task's conversation. A picture shows right there on the task."
     },
     {
-      "icon": "shield",
-      "title": "Signing in again shows it is working",
-      "line": "After Refresh login, Claude's sign-in shows a spinner while it finishes, and starts with an empty code box each time."
+      "icon": "chat",
+      "title": "Fewer false questions",
+      "line": "Kosmos no longer says a Claude agent asked you something when the question was only quoted in text left unsent in its input box."
     },
     {
-      "icon": "swarm",
-      "title": "Messages that do not reach an agent",
-      "line": "A project now says when messages to an agent are stuck, even after you dismissed a crash or failed-start notice about it."
+      "icon": "phone",
+      "title": "The assistant button steps aside",
+      "line": "On a phone, the round assistant button hides while you scroll down a page. Scroll up and it is back."
     },
     {
-      "icon": "spark",
-      "title": "A new terminal finds kosmos after an update",
-      "line": "After an update on Windows, a new terminal window finds the kosmos command without closing and reopening Kosmos first.",
-      "platforms": [
-        "windows"
-      ]
+      "icon": "list",
+      "title": "Tall boxes scroll on small screens",
+      "line": "A box taller than the window, like Add a provider, now scrolls, so you can always reach its title and its Close button."
     }
   ]
 }
