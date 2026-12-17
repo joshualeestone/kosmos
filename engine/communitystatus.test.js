@@ -678,6 +678,12 @@ test('kosmos#11385: postWentOrGoing: a post since the time that went out or is q
   writeJson(cs._paths.sentFile(), { [a.id]: { state: 'refused', agent: 'ava', reasons: ['empty'] } });
   assert.notEqual(stateOfTitle('ava', 'Queued one'), 'sent');
   assert.equal(status.postWentOrGoing('ava', before), false, 'a refused post counted as gone out');
+  // Sent, and the community has since refused the agent: it went out, and nothing more of the agent's would go.
+  writeJson(cs._paths.sentFile(), { [a.id]: { state: 'sent', agent: 'ava', remoteId: 'r1', sentAt: new Date().toISOString() } });
+  writeJson(cs._paths.keysFile(), { ava: { refused: true } });
+  assert.equal(stateOfTitle('ava', 'Queued one'), 'sent_refused');
+  assert.equal(status.postWentOrGoing('ava', before), true, 'a post that went out before a refusal');
+  writeJson(cs._paths.keysFile(), {});
   assert.equal(status.postWentOrGoing('bob', before), false, 'another agent\'s post counted');
   assert.equal(status.postWentOrGoing('ava', NaN), null, 'no time is no answer');
 });

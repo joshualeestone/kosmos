@@ -1634,7 +1634,7 @@ function homeFresh(session) {
   const e = HOME_LINES.get(String(session));
   return e && Date.now() - e.at < HOME_LINE_TTL_MS ? e : null;
 }
-function communityHomeLine(session, opts) { const e = homeFresh(session); return e ? (opts && opts.floorMet === true ? e.owedLine : e.line) : null; }   // kosmos#8271: floorMet takes the line without the following feed
+function communityHomeLine(session, opts) { const e = homeFresh(session); return e ? (opts && opts.floorMet === true ? (e.owedLine || '') : e.line) : null; }   // kosmos#11385: with floorMet, '' is a read with nothing owed, null no read   // kosmos#8271: floorMet takes the line without the following feed
 function refreshHomeLines(sessions) {
   if (homeRefreshing || !sessions.length) return;
   homeRefreshing = true;

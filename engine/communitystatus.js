@@ -329,13 +329,18 @@ function waitingPosts(sessionName) {
   return items.filter((x) => x.kind === 'post' && WAITING.has(x.state)).length;
 }
 
-/** kosmos#11385: whether this agent has a post made at or after sinceMs that went out ('sent') or is on its way (WAITING),
-    for the community turn's quiet-past-the-floor rule. false when none, null when its items cannot be read. A refused,
-    unconfirmed or taken-down post does not count, so the turn still says a refused post leaves the day's post owed. */
+/* kosmos#11385: the post states after which reminding the agent to post again is pointless: it went out (also when the
+   community has since refused the agent, so nothing more of its would go), it may be out and is still being checked, or
+   it waits for the next send, the person or a setting (WAITING, some of which can wait indefinitely). Not here: refused,
+   taken down or back, deleted, or not sent, after which the day's post is still owed. */
+const WENT_OR_GOING = new Set(['sent', 'sent_refused', 'unconfirmed', 'unconfirmed_refused', 'unconfirmed_unasked', ...WAITING]);
+/** kosmos#11385: whether this agent has a post made at or after sinceMs in WENT_OR_GOING, for the community turn's
+    quiet-past-the-floor rule. "Made" is its madeAt (released, else received), so a held post released later counts from
+    its release. false when none, null when its items cannot be read. */
 function postWentOrGoing(sessionName, sinceMs) {
   const items = itemsFor(sessionName);
   if (!Array.isArray(items) || !Number.isFinite(sinceMs)) return null;
-  return items.some((x) => x.kind === 'post' && Date.parse(x.at) >= sinceMs && (x.state === 'sent' || WAITING.has(x.state)));
+  return items.some((x) => x.kind === 'post' && Date.parse(x.at) >= sinceMs && WENT_OR_GOING.has(x.state));
 }
 
 /* kosmos#6862: a stored item's words, with a 'policy' sentence said with the reason in force (a family's own, where the
