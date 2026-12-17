@@ -11201,8 +11201,12 @@ function paneCcdRead(target) {
   try {
     env = execFileSync('ps', ['eww', pid], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch { return { ccd: undefined, pid }; }
-  return { ccd: require('./loginexpiry').ccdFromPsEnv(env), pid };
+  return { ccd: require('./loginexpiry').ccdFromPsEnv(env), pid, envSeen: envSeenInPs(env) };
 }
+
+/* kosmos#11388: whether a `ps eww` text shows the process environment at all (a HOME= entry, which the supervisor always
+   passes; rootFromPsEnv's rule). macOS shows none for a shell, where "no CLAUDE_CONFIG_DIR" is not "unset". */
+function envSeenInPs(text) { return /(^|\s)HOME=\S/.test(String(text || '')); }
 
 /* kosmos#9486 slice 3: the same read without holding the board, for GET /api/status's snapshot (12-01: a login-expiry
    display-message held it 1.3 s inside that snapshot). Same answers as paneCcdRead. */
@@ -11213,7 +11217,7 @@ async function paneCcdReadAsync(target) {
   if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };
   const env = await shDetailAsync('ps', ['eww', pid]);
   if (!env.ran || env.status !== 0) return { ccd: undefined, pid };
-  return { ccd: require('./loginexpiry').ccdFromPsEnv(env.out), pid };
+  return { ccd: require('./loginexpiry').ccdFromPsEnv(env.out), pid, envSeen: envSeenInPs(env.out) };
 }
 /* Each pane's last read, kept warm off the thread (the pattern of paneLogin above): a gathered snapshot answers from it and
    never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
@@ -11436,6 +11440,62 @@ function computeClientUpdates(panes, nowMs, opts = {}) {
   }));
 }
 
+/* The email a Claude config folder is signed in to, or null when it cannot be read (#5018; kosmos#11388 moved it out of
+   computeLoginAdvisories so the account-drift notice reads the same answer). */
+function claudeEmailOf(ccd) {
+  const accounts = require('./accounts');
+  try {
+    const set = ccd == null ? '' : String(ccd).replace(/[\r\n]+$/, '');
+    /* Unset or empty: the default account's record (~/.claude.json, accounts.identityOf). Set to any value,
+       even ~/.claude itself: Claude Code reads <that folder>/.claude.json, the same set-vs-unset split as the
+       keychain entry (loginexpiry.serviceNameFor), so that file is read directly. */
+    if (!set) {
+      const id = accounts.identityOf(path.join(accounts.homeDir(), '.claude'));
+      return id && typeof id.email === 'string' && id.email ? id.email : null;
+    }
+    const acct = JSON.parse(fs.readFileSync(path.join(set, '.claude.json'), 'utf8')).oauthAccount;
+    const email = acct && (typeof acct.emailAddress === 'string' ? acct.emailAddress : acct.email);
+    return typeof email === 'string' && email ? email : null;
+  } catch { return null; }
+}
+
+/* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
+   values and why). The running account is the login notice's own pane read (paneCcdReadWarm: it asks tmux and ps
+   nothing new and never waits; until a read lands, nothing is said). The launch file is read at most once a login TTL
+   per agent. Claude agents only; never on Windows, where no pane environment can be read. */
+let accountDriftSeams = null;   // tests: { platform, read(target) -> { ccd, envSeen }, launch(name) -> { ccd } | null, home }
+const accountDriftLaunch = new Map();   // name -> { at, got }
+function computeAccountDrifts(panes, nowMs, opts = {}) {
+  const seams = accountDriftSeams;
+  if (!seams && paneSource) return [];
+  const platform = opts.platform || (seams && seams.platform) || process.platform;
+  if (platform === 'win32') return [];
+  const ad = require('./accountdrift');
+  const read = seams && seams.read ? seams.read : (target) => paneCcdReadWarm(target, nowMs);
+  const launch = seams && seams.launch ? seams.launch : (name) => {
+    const e = accountDriftLaunch.get(name);
+    if (e && nowMs - e.at < LOGIN_ADV_TTL_MS) return e.got;
+    const got = ad.launchCcd(name, { platform });
+    accountDriftLaunch.set(name, { at: nowMs, got });
+    return got;
+  };
+  const nonClaude = require('./create').isNonClaudeRunner;
+  const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
+    && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
+  for (const [n, e] of accountDriftLaunch) if (nowMs - e.at > 2 * LOGIN_ADV_TTL_MS) accountDriftLaunch.delete(n);
+  const groups = ad.groupDrifts(ours.map((p) => {
+    const r = read(p.target);
+    if (!r || r.envSeen !== true || r.ccd === undefined) return [p.name, null];   // not read yet, or no environment seen
+    return [p.name, ad.driftOf(r, launch(p.name), seams && seams.home)];
+  }));
+  if (!groups.length) return groups;
+  /* The names the person gave them, and each account's email (null when unreadable: the page then names the folder),
+     as the login notice does. */
+  const nameOf = seams && seams.displayName ? seams.displayName : (n) => { try { return readIdentity(n).displayName || n; } catch { return n; } };
+  const emailOf = seams && seams.emailOf ? seams.emailOf : claudeEmailOf;
+  return groups.map((g) => ({ ...g, names: g.agents.map(nameOf), runningEmail: emailOf(g.running), launchedEmail: emailOf(g.launched) }));
+}
+
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
   const le = require('./loginexpiry');
   /* kosmos#7194: every read is kept with its process, for the board log when the notices change (logLoginAdvReads). */
@@ -11463,21 +11523,7 @@ function computeLoginAdvisories(panes, nowMs, opts = {}) {
          names no email rather than a guess. */
       const accounts = require('./accounts');
       const nameOf = opts.displayName || ((n) => { try { return readIdentity(n).displayName || n; } catch { return n; } });
-      const emailOf = opts.emailOf || ((ccd) => {
-        try {
-          const set = ccd == null ? '' : String(ccd).replace(/[\r\n]+$/, '');
-          /* Unset or empty: the default account's record (~/.claude.json, accounts.identityOf). Set to any value,
-             even ~/.claude itself: Claude Code reads <that folder>/.claude.json, the same set-vs-unset split as the
-             keychain entry (loginexpiry.serviceNameFor), so that file is read directly. */
-          if (!set) {
-            const id = accounts.identityOf(path.join(accounts.homeDir(), '.claude'));
-            return id && typeof id.email === 'string' && id.email ? id.email : null;
-          }
-          const acct = JSON.parse(fs.readFileSync(path.join(set, '.claude.json'), 'utf8')).oauthAccount;
-          const email = acct && (typeof acct.emailAddress === 'string' ? acct.emailAddress : acct.email);
-          return typeof email === 'string' && email ? email : null;
-        } catch { return null; }
-      });
+      const emailOf = opts.emailOf || claudeEmailOf;   // kosmos#11388: one reader, shared with the account-drift notice
       // The folders AI Models lists (accounts.list, read from disk; no live check), less API-key rows, which have no
       // sign-in to redo (#2433). Unreadable: no notice names a row.
       let rowDirs = null;
@@ -12312,6 +12358,8 @@ function snapshot() {
     loginAdvisories: computeLoginAdvisories(panes, nowMs),
     // kosmos#9977 slice 3: agents still running an older Claude Code than the one installed, until they restart.
     clientUpdates: computeClientUpdates(panes, nowMs),
+    // kosmos#11388: agents on another AI account than their launch file names: [{ running, launched, agents }].
+    accountDrifts: computeAccountDrifts(panes, nowMs),
   };
 }
 
@@ -12657,6 +12705,9 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
   computeClientUpdates,
+  computeAccountDrifts,   // kosmos#11388
+  setAccountDriftSeamsForTests: (seams) => { accountDriftSeams = seams || null; accountDriftLaunch.clear(); },
+  envSeenInPs,
   warmPaneLeaderPid,
   paneCcdWarmForTests: () => paneCcdWarm,
   setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
