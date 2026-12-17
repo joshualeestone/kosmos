@@ -82,7 +82,7 @@ test('every line of the box has a sender, and every sender a line', () => {
 test('the start signal and the count of agents: what is sent is what the box says', () => {
   const { payload } = require('./engine/createdbeacon');
   assert.deepEqual(Object.keys(payload(3)).filter((k) => k !== 'internal').sort(), ['count', 'guide', 'installId', 'os', 'version']);
-  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'Only the number']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'Only the number', 'internet address']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {

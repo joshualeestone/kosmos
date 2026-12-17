@@ -17,6 +17,8 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
 - No company check: GET /api/org spends one-time notes, so the line reads "If your company manages this Kosmos" and is
   always true.
 - Cloud is written "on a machine we run for you", with nothing about how it is stored or protected.
+- "The company owns and can see" is Josh's ruling of 2026-10-09, stated as the rule it is. The view itself reads the
+  company backup, which is off.
 - Not "and cannot see it": the daily report and Cloud make it untrue.
 - GIF search is listed: the app sends the words to us whenever somebody uses it, whether or not our side answers yet.
 - Backups are not listed: personal backup is off unless turned on for a computer, and company backup is off. Each needs
