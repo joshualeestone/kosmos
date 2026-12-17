@@ -262,7 +262,7 @@ function cardsFor(states) {
   } finally { board.restore(); }
 }
 
-test('#9760 piece 1b: an AWS Bedrock agent\'s refused sign-in names AWS and the profile on this computer, never a key or a Kosmos sign-in', () => {
+test('#9760 piece 1b: an AWS Bedrock agent\'s refused sign-in names AWS and its AWS profile on this computer, never a key or a Kosmos sign-in', () => {
   const { accountProblemOf } = require('./accountproblem');
   const failing = cardsFor({ [BR]: ['auth_failed', 'Bea'], [DS]: ['auth_failed', 'Dee'] });
   assert.ok(failing[BR] && failing[DS], 'PRE-CONTROL: the board gave no card for the agents');

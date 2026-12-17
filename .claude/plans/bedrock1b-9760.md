@@ -31,8 +31,10 @@ Stacked on bedrock-9760 (piece 1a, PR #11355). Rebase onto main once 1a merges.
     profile, sign in first with `aws sso login --profile <name>` in Terminal.
   - Menus: a `bedrock` option ("AWS Bedrock · coming soon" while off) in the same four menus Kimi has, the
     provider tile, PROVIDER_ORDER, the provider name maps, runsOnWord, RUNNER '' (Claude Code), the setup guide map.
-  - modelLine: `AWS Bedrock` plus the tier word (Sonnet, Opus, Haiku), read from the id, not the raw inference
-    profile id.
+  - modelLine: `AWS Bedrock` plus the model's name, never the raw inference profile id. Built: status.js
+    modelDisplayName reads us.anthropic.claude-sonnet-5-5 (and a -v1:0 suffix) as "Claude Sonnet 5.5", so the line
+    reads "AWS Bedrock Claude Sonnet 5.5"; a raw id the name table does not know shows without its geography and
+    'anthropic.' prefix. Changed from "the tier word" in review: the full name says the version too.
 - engine/clilists.js and its test row: the same words as the page.
 - engine/accountmove.js: bedrock gets the vendor word (its sessions stay in its own folder, like DeepSeek's).
 - engine/orgrollup.js: MODEL_ID accepts the `us.anthropic.claude-` prefix.
