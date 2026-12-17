@@ -86,6 +86,8 @@ KOSMOS_ONLY_FILES=()
 # full-suite path, where the suite's files come first and node ignores the extra argument: the whole suite would run
 # (after a heavy queue turn), not the file. This block scans every argument on purpose, full-suite runs included.
 for _only_f in "$@"; do
+  # kosmos#11429: node --test takes an empty name for the folder "/" and runs every test file on the whole disk.
+  [ -n "$_only_f" ] || { echo "run-tests: one of the arguments is empty; node --test would search the whole disk and run every test it finds. Name the file, or write \"\${f:?}\" so an empty name fails" >&2; exit 2; }
   case "$_only_f" in --only=*) echo "run-tests: --only takes its files as separate arguments (tools/run-tests.sh --only <file>...), not --only=<file>" >&2; exit 2 ;; esac
 done
 if [ "${1:-}" != --only ]; then
