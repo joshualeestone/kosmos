@@ -17,7 +17,7 @@ After a reboot, launchd starts every agent at once, and usually an agent's `tmux
 - **Not a cleared environment (`env -i`)**: that would put the kept values in a process's arguments.
 
 ## Weakest premise
-A variable a person set for the whole login (for example a provider key, with `launchctl setenv`) reached every pane when an agent happened to start the server, and no longer does. It never did when something else started the server, so it was not dependable. The card asks for exactly this. If somebody is found relying on it, the answer is a named variable in Kosmos's own settings, not a longer list here.
+A variable a person set for the whole login (a provider key or `AWS_PROFILE`, with `launchctl setenv` or Linux's `environment.d`) usually reached every pane, because an agent usually starts the server after a reboot. It no longer does, and an agent that relied on it loses it at the next reboot. Kept as a drop because the supervisor cannot tell such a value from one meant for a single agent, and a key in the server's environment is sent to whatever any pane runs (#3769). It is not silent: the supervisor's log names the provider variables it dropped, never their values. What would change this: a person found relying on it. The answer then is a setting in Kosmos that names the variable, not a longer list here.
 
 ## Tests
 - New `engine/supervisor-tmuxenv-11387.test.js`: real tmux on a private socket, with a control that shows the leak without the change.

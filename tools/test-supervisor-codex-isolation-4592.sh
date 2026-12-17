@@ -60,7 +60,7 @@ STUB
 chmod 755 "$SB/tmux"
 
 CODEX_HOME="$PERSON_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" pluginprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/out.log" 2>&1 || true
 
 ARGS="$SB/new-session.args"
@@ -115,7 +115,7 @@ SECOND_HOME="$SB/second-codex"
 mkdir -p "$SECOND_HOME"
 printf '%s\n' '{"auth_mode":"apikey","OPENAI_API_KEY":"second-fixture"}' > "$SECOND_HOME/auth.json"
 CODEX_HOME="$SECOND_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" pluginprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/switch.log" 2>&1 || true
 if [ -L "$RUNTIME_HOME/auth.json" ] && [ "$(readlink "$RUNTIME_HOME/auth.json")" = "$SECOND_HOME/auth.json" ]; then
   ok "an existing agent's runtime link follows an account switch"
@@ -129,7 +129,7 @@ DEFAULT_HOME="$SB/default-codex"
 mkdir -p "$DEFAULT_HOME"
 printf '%s\n' '{"auth_mode":"apikey","OPENAI_API_KEY":"default-fixture"}' > "$DEFAULT_HOME/auth.json"
 env -u CODEX_HOME AGENT_WORKFORCE_CODEX_HOME="$DEFAULT_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" defaultprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/default.log" 2>&1 || true
 DEFAULT_RUNTIME="$DATA_PARENT/Kosmos/codex-homes/defaultprobe"
 if [ -L "$DEFAULT_RUNTIME/auth.json" ] && [ "$(readlink "$DEFAULT_RUNTIME/auth.json")" = "$DEFAULT_HOME/auth.json" ]; then
@@ -143,7 +143,7 @@ fi
 NOAUTH_HOME="$SB/no-auth-codex"
 mkdir -p "$NOAUTH_HOME"
 CODEX_HOME="$NOAUTH_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" noauthprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/noauth.log" 2>&1 || true
 if [ ! -e "$DATA_PARENT/Kosmos/codex-homes/noauthprobe/auth.json" ] && [ ! -L "$DATA_PARENT/Kosmos/codex-homes/noauthprobe/auth.json" ]; then
   ok "an unsigned-in account stays unsigned in, with no credential fallback"
@@ -160,7 +160,7 @@ printf '%s\n' 'selflink-fixture' > "$SELFLINK_HOME/auth.json"
 ln -s "$SELFLINK_HOME" "$DATA_PARENT/Kosmos/codex-homes/selflinkprobe"
 rm -f "$ARGS"
 CODEX_HOME="$SELFLINK_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" selflinkprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/selflink.log" 2>&1
 SELFLINK_RC=$?
 if [ "$SELFLINK_RC" -ne 0 ] && [ ! -e "$ARGS" ] \
@@ -173,7 +173,7 @@ fi
 # A second agent on the same account gets a different runtime home. This is the
 # distinction between per-agent isolation and one shared Kosmos home.
 CODEX_HOME="$PERSON_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" otherprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/out2.log" 2>&1 || true
 if grep -qxF "CODEX_HOME=$DATA_PARENT/Kosmos/codex-homes/otherprobe" "$ARGS" 2>/dev/null; then
   ok "two agents selecting one account receive different runtime homes"
@@ -187,7 +187,7 @@ fi
 # Refuse before tmux instead.
 rm -f "$SB/bin/engine-path" "$ARGS"
 CODEX_HOME="$PERSON_HOME" AGENT_WORKFORCE_DATA="$DATA_PARENT" \
-  STUB_DIR="$SB" AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
+  AGENT_WORKFORCE_WAIT_POLL_SECS=1 \
   bash "$SB/bin/agent-supervisor.sh" noengineprobe "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" "" codex > "$SB/noengine.log" 2>&1
 NOENGINE_RC=$?
 if [ "$NOENGINE_RC" -ne 0 ] && [ ! -e "$ARGS" ] \

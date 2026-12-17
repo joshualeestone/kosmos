@@ -259,6 +259,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#11387: every test in the file skips on Windows (read from the source: each carries the same skip).
+  'engine/supervisor-tmuxenv-11387.test.js': 'it runs the Mac and Linux supervisor\'s bash functions against a real tmux; Windows has neither',
   // kosmos#11140: every test in the file skips on Windows (windows shard 3 on PR #11142).
   'tools.throwaway-board-store-11140.test.js': 'the helper is a bash library for the Mac release gates, sourced by tools/plus-signin-auto.sh and tools/board-render-auto.sh, which are run on a Mac',
   // kosmos#7348: all 4 tests skip on the Windows runner (windows shard 4 on PR #10684).

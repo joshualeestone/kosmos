@@ -61,7 +61,7 @@ chmod 755 "$SB/tmux"
 run_supervisor() { # $1 hold-polls  $2 escalate-secs  $3 logfile
   : > "$SB/count"
   mkdir -p "$SB/work"
-  STUB_DIR="$SB" STUB_HOLD="$1" \
+  STUB_HOLD="$1" \
   AGENT_WORKFORCE_WAIT_POLL_SECS=1 AGENT_WORKFORCE_WAIT_ESCALATE_SECS="$2" \
   bash bin/agent-supervisor.sh stolen "$SB/work" /usr/bin/true "$SB/tmux" "$SB/start.log" 2> "$3"
 }

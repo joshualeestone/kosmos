@@ -48,13 +48,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# ⚠️ The wrappers READ their values from exported variables; nothing from the
-# environment (TMUX_BIN, TMPDIR) is written into shell source, so a quote or
-# a dollar in either cannot become code the supervisor then runs.
-export WITNESS_TMUX="$TMUX_PATH" WITNESS_SOCK="$SOCK" WITNESS_DIR="$D"
+# ⚠️ The wrappers READ their values, from files beside them or (in a pane) from
+# the seeded server; nothing from the environment (TMUX_BIN, TMPDIR) is written
+# into shell source, so a quote or a dollar in either cannot become code the
+# supervisor then runs. Files for the tmux wrapper, because the supervisor gives
+# new-session few of its variables (kosmos#11387).
+export WITNESS_DIR="$D"
+printf '%s' "$TMUX_PATH" > "$D/tmux-path"
+printf '%s' "$SOCK" > "$D/tmux-sock"
 cat > "$D/tmux" <<'W'
 #!/bin/bash
-exec "$WITNESS_TMUX" -L "$WITNESS_SOCK" -f /dev/null "$@"
+here="$(dirname "$0")"
+exec "$(cat "$here/tmux-path")" -L "$(cat "$here/tmux-sock")" -f /dev/null "$@"
 W
 cat > "$D/claude" <<'W'
 #!/bin/bash
