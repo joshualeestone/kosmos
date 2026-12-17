@@ -17240,7 +17240,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const saved = tips.set({ seen: body.seen, off: body.off });
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
-        sendJson(res, 200, { ok: true, seen: saved.seen, off: saved.off });
+        sendJson(res, 200, { ok: true, seen: saved.seen, off: saved.off, restored: require('./engine/restoredagents').isHere() });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save your tips' }));
     return;

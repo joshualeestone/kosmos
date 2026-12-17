@@ -304,18 +304,27 @@ const resetStore = (state) => fs.writeFileSync(tipsStore.FILE(), JSON.stringify(
       const started36 = await page.waitForFunction(() => !!document.querySelector('#grid [data-agent="beatrix"]'), null, { timeout: 8000 }).then(() => true, () => false);
       await page.waitForTimeout(2800);
       chk(started36 && !(await cardState(page)).shown && !(await api('GET')).seen.includes('tour'), 'T36 starting its first agent brings no tips either, and records nothing');
+      noAgents();
+      resetStore({ seen: [], off: false });
+      await page.route('**/api/tips', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()));
+      await page.reload({ waitUntil: 'networkidle' });
+      const unread36 = await page.waitForFunction(() => TIPS_STATE !== null && TIPS_STATE.ok === false && TIP_NEW_BOARD === true, null, { timeout: 8000 }).then(() => true, () => false);
+      await page.evaluate(() => tipsSave({ seen: ['ring'] }));
+      await page.waitForTimeout(2800);
+      chk(unread36 && await page.evaluate(() => TIPS_STATE.ok) && !(await cardState(page)).shown, 'T36 the tips could not be read and a save was the first answer: still no tour');
+      await page.unroute('**/api/tips');
     } finally { ra.isHere = realHere; }
     noAgents();
     resetStore({ seen: [], off: false });
     await page.reload({ waitUntil: 'networkidle' });
     chk(await waitTitle(page, TOUR, 6000), 'T36 control: the same empty board, not restored, shows the tour');
-    await page.evaluate(() => tipClose({ record: false }));
-    resetStore({ seen: [], off: false });
+    /* The page is a new board now, so an agent appearing would save the tour as met, into T27's store: T27 reloads first. */
+    await page.goto('about:blank');
     withAgent();
     // T27: the same, with tips off at load and turned on after the last agent went. The decision was
     // made by the first answer, not by the first tips check, so the tour still does not appear.
     resetStore({ seen: [], off: true });
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.goto(URL, { waitUntil: 'networkidle' });
     chk(await page.waitForFunction(() => TIP_NEW_BOARD === false, null, { timeout: 8000 }).then(() => true, () => false), 'T27 precondition: tips off, and the board still decided it is not new');
     noAgents();
     const emptied27 = await page.waitForFunction(() => Array.isArray(LAST) && LAST.length === 0, null, { timeout: 8000 }).then(() => true, () => false);
