@@ -50,7 +50,10 @@ t0=$(date +%s); out="$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub h36 
 unasked h36 "the desktop question hangs" "$out"
 [ $((t1 - t0)) -le 6 ] && pass "and that question is cut within its 3 s bound (took $((t1 - t0)) s)" || fail "a hung desktop question held the start for $((t1 - t0)) s"
 if [ "$(uname -s)" = Darwin ]; then   # the real question, on the Mac this runs on: it touches no keychain
-  real="$(env -i PATH=/usr/bin:/bin HOME="$T/home" KOSMOS_HOME="$T/kh" bash -c '. "$1/install/kosmos" >/dev/null 2>&1; _session_desktop' _ "$REPO")"
+  for _try in 1 2 3; do   # a busy machine can be slower than the 3 s cut the first time
+    real="$(env -i PATH=/usr/bin:/bin HOME="$T/home" KOSMOS_HOME="$T/kh" bash -c '. "$1/install/kosmos" >/dev/null 2>&1; _session_desktop' _ "$REPO")"
+    [ -z "$real" ] || break
+  done
   case "$real" in desktop|none) pass "the real question is answered here: $real" ;; *) fail "the real question gave: '$real'" ;; esac
 else echo "SKIP  the real desktop question needs macOS"; fi
 

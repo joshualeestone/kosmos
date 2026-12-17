@@ -16,6 +16,8 @@ answers that question with a password window, and the window outlives the 3 s cu
 ## Change
 Ask macOS first whether this session has a desktop (`SessionGetInfo`, through `osascript -l JavaScript`). Only a plain
 "none" goes on to the keychain. No answer means no note.
+Each question has its own 3 s cut. A desktop question that hangs ends there, so a start waits longer than 3 s in all only
+when "none" comes slowly and the keychain question then hangs; under 6 s at worst.
 
 ## Measured after the change (the same two Macs' images, the real function, `security` and `osascript`)
 [Run 49975234006](https://github.com/joshualeestone/kosmos/actions/runs/49975234006), the same on both:
