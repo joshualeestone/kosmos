@@ -102301,8 +102301,8 @@ function frPaintConnect(st) {
     });
     frActions({ label: 'Start again', go: (e) => frConnectStart({ opener: e && e.currentTarget }) }, { label: 'Continue anyway', go: () => frGo(frStepAfter(5)) });
     // kosmos#11253: brought into view the first time the person meets this interruption, on arriving too, and never again for it.
-    // Not while another provider's form is open: a late answer would pull the page off it. Asked first, so it is not remembered as shown.
-    if (!frProviderFormOpen() && frInterruptionIsNews(st.interruptedAt)) frConnRevealCode();
+    // frMayMoveToClaude is asked first, so an interruption that could not be brought into view is not remembered as shown.
+    if (frMayMoveToClaude() && frInterruptionIsNews(st.interruptedAt)) frConnRevealCode();
     return;
   }
 
@@ -102392,11 +102392,13 @@ function frConnPaintUrl(url, st) {
      on a Mac the "Browser did not open?" fallback), and pushes the field down again; so the box is brought into view again now (each time this link's stamp changes: a new link, or where it opens; never on a repeat poll). */
   if (key && document.getElementById('fr-conn-code')) frConnRevealCode();
 }
-/* kosmos#11253: is a provider's form open on the model step (a key half typed, or the reason one was just refused)? By the
-   form, not by where the cursor is: Safari gives a pressed button no focus. A failed try leaves its form open. */
-function frProviderFormOpen() {
-  const step = document.getElementById('fr-pane-5');
-  return !!(step && typeof step.querySelector === 'function' && step.querySelector('.fr-confirm:not([hidden])'));
+/* kosmos#11253: may the page move to Claude's box? Not while setup is closed (the poll outlives it, and nothing can scroll),
+   and not while another provider's form is open: a key half typed, or the reason one was just refused, would go out of view.
+   By the form, not by where the cursor is: Safari gives a pressed button no focus. Claude's own install question does not count. */
+function frMayMoveToClaude() {
+  const setup = document.getElementById('firstrun'), step = document.getElementById('fr-pane-5');
+  if (setup && setup.hidden) return false;
+  return !(step && typeof step.querySelector === 'function' && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)'));
 }
 /* kosmos#11253: is the interruption the board dates `at` one this browser has not shown yet? Says yes once for each one, and
    remembers it past a reload; with no storage it remembers it for this page. */
