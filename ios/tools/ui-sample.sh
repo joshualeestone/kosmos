@@ -290,7 +290,9 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#9863: a project room whose reads fail, KOSMOS_SAMPLE_ROOM_READFAIL; kosmos#11129: a room's pins and its Unpin,
   #   a room post's long-press sheet with Pin to the top, a direct conversation's current decision and its message sheet
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
-  classes="$classes DesignShotsUITests:8"
+  #   kosmos#11129: Pin tapped in both places; kosmos#11028: Leave it on a scrolled row, refused and left;
+  #   kosmos#10691: the rating ask's whole screen.
+  classes="$classes DesignShotsUITests:11"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`

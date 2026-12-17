@@ -121,7 +121,10 @@ struct TasksTab: View {
         guard let flight = leaving.start() else { return }
         let epoch = client.chatEpoch
         Task {
-            let got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
+            var got = await client.throughMac { Tasks.leaveMissedRequest(mac: $0, project: t.projectId, number: t.number) }
+            #if DEBUG
+            if got == nil { got = client.sampleLeaveMissed(project: t.projectId, number: t.number) }
+            #endif
             guard epoch == client.chatEpoch else { leaving.ended(flight); return }
             let line = Tasks.leaveMissedWords(number: t.number, status: got?.1.statusCode ?? 0, body: got?.0)
             notice.set(line, fromLeave: true); leaveAnswers += 1   // kosmos#11028: a refusal changes no row, so its line must be seen

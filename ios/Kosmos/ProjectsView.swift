@@ -1428,6 +1428,16 @@ struct ArchivedRow: View {
 // any other need would make the pill Issue. Through the real parsers, as a board sends it.
 extension Board {
     enum SampleHeldPart { case projects, tasks }
+    // kosmos#11028, kosmos#10161: KOSMOS_SAMPLE_MISSED=refused or left puts eight runs missed while Kosmos was off in Needs
+    // Your Decision, so the last one's Leave it is a scroll away from the line that answers it.
+    static func sampleMissed(_ json: String) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil else { return json }
+        assert(json.hasSuffix("]}"), "sampleMissed: the sample no longer ends with its tasks")
+        let rows = (21...28).map { n in
+            #",{"projectId":"p-site","projectName":"Website","number":\#(n),"sentence":"Morning link check \#(n)","state":"decision","repeat":{"every":"day"},"repeatWords":"daily","repeatMissed":1,"repeatMissedWords":"today at 9am","repeatMissedDown":true,"createdAt":"2026-10-23T14:\#(n):00Z"}"#
+        }
+        return String(json.dropLast(2)) + rows.joined() + "]}"
+    }
     static func sampleHeld(_ json: String, _ part: SampleHeldPart) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD_QUESTION"] == "1" else { return json }
         let swaps: [(String, String)] = part == .projects ? [

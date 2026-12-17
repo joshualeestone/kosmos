@@ -14,8 +14,10 @@ final class DesignShotsUITests: XCTestCase {
     // XCUIDevice.shared.appearance changed nothing on CI's simulators, and a shot named "dark" that came out light
     // would mislead whoever looks at it. So the kept picture is also read: the mean brightness of its top half (above
     // any keyboard, whose own appearance is the system's to choose) must be on the side its name says.
-    private func launch(_ env: [String: String], dark: Bool, room: Bool = false) -> XCUIApplication {
+    private func launch(_ env: [String: String], dark: Bool, room: Bool = false, chat: Bool = true,
+                        arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments += arguments
         var env = env
         env["KOSMOS_SAMPLE_THEME"] = dark ? "dark" : "light"
         if room { env["KOSMOS_SAMPLE_ROOMLIST"] = "1" }   // a sample run that names no list draws a room on the old one
@@ -23,7 +25,7 @@ final class DesignShotsUITests: XCTestCase {
         app.launch()
         if room {
             XCTAssertTrue(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 30), "the room was not drawn by the UIKit list, the one a phone draws")
-        } else { UIKitListArm.assertDrawn(app) }
+        } else if chat { UIKitListArm.assertDrawn(app) }
         return app
     }
 
@@ -247,6 +249,89 @@ final class DesignShotsUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1.0)
             keep(app, "11129-dm-sheet", dark: dark)
             app.terminate()
+        }
+    }
+
+    // kosmos#11129: Pin tapped on the long-press sheet, in a room and in a direct conversation: the strip shows the pin, and
+    // Undo puts back what Unpin took off.
+    func testPinTapped() throws {
+        try gate()
+        let room = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
+                           "KOSMOS_SAMPLE_SHEET": "1"], dark: false, room: true)
+        let pin = room.buttons["Pin to the top"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
+        XCTAssertFalse(room.buttons["Unpin Status"].exists, "CONTROL: a pin was there before one was made")
+        pin.tap()
+        let unpin = room.buttons["Unpin Status"]
+        XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Pin to the top put no pin in the strip")
+        Thread.sleep(forTimeInterval: 1.0)   // the sheet has gone
+        keep(room, "11129-room-pin-tapped", dark: false)
+        unpin.tap()
+        let undo = room.buttons["Undo unpin Status"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
+        XCTAssertFalse(unpin.exists, "Unpin left the pin up")
+        undo.tap()
+        XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the pin back")
+        room.terminate()
+
+        // The sample starts with Dana's newest message pinned and opens the sheet on the first that takes reactions, so the
+        // strip's words must change.
+        let dm = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_SHEET": "1",
+                         "KOSMOS_SAMPLE_DMPIN": "1"], dark: false)
+        let decide = dm.buttons["Pin as the current decision"]
+        XCTAssertTrue(decide.waitForExistence(timeout: 30), "the sheet did not open with Pin as the current decision")
+        decide.tap()
+        let line = dm.buttons["dm-pin-line"]
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "no current decision after the tap")
+        let said = dm.staticTexts["Pinned as the current decision, in place of the one before."]
+        XCTAssertTrue(said.waitForExistence(timeout: 10), "the chat does not say the decision was replaced")
+        XCTAssertFalse(line.label.contains("Pages 9 to 12 need"), "the strip still shows the decision before: \(line.label)")
+        Thread.sleep(forTimeInterval: 1.0)
+        keep(dm, "11129-dm-pin-tapped", dark: false)
+        dm.terminate()
+    }
+
+    // kosmos#11028 and kosmos#10161: Leave it on a run missed while Kosmos was off, on a row that had to be scrolled to.
+    // Refused (no answer came): the line that says so is brought into view and the row stays. Left: the line says so and
+    // the row is no longer offered it.
+    func testLeaveItOnAScrolledRow() throws {
+        try gate()
+        for (mode, words) in [("refused", "We could not reach Kosmos, so nothing was changed."), ("left", "Left task 28 for its next run.")] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
+                             chat: false, arguments: ["-kosmos.app.tasksTab", "YES"])
+            let first = app.buttons["Leave it: task 21 of Website, for its next run"]
+            let last = app.buttons["Leave it: task 28 of Website, for its next run"]
+            XCTAssertTrue(app.staticTexts["Needs Your Decision"].waitForExistence(timeout: 30) || first.exists, "the Tasks list is not showing")
+            for _ in 0..<12 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(last.exists && last.isHittable, "the last missed run could not be scrolled to")
+            XCTAssertFalse(first.exists && first.isHittable, "CONTROL: the list did not scroll, so its top was never off screen")
+            keep(app, "11028-leave-\(mode)-before", dark: false)
+            last.tap()
+            let line = app.staticTexts[words]
+            XCTAssertTrue(line.waitForExistence(timeout: 10), "Leave it said nothing (\(mode))")
+            Thread.sleep(forTimeInterval: 1.0)   // the scroll to it has ended
+            XCTAssertTrue(line.isHittable, "Leave it's line is off screen (\(mode))")
+            keep(app, "11028-leave-\(mode)-after", dark: false)
+            for _ in 0..<12 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
+            if mode == "refused" { XCTAssertTrue(last.exists, "a refused Leave it took the row's button away") }
+            else { XCTAssertFalse(last.exists, "a task left for its next run is still offered Leave it") }
+            app.terminate()
+        }
+    }
+
+    // kosmos#10691: what the person sees on the 5th open. ReviewAskUITests holds when the app asks; Apple's sheet is another
+    // process's, so this keeps the whole screen for a person to look at.
+    func testTheRatingAsk() throws {
+        try gate()
+        let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_REVIEW_OPENS": "4"], dark: false, chat: false)
+        XCTAssertTrue(app.descendants(matching: .any)["sample-review-asked"].waitForExistence(timeout: 40), "the 5th open did not ask")
+        Thread.sleep(forTimeInterval: 4.0)   // Apple's sheet comes up in its own time
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = "design-shot-10691-rating-ask-light"; a.lifetime = .keepAlways; add(a)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for (name, its) in [("the app", app), ("the Home Screen", home)] {
+            let labels = its.buttons.allElementsBoundByIndex.prefix(12).map { $0.label }
+            print("UI-NOTE 10691 buttons in \(name): \(labels)")
         }
     }
 }
