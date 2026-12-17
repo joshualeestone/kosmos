@@ -22,4 +22,4 @@ the same folder (OpenAI, Gemini and Grok).
 ## Accepted
 Claude has no such row, and "Connect another" takes no name. A Claude account signed out with `claude auth logout` in
 its own folder has no way back on the screen; its agents have to be moved to another account. Before this change the next
-Claude account, whoever's it was, took the folder.
+Claude account, whoever's it was, took the folder. The row and the way back are kosmos#11422.
