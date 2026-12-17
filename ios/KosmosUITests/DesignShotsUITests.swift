@@ -353,8 +353,9 @@ final class DesignShotsUITests: XCTestCase {
         let top = app.staticTexts["Needs Your Decision"]
         XCTAssertTrue(top.exists, "the group's heading is not showing")
         let from = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)))
         let eight = app.descendants(matching: .any)["Needs you, 8"]
+        // DotsRefreshUITests' drag: slow, and held. One only: a list drawn from the read before would be right after a second.
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(eight.waitForExistence(timeout: 15), "the pull did not lay the list out from its own read")
         XCTAssertFalse(leaveIt(app, 28).exists, "a task back on its schedule is still offered Leave it")
         keep(app, "10161-pulled", dark: false)
