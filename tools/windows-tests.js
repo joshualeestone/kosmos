@@ -269,6 +269,7 @@ const ALL_SKIP_OK = {
   'tools.cut-step1h-10086.test.js': 'it runs lines of tools/release.sh, the bash cut script that runs only on a Mac; Windows never cuts',
   'cli.task-review-10592.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#10592: the Windows CLI's half is in tools.windows-kosmos-cli-570.test.js
   'cli.updating-health-10275.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#10275: the Windows CLI does not read the board pause
+  'cli.cmtstdin-11330.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#11330: the Windows arms are in tools.windows-kosmos-cli-cmtstdin-11330.test.js
   'cli.groupmsg-10591.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',   // kosmos#10591: the Windows arms are in tools.windows-kosmos-cli-group-10591.test.js
   'engine/win32agyreply.e2e.test.js': 'needs a signed-in Antigravity; the runner has none',
   'engine/win32agysignin.e2e.test.js': 'needs Antigravity installed; the runner has none',
