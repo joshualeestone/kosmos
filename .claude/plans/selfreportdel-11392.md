@@ -1,0 +1,31 @@
+# kosmos#11392: Delete clears an agent's self-reports
+
+**Posture:** production
+
+## Problem
+`delete-leftover` frees an agent's name but leaves `<store>/selfreports/<name>.jsonl`. A new agent made later under that
+name reads the old one's newest report as its own card state (`status.js` reads `selfreport.read(name)`). Measured on
+Windows 0.8.64 (Homer, 2026-12-17): an old Grok agent's automatic `blocked / provider api (authentication_failed)` line
+made a new same-named agent read Sign-in Issue from birth; `chat.js` `signinHeldVerdict` then held every message, so no
+turn could run to write a newer line. A restart did not clear it. Moving only that file aside released the held message
+in 35 s.
+
+## Change
+- `engine/selfreport.js`: `forget(name)` removes `fileFor(name)` (force, so an absent file is success) and drops the
+  name's `LOST_TIMES` cache entry.
+- `engine/delete-leftover.js`: call it beside `liveness.forget`, best-effort like its neighbours.
+- Removal (`remove.js`) is unchanged: a removed agent can be restored and keeps its reports.
+
+## Design choice
+Delete the file rather than move it to the Recycle Bin: its neighbours (liveness, crashloop, stuckterminal, kept
+messages) are deleted the same way, and the reports are Kosmos's own bookkeeping, not the person's files (the folder,
+profile and picture go to the Bin). Rejected: create writing a `started` row (leaves a dead agent's history attributed to
+a new one), and status ignoring an auto block whose instance is gone (fixes only this one symptom of the stale file).
+
+## Tests
+`engine/delete-leftover.test.js`: a blocked report on file, Mac delete, file gone and read no longer blocked, with a
+bystander agent's report kept as the control; forget on a name that never reported returns true. Control run: without
+the delete-leftover line the first test fails ("the self-report file outlived the delete").
+
+## Mac
+Shared engine code; the test drives the Mac delete path (Splinter asked for the Mac proven in the same PR).
