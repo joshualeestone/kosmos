@@ -816,6 +816,9 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
 .acct-box-top > .acct-unverified,
 .acct-box-top > .acct-loginok,
 .acct-box-top > .acct-unknown { margin-left: auto; max-width: 100%; white-space: normal; }
+/* #9760: a Bedrock account's line is short, so pushed right it sat alone against the box's edge on a computer. It is
+   read with the profile line above it, so it starts at the left under it. */
+.acct-box-top > .acct-unknown.acct-aws { margin-left: 0; flex-basis: 100%; }
 .acct-who b { font-weight: 650; display: block; }
 .acct-org, .acct-keytail { display: block; color: var(--label-2); font-size: .8125rem; }
 /* #6108: how much of its weekly limit a Claude account has used, and the agents on it here. The meter is the memory
@@ -34978,7 +34981,7 @@ async function paintAccounts(opts) {
     } else if (badge === 'signed_out') {
       connBadge = '<span class="acct-none" title="' + esc(noneWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(noneWhy) + '</span>';
     } else if (badge === 'unchecked') {
-      connBadge = '<span class="acct-unknown" title="' + esc(unknownWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(unknownWhy) + '</span>';
+      connBadge = '<span class="acct-unknown' + (a.authMode === 'aws' ? ' acct-aws' : '') + '" title="' + esc(unknownWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(unknownWhy) + '</span>';
     } else if (isOpenai && a.authMode === 'chatgpt') {
       /* #2568: a ChatGPT SUBSCRIPTION row. Its checkLive() honestly returns state
          UNKNOWN with a real, LONG because sentence ("this sign-in method is not yet
@@ -35014,7 +35017,7 @@ async function paintAccounts(opts) {
          row. Neither may blank the badge. */
       connBadge = a.connection && a.connection.state === 'connected' ? '<span class="acct-connected" title="' + esc(connectedWhy) + '"><span class="dot" aria-hidden="true"></span>Signed in</span>'
         : a.connection && a.connection.state === 'none' ? '<span class="acct-none" title="' + esc(noneWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(noneWhy) + '</span>'
-        : '<span class="acct-unknown" title="' + esc(unknownWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(unknownWhy) + '</span>';
+        : '<span class="acct-unknown' + (a.authMode === 'aws' ? ' acct-aws' : '') + '" title="' + esc(unknownWhy) + '"><span class="dot" aria-hidden="true"></span>' + esc(unknownWhy) + '</span>';
     }
     /* #5407 (Josh): a Claude sign-in that needs signing in again soon (inside the notice's window, or ended with its
        agents on borrowed time) leads with Sign in again and says
@@ -40544,7 +40547,9 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
     const unknown = !!(out && out.connection && out.connection.state === 'unknown');
     const goldBox = frCheckRow({ state: unknown ? 'unknown' : 'ok', title: unknown ? vName + ' account saved' : vName + ' is connected',
       detail: aws
-        ? (out && out.connection && out.connection.because && !/is set up here/.test(out.connection.because)
+        /* #9760: decided by the check's state, not its words: for a Bedrock account 'unknown' is the profile-found answer
+           (awsProfileCheck never says connected), so it gets the sentence below; any other state says its own reason. */
+        ? (!unknown && out && out.connection && out.connection.because
           ? 'It is saved. ' + asSentence(out.connection.because)
           : 'The profile is on this computer. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
         : unknown
