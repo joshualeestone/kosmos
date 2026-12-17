@@ -466,6 +466,23 @@ printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
 # published in this run, but the deploy finds the pointer already live: the verdict says the file was NOT deployed
 newsite cplive; export STUB_MODE=pass STUB_DEPLOY=live; printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"; unset STUB_DEPLOY
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V: already live" && has "$last" "naming 2.1.351 was pushed but NOT deployed by this run" && pass "claude-passed with the pointer already live: DONE says the file was not deployed" || bad "cp live: rc $rc, last '$last'"
+# an unpushed promote commit (rebased by hand onto a newer origin) carrying a version lower than origin's: stopped
+cp_carry() {   # $1 site name, $2 version the unpushed promote commit carries
+  cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+  cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"; printf '{"version":"%s"}\n' "$2" > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
+  git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256 dist/claude-passed.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; }
+cp_published cprecoverlow 2.1.351; export STUB_MODE=pass; cp_carry cprecoverlow 2.1.99; go
+[ "$rc" = 22 ] && has "$last" "naming 2.1.99, lower than origin's 2.1.351" && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && pass "an unpushed promote commit carrying a lower version than origin's: stopped" || bad "cp recover low: rc $rc, last '$last'"
+cp_published cprecoverlowok 2.1.351; export STUB_MODE=pass; cp_carry cprecoverlowok 2.1.99; go --claude-passed-lower --claude-passed "$CPF"
+[ "$rc" = 0 ] && [ "$(cp_origin)" = '{"version":"2.1.99"}' ] && pass "the same with --claude-passed-lower: pushed" || bad "cp recover low ok: rc $rc, last '$last'"
+# an earlier run pushed its pointer commit carrying the file and its deploy failed: the re-run deploys it and names it
+newsite cppushedcarry; export STUB_MODE=pass; cp_carry cppushedcarry 2.1.351; git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: push"
+go --claude-passed "$CPF"
+[ "$rc" = 0 ] && has "$out" "the earlier run's commit carries 2.1.351" && has "$last" "claude-passed.json names 2.1.351" && pass "re-run deploying an earlier run's pushed commit that carries the file: named in the verdict" || bad "cp pushed carry: rc $rc, last '$last'"
+# a directory where the file goes: left alone, said why
+newsite cpdir; mkdir "$S/dist/claude-passed.json"; touch "$S/dist/claude-passed.json/.keep"; git -C "$S" add dist/claude-passed.json/.keep; git -C "$S" commit -qm dir; git -C "$S" push -q origin HEAD:main 2>/dev/null
+printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
+[ "$rc" = 0 ] && has "$out" "is a directory; left as it is" && has "$last" "PROMOTE-DONE $V" && pass "claude-passed with a directory in the way: left alone, DONE" || bad "cp dir: rc $rc: $out"
 # usage: an empty --claude-passed (an unset variable in a launch script) is refused, not skipped in silence
 newsite cpempty; go --claude-passed "" --claude-passed-lower
 [ "$rc" = 2 ] && has "$out" "--claude-passed needs a file" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed \"\": usage error before anything runs" || bad "cp empty: rc $rc: $out"
