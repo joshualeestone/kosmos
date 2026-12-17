@@ -535,15 +535,17 @@ function check(name, pass, detail) {
     // 8f. Every other form counts. Meta's closes on a press of Claude's Connect, so the code step just asked for is shown. Switching
     //     from one provider to another is not a closed form while the next one is on its way. ChatGPT's form, asked for or waiting for
     //     its download before that press, does not open by itself afterwards.
-    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line']) {
+    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line', 'chatgpt later', 'meta later', 'chatgpt sign-in refused', 'chatgpt sign-in started']) {
       await back.goto('file://' + PAGE);
       const got = await back.evaluate(async ([failed, link, kind]) => {
         const frames = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
         const wait = (ms) => new Promise((r) => setTimeout(r, ms)), hid = (id) => document.getElementById(id).hidden;
-        let present = kind !== 'chatgpt download';
+        let present = kind !== 'chatgpt download', cancels = 0;
         window.fetch = async (u) => { u = String(u);
           const ok = (j) => ({ ok: true, json: async () => j });
-          if (/connect\/start$/.test(u)) return ok(link);
+          if (/subscription\/start$/.test(u)) { await wait(250); return kind === 'chatgpt sign-in refused' ? { ok: false, json: async () => ({ error: 'No.' }) } : ok({ sessionId: 's1', mode: 'browser' }); }
+          if (/subscription\/cancel$/.test(u)) { cancels += 1; return ok({}); }
+          if (/connect\/start$/.test(u)) { if (/later$/.test(kind)) { await wait(100); return ok({ needsInstallConfirm: true }); } return ok(link); }
           if (/^\/api\/connect$/.test(u)) return ok(link);
           if (/^\/api\/runners$/.test(u)) { const p = present; await wait(250); return ok({ runners: { openai: { present: p }, google: { present: true }, gemini: { present: true }, xai: { present: true }, grok: { present: true } } }); }
           if (/runners\/openai\/install$/.test(u)) return ok({});
@@ -575,6 +577,15 @@ function check(name, pass, detail) {
           flow.hidden = false; key.value = 'k'; document.getElementById('fr-openai-go').click(); await wait(400); out.control = told;
           key.value = 'k'; document.getElementById('fr-openai-go').click(); await frConnectStart(); await frames(); const top = body.scrollTop;
           await wait(400); await frames(); out.told = told; out.still = body.scrollTop === top; out.said = line.textContent; out.moves = moves; out.open = Boolean(frOtherOpenForm());
+        } else if (/later$/.test(kind)) {
+          const id = kind === 'meta later' ? 'fr-meta-connect' : 'fr-openai-connect', form = kind === 'meta later' ? 'fr-muse-flow' : 'fr-openai-pick';
+          const started = frConnectStart(); document.getElementById(id).click(); await started; await frames(3);
+          out.between = [Boolean(frOtherOpenForm()), hid('fr-claude-confirm'), FR_CLAUDE_OWED !== null]; await wait(400); await frames();
+          out.form = !hid(form); out.expanded = document.getElementById(id).getAttribute('aria-expanded'); out.question = !hid('fr-claude-confirm'); out.said = document.getElementById('fr-sub-msg').textContent;
+        } else if (/sign-in/.test(kind)) {
+          const line = document.getElementById('fr-openai-msg');
+          document.getElementById('fr-openai-sub-step').hidden = false; frOpenaiSubStart(); out.starting = line.textContent; await frConnectStart(); await frames(); const top = body.scrollTop;
+          await wait(400); await frames(); out.still = body.scrollTop === top; out.said = line.textContent; out.session = ACCT_OPENAI_SUB_SESSION || null; out.cancels = cancels; out.moves = moves;
         } else if (kind === 'other line') {
           frKeyedChoose('xai', 'key'); await frames(); body.scrollTop = body.scrollHeight; await frames();
           FR_CONN_LAST = null; frHoldOpenForm(() => frPaintConnect(failed)); await frames(); out.owed = FR_CLAUDE_OWED !== null;
@@ -584,7 +595,7 @@ function check(name, pass, detail) {
           document.getElementById('fr-openai-connect').click();
           if (kind === 'chatgpt download') { await wait(400); out.confirm = !hid('fr-openai-confirm'); document.getElementById('fr-openai-confirm-go').click(); await wait(50); }
           await frConnectStart(); await frames(); present = true; await wait(kind === 'chatgpt download' ? 2700 : 500); await frames();
-          out.open = Boolean(frOtherOpenForm()); out.moves = moves;
+          out.open = Boolean(frOtherOpenForm()); out.moves = moves; out.expanded = document.getElementById('fr-openai-connect').getAttribute('aria-expanded');
         }
         frConnStopWatch(); return out;
       }, [FAILED, LINK, how]);
@@ -592,9 +603,11 @@ function check(name, pass, detail) {
       if (how === 'meta') check(`${engine}: a press of Claude's Connect closes Meta's form, and the code step is brought into view`, got.open && got.closed && got.moves > 0 && got.owed === null, say);
       else if (how === 'switch') check(`${engine}: switching from one provider to another does not move the page; closing the second form does, once`, String(got.between) === 'false,0,true' && String(got.came) === 'true,0,true' && got.moves === 1, say);
       else if (how === 'chatgpt key') check(`${engine}: a ChatGPT key refused after a press of Claude's Connect closed its form is said, and does not move the page (CONTROL: with the form open it is brought into view)`, got.control === 1 && got.told === 1 && got.still && got.said === 'That key was refused.' && !got.open && got.moves > 0, say);
+      else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question waits under its button`, String(got.between) === 'false,true,true' && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
+      else if (/sign-in/.test(how)) check(`${engine}: ${how} after a press of Claude's Connect closed its form: nothing moves, nothing is left running`, /Starting/.test(got.starting) && got.still && got.said === '' && got.session === null && got.cancels === (how === 'chatgpt sign-in started' ? 1 : 0) && got.moves > 0, say);
       else if (how === 'other line') check(`${engine}: another provider's line changing meanwhile is not this form being done: Claude's failure is still shown once it closes`, got.owed && got.moves === 1, say);
       else if (how === 'meta asked') check(`${engine}: meta asked before a press of Claude's Connect: its form does not open by itself afterwards (CONTROL: without that press it opens)`, got.control && !got.open && got.moves > 0, say);
-      else check(`${engine}: ${how} before a press of Claude's Connect: its form does not open by itself afterwards`, (how === 'chatgpt asked' || got.confirm) && !got.open && got.moves > 0, say);
+      else check(`${engine}: ${how} before a press of Claude's Connect: its form does not open by itself afterwards`, (how === 'chatgpt asked' || got.confirm) && !got.open && got.moves > 0 && got.expanded !== 'true', say);
     }
     // 8d. The other form closes because its key was accepted: the page stays with "Grok is connected", and Claude's failure is shown on
     //     the next visit. And an OpenAI form, which stays open when the step is left, holds it on every visit until it closes.

@@ -34,8 +34,8 @@ function world(claudeOpen, openaiOpen) {
   };
   const closed = [];
   const aborted = [];
-  const src = SCRIPT.slice(SCRIPT.indexOf('function frCollapseProviders(keep) {'));
-  const body = src.slice(0, src.indexOf('\n}\n') + 3);
+  const lift = (name) => { const src = SCRIPT.slice(SCRIPT.indexOf('function ' + name + '(')); return src.slice(0, src.indexOf('\n}\n') + 3); };
+  const body = lift('frProviderPressed') + lift('frCollapseProviders');
   assert.ok(body.includes('frCollapseProviders'), 'the helper moved; re-anchor this test');
   const ctx = {
     document: { getElementById: (id) => els[id] || null },
@@ -122,10 +122,10 @@ test('kosmos#11324: a press passes by an earlier one whose form is still on its 
   w.ctx.frMuseCollapse = () => calls.push('muse');
   w.ctx.frCollapseProviders('openai');
   const mine = w.ctx.frCollapseProviders.seq;
-  assert.deepEqual([w.ctx.FR_PROVIDER_OPENING, calls.length], [true, 0], 'another provider\'s form is on its way; Meta\'s is left alone');
+  assert.deepEqual([w.ctx.frCollapseProviders.opening, calls.length], [true, 0], 'another provider\'s form is on its way; Meta\'s is left alone');
   w.ctx.frCollapseProviders('claude');
   assert.notEqual(w.ctx.frCollapseProviders.seq, mine, 'ChatGPT\'s press cannot tell that it was passed by');
-  assert.deepEqual([w.ctx.FR_PROVIDER_OPENING, calls.length], [false, 1], 'Claude\'s press closes Meta\'s form, and no other form is on its way');
+  assert.deepEqual([w.ctx.frCollapseProviders.opening, calls.length], [false, 1], 'Claude\'s press closes Meta\'s form, and no other form is on its way');
 });
 
 test('both openers actually call it (source, and this is the weaker half)', () => {
