@@ -12079,13 +12079,16 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    gold-wash check-row box as first-run's .fr-connbox, but scoped here because .fr-connbox
    and the #firstrun .fr-check.ok override only apply inside #firstrun. The base .fr-check
    family (global) still lays the row out; these rules just add the box + the ok-mark gold. */
-.acct-connbox { margin: 8px auto 0; max-width: 40ch; padding: 10px 12px; border-radius: 10px;
+.acct-connbox { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px;
   text-align: left; background: rgba(184,137,32,.08); border: 1px solid rgba(184,137,32,.28); }
 .acct-connbox .fr-check { padding: 0; background: none; border: 0; margin: 0; }
 .acct-connbox .fr-mark { width: 26px; height: 26px; border-radius: 8px; flex: 0 0 26px; display: grid;
   place-items: center; font-size: .875rem; font-weight: 700; }
 .acct-connbox .fr-check.ok .fr-mark {
-  background: rgba(184,137,32,.13); border: 1px solid rgba(184,137,32,.4); color: #6e5311; }
+  background: rgba(184,137,32,.13); border: 1px solid rgba(184,137,32,.4); color: var(--warn-ink); }   /* a fixed dark brown here was near invisible in dark */
+/* With nothing under the title, the title sits level with the mark. */
+.acct-connbox .fr-check:has(.fr-cdetail:empty) { align-items: center; }
+.acct-connbox .fr-cdetail:empty { display: none; }
 .acct-connbox .fr-ctitle { font-size: 1rem; font-weight: 600; margin-bottom: 2px; color: var(--k-ink); }
 .acct-connbox .fr-cdetail { font-size: .875rem; color: var(--k-ink-2); line-height: 1.5; }
 /* ⚠️ `.fr-body p.fr-confirm-t`, NOT `.fr-confirm-t`. At (1,1,0) it lost every
