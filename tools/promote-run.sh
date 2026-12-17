@@ -177,6 +177,7 @@ claude_passed() {
       echo "claude-passed: $want is lower than the published $have; left as it is (--claude-passed-lower publishes a lower one)"; return 1
     fi
   fi
+  # The temp file sits in the site's git dir, beside dist/ on the same disk (so the mv is atomic) and outside the tree.
   t="$(mktemp "$(git -C "$SITE" rev-parse --absolute-git-dir)/claude-passed.XXXXXX")" || { echo "claude-passed: could not make a temp file; left as it is"; return 1; }
   printf '{"version":"%s"}\n' "$want" > "$t" && mv -f "$t" "$SITE/dist/claude-passed.json" && git -C "$SITE" add -- dist/claude-passed.json \
     || { rm -f "$t"; git -C "$SITE" checkout -q HEAD -- dist/claude-passed.json 2>/dev/null || rm -f "$SITE/dist/claude-passed.json"
