@@ -94,7 +94,7 @@ test('every launch variable is either a -e pair from the account or removed with
     assert.ok(r.argv.includes(`-e ${k}=${val}`), `${k} is not set as a -e pair, so tmux's global value would win`);
   }
   // #9760: the AWS_* names are removed on a Bedrock launch only (its own test); a key vendor's pane keeps them.
-  for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set) && !x.startsWith('AWS_'))) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
+  for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set) && !x.startsWith('AWS_'))) assert.ok(r.argv.includes(`-u ${v} `), `${v} is not removed`);
 });
 
 test('an account that cannot be used stops the launch, saying why, and never starts claude against Anthropic', { skip: SKIP_POSIX_SUPERVISOR }, () => {
@@ -302,7 +302,7 @@ test('#9760: a Bedrock home launches claude on Bedrock with the profile, and no 
   // Every other launch variable, AWS ones included, is removed with env -u: the only way an inherited one reaches a pane
   // is tmux's global environment, which env -u inside the pane defeats.
   const set = compat.launchEnv(brHome()).env;
-  for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set))) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
+  for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set))) assert.ok(r.argv.includes(`-u ${v} `), `${v} is not removed`);
   assert.equal(r.argv.includes('-u AWS_CA_BUNDLE'), false, 'AWS_CA_BUNDLE is kept (a company TLS proxy)');
   // Removed is right (-u, asserted above); set is not: no -e pair and no launch secret names a token or an address.
   assert.equal(/-e ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.argv) || /ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.secrets), false, 'a Bedrock launch set a token or an address');
@@ -311,7 +311,7 @@ test('#9760: a Bedrock home launches claude on Bedrock with the profile, and no 
 test('#9760 control: a DeepSeek launch removes the Bedrock switch but leaves the AWS settings its tools use, and keeps what it sets', { skip: SKIP_POSIX_SUPERVISOR }, () => {
   const r = run(home({ 'kosmos-vendor.json': JSON.stringify(ACCT) }), '');
   assert.match(r.argv, /new-session/, r.out);
-  for (const v of ['CLAUDE_CODE_USE_BEDROCK', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_API_KEY']) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
+  for (const v of ['CLAUDE_CODE_USE_BEDROCK', 'ANTHROPIC_BEDROCK_BASE_URL', 'ANTHROPIC_API_KEY']) assert.ok(r.argv.includes(`-u ${v} `), `${v} is not removed`);
   for (const v of ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_REGION']) assert.equal(r.argv.includes(`-u ${v} `), false, `${v} was removed from a key vendor's pane`);
   for (const v of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL']) assert.equal(r.argv.includes(`-u ${v} `), false, `${v} is set and then removed`);
 });
