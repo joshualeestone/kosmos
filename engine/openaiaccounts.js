@@ -574,6 +574,7 @@ const MISSING_RUNNER_SENTENCE = 'we could not find the OpenAI runner on this com
 /**
  * Add an OpenAI account from an API key, through codex's own login so the
  * file it writes is the file it reads. Returns the new row, never the key.
+ * `inUse`: see nextWorkDir.
  */
 function addWithKey({ key, label, codexBin, inUse }) {
   const problem = keyProblem(key);
@@ -1050,7 +1051,7 @@ function promoteReauth(stagingDir, liveDir) {
  * cancelled reauth leaves the live account untouched (no duplicate, no loss).
  * #3436: on win32 the mode is always device (chatgptLoginMode); `platform` is
  * injectable for tests and defaults to this computer's.
- * @param {{label?:string, mode?:string, codexBin:string, reauthDir?:string, platform?:string}} args
+ * @param {{label?:string, mode?:string, codexBin:string, reauthDir?:string, platform?:string, inUse?:(dir:string)=>boolean}} args  inUse: see nextWorkDir
  * @returns {{ok:true, sessionId:string, mode:string} | {ok:false, because:string}}
  */
 function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse } = {}) {

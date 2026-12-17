@@ -109,20 +109,37 @@ test('#11414 an OpenAI key added without a name skips a signed-out folder an age
   } finally { f.clean(); }
 });
 
-test('#11414 the advice on a signed-out account works: adding it again with the name shown puts the agent back', { skip: SKIP_FAKE_RUNNER }, async () => {
+test('#11414 an OpenAI key added WITH the signed-out account\'s own name still goes back to its folder', { skip: SKIP_FAKE_RUNNER }, async () => {
   const used = signedOut('codex', 1);
-  agentOn('advice-11414', 'codex', used);
+  agentOn('named-11414', 'codex', used);
   try {
-    const row = require('./engine/signedoutaccounts').signedOutRows([{ sessionName: 'advice-11414', name: 'Advice' }],
-      { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
-    const shown = /add the account again in Settings > AI Models with the name "([^"]+)"/.exec(row.connection.because);
-    assert.ok(shown, row.connection.because);
-    const r = await post('/api/accounts/openai', { key: 'sk-madeup-11414-1111111111111111', label: shown[1] });
+    const r = await post('/api/accounts/openai', { key: 'sk-madeup-11414-1111111111111111', label: 'work1' });
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.account.dir, used, 'the account did not go back to its agent\'s folder');
+    assert.equal(r.body.account.dir, used);
     assert.equal(fs.readFileSync(path.join(used, 'history.jsonl'), 'utf8'), 'kept');
   } finally { fs.rmSync(used, { recursive: true, force: true }); }
 });
+
+/* The advice is the move, so the move is run for each provider the advice is given for. */
+for (const [runner, provider, mod] of [['codex', 'openai', null], ['gemini', 'google', './engine/geminiaccounts'], ['grok', 'xai', './engine/grokaccounts']]) {
+  test(`#11414 the advice on a signed-out ${runner} account works: its agent moves to another account`, () => {
+    const name = `advice-${runner}-11414`;
+    const used = signedOut(runner, 1);
+    const other = path.join(HOME, `.${runner}-work9`);   // its agent stays on it, so not a folder another test needs free
+    agentOn(name, runner, used);
+    try {
+      const row = require('./engine/signedoutaccounts').signedOutRows([{ sessionName: name, name: 'Advice' }],
+        { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
+      assert.equal(row.provider, provider);
+      assert.match(row.connection.because, /To fix it, move Advice to another account, in AI Settings on its page\. You can add one in Settings > AI Models\.$/);
+      if (mod) require(mod).storeKey(other, 'madeup-11414-000000000000000000');
+      else { fs.mkdirSync(other, { recursive: true }); fs.writeFileSync(path.join(other, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"sk-madeup"}'); }
+      const moved = create.setAccount(name, other);
+      assert.notEqual(moved.outcome, create.OUTCOME.REFUSED, JSON.stringify(moved));
+      assert.equal(path.resolve(create.readJob(name).configDir), path.resolve(other));
+    } finally { for (const d of [used, other]) fs.rmSync(d, { recursive: true, force: true }); }
+  });
+}
 
 test('#11414 an OpenAI sign-in without a name skips a signed-out folder an agent names', { skip: SKIP_FAKE_RUNNER }, async () => {
   const f = folders('codex', 'codex', 'signin-11414');

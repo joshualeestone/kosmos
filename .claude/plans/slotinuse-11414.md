@@ -15,11 +15,17 @@ key add, the OpenAI sign-in, and Connect another Claude account.
 - An account added WITH a name is unchanged: typing a signed-out account's own name is how a person puts it back.
 
 ## The advice on a signed-out account
-`signedoutaccounts` said "add the key or sign in again". Without a name that now makes a new account beside it, and Sign
-in again refuses an account with no sign-in left. It now says to add the account again with its own name, which lands in
-the same folder (OpenAI, Gemini and Grok).
+`signedoutaccounts` said "add the key or sign in again". That no longer brings the agents back: a new account never takes
+their folder, the Gemini and Grok forms and the ChatGPT sign-in send no folder name, and Sign in again refuses an account
+with no sign-in left. It now says to move the agents to another account, which works for OpenAI, Gemini and Grok (one
+test each). This replaces the sentence agreed in `signedoutacct-5948.md`; that plan's reason for naming no folder stands.
 
 ## Accepted
-Claude has no such row, and "Connect another" takes no name. A Claude account signed out with `claude auth logout` in
-its own folder has no way back on the screen; its agents have to be moved to another account. Before this change the next
-Claude account, whoever's it was, took the folder. The row and the way back are kosmos#11422.
+- Only an OpenAI key added with the folder's own name goes back to a signed-out account. No Gemini, Grok or ChatGPT
+  sign-in does, so those agents have to be moved. A "Sign in again" for them is the step after kosmos#11422.
+- Claude has no such row, and "Connect another" takes no name. Its row and the way back are kosmos#11422. Before this
+  change the next Claude account, whoever's it was, took the folder.
+
+## Also covered
+Sign in again for ChatGPT takes its temporary folder from the same place and deletes it afterwards. It now passes over a
+signed-out folder agents name. kosmos#11417 gives that sign-in a folder of its own.
