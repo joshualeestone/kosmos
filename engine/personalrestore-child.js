@@ -7,6 +7,8 @@
  *   { run: { op: 'list' } }               engine/personalrestore.js listBackups()
  *   { run: { op: 'restore', key, base } } engine/personalrestore.js restoreFiles({ key }), into the board's worlds' base
  *
+ * With kind: 'company' and the released restore's id, the same two from engine/companyrestore.js (kosmos#11288).
+ *
  * and gets ONE answer back, { done: <the answer> }, then this process exits (the board also ends it once it has the
  * answer, and when the person stops the restore).
  *
@@ -44,12 +46,15 @@ function finish(done) {
 }
 
 async function run(ask) {
-  const pr = require('./personalrestore');
+  const company = ask.kind === 'company';
+  if (company && typeof ask.id !== 'string') return { ok: false, because: 'this Kosmos could not read that restore' };
+  const pr = company ? require('./companyrestore') : require('./personalrestore');
   // opts are built here by hand, never from the ask: they replace personalrestore's own calls.
-  if (ask.op === 'list') return pr.listBackups({ macRequest });
+  const which = company ? { id: ask.id } : {};
+  if (ask.op === 'list') return pr.listBackups({ macRequest, ...which });
   // base is the board's own worlds' base (personalrestorejob), never from a request.
   if (ask.op === 'restore' && typeof ask.key === 'string' && typeof ask.base === 'string' && path.isAbsolute(ask.base)) {
-    return pr.restoreFiles({ key: ask.key }, { macRequest, base: ask.base });
+    return pr.restoreFiles({ key: ask.key }, { macRequest, base: ask.base, ...which });
   }
   return { ok: false, because: 'this Kosmos could not read that restore' };
 }

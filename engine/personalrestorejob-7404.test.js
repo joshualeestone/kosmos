@@ -43,7 +43,7 @@ test('a list asks the child for a list, and answers only named fields', async ()
   assert.equal(made.length, 1);
   assert.equal(path.basename(made[0].file), 'personalrestore-child.js');
   assert.deepEqual(made[0].opts.execArgv, []);
-  assert.deepEqual(made[0].sent[0], { run: { op: 'list' } });
+  assert.deepEqual(made[0].sent[0], { run: { op: 'list', kind: 'personal' } });
   made[0].emit('message', { done: { ok: true, more: false, keyMissing: false, extra: 'secret', backups: [{ key: 'k1', epoch: 1, takenAt: 5, problem: null, record: { sk: 'x' } }] } });
   const r = await p;
   assert.deepEqual(r, { ok: true, more: false, keyMissing: false, backups: [{ key: 'k1', epoch: 1, takenAt: 5, problem: null }] });

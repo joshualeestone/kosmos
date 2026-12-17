@@ -6957,6 +6957,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/org/adminkey',
   // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
   'POST /api/org/restorekey',
+  // and reading that backup's list, or starting or stopping its restore (slice 6).
+  'POST /api/org/restore',
   // kosmos#7248: putting a kept copy back over one of Kosmos's own stores, from a remote session, asks for sign-in again.
   'POST /api/board/damaged-files/restore',
   // Updating, and anything that downloads and runs software here. PUT /api/autoupdate is gated whole, off as well as
@@ -16718,12 +16720,46 @@ const server = http.createServer(async (req, res) => {
           // A working key goes only by its own code, so a screen that is out of date cannot remove a newer one.
           const code = typeof body.code === 'string' ? body.code.replace(/ /g, '') : null;
           if (!here.error && (!here.kept || here.kept.fingerprint !== code)) { sendJson(res, 409, { ok: false, because: 'This computer is not set up with that code any more.' }); return; }
-          try { rk.remove(here.error ? undefined : code); sendJson(res, 200, { ok: true }); }
+          const arriving = require('./engine/companyrestoreboard');
+          if (arriving.running()) { sendJson(res, 409, { ok: false, because: 'A restore is running with that code. Stop it first, or wait for it to finish.' }); return; }
+          try { rk.remove(here.error ? undefined : code); arriving.codeChanged(); sendJson(res, 200, { ok: true }); }
           catch (err) { sendJson(res, 500, { ok: false, because: said(err, rk.SAY.notRemoved) }); }
           return;
         }
-        try { sendJson(res, 200, { ok: true, key: rk.make({ org: here.org }) }); }
+        try {
+          const key = rk.make({ org: here.org });
+          // Told to Kosmos+ now, not at the next hour: until it has heard from this computer, no admin can release to it.
+          const arriving = require('./engine/companyrestoreboard');
+          if (!here.kept) { arriving.codeChanged(); arriving.refresh(); }
+          sendJson(res, 200, { ok: true, key });
+        }
         catch (err) { const m = said(err, rk.SAY.notSaved); sendJson(res, m === rk.SAY.notSaved ? 500 : 409, { ok: false, because: m }); }
+      })
+      .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
+    return;
+  }
+  /* kosmos#11288 slice 6: the restore a company released to that code (engine/companyrestoreboard.js). The screen only.
+     GET: where it is, asking Kosmos+ at most once a minute. From a remote session a finished restore's counts and not its
+     file names, as a personal restore's (/api/personal-backup/files). POST { id, list: true } lists its backups,
+     { id, key } restores one into a Kosmos of its own, { stop: true } stops it. Only the restore GET answered is acted on. */
+  if (pathname === '/api/org/restore' && (req.method === 'GET' || req.method === 'POST')) {
+    const arriving = require('./engine/companyrestoreboard');
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see a company restore, from Settings' }); return; }
+      arriving.status({ fresh: true, namesHidden: isRemoteRequest(req) })
+        .then((s) => sendJson(res, 200, s), () => sendJson(res, 200, { state: 'none', running: false, startedAt: null, last: null }));
+      return;
+    }
+    readBody(req, 4096)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can restore to this computer, from Settings' }); return; }
+        if (String(process.env.KOSMOS_ORG_RESTORE || '').trim() !== '1') { sendJson(res, 409, { ok: false, because: 'This Kosmos cannot receive a company restore yet.' }); return; }
+        const r = body.stop === true ? arriving.stop() : body.list === true ? await arriving.list(body.id) : arriving.start(body.id, body.key);
+        const out = {};
+        for (const k of ['ok', 'because', 'code', 'more', 'backups', 'startedAt']) if (k in r) out[k] = r[k];
+        sendJson(res, 200, out);
       })
       .catch(() => sendJson(res, 400, { ok: false, because: 'we could not read that request' }));
     return;
@@ -35185,6 +35221,7 @@ function start(port = PORT) {
      KOSMOS_ORG_HANDOVER=1. Best effort: never a reason not to start. */
   try { require('./engine/handoversend').startHere(); } catch { /* best effort */ }
   try { require('./engine/handoverrecv').startHere(); } catch { /* best effort: the successor's half, same switch */ }
+  try { require('./engine/companyrestoreboard').startHere(); } catch { /* best effort: kosmos#11288, off unless KOSMOS_ORG_RESTORE=1 */ }
   /* #5532: the enrolled work Kosmos's rollup, a minute after start (once the refresh has answered) and then on a tick. */
   setTimeout(orgRollupTick, 60 * 1000).unref();
   setInterval(orgRollupTick, ORG_ROLLUP_TICK_MS).unref();

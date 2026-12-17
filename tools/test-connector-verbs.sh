@@ -272,12 +272,17 @@ connector_verbs_check "$T/no-such-tunnel" "$OPEN" 2>"$T/err" && bad "a missing c
 # carrying that route signs (kosmos-relay giphy-10648 adds it to the tunnel's list). An older connector refuses to sign;
 # the preview then says "GIF search is not answering right now", nothing is sent and no GIF is made. GIF search is new,
 # so nothing that works today breaks.
+# kosmos#11288 decided for engine/companyrestore.js (a company's restore received here): it calls /v1/mac/org/restore/mine,
+# /keys, /manifests, /read and /done (the middle two through personalrestore.js, whose requests the job signs), which only a
+# connector listing the restore paths (kosmos-relay restoregrant-11288) signs. An older connector refuses /mine unsent: the
+# code stays, the screen says to update Kosmos, and nothing is read (engine/companyrestore-11288.test.js). Company restore is
+# new and off (KOSMOS_ORG_RESTORE), so nothing that works today breaks.
 callers="$(grep -l "macRequest(" engine/*.js 2>/dev/null | grep -v -e "engine/remote.js" -e "\.test\.js$" | sort | tr '\n' ' ')"
 # kosmos#8728 decided for engine/stepup.js (the second step, typed on the board): it calls /v1/mac/step-up/start and
 # /verify. A connector from before them refuses to sign ("does not sign"), and the person is told to update Kosmos on that
 # computer (engine/stepup.test.js pins the words). Nothing that worked breaks: a connector that does not list session-id
 # never gets this far, and the same action stays refused as it was before.
-[ "$callers" = "engine/account-computers.js engine/agentevents.js engine/backupmemberkey.js engine/backuprun.js engine/backupupload.js engine/communitysend.js engine/companycommunity.js engine/enrolsign.js engine/federation.js engine/fedmembers.js engine/fedseats.js engine/gifs.js engine/handoverrecv.js engine/handoversend.js engine/handoversign.js engine/invitestep.js engine/mac-standing.js engine/orgenroll.js engine/orgrollup.js engine/personalbackup.js engine/personalbackupkey.js engine/personalrestore-child.js engine/personalrestore.js engine/personalrestorejob.js engine/phonenotify.js engine/stepup.js engine/updating.js " ] && ok "mac-request callers are exactly the ones the gate-closed rule was decided on" || bad "the mac-request callers changed ($callers); re-decide whether an old connector breaks something that works, then update this list"
+[ "$callers" = "engine/account-computers.js engine/agentevents.js engine/backupmemberkey.js engine/backuprun.js engine/backupupload.js engine/communitysend.js engine/companycommunity.js engine/companyrestore.js engine/enrolsign.js engine/federation.js engine/fedmembers.js engine/fedseats.js engine/gifs.js engine/handoverrecv.js engine/handoversend.js engine/handoversign.js engine/invitestep.js engine/mac-standing.js engine/orgenroll.js engine/orgrollup.js engine/personalbackup.js engine/personalbackupkey.js engine/personalrestore-child.js engine/personalrestore.js engine/personalrestorejob.js engine/phonenotify.js engine/stepup.js engine/updating.js " ] && ok "mac-request callers are exactly the ones the gate-closed rule was decided on" || bad "the mac-request callers changed ($callers); re-decide whether an old connector breaks something that works, then update this list"
 
 # The real connector on this Mac, when it is there: an integration line, reported but never failed.
 R="${KOSMOS_TUNNEL_BIN:-$HOME/work/kosmos-relay/dist/kosmos-tunnel}"
