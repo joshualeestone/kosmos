@@ -159,7 +159,7 @@ const MODEL_ID = new RegExp('^(claude|gpt|o[134]|codex|gemini|grok|llama)(-' + M
 const PROVIDERS = new Set(['anthropic', 'openai', 'google', 'xai', 'meta', 'antigravity', 'alibaba', 'deepseek', 'glm', 'minimax', 'kimi', 'bedrock']);   // #7206: the coordinator stores any name
 /* #9760: a Bedrock inference-profile id is a Claude id behind a geography and 'anthropic.' (us.anthropic.claude-sonnet-5-5):
    the rollup sends the Claude id. */
-const BEDROCK_ID = /^(?:us|eu|apac|global)\.anthropic\.(.+?)(?:-v\d+(?::\d+)?)?$/;
+const BEDROCK_ID = /^(?:us|eu|apac|global)\.anthropic\.(claude-.+?)(?:-v\d+(?::\d+)?)?$/;   // only a Claude model behind it, as status.js
 const bedrockModel = (m) => { const s = String(m || ''); const b = BEDROCK_ID.exec(s); return b ? b[1] : s; };   // and its -v1:0 version suffix, only behind the prefix
 /* The whole tag block too (rollup review 24): the coordinator refuses U+E0000 to U+E007F, and externalName leaves the
    unassigned ones; one such name would lose the whole rollup. */

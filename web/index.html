@@ -34728,7 +34728,10 @@ async function paintAccounts(opts) {
        Claude rows and for unnamed OpenAI rows (whose primary label already IS the
        key last-4, so repeating it would be noise). */
     const keyDetail = acctHasChosenName(a) && a.keyTail
-      ? '<span class="acct-keytail">' + esc('API key ending ' + a.keyTail) + '</span>' : '';
+      ? '<span class="acct-keytail">' + esc('API key ending ' + a.keyTail) + '</span>'
+      /* #9760: an AWS Bedrock row has no key; what tells two apart is the AWS profile and region it uses. */
+      : a.authMode === 'aws' && a.awsProfile
+      ? '<span class="acct-keytail">' + esc('AWS profile ' + a.awsProfile + (a.awsRegion ? ', ' + a.awsRegion : '')) + '</span>' : '';
     /* Empty for every row whose name is already unique, which is nearly all of
        them. Present only where two rows would otherwise read alike. */
     const qual = acctQual.get(String(a.dir || '')) || '';
@@ -35187,7 +35190,7 @@ async function paintAccounts(opts) {
           + 'title="' + (acctProvider(a) === 'alibaba'
             ? 'Deletes this Qwen account from this computer: its endpoint setting and any key saved with it. Unlike Disconnect, this cannot be undone.'   // #5977
             : a.authMode === 'aws'
-            ? 'Deletes this AWS Bedrock account from this computer: the profile name and region Kosmos kept. Your AWS settings are not touched. Unlike Disconnect, this cannot be undone.'   // #9760
+            ? 'Deletes this AWS Bedrock account from this computer: the profile name and region Kosmos kept, and its folder, including any history in it. Your AWS settings are not touched. Unlike Disconnect, this cannot be undone.'   // #9760
             : !isKeyed && a.apiKey
             ? 'Deletes this account from this computer: its saved API key and its whole folder, including any history in it. This cannot be undone.'
             : (isKeyed && !isOpenai && a.authMode !== 'subscription')

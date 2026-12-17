@@ -4824,7 +4824,9 @@ function handleQwenAccountStore(req, res) {
 }
 
 /* #7206: add a vendor account (DeepSeek) that a claude agent runs on with the person's key. Body: { vendor, key,
-   model?, label? }. The address is the vendor's own, from engine/anthropiccompat.js, never the request's. The key is
+   model?, label? }. #9760: for an AWS vendor (kind 'aws', AWS Bedrock) the body is { vendor, profile, region, label? }
+   instead, no key is read, and the check below is local only: the profile must be named in this Mac's AWS settings
+   (engine/anthropiccompat.js awsProfileCheck); AWS itself is not asked. The rest of this paragraph is the key path. The address is the vendor's own, from engine/anthropiccompat.js, never the request's. The key is
    checked with the VENDOR before anything is written (never with Anthropic): a key the vendor refuses stores nothing;
    a vendor that cannot be reached stores it and says so. An existing account is never overwritten. */
 function handleCompatAccountStore(req, res) {

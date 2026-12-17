@@ -119,7 +119,7 @@ test('CONTROL, switch ON: the same routes answer (so the OFF test is not a gate 
   } finally { withSwitch(false); }
 });
 
-test('the page: every provider menu lists DeepSeek, GLM, MiniMax and Kimi as disabled "coming soon" rows, and compatAsk keeps each so while its own switch is off', async () => {
+test('the page: every provider menu lists DeepSeek, GLM, MiniMax, Kimi and AWS Bedrock as disabled "coming soon" rows, and compatAsk keeps each so while its own switch is off', async () => {
   const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
   for (const [id, name] of [['deepseek', 'DeepSeek'], ['glm', 'Z.ai GLM'], ['minimax', 'MiniMax'], ['kimi', 'Kimi'], ['bedrock', 'AWS Bedrock']]) {
     const rows = [...PAGE.matchAll(new RegExp('<option value="' + id + '"([^>]*)>([^<]*)</option>', 'g'))];
