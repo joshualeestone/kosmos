@@ -794,7 +794,7 @@ test('both readers stand in the job file, so installing it again keeps them', ()
   assert.notEqual(/REDRAW_TO<\/key><string>([^<]+)/.exec(p)[1], /REDRAW_BACKUP<\/key><string>([^<]+)/.exec(p)[1]);
 }));
 
-test('kosmos#10781: claude-passed.json names the newest version that read, and never goes back', async () => {
+test('kosmos#10781: claude-passed.json names the newest version that read', async () => {
   fresh();
   const pf = w.passedFile();
   await turn({ runFn: async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] }) });
@@ -804,25 +804,32 @@ test('kosmos#10781: claude-passed.json names the newest version that read, and n
   w.writeState(JSON.parse(JSON.stringify(KNOWN)));
   await turn();
   assert.equal(fs.readFileSync(pf, 'utf8'), '{"version":"2.1.350"}\n');
-  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.350', 'it went back to an older version');
-  assert.equal(JSON.parse(fs.readFileSync(pf, 'utf8')).version, '2.1.350');
+  // The record is the source: a lost record writes an older version, which the release promote refuses (kosmos#11337).
+  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
   assert.equal(w.passedVersion({ versions: { '2.1.9': { result: 'read' }, '2.1.10': { result: 'read' }, '2.1.11': { result: 'unread' }, 'x': { result: 'read' } } }), '2.1.10', 'compared as text, or counted an unread one');
 });
 
-test('kosmos#10781: a damaged claude-passed.json is set aside, and a failed write makes the turn exit 2', async () => {
+test('kosmos#10781: claude-passed.json is rewritten from the record, and repeated write failures are said once', async () => {
   fresh();
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
-  fs.writeFileSync(w.passedFile(), 'not json');
-  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
-  assert.equal(fs.readFileSync(w.passedFile() + '.damaged', 'utf8'), 'not json', 'the damaged file was not kept');
-  assert.equal(JSON.parse(fs.readFileSync(w.passedFile(), 'utf8')).version, '2.1.345');
+  for (const junk of ['not json', '{"version":"x"}', '{"version":"2.1.999"}', '{"version":"2.1.345","extra":1}']) {
+    fs.writeFileSync(w.passedFile(), junk);
+    assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
+    assert.equal(fs.readFileSync(w.passedFile(), 'utf8'), '{"version":"2.1.345"}\n', 'kept ' + junk);
+  }
+  assert.deepEqual(fs.readdirSync(process.env.CLAUDE_REDRAW_STATE).filter((f) => f.startsWith('claude-passed.json.')), [], 'a temp file was left');
   fresh();
   fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
   w.writeState(JSON.parse(JSON.stringify(KNOWN)));
   fs.mkdirSync(w.passedFile());   // a folder where the file goes: reading it fails, so the write cannot happen
-  const { code } = await turn();
-  assert.equal(code, 2, 'a turn whose passed file could not be written exited ' + code);
+  const said = [];
+  for (let i = 0; i < 4; i++) {
+    const r = await turn({ now: T0 + i * HOUR, sayFn: (t) => { said.push(t); return true; } });
+    assert.equal(r.code, 2, 'a turn whose passed file could not be written exited ' + r.code);
+  }
+  assert.equal(said.filter((t) => /could not write .*claude-passed\.json/.test(t)).length, 1, 'repeated failures were said ' + said.length + ' times');
   fs.rmSync(w.passedFile(), { recursive: true, force: true });
-  const ok = await turn();
+  const ok = await turn({ now: T0 + 5 * HOUR });
   assert.equal(ok.code, 0, 'CONTROL: the same turn with the file writable');
+  assert.equal(ok.state.passedFails, undefined);
 });

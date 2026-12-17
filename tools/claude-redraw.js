@@ -360,8 +360,8 @@ function writeState(s) {
 }
 
 /* kosmos#10781 slice 2b: the version boards may hold their own Claude Code at, {"version":"x.y.z"} and nothing else
-   (a board takes the checksum from Anthropic's manifest). The newest version whose full run read every screen, and never
-   older than the file already says. Written here only; how it reaches the release host is decided on the card. */
+   (a board takes the checksum from Anthropic's manifest): the newest version whose full run read every screen, taken
+   from this watch's own record on every turn. The release promote publishes it (kosmos#11337) and refuses a lower one. */
 const passedFile = () => path.join(stateDir(), 'claude-passed.json');
 function passedVersion(state) {
   const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read').map(([v]) => v).sort(cmp);
@@ -370,20 +370,14 @@ function passedVersion(state) {
 function writePassed(state) {
   const v = passedVersion(state);
   if (!v) return null;
+  const want = JSON.stringify({ version: v }) + '\n';
   let had = null;
-  let raw = null;
-  try { raw = fs.readFileSync(passedFile(), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (raw !== null) {
-    let j = null;
-    try { j = JSON.parse(raw); } catch { /* damaged: set aside below */ }
-    if (j && isVersion(j.version)) had = j.version;
-    else { fs.renameSync(passedFile(), passedFile() + '.damaged'); log(`claude-passed.json was damaged; set aside as ${passedFile()}.damaged and written again`); }
-  }
-  if (had && cmp(had, v) >= 0) return had;
+  try { had = fs.readFileSync(passedFile(), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (had === want) return v;
+  if (had !== null) log(`claude-passed.json said ${JSON.stringify(had.slice(0, 80))}; written again as ${v}`);
   fs.mkdirSync(stateDir(), { recursive: true });
   const tmp = `${passedFile()}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify({ version: v }) + '\n');
-  fs.renameSync(tmp, passedFile());
+  try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true }); }
   return v;
 }
 
@@ -589,7 +583,13 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   if (!send()) code = 2;
   state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
-  try { writePassed(state); } catch (e) { log('could not write claude-passed.json:', e.message); code = code || 2; }
+  try { writePassed(state); delete state.passedFails; } catch (e) {
+    log('could not write claude-passed.json:', e.message);
+    code = code || 2;
+    state.passedFails = (state.passedFails || 0) + 1;
+    if (state.passedFails === TRIES) tell(`could not write ${passedFile()} for ${TRIES} turns in a row (${e.message}), so the release keeps publishing an older passed Claude Code version until it is fixed.`);
+  }
+  writeState(state);
   return code;
 }
 
