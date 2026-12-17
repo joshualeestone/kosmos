@@ -4422,7 +4422,8 @@ function blockRules(sessionName, cliShown) {
          shows when; the same command matters, since a hold call with no condition replaces the condition. */
       'Each time you check on such a wait and it should go on, run the same hold command again, with all the same options',
       '(a later `--until` once that date has passed): the board then shows when you last confirmed it, so the person sees',
-      'you are still checking. A hold waiting on the person (`--for-you`) does not show it.',
+      'you are still checking. A hold waiting on the person (`--for-you`) does not show it, and once the person has made a',
+      'hold theirs, holding it again does not move the time.',
       /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
          command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
          inferred from the words, so the sender is taught it where it writes the closing note. */

@@ -84,12 +84,25 @@ test('kosmos#11384: a hold waiting on the person shows no confirmed time, as the
   assert.doesNotMatch(state(f.id, f.n), /last confirmed/, 'a hold on the person showed a confirmed time');
 });
 
+test('kosmos#11384: once the person has made a hold theirs, an agent holding it again does not move the time, as the instructions say', () => {
+  const f = fixture();
+  const until = { event: 'the PR merges' };
+  tasks.setOnHold(f.id, f.n, true, { until });
+  tasks.setOnHold(f.id, f.n, true, { until, viaScreen: true });   // the person saves it on the page: theirs now
+  assert.equal(stored(f.id, f.n).onHoldByPerson, true, 'the fixture is not the person\'s hold');
+  backdate(f.id, f.n, 2 * 3600000);
+  const old = stored(f.id, f.n).onHoldConfirmedAt;
+  tasks.setOnHold(f.id, f.n, true, { until });
+  assert.equal(stored(f.id, f.n).onHoldConfirmedAt, old, 'an agent moved the confirmed time of the person\'s hold');
+  // CONTROL: the same call on the agent's own hold does move it (the first test), so this is the person's hold, not a dead stamp.
+});
+
 test('kosmos#11384: the agents\' instructions say to run the same hold command again when they check', () => {
   const f = fixture();
   tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges' } });
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
   assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with all the same options\s+\(a later `--until` once that date has passed\): the board then shows when you last confirmed it/);
-  assert.match(text, /A hold waiting on the person \(`--for-you`\) does not show it\./);
+  assert.match(text, /A hold waiting on the person \(`--for-you`\) does not show it, and once the person has made a\s+hold theirs, holding it again does not move the time\./);
   // It follows the --until-event line it refers to ("such a wait").
   assert.ok(text.indexOf('Each time you check on such a wait') > text.indexOf('`--until-event "<what it waits for>"`'), 'the line came before the one it refers to');
 });
