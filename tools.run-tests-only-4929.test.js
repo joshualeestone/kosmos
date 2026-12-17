@@ -234,6 +234,23 @@ test('--only refuses, before anything runs: no files, an option, a non-test file
   }
 });
 
+/* kosmos#11429: an empty name makes node --test search the whole disk and run every test it finds, so nothing here may
+   ever reach node: the refusal is read in the runner first, and the node on this PATH only notes that it was called. */
+test('#11429: an empty argument is refused before anything runs, with --only or without', () => {
+  const src = fs.readFileSync(RUNNER, 'utf8');
+  const refusal = src.indexOf('one of the arguments is empty');
+  assert.ok(refusal > 0 && refusal < src.indexOf('\nnode --test '), 'the runner refuses an empty argument before it starts node');
+  const bin = fs.mkdtempSync(path.join(DIR, 'bin-'));
+  const called = path.join(bin, 'called');
+  fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\necho x >> "' + called + '"\nexit 97\n', { mode: 0o755 });
+  for (const args of [[''], ['--only', ''], ['--only', PROBE, ''], ['a.test.js', '']]) {
+    const r = spawnSync('bash', [RUNNER, ...args], { encoding: 'utf8', timeout: 20000, env: cleanEnv({ PATH: bin + path.delimiter + process.env.PATH }) });
+    assert.equal(r.status, 2, JSON.stringify(args) + ': ' + r.stdout + r.stderr);
+    assert.match(r.stderr, /one of the arguments is empty/, JSON.stringify(args));
+  }
+  assert.equal(fs.existsSync(called), false, 'node was never started');
+});
+
 test('--only asks the machine claim once: a foreign claim refuses it; the claim\'s own holder (a queue turn) runs', async (t) => {
   const markers = fs.mkdtempSync(path.join(DIR, 'markers-'));
   const lib = path.join(__dirname, 'tools', 'lib', 'cut-guard.sh');
