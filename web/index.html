@@ -102095,37 +102095,42 @@ function frConnPaintUrl(url, st) {
    and not while another provider's form is open: a key half typed, or the reason one was just refused, would go out of view.
    By the form, not by where the cursor is: Safari gives a pressed button no focus. Claude's own install question does not count. */
 function frMayMoveToClaude() {
-  const setup = document.getElementById('firstrun'), step = document.getElementById('fr-pane-5');
-  if (setup && setup.hidden) return false;
-  return !(step && typeof step.querySelector === 'function' && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)'));
+  const setup = document.getElementById('firstrun');
+  return !(setup && setup.hidden) && !frOtherOpenForm();
+}
+function frOtherOpenForm() {
+  const step = document.getElementById('fr-pane-5');
+  return (step && typeof step.querySelector === 'function' && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)')) || null;
 }
 /* kosmos#11253: run `paint`, which redraws Claude's box because the board said something, and keep another provider's open form
    where the person has it. The box is above the form: when it grows or goes, and its buttons come or leave at the bottom, the
-   form slides, out of view if it was near an edge. Browsers that hold the place themselves do not always do it (WebKit on
-   Linux). So what is left of the slide is undone, and the field in use or a reason on screen is brought back only if this
-   paint took it out of view. It all happens inside the paint, so a person's own scroll before or after it stands; with the
-   form off screen, or none open, it only paints. */
+   form slides, out of view if it was near an edge. Browsers that hold the place themselves do not always do it. So what is
+   left of the slide is undone, and a reason on screen or the field in use (last, so it wins) is brought back only if this
+   paint took it out of view, or into the fade at the bottom when it was clear of it. It all happens inside the paint, so a
+   person's own scroll before or after it stands; with the form off screen, or none open, it only paints. */
 function frHoldOpenForm(paint) {
   const body = document.querySelector('#firstrun .fr-body'), step = document.getElementById('fr-pane-5');
-  const form = body && step && !frMayMoveToClaude() && step.querySelector('.fr-confirm:not([hidden]):not(#fr-claude-confirm)');
-  const at = (el) => {
-    const b = body.getBoundingClientRect(), r = el.getBoundingClientRect();
-    return { top: r.top, part: r.height > 0 && r.bottom > b.top && r.top < b.bottom, all: r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 };
-  };
-  const was = form && at(form);
-  if (!was || !was.part) { paint(); return; }
+  const form = body && !frMayMoveToClaude() && frOtherOpenForm();
+  const fade = () => (body.scrollHeight - body.clientHeight - body.scrollTop > 2 ? 32 : 0);   // as frBodyEdge marks it
+  const under = (el) => el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;   // px below the bottom edge
+  const over = (el) => body.getBoundingClientRect().top - el.getBoundingClientRect().top;          // px above the top edge
+  const tall = (el) => el.getBoundingClientRect().height;
+  if (!form || !tall(form) || under(form) >= tall(form) || over(form) >= tall(form)) { paint(); return; }
   const using = document.activeElement, claude = document.getElementById('fr-sub');
-  const keep = [using, ...step.querySelectorAll('[role="status"]')]
-    .filter((el) => el && el !== step && step.contains(el) && !(claude && claude.contains(el)) && (el === using || el.textContent.trim()) && at(el).all);
+  // Not Claude's own two lines: one is about the box being redrawn, the other is for screen readers only.
+  const lines = [...step.querySelectorAll('[role="status"]:not(.vh):not(#fr-sub-msg)')].filter((el) => el.textContent.trim());
+  const keep = [...lines.filter((el) => el !== using), using]
+    .filter((el) => el && el !== step && step.contains(el) && !(claude && claude.contains(el)) && tall(el) && under(el) <= 1 && over(el) <= 1)
+    .map((el) => ({ el, clear: under(el) <= -fade() }));
+  const top = form.getBoundingClientRect().top;
   paint();
-  const slid = at(form).top - was.top;
+  const slid = form.getBoundingClientRect().top - top;
   if (Math.abs(slid) >= 1) body.scrollTop += slid;
   // In whole pixels, rounded towards the field: a scroll lands on one, and a field left half a pixel out is still cut off.
-  for (const el of keep) {
-    const under = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
-    if (under > 0) body.scrollTop += Math.ceil(under);
-    const over = body.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    if (over > 0) body.scrollTop -= Math.ceil(over);
+  for (const { el, clear } of keep) {
+    const down = under(el) + (clear ? fade() : 0);
+    if (down > 0) body.scrollTop += Math.ceil(down);
+    if (over(el) > 0) body.scrollTop -= Math.ceil(over(el));
   }
 }
 /* kosmos#11253: is the interruption the board dates `at` one this browser has not shown yet? Says yes once for each one, and

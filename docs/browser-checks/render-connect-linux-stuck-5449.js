@@ -243,7 +243,7 @@ function check(name, pass, detail) {
     //    Safari gives no focus). The interruption is still news once the form is closed.
     //    The box also grows above the form, so without a scroll of its own the page can still push the form out of view. 'low':
     //    with the field or reason at the bottom edge it stays in view, it stays put when the box goes away, the cursor keeps its
-    //    field, and a person who scrolled away is left there. Its control switches the holding off and the form goes out.
+    //    field, and a person who scrolled away is left there. What was clear of the fade at the bottom stays clear of it. Its control switches the holding off and the form goes out.
     for (const [width, height] of [[1024, 640], [390, 844]]) {
       for (const [which, pre] of [['google', 'gemini'], ['xai', 'grok']]) {
         for (const refused of [false, true]) {
@@ -288,17 +288,20 @@ function check(name, pass, detail) {
                 return r.height > 0 && r.top >= b.top && r.bottom <= b.bottom;
               };
               const el = document.getElementById(id);
-              if (atEdge) { body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1; await frames(); }
+              // Clear of the fade at the bottom, not only above the edge: a reason inside it is hardly there.
+              const clear = () => seen() && el.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom - (body.dataset.edge === 'b' ? 32 : 0);
+              // Low: the field at the very edge, a reason just clear of the fade (where a press of Add leaves it, or lower).
+              if (atEdge) { body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + (id === keyId ? 1 : 33); await frames(); }
               const place = () => el.getBoundingClientRect().top - body.getBoundingClientRect().top, room = () => body.clientHeight;
               const focused = document.activeElement;
-              const before = seen(), place0 = place(), room0 = room();
+              const before = seen(), clear0 = clear(), place0 = place(), room0 = room();
               const key = document.getElementById(keyId).value;
               window.ANSWER();
               const line = () => [...document.querySelectorAll('#fr-sub .fr-cdetail')].find((e) => /Kosmos was closed while/.test(e.textContent));
               for (let i = 0; i < 60 && !line(); i++) await frames();
               await frames(); await frames();
               const past = +(el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom).toFixed(2);   // px below the edge, exact
-              const out = { drawn: Boolean(line()), before, after: seen(), past, down: Math.round(place() - place0), lost: Math.round(room0 - room()), typed: document.getElementById(keyId).value === key && key === 'half-a-k' };
+              const out = { drawn: Boolean(line()), before, after: seen(), clear0, clear: clear(), past, down: Math.round(place() - place0), lost: Math.round(room0 - room()), typed: document.getElementById(keyId).value === key && key === 'half-a-k' };
               // The box goes away (a real recheck that finds no sign-in): the form stays put then too.
               const fr = FR, seenFetch = window.fetch, put = place();
               window.fetch = async (u, o) => (String(u) === '/api/first-run' ? { ok: true, json: async () => ({ ...(fr || {}), subscription: { state: 'none' } }) } : seenFetch(u, o));
@@ -323,13 +326,15 @@ function check(name, pass, detail) {
             }, [refused ? `fr-${pre}-msg` : `fr-${pre}-key`, `fr-${pre}-key`, low]);
             const at = `${engine} ${width}x${height} ${pre} ${refused ? 'a refused key' : 'a key half typed'}`;
             if (low) {
-              if (mode === 'low') check(`${at}: low on the page, in a browser that does not hold the place: it stays in view`, got.drawn && got.before && got.after && got.typed && got.down <= 1, JSON.stringify(got));
+              if (mode === 'low') check(`${at}: low on the page, in a browser that does not hold the place: it stays in view`, got.drawn && got.before && got.after && got.clear0 === refused && (!refused || got.clear) && got.typed && got.down <= 1, JSON.stringify(got));
               if (mode === 'low') {
                 check(`${at}: low on the page: it stays put when Claude's box goes away, and the cursor stays in its field`, got.shrank > 40 && Math.abs(got.slid) <= 1 && got.focus, JSON.stringify(got));
                 check(`${at}: a person who scrolled up to Claude's box is left there`, got.away && got.own.every((y) => y === 0), JSON.stringify(got));
               } else check(`${at}: CONTROL: low on the page and not held, it goes out of view`, got.drawn && got.before && !got.after && got.slid < -40, JSON.stringify(got));
             } else if (guard) {
-              check(`${at}: a late answer about an old interruption leaves it in view, where it was`, got.drawn && got.before && got.after && got.typed && got.down <= 1 && got.down >= -(got.lost + 45), JSON.stringify(got));
+              // A press of Add leaves the reason clear of the fade. A field the person clicked may start inside it (WebKit on Linux
+              // scrolls it only just into view); it is asked to stay clear only if it was.
+              check(`${at}: a late answer about an old interruption leaves it in view, where it was`, got.drawn && got.before && got.after && (refused ? got.clear0 && got.clear : got.clear || !got.clear0) && got.typed && got.down <= 1 && got.down >= -(got.lost + 45), JSON.stringify(got));
               check(`${at}: it stays put when Claude's box goes away, and the cursor stays in its field`, got.shrank > 40 && Math.abs(got.slid) <= 1 && got.focus, JSON.stringify(got));
               check(`${at}: once the form is closed, the interruption is brought into view`, got.later === 1, JSON.stringify(got));
             } else if (width !== 1024 || which !== 'google' || refused) {
@@ -340,6 +345,50 @@ function check(name, pass, detail) {
           }
         }
       }
+    }
+
+    // 7b. The same holding where the page redraws the box by itself: a poll that paints, ten polls with no answer, a connection
+    //     finished, and a recheck that fails. Each starts with the field at the bottom edge and must leave it in view. The
+    //     control, without the holding: the box pushes it out on the first three (the fourth is one line of text).
+    for (const held of [true, false]) {
+      const ctx8 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const wiz = await ctx8.newPage();
+      await wiz.goto('file://' + PAGE);
+      const got = await wiz.evaluate(async (on) => {
+        const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const css = document.createElement('style');
+        css.textContent = '#firstrun .fr-body, #firstrun .fr-body * { overflow-anchor: none !important; }';
+        document.head.append(css);
+        if (!on) frHoldOpenForm = (paint) => paint();
+        let answer = () => ({ phase: 'idle' }), tick = null;
+        window.fetch = async (u) => { if (String(u) === '/api/connect') return { ok: true, json: async () => answer() }; throw new Error('no board'); };
+        const every = window.setInterval;
+        frOpen(); frGo(1); frGo(5); await frames();
+        frKeyedChoose('google', 'key'); await frames();
+        const body = document.querySelector('#firstrun .fr-body'), key = document.getElementById('fr-gemini-key'), sub = document.getElementById('fr-sub');
+        const under = () => key.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+        const out = {};
+        const step = async (name, words, run) => {
+          sub.innerHTML = ''; document.getElementById('fr-sub-msg').textContent = ''; FR_CONN_LAST = null; await frames();
+          body.scrollTop += under() + 1; await frames();
+          const before = under() <= 0;
+          window.setInterval = (f, ms) => { tick = f; return every(() => {}, 1e6); };
+          frConnStopWatch(); frConnWatch(); window.setInterval = every;
+          await run(); await frames();
+          out[name] = { before, drawn: words.test(sub.textContent + document.getElementById('fr-sub-msg').textContent), under: +under().toFixed(2), focus: document.activeElement === key };
+          frConnStopWatch();
+        };
+        await step('poll', /Setting Claude up/, async () => { answer = () => ({ phase: 'installing' }); await tick(); });
+        await step('silent', /cannot see the connection attempt/, async () => { answer = () => { throw new Error('gone'); }; for (let i = 0; i < 10; i++) await tick(); });
+        await step('connected', /Connected/, async () => { answer = () => ({ phase: 'connected' }); await tick(); });
+        await step('recheck', /could not check again/, async () => { await frRecheck(); });
+        return out;
+      }, held);
+      for (const [name, r] of Object.entries(got)) {
+        if (held) check(`${engine}: the field stays in view when the page redraws Claude's box by itself (${name})`, r.before && r.drawn && r.under <= 0 && r.focus, JSON.stringify(r));
+        else if (name !== 'recheck') check(`${engine}: CONTROL: without the holding it goes out of view (${name})`, r.before && r.drawn && r.under > 0, JSON.stringify(r));
+      }
+      await ctx8.close();
     }
 
     await browser.close();
