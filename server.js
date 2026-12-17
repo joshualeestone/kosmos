@@ -4840,15 +4840,17 @@ function handleCompatAccountStore(req, res) {
       if (process.platform === 'win32') { sendJson(res, 400, { error: `${v.name} agents run on a Mac for now; this computer cannot run them yet` }); return; }
       /* Slice 1b: off by default (engine/anthropiccompat.js enabled): nothing unproven reaches a person. */
       if (!compatAccounts.enabled(process.platform, v.id)) { sendJson(res, 400, { error: compatAccounts.notYet(v.id), notYet: true }); return; }
+      /* #9760: an AWS-kind row (Bedrock) is added from its own form, which piece 1b brings; this route takes keys only. */
+      if (compatAccounts.kindOf(v) !== 'key') { sendJson(res, 400, { error: compatAccounts.notYet(v.id), notYet: true }); return; }
       if (!runners.resolveBin('claude').present || runners.installing('claude')) {   // filed under 'claude' (engine/runners.js)
         sendJson(res, 400, { error: `we could not find Claude Code, the runner ${v.name} agents use, on this computer`, needsRunner: true, provider: 'claude' });
         return;
       }
-      const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : v.models[0];
-      /* #9760: a Bedrock account is an AWS profile and a region, never a key (accountProblem refuses a key in one). */
-      const acct = compatAccounts.kindOf(v) === 'aws'
-        ? { vendor: v.id, model, profile: typeof body.profile === 'string' ? body.profile.trim() : '', region: typeof body.region === 'string' ? body.region.trim() : '' }
-        : { vendor: v.id, model, key: typeof body.key === 'string' ? body.key.trim() : '' };
+      const acct = {
+        vendor: v.id,
+        model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : v.models[0],
+        key: typeof body.key === 'string' ? body.key.trim() : '',
+      };
       const problem = compatAccounts.accountProblem(acct);
       if (problem) { sendJson(res, 400, { error: problem }); return; }
       const named = compatAccounts.dirForLabel(v.id, typeof body.label === 'string' && body.label.trim() ? body.label : 'main');
