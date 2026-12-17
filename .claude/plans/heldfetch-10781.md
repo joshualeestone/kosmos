@@ -31,7 +31,12 @@ Stacked on slice 1 (heldclaude-10781, PR #10811). Card: https://github.com/joshu
 - The checksum and size come from Anthropic's own manifest for that version, on the same host, not from our passed
   file (review 1): what our file controls is only WHICH released version, never which bytes. The size also caps the
   download. On a Mac the codesign check is a second, independent proof of whose program it is; on Linux the manifest
-  is the only one, as it is for Anthropic's own installer.
+  is the only one. (The manifest carries a manifestSignatureEnforcement field; checking a manifest signature is not
+  done here and is unmeasured.)
+- Old versions are kept while an agent's record says it started on them (review 2): an agent runs for days, and a
+  program whose folder is removed under it can fail when it starts its own path again.
+- A download is given up after a minute with nothing received, or after 3 hours in all (review 2): the program is about
+  300 MB, so a limit on the total would fail every refresh on a slow line.
 - The download goes to a temp folder inside `claude-held` and is renamed into place, so a half-written program is never
   at `<version>/claude`; `current` is written atomically after the rename.
 - A new module (engine/heldfetch.js) rather than growing heldclaude.js, which the supervisor runs at every start.

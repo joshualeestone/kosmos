@@ -34,7 +34,7 @@ function board({ on = true, current = null, versions = [] } = {}) {
 }
 const MANIFEST = (v = '2.1.351', extra = {}) => ({ version: v, platforms: { [KEY]: { checksum: SHA, size: PROGRAM.length, ...extra } } });
 // A stand-in fetch: the passed file, Claude Code's manifest and the program, as given; every URL asked is kept.
-function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null } = {}) {
+function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null, stall = false } = {}) {
   const asked = [];
   const body = (text) => (async function* () { yield Buffer.from(text); })();
   const get = async (url) => {
@@ -43,7 +43,7 @@ function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest =
     if (url === hf.PASSED_URL) return { ok: passedStatus === 200, status: passedStatus, body: body(typeof passed === 'string' ? passed : JSON.stringify(passed)) };
     if (url.endsWith('/manifest.json')) return { ok: manifestStatus === 200, status: manifestStatus, body: body(JSON.stringify(manifest)) };
     if (programThrows) throw new Error('reset');
-    return { ok: programStatus === 200, status: programStatus, body: (async function* () { yield program.subarray(0, 5); if (cutAfter !== null) throw new Error('connection cut'); yield program.subarray(5); })() };
+    return { ok: programStatus === 200, status: programStatus, body: (async function* () { yield program.subarray(0, 5); if (cutAfter !== null) throw new Error('connection cut'); if (stall) await new Promise(() => {}); yield program.subarray(5); })() };
   };
   return { get, asked };
 }
@@ -87,6 +87,15 @@ test('#10781 2a: at most two versions are kept, and only version folders are eve
   assert.ok(fs.existsSync(path.join(r, 'settings.json')));
 });
 
+test('#10781 2a: a version an agent started on is kept while its record says so', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.349', versions: ['2.1.347', '2.1.348', '2.1.349'] });
+  fs.mkdirSync(path.join(r, 'agents'));
+  fs.writeFileSync(path.join(r, 'agents', 'ann.json'), JSON.stringify({ copy: 'held', version: '2.1.347' }));
+  fs.writeFileSync(path.join(r, 'agents', 'bob.json'), JSON.stringify({ copy: 'own', version: '2.1.348' }));   // not running a held copy
+  assert.equal((await refresh(r, stand())).done, true);
+  assert.deepEqual(fs.readdirSync(r).filter((x) => /^\d/.test(x)).sort(), ['2.1.347', '2.1.349', '2.1.351'], 'a version a running agent started on was removed, or an unused one kept');
+});
+
 test('#10781 2a: never older, and the same version only when its program is gone', { skip: HOLD_OFFERED }, async () => {
   const newer = board({ current: '2.1.352', versions: ['2.1.352'] });
   const s1 = stand();
@@ -113,6 +122,7 @@ test('#10781 2a: a wrong checksum, a failed download or a missing signature chan
     ['a manifest for another version', stand({ manifest: MANIFEST('2.1.350') }), {}, hf.WHY.NO_MANIFEST],
     ['a manifest with no build for this computer', stand({ manifest: { version: '2.1.351', platforms: { 'linux-x64': { checksum: SHA, size: PROGRAM.length } } } }), {}, hf.WHY.NO_PLATFORM],
     ['a manifest size past the limit', stand({ manifest: MANIFEST('2.1.351', { size: 2 * 1024 * 1024 * 1024 }) }), {}, hf.WHY.NO_PLATFORM],
+    ['stalls after the first bytes', stand({ stall: true }), { idleMs: 50 }, hf.WHY.DOWNLOAD],
     ['unsigned', stand(), { verify: () => false }, hf.WHY.UNSIGNED],
     ['unsigned, asynchronously', stand(), { verify: async () => false }, hf.WHY.UNSIGNED],
   ];
@@ -170,6 +180,11 @@ test('#10781 2a: turned off during the download, the refresh changes nothing', {
   assert.equal(held.currentVersion(r), '2.1.341');
   assert.equal(fs.existsSync(path.join(r, '2.1.351')), false);
   assert.deepEqual(leftovers(r), []);
+});
+
+test('#10781 2a: on a Mac the signature check is the default, elsewhere none', () => {
+  assert.equal(hf.defaultVerify('darwin'), hf.signedByAnthropic);
+  assert.notEqual(hf.defaultVerify('linux'), hf.signedByAnthropic);
 });
 
 test('#10781 2a: this computer\'s build name, from a fixed list', () => {
