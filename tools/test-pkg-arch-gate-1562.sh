@@ -1,7 +1,8 @@
 #!/bin/bash
 # #1562: the .pkg Distribution must gate arch + macOS UP FRONT, so an
 # unsupported Mac (Intel, or macOS below the floor) is refused by macOS
-# Installer with a clear reason BEFORE any download -- instead of running
+# Installer with a clear reason BEFORE any download (for Intel, by the package's
+# own installation check, #2792) -- instead of running
 # setup.sh, hitting its named refusal, and having that reason swallowed into
 # /var/log/install.log while the user sees only the generic "The installation
 # failed." A real user hit exactly this (an Intel or old-macOS Mac was let in,
@@ -61,6 +62,7 @@ if CHECK_OUT="$(printf '%s' "$DIST" | node -e '
   const call = (/<installation-check script="([^"]+)"/.exec(dist) || [])[1];
   const body = (/<script><!\[CDATA\[([\s\S]*?)\]\]><\/script>/.exec(dist) || [])[1];
   if (!call || !body) { console.log("the Distribution has no installation-check with a script"); process.exit(1); }
+  if (/[$`\\]/.test(body)) { console.log("the check holds $, a backtick or a backslash, which the build's unquoted heredoc would change"); process.exit(1); }
   const words = /die "(Kosmos needs a Mac with Apple silicon \(M1 or newer\)\.)/.exec(require("node:fs").readFileSync(process.argv[1], "utf8"));
   const run = (macs) => { const my = { result: {} };
     const ok = new Function("system", "my", body + "\nreturn " + call + ";")({ sysctl: (k) => macs[k] }, my); return { ok, ...my.result }; };
@@ -93,10 +95,10 @@ fi
 
 # CONTROLS: run the SAME xval extraction on the OLD / ungated shapes, so a green
 # run proves the extraction pipeline itself catches them, not a different helper.
-if [ "$(xval '<options hostArchitectures="arm64"/>' "$ARCH_PAT")" != "arm64,x86_64" ]; then
-  pass "CONTROL: the arch extraction rejects an arm64-only value"
+if [ "$(xval '<options hostArchitectures="arm64"/>' "$ARCH_PAT")" = "arm64" ]; then
+  pass "CONTROL: the arch extraction reads an arm64-only value as exactly arm64"
 else
-  fail "CONTROL broken: the arch extraction read arm64 as arm64,x86_64"
+  fail "CONTROL broken: the arch extraction misread an arm64-only value"
 fi
 if [ -z "$(xval '<options hostArchitectures="arm64"/>' "$OSMIN_PAT")" ]; then
   pass "CONTROL: the macOS-gate extraction yields empty on a Distribution with no gate"

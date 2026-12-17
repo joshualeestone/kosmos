@@ -15,6 +15,11 @@ with setup.sh's own sentence, "Kosmos needs a Mac with Apple silicon (M1 or newe
 
 **Weakest point.** The check's `system.sysctl` is Apple's, and the test stands in for it. So before this goes to the
 pool, a package built from this branch is opened on hosted Intel and Apple silicon Macs (macOS 15 and 26): the Intel
-ones must show the sentence, and the others must reach Continue.
+ones must show the sentence, and an Apple silicon Mac must go straight to the Welcome pane with nothing in front of it.
+
+**The question that can sink it.** Installer may put its own alert in front of any package that runs a check ("This
+package will run a program to determine if the software can be installed"), on every Mac. If the hosted Apple silicon
+photos show it, this branch is dropped: one extra screen for every person is a worse trade than a vague refusal for
+the few on Intel (Josh, 12-17: no extra things on a screen). #2792 then closes with Apple's own sentence.
 
 **Not in 0.8.65.**
