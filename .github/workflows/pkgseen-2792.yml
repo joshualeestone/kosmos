@@ -1,0 +1,46 @@
+# kosmos#2792 and kosmos#662, a one-time check on GitHub's throwaway Macs. Never merged: the branch is deleted after it is read.
+# What a person sees when they open the published Kosmos.pkg, on an Intel Mac and on an account that never had Kosmos.
+name: pkgseen-2792
+on:
+  push:
+    branches: [pkgseen-2792]
+permissions:
+  contents: read
+jobs:
+  see:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Keep this install out of the public count, and prove it before installing
+        run: |
+          U=http://127.0.0.1:9/api/created
+          echo "AGENT_WORKFORCE_CREATED_URL=$U" | sudo tee /etc/kosmos-ci-vars > /dev/null
+          echo 'Defaults env_file=/etc/kosmos-ci-vars' | sudo tee /etc/sudoers.d/kosmos-ci > /dev/null
+          sudo chmod 440 /etc/sudoers.d/kosmos-ci; sudo visudo -c > /dev/null || exit 1
+          launchctl setenv AGENT_WORKFORCE_CREATED_URL "$U"
+          # the package's own way in: root, asuser, sudo -u -H
+          got=$(sudo launchctl asuser "$(id -u)" /usr/bin/sudo -u "$USER" -H /bin/sh -c 'echo "$AGENT_WORKFORCE_CREATED_URL"')
+          echo "through the package's sudo: $got"; [ "$got" = "$U" ] || exit 1
+          # and a job launchd starts, as it starts the board
+          P="$HOME/Library/LaunchAgents/ci.probe.plist"; mkdir -p "$(dirname "$P")"
+          /usr/libexec/PlistBuddy -c 'Add :Label string ci.probe' -c 'Add :RunAtLoad bool true' -c 'Add :ProgramArguments array' \
+            -c 'Add :ProgramArguments: string /bin/sh' -c 'Add :ProgramArguments: string -c' \
+            -c "Add :ProgramArguments: string 'echo \$AGENT_WORKFORCE_CREATED_URL > $RUNNER_TEMP/probe.txt'" "$P" > /dev/null
+          launchctl bootstrap "gui/$(id -u)" "$P"; sleep 3; launchctl bootout "gui/$(id -u)/ci.probe" 2>/dev/null || true; rm -f "$P"
+          echo "through launchd: $(cat "$RUNNER_TEMP/probe.txt")"; [ "$(cat "$RUNNER_TEMP/probe.txt")" = "$U" ] || exit 1
+      - name: No password is asked for on this throwaway Mac
+        run: |
+          for r in system.install.software system.install.root.user system.install.root.admin; do sudo security authorizationdb write "$r" allow || true; done
+      - name: Open the published package and watch
+        run: bash .github/pkgseen-2792.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seen-${{ matrix.os }}
+          path: ${{ runner.temp }}/seen
+          retention-days: 7
