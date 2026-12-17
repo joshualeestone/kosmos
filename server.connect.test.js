@@ -1029,6 +1029,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const FR_INTERRUPTION_SEEN_KEY = 'k'; let FR_INTERRUPTION_SEEN = null;
     const localStorage = { getItem: () => null, setItem: () => {} };
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
+    const frProviderFormOpen = ${pageFunction('frProviderFormOpen').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
     globalThis.__els = __els;
     globalThis.__actions = () => __actions;
@@ -1991,6 +1992,21 @@ test('kosmos#11253: an interruption is brought into view the first time it is me
   assert.equal(globalThis.__reveals(), 2, 'a new interruption was not brought into view');
 });
 
+test('kosmos#11253: an interruption met while a provider\'s form is open moves nothing, and is still news afterwards', () => {
+  const one = { phase: 'interrupted', before: 'downloading', interruptedAt: '2026-12-16T01:00:00.000Z', arriving: true };
+  const { paint, els } = connectHarness({ phase: 'idle' });
+  let open = true;
+  const asked = [];
+  els['fr-pane-5'] = { querySelector: (sel) => { asked.push(sel); return open ? {} : null; } };
+  paint(one);
+  assert.match(els['fr-sub'].innerHTML, /Kosmos was closed while it was/, 'the explanation is not drawn');
+  assert.equal(globalThis.__reveals(), 0, 'the page moved under an open form');
+  assert.deepEqual(asked, ['.fr-confirm:not([hidden])']);
+  open = false;
+  paint({ phase: 'signin-launching' });
+  paint(one);
+  assert.equal(globalThis.__reveals(), 1, 'an interruption that was not brought into view was remembered as shown');
+});
 test('kosmos#11253: which interruption was shown is remembered past a reload, and without storage for the page', () => {
   const make = (storage) => pageFunction('frInterruptionIsNews',
     "const FR_INTERRUPTION_SEEN_KEY = 'k'; let FR_INTERRUPTION_SEEN = null; const localStorage = globalThis.__store11253;", globalThis.__store11253 = storage);

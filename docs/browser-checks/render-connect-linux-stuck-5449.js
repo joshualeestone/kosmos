@@ -1,6 +1,6 @@
 // Browser-check-surface: fr-note fr-hatch
 /**
- * The Linux "way out" on the stuck connect card (#5449), and that card's reason being in view in a short window (#11249, arm 5; an interrupted one, #11253, arm 6).
+ * The Linux "way out" on the stuck connect card (#5449), and that card's reason being in view in a short window (#11249, arm 5; an interrupted one, #11253, arm 6; and not while another provider's form is open, arm 7).
  *
  * 🛑 WHAT THIS EXISTS TO CATCH. On a headless Linux server reached from a browser
  * there is no Terminal app to open, yet the stuck card's escape hatch said "open
@@ -222,6 +222,74 @@ function check(name, pass, detail) {
       check(`${at}: the same interruption does not move the page again, coming back or after a reload`,
         again.drawn && again.scrollTop === 0 && reloaded.drawn && reloaded.scrollTop === 0, JSON.stringify({ again, reloaded }));
       check(`${at}: a new interruption is brought into view`, next.inView, JSON.stringify(next));
+    }
+
+    // 7. #11253: the board's answer about the old interruption comes late, after another provider's form was opened. The page
+    //    stays where it is: on a key half typed, and on the reason a key was just refused (a real press of Add, whose button
+    //    Safari gives no focus). The interruption is still news once the form is closed.
+    for (const [width, height] of [[1024, 640], [390, 844]]) {
+      for (const [which, pre] of [['google', 'gemini'], ['xai', 'grok']]) {
+        for (const refused of [false, true]) {
+          for (const guard of [true, false]) {
+            const ctx7 = await browser.newContext({ viewport: { width, height } });
+            const wiz = await ctx7.newPage();
+            await wiz.goto('file://' + PAGE);
+            await wiz.evaluate(([provider, on]) => {
+              const realFetch = window.fetch;
+              const held = new Promise((r) => { window.ANSWER = r; });
+              const st = { phase: 'interrupted', platform: 'darwin', before: 'signin-browser-open', interruptedAt: '2026-12-16T01:00:00.000Z' };
+              window.fetch = async (u, o) => {
+                if (String(u) === '/api/connect') { await held; return { ok: true, json: async () => st }; }
+                if (/\/apikey$/.test(String(u))) return { ok: false, json: async () => ({ error: 'That key was refused. Check it and try again.' }) };
+                return realFetch(u, o);
+              };
+              if (!on) frProviderFormOpen = () => false;
+              frOpen(); frGo(1); frGo(5);
+              frKeyedChoose(provider, 'key');
+            }, [which, guard]);
+            await wiz.locator(`#fr-${pre}-key`).click();
+            await wiz.keyboard.type('half-a-k');
+            if (refused) {
+              await wiz.locator(`#fr-${pre}-go`).click();
+              await wiz.waitForFunction((id) => /refused/.test(document.getElementById(id).textContent), `fr-${pre}-msg`);
+            }
+            const got = await wiz.evaluate(async ([id, keyId]) => {
+              const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+              await frames(); await frames();
+              const body = document.querySelector('#firstrun .fr-body');
+              const seen = () => {
+                const b = body.getBoundingClientRect(), r = document.getElementById(id).getBoundingClientRect();
+                return r.height > 0 && r.top >= b.top && r.bottom <= b.bottom;
+              };
+              const before = seen();
+              const key = document.getElementById(keyId).value;
+              window.ANSWER();
+              const line = () => [...document.querySelectorAll('#fr-sub .fr-cdetail')].find((e) => /Kosmos was closed while/.test(e.textContent));
+              for (let i = 0; i < 60 && !line(); i++) await frames();
+              await frames(); await frames();
+              const out = { drawn: Boolean(line()), before, after: seen(), typed: document.getElementById(keyId).value === key && key === 'half-a-k' };
+              // The form closed, then the step met again: now it is brought into view.
+              frCollapseProviders(); frGo(1); await frames();
+              const real = frConnRevealCode; let moves = 0;
+              frConnRevealCode = () => { moves += 1; real(); };
+              document.getElementById('fr-sub').innerHTML = ''; frGo(5);
+              for (let i = 0; i < 60 && !line(); i++) await frames();
+              await frames();
+              frConnRevealCode = real;
+              return { ...out, later: moves };
+            }, [refused ? `fr-${pre}-msg` : `fr-${pre}-key`, `fr-${pre}-key`]);
+            const at = `${engine} ${width}x${height} ${pre} ${refused ? 'a refused key' : 'a key half typed'}`;
+            if (guard) {
+              check(`${at}: a late answer about an old interruption leaves it in view`, got.drawn && got.before && got.after && got.typed, JSON.stringify(got));
+              check(`${at}: once the form is closed, the interruption is brought into view`, got.later === 1, JSON.stringify(got));
+            } else if (width !== 1024 || which !== 'google' || refused) {
+              // (At 1024x640 Gemini's key field is near enough to Claude's box to stay in view either way.)
+              check(`${at}: CONTROL: without the guard the page moves off it`, got.drawn && got.before && !got.after, JSON.stringify(got));
+            }
+            await ctx7.close();
+          }
+        }
+      }
     }
 
     await browser.close();
