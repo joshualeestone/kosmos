@@ -31,7 +31,9 @@ an answer). It is not sent and not booked a try.
   (unconfirmed), and one waiting on the person or a setting.
 - The board's home read expires after an hour and is fetched again only after a pass, so a missing read is the usual
   state once an hour. With the post done, the agent waits for its read (skipped, not booked) for up to READ_WAIT_MS
-  (an hour) from the first pass that found none; past that it is reminded as before.
+  (75 minutes: the read's hour plus one pass, since the board reads only a few agents after each pass) from the first
+  pass that found none; past that it is reminded as before. A wait that ran out is dropped, and one the passes stopped
+  looking at (the agent was not due for two passes) starts over.
 - A comment left out of the count because its replies were not all read makes the read partial (unsure).
 - A held post counts as on its way, also beside a refused one: the agent posted, and the held one goes out if released.
 - Below the floor nothing changes (FLOOR_TEXT, INTRO_TEXT).

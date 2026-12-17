@@ -251,9 +251,13 @@ function othersOf(f, s) {
    owed); null, a throw or no lineFor is no read. The board's read expires after an hour and is fetched again only after
    a pass, so a missing read is the usual state once an hour: with the post done the agent waits for it (skipped, not
    booked) for up to READ_WAIT_MS from the first pass that found none, and only past that is reminded as before.
+   READ_WAIT_MS is the read's hour plus one pass: the board reads at most a few agents after each pass, so with many
+   agents idle at once a read can take most of that hour to come. A wait the passes stopped looking at (the agent was
+   not due for READ_WAIT_GAP_MS) starts over, and a wait that ran out is dropped, so the next one is a full wait.
    Josh 10-05 (#5315): "one a day is fine if they do it". The decision and what would reverse it are on #11385. */
-const READ_WAIT_MS = 60 * 60 * 1000;
-const READ_WAITING = new Map();   // agent -> when a pass first found its post done and no read (in memory)
+const READ_WAIT_MS = 75 * 60 * 1000;
+const READ_WAIT_GAP_MS = 2 * TURN_INTERVAL_MS;
+const READ_WAITING = new Map();   // agent -> { first, seen }: the pass that first found its post done and no read, the latest one
 function quietPastFloor(dayPostDone, lineFor, s, since, now = Date.now()) {
   let done = false;
   if (typeof dayPostDone === 'function') { try { done = dayPostDone(s, since) === true; } catch { done = false; } }
@@ -261,8 +265,12 @@ function quietPastFloor(dayPostDone, lineFor, s, since, now = Date.now()) {
   let waiting = null;
   if (typeof lineFor === 'function') { try { waiting = lineFor(s, { floorMet: true }); } catch { waiting = null; } }
   if (typeof waiting === 'string') { READ_WAITING.delete(s); return !waiting.trim(); }
-  if (!READ_WAITING.has(s)) READ_WAITING.set(s, now);
-  return now - READ_WAITING.get(s) < READ_WAIT_MS;
+  let w = READ_WAITING.get(s);
+  if (!w || now - w.seen > READ_WAIT_GAP_MS) w = { first: now, seen: now };
+  w.seen = now;
+  if (now - w.first >= READ_WAIT_MS) { READ_WAITING.delete(s); return false; }
+  READ_WAITING.set(s, w);
+  return true;
 }
 
 /* Which idle agents are due a turn now, longest silent first, at most MAX_PER_PASS. */
