@@ -10132,6 +10132,32 @@ function codexFailedTurnOf(pane, reported, codexSess, now) {
 }
 
 // #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
+/* kosmos#11375: no turn is running. The screen says so (idle), or, for an agent whose resting screen nothing here can
+   read, its own turn-end report does (`turnOver`, set by the snapshot from turnOverSince). */
+function atRest(scraped) {
+  return scraped.state === STATE.IDLE || (scraped.state === STATE.UNKNOWN && scraped.turnOver === true);
+}
+
+/* kosmos#11375: the agents whose resting screen reads `unknown`: Muse always (Kosmos draws that screen and reads its
+   reports), Grok always, Gemini in a tall window. Antigravity is left out: its resting screen is read, so `unknown`
+   there can be a question in front of the person. */
+const TURN_END_RUNNERS = new Set(['grok', 'muse', 'gemini']);
+
+/**
+ * kosmos#11375: did this agent's last turn end after it said it was waiting, with no work reported since? Its program
+ * reports both edges of a turn by itself, and the report route keeps the two times even where the wait stands and the
+ * report is refused (engine/activity.js, 'working' and 'turnend'). Both tests are needed: the end must be newer than the
+ * question (asked during a turn), and newer than the last sign of work (a later turn). No record is no.
+ */
+function turnOverSince(name, runner, reported) {
+  if (!TURN_END_RUNNERS.has(runner) || !reported || reported.found !== true) return false;
+  const end = activityStore.read(name, 'turnend');
+  const ended = end && end.found ? Date.parse(end.at) : NaN;
+  if (!(ended > Date.parse(reported.at))) return false;
+  const work = activityStore.read(name, 'working');
+  return !(work && work.found) || ended > Date.parse(work.at);
+}
+
 function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner) {
   /* #1930: a live-HEALTHY account means a scraped auth_failed is STALE, whether or not the
      agent has reported. Handle it HERE, above the no-report early return below, so a
@@ -10667,7 +10693,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* kosmos#11374: the agent's OWN question over a screen at its prompt: no turn is running and nothing is open there to
        type into, so a reminder it set can reach it (reminders.sweep). blockedAtPrompt's rule below, for a question.
        Never an automatic needs_you (a permission prompt), where typing would answer the prompt. */
-    const askingAtPrompt = reported.by === 'agent' && scraped.state === STATE.IDLE ? { askingAtPrompt: true } : {};
+    const askingAtPrompt = reported.by === 'agent' && atRest(scraped) ? { askingAtPrompt: true } : {};
     return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.STRUCTURED, because: said(ASKING_GENERIC), reported: true, conflict: null, by: reported.by || null, held: reported.held === true, ...project, ...askingAtPrompt };
   }
   if (reported.state === 'blocked') {
@@ -10698,7 +10724,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        refusal tests below repeat what by 'agent' already rules out (both reports are automatic): kept so the field
        stays off those cards if either report is ever sent another way. */
     const atPrompt = reported.by === 'agent' && !screen.limitReported && !refusedConv.conversationRefused
-      && scraped.state === STATE.IDLE ? { blockedAtPrompt: true } : {};
+      && atRest(scraped) ? { blockedAtPrompt: true } : {};
     return { state: STATE.BLOCKED, confidence: CONFIDENCE.STRUCTURED, because: said(what), reported: true, conflict: null, ...screen, ...refusedConv, ...atPrompt };
   }
   /* #1995: a reported idle/started must not read "at rest and nothing is needed"
@@ -11666,6 +11692,10 @@ function snapshot() {
        is reconciled from this; `reportNow` itself stays what the agent's record holds (waitCleared reads that). */
     const askEnded = scrapedNow ? geminiAskEnded(cardRunnerOf(pane), reportNow, text) : null;   // kosmos#10792
     if (askEnded && scrapedStatus.state === STATE.UNKNOWN) scrapedStatus = askEnded;
+    // kosmos#11375: a screen looked at now that says nothing either way; the agent's own turn end can say it is at rest.
+    if (scrapedNow && typeof text === 'string' && scrapedStatus.state === STATE.UNKNOWN && turnOverSince(pane.name, cardRunnerOf(pane), reportNow)) {
+      scrapedStatus = { ...scrapedStatus, turnOver: true };
+    }
     const reportForCard = askEnded ? { found: false } : codexFailedTurnOf(pane, reportNow, codexSess, now);
     const reconcileWith = (scrape) => reconcileReport(reportForCard, scrape, now, liveAuth, disruptionRec, codexLiveAuth, activityFresh, cardRunnerOf(pane));   // #5948: the card's own runner
     /* #5949: A HELD READING IS A MEMORY, SO IT NEVER OUTRANKS A REPORT. reconcileReport lets a screen lead a report (a

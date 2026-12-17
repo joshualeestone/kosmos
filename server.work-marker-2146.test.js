@@ -105,6 +105,20 @@ test('THE PANELESS PATH: a REFUSED auto-working over a standing needs_you STILL 
   });
 });
 
+test('kosmos#11375: an automatic idle writes the turn-end mark, even refused over a standing question; an agent\'s own idle does not', async () => {
+  await withAgent('wm-end', async () => {
+    const own = await post('/api/report', { state: 'idle', text: 'resting', from_pane: 'x' });
+    assert.equal(own.json.recorded, true, own.text);
+    assert.equal(activity.read('wm-end', 'turnend').found, false, 'the agent said it itself, inside a turn');
+    const ask = await post('/api/report', { state: 'needs_you', text: 'May I merge?', from_pane: 'x' });
+    assert.equal(ask.json.recorded, true, 'the question stands');
+    assert.equal(activity.read('wm-end', 'turnend').found, false, 'asking is not the end of a turn');
+    const end = await post('/api/report', { state: 'idle', text: 'done', from_pane: 'x', auto: true });
+    assert.equal(end.json.recorded, false, 'CONTROL: refused over the standing question');
+    assert.equal(activity.read('wm-end', 'turnend').found, true);
+  });
+});
+
 test.after(() => { try { server.close(); } catch { /* best effort */ } });
 
 test('kosmos#8048: a hook tool report ("running <tool>") writes the tool marker; a prompt arriving ("answering a prompt") does not', async () => {
