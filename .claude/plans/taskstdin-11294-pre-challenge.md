@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskstdin-11294
-diff_hash: 11aed4248afdc37aa3d033dd9eb0b8b4555da99f8d881ab829ba7f8b7d7b8e26
+diff_hash: 6ed116d7859226a07544dfe81e00b52245f97e9a7db8799f4e9d6a5b59f8942a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T09:42:22Z
+timestamp: 2026-12-17T10:02:08Z
 iterations: 4
 converged: true
 ---
@@ -61,3 +61,4 @@ No BLOCKER. 224 of 224 focused tests pass on the final tree, including engine/li
 ### 12-17 03:4x: the Windows test time table rebuilt (no review round: generated data)
 engine/windows-tests-1777.test.js went red in CI: the table knew 879 of 1099 selected files, under its 80% floor, once this branch added one Windows test file (main sat at 879 of 1098, 80.05%). Rebuilt with tools/windows-test-times.js from three green windows runs; 879 keys become 1098, none dropped (checked by script). windows-tests-1777 and tools.windows-test-times-9562: 34 of 34.
 - 12-17 03:5x: the rebuilt table named the private reader's test file, which its privacy guard forbids (CI red). Key removed; the file still runs untimed. The guard and both time-table tests: 64 of 64.
+- 12-17 04:0x: the table rebuild dropped from this branch; Angel's #11360 is the one rebuild (Splinter 04:01). Until it merges, engine/windows-tests-1777.test.js stays red here (879 of 1099); this branch rebases on it then.
