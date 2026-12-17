@@ -23,7 +23,9 @@ const EVERY_MS = 6 * 60 * 60 * 1000;
 const KEEP = 2;
 const SMALL = 256 * 1024;                   // the passed file and the manifest are a few hundred bytes
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
-const STALE_MS = 30 * 60 * 1000;            // longer than a download may take (10 minutes)
+const IDLE_MS = 60 * 1000;                  // a download that receives nothing for this long is given up
+const LONGEST_MS = 3 * 60 * 60 * 1000;     // and any download, however slow, after this long
+const STALE_MS = 30 * 60 * 1000;            // a temp folder untouched this long: its download was given up (IDLE_MS)
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;
 const SHA = /^[0-9a-f]{64}$/;
 const PLATFORMS = new Set(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'linux-arm64-musl', 'linux-x64-musl']);
@@ -106,10 +108,24 @@ function versionsIn(r) {
   try { return fs.readdirSync(r).filter((n) => VERSION.test(n)).sort(cmp); } catch { return []; }
 }
 
-/* Keep the named versions; remove every other version folder (only digits-and-dots names). */
+/* Versions an agent started on and may still be running (its record says held; a removed agent's record goes with it,
+   and an agent started while the hold is off has none). */
+function inUse(r) {
+  const out = new Set();
+  let names = [];
+  try { names = fs.readdirSync(path.join(r, 'agents')).filter((n) => n.endsWith('.json')); } catch { return out; }
+  for (const n of names) {
+    try { const j = JSON.parse(fs.readFileSync(path.join(r, 'agents', n), 'utf8')); if (j && j.copy === 'held' && typeof j.version === 'string') out.add(j.version); } catch { /* unreadable: nothing to keep */ }
+  }
+  return out;
+}
+
+/* Keep the named versions and every version an agent may be running; remove every other version folder (only
+   digits-and-dots names). */
 function prune(r, keepNames) {
+  const used = inUse(r);
   for (const n of versionsIn(r)) {
-    if (keepNames.includes(n)) continue;
+    if (keepNames.includes(n) || used.has(n)) continue;
     try { fs.rmSync(path.join(r, n), { recursive: true, force: true }); } catch { /* the next refresh tries again */ }
   }
 }
@@ -134,40 +150,57 @@ function note(r, out, now) {
 }
 
 /* Download `url` into `file`, exactly `size` bytes. Returns { sha } of what was written, or { fail }. */
-async function download(get, url, file, size) {
-  let res;
-  try { res = await get(url, { signal: AbortSignal.timeout(10 * 60000) }); } catch { return { fail: true }; }
-  if (!res || !res.ok || !res.body) return { fail: true, status: res ? res.status : null };
-  const hash = crypto.createHash('sha256');
-  const fh = await fs.promises.open(file, 'wx', 0o700);
-  let n = 0;
+async function download(get, url, file, size, idleMs = IDLE_MS) {
+  const ac = new AbortController();
+  let idle = null;
+  const quiet = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), idleMs); };
+  const longest = setTimeout(() => ac.abort(), LONGEST_MS);
+  const cancel = (res) => { try { if (res && res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } };
+  let res = null; let fh = null;
   try {
-    for await (const c of res.body) {
-      n += c.length;
-      if (n > size) return { fail: true };
-      const b = Buffer.from(c);
+    quiet();
+    res = await get(url, { signal: ac.signal });
+    if (!res || !res.ok || !res.body) { cancel(res); return { fail: true, status: res ? res.status : null }; }
+    const hash = crypto.createHash('sha256');
+    fh = await fs.promises.open(file, 'wx', 0o700);
+    let n = 0;
+    const abandoned = new Promise((_, reject) => ac.signal.addEventListener('abort', () => reject(new Error('stalled')), { once: true }));
+    abandoned.catch(() => {});
+    const it = res.body[Symbol.asyncIterator]();
+    for (;;) {
+      quiet();
+      const step = await Promise.race([it.next(), abandoned]);
+      if (step.done) break;
+      n += step.value.length;
+      if (n > size) { cancel(res); return { fail: true }; }
+      const b = Buffer.from(step.value);
       hash.update(b);
       await fh.writeFile(b);
     }
     await fh.sync();
-  } catch { return { fail: true }; } finally { await fh.close(); }
-  if (n !== size || fs.statSync(file).size !== size) return { fail: true };
-  return { sha: hash.digest('hex') };
+    if (n !== size || (await fh.stat()).size !== size) return { fail: true };
+    return { sha: hash.digest('hex') };
+  } catch { cancel(res); return { fail: true }; } finally {
+    clearTimeout(idle); clearTimeout(longest);
+    if (fh) { try { await fh.close(); } catch { /* the size check above already read it */ } }
+  }
 }
 
-/* One refresh. opts: { root, get (fetch), key (platform), verify (file -> bool or Promise), now, url }. Never throws. */
+/* One refresh. opts: { root, get (fetch), key (platform), verify (file -> bool or Promise), now, url, idleMs }. Never throws. */
 async function refresh(opts = {}) {
   try { return await refreshOnce(opts); } catch { return { done: false, why: WHY.WRITE }; }
 }
 
+const defaultVerify = (platform = process.platform) => (platform === 'darwin' ? signedByAnthropic : () => true);
+
 async function refreshOnce(opts) {
   const r = opts.root || heldclaude.root();
   const now = opts.now || Date.now();
-  if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // nothing read, nothing written
+  if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // only the switch was read; nothing fetched or written
   sweep(r, now);
   const get = opts.get || fetch;
   const key = opts.key !== undefined ? opts.key : platformKey();
-  const verify = opts.verify || (process.platform === 'darwin' ? signedByAnthropic : () => true);
+  const verify = opts.verify || defaultVerify();
 
   const passed = await getSmall(get, opts.url || PASSED_URL);
   if (passed.text === undefined) return note(r, { done: false, why: WHY.NO_PASSED, status: passed.status || null }, now);
@@ -189,7 +222,7 @@ async function refreshOnce(opts) {
     fs.mkdirSync(r, { recursive: true, mode: 0o700 });
     tmp = fs.mkdtempSync(path.join(r, '.fetch-'));
     const file = path.join(tmp, 'claude');
-    const got = await download(get, `${HOST}/${want.version}/${key}/claude`, file, build.size);
+    const got = await download(get, `${HOST}/${want.version}/${key}/claude`, file, build.size, opts.idleMs);
     if (got.fail) return note(r, { done: false, why: WHY.DOWNLOAD, version: want.version, status: got.status || null }, now);
     if (got.sha !== build.sha) return note(r, { done: false, why: WHY.CHECKSUM, version: want.version }, now);
     fs.chmodSync(file, 0o755);
@@ -209,7 +242,7 @@ async function refreshOnce(opts) {
   }
 }
 
-/* The board's timer: a refresh now and every 6 hours, one at a time. It costs nothing while the hold is off. */
+/* The board's timer: a refresh now and every 6 hours, one at a time. While the hold is off each one reads only the switch. */
 let running = null;
 let timer = null;
 function start(opts = {}) {
@@ -222,4 +255,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { WHY, HOST, PASSED_URL, KEEP, STALE_MS, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { WHY, HOST, PASSED_URL, KEEP, STALE_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
