@@ -1751,7 +1751,7 @@ module.exports = {
   sandboxed /* kosmos#9998 */, listForPresence /* kosmos#9998 */,
   TASK_PREFIX, SANDBOX_TASK_PREFIX, taskPrefix, taskName, taskExec, taskXml, taskUser, xmlEscape, xmlUnescape, headlessExec,
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
-  cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
+  cachedTaskSpec, cachedTaskSpecAsync /* kosmos#9403 */, forgetTaskSpec /* kosmos#11426: another Kosmos's task, read fresh */, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
   sandboxBootPath, sandboxRefusal, sandboxSameNameRefusal /* kosmos#10188 */, removeSandboxTask, isSandboxAgentTask, sweepDeadSandboxTasks /* kosmos#10803 */, guardBoot /* kosmos#10190: for win32uninstall's own sandbox check only */, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */, taskEnabledAsync, startAsync /* kosmos#9705 */ };

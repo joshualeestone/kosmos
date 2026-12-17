@@ -54,8 +54,10 @@ complete. So:
 - The registry is read once; its list comes from that read (the default Kosmos added, as `readRegistry` does).
 - The refusal names agents by the profile's display name, and names this Kosmos's own agents on the account too, so
   one refusal tells the person everything. `usedBy` stays empty, so the page offers no "Disconnect and stop".
-- Cost: on Windows each other-Kosmos agent is one Task Scheduler read (readJobVerdict's cached task read, which
-  also says when a task is absent; jobPresence is reached only on a Mac, as a file check), on the request path, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
+- Cost: on Windows each other-Kosmos agent is one fresh Task Scheduler read on the request path: its cached entry is
+  forgotten first (`win32job.forgetTaskSpec`, now exported), because this board's cache is busted only by its own
+  install/remove/enable/disable and would keep a stale answer about another board's task (absent, or an old account)
+  until restart. jobPresence is reached only on a Mac, as a file check, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
   to fail closed, which on a large Kosmos would refuse every Disconnect.
 
 ## Known gaps (recorded, not closed here)
@@ -74,7 +76,8 @@ roster cannot be read without loading that store. That gap fails OPEN (the agent
 watch. Not measured: which paths, if any, leave an agent of a Kosmos with a launch file and no profile there.
 
 ## Tests
-`server.otherkosmos-11426.test.js` (15): a removed entry spelled Gonecap still finds its launch file; a "cannot tell"
+`server.otherkosmos-11426.test.js` (17): the add skips a folder a REMOVED agent of another Kosmos names; every read of
+another Kosmos's launch file forgets the cached answer first; a removed entry spelled Gonecap still finds its launch file; a "cannot tell"
 refusal names the Kosmos; seen from a non-default Kosmos, the default Kosmos's agent is read; the reader; a profile or removed agent with no launch file is absent, not
 "cannot tell"; another Kosmos's removed entry must match exactly (Cai does not drop cai, cai does); a corrupt removed
 list or unreadable profiles folder there is "cannot tell"; a symlinked spelling of this Kosmos's folder still finds
@@ -85,6 +88,7 @@ corrupt registry is "cannot tell" for both Disconnect and the add.
 Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
 OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), case-blind removed match (fail 1), no realpath (fail 1), machine name in
 the refusal (fail 1), this Kosmos's agents left out of the words (fail 1), default Kosmos skipped
-(fail 1), capitalised removed entry skipped (fail 1), refusal not naming the Kosmos (fail 1),
+(fail 1), capitalised removed entry skipped (fail 1), refusal not naming the Kosmos (fail 1), no cache forget (fail 1), add path not counting another Kosmos's
+removed agents (fail 1),
 corrupt registry read as none
 (fail 1).
