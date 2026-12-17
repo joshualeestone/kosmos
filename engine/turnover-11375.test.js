@@ -71,6 +71,7 @@ for (const [runner, spec] of Object.entries(AT_REST)) {
     held(QUESTION, { ended: 5000 }, 'no sign of work was ever kept, so a later turn cannot be ruled out');
     held(QUESTION, { worked: -5000 }, 'the turn it asked in is still running');
     held(QUESTION, { worked: -5000, ended: -1000 }, 'the last turn end is older than the question');
+    held(QUESTION, { worked: -5000, ended: 0 }, 'the turn end and the question at the same moment: not known to be over');
     held(QUESTION, { worked: 9000, ended: 5000 }, 'a later turn has started');
     held(QUESTION, { worked: 5000, ended: 5000 }, 'the two at the same moment: not known to be over');
     held(BLOCKED, { worked: 9000, ended: 5000 }, 'blocked, and a later turn has started');

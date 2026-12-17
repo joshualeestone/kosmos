@@ -117,6 +117,11 @@ test('kosmos#11375: an automatic idle writes the turn-end mark, even refused ove
     assert.equal(end.json.recorded, false, 'CONTROL: refused over the standing question');
     assert.equal(activity.read('wm-end', 'turnend').found, true);
   });
+  await withAgent('wm-end2', async () => {
+    const end = await post('/api/report', { state: 'idle', text: 'done', from_pane: 'x', auto: true });
+    assert.equal(end.json.recorded, true, 'CONTROL: with nothing standing the idle is recorded: ' + end.text);
+    assert.equal(activity.read('wm-end2', 'turnend').found, true, 'a recorded turn end writes the mark too');
+  });
 });
 
 test.after(() => { try { server.close(); } catch { /* best effort */ } });
