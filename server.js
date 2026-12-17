@@ -36721,6 +36721,7 @@ function start(port = PORT) {
         (async () => {
         let postsNow;   // one read of posts.json a pass, and only once the gates pass and an agent is looked at
         let taskDoneTries;   // kosmos#6593: one read of the task-done book a pass, only when an agent is looked at
+        let itemsNow;   // kosmos#11385: one status read (communitystatus.itemsReader) a pass, only when an agent reaches the rule
         const allPosts = () => (postsNow === undefined ? (postsNow = require('./engine/communitystore').postTimesAll()) : postsNow);
         // One check of "is this agent in the community" (its instructions carry the block), for the turn and the read-ahead.
         // #5313: the shared module-scope agentInCommunity (same check the task-done prompt uses), so the two cannot drift.
@@ -36738,11 +36739,11 @@ function start(port = PORT) {
           history: (session) => selfreport.history(session),   // #5296: has it worked since its last post
           kosmosLines: (session) => require('./engine/instructionreread').sentTimes(session),   // #5297: turns a re-read line woke
           postTimes: (session) => { const all = allPosts(); return all === null ? null : (all.get(String(session).trim().toLowerCase()) || []); },
-          beforeRecheck: () => { postsNow = undefined; taskDoneTries = undefined; },   // kosmos#7649 review 4 and #6593: a post, or a task-done ask, made while the agent before was typed into is seen
+          beforeRecheck: () => { postsNow = undefined; taskDoneTries = undefined; itemsNow = undefined; },   // kosmos#7649 review 4 and #6593: a post, or a task-done ask, made while the agent before was typed into is seen
           book: COMMUNITY_TURN_BOOK, idleSeen: COMMUNITY_TURN_IDLE_SEEN,
           saveBook: (b) => communityturn.writeBook(b),   // kosmos#7649 review 1: after each booking, so a stop mid-pass keeps it
           lineFor: (session, opts) => communityHomeLine(session, opts),   // #5212: what is waiting, read ahead (below)
-          dayPostDone: (session, since) => require('./engine/communitystatus').postWentOrGoing(session, since),   // kosmos#11385
+          dayPostDone: (session, since) => { const cs = require('./engine/communitystatus'); if (itemsNow === undefined) { try { itemsNow = cs.itemsReader(); } catch { itemsNow = null; } } return cs.postWentOrGoing(session, since, itemsNow); },   // kosmos#11385
           stamp: true,   // #5636 F7a: the line says when it was sent, for a runner that rereads one long session
           otherTries: (session) => { if (taskDoneTries === undefined) taskDoneTries = communitytaskdone.readBook(); return communitytaskdone.askTimes(taskDoneTries, session); },   // kosmos#6593
           deliver: require('./engine/nudgedigest').wrap((session, text, r) => chat.deliverAutomaticAsync(session, text, r, undefined, undefined)),   // kosmos#10642
