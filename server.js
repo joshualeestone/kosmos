@@ -24136,6 +24136,7 @@ const server = http.createServer(async (req, res) => {
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
+          runner: String(sender.card.runner || 'claude'),   // kosmos#11433: whose turn ended; read by the guard, not stored
           /* #900/#1949: an AUTOMATIC write, from a lifecycle hook rather than
              the agent choosing to say it. The machine's `idle` or `working` is
              refused over a standing waiting state; see selfreport.record. */

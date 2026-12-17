@@ -193,9 +193,18 @@ function isAutoProviderBlock(standing) {
     && standing.state === 'blocked'
     && standing.by === 'auto'
     /* Reviews 7 and 10: only the kinds a later successful turn really ends (a server error, an overload, a timeout, a
-       network failure). Everything else (a usage limit or a sign-in, held by #5805 and #5948; billing; a bad request)
+       network failure). Everything else (a usage limit or a sign-in, held by #5805 and #5948, but see isClaudeSignInBlock; billing; a bad request)
        needs someone to act, and whether a turn ending on it fires Stop is not measured, so it keeps its block. */
     && TRANSIENT_PROVIDER_BLOCK.test(String(standing.on || ''));
+}
+
+/* kosmos#11433: the sign-in block of a Claude agent. Measured on Claude Code 2.1.351: a turn refused for the sign-in (a 401,
+   or signed out) ends in StopFailure and never in Stop, so a Stop's idle after it means the account answered again. Only
+   when the caller names the runner 'claude': another runner's idle can follow a turn that was refused. */
+const SIGN_IN_BLOCK = /^provider api \(authentication_failed\)$/i;
+function isClaudeSignInBlock(standing, runner) {
+  return runner === 'claude' && !!standing && standing.found === true && standing.state === 'blocked' && standing.by === 'auto'
+    && SIGN_IN_BLOCK.test(String(standing.on || ''));
 }
 
 /* kosmos#9817: one of the Muse front's own two kinds (see TRANSIENT_PROVIDER_BLOCK). */
@@ -232,7 +241,7 @@ function hidesWait(w) {
    just before the run (reviews 1 and 5: one window and one set of rules, so project carry, the cut-tail rule, until
    and askedAt agree): { wait } (read()'s reading, found or not), or { unknown: true } when the record cannot be read
    or the run reaches the front of a cut tail. */
-function lineUnderProviderBlock(sessionName, goneRuns) {
+function lineUnderProviderBlock(sessionName, goneRuns, runner) {
   const tail = readTail(sessionName);
   if (!tail.rows) return { unknown: true };
   const rows = tail.rows;
@@ -245,7 +254,7 @@ function lineUnderProviderBlock(sessionName, goneRuns) {
     if (!asked.has(inst)) asked.set(inst, sendertoken.instanceState(sessionName, inst) === 'gone');
     return asked.get(inst);
   };
-  const transient = (r) => isAutoProviderBlock({ found: true, ...r });
+  const transient = (r) => isAutoProviderBlock({ found: true, ...r }) || isClaudeSignInBlock({ found: true, ...r }, runner);
   const inRun = goneRuns ? (r) => transient(r) || (isAnyAutoProviderBlockRow(r) && gone(r.instance)) : transient;
   let i = rows.length - 1;
   while (i >= 0 && inRun(rows[i])) i -= 1;
@@ -438,7 +447,8 @@ function record(sessionName, entry) {
          needs_you, never blocked). #6209: an auto IDLE does clear it (the Stop of a
          turn that ended normally proves the provider answered), unless the block
          had replaced a wait on a person, which keeps the block (review 7);
-         only for the transient kinds (TRANSIENT_PROVIDER_BLOCK), except
+         only for the transient kinds (TRANSIENT_PROVIDER_BLOCK) and a Claude
+         agent's sign-in (kosmos#11433), except
          (kosmos#8782) an idle from a different run when the blocking run's
          token is gone from the token store, for a provider block of any kind.
      An AGENT re-reporting its own `needs_you` is by:'agent' (entry.auto is
@@ -452,9 +462,10 @@ function record(sessionName, entry) {
        is over and an automatic idle clears it, unless the block had replaced a wait on a person (anything but an
        automatic permission prompt) or what it replaced is unknown (an unreadable record, a run of blocks past the tail
        read): then the block stays, as before #6209. */
-    const fromGoneRun = state === 'idle' && !isAutoProviderBlock(standing)
+    const endsHere = isAutoProviderBlock(standing) || isClaudeSignInBlock(standing, entry.runner);   // kosmos#11433
+    const fromGoneRun = state === 'idle' && !endsHere
       && isAutoProviderBlockFromAGoneRun(sessionName, standing, entry);   // kosmos#8782: no token read for a transient kind
-    const providerBlockEnds = state === 'idle' && (isAutoProviderBlock(standing) || fromGoneRun);
+    const providerBlockEnds = state === 'idle' && (endsHere || fromGoneRun);
     if (providerBlockEnds) {
       /* kosmos#8782: the gone run's walk only for a kind #6209 keeps; a transient block keeps #6209's walk, so a gone
          run never makes a block harder to clear than main does. */
@@ -462,7 +473,7 @@ function record(sessionName, entry) {
          by a front that has just started (a new conversation, after "Start a new conversation") or after a turn that
          completed, and a block kept over an earlier wait left the card blocked, and the button up, over a conversation
          that works. The wait it covered is not put back (the #6209 review 7 residual, unchanged). */
-      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun);
+      const under = isMuseFrontBlock(standing) ? { unknown: false, wait: null } : lineUnderProviderBlock(sessionName, fromGoneRun, entry.runner);
       if (under.unknown) {
         return { recorded: false, skipped: 'waiting', because: 'it is blocked on the provider and Kosmos could not tell what that block replaced, so an automatic idle did not overwrite it' };
       }
