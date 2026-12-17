@@ -26,7 +26,8 @@ const activity = require('./activity');
 const rem = require('./reminders');
 const taskwake = require('./taskwake');
 
-const screen = (dir, file) => fs.readFileSync(path.join(__dirname, '..', 'test-support', dir, file), 'utf8');
+/* As the board reads a pane: plain text, without the colours some recordings carry. */
+const screen = (dir, file) => fs.readFileSync(path.join(__dirname, '..', 'test-support', dir, file), 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
 const AT_REST = {
   grok: { runner: 'grok', command: 'grok-native', screen: screen('grok-screens', 'after-answer-1.0.41.txt') },
   gemini: { runner: 'gemini', command: 'node', screen: screen('gemini-screens', 'prompt-80x40-empty-0.61.0.ansi') },
@@ -70,6 +71,7 @@ for (const [runner, spec] of Object.entries(AT_REST)) {
     held(QUESTION, { worked: -5000 }, 'the turn it asked in is still running');
     held(QUESTION, { worked: -5000, ended: -1000 }, 'the last turn end is older than the question');
     held(QUESTION, { worked: 9000, ended: 5000 }, 'a later turn has started');
+    held(QUESTION, { worked: 5000, ended: 5000 }, 'the two at the same moment: not known to be over');
     held(BLOCKED, { worked: 9000, ended: 5000 }, 'blocked, and a later turn has started');
     held({ ...QUESTION, auto: true }, { worked: -5000, ended: 5000 }, 'an automatic report is a prompt on its screen');
   });
