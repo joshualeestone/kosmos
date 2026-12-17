@@ -38,14 +38,15 @@ test.after(() => new Promise((resolve) => server.close(() => resolve())));
 function run(args) {
   seen.length = 0;
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, [CLI, ...args], { env: { ...withoutAgentIdentity(process.env), AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), KOSMOS_AGENT_TOKEN: 'ab'.repeat(32) }, timeout: 20000 }, (err, stdout, stderr) => {
+    const child = execFile(process.execPath, [CLI, ...args], { env: { ...withoutAgentIdentity(process.env), AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), KOSMOS_AGENT_TOKEN: 'ab'.repeat(32) }, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '): killed by the harness timeout, or never started. ' + (stderr || ''))); return; }
       resolve({ code: err ? err.code : 0, out: `${stdout}${stderr}`, requests: seen.slice() });
     });
+    child.stdin.end();   // nothing on stdin, and it ends: a verb that looks for text there is not left waiting
   });
 }
 
-/* cli.unknown-flag-4889.test.js's REACHES, review 4 CONTROL and review 6 CONTROL, in its order. */
+/* cli.unknown-flag-4889.test.js's REACHES list, then the forms its review 4 and review 6 CONTROLs add. */
 const REACHES = [
   ['report', 'working', '--', '--clear', 'is', 'literal'],
   ['report', 'working', '--on', 'the thing', 'and', 'text'],
@@ -73,10 +74,13 @@ const REACHES = [
 
 for (const args of REACHES) {
   const shown = args.map((a) => (a.startsWith(DATA) ? '<a temp folder>' : a)).join(' ');   // a stable name, with no runner path in it
-  test(`#11289 Windows CLI CONTROL: \`kosmos ${shown}\` is not refused and reaches the network`, async () => {
+  test(`#11289 Windows CLI CONTROL: \`kosmos ${shown}\` passes the option check and goes to the network`, async () => {
     const r = await run(args);
     assert.doesNotMatch(r.out, /is not an option of kosmos|so nothing was done/, `refused something it must not: ${r.out}`);
-    assert.ok(r.requests.length >= 1, `sent nothing to the network, so this arm proves nothing about the send path: ${r.out}`);
+    assert.ok(r.requests.length >= 1, `sent nothing to the network: ${r.out}`);
+    // The board check (GET /api/board-proof) comes first when a token is sent; task hold sends no agent token, and this
+    // data folder holds no board token, so it sends its POST straight away.
+    assert.match(r.requests[0], /^(GET \/api\/board-proof\?|POST \/api\/)/, `the first request was not the CLI's: ${r.requests.join(' | ')}`);
   });
 }
 
