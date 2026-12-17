@@ -115,6 +115,8 @@ test('#11412 grok: the same for a Grok key add', async () => {
   assert.equal(fs.readFileSync(path.join(old.dir, '.kosmos-name'), 'utf8'), 'Old account', 'the lapsed account lost its name');
 });
 
+/* Runs after the two tests above on purpose: their lapsed folders sit before this one, so the add must walk past
+   folders an agent names to reach a keyless folder nobody names. */
 test('#11412 CONTROL: a keyless folder no agent names is still reused, and an agent of ANOTHER runner does not hold it', async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   const spot = geminiAccounts.nextWorkDir(undefined, () => true);   // a fresh folder, not the lapsed one above

@@ -32,6 +32,10 @@ which may be another person's.
   That is the safe side (bounded at 500 slots); a growing set of `workN` folders on such a board is this, not a new bug.
 - Weakest premise: that a launch file's configDir is the only way an agent names an account folder. It is what
   `enumerateAgentsOnAccount` already relies on for disconnect and remove, so this card does not widen that trust.
+  Two more limits it shares with those routes, accepted: the walk is one snapshot per request, so an agent created on
+  a keyless folder between the walk and the claim is not seen; and folders are compared by `path.resolve`, so a
+  configDir reaching the folder through a symlink or another letter case does not match.
+- A Grok "sign in again" (reauth) passes no label and keeps its own account folder, so `inUse` never applies to it.
 
 ## Tests
 `server.lapsedslot-11412.test.js`: Gemini and Grok adds skip a lapsed folder an agent names and keep its name; CONTROL a
