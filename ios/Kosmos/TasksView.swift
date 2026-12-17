@@ -184,6 +184,8 @@ struct TasksView: View {
     @Binding var project: String?   // the picked project, TasksTab's: a fold makes this list again (kosmos#9002)
     @State private var shown: [Tasks.Section] = []
     @State private var laidOutFor: String? = "\u{0}"   // the project the layout was made for (never a real id at first)
+    @State private var pulls = 0          // pulls to refresh that have been read; each lays the list out
+    @State private var laidOutPulls = 0
     @State private var completedOpen = false
     @State private var sampleScrolled = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -209,10 +211,11 @@ struct TasksView: View {
                 }
             }
             .background(Palette.ground.ignoresSafeArea())
-            .onAppear { completedOpen = Self.sampleCompletedOpen; layOut() }
-            .onChange(of: read) { _ in update() }
-            .onChange(of: leftIds) { _ in update() }   // review 10: a poll can land first, and the next read is then equal
-            .onChange(of: project) { _ in layOut() }
+            .onAppear { completedOpen = Self.sampleCompletedOpen; layOut(listInput) }
+            .onChange(of: listInput) { now in
+                if now.pulls != laidOutPulls { layOut(now) } else { update(now) }
+            }
+            .onChange(of: project) { _ in layOut(listInput) }
     }
 
     @ViewBuilder private var content: some View {
@@ -231,7 +234,7 @@ struct TasksView: View {
                     centred(title: "Kosmos could not read your tasks just now.", detail: "Pull down to try again.")
                         .frame(minHeight: g.size.height)
                 }
-                .dotsRefresh { await refresh(); layOut() }
+                .dotsRefresh { await refresh(); pulls &+= 1 }
             }
         } else {
             VStack(spacing: 8) {
@@ -300,7 +303,7 @@ struct TasksView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Palette.ground)
-        .dotsRefresh { await refresh(); layOut() }
+        .dotsRefresh { await refresh(); pulls &+= 1 }
         // kosmos#11028 item 2: Leave it's answer is the header line, so on a row scrolled down a refusal (closed, 404,
         // unreachable) would change nothing a sighted person can see. Its line is brought into view, as the page does.
         .onChange(of: leaveAnswers) { _ in withAnimation(reduceMotion ? nil : .default) { scroller.scrollTo(Self.noticeAnchor, anchor: .top) } }
@@ -518,27 +521,39 @@ struct TasksView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    // What the list is drawn from, in one value handed to onChange's closure: on iOS 16's onChange the closure that runs can
+    // belong to the view from before the change, whose own `read` is the old list. After a Leave it that kept the row and its
+    // button where they were (kosmos#10161).
+    private struct ListInput: Equatable {
+        let read: Board.TasksRead?
+        let leftIds: Set<String>
+        let leaving: Bool
+        let pulls: Int
+    }
+    private var listInput: ListInput { ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, pulls: pulls) }
+
     // Laid out afresh (appearing, a pull, another project): each row in its own group.
-    private func layOut() {
-        guard let read else { shown = []; return }
+    private func layOut(_ now: ListInput) {
+        laidOutPulls = now.pulls
+        guard let read = now.read else { shown = []; return }
         if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil }
         shown = Tasks.sections(read, project: project)
         laidOutFor = project
-        forgetSettled(laidOut: true)
+        forgetSettled(now, laidOut: true)
     }
     // A live read: rows change in place and keep their group until the next layout (slice 1's rule).
     // A read that is gone (another Mac, signed out) carries nothing over: the next one is laid out afresh, All projects.
     // A project that left the read (deleted, emptied) goes back to All projects rather than an empty list.
-    private func update() {
-        guard let read else { laidOutFor = "\u{0}"; project = nil; shown = []; return }
-        if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil; layOut(); return }
-        if laidOutFor != project || shown.isEmpty { layOut(); return }
-        shown = Tasks.keepingPlaces(shown, with: read, project: project, released: leftIds)
-        forgetSettled(laidOut: false)
+    private func update(_ now: ListInput) {
+        guard let read = now.read else { laidOutFor = "\u{0}"; project = nil; shown = []; return }
+        if let p = project, !Tasks.pickerProjects(read).contains(where: { $0.id == p }) { project = nil; layOut(now); return }
+        if laidOutFor != project || shown.isEmpty { layOut(now); return }
+        shown = Tasks.keepingPlaces(shown, with: read, project: project, released: now.leftIds)
+        forgetSettled(now, laidOut: false)
     }
     // kosmos#11028 item 3: hands back the left rows that no longer wait for a move (Tasks.stillLeft), so none stays released.
-    private func forgetSettled(laidOut: Bool) {
-        let done = Tasks.settled(leftIds, drawn: shown, laidOut: laidOut, leaving: leavingMissed)
+    private func forgetSettled(_ now: ListInput, laidOut: Bool) {
+        let done = Tasks.settled(now.leftIds, drawn: shown, laidOut: laidOut, leaving: now.leaving)
         if !done.isEmpty { forgetLeft(done) }
     }
 }
