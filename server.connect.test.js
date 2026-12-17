@@ -1029,6 +1029,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const FR_INTERRUPTION_SEEN_KEY = 'k'; let FR_INTERRUPTION_SEEN = null;
     const localStorage = { getItem: () => null, setItem: () => {} };
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
+    const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
     globalThis.__els = __els;
