@@ -102554,12 +102554,14 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
       if (sub) sub.innerHTML = ''; frConnSettle(); return;
     }
     FR_CONN_LAST = null;
-    frPaintConnect(st);
+    frHoldOpenForm(() => frPaintConnect(st));   // kosmos#11324: another provider's form may have been opened since the press
     frConnWatch();
   } catch (err) {
-    if (sub) sub.innerHTML = '';   // #1550: drop the placeholder; the error line speaks
     next.disabled = false;
-    msg.textContent = 'We could not start connecting (' + err.message + ').';
+    frHoldOpenForm(() => {
+      if (sub) sub.innerHTML = '';   // #1550: drop the placeholder; the error line speaks
+      msg.textContent = 'We could not start connecting (' + err.message + ').';
+    });
   }
 }
 
@@ -102604,8 +102606,10 @@ async function frConnCancel() {
   if (refused) {
     // Say WHY the button did nothing, or it just reads as broken.
     const msg = document.getElementById('fr-sub-msg');
-    if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
-    frPaintConnect(refused);
+    frHoldOpenForm(() => {
+      if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
+      frPaintConnect(refused);
+    });
     frConnWatch();
     return;
   }
@@ -102843,7 +102847,7 @@ function frPaintConnect(st) {
        a focused field raises the keyboard over the sign-in link the person must open first. */
     /* Runs on every platform; it only moves anything where the wizard body scrolls (a phone). When the link is already
        known, frConnPaintUrl above has revealed too: a second, harmless call (nearest does nothing once in view). */
-    frConnRevealCode();
+    frRevealClaude();
     return;
   }
 
@@ -102965,8 +102969,9 @@ function frPaintConnect(st) {
           : '')))
     + '</div>';
     frActions({ label: 'Try again', go: (e) => frConnectStart({ opener: e && e.currentTarget }) }, { label: 'Continue anyway', go: () => frGo(frStepAfter(5)) });
-    // kosmos#11249: in a short window the reason sat below the body's fold. Not for an old failure met on arriving at the step.
-    if (!st.arriving) frConnRevealCode();
+    // kosmos#11249: in a short window the reason sat below the body's fold. Not for an old failure met on arriving at the step,
+    // unless it is one that was held back and not seen yet (kosmos#11324).
+    if (!st.arriving || FR_CLAUDE_OWED === paintKey) frRevealClaude();
     return;
   }
 
@@ -103084,7 +103089,7 @@ function frConnPaintUrl(url, st) {
         + '<a class="btn" href="' + esc(key) + '" target="_blank" rel="noopener">Open the sign-in page</a>';
   /* kosmos#8783: the link arrives a tick AFTER the code step was drawn (on a cloud machine the sign-in link,
      on a Mac the "Browser did not open?" fallback), and pushes the field down again; so the box is brought into view again now (each time this link's stamp changes: a new link, or where it opens; never on a repeat poll). */
-  if (key && document.getElementById('fr-conn-code')) frConnRevealCode();
+  if (key && document.getElementById('fr-conn-code')) frRevealClaude();
 }
 /* kosmos#11253: may the page move to Claude's box? Not while setup is closed (the poll outlives it, and nothing can scroll),
    and not while another provider's form is open: a key half typed, or the reason one was just refused, would go out of view.
@@ -103092,6 +103097,40 @@ function frConnPaintUrl(url, st) {
 function frMayMoveToClaude() {
   const setup = document.getElementById('firstrun');
   return !(setup && setup.hidden) && !frOtherOpenForm();
+}
+/* kosmos#11324: bring Claude's box into view because of something new in it (a failure, the code step, its link), or, while
+   frMayMoveToClaude says no, hold that back. What was held back is owed: it is brought into view once, when the other form
+   has closed or on coming back to the step, if the box still says the same then. A box that was in view anyway owes nothing. */
+let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
+let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
+function frRevealClaude() {
+  if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
+  frOwesClaude(FR_CONN_LAST);
+  requestAnimationFrame(() => { if (frClaudeInView()) frOwesClaude(null); });
+}
+function frOwesClaude(what) {
+  FR_CLAUDE_OWED = what;
+  const step = document.getElementById('fr-pane-5');
+  if (what === null) {
+    if (FR_CLAUDE_OWED_WATCH) { FR_CLAUDE_OWED_WATCH.disconnect(); FR_CLAUDE_OWED_WATCH = null; }
+  } else if (!FR_CLAUDE_OWED_WATCH && step && typeof MutationObserver === 'function') {
+    // On the next frame: a provider's next panel opens right after its last one closed, and that is still an open form.
+    FR_CLAUDE_OWED_WATCH = new MutationObserver(() => requestAnimationFrame(frPayClaude));
+    FR_CLAUDE_OWED_WATCH.observe(step, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+}
+function frPayClaude() {
+  if (FR_CLAUDE_OWED === null || FR_STEP !== 5 || !frMayMoveToClaude()) return;
+  const same = FR_CLAUDE_OWED === FR_CONN_LAST;
+  frOwesClaude(null);
+  if (same) frConnRevealCode();
+}
+function frClaudeInView() {
+  const box = document.getElementById('fr-sub'), body = document.querySelector('#firstrun .fr-body');
+  if (!box || !body) return false;
+  const b = box.getBoundingClientRect(), v = body.getBoundingClientRect();
+  const fade = body.scrollHeight - body.clientHeight - body.scrollTop > 2 ? 32 : 0;
+  return b.height > 0 && b.top >= v.top - 1 && b.bottom <= v.bottom - fade + 1;
 }
 function frOtherOpenForm() {
   const step = document.getElementById('fr-pane-5');
