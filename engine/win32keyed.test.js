@@ -432,6 +432,29 @@ test('kosmos#11389 turnEnv gemini: a key file that appears between two turns mov
   assert.equal(after.GEMINI_CLI_HOME, keyHome, 'the key came back, so the turn runs in the home that pins it');
 });
 
+test('kosmos#11389 turnEnv gemini: onPinFailed is called when the key home cannot be made, and only then', () => {
+  const root = path.join(SANDBOX, 'gpin11389');
+  const acct = path.join(root, 'default');
+  const personal = path.join(root, 'person');
+  fs.mkdirSync(acct, { recursive: true });
+  fs.mkdirSync(path.join(personal, '.gemini'), { recursive: true });
+  fs.writeFileSync(path.join(personal, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
+  fs.writeFileSync(path.join(acct, '.key'), 'PIN-KEY\n');
+  let failed = 0;
+  const base = { geminiAccounts: fakeAccounts(root, {}), doorDir: null, homeDir: personal, bridge: null, onPinFailed: () => { failed += 1; } };
+  const good = keyed.turnEnv('gemini', {}, null, Object.assign({}, base, { keyHome: path.join(root, 'kh') }));
+  assert.equal(good.GEMINI_CLI_HOME, path.join(root, 'kh'));
+  assert.equal(failed, 0, 'CONTROL: a key home that was made is not a failure');
+  // A key home under a FILE cannot be made.
+  const bad = keyed.turnEnv('gemini', {}, null, Object.assign({}, base, { keyHome: path.join(acct, '.key', 'x') }));
+  assert.equal('GEMINI_CLI_HOME' in bad, false);
+  assert.equal(failed, 1, 'the failure was reported');
+  // No key home needed (their settings choose the key): nothing to report.
+  fs.writeFileSync(path.join(personal, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
+  keyed.turnEnv('gemini', {}, null, Object.assign({}, base, { keyHome: path.join(acct, '.key', 'x') }));
+  assert.equal(failed, 1, 'a home that was not needed is not a failure');
+});
+
 test('#4003 turnEnv gemini: an agent WITH a key never waits on a browser login, and a home that chose Google login is swapped for one that pins the key', () => {
   const root = path.join(SANDBOX, 'gauth');
   const acct = path.join(root, 'default');

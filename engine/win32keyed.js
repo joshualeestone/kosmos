@@ -628,7 +628,8 @@ function pinKeyAuth(home, bridge) {
  * @param {string|null} configDir  the account dir (null: the default account)
  * @param {object} [deps]      seams: { geminiAccounts, grokAccounts, doorDir, homeDir, keyHome,
  *                             bridge (the gemini report bridge path; null: no hooks),
- *                             grokBridge (the grok report bridge path; null: the hook file is left as it is) }
+ *                             grokBridge (the grok report bridge path; null: the hook file is left as it is),
+ *                             onPinFailed (kosmos#11389: called when a Gemini key home was needed and could not be made) }
  */
 function turnEnv(runner, base, configDir, deps) {
   const d = deps || {};
@@ -678,6 +679,9 @@ function turnEnv(runner, base, configDir, deps) {
         const keyHome = d.keyHome !== undefined ? d.keyHome : defaultKeyHome(configDir);
         const bridge = d.bridge !== undefined ? d.bridge : defaultBridge();
         if (keyHome && pinKeyAuth(keyHome, bridge)) envSet(env, 'GEMINI_CLI_HOME', keyHome);
+        /* kosmos#11389: said to the caller, so a supervisor rebuilding this every turn can tell a key home that could not
+           be made this time from a home that moved for a reason (a key that came or went, the person's own settings). */
+        else if (typeof d.onPinFailed === 'function') { try { d.onPinFailed(); } catch { /* a report is never worth the turn */ } }
       }
     }
     return env;
