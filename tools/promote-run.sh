@@ -19,7 +19,8 @@
 # It is committed with the pointers as dist/claude-passed.json, which boards on every channel read (PR #11335), so it
 # moves only at a promote, never at a staging cut. It never stops a promote: a missing, unreadable or malformed file, or a
 # version lower than the one already published, leaves the published copy as it is and says so in one line. A lower
-# version is published only with --claude-passed-lower.
+# version is published only with --claude-passed-lower. The one stop is not about the file given: an earlier run's unpushed
+# promote commit whose carried dist/claude-passed.json no longer reads as a version is not pushed.
 #
 # Exit: 0  PROMOTE-DONE        promoted, committed, pushed and deployed (or already live)
 #       20 PROMOTE-HELD        a gate could not tell; dist/latest.json was not written
@@ -169,6 +170,7 @@ claude_passed() {
   [ -n "$CP" ] || return 1
   [ ! -d "$SITE/dist/claude-passed.json" ] || { echo "claude-passed: dist/claude-passed.json is a directory; left as it is"; return 1; }
   want="$(cp_version "$CP")" || { echo "claude-passed: $CP is missing, unreadable or not exactly {\"version\":\"x.y.z\"}; the published dist/claude-passed.json is left as it is"; return 1; }
+  # have stays empty when nothing is published, so the elif below compares only a version that was read.
   if [ -e "$SITE/dist/claude-passed.json" ] && ! have="$(cp_version "$SITE/dist/claude-passed.json")"; then
     have="an unreadable copy"
   elif [ -n "${have:-}" ]; then
@@ -385,7 +387,7 @@ echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md).${CPOUT:+ Check that the served dist/claude-passed.json names $CPOUT.} Then clear SITE_DEPLOY_HOLD."; exit 0; }
+    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md).${CPOUT:+ dist/claude-passed.json naming $CPOUT was pushed but NOT deployed by this run: it goes live with the next site deploy (deploy-site.sh), so check the served copy after that.} Then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read, and an rc 75 means a live pointer changed while it ran, often the site's own deploy of this push: measure from outside, then run this again, which reports DONE if it is live)"
 fi
 verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release)${CPOUT:+ and that the served dist/claude-passed.json names $CPOUT} before saying so, then clear SITE_DEPLOY_HOLD."
