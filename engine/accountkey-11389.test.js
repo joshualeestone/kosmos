@@ -40,6 +40,11 @@ test('kosmos#11389: refusals: none by that name, two by that name, the default a
   // CONTROL: the same row listed twice (once listed, once unlisted, same folder) is one account, not two.
   const same = { accounts: [LISTED], unlistedAccounts: [LISTED] };
   assert.deepEqual(ak.target(200, same, 'grok', 'Work key'), { dir: '/h/.grok-work', route: 'grok' });
+  // A Windows folder spelled two ways (case, slashes) in the two lists is one account too; two real folders are two.
+  const spelled = { accounts: [{ provider: 'xai', dir: 'C:/H/.grok-w', name: 'W', authMode: 'apikey' }], unlistedAccounts: [{ provider: 'xai', dir: 'c:\\h\\.grok-w', name: 'W' }] };
+  assert.deepEqual(ak.target(200, spelled, 'grok', 'W'), { dir: 'C:/H/.grok-w', route: 'grok' });
+  const two = { accounts: [{ provider: 'xai', dir: 'C:/H/.grok-w', name: 'W', authMode: 'apikey' }, { provider: 'xai', dir: 'C:/H/.grok-x', name: 'W', authMode: 'apikey' }] };
+  assert.match(ak.target(200, two, 'grok', 'W').fail, /2 Grok accounts are called "W"/);
 });
 
 test('kosmos#11389: a board that could not finish its account walk does not say "there is none" (it may be missing)', () => {

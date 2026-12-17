@@ -67,6 +67,20 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
 - The route's agent refusal is described as cooperative (an agent sending only the board token is not told apart), as
   /api/marketplace-setting is; the missing-runner sentence fits a key replace.
 
+## Changes after review round 4
+- One rule for "a folder Kosmos made for this provider's account": `isOwnAccountDir` on grokaccounts and geminiaccounts
+  (directly inside home, `DIR_PREFIX` + a non-empty label), asked by forgetAccount, removeAccount AND the replace
+  route, so the three cannot disagree. This replaces round 2's realpath/case-insensitive compare in the route
+  (fail-closed and consistent: a folder spelled otherwise than the module spells it is refused by all three; Kosmos
+  writes a job's account folder exactly as the module names it). Behaviour change for forget/remove: a bare
+  `.grok-`/`.gemini-` folder (empty label, never one Kosmos makes) is now refused too.
+- engine/accountkey.js counts a Windows folder spelled two ways (case, slashes) in `accounts` and `unlistedAccounts`
+  as one account.
+- Order, exactly: bash refuses a terminal stdin before the board lookup; Windows reads stdin after the lookup (a
+  terminal reads as empty there). Both refuse; only the moment differs.
+- The PR body states the dependency: merge after #11407. Before merge, CI's Linux and macOS runs of
+  cli.accountkey-11389.test.js are read for their test count (not only the exit code), since this box cannot run them.
+
 ## Left for later, on purpose
 - One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests

@@ -4869,19 +4869,15 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       }
       const notOurs = `that is not a ${providerLabel} key account Kosmos made on this computer`;
       const clean = path.resolve(dir);
-      /* A folder however it is spelled (a job can spell the home in another case on Windows, as signedoutaccounts'
-         samePlace allows): the real path where there is one, compared without case on Windows. The folder itself must
-         still not be a symlink (refusal(), lstat), so this resolves the home and the default, never a planted link. */
-      const placeOf = (d) => { let p; try { p = fs.realpathSync.native(d); } catch { p = path.resolve(d); } return process.platform === 'win32' ? p.toLowerCase() : p; };
-      if (placeOf(clean) === placeOf(mod.defaultDir())) {
+      /* The account modules' own rule (isOwnAccountDir, the one forgetAccount and removeAccount ask), so the three routes
+         that touch an account's folder never disagree about which folders are Kosmos's. Fail-closed: a folder spelled
+         otherwise than the module spells it is refused, as forget and remove refuse it; Kosmos writes an account's folder
+         into a job exactly as the module names it. */
+      if (clean === path.resolve(mod.defaultDir())) {
         sendJson(res, 400, { error: `the default ${providerLabel} account is your computer's own ${providerLabel} home; Kosmos does not put a key there. Add a ${providerLabel} account with the key instead` });
         return;
       }
-      const base = path.basename(clean);
-      const prefixed = process.platform === 'win32' ? base.toLowerCase().startsWith(mod.DIR_PREFIX.toLowerCase()) : base.startsWith(mod.DIR_PREFIX);
-      if (placeOf(path.dirname(clean)) !== placeOf(mod.homeDir()) || !prefixed) {
-        sendJson(res, 400, { error: notOurs }); return;
-      }
+      if (!mod.isOwnAccountDir(clean)) { sendJson(res, 400, { error: notOurs }); return; }
       /* What makes this folder not one to write a key into, or null. Asked before the provider is, and again after. */
       const refusal = () => {
         let st = null;

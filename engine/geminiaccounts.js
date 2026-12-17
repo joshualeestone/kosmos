@@ -281,6 +281,15 @@ function forgetKey(dir) {
 
 const FORGOTTEN_PREFIX = '.removed-gemini-';
 
+/* kosmos#11389: the one rule for "a folder Kosmos made for a Gemini account": directly inside this computer's home,
+   named DIR_PREFIX + a label (an empty label is never one dirForLabel makes). forgetAccount, removeAccount and the
+   replace-key route (server.js handleApikeyAccountReplace) all ask this, so the three cannot disagree about a folder. */
+function isOwnAccountDir(dir) {
+  const clean = path.resolve(String(dir == null ? '' : dir));
+  const base = path.basename(clean);
+  return path.dirname(clean) === path.resolve(homeDir()) && base.startsWith(DIR_PREFIX) && base.length > DIR_PREFIX.length;
+}
+
 function forgetAccount(dir, usedBy) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
@@ -296,7 +305,7 @@ function forgetAccount(dir, usedBy) {
   if (clean === path.resolve(defaultDir())) {
     return { ok: false, forgotten: false, because: 'the default Gemini account is your computer\'s own Gemini home; Kosmos does not manage it here, so it cannot be disconnected' };
   }
-  if (path.dirname(clean) !== home || !base.startsWith(DIR_PREFIX)) {
+  if (!isOwnAccountDir(clean)) {
     return { ok: false, forgotten: false, because: 'that is not a Gemini account on this computer' };
   }
   // An account is a real directory, not a symlink (see storeKey). A crafted symlink named like an
@@ -346,7 +355,7 @@ function removeAccount(dir, usedBy) {
   if (clean === path.resolve(defaultDir())) {
     return { ok: false, removed: false, because: 'the default Gemini account is your computer\'s own Gemini home; Kosmos does not manage it here, so it cannot be deleted' };
   }
-  if (path.dirname(clean) !== home || !base.startsWith(DIR_PREFIX)) {
+  if (!isOwnAccountDir(clean)) {
     return { ok: false, removed: false, because: 'that is not a Gemini account on this computer' };
   }
   // Refuse a crafted symlink (see storeKey / forgetAccount): rmSync would remove the LINK not its
@@ -405,7 +414,7 @@ function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, used
 module.exports = {
   readApiKey,
   STATE, PROVIDER, PROVIDER_NAME, DIR_PREFIX, KEY_BASENAME, FORGOTTEN_PREFIX,
-  homeDir, defaultDir, keyFile, identityOf, list,
+  homeDir, defaultDir, keyFile, identityOf, isOwnAccountDir /* kosmos#11389 */, list,
   setFetcher, askModels, validateLive, checkLive, listLive,
   keyProblem, cleanLabel, dirForLabel, nextWorkDir,
   storeKey, forgetKey, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing,
