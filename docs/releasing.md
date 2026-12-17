@@ -337,7 +337,12 @@ cut's sha before it starts waiting:
   is pushed), and it pushes that commit if it is still unpushed. If the push was refused because origin moved, rebase that one commit onto
   origin/main by hand first. After any other UNFINISHED the checkout is left as it is, and the next run stops on it
   until it is finished by hand. A run that ends without a verdict of its own still ends on a `PROMOTE-UNFINISHED`
-  line, exit 23. It stops if origin's pointer already names V and no run of it wrote that pointer. Run it from a current checkout of main: it uses the tools beside it
+  line, exit 23. It stops if origin's pointer already names V and no run of it wrote that pointer. With `--claude-passed <file>` (kosmos#11337) it also commits
+  `dist/claude-passed.json`, the Claude Code version boards may move to, in the same pointer commit: give it the file the
+  #10779 watch writes on the fleet Mac (`~/.local/state/claude-redraw/claude-passed.json`, copied to the machine that
+  runs the promote). It is published only at a promote, never at a staging cut, because boards on every channel read
+  the one file. A missing or malformed file, or a version lower than the published one, never stops the promote: the
+  published copy stays and one `claude-passed:` line says why (`--claude-passed-lower` publishes a lower one on purpose). Run it from a current checkout of main: it uses the tools beside it
   and does not update itself. On 0.8.51 the copied phase A exited 0 on a hold and phase B waited for a file; the
   hold was found 16 minutes later by reading the log.
 
