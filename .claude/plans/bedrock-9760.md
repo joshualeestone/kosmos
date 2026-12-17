@@ -54,3 +54,15 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   LAUNCH_VARS includes every AWS variable; the supervisor launch line for a bedrock folder (fake runner records env):
   CLAUDE_CODE_USE_BEDROCK=1 and AWS_PROFILE set, an inherited AWS_ACCESS_KEY_ID removed (control: a key vendor's line
   also removes it); switch off refuses with the not-yet sentence.
+
+## As built (1a, 12-17)
+- The supervisor now declares EVERY launch variable in its unset list and drops, per launch, the ones the account
+  sets: `env -u` runs inside the pane after tmux's -e pairs, so a static list would have removed
+  CLAUDE_CODE_USE_BEDROCK and AWS_PROFILE again. A launch-env pair the supervisor does not know now refuses the launch
+  instead of being dropped silently. Perturbation: without the per-launch filter, 3 supervisor tests go red.
+- The page is untouched: /api/accounts/compat lists only key-kind vendors, so even with compat-bedrock-on the page
+  never offers its key form for Bedrock; the #6233 menu-words test exempts bedrock by name, and the exemption goes red
+  the moment a menu row appears (1b removes it).
+- The add route builds a profile and region account for an AWS-kind vendor, so 1b needs only the page.
+- Model defaults for a Bedrock agent: Sonnet, Opus and Haiku ids from the row; the small, fast model is Haiku.
+- Tests: 66 in the four vendor files, 352 in the eleven other files that name the touched code; all pass.
