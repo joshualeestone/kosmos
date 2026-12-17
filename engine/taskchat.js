@@ -70,7 +70,8 @@ const DIRNAME = 'task-chats';
    layer. Do not read stored text as render-safe. */
 const FIELD_MAX = 4000;
 /* kosmos#11358: `lines` keeps a line break (\n; \r\n and a lone \r become \n) and still flattens every other control
-   character. Only a message's own words ask for it (a 'said' row's text): JSON.stringify writes the break as the two
+   character, and keeps at most one blank line in a row (a run of empty lines would draw a row pages tall). Only a
+   message's own words ask for it (a 'said' row's text): JSON.stringify writes the break as the two
    characters \n, so the row stays one physical line all the same. Every other field stays one line, and so does any
    place that shows a message on one line or types it into a session: each flattens at its own edge
    (chat.cleanMessage, tasklist's q, taskactphrase for the CLIs). */
@@ -80,7 +81,7 @@ function clean(v, lines = false) {
   // them safely, so preserve their type -- a partId stays a number, not "1".
   if (typeof v === 'number' || typeof v === 'boolean') return v;
   const s = lines
-    ? String(v).replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ')
+    ? String(v).replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ').replace(/\n{3,}/g, '\n\n')   // at most one blank line in a row
     : String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
   return s.length > FIELD_MAX ? s.slice(0, FIELD_MAX) : s;
 }

@@ -54,8 +54,9 @@ escapes `\n` inside a string, so a row can never split. Found by Homer in the Wi
      flatten as now everywhere else. That is the smallest change that fixes the card.
 2. Every reader that passes stored text on to a one-line surface (a session, a notification title, a log line)
    flattens it there, at its own edge. Audit each reader above and list the result here.
-3. Displays render the line break: web conversation (white-space: pre-line on the message text, escaped as now),
-   `task activity` on both CLIs (indent continuation lines), the iPhone page (Text already wraps `\n`).
+3. Displays render the line break: web conversation (white-space: pre-line on the message text, escaped as now) and
+   the iPhone page (Text already wraps `\n`). `task activity` on both CLIs stays one line per event (decided, see
+   the audit; review 1 W1): a printed continuation line could pass for a line of Kosmos's own.
 4. Tests: a two-line message through both CLIs is read back with its line break; another row kind's field is still
    flattened; `\r\n` becomes `\n`; onlyAck still sees "thanks\n"; the web renders a `<br>`-equivalent line; each
    one-line edge flattens.
