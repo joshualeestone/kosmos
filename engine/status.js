@@ -11486,7 +11486,7 @@ function claudeEmailOf(ccd) {
    asked for (no read, no entry and no cache reset of its own; until the login notice holds a reading, nothing is
    said), and only while the process it read is alive and started before the reading was taken (else the pid was
    reused and the reading is an earlier process's). The launch file is
-   read once per process (again when the read's pid changes; a failed read is tried again after a login TTL). A
+   read for each process and again each login TTL (at once when the read's pid changes). A
    difference counts only when that process started after the launch file last changed: one started before was
    launched from an earlier version, so its difference may be a restart still to come (a move writes the new file,
    then restarts the agent). The file changes on any rewrite (a model change too), so a real difference can also wait
@@ -11574,11 +11574,17 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   // A set value is read as the folder Claude Code opens (a leading ~ expanded), the same folder the compare used.
   const emailRead = seams && seams.emailOf ? seams.emailOf : claudeEmailOf;
   const emailOf = (ccd) => emailRead(ccd == null ? null : ad.folderOf(ccd, home));
-  // The page gets each account's email and folder name, never a full path (it holds the home folder's name).
+  // The page gets each account's email and folder name, never a full path (it holds the home folder's name); the root
+  // folder is sent as '/', which names nobody. Two accounts that would read alike (one email in two spellings, or the
+  // same folder name with no email) are not shown: a line naming the same account twice tells the person nothing.
   return groups.map((g) => ({ agents: g.agents, names: g.agents.map((n) => look('n:' + n, () => nameOf(n))),
     running: accountDriftLabel(g.running, home), launched: accountDriftLabel(g.launched, home),
     runningEmail: look('e:' + JSON.stringify(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + JSON.stringify(g.launched), () => emailOf(g.launched)) }))
-    .filter((g) => !(g.runningEmail && g.runningEmail === g.launchedEmail));
+    .filter((g) => {
+      const re = g.runningEmail ? g.runningEmail.toLowerCase() : null, le = g.launchedEmail ? g.launchedEmail.toLowerCase() : null;
+      if (re && re === le) return false;
+      return !(!re && !le && g.running === g.launched);
+    });
 }
 
 // A fault in this notice costs the notice, never the snapshot.

@@ -253,6 +253,23 @@ test('a fault in the account notice costs the notice, never the snapshot', () =>
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
+test('two accounts that would read alike are not shown: one email in two spellings, or one folder name with no email', async () => {
+  let emails = { r: 'Ann@Example.com', l: 'ann@example.com' }, run = '/a/.claude-x';
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: run, envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
+    startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: '/b/.claude-x', mtimeMs: 1 }), displayName: (n) => n,
+    emailOf: (c) => (c === run ? emails.r : emails.l) });
+  try {
+    assert.deepEqual(await looked([pane('ann')], 1e12), [], 'one email in two spellings was shown');
+    st.setAccountDriftSeamsForTests(null);
+    emails = { r: null, l: null };
+    st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: run, envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
+      startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: '/b/.claude-x', mtimeMs: 1 }), displayName: (n) => n, emailOf: () => null });
+    assert.deepEqual(await looked([pane('ann')], 1e12), [], 'two folders named alike, no email, were shown');
+    run = '/a/.claude-y';   // CONTROL: names that differ are shown
+    assert.equal((await looked([pane('ann')], 1e12 + 1)).length, 1);
+  } finally { st.setAccountDriftSeamsForTests(null); }
+});
+
 test('the root folder is named as itself, not as the home folder', async () => {
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
     startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: null, mtimeMs: 1 }), displayName: (n) => n, emailOf: () => null });
