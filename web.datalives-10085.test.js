@@ -20,7 +20,7 @@ const NOTHING = 'nothing: ';   // followed by why no line is needed
 const OFF = 'off: ';           // followed by what turns it on; its line is due when it is on for people
 const COVERS = {
   'engine/account-computers.js': 'Your Kosmos+ account.',
-  'engine/agentevents.js': 'Reports for your company.',
+  'engine/agentevents.js': 'Reports for your company or family.',
   'engine/allowwait.js': NOTHING + 'reads a refusal, sends nothing',
   'engine/backupmemberkey.js': OFF + 'a company backup',
   'engine/backupupload.js': OFF + 'a company or a personal backup',
@@ -31,7 +31,7 @@ const COVERS = {
   'engine/communitystore.js': 'Community posts.',
   'engine/companycommunity.js': 'Community posts.',
   'engine/createdbeacon.js': 'A start signal.',
-  'engine/enrolsign.js': 'Reports for your company.',
+  'engine/enrolsign.js': 'Reports for your company or family.',
   'engine/federation.js': 'Names.',
   'engine/fedmembers.js': 'Names.',
   'engine/fedseats.js': 'Names.',
@@ -43,11 +43,11 @@ const COVERS = {
   'engine/handoversign.js': OFF + 'a company backup',
   'engine/hostedguide.js': 'Help before your AI is connected.',
   'engine/invitestep.js': 'Your Kosmos+ account.',
-  'engine/mac-standing.js': 'Your Kosmos+ account.',
+  'engine/mac-standing.js': 'How this computer is doing.',
   'engine/machine.js': NOTHING + 'an address shown to the person',
   'engine/manifest-verify.js': NOTHING + 'reads a signed file',
-  'engine/orgenroll.js': 'Reports for your company.',
-  'engine/orgrollup.js': 'Reports for your company.',
+  'engine/orgenroll.js': 'Reports for your company or family.',
+  'engine/orgrollup.js': 'Reports for your company or family.',
   'engine/personalbackup.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
   'engine/personalbackupkey.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
   'engine/personalrestore.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
@@ -58,7 +58,7 @@ const COVERS = {
   'engine/stepup.js': 'Your Kosmos+ account.',
   'engine/tokendoors.js': NOTHING + 'names Kosmos to another service',
   'engine/update.js': NOTHING + 'downloads the new version',
-  'engine/updating.js': NOTHING + 'says for how long this computer is updating',
+  'engine/updating.js': 'How this computer is doing.',
   'engine/win32apply.js': NOTHING + 'downloads the new version',
   'engine/win32uninstall.js': NOTHING + 'an address shown to the person',
   'server.js': NOTHING + 'calls the files above',
@@ -82,7 +82,14 @@ test('every line of the box has a sender, and every sender a line', () => {
 test('the start signal and the count of agents: what is sent is what the box says', () => {
   const { payload } = require('./engine/createdbeacon');
   assert.deepEqual(Object.keys(payload(3)).filter((k) => k !== 'internal').sort(), ['count', 'guide', 'installId', 'os', 'version']);
-  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'Only the number', 'internet address']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'Only the total', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+});
+
+test('the status report a connected computer sends holds no field the box has not been read against', () => {
+  // remote-report.js names no address of ours, so the first test cannot see it.
+  const src = fs.readFileSync(path.join(__dirname, 'engine', 'remote-report.js'), 'utf8');
+  const listed = [...src.slice(src.indexOf('What it carries'), src.indexOf('*/')).matchAll(/^ \*   ([a-zA-Z]+)  +/gm)].map((m) => m[1]);
+  assert.deepEqual(listed, ['on', 'tunnel', 'error', 'stateDir', 'macId', 'app', 'heal', 'appLast'], 'the report changed: read "How this computer is doing." against it');
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {

@@ -21,6 +21,8 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
   company backup, which is off.
 - Not "and cannot see it": the daily report and Cloud make it untrue.
 - GIF search is listed: the app sends the words to us whenever somebody uses it, whether or not our side answers yet.
+- "We don't keep it" (the Guide) and the country are about our side: read from the coordinator and the site for the facts
+  table on the card, not from this repo.
 - Backups are not listed: personal backup is off unless turned on for a computer, and company backup is off. Each needs
   its line when it is on for people.
 

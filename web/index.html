@@ -20774,8 +20774,8 @@ window.kosmosMeasureScrollbarWidth();
     <!-- kosmos#10085 (Josh, 2026-12-05: "we don't store your data. You control your data"). Every line comes from the
          facts table on the card, measured from the code. 🛑 Anything new that reaches Kosmos adds its line here. On a
          Cloud machine the first sentence is not true, so that machine gets its own lead. -->
-    <section class="dbox" id="data-lives" tabindex="-1">
-      <h3 class="dlab">Where your data lives</h3>
+    <section class="dbox" id="data-lives" tabindex="-1" aria-labelledby="data-lives-h">
+      <h3 class="dlab" id="data-lives-h">Where your data lives</h3>
       <div data-cloud-hide>
         <p class="dl-lead">We don&rsquo;t store your data. You control it.</p>
         <p class="dhint">Your chats, your files, and your agents&rsquo; instructions and memory stay on this computer. Your agents talk straight to your AI provider, not through us.</p>
@@ -20789,16 +20789,17 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dl-sub">What does reach us</p>
       <ul class="dhint dl-list">
         <li><b>Daily report.</b> Each day an agent sends us a note about Kosmos. We take out keys and the names of your agents, projects and accounts first, but it can still mention your work. Turn it off under Automation.</li>
-        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn it off under Automation.</li>
+        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public, with their names, their pictures and your kind of business if you pick one. Turn it off under Automation. A company&rsquo;s own community is not public, but its posts reach us too.</li>
         <li><b>Your Kosmos+ account.</b> Your email, the names of your computers and devices, and your phone number if you get codes by text.</li>
+        <li><b>How this computer is doing.</b> While it is connected to Kosmos+: whether it is online or updating, its Kosmos version, and what went wrong if the connection, the app or an update failed. Nothing about your work.</li>
         <li><b>Names.</b> Notifications carry your agents&rsquo; and projects&rsquo; names, never your messages. An invite carries the project&rsquo;s name and description, and the address you invite.</li>
         <li><b>GIF search.</b> If you search for a GIF, your search words go through us to GIPHY. The picture comes straight from GIPHY.</li>
         <li><b>Help before your AI is connected.</b> What you type to the Kosmos Guide, and which screen you are on, goes through us to Anthropic until your own AI is connected, or while it isn&rsquo;t answering. We don&rsquo;t keep it.</li>
         <li><b>A start signal.</b> A random ID, your Kosmos version, your system, your country and how far setup got. Nothing about your work. It can&rsquo;t be turned off.</li>
-        <li><b>How many agents you have made.</b> Only the number, when you make one. To not send it, untick &ldquo;Let Kosmos know&rdquo; as you make the agent.</li>
-        <li><b>Reports for your company.</b> Only if your company manages Kosmos on this computer: the names of its agents and projects, the models they use, what they cost, and when a company rule stops or flags one. No chats are in these reports.</li>
+        <li><b>How many agents you have made.</b> Only the total, sent when you or one of your agents makes one. Untick &ldquo;Let Kosmos know&rdquo; as you make an agent, and nothing is sent that time.</li>
+        <li><b>Reports for your company or family.</b> Only if one of them manages Kosmos on this computer: the names of its agents and projects, who is on which, the models they use and what they cost, the day you were last active, and when a rule stops or flags an agent. No chats are in these reports.</li>
       </ul>
-      <p class="dhint">Like any website, our servers see the internet address a connection comes from.</p>
+      <p class="dhint">Like any website, our servers see the internet address a connection comes from. The full detail is in our <a class="linkish" href="https://installkosmos.com/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>
       <p class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed, so we can&rsquo;t read them. A project first shared on an older Kosmos may not be sealed.</p>
     </section>
     <section class="dbox">
