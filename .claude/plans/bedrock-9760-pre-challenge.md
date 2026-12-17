@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: bedrock-9760
-diff_hash: fe8564bf9c4fa8fbf30c41d81eeac251305fc6e6a0ebed8a36e4511b4b096ed2
+diff_hash: 2ccf8f08ccdf99ca8faaaad58d9593f17ba5d170dd9537c55615e9a7acefccf8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T08:24:43Z
+timestamp: 2026-12-17T10:32:41Z
 iterations: 8
 converged: false
 ---
@@ -18,6 +18,12 @@ converged: false
 **Fixed:** 20 | **Deferred:** 3 (to piece 1b, recorded in the plan and on kosmos#9760) | **Asked (awaiting user):** 0
 
 Final validation on aa86a7ad59: pre-pr PASSED (2321 tests, 2319 pass, 0 fail, 2 skipped), subdir audit passed.
+
+**Re-stamped 2026-12-17 10:32 UTC.** One commit landed after the first proof: fbfadf32ef, a one-line test guard for
+Windows CI (the 0600 file-mode assertion skipped where Windows keeps no POSIX modes, through the file's existing
+NO_POSIX_MODES). It had one blind review of its own (the "Post-proof addendum" below), and validation re-ran on the
+new head: pre-pr PASSED (hash 2ccf8f08ccdf), subdir audit passed. The first proof's hash no longer matched the PR's
+diff, so Baron's pool refused it (m16073); this proof covers the head that adds the guard.
 
 ### Per-Iteration Breakdown
 
@@ -83,6 +89,13 @@ Final validation on aa86a7ad59: pre-pr PASSED (2321 tests, 2319 pass, 0 fail, 2 
 - [WARNING] engine/accountmove.js:110 with engine/create.js:2370 — a move between two Bedrock accounts says everything comes with it --> DEFERRED to 1b (same; joins the iteration 2 accountmove deferral)
 - [NIT] supervisor.anthropiccompat-7206.test.js:305 — substring unset check --> FIXED (aa86a7ad59)
 - [NIT] .claude/plans/bedrock-9760.md:72 — stale as-built line --> FIXED (aa86a7ad59)
+
+#### Post-proof addendum (the Windows test guard, fbfadf32ef)
+**Reviewer model:** sonnet
+**Scope:** that one commit, read with the whole test file, the skip-on-win32 helper and the sibling guards.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 0 NITs
+**Self-generated:** 0
+- [STRENGTH] the guard reuses the file's own NO_POSIX_MODES constant; the assertion still runs on macOS and Linux (28 of 28 pass, none skipped, on macOS); the inline form matches qwenaccounts-5977, filenotices-7989, boardauth-leaf-2509 and server.storecheck-7248; storeAccount still writes the file 0600 and the folder 0700.
 
 ### Final Ledger
 
