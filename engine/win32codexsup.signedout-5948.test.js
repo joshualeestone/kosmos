@@ -341,6 +341,40 @@ test('kosmos#11389: a key home that stays broken is kept for 3 turns at most, th
   assert.deepEqual(g.homes, ['C:/keyhome', 'C:/keyhome', 'C:/keyhome', 'C:/keyhome', null], 'three kept turns, then the move');
   assert.equal(g.said('kept-env-ended'), 1, 'the end of the spell is said');
   assert.equal(g.said('fresh-session'), 1, 'and the move starts a fresh conversation');
+  // The key home recovers, then breaks again: a new spell, with its counters and lines reset.
+  Object.assign(now, { home: 'C:/keyhome', pinFailed: false });
+  await g.turn('f');
+  Object.assign(now, { home: null, pinFailed: true });
+  await g.turn('g');
+  assert.deepEqual(g.homes.slice(5), ['C:/keyhome', 'C:/keyhome'], 'back in the key home, then kept there in the new spell');
+  assert.equal(g.said('fresh-session'), 2, 'the move back is a fresh conversation too');
+  assert.equal(g.said('kept-env'), 2, 'the new spell says kept-env again');
+});
+
+test('kosmos#11389: a Codex agent never rebuilds its env per turn, even if handed a rekey', async (t) => {
+  let calls = 0;
+  const rekey = () => { calls += 1; return { env: { CODEX_HOME: 'X' }, pinFailed: false }; };
+  const envs = [];
+  const runTurn = async (o) => { envs.push(o.env); return OK; };
+  const h = superviseCodexStreaming({ name: 'codexer', cwd: 'C:/w', runner: 'codex' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 'sess-1', token: 'abc123', instance: 'i1' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    runTurn,
+    lastReport: () => null,
+    env: { CODEX_HOME: 'C:/codexhome' },
+    rekey,
+    swapWait: () => true,
+  });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await settle();
+  h.send('b', () => {});
+  await settle();
+  assert.equal(envs.length, 2, 'precondition: both turns ran');
+  assert.equal(calls, 0, 'a Codex agent took a rekey it was handed');
+  assert.ok(envs.every((e) => e.CODEX_HOME === 'C:/codexhome'), 'both turns ran on the env of the start');
 });
 
 test('kosmos#11389: a key home that could not be made with a DIFFERENT key is not kept (the key change wins)', async (t) => {
