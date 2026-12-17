@@ -4926,7 +4926,7 @@ function handleCompatAccountStore(req, res) {
       }
       const giveBack = () => { try { fs.rmSync(named.dir, { recursive: true, force: true }); } catch { /* best effort */ } };
       let live;
-      try { live = await compatAccounts.validateLive(acct); } catch { live = { state: compatAccounts.STATE.UNKNOWN, because: `we could not check this key with ${v.name} just now` }; }
+      try { live = await compatAccounts.validateLive(acct); } catch { live = { state: compatAccounts.STATE.UNKNOWN, because: `we could not check this ${compatAccounts.kindOf(v) === 'aws' ? 'AWS profile' : 'key'} with ${v.name} just now` }; }
       if (live.state === compatAccounts.STATE.NONE) { giveBack(); sendJson(res, 400, { error: live.because }); return; }
       try { compatAccounts.storeAccount(named.dir, acct); }
       catch { giveBack(); sendJson(res, 400, { error: `we could not save this ${v.name} account on this computer` }); return; }

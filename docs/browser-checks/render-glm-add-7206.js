@@ -59,7 +59,7 @@ const chk = (ok, label, extra) => {
       if (/\/api\/accounts\/compat(\?|$)/.test(u)) {
         return enc({ enabled: window.__on.length > 0, vendors: window.__on.map((id) => (id === 'bedrock' ? { id, kind: 'aws', regions: ['us-east-1', 'us-east-2', 'us-west-2'] } : { id, kind: 'key' })) });
       }
-      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: [] });
+      if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: window.__accounts || [] });
       if (/\/api\/runners(\?|$)/.test(u)) return enc({ runners: {} });
       if (/\/api\/antigravity(\?|$)/.test(u)) return enc({ enabled: true, supported: false, installed: false });
       return enc({});
@@ -292,6 +292,24 @@ const chk = (ok, label, extra) => {
   await q(() => { window.__addAnswer = null; frPaintCompat(); }); await settle();
   const tb = await tiles();
   chk(tb.bedrock && tb.bedrock.soon === 'Add in Settings' && tb.kimi && tb.kimi.soon === 'Coming soon', 'AWS Bedrock only: its setup row reads Add in Settings, Kimi\'s Coming soon', JSON.stringify(tb));
+  // The saved row in the list: no Check now (the local check can never confirm a working profile), and its Disconnect and
+  // Delete say a profile setting, never a key.
+  await q(() => {
+    window.__accounts = [{ provider: 'bedrock', dir: '/x/.kosmos-bedrock-main', label: 'main', authMode: 'aws', awsProfile: 'bedrock-only', awsRegion: 'us-west-2', connection: { state: 'unknown', because: 'checked when the agent starts' } }];
+    paintAccounts();
+  });
+  await settle();
+  const brRow = await q(() => {
+    const btns = [...document.querySelectorAll('button')].filter((b) => (b.dataset.dir || b.dataset.checkDir || b.dataset.acctDir || '').includes('kosmos-bedrock-main') || (b.getAttribute('data-dir') || '').includes('kosmos-bedrock-main'));
+    const all = [...document.querySelectorAll('[data-check-signin]')].filter((b) => (b.dataset.checkDir || '').includes('kosmos-bedrock-main'));
+    const titles = [...document.querySelectorAll('button[title]')].map((b) => b.getAttribute('title')).filter((t) => /AWS|key/i.test(t || ''));
+    return { check: all.length, titles, listed: document.body.textContent.includes('bedrock-only') || btns.length > 0 };
+  });
+  chk(brRow.check === 0, 'AWS Bedrock row: no Check now button', JSON.stringify(brRow));
+  chk(brRow.titles.some((t) => /AWS profile setting is set aside/.test(t)) && brRow.titles.some((t) => /Deletes this AWS Bedrock account/.test(t)) && !brRow.titles.some((t) => /saved API key|Its key is set aside/.test(t)),
+    'AWS Bedrock row: Disconnect and Delete say a profile setting, never a key', JSON.stringify(brRow.titles));
+  await q(() => { window.__accounts = null; });
+
   // Back to a key vendor: the key field returns and no profile is left behind.
   await q(() => { window.__on = ['bedrock', 'kimi']; });
   await reopen();

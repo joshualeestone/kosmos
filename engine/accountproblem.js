@@ -128,6 +128,11 @@ function accountProblemOf(card) {
        and they are not typed into a manager (`notify: false`). */
     const firm = card.runner === 'codex';
     if (!firm && said && /\bcontext\b/i.test(said)) return null;
+    /* #9760 piece 1b: Bedrock bills the person's AWS account, which has no credits to add; AWS throttles instead. */
+    if (Object.values(require('./anthropiccompat').VENDORS).some((v) => v.kind === 'aws' && v.name === provider)) {
+      const atext = `It looks like ${who} has hit an AWS limit on ${provider}, so it has stopped. AWS is limiting it; send it a message once the limit resets.`;
+      return { kind: 'usage', provider, notify: false, text: atext, summary: atext };
+    }
     const head = firm
       ? `${who} has run out of ${provider} usage or credits, so it has stopped.`
       : `It looks like ${who} has hit a ${provider} usage limit, so it has stopped.`;
