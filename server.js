@@ -4885,7 +4885,11 @@ function handleCompatAccountStore(req, res) {
          Bedrock accounts would otherwise both be "main", and the second could never be added). A named add keeps its name. */
       const givenLabel = typeof body.label === 'string' && body.label.trim() ? body.label : '';
       const awsUnnamed = !givenLabel && compatAccounts.kindOf(v) === 'aws';
-      const fromAws = awsUnnamed ? compatAccounts.cleanLabel(acct.profile + '-' + acct.region) : '';
+      /* A profile name the folder name cannot spell exactly (capitals, or . _ @ / : + = ,) gets a short fingerprint of
+         itself, so two different profiles (Acme and acme, a/b and a-b) never share a folder. */
+      const fromAws = !awsUnnamed ? ''
+        : compatAccounts.cleanLabel(acct.profile + '-' + acct.region)
+          + (compatAccounts.cleanLabel(acct.profile) === acct.profile ? '' : '-' + crypto.createHash('sha256').update(acct.profile).digest('hex').slice(0, 8));
       const named = compatAccounts.dirForLabel(v.id, givenLabel || fromAws || 'main');
       if (!named.ok) { sendJson(res, 400, { error: named.because }); return; }
       /* Claimed before the live check, as the Qwen add does: a plain mkdir fails on a folder already there, so of two

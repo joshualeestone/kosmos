@@ -356,6 +356,7 @@ const SITE_COUNTS = {
   'render-autohello-switch-2716.js': [0, 1],
   'render-avatar-bundle-9672.js': [1, 0],
   'render-avatar-steady-8990.js': [1, 0],
+  'render-bedrock-agent-9760.js': [1, 1],
   'render-board-patch-9094.js': [1, 0],
   'render-board-signin-403-2023.js': [1, 0],
   'render-boot-no-flash.js': [1, 1],

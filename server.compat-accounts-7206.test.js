@@ -410,6 +410,13 @@ test('#9760 piece 1b: with Bedrock\'s switch on, GET offers it as an aws vendor 
     r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-west-2' });
     assert.equal(r.status, 200, 'a second unnamed Bedrock account was refused: ' + JSON.stringify(await r.json()));
     assert.ok(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-acme-us-west-2', 'kosmos-vendor.json')));
+    // Two profiles the folder name alone would not tell apart (AWS profile names are case-sensitive) are both added.
+    fs.writeFileSync(nodePath.join(awsDir, 'config'), '[profile acme]\nregion = us-east-1\n[profile Acme]\nregion = us-east-1\n');
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'Acme', region: 'us-east-1' });
+    assert.equal(r.status, 200, 'a profile differing only in capitals was refused as already added: ' + JSON.stringify(await r.json()));
+    const capital = fs.readdirSync(SANDBOX).filter((d) => d.startsWith('.kosmos-bedrock-acme-us-east-1-'));
+    assert.equal(capital.length, 1, 'the capitalised profile has no folder of its own: ' + JSON.stringify(capital));
+    assert.equal(JSON.parse(fs.readFileSync(nodePath.join(SANDBOX, capital[0], 'kosmos-vendor.json'), 'utf8')).profile, 'Acme');
     // The same profile and region again: refused in words that do not ask for a name the form does not have.
     r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1' });
     assert.equal(r.status, 409);
@@ -419,6 +426,6 @@ test('#9760 piece 1b: with Bedrock\'s switch on, GET offers it as an aws vendor 
   } finally {
     sw.setVendorAt(SANDBOX, 'bedrock', false);
     fs.rmSync(awsDir, { recursive: true, force: true });
-    for (const d of ['br', 'acme-us-east-1', 'acme-us-west-2']) fs.rmSync(nodePath.join(SANDBOX, '.kosmos-bedrock-' + d), { recursive: true, force: true });
+    for (const d of fs.readdirSync(SANDBOX).filter((x) => x.startsWith('.kosmos-bedrock-'))) fs.rmSync(nodePath.join(SANDBOX, d), { recursive: true, force: true });
   }
 });
