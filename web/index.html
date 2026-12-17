@@ -11901,7 +11901,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 #firstrun .fr-code-row { scroll-margin-bottom: 44px; }   /* kosmos#8783: a reveal stops 44px above the edge, clear of the 32px fade */
 /* kosmos#11254: the lines that say why a provider could not be connected, for frRevealReason: clear of the same fade. */
 #fr-openai-msg, #fr-openai-confirm-msg, #fr-gemini-msg, #fr-gemini-confirm-msg, #fr-gemini-sub-code,
-#fr-grok-msg, #fr-grok-confirm-msg, #fr-muse-say { scroll-margin: 12px 0 44px; }
+#fr-grok-msg, #fr-grok-confirm-msg, #fr-muse-say, #fr-sub-msg { scroll-margin: 12px 0 44px; }
 #firstrun .fc-head { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 26px; }
 #firstrun .fc-k { width: 42px; height: 42px; flex: 0 0 42px; display: block; border-radius: 10px; }
 #firstrun .fr-segs { gap: 8px; margin-bottom: 34px; }
@@ -41594,9 +41594,9 @@ document.getElementById('fr-meta-connect').addEventListener('click', async () =>
   const msg = document.getElementById('fr-muse-msg');
   if (!flow.hidden) { frMuseCollapse(); btn.focus(); return; }   // a second press closes it, as aria-expanded says
   // Asked again first: someone who installed Muse Code after the last read is not told it is missing.
-  const step = FR_STEP, mine = frCollapseProviders.seq;
+  const step = FR_STEP, mine = frProviderPressed(true);
   await frPaintMeta();
-  if (mine !== frCollapseProviders.seq) return;   // kosmos#11324: another provider's Connect was pressed during the read
+  if (!frProviderAnswered(mine)) return;   // kosmos#11324: another provider's Connect was pressed during the read
   if (FR_STEP !== step || document.getElementById('firstrun').hidden) return;   // first run moved on during the read
   if (!MUSE_CREATE || !MUSE_CREATE.on || MUSE_CREATE.ready || btn.hidden) return;
   // #6004: without Muse Code the same panel opens on its Install step (FR_MUSE's reset reads MUSE_CREATE). A line
@@ -42454,6 +42454,7 @@ async function frKeyedConnect(which) {
   const btn = frK(which, 'connect');
   const msg = frK(which, 'msg');
   frCollapseProviders(which);
+  const press = frCollapseProviders.seq;
   /* Pressed again while its own panel is open: start clean, so the install step cannot appear
      beside a choice or key form still showing, and a sign-in in flight ends rather than polling
      on, hidden. */
@@ -42465,8 +42466,9 @@ async function frKeyedConnect(which) {
   // A fresh opening: no bar or progress left from an install that was being watched before.
   { const bar = frK(which, 'confirm-bar'); if (bar) bar.hidden = true; const cm = frK(which, 'confirm-msg'); if (cm) cm.textContent = ''; }
   const info = await keyedRunnerInfo(which);
+  if (which === 'google' && mine === FR_KEYED_GEN) await agyAsk();   // is the subscription offered here?
+  frProviderAnswered(press);
   if (mine !== FR_KEYED_GEN) return;
-  if (which === 'google') { await agyAsk(); if (mine !== FR_KEYED_GEN) return; }   // is the subscription offered here?
   FR_KEYED_KEY_NEEDS_INSTALL[which] = false;
   FR_KEYED_DOWNLOADED[which] = false;
   if (info && info.present) { frKeyedShowPick(which); return; }
@@ -103113,11 +103115,12 @@ function frConnPaintUrl(url, st) {
   if (key && document.getElementById('fr-conn-code')) frRevealClaude();
 }
 /* kosmos#11253: may the page move to Claude's box? Not while setup is closed (the poll outlives it, and nothing can scroll),
-   and not while another provider's form is open: a key half typed, or the reason one was just refused, would go out of view.
+   and not while another provider's form is open, or on its way after a press (kosmos#11324): a key half typed, or the reason one was just refused, would go out of view.
    By the form, not by where the cursor is: Safari gives a pressed button no focus. Claude's own install question does not count. */
 function frMayMoveToClaude() {
   const setup = document.getElementById('firstrun');
-  return !(setup && setup.hidden) && !frOtherOpenForm();
+  const coming = typeof frCollapseProviders === 'function' && frCollapseProviders.opening;
+  return !(setup && setup.hidden) && !coming && !frOtherOpenForm();
 }
 /* kosmos#11324: bring Claude's box into view because of something new in it (a failure, the code step, its link), or, while
    frMayMoveToClaude says no, hold that back. What was held back is owed: it is brought into view once, when the other form
@@ -103125,7 +103128,6 @@ function frMayMoveToClaude() {
 let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
 let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
-let FR_PROVIDER_OPENING = false;  // another provider's Connect was pressed and its form is not there yet
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
   if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
@@ -103156,7 +103158,6 @@ function frOwesClaude(what) {
   if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINE = frOpenFormLine();
   FR_CLAUDE_OWED = what;
   FR_CLAUDE_OWED_LEFT = false;
-  FR_PROVIDER_OPENING = false;
   const step = document.getElementById('fr-pane-5'), body = document.querySelector('#firstrun .fr-body');
   if (body) body[what === null ? 'removeEventListener' : 'addEventListener']('scroll', frSawClaude, { passive: true });
   if (what === null) {
@@ -103173,8 +103174,8 @@ function frSawClaude() {
 }
 function frPayClaude() {
   if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5) return;
-  if (frOtherOpenForm()) { FR_PROVIDER_OPENING = false; FR_CLAUDE_OWED_LINE = frOpenFormLine(); return; }
-  if (FR_PROVIDER_OPENING || !frMayMoveToClaude()) return;
+  if (frOtherOpenForm()) { FR_CLAUDE_OWED_LINE = frOpenFormLine(); return; }
+  if (!frMayMoveToClaude()) return;
   const same = frClaudeStillSays(), line = frClaudeOwedLine();
   /* The form closed because it is done ("Grok is connected"): that line is what the person is reading, so the page stays with
      it and Claude's box waits for the next visit to the step. */
@@ -103442,9 +103443,21 @@ let FR_CONFIRM_OPENER = null;
  * 🔑 It never closes the panel it is asked to keep, so an opener can call it
  * unconditionally before showing its own.
  */
+/* kosmos#11324: a provider's Connect waits for an answer before its form opens. `seq` counts the presses, so one that was
+   passed by a later press opens nothing; `opening` says the last one's form is still on its way. */
+function frProviderPressed(opening) {
+  frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;
+  frCollapseProviders.opening = opening;
+  return frCollapseProviders.seq;
+}
+function frProviderAnswered(press) {   // true: still the last press
+  if (press !== frCollapseProviders.seq) return false;
+  frCollapseProviders.opening = false;
+  requestAnimationFrame(frPayClaude);   // when no form came of it
+  return true;
+}
 function frCollapseProviders(keep) {
-  frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;   // kosmos#11324: a Connect pressed before this one, its form still on the way, opens nothing now
-  if (keep) FR_PROVIDER_OPENING = keep !== 'claude';
+  frProviderPressed(Boolean(keep) && keep !== 'claude');
   if (keep === 'claude' && typeof frMuseCollapse === 'function') frMuseCollapse();   // a press of Claude's Connect closes Meta's form too
   // #3731: Gemini's and Grok's panels are part of the one-open-panel rule too.
   for (const which of ['google', 'xai']) if (keep !== which && typeof frKeyedCollapse === 'function') frKeyedCollapse(which);
@@ -103671,6 +103684,7 @@ function frOpenaiSubReset() {
    branch (frOpenaiChoose). Without this a late `connected` resolve would paint over whatever
    the person moved on to. Mirrors what Settings' acctPick does on switch-away. */
 function frOpenaiSubAbort() {
+  frOpenaiSubAbort.seq = (frOpenaiSubAbort.seq || 0) + 1;   // kosmos#11324: a start still on its way is over too
   acctOpenaiSubStop();
   ACCT_OPENAI_SUB_SESSION = null;
   frOpenaiSubReset();
@@ -103771,6 +103785,14 @@ document.getElementById('fr-openai-pick-key').addEventListener('click', () => fr
 async function frOpenaiSubStart() {
   const go = document.getElementById('fr-openai-sub-go');
   const msg = document.getElementById('fr-openai-msg');
+  const mine = frOpenaiSubAbort.seq;
+  // kosmos#11324: its form was closed, or another way chosen, while the start was on its way: nothing to show, and nothing left running.
+  const over = (id) => {
+    if (mine === frOpenaiSubAbort.seq) return false;
+    if (id) frOpenaiSubCancelOnBoard(id);
+    if (msg && msg.textContent === 'Starting the sign-in…' && document.getElementById('fr-openai-sub-step').hidden) msg.textContent = '';
+    return true;
+  };
   if (go) go.disabled = true;
   if (msg) { msg.className = 'dhint'; msg.textContent = 'Starting the sign-in…'; }
   try {
@@ -103783,6 +103805,7 @@ async function frOpenaiSubStart() {
       body: JSON.stringify({ mode: 'browser' }),
     });
     const out = await res.json().catch(() => null);
+    if (over(out && out.sessionId)) return;
     if (!res.ok || !out || !out.sessionId) {
       throw new Error((out && (out.error || out.because)) || 'We could not start that sign-in.');
     }
@@ -103791,11 +103814,20 @@ async function frOpenaiSubStart() {
     frOpenaiSubShowStart(out);
     frOpenaiSubWatch();
   } catch (err) {
+    if (over(null)) return;
     /* #3335: the sign-in did not start. On the immediate-open path the manual Sign-in
        button is hidden, so re-show it here to leave a retry, and say why. */
     if (go) { go.hidden = false; go.disabled = false; }
     if (msg) { msg.className = 'dhint'; msg.textContent = String((err && err.message) || 'We could not start that sign-in.'); frRevealReason(msg); }
   }
+}
+async function frOpenaiSubCancelOnBoard(id) {
+  try {
+    await fetch('/api/accounts/openai/subscription/cancel', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: id }),
+    });
+  } catch { /* the child is torn down host-side regardless; nothing to show */ }
 }
 document.getElementById('fr-openai-sub-go').addEventListener('click', () => frOpenaiSubStart());
 document.getElementById('fr-openai-sub-cancel').addEventListener('click', async () => {
@@ -103803,14 +103835,7 @@ document.getElementById('fr-openai-sub-cancel').addEventListener('click', async 
   const id = ACCT_OPENAI_SUB_SESSION;
   ACCT_OPENAI_SUB_SESSION = null;
   const msg = document.getElementById('fr-openai-msg');
-  if (id) {
-    try {
-      await fetch('/api/accounts/openai/subscription/cancel', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId: id }),
-      });
-    } catch { /* the child is torn down host-side regardless; nothing to show */ }
-  }
+  if (id) await frOpenaiSubCancelOnBoard(id);
   if (msg) { msg.className = 'dhint'; msg.textContent = ''; }
   frOpenaiSubReset();
   frOpenaiShowPick();   // back to the picker: try again, or switch to a key
@@ -103818,10 +103843,10 @@ document.getElementById('fr-openai-sub-cancel').addEventListener('click', async 
 document.getElementById('fr-openai-connect').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   frCollapseProviders('openai');
-  btn.setAttribute('aria-expanded', 'true');
   const mine = frCollapseProviders.seq;
   const present = await frOpenaiRunnerPresent();
-  if (mine !== frCollapseProviders.seq) return;
+  if (!frProviderAnswered(mine)) return;
+  btn.setAttribute('aria-expanded', 'true');
   if (present) { frOpenaiShowPick(); return; }
   document.getElementById('fr-openai-flow').hidden = true;
   const box = document.getElementById('fr-openai-confirm');

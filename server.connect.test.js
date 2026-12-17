@@ -1034,7 +1034,6 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
     const frOpenFormLine = () => null;
     function frSawClaude() {}
-    let FR_PROVIDER_OPENING = false;
     function frClaudeInView() { return false; }
     const frHoldClaude = ${pageFunction('frHoldClaude').toString()};
     const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
@@ -2110,14 +2109,14 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
     const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-sub-msg' ? w.msg : id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
     class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
     const requestAnimationFrame = (f) => { w.frames.push(f); };
-    let FR_PROVIDER_OPENING = false;
+    const frCollapseProviders = () => {};
     const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
     const frRevealReason = (el) => { if (el === w.msg) w.lineMoves += 1; };
     const frClaudeInView = () => w.box;
     const frOpenFormLine = () => (w.open ? { el: w.form, said: w.form.textContent } : null);
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
-    w.reveal = frRevealClaude; w.line = frRevealClaudeLine; w.pressed = () => { FR_PROVIDER_OPENING = true; }; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
+    w.reveal = frRevealClaude; w.line = frRevealClaudeLine; w.pressed = () => { frCollapseProviders.opening = true; }; w.answered = () => { frCollapseProviders.opening = false; }; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
     w.frame = () => { for (const f of w.frames.splice(0)) f(); };
     w.close = () => { w.open = false; if (w.changed) w.changed(); w.frame(); };
     return w;`);
@@ -2154,8 +2153,11 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
 
   x = held(); x.pressed(); x.close();
   assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'another provider was pressed and its form is still on its way: not closed, so nothing moves');
-  x.open = true; x.changed(); x.frame(); x.close();
+  x.answered(); x.open = true; x.changed(); x.frame(); x.close();
   assert.deepEqual([x.moves, x.owed()], [1, null], 'that form came and was closed: shown once');
+
+  x = w(); x.open = false; x.pressed(); x.reveal(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'a failure that lands while the next form is on its way waits too');
 
   x = w(); x.msg.textContent = 'Claude needs a download first.'; x.line(); x.frame();
   assert.equal(x.owed(), 'line|Claude needs a download first.', 'a line written while a form is open is owed too');
