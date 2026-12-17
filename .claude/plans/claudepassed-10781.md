@@ -4,7 +4,8 @@
 After every turn of the #10779 watch (tools/claude-redraw.js), its state folder holds claude-passed.json:
 exactly {"version":"x.y.z"} for the newest version Claude Code's installer has served whose full run read
 every screen, taken from the watch's own record each turn (whatever the file held is replaced, with a log
-line; with no such version yet, the file is left alone). Boards (PR #11335) read the published copy. A write
+line; with no such version in the record, the file is left alone, and a log line says so each turn, so a
+wrong file is not repaired until a version qualifies: the promote's checks are the guard then). Boards (PR #11335) read the published copy. A write
 that fails 3 turns in a row is said through the watch's own messages in that turn, then every 6 hours.
 
 Only installer-served versions (review 4): a build seen only on npm's next tag can be withdrawn, and boards

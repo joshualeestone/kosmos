@@ -371,7 +371,7 @@ function passedVersion(state) {
 }
 function writePassed(state) {
   const v = passedVersion(state);
-  if (!v) return null;
+  if (!v) { if (fs.existsSync(passedFile())) log('no passed version the installer served is in the record; claude-passed.json left as it is'); return null; }
   const want = JSON.stringify({ version: v }) + '\n';
   let had = null;
   try { had = fs.readFileSync(passedFile(), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
