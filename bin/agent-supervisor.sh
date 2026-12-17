@@ -254,7 +254,7 @@ tmux_new_session() {
           unset "$_v" 2>/dev/null || true ;;
       esac
     done <<< "$(compgen -e 2>/dev/null || true)"
-    if [ -n "$_lost" ]; then echo "$(date): $_name: set in this job's own environment, so not handed to the agent:$_lost" >&2; fi
+    if [ -n "$_lost" ]; then echo "$(date): $_name: this job's own value of these was not passed on:$_lost" >&2; fi
     if [ -n "$_pp" ]; then PATH="$_pp" "$_tmux" new-session "$@"; else "$_tmux" new-session "$@"; fi
   )
 }
