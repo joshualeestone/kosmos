@@ -385,11 +385,12 @@ function awsProfileNames() {
    AWS accepts the profile, and offers the model there, is a live check that needs a signed request and a real account
    (#9760 piece 1c). */
 function awsProfileCheck(ep) {
-  const v = vendorOf(ep.vendor);
   const { names, readAny } = awsProfileNames();
   if (!readAny) return { state: STATE.NONE, because: `this computer has no AWS settings yet, so the profile ${ep.profile} does not exist here` };
   if (!names.has(ep.profile)) return { state: STATE.NONE, because: `this computer's AWS settings have no profile called ${ep.profile}` };
-  return { state: STATE.UNKNOWN, because: `the AWS profile ${ep.profile} is set up here; whether ${v.name} accepts it is checked when the agent starts` };
+  /* #9760: shown whole as the account's line in Settings, under the line that already names the profile and region,
+     so it is short and says only who checks (Mona's design review, card 14:44 UTC 12-17). */
+  return { state: STATE.UNKNOWN, because: 'Set up here. AWS checks it when an agent starts.' };
 }
 
 const CACHE_MS = 20000;
