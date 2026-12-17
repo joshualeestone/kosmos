@@ -39,7 +39,10 @@ async function arm(browser, cloud) {
     for (const d of folds) d.open = true;
     const text = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
     const drawn = box.getClientRects().length > 0;
-    const plus = document.querySelector('.plus-privacy').textContent;
+    const plusBox = document.querySelector('.plus-privacy');   // this box may not be drawn yet, so drop by hand what this version hides
+    const hiddenHere = new Set([...plusBox.querySelectorAll('[data-cloud-hide], [data-cloud-only]')].filter((n) => getComputedStyle(n).display === 'none'));
+    const words = (n) => (hiddenHere.has(n) ? '' : n.nodeType === 3 ? n.data : [...n.childNodes].map(words).join(''));
+    const plus = words(plusBox);
     settingsGo('plus');
     document.getElementById('plus-data-lives').click();
     const opened = !document.getElementById('s-sec-mac').hidden && document.activeElement === box;
