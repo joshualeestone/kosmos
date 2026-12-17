@@ -113,6 +113,12 @@ async function hideArm(browser, cloud) {
         const d = document.createElement('div'); d.innerHTML = boardEmpty(); return d.textContent;
       })(),
       hint: hint ? hint.textContent : 'NO HINT',
+      // kosmos#10085: the Kosmos+ "Private by design" box as painted (innerText leaves out what is display: none).
+      privacy: (() => {
+        const box = document.querySelector('.plus-privacy');
+        for (let n = box; n; n = n.parentElement) { n.removeAttribute('hidden'); if (getComputedStyle(n).display === 'none') n.style.display = 'block'; }
+        return box ? box.innerText.replace(/\s+/g, ' ') : 'NO BOX';
+      })(),
       // Seam H, the engine's half: an engine reason as the page says it (the presence line's funnel, and a restart failure).
       reason: typeof pjSentence === 'function' ? pjSentence('we cannot see an agent by exactly this name on this computer right now') : 'NO pjSentence',
       restart: typeof restartFailureLine === 'function' ? restartFailureLine({ because: 'we could not find Claude Code on this computer' }) : 'NO restartFailureLine',
@@ -240,6 +246,11 @@ async function settingsArm(browser, { cloud, width }) {
     check('CONTROL mac: the folder import is not hidden by data-cloud-hide', !hm.folderHidden, '');
     check('cloud: No agents yet says the agent runs on your cloud machine', /runs on your cloud machine and keeps going while you are away/.test(hc.empty), hc.empty.slice(0, 160));
     check('CONTROL mac: No agents yet keeps "this computer"', /runs on this computer/.test(hm.empty), hm.empty.slice(0, 160));
+    check('cloud (kosmos#10085): the Kosmos+ box is painted without its end-to-end lines, and still says each new device needs approval',
+      /Your work stays on this computer\. Every new device requires approval\. A few exceptions:/.test(hc.privacy) && !/end-to-end/.test(hc.privacy), hc.privacy.slice(0, 200));
+    check('CONTROL mac: the Kosmos+ box keeps both end-to-end lines, and says approval once',
+      /Connections are end-to-end encrypted, and every new device requires approval\. A few exceptions:/.test(hm.privacy)
+      && /is not end-to-end encrypted until/.test(hm.privacy) && hm.privacy.match(/new device requires approval/g).length === 1, hm.privacy.slice(0, 200));
     check('cloud: the rename hint says your cloud machine', /where they live on your cloud machine,/.test(hc.hint), hc.hint);
     check('cloud (kosmos#8786): the Update Kosmos automatically switch is shown, with the nightly words', hc.autoShown && /^On by default\. Once a night, while no agent is working,.*Turn this off and it stops updating itself\.$/.test(hc.autoHint), `${hc.autoShown} ${hc.autoHint.slice(0, 80)}`);
     check('CONTROL mac (kosmos#8786): the switch is shown with the Mac words', hm.autoShown && /^On by default\. New versions install themselves/.test(hm.autoHint), `${hm.autoShown} ${hm.autoHint.slice(0, 80)}`);
