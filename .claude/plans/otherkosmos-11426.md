@@ -39,11 +39,25 @@ complete. So:
 - A launch file is "proven absent" through `create.jobPresence(name, platform, worldId)` when `readJobVerdict` gives no
   job without saying `absent` (a Mac plist: missing and unreadable look the same there). Otherwise every profile with
   no launch file made the whole answer "cannot tell", and every add and Disconnect refused.
-- Removed names are compared by `store.safeKey`, since a profile file is named by it and the removed list keeps the
-  person's spelling.
+- Another Kosmos's removed entry drops an agent only on an EXACT name match, as `knownAgentNames` does here. A
+  differently spelled entry leaves the agent counted, which can only refuse more (a looser match, by `safeKey`, could
+  drop a live agent whose removed entry is another spelling, kosmos#8112's case, and take its account).
+- Which registry entry is THIS Kosmos is decided on canonical paths (realpath, case-folded on Windows): a symlinked home
+  or /var against /private/var must not make it look like no Kosmos, which reads no others. A data folder that is
+  truly none of the registry's Kosmoses (a sandbox, a hand-set AGENT_WORKFORCE_DATA) still reads none, as
+  `orgrollup.otherWorlds` does: failing closed there would refuse every Disconnect on such a board.
+- The registry is read once; its list comes from that read (the default Kosmos added, as `readRegistry` does).
+- The refusal names agents by the profile's display name, and names this Kosmos's own agents on the account too, so
+  one refusal tells the person everything. `usedBy` stays empty, so the page offers no "Disconnect and stop".
 - Cost: on Windows each other-Kosmos agent is one Task Scheduler read (jobPresence's by-name query), on the request
   path, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
   to fail closed, which on a large Kosmos would refuse every Disconnect.
+
+## Known gaps (recorded, not closed here)
+- An agent of another Kosmos moved off the DEFAULT Claude account whose session has not restarted still runs on the
+  default sign-in, while its launch file already names the new folder. kosmos#10943's guard (`accountmove.busy()`,
+  `agentsStillRunningOnDefault()`) covers this Kosmos only. Reading another Kosmos's move state or sessions needs its
+  store; noted on the card.
 
 ## Weakest premise
 That a profile file is the full list of another Kosmos's agents. It is what `register.known()` uses for this one, and a
@@ -52,12 +66,15 @@ roster cannot be read without loading that store. That gap fails OPEN (the agent
 watch. Not measured: which paths, if any, leave an agent of a Kosmos with a launch file and no profile there.
 
 ## Tests
-`server.otherkosmos-11426.test.js` (10): the reader; a profile or removed agent with no launch file is absent, not
-"cannot tell"; a removed agent listed as Cai matches profile cai; the reader (and a sandbox folder outside the registry reads none; another
+`server.otherkosmos-11426.test.js` (12): the reader; a profile or removed agent with no launch file is absent, not
+"cannot tell"; another Kosmos's removed entry must match exactly (Cai does not drop cai, cai does); a corrupt removed
+list or unreadable profiles folder there is "cannot tell"; a symlinked spelling of this Kosmos's folder still finds
+the others; the Disconnect refusal uses the display name and names this Kosmos's own agent too; the reader (and a sandbox folder outside the registry reads none; another
 runner's agent is not counted); case 1 add; case 2 add; Gemini Disconnect refuses, `usedBy` empty; CONTROL a removed
 agent of another Kosmos does not block; OpenAI and Claude Remove refuse with `stopAgents: true` and take nothing; a
 corrupt registry is "cannot tell" for both Disconnect and the add.
 Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
-OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), raw-name removed compare (fail 1),
+OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), case-blind removed match (fail 1), no realpath (fail 1), machine name in
+the refusal (fail 1), this Kosmos's agents left out of the words (fail 1),
 corrupt registry read as none
 (fail 1).
