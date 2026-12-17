@@ -56,6 +56,7 @@ function boardLife(root, answer = { ok: true, helperPid: 4242 }) {
   return { root, begins, said, record: path.join(root, 'logs', 'install.auto'), stamp: path.join(root, 'logs', 'install.auto.failed') };
 }
 function clear() {
+  global.setTimeout = realSetTimeout;
   update.setFetcher(null); update.setInstalledRoot(null); update.setWindowsBundleRoot(null); update.setAutoPref(null);
   update.setWindowsInstaller(null); update.setAutoLog(null); update.setPlatform(null); update.setWindowsHelperWitnessMs(null);
   update.resetCache();
@@ -63,15 +64,34 @@ function clear() {
 test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); fs.rmSync(process.env.AGENT_WORKFORCE_DATA, { recursive: true, force: true }); });
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/* kosmos#11371: the witness is fired by hand. On a real 20 ms timer a busy Mac fired it before the test had looked at the
+   record. Its delay is a number nothing else uses, so only its own timer is caught; clear() puts setTimeout back. */
+const WITNESS_MS = 60 * 60 * 1000 + 11371;
+const realSetTimeout = global.setTimeout;
+let witnessFire = null;
+function holdWitness() {
+  witnessFire = null;
+  update.setWindowsHelperWitnessMs(WITNESS_MS);
+  global.setTimeout = (fn, ms, ...args) => {
+    if (ms !== WITNESS_MS) return realSetTimeout(fn, ms, ...args);
+    witnessFire = fn;
+    return { unref() {} };
+  };
+}
+async function fireWitness() {
+  assert.equal(typeof witnessFire, 'function', 'control: no witness was armed');
+  witnessFire();
+  await settle();
+}
 
 test('kosmos#9987 (Windows): a helper that dies before stopping the board leaves no record, and no later "did not finish"', async () => {
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const first = boardLife();
     await update.refresh(); await settle();
     assert.equal(first.begins.length, 1, 'control: the first look did not start the automatic update');
     assert.equal(fs.existsSync(first.record), true, 'control: begin() answered ok and no record was written');
-    await wait(80); await settle();   // the witness fires: the helper never stopped this board
+    await fireWitness();   // the helper never stopped this board
     assert.equal(fs.existsSync(first.record), false, 'the record outlived the attempt the witness ended');
     assert.ok(first.said.some((l) => /did not finish/.test(l) && /update-apply\.log/.test(l) && !/install\.log/.test(l)),
       'no Windows line says the attempt ended with the board alive: ' + JSON.stringify(first.said));
@@ -84,9 +104,7 @@ test('kosmos#9987 (Windows): a helper that dies before stopping the board leaves
 
 test('kosmos#9987 (Windows): a board restarted within the hour after that still holds the next automatic attempt', async () => {
   try {
-    /* A wide witness window here (300 ms, not 20): the timing assertion below needs a gap well above Windows' timer
-       granularity (about 15.6 ms), or a loaded runner could let the witness fire before the "before" mark is taken. */
-    update.setWindowsHelperWitnessMs(300);
+    holdWitness();
     const first = boardLife();
     await update.refresh(); await settle();
     // Review (challenge loop after the rebase): the hour runs from when the witness SAW the failure, not from the
@@ -96,8 +114,8 @@ test('kosmos#9987 (Windows): a board restarted within the hour after that still 
     await wait(40);
     const beforeWitness = Date.now();
     assert.ok(Number.isFinite(startedAt) && startedAt < beforeWitness, 'control: the record\'s start is not before the witness');
-    assert.equal(fs.existsSync(first.record), true, 'control: the witness fired before the "before" mark (the window is too short for this box)');
-    await wait(450); await settle();
+    assert.equal(fs.existsSync(first.record), true, 'control: the witness fired before the "before" mark');
+    await fireWitness();
     assert.equal(fs.existsSync(first.stamp), true, 'the hour\'s hold was not kept for a later board life');
     const stamp = JSON.parse(fs.readFileSync(first.stamp, 'utf8'));
     assert.equal(stamp.to, V, 'the stamp does not name the version that did not land');
@@ -122,7 +140,7 @@ test('kosmos#9987 (Windows): after the hour the stamp is dropped and the next at
 
 test('kosmos#9987 (Windows): while the witness has not fired (the helper may still stop the board) the record stays (control)', async () => {
   try {
-    update.setWindowsHelperWitnessMs(60 * 60 * 1000);
+    holdWitness();
     const b = boardLife();
     await update.refresh(); await settle();
     await wait(40); await settle();
@@ -158,13 +176,13 @@ test('kosmos#9987 (Windows): the state the witness leaves when a slow helper the
    this board already runs, the witness removes the record and writes no stamp. */
 test('kosmos#9987 (Windows): the witness writes no stamp for a record naming the version already running (control)', async () => {
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const b = boardLife();
     await update.refresh(); await settle();
     assert.equal(fs.existsSync(b.record), true, 'control: begin() answered ok and no record was written');
     const rec = JSON.parse(fs.readFileSync(b.record, 'utf8'));
     fs.writeFileSync(b.record, JSON.stringify(Object.assign(rec, { to: RUNNING })) + '\n');
-    await wait(80); await settle();   // the witness fires
+    await fireWitness();
     assert.equal(fs.existsSync(b.record), false, 'the record outlived the attempt the witness ended');
     assert.equal(fs.existsSync(b.stamp), false, 'a stamp was written for a version this board already runs');
   } finally { clear(); }
@@ -178,7 +196,7 @@ test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps 
   assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
   const pointer = path.join(anchor, win32anchor.POINTER_NAME);
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const b = boardLife();
     fs.mkdirSync(anchor, { recursive: true });
     fs.writeFileSync(pointer, path.join(b.root, 'app', 'engine'));
@@ -192,7 +210,7 @@ test('kosmos#9987 (Windows): a valid journal past staged (the swap began) keeps 
     assert.equal(read.state, 'unfinished', 'control: the planted journal does not read as a valid unfinished journal');
     assert.equal(read.journal.phase, 'stopping', 'control: the planted journal is not past staged');
     await update.refresh(); await settle();
-    await wait(80); await settle();
+    await fireWitness();
     assert.equal(b.begins.length, 1, 'control: the attempt did not start');
     assert.equal(fs.existsSync(b.record), true, 'the record was removed while the swap was under way');
   } finally { for (const f of [jp, pointer]) { try { fs.rmSync(f, { force: true }); } catch { /* none */ } } clear(); }
@@ -203,13 +221,13 @@ test('kosmos#9987 (Windows): an unreadable journal (a swap may be under way) kee
   const jp = win32apply.journalPathFor(anchor);
   assert.ok(path.resolve(anchor).toLowerCase().startsWith(path.resolve(process.env.AGENT_WORKFORCE_DATA).toLowerCase() + path.sep), 'the update anchor is not inside the test sandbox: ' + anchor);
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const b = boardLife();
     fs.mkdirSync(path.dirname(jp), { recursive: true });
     fs.writeFileSync(jp, 'not valid json {{{');
     assert.equal(win32apply.readJournal(jp).state, 'unreadable', 'control: the planted journal is not read as unreadable');
     await update.refresh(); await settle();
-    await wait(80); await settle();
+    await fireWitness();
     assert.equal(b.begins.length, 1, 'control: the attempt did not start');
     assert.equal(fs.existsSync(b.record), true, 'the record was removed while a journal was present but unreadable');
   } finally { try { fs.rmSync(jp, { force: true }); } catch { /* none */ } clear(); }
@@ -223,7 +241,7 @@ test('kosmos#9987 + #11076 (Windows): a REFUSED automatic attempt (a finished no
   const pointer = path.join(anchor, win32anchor.POINTER_NAME);
   const REASON = 'the folder is held by another program';
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const b = boardLife();
     fs.mkdirSync(anchor, { recursive: true });
     fs.writeFileSync(pointer, path.join(b.root, 'app', 'engine'));
@@ -240,7 +258,7 @@ test('kosmos#9987 + #11076 (Windows): a REFUSED automatic attempt (a finished no
     await update.refresh(); await settle();
     assert.equal(b.begins.length, 1, 'control: the automatic attempt did not start');
     assert.equal(fs.existsSync(b.record), true, 'control: no record was written');
-    await wait(80); await settle();
+    await fireWitness();
     assert.equal(fs.existsSync(b.record), false, 'the refused attempt\'s record was kept');
     assert.equal(fs.existsSync(b.stamp), true, 'the refused attempt kept no hold for a later board life');
     assert.ok(b.said.some((l) => /did not finish/.test(l) && l.includes(REASON)), 'the automatic line does not say the refusal\'s reason: ' + JSON.stringify(b.said));
@@ -250,7 +268,7 @@ test('kosmos#9987 + #11076 (Windows): a REFUSED automatic attempt (a finished no
 test('kosmos#9987 (Windows): a person\'s own Update press whose helper dies leaves an existing record alone and writes no stamp (control)', async () => {
   /* The opts.auto gate is the only thing between a manual press and this card's removal and hold. */
   try {
-    update.setWindowsHelperWitnessMs(20);
+    holdWitness();
     const b = boardLife();
     update.setAutoPref(() => ({ on: false, ok: true }));   // no automatic attempt: the press below is the person's
     await update.refresh(); await settle();
@@ -261,7 +279,7 @@ test('kosmos#9987 (Windows): a person\'s own Update press whose helper dies leav
     update.beginInstall({});
     await settle();
     assert.equal(b.begins.length, 1, 'control: the press did not start the helper');
-    await wait(80); await settle();
+    await fireWitness();
     assert.equal(fs.existsSync(b.record) && fs.readFileSync(b.record, 'utf8'), planted, 'a manual press\'s dead helper removed or changed the automatic record');
     assert.equal(fs.existsSync(b.stamp), false, 'a manual press\'s dead helper wrote an hour\'s hold');
   } finally { clear(); }
