@@ -473,7 +473,7 @@ object Agents {
         return Board.macURL(host, coordinatorHost)
     }
 
-    /** web/sw.js TAP_SESSION and PushBridge.isAgentSession: the same rule as AddressChoice.AGENT_SESSION. */
+    /** web/sw.js TAP_SESSION and PushBridge.isAgentSession: the same rule (AgentSessionRuleTest). */
     fun isAgentSession(s: String): Boolean =
         s.length in 1..64 && (s[0] in 'a'..'z' || s[0] in '0'..'9') &&
             s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }

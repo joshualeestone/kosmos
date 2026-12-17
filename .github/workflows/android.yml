@@ -168,9 +168,9 @@ jobs:
         run: |
           ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
           dir=app/build/test-results/testDebugUnitTest
-          for suite in AddressChoiceTest OpenAddressActivityTest IconResourceTest \
+          for suite in HandoffNonceTest OldHandoffNonceTest AgentSessionRuleTest IconResourceTest \
             TextSizeLogicTest BoardTextSizeScriptTest TextSizeStoreTest TextSizeScopeGuardTest ChromeClientGuardTest \
-            chat.ChatTableLinksTest BoardWebHandOffTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
+            chat.ChatTableLinksTest BoardWebLinkGateTest ShellLinkLogicTest PushNoticesTest RoomsPushTapGuardTest \
             SignInThemeTest ChatReactActionsTest chat.ChatPollersTest signin.SignInFlightTest SweepGuardTest \
             FileChooserLogicTest rooms.RoomsPollersTest chat.ChatOpenersTest BoardWebRoutingTest AppTabsTest \
             EdgeToEdgeGuardTest OpenableDocumentTest PressHoldTest UrlBoardNetTest chat.ChatFileCardBadgeTest \
