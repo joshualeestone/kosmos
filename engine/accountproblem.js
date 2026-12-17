@@ -160,7 +160,7 @@ function accountProblemOf(card) {
        AWS accepts it; what usually fails is an expired AWS sign-in. */
     const compatRow = Object.values(require('./anthropiccompat').VENDORS).find((v) => v.name === provider);
     if (compatRow && compatRow.kind === 'aws') {
-      const atext = `${who} cannot reach ${provider} with its AWS profile, so it cannot do anything. Sign in to AWS again on this computer (for an SSO profile, run aws sso login with that profile in Terminal), then restart it.`;
+      const atext = `${who} cannot reach ${provider} with its AWS profile, so it cannot do anything. Sign in to AWS again on this computer (for a single sign-on profile, run aws sso login with that profile in Terminal), then restart it.`;
       return { kind: 'signin', provider, notify: true, text: atext, summary: atext };
     }
     // #7206: a vendor account is a key, with no sign-in to renew: what fails is the vendor refusing it.

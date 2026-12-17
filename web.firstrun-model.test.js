@@ -173,7 +173,7 @@ test('OpenAI is choosable too, with its own key-entry connect', () => {
     'the outcome line #fr-openai-msg sits inside #fr-openai-flow, where the connected paint hides it');
 });
 
-test('no disclosure survives: all eleven providers render in the open', () => {
+test('no disclosure survives: all twelve providers render in the open', () => {
   assert.ok(!/<details/.test(STEP), 'a collapsed disclosure came back');
   assert.ok(!/<summary/.test(STEP), 'a collapsed disclosure came back');
   for (const name of ['Claude', 'Gemini', 'Grok', 'ChatGPT', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'GLM', 'Kimi', 'MiniMax', 'AWS Bedrock']) {
