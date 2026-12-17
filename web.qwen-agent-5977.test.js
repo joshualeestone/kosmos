@@ -75,24 +75,25 @@ test('#5977: a Qwen agent moves only among signed-in Qwen accounts, never OpenAI
   assert.deepEqual(o.movable.map((x) => x.dir), ['/h/.codex', '/h/.codex-work'], 'CONTROL: an OpenAI agent never sees Qwen rows');
 });
 
-test('#5977: the model menu under a Qwen agent offers no OpenAI list and says the account names the model', async () => {
+test('#5977, #11395: a Qwen agent gets no OpenAI list and no model block (its account names its one model)', async () => {
   const els = {};
-  const el = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', value: '', disabled: false, hidden: true, dataset: {}, closest: () => null });
+  const step = { hidden: false };
+  const el = (id) => (els[id] = els[id] || { id, innerHTML: '', textContent: '', value: '', disabled: false, hidden: true, dataset: {}, closest: () => step });
   const document = { getElementById: el };
   let openaiPainted = 0;
   const body = grab('async function paintModelPicker(');
   // eslint-disable-next-line no-new-func
-  const paint = new Function('document', 'paintOpenaiDetailModel', 'menuRunsOn', 'modelLine', 'esc', 'OPENAI_DETAIL_GEN', 'CREATE_MODELS', 'CURRENT',
+  const paint = new Function('document', 'paintOpenaiDetailModel', 'oneModelAgent', 'modelLine', 'esc', 'OPENAI_DETAIL_GEN', 'CREATE_MODELS', 'CURRENT',
     body + '\nreturn paintModelPicker;')(
-    document, async () => { openaiPainted += 1; }, () => '', (a) => a.modelName, (x) => String(x), 0, [], null);
-  await paint({ ...CARDS.q, ...QWEN });
-  assert.equal(openaiPainted, 0, 'a Qwen agent was handed the OpenAI model picker');
-  assert.match(els['d-model'].innerHTML, /The Qwen account names the model/);
-  assert.equal(els['d-model'].disabled, true);
+    document, async () => { openaiPainted += 1; }, new Function(grab('function oneModelAgent(') + '\nreturn oneModelAgent;')(),
+    (a) => a.modelName, (x) => String(x), 0, [], null);
   await paint({ ...CARDS.q, ...QWEN, modelName: 'kosmos-qwen2.5-7b-16k' });
-  assert.match(els['d-model'].innerHTML, /Runs on kosmos-qwen2\.5-7b-16k/);
+  assert.equal(openaiPainted, 0, 'a Qwen agent was handed the OpenAI model picker');
+  assert.equal(step.hidden, true, 'a Qwen agent shows a model block it cannot use (#11395)');
+  assert.equal(els['d-model-go'].disabled, true);
   await paint({ ...CARDS.o, ...OPENAI });
   assert.equal(openaiPainted, 1, 'CONTROL: an OpenAI codex agent still gets the OpenAI picker');
+  assert.equal(step.hidden, false, 'CONTROL: and its model block comes back');
 });
 
 test('#5977: the board marks only a Qwen account with its provider', () => {

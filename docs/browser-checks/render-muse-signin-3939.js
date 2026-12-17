@@ -738,8 +738,9 @@ const chk = (ok, label, extra) => {
       provValue: pSel.value, provOff: pSel.disabled, provTrigOff: !!(pTrig && pTrig.disabled),
       provGoOff: document.getElementById('d-provider-go').disabled,
       provMsg: document.getElementById('d-provider-msg').textContent,
-      models: [...document.getElementById('d-model').options].map((o) => o.textContent),
-      modelOff: document.getElementById('d-model').disabled,
+      // kosmos#11395: a Muse agent's model cannot change here, so its model block is hidden, not a one-choice menu.
+      modelHidden: (() => { const r = document.getElementById('d-model-row'); const st = r && r.closest('.mstep'); return !!st && st.hidden === true; })(),
+      modelOff: document.getElementById('d-model-go').disabled,
       accts: [...document.getElementById('d-account').options].map((o) => o.value).filter(Boolean),
       acctMsg: document.getElementById('d-account-msg').textContent,
       // #4569 (Josh): no dead Move control, the provider named Meta Muse (never Meta / Llama), and no "Unknown Model".
@@ -753,14 +754,17 @@ const chk = (ok, label, extra) => {
     await paintAccountPicker(claude);
     paintProviderPicker({ ...claude, isNamedOurs: true });
     out.claudeProvOff = document.getElementById('d-provider').disabled;
+    await paintModelPicker(claude);
+    out.claudeModelHidden = (() => { const r = document.getElementById('d-model-row'); const st = r && r.closest('.mstep'); return !st || st.hidden === true; })();
     out.claudeProvMsg = document.getElementById('d-provider-msg').textContent;
     out.claudeAccts = [...document.getElementById('d-account').options].map((o) => o.value).filter(Boolean);
     out.claudeMoveRowHidden = document.getElementById('d-account').parentElement.hidden;
     CURRENT = null; ACCOUNTS = [];
     return out;
   }, [CLAUDE_ROW]);
-  chk(musePage.models.length === 1 && musePage.models[0] === 'Meta Muse picks its own model' && musePage.modelOff === true,
-    'agent page, Muse agent: the model menu says Meta Muse picks its own model, and nothing else', JSON.stringify(musePage));
+  chk(musePage.modelHidden === true && musePage.modelOff === true,
+    'agent page, Muse agent: no model block (#11395: Meta Muse picks its own model, and the Runs on card says so)', JSON.stringify(musePage));
+  chk(musePage.claudeModelHidden === false, 'CONTROL (#11395): a Claude agent on the same page keeps its model block', JSON.stringify(musePage));
   chk(musePage.accts.length === 0 && /Meta sign-in through Muse Code, so there is no account to move it to/.test(musePage.acctMsg),
     'agent page, Muse agent: no account to move it to, said', JSON.stringify(musePage));
   chk(musePage.claudeAccts.length >= 1, 'CONTROL: a Claude agent on the same page is offered Claude accounts', JSON.stringify(musePage));
