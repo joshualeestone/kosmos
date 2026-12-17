@@ -109,6 +109,10 @@ test('kosmos#11384: once the person has made a hold theirs, an agent holding it 
   const old = stored(f.id, f.n).onHoldConfirmedAt;
   tasks.setOnHold(f.id, f.n, true, { until });
   assert.equal(stored(f.id, f.n).onHoldConfirmedAt, old, 'an agent moved the confirmed time of the person\'s hold');
+  // And a later date (what the words say to give once the date has passed) is the person's to set, not the agent's.
+  assert.throws(() => tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges', at: new Date(Date.now() + 86400000).toISOString() } }),
+    (e) => e.status === 403, 'an agent changed what the person\'s hold waits for');
+  assert.deepEqual(stored(f.id, f.n).onHoldUntil, until, 'the refused call changed the wait');
   // CONTROL: the same call on the agent's own hold does move it (the first test), so this is the person's hold, not a dead stamp.
 });
 
@@ -117,7 +121,7 @@ test('kosmos#11384: the agents\' instructions say to run the same hold command a
   tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges' } });
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
   assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with all the same options\s+\(a later `--until` once that date has passed\): the board then shows when you last confirmed it/);
-  assert.match(text, /A hold waiting on the person \(`--for-you`\) does not show it, and once the person has made a\s+hold theirs, holding it again does not move the time\./);
+  assert.match(text, /A hold waiting on the person \(`--for-you`\) does not show it, and once the person has made a\s+hold theirs, holding it again does not move the time, and only they can change what it waits for\./);
   // It follows the --until-event line it refers to ("such a wait").
   assert.ok(text.indexOf('Each time you check on such a wait') > text.indexOf('`--until-event "<what it waits for>"`'), 'the line came before the one it refers to');
 });
