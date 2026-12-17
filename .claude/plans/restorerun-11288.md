@@ -107,3 +107,8 @@ first question, and the screen says to update Kosmos.
   person's own screen, and the restore's name carries it too. File names stay out.
 - Not so: the status line does not repeat itself every minute. It names a fixed start time and is written only when it changes.
 - Left: a board that stops between the files' arrival and telling Kosmos+ offers the restore again, so a second copy is possible.
+
+## After the rebase onto main (12-17)
+- The full run was red in web.restorekey-11288.test.js, slice 2's page test: it lifts the block this slice draws its panel in, and did
+  not have `pbfLastWords`. The test now lifts it, keeps this panel's requests apart from its own, and holds that they are asked
+  once a minute. No line of the product changed. Every web.*.test.js passes.
