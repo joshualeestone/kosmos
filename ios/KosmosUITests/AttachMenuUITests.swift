@@ -235,7 +235,7 @@ final class AttachMenuUITests: XCTestCase {
 
     func testTheBoxHoldsThroughTheSwapInARoom() throws {
         let app = try launch(room: true)
-        checkTheBoxHolds(app, plus: roomPlus, box: app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch)
+        checkTheBoxHolds(app, plus: roomPlus, box: app.textBoxes(matching: NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch)
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {

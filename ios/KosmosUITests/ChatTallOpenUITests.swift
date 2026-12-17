@@ -11,7 +11,7 @@ final class ChatTallOpenUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ": Message 20 of 20.")).firstMatch
     }
     private func composer(_ app: XCUIApplication) -> XCUIElement {
-        app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Message ")).firstMatch
+        app.textBoxes(matching: NSPredicate(format: "placeholderValue BEGINSWITH %@", "Message ")).firstMatch
     }
     // The bubble wholly between the top bar and the box, read once the list has been still for half a second.
     private func shownWhole(_ app: XCUIApplication, _ when: String) {

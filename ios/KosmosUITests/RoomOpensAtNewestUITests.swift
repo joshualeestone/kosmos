@@ -75,7 +75,7 @@ final class RoomOpensAtNewestUITests: XCTestCase {
     }
 
     private static func box(_ app: XCUIApplication) -> XCUIElement {
-        app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
+        app.textBoxes(matching: NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
     }
 
     private static func assertOnNewest(_ app: XCUIApplication, _ n: Int, shot: String, test: XCTestCase) {
