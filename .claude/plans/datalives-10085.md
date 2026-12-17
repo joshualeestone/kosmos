@@ -26,6 +26,13 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
 - Backups are not listed: personal backup is off unless turned on for a computer, and company backup is off. Each needs
   its line when it is on for people.
 
+- The list is in three groups, by what a person can do: on until you turn it off, only if you use it, always (Mona Lisa's
+  design look on #11359). The hard part of each line stays in view ("it can mention your work", "public", "can't be turned
+  off"); the rest is under More at the end of the line. Not one "show more" over the whole list: on this subject that
+  would read as hiding it. "Automation" opens the switch itself.
+- More sits inside its sentence, not on a row of its own. On a phone the box went from 3,418 to 2,932 pixels (at 2x). A row
+  each gave 3,284. Cutting further would put the hard part behind a click.
+
 ## Weakest part
 The list is words, not a reading of the switches. web.datalives-10085.test.js fails when a new file names one of our
 addresses or routes, but not when a file that names neither builds what is sent, or a listed file starts sending more.

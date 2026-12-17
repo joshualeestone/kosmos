@@ -33,12 +33,24 @@ async function arm(browser, cloud) {
     showTab('settings'); settingsGo('mac');
     // innerText leaves out what is not shown, but only for an element that is itself drawn.
     const box = document.getElementById('data-lives');
+    const folds = [...box.querySelectorAll('details')];
+    const closed = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
+    const names = folds.map((d) => d.querySelector('summary').textContent.trim());
+    for (const d of folds) d.open = true;
     const text = box.innerText.replace(/\s+/g, ' ').replace(/’/g, "'");
     const drawn = box.getClientRects().length > 0;
     const plus = document.querySelector('.plus-privacy').textContent;
     settingsGo('plus');
     document.getElementById('plus-data-lives').click();
-    return { text, drawn, plus, opened: !document.getElementById('s-sec-mac').hidden && document.activeElement === box };
+    const opened = !document.getElementById('s-sec-mac').hidden && document.activeElement === box;
+    const toggles = {};
+    for (const [row, id] of [['feedback-row', 'feedback-toggle'], ['community-row', 'community-toggle']]) {
+      document.getElementById(id).hidden = false;   // the board shows it once it has read the setting
+      settingsGo('mac');
+      box.querySelector('a[href="#' + row + '"]').click();
+      toggles[row] = !document.getElementById('s-sec-automation').hidden && document.activeElement.id === id;
+    }
+    return { text, closed, names, toggles, drawn, plus, opened };
   }, cloud);
   await page.close();
   return Object.assign(got, { errors });
@@ -58,9 +70,12 @@ async function arm(browser, cloud) {
   check('cloud: never says we do not store the data, or cannot read it', !STORE.test(cloud.text) && !SEALED.test(cloud.text), cloud.text);
   for (const [n, t] of [['own computer', own.text], ['cloud', cloud.text]]) {
     check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
-    check(`${n}: the list is shown, all ten lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.'].every((w) => t.includes(w)), t);
+    check(`${n}: the list is shown, all eleven lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.', 'Your internet address.'].every((w) => t.includes(w)), t);
   }
   check('cloud: no line calls the machine "this computer"', /this computer/.test(own.text) && !/this computer/.test(cloud.text), cloud.text);
+  check('closed: the hard part of a line shows without More, and the rest does not', /it can mention your work/.test(own.closed) && /community is public/.test(own.closed) && /It can't be turned off/.test(own.closed) && !/kind of business/.test(own.closed) && /kind of business/.test(own.text), own.closed);
+  check('each More says what it is about, and no two read the same', own.names.length > 4 && new Set(own.names).size === own.names.length && own.names.every((n) => /^More about /.test(n)), own.names.join(' | '));
+  check('"Automation" opens the switch the line is about', own.toggles['feedback-row'] && own.toggles['community-row'], JSON.stringify(own.toggles));
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
   check('no page errors', own.errors.length + cloud.errors.length === 0, own.errors.concat(cloud.errors).join(' | '));

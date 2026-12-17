@@ -78,15 +78,16 @@ test('every file that names one of our addresses is tied to a line of the box, o
 
 test('every line of the box has a sender, and every sender a line', () => {
   const used = [...new Set(Object.values(COVERS).filter((v) => ![NOTHING, OFF, SEALED].some((p) => v.startsWith(p))))];
-  // The count of agents is sent by createdbeacon.js too, under its own switch, so it has a line of its own.
-  assert.deepEqual([...LINES].sort(), used.concat('How many agents you have made.').sort());
+  // The count of agents is sent by createdbeacon.js too, under its own switch, so it has a line of its own. Every sender
+  // shows our servers an internet address.
+  assert.deepEqual([...LINES].sort(), used.concat('How many agents you have made.', 'Your internet address.').sort());
   assert.ok(Object.values(COVERS).some((v) => v.startsWith(SEALED)) && BOX.includes('pass through us sealed'));
 });
 
 test('the start signal and the count of agents: what is sent is what the box says', () => {
   const { payload } = require('./engine/createdbeacon');
   assert.deepEqual(Object.keys(payload(3)).filter((k) => k !== 'internal').sort(), ['count', 'guide', 'installId', 'os', 'version']);
-  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'The total, sent when', 'carry the same ID', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'The total, sent when', 'carries the same random ID', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('the status report a connected computer sends holds no field the box has not been read against', () => {
@@ -107,7 +108,7 @@ test('a company or family report: what build() sends is what the line was read a
   // Added after build(), by every sender of a report.
   const src = fs.readFileSync(path.join(__dirname, 'engine', 'orgenroll.js'), 'utf8');
   assert.deepEqual([...src.matchAll(/send: 'print', fields: \{ ([^}]*) \}/g)].map((m) => m[1]), ['computerPrint: p.print'], 'what goes beside a report changed');
-  for (const w of ['a code that identifies this computer', 'last backed up', 'whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['a code that identifies this computer', 'last backed up', 'whether each agent is working', 'the models they use and how much', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {
