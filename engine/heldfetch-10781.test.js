@@ -217,8 +217,24 @@ test('#10781 2a: a lasting failure is not downloaded again for a day, and its at
   assert.equal((await refresh(r, s3, { now: now + hf.RETRY_MS + 1 })).why, hf.WHY.CHECKSUM, 'CONTROL: a day later it is tried again');
   assert.equal(s3.asked.length, 3);
   assert.equal(noted(r).attempts, 2, 'the repeated failure was not counted');
+  // A failure of another kind in between does not end the day's wait.
+  assert.equal((await refresh(r, stand({ passedStatus: 404 }), { now: now + hf.RETRY_MS + 3 })).why, hf.WHY.NO_PASSED);
+  const s5 = stand(bad);
+  assert.equal((await refresh(r, s5, { now: now + hf.RETRY_MS + 4 })).waiting, true, 'an unreadable passed file in between let the bad version download again');
   const s4 = stand({ passed: { version: '2.1.352' }, manifest: MANIFEST('2.1.352') });
-  assert.equal((await refresh(r, s4, { now: now + hf.RETRY_MS + 2 })).done, true, 'a newer passed version waited on the older one\'s failure');
+  assert.equal((await refresh(r, s4, { now: now + hf.RETRY_MS + 5 })).done, true, 'a newer passed version waited on the older one\'s failure');
+  assert.equal(noted(r).lasting, undefined, 'a successful fetch kept the old failure');
+});
+
+test('#10781 2a: attempts count repeated failures only, with or without a version', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  await refresh(r, stand({ passedStatus: 404 }));
+  await refresh(r, stand({ passedStatus: 404 }));
+  assert.equal(noted(r).attempts, 2, 'an unpublished passed file is not counted');
+  await refresh(r, stand());
+  await refresh(r, stand());
+  assert.equal(noted(r).why, hf.WHY.HAVE);
+  assert.equal(noted(r).attempts, undefined, 'holding the checked version is counted as a failure');
 });
 
 test('#10781 2a: the passed file is never read off https', { skip: HOLD_OFFERED }, async () => {

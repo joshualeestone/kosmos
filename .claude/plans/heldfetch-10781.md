@@ -42,13 +42,14 @@ Stacked on slice 1 (heldclaude-10781, PR #10811). Card: https://github.com/joshu
   at `<version>/claude`; `current` is written atomically after the rename.
 - A new module (engine/heldfetch.js) rather than growing heldclaude.js, which the supervisor runs at every start.
 
-## Weakest premise
-
-That Claude Code's download host keeps serving `<version>/<platform>/claude` for older versions. The watch has relied
-on it since 12-12. If a version is pulled, the download 404s and the board keeps what it holds.
 - What "checked" means rests on the passed file (review 7): it is the trust root for which version runs, read over https
   only (a redirect is allowed, since slice 2b may serve it from a bucket, but never off https). It can only name a
   released version. On Linux the bytes are run once (`--version`) after only the manifest's checksum, from the same host
   as the program; a compromise of Anthropic's download host is outside what this slice defends.
 - A version that failed for a lasting reason (checksum, signature, will not start, no build here) is downloaded again
   at most once a day, and refresh.json counts the attempts (review 7): each attempt is about 300 MB.
+
+## Weakest premise
+
+That Claude Code's download host keeps serving `<version>/<platform>/claude` for older versions. The watch has relied
+on it since 12-12. If a version is pulled, the download 404s and the board keeps what it holds.
