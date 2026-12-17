@@ -495,7 +495,7 @@ const CASES = [
       await pg.waitForFunction(() => document.querySelector('#acct-drift-slot .acct-drift'), null, { timeout: 12000 }).catch(() => {});
       const txt = await pg.$eval('#acct-drift-slot', (el) => el.innerText).catch(() => '');
       chk(/Mona Lisa is on a different AI account/.test(txt), key + ': the notice renders its headline', JSON.stringify(txt));
-      chk(/Running on the account in \.claude-account-c, started on mona@example\.com\./.test(txt),
+      chk(/Running on the account in \.claude-account-c instead of mona@example\.com\./.test(txt),
         key + ': it names the agent and both accounts', JSON.stringify(txt));
       chk(!txt.includes('/'), key + ': no path is shown', JSON.stringify(txt));
       const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);

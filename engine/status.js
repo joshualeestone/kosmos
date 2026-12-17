@@ -11479,21 +11479,21 @@ function claudeEmailOf(ccd) {
 }
 
 /* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
-   values and why). The running account is the login notice's pane read through paneCcdReadWarm (the same warm map: it
-   never waits, until a read lands nothing is said, and on the held path it can start that map's own async read), and
-   only while the process it read is alive and started before the reading was taken (else the pid was reused and the
-   reading is an earlier process's). The launch file is
+   values and why). The running account is the reading the login notice keeps in the warm map, looked at and never
+   asked for (no read, no entry and no cache reset of its own; until the login notice holds a reading, nothing is
+   said), and only while the process it read is alive and started before the reading was taken (else the pid was
+   reused and the reading is an earlier process's). The launch file is
    read once per process (again when the read's pid changes; a failed read is tried again after a login TTL). A
    difference counts only when that process started after the launch file last changed: one started before was
    launched from an earlier version, so its difference may be a restart still to come (a move writes the new file,
    then restarts the agent). The file changes on any rewrite (a model change too), so a real difference can also wait
    for the next restart to show: the error is toward silence. Unknown start or change time: nothing is said. Two
    folders signed in to the same email are one account to a person, so that pair is not shown. The start times of
-   all the processes that differ are read in one ps (synchronous, 2 s at most), only when they differ, once per
-   process; one that could not be read is asked again after a login TTL.
+   all the processes that differ are read in one ps, in the background (nothing is said until it lands), only when
+   they differ, once per process; one that could not be read is asked again after a login TTL.
    Claude agents only; never on Windows, where no pane environment can be read. */
 let accountDriftSeams = null;   // tests: { platform, read(target) -> { ccd, envSeen, pid, readAt }, launch(name), alive(pid), startsOf(pids), home, displayName(n), emailOf(ccd) }
-const accountDriftLaunch = new Map();   // name -> { pid, got, at, start, startAt }
+const accountDriftLaunch = new Map();   // name -> { pid, got, at, start, startAt, asking }
 const accountDriftLook = new Map();     // 'e:' + ccd or 'n:' + name -> { at, v }: emails and names, once a login TTL
 function accountDriftLabel(ccd, home) {
   if (ccd == null) return null;   // the default account
@@ -11509,9 +11509,8 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   const ad = require('./accountdrift');
   const home = (seams && seams.home) || require('node:os').homedir();
   const read = seams && seams.read ? seams.read : (target) => {
-    const got = paneCcdReadWarm(target, nowMs);
     const w = paneCcdWarm.get(target);
-    return { ...got, readAt: w && Number.isFinite(w.gotAt) ? w.gotAt : null };
+    return w && w.have && w.got ? { ...w.got, readAt: Number.isFinite(w.gotAt) ? w.gotAt : null } : null;
   };
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
   const launchOf = seams && seams.launch ? seams.launch : (name) => ad.launchCcd(name, { platform });
@@ -11519,7 +11518,7 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   const entry = (name, pid) => {
     const e = accountDriftLaunch.get(name);
     if (e && e.pid === pid && (e.got || nowMs - e.at < LOGIN_ADV_TTL_MS)) return e;
-    const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined, startAt: 0 };
+    const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined, startAt: 0, asking: false };
     accountDriftLaunch.set(name, fresh);
     return fresh;
   };
@@ -11543,11 +11542,11 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     if (d) found.push([p.name, d, e, Number.isFinite(r.readAt) ? r.readAt : null]);
   }
   // A pid's start never changes: read once (a failed read again after a login TTL), all of them in one ps.
-  const ask = found.filter(([, , e]) => e.start === undefined || (e.start === null && nowMs - e.startAt >= LOGIN_ADV_TTL_MS)).map(([, , e]) => e);
+  const ask = found.filter(([, , e]) => !e.asking && (e.start === undefined || (e.start === null && nowMs - e.startAt >= LOGIN_ADV_TTL_MS))).map(([, , e]) => e);
   if (ask.length) {
-    let got = null;
-    try { got = startsOf(ask.map((e) => e.pid)); } catch { got = null; }
-    for (const e of ask) { e.start = got && got.has(e.pid) ? got.get(e.pid) : null; e.startAt = nowMs; }
+    for (const e of ask) e.asking = true;
+    const land = (got) => { for (const e of ask) { e.start = got && got.has(e.pid) ? got.get(e.pid) : null; e.startAt = nowMs; e.asking = false; } };
+    Promise.resolve().then(() => startsOf(ask.map((e) => e.pid))).then(land, () => land(null));
   }
   // A reading taken before its process started belongs to an earlier process with the same pid (start is whole seconds,
   // rounded down, so a start after the reading is certain); an unknown reading time says nothing.
