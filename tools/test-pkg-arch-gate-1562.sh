@@ -62,7 +62,7 @@ if CHECK_OUT="$(printf '%s' "$DIST" | node -e '
   const call = (/<installation-check script="([^"]+)"/.exec(dist) || [])[1];
   const body = (/<script><!\[CDATA\[([\s\S]*?)\]\]><\/script>/.exec(dist) || [])[1];
   if (!call || !body) { console.log("the Distribution has no installation-check with a script"); process.exit(1); }
-  if (/[$`\\]/.test(body)) { console.log("the check holds $, a backtick or a backslash, which the build's unquoted heredoc would change"); process.exit(1); }
+  if (/[$`\\]/.test(body)) { console.log("the check holds $, a backtick or a backslash, which the unquoted heredoc of the build would change"); process.exit(1); }
   const words = /die "(Kosmos needs a Mac with Apple silicon \(M1 or newer\)\.)/.exec(require("node:fs").readFileSync(process.argv[1], "utf8"));
   const run = (macs) => { const my = { result: {} };
     const ok = new Function("system", "my", body + "\nreturn " + call + ";")({ sysctl: (k) => macs[k] }, my); return { ok, ...my.result }; };
