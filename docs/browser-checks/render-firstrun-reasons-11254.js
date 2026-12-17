@@ -25,6 +25,11 @@
  *     scrolls today, so a position would prove nothing and the request itself is counted. CONTROL: a helper that does not
  *     ask whether it is in first-run setup does make the request.
  *
+ * kosmos#11333: the page moves on its next animation frame, so every reading waits for frames, not for a number of ms
+ * (`settled`). A slow machine's late frame used to be read as a reason left out of view. Two arms per engine say so: with
+ * every frame 150 ms late the reason is in view, and CONTROL, with frames held back, a wait of 80 ms reads it out of view.
+ * FRAME_DELAY=150 runs the whole check with every frame that late.
+ *
  * Hermetic: loads web/index.html over file://, every request answered here. No provider's program runs.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-firstrun-reasons-11254.js
@@ -107,6 +112,25 @@ const inView = (id) => {
   }), top: Math.round(body.scrollTop), line: rects.map((r) => Math.round(r.bottom)).join('/'), limit: Math.round(b.bottom - fade) };
 };
 
+/* Waits until the page has had its chance to move: where the step is scrolled to and where the line is stay the same over four
+ * of the page's own frames. The page asks for its frame before this does, so its move comes first. A page that never comes to
+ * rest, or draws no frame, is an error after 8 seconds, not a reading. */
+async function settled(page, id) {
+  const still = await page.evaluate((x) => new Promise((done) => {
+    const line = document.getElementById(x); const body = document.querySelector('#firstrun .fr-body');
+    let last = null; let same = 0; let over = false;
+    const limit = setTimeout(() => { over = true; done(false); }, 8000);
+    const look = () => {
+      if (over) return;
+      const now = `${body.scrollTop}/${line.getBoundingClientRect().top}`;
+      same = now === last ? same + 1 : 0; last = now;
+      if (same >= 4) { clearTimeout(limit); done(true); } else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }), id);
+  if (!still) throw new Error(`#${id} did not come to rest in 8 seconds`);
+}
+
 /* Opens the providers step afresh and presses the way to one failure. reveal=false is the control. */
 async function open(page, answers, presses, offset, reveal) {
   await page.evaluate(({ answers: a, reveal: on }) => {
@@ -146,7 +170,7 @@ const says = (page, id, words) => page.waitForFunction(({ id: x, src, flags }) =
 async function run(page, [, , answers, presses, id, words, asking], offset, reveal) {
   await open(page, answers, presses, offset, reveal);
   await says(page, id, words);
-  await page.waitForTimeout(80);
+  await settled(page, id);
   const got = await page.evaluate(inView, id);
   if (asking) {
     got.stayed = await page.evaluate(async () => {
@@ -155,8 +179,10 @@ async function run(page, [, , answers, presses, id, words, asking], offset, reve
       // One stretch of reads that get no answer, then the same reason again.
       const was = window.__a; window.__a = {}; await new Promise((r) => setTimeout(r, 100));
       window.__a = was; await new Promise((r) => setTimeout(r, 200));
-      return { asked: window.__asked - asked, top: body.scrollTop };
+      return { asked: window.__asked - asked };
     });
+    await settled(page, id);
+    got.stayed.top = (await page.evaluate(inView, id)).top;
     // The person's own Stop, with the board answering "stopped" from then on: nothing is brought into view.
     got.ended = await page.evaluate(async (x) => {
       const live = frRevealReason; let reveals = 0;
@@ -184,12 +210,13 @@ async function chatgptTwoReads(page) {
   await page.waitForFunction(() => window.__held.length >= 2, null, { timeout: 5000 });
   await page.evaluate(() => { window.__hold = null; window.__held.shift()(); });
   await says(page, 'fr-openai-msg', /did not finish/);
-  await page.waitForTimeout(80);
+  await settled(page, 'fr-openai-msg');
   const first = await page.evaluate(inView, 'fr-openai-msg');
   await scrollTo(page, 0);
   const away = await page.evaluate(inView, 'fr-openai-msg');
   const late = await page.evaluate(() => { const n = window.__held.length; window.__held.splice(0).forEach((go) => go()); return n; });
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(120);   // for the late answers to be read; the frames come after
+  await settled(page, 'fr-openai-msg');
   return { first: first.seen, hidden: !away.seen, late, top: (await page.evaluate(inView, 'fr-openai-msg')).top };
 }
 
@@ -201,7 +228,7 @@ const AGY_ON = { ...runners(true), ...agy, [`POST ${SIGNIN}`]: ok({ ok: true, id
 async function geminiShowFails(page) {
   await open(page, { ...AGY_ON, [SIGNIN]: ok(STUCK), [`${SIGNIN}/show`]: bad('Kosmos could not open the sign-in window') }, sub, 0, true);
   await says(page, 'fr-gemini-sub-code', /does not recognise/);
-  await page.waitForTimeout(80);
+  await settled(page, 'fr-gemini-sub-code');
   // No status read is answered until the person has scrolled away from the press's own answer.
   await page.evaluate((p) => { window.__hold = p; window.__held = []; }, SIGNIN);
   await page.waitForFunction(() => window.__held.length >= 1, null, { timeout: 5000 });
@@ -211,13 +238,14 @@ async function geminiShowFails(page) {
   const at = await page.evaluate(() => { const z = document.getElementById('fr-gemini-sub-show').getBoundingClientRect(); return [z.left + z.width / 2, z.top + z.height / 2]; });
   await page.mouse.click(at[0], at[1]);
   await says(page, 'fr-gemini-sub-code', /could not open the sign-in window/);
-  await page.waitForTimeout(80);
+  await settled(page, 'fr-gemini-sub-code');
   const pressed = await page.evaluate(inView, 'fr-gemini-sub-code');
   await scrollTo(page, 0);
   const away = await page.evaluate(inView, 'fr-gemini-sub-code');
   await setAnswer(page, SIGNIN, ok({ ...STUCK, shown: true, showFailed: true }));
   const asked = await page.evaluate(() => { const n = window.__asked; window.__hold = null; window.__held.splice(0).forEach((go) => go()); return n; });
   await page.waitForFunction((n) => window.__asked >= n + 3, asked, { timeout: 5000 });
+  await settled(page, 'fr-gemini-sub-code');
   const end = await page.evaluate(inView, 'fr-gemini-sub-code');
   return { hidden: !before.seen, pressed: pressed.seen, awayHidden: !away.seen, top: end.top };
 }
@@ -230,12 +258,12 @@ async function geminiCodeRefused(page, reveal) {
   await page.fill('#fr-gemini-sub-paste', 'made-up'); await page.press('#fr-gemini-sub-paste', 'Enter');
   await setAnswer(page, SIGNIN, ok({ id: 'x', state: 'checking', step: 'code-sent' }));   // after the press: it hides the box
   await says(page, 'fr-gemini-sub-code', /Checking the code/);
-  await page.waitForTimeout(60);
+  await settled(page, 'fr-gemini-sub-code');
   await page.evaluate(() => { const l = document.getElementById('fr-gemini-sub-code'); const b = document.querySelector('#firstrun .fr-body');
     b.scrollTop += l.getBoundingClientRect().top - b.getBoundingClientRect().top + 8; });   // its first line is cut by the top edge
   await setAnswer(page, SIGNIN, ok({ id: 'x', state: 'code', refusals: 1, url, because: "Antigravity did not take that code. Copy the newest code from Google's page and paste it again." }));
   await says(page, 'fr-gemini-sub-code', /did not take that code/);
-  await page.waitForTimeout(120);
+  await settled(page, 'fr-gemini-sub-code');
   const got = await page.evaluate(inView, 'fr-gemini-sub-code');
   got.cursor = await page.evaluate(() => document.activeElement && document.activeElement.id);
   return got;
@@ -264,7 +292,7 @@ async function settingsFails(page, [, which, answers, presses, path, failed, id,
   await setAnswer(page, path, failed);
   await page.evaluate(() => { window.__hold = null; window.__held.splice(0).forEach((go) => go()); });
   await says(page, id, words);
-  await page.waitForTimeout(120);
+  await settled(page, id);
   return page.evaluate(() => { closeAcctAdd(); return window.__moves; });
 }
 
@@ -274,6 +302,12 @@ function answering() {
   const st = window.setTimeout.bind(window); const si = window.setInterval.bind(window);
   window.setTimeout = (f, ms, ...a) => st(f, ms === 1000 ? 25 : ms, ...a);
   window.setInterval = (f, ms, ...a) => si(f, ms === 1200 || ms === 1000 ? 25 : ms, ...a);
+  // Animation frames as a slow machine draws them: window.__late ms later, or, while window.__frames is a list, not at all.
+  const raf = window.requestAnimationFrame.bind(window); window.__frames = null;
+  window.requestAnimationFrame = (f) => {
+    if (window.__frames) return window.__frames.push(f);
+    return window.__late ? st(() => raf(f), window.__late) : raf(f);
+  };
   window.__a = {}; window.__asked = 0; window.__hold = null; window.__held = [];
   window.fetch = async (u, o) => {
     const path = String(u).split('?')[0]; const method = (o && o.method) || 'GET';
@@ -283,6 +317,21 @@ function answering() {
     if (!hit) throw new TypeError('not answered: ' + path);
     return { ok: hit.status === 200, status: hit.status, json: async () => JSON.parse(JSON.stringify(hit.body)) };
   };
+}
+
+/* The same failure with frames that come late, then with frames that do not come until the reading is done. */
+async function lateFrames(page) {
+  const c = CASES.find((x) => x[0] === 'ChatGPT' && x[1] === 'a sign-in that did not finish');
+  await page.evaluate(() => { window.__was = window.__late; window.__late = 150; });
+  const late = await run(page, c, 0, true);
+  await page.evaluate(() => { window.__late = window.__was; window.__frames = []; });
+  await open(page, c[2], c[3], 0, true);
+  await page.waitForFunction(() => /did not finish/.test(document.getElementById('fr-openai-msg').textContent), null, { timeout: 5000, polling: 20 });
+  await page.waitForTimeout(80);
+  const early = await page.evaluate(inView, 'fr-openai-msg');
+  await page.evaluate(() => { const f = window.__frames; window.__frames = null; f.forEach((go) => requestAnimationFrame(go)); });
+  await settled(page, 'fr-openai-msg');
+  return { late, early, after: await page.evaluate(inView, 'fr-openai-msg') };
 }
 
 async function settingsArm(engine, browser) {
@@ -308,6 +357,7 @@ async function settingsArm(engine, browser) {
       const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
       const errors = []; page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript(answering);
+      await page.addInitScript((ms) => { window.__late = ms; }, Number(process.env.FRAME_DELAY) || 0);
       await page.goto('file://' + PAGE);
       await page.evaluate(() => { frOpen(); frGo(5); });
       await page.waitForSelector('#fr-pane-5', { state: 'visible', timeout: 5000 });
@@ -337,6 +387,11 @@ async function settingsArm(engine, browser) {
       const refused = await geminiCodeRefused(page, true); const alone = await geminiCodeRefused(page, false);
       check(`${at} Gemini: a code refused with its line just out of view: brought back, the cursor in the box`, refused.seen && refused.cursor === 'fr-gemini-sub-paste', JSON.stringify(refused));
       check(`${at} Gemini: CONTROL: the cursor alone does not bring that line back`, !alone.seen, JSON.stringify(alone));
+      if (width === 1280) {
+        const f = await lateFrames(page);
+        check(`${at} frames 150 ms late: the reason is in view`, f.late.seen, JSON.stringify(f.late));
+        check(`${at} CONTROL: frames held back: 80 ms on, the reason reads as out of view; once they come it is in view`, !f.early.seen && f.after.seen, JSON.stringify([f.early, f.after]));
+      }
       check(`${engine} ${width}x${height}: no page errors`, !errors.length, errors.slice(0, 2).join(' | '));
       await page.close();
     }
