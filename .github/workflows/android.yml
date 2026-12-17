@@ -30,7 +30,7 @@
 
 name: android
 
-# Only run when the Android module (or this workflow) changes. The rest of the repo
+# Only run when the Android module, this workflow, or web/sw.js (an Android test reads it) changes. The rest of the repo
 # is a macOS node app whose android/ dir is an isolated Gradle project, so a node-only
 # PR should not pay for an Android build. Path-filtering is safe here precisely because
 # this is advisory, not a required check: a required check that is path-filtered can
