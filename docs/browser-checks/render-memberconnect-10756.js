@@ -258,7 +258,7 @@ const posts = (pg) => pg.evaluate(() => window.__org.filter((x) => x.method === 
     const s12 = (await posts(pi)).slice(b12);
     const after12 = { in: await shown(pi, 'plus-org-in'), box: await shown(pi, 'plus-org-invited'), msg: await text(pi, 'plus-org-msg') };
     chk(m12.joins.length === 2 && m12.joins[0] === 'Join ' + odd && m12.img === 0 && m12.above && !m12.member && m12.hint === 'Or enter a code from another company or family.'
-        && m12.box.includes('the company sees its agents, projects and token use, and can back up its files. Join only a company you know.')
+        && m12.box.includes('Joining lets the company see the agents, projects and token use on this Kosmos, and back up its files.')
         && s12.length === 2 && JSON.stringify(s12[0]) === JSON.stringify({ path: '/api/org/preview', body: { code: 'invite:' + A } })
         && JSON.stringify(s12[1]) === JSON.stringify({ path: '/api/org/enroll', body: { code: 'invite:' + A, accepted: true, ticket: 'tk-invite' } })
         && after12.in && !after12.box && after12.msg === '',
