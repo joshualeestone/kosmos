@@ -43,6 +43,7 @@ const models = (...ids) => ({ status: 200, body: { object: 'list', data: ids.map
 
 test('the table: every vendor has an https address, an https check address and a default model', () => {
   for (const v of Object.values(compat.VENDORS)) {
+    if (compat.kindOf(v) === 'aws') continue;   // #9760: an AWS row has no address of its own (its own test below)
     assert.match(v.baseUrl, /^https:\/\//, v.id);
     assert.match(v.checkUrl, /^https:\/\//, v.id);
     assert.ok(v.models.length > 0, v.id);
@@ -396,4 +397,74 @@ test('#9793: Kimi is a fourth row, on exactly when its own switch (compat-kimi-o
   /* The folder's name says whose it is, and the old coming-soon menu value was never a vendor. */
   assert.equal(compat.vendorOfName('/h/.kosmos-kimi-work'), 'kimi');
   assert.equal(compat.vendorOfName('/h/.kosmos-moonshot-work'), null);
+});
+
+/* #9760 piece 1: the AWS Bedrock row. */
+test('#9760: the Bedrock row has no address and no key page; its models are Bedrock ids and its regions are fixed', () => {
+  const v = compat.VENDORS.bedrock;
+  assert.equal(compat.kindOf(v), 'aws');
+  assert.equal(v.baseUrl, null); assert.equal(v.checkUrl, null); assert.equal(v.keyPage, null);
+  for (const m of v.models) assert.match(m, /^us\.anthropic\.claude-/, m);
+  assert.ok(v.regions.length > 0);
+  for (const id of ['deepseek', 'glm', 'minimax', 'kimi']) assert.equal(compat.kindOf(compat.VENDORS[id]), 'key', id);
+});
+
+test('#9760: a Bedrock account is a profile and a region; a key, a bad profile or a region outside the row is refused', () => {
+  const ok = { vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme.dev_1-x', region: 'us-east-1' };
+  assert.equal(compat.accountProblem(ok), null);
+  assert.match(compat.accountProblem({ ...ok, key: 'sk-whatever-0123456789' }), /holds no key/);
+  assert.match(compat.accountProblem({ ...ok, profile: '' }), /names no AWS profile/);
+  for (const p of ['a b', '../x', 'x;y', 'x'.repeat(65), 'a\nb']) assert.match(compat.accountProblem({ ...ok, profile: p }), /AWS profile name/, JSON.stringify(p));
+  assert.match(compat.accountProblem({ ...ok, region: 'eu-west-1' }), /not offered here in eu-west-1/);
+  assert.match(compat.accountProblem({ ...ok, model: 'deepseek-chat' }), /no model called/);
+  // Control: a key vendor still needs its key, and is not asked for a profile.
+  assert.match(compat.accountProblem({ vendor: 'deepseek', model: 'deepseek-chat', key: '' }), /no DeepSeek key/);
+});
+
+test('#9760: a stored Bedrock account round-trips with no key field, lists as an aws row, and launches on Bedrock', () => {
+  const dir = nodePath.join(SANDBOX, '.kosmos-bedrock-rt');
+  compat.storeAccount(dir, { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme', region: 'us-east-2' });
+  const raw = JSON.parse(fs.readFileSync(nodePath.join(dir, 'kosmos-vendor.json'), 'utf8'));
+  assert.deepEqual(raw, { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme', region: 'us-east-2' });
+  assert.equal((fs.statSync(nodePath.join(dir, 'kosmos-vendor.json')).mode & 0o777), 0o600);
+  const row = compat.list('bedrock').find((a) => a.dir === dir);
+  assert.ok(row, 'the account is not listed');
+  assert.equal(row.authMode, 'aws'); assert.equal(row.keyTail, null);
+  assert.equal(row.awsProfile, 'acme'); assert.equal(row.awsRegion, 'us-east-2'); assert.equal(row.accountProblem, null);
+  assert.deepEqual(compat.identityOf(dir), { authMode: 'aws' });
+  const l = compat.launchEnv(dir);
+  assert.equal(l.ok, true); assert.equal(l.model, 'us.anthropic.claude-opus-5-5');
+  assert.equal(l.env.CLAUDE_CODE_USE_BEDROCK, '1'); assert.equal(l.env.AWS_PROFILE, 'acme'); assert.equal(l.env.AWS_REGION, 'us-east-2');
+  assert.equal('ANTHROPIC_AUTH_TOKEN' in l.env, false); assert.equal('ANTHROPIC_BASE_URL' in l.env, false);
+  for (const k of Object.keys(l.env)) assert.ok(compat.LAUNCH_VARS.includes(k), k + ' is set but not a launch variable, so nothing removes an inherited one');
+});
+
+test('#9760: the Bedrock check is local: it reads only AWS section names, sends nothing, and never says connected', async () => {
+  const awsHome = fs.mkdtempSync(nodePath.join(SANDBOX, 'awshome-'));
+  const prevHome = process.env.AGENT_WORKFORCE_HOME;
+  const sent = []; compat.setFetcher(async (url) => { sent.push(url); return { status: 200, body: { data: [] } }; });
+  process.env.AGENT_WORKFORCE_HOME = awsHome;
+  try {
+    const ep = { vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme', region: 'us-west-2' };
+    let r = await compat.validateLive(ep);
+    assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no AWS settings yet/);
+    fs.mkdirSync(nodePath.join(awsHome, '.aws'));
+    fs.writeFileSync(nodePath.join(awsHome, '.aws', 'config'), '[default]\nregion = us-east-1\n[profile other]\nsso_start_url = https://x\n');
+    r = await compat.validateLive(ep);
+    assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no profile called acme/);
+    fs.appendFileSync(nodePath.join(awsHome, '.aws', 'config'), '[profile acme]\nsso_session = s\n');
+    r = await compat.validateLive(ep);
+    assert.equal(r.state, compat.STATE.UNKNOWN, 'a profile that exists is not proof AWS accepts it'); assert.match(r.because, /acme is set up here/);
+    // A credentials-file profile counts too; the default profile is named "default" in both files.
+    fs.writeFileSync(nodePath.join(awsHome, '.aws', 'credentials'), '[keyed]\naws_access_key_id = AKIAEXAMPLE\n');
+    assert.equal((await compat.validateLive({ ...ep, profile: 'keyed' })).state, compat.STATE.UNKNOWN);
+    assert.equal((await compat.validateLive({ ...ep, profile: 'default' })).state, compat.STATE.UNKNOWN);
+    assert.deepEqual(sent, [], 'the Bedrock check sent a request');
+    // Control: the same fetcher IS used by a key vendor, so the empty list above means something.
+    await compat.validateLive({ vendor: 'deepseek', model: 'deepseek-chat', key: 'sk-0123456789abcdef' });
+    assert.equal(sent.length, 1);
+  } finally {
+    compat.setFetcher(null);
+    if (prevHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = prevHome;
+  }
 });

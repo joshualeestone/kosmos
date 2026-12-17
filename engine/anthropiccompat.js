@@ -83,7 +83,29 @@ const VENDORS = Object.freeze({
     models: Object.freeze(['kimi-k3', 'kimi-k3.1-pro']),
     keyPage: 'https://platform.kimi.ai/console/api-keys',
   }),
+  /* kosmos#9760 piece 1: Claude models on the person's own AWS Bedrock. A row of another KIND: the account holds no
+     key at all, only the name of an AWS profile the person already signed in with (`aws sso login` or a credentials
+     file) and a region. Claude Code selects Bedrock itself (CLAUDE_CODE_USE_BEDROCK=1) and signs every request with
+     that profile, so there is no address to point it at (baseUrl and checkUrl are null) and nothing for Kosmos to
+     hold. The model ids are the US cross-region inference profiles Claude Code 2.1.351 names for Bedrock (read from
+     the installed program 2026-12-17), so the regions are the US ones those profiles serve. No live AWS account has
+     answered yet: the first real call, and a live check, wait for Josh to name the AWS account (#9760, 12-17). Off
+     until its own switch (compat-bedrock-on) exists. */
+  bedrock: Object.freeze({
+    id: 'bedrock',
+    name: 'AWS Bedrock',
+    kind: 'aws',
+    baseUrl: null,
+    checkUrl: null,
+    models: Object.freeze(['us.anthropic.claude-sonnet-5-5', 'us.anthropic.claude-opus-5-5', 'us.anthropic.claude-haiku-5-5']),
+    regions: Object.freeze(['us-east-1', 'us-east-2', 'us-west-2']),
+    keyPage: null,
+  }),
 });
+
+/* #9760: what an account of a vendor holds: 'key' (a key sent to the vendor's address; every row before Bedrock) or
+   'aws' (an AWS profile name and a region; no secret). */
+function kindOf(v) { return v && v.kind === 'aws' ? 'aws' : 'key'; }
 
 /* Review 2: the vendor for an id, from the table's OWN keys only. A plain lookup also finds inherited names
    ("constructor", "toString"), so a hand-edited file naming one would have thrown inside list() and taken the whole
@@ -158,6 +180,18 @@ function accountProblem(ep) {
   const v = vendorOf(e.vendor);
   if (!v) return 'it names no provider Kosmos knows';
   if (!v.models.includes(e.model)) return `${v.name} has no model called ${String(e.model || '').slice(0, 60) || '(none)'}`;
+  if (kindOf(v) === 'aws') {
+    /* #9760: a Bedrock account is a profile and a region, never a key: one in the file is refused, so a key can never
+       be stored here by a hand edit or an old form and then sit unused on disk. */
+    if (e.key !== undefined && e.key !== null && e.key !== '') return `a ${v.name} account holds no key: it uses an AWS profile you are signed in with`;
+    const prof = String(e.profile == null ? '' : e.profile);
+    if (!prof) return `it names no AWS profile`;
+    /* An AWS profile name as the AWS tools write it: letters, digits and . _ - only, so it cannot carry a space, a
+       path or anything a shell or a config file would read as more than a name. */
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(prof)) return 'that does not look like an AWS profile name: use letters, digits, dots, dashes or underscores';
+    if (!v.regions.includes(e.region)) return `${v.name} is not offered here in ${String(e.region || '').slice(0, 30) || '(no region)'}; pick one of ${v.regions.join(', ')}`;
+    return null;
+  }
   const k = String(e.key == null ? '' : e.key);
   if (!k) return `it has no ${v.name} key`;
   if (/[\s\u0000-\u001f\u007f]/.test(k)) return 'that does not look like a key: a key has no spaces, line breaks or control characters in it';
@@ -168,7 +202,10 @@ function accountProblem(ep) {
   return null;
 }
 
-function normalize(ep) { return { vendor: String(ep.vendor), model: String(ep.model), key: String(ep.key) }; }
+function normalize(ep) {
+  if (kindOf(vendorOf(ep.vendor)) === 'aws') return { vendor: String(ep.vendor), model: String(ep.model), profile: String(ep.profile), region: String(ep.region) };
+  return { vendor: String(ep.vendor), model: String(ep.model), key: String(ep.key) };
+}
 
 /**
  * Read an account. Four outcomes kept distinct: absent (no file), unreadable (cannot be read or parsed), invalid (it
@@ -212,8 +249,9 @@ function rowFor(dir) {
     label: path.basename(dir).slice(dirPrefix(vendor).length),
     isDefault: false,
     email: null,
-    authMode: 'key',
-    keyTail: acct && acct.key.length >= 16 ? acct.key.slice(-4) : null,   // never a large share of a short key
+    authMode: kindOf(v) === 'aws' ? 'aws' : 'key',   // #9760: the page learns 'aws' in piece 1's page slice
+    keyTail: acct && typeof acct.key === 'string' && acct.key.length >= 16 ? acct.key.slice(-4) : null,   // never a large share of a short key
+    ...(kindOf(v) === 'aws' ? { awsProfile: acct ? acct.profile : null, awsRegion: acct ? acct.region : null } : {}),
     model: acct ? acct.model : null,
     accountProblem: got.kind === 'ok' ? null : (got.because || 'we could not read this account'),
   };
@@ -299,6 +337,7 @@ async function askModels(vendor, key, timeoutMs) {
  */
 async function validateLive(ep, opts) {
   const v = vendorOf(ep.vendor);
+  if (kindOf(v) === 'aws') return awsProfileCheck(ep);
   const r = await askModels(ep.vendor, ep.key, opts && opts.timeoutMs);
   if (r.unreachable && r.timedOut) return { state: STATE.UNKNOWN, because: v.name + ' did not answer in time' };
   if (r.unreachable) return { state: STATE.UNKNOWN, because: 'we could not reach ' + v.name };
@@ -309,6 +348,42 @@ async function validateLive(ep, opts) {
   const ids = data.map((m) => (m && typeof m.id === 'string' ? m.id : '')).filter(Boolean);
   if (ids.includes(ep.model)) return { state: STATE.CONNECTED, because: `${v.name} accepted the key and has ${ep.model}` };
   return { state: STATE.NONE, because: `${v.name} accepted the key but does not offer ${ep.model}` };
+}
+
+/* #9760: a Bedrock account's check, LOCAL in this slice. It asks only whether the profile is one the person's AWS
+   files name (~/.aws/config "[profile x]" or "[default]", ~/.aws/credentials "[x]"); it reads section names and nothing
+   else, and never sends anything. So it can say NONE for a profile that does not exist and never CONNECTED: whether
+   AWS accepts the profile, and offers the model there, is a live check that needs a signed request and a real account
+   (#9760 piece 1c). */
+function awsFilesHome() { return process.env.AGENT_WORKFORCE_HOME || os.homedir(); }
+function awsProfileNames() {
+  const names = new Set();
+  let readAny = false;
+  const files = [
+    [process.env.AWS_CONFIG_FILE || path.join(awsFilesHome(), '.aws', 'config'), true],
+    [process.env.AWS_SHARED_CREDENTIALS_FILE || path.join(awsFilesHome(), '.aws', 'credentials'), false],
+  ];
+  for (const [file, isConfig] of files) {
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); readAny = true; } catch { continue; }
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^\s*\[\s*([^\]]+?)\s*\]\s*$/.exec(line);
+      if (!m) continue;
+      const sec = m[1];
+      if (isConfig) {
+        if (sec === 'default') names.add('default');
+        else { const pm = /^profile\s+(\S+)$/.exec(sec); if (pm) names.add(pm[1]); }
+      } else names.add(sec);
+    }
+  }
+  return { names, readAny };
+}
+function awsProfileCheck(ep) {
+  const v = vendorOf(ep.vendor);
+  const { names, readAny } = awsProfileNames();
+  if (!readAny) return { state: STATE.NONE, because: `this computer has no AWS settings yet, so the profile ${ep.profile} does not exist here` };
+  if (!names.has(ep.profile)) return { state: STATE.NONE, because: `this computer's AWS settings have no profile called ${ep.profile}` };
+  return { state: STATE.UNKNOWN, because: `the AWS profile ${ep.profile} is set up here; whether ${v.name} accepts it is checked when the agent starts` };
 }
 
 const CACHE_MS = 20000;
@@ -353,7 +428,10 @@ const listLive = inflight.collapse(listLiveNow);
 function defaultDir() { return null; }
 
 /* What kind of credential an account holds, in the shape the other providers' identityOf answers. */
-function identityOf(dir) { return readAccount(dir).kind === 'absent' ? null : { authMode: 'key' }; }
+function identityOf(dir) {
+  if (readAccount(dir).kind === 'absent') return null;
+  return { authMode: kindOf(vendorOf(vendorOfName(dir))) === 'aws' ? 'aws' : 'key' };   // #9760: as rowFor says it
+}
 
 /** Shared guards for forget and remove: a real vendor account folder directly in this home, not a symlink, not in use. */
 function guard(dir, usedBy) {
@@ -413,6 +491,12 @@ const LAUNCH_VARS = Object.freeze([
   'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_BETAS', 'CLAUDE_CODE_SUBAGENT_MODEL',
   /* Review 1: Claude Code's other provider switches (any one makes it ignore the base URL) and its own sign-in token. */
   'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_OAUTH_TOKEN',
+  /* #9760: the AWS side. Any of these inherited would decide which AWS identity, file, address or region a Bedrock agent
+     uses (an access key beats the profile), or switch a key vendor's agent onto someone's AWS account. A Bedrock launch
+     sets the profile, the region and the Bedrock switch itself; everything else here is removed for every vendor. */
+  'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
+  'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE',
+  'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
   /* Set, not removed: Claude Code's own background requests (updates, error reports) are not sent to Anthropic. */
   'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
 ]);
@@ -431,6 +515,25 @@ function launchEnv(dir) {
   }
   const a = got.account;
   const v = vendorOf(a.vendor);
+  if (kindOf(v) === 'aws') {
+    /* #9760: Claude Code on Bedrock, signed with the person's own profile. No address and no token: neither exists. */
+    return {
+      ok: true,
+      model: a.model,
+      env: {
+        CLAUDE_CODE_USE_BEDROCK: '1',
+        AWS_PROFILE: a.profile,
+        AWS_REGION: a.region,
+        ANTHROPIC_MODEL: a.model,
+        ANTHROPIC_SMALL_FAST_MODEL: v.models[v.models.length - 1],   // the small, fast model: Haiku, last in the row
+        ANTHROPIC_DEFAULT_SONNET_MODEL: v.models[0],
+        ANTHROPIC_DEFAULT_OPUS_MODEL: v.models[1],
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: v.models[v.models.length - 1],
+        CLAUDE_CODE_SUBAGENT_MODEL: a.model,
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+      },
+    };
+  }
   return {
     ok: true,
     model: a.model,
@@ -473,7 +576,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  STATE, VENDORS, ENDPOINT_BASENAME, LAUNCH_VARS, vendorOf,
+  STATE, VENDORS, ENDPOINT_BASENAME, LAUNCH_VARS, vendorOf, kindOf, awsProfileCheck,
   enabled, anyEnabled, notYet, ON_MARKER, markerFor,
   homeDir, dirPrefix, forgottenPrefix, endpointFile, vendorOfName, isCompatHome, accountProblem, readAccount,
   list, cleanLabel, dirForLabel, storeAccount,

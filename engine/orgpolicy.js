@@ -232,6 +232,7 @@ const PROVIDER_NAMES = Object.freeze({
   glm: 'Z.ai GLM',   // #7206 slice 2a: the menus' coming-soon row
   minimax: 'MiniMax',   // #7206 slice 3
   kimi: 'Kimi',   // #9793
+  bedrock: 'AWS Bedrock',   // #9760 piece 1
 });
 function providerName(provider) {
   return Object.prototype.hasOwnProperty.call(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : 'this provider';
