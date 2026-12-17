@@ -162,7 +162,7 @@ final class LongPressKeyboardUITests: XCTestCase {
 
     // The control: with the keyboard down, the long press opens the sheet as before (#7419), not the panel.
     func testKeyboardDownStillOpensTheSheet() throws {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let app = try launch()
         let message = pressed(app)
         // Up and down first: a keyboard that has gone must read as gone (review 2: never raising it could not fail).

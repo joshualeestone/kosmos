@@ -61,7 +61,7 @@ final class EndPullUITests: XCTestCase {
     }
 
     func testAPullPastTheNewestShowsTheDotsEndsAndComesBack() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let app = launch()
         let row = newest(app)
         XCTAssertTrue(row.waitForExistence(timeout: 20), "CONTROL: the chat did not open")
@@ -84,7 +84,7 @@ final class EndPullUITests: XCTestCase {
     // every read at 20 s, so a larger number here changes nothing. It costs 10 s in each arm's half 2/2 (#10345 is their
     // limit); the wait for the dots to go allows the longer hold.
     func testALongChatPullBouncesBackUnderTheDots() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_PULL_SECONDS": "20"])
         let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "CONTROL: the long chat did not open at its newest message")
@@ -132,7 +132,7 @@ final class EndPullUITests: XCTestCase {
 
     // The next pull counts, even when the first read ended after the list had come back.
     func testASecondPullCountsToo() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_PULL_SECONDS": "3"])
         let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "CONTROL: the long chat did not open at its newest message")
@@ -151,7 +151,7 @@ final class EndPullUITests: XCTestCase {
     // kosmos#8221 slice 9: the 5 s reads put an arrival inside this pull in every measured run (10 of 10 on 11-09; the UIKit
     // list's trace says "rows landed under a pull"), which is the case that failed there. That is timing, not a guarantee.
     func testAMessageLandingAroundAPullShowsAndNothingBlanks() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let app = launch(["KOSMOS_SAMPLE_GROW": "1", "KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_TRACE": "1"])
         // "New message " with the space: the "New messages" capsule is not a message.
         let grown = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'New message '"))
@@ -195,7 +195,7 @@ final class EndPullUITests: XCTestCase {
     }
 
     func testAMessageLandingInAPullsBounceBackLeavesTheChatAtTheNewest() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let r = bounceLand()
         XCTAssertTrue(r.report.contains("rows landed in the bounce true"), "CONTROL: the message did not land in the bounce: " + r.said)
         // Where the message rests is the check. The report's "at end" is not asserted here: with rows landed in the bounce and
@@ -205,7 +205,7 @@ final class EndPullUITests: XCTestCase {
 
     // Its control: the list as before (KOSMOS_SAMPLE_NOBOUNCEKEEP) comes to rest one message short and stops following.
     func testControlWithoutTheBounceKeepAMessageLandingInTheBounceLeavesTheChatShort() {
-        knownToFailOnIOS17WithoutDrags()   // kosmos#11349
+        knownToFailBelowIOS18()   // kosmos#11349
         let r = bounceLand(["KOSMOS_SAMPLE_NOBOUNCEKEEP": "1"])
         XCTAssertTrue(r.report.contains("rows landed in the bounce true"), "CONTROL: the message did not land in the bounce: " + r.said)
         XCTAssertTrue(r.report.contains("at end false"), "CONTROL: without the fix the chat still followed, so the check above proves nothing: " + r.said)
