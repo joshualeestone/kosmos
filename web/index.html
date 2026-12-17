@@ -65367,7 +65367,7 @@ function plusOrgInvitesPaint(list) {
     say.append(who, ' invited you.');
     // Anyone can make a company and invite an address, so what joining gives it is said before the press, not after.
     const what = document.createElement('p'); what.className = 'fhint plus-org-invited-what';
-    what.textContent = plusOrgIn(null, 'Joining makes this your work Kosmos: the company sees its agents, projects and token use, and can back up its files. Join only a company you know.');
+    what.textContent = plusOrgIn(null, 'Joining lets the company see the agents, projects and token use on this Kosmos, and back up its files.');
     const row = document.createElement('div'); row.className = 'frow';
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn uprime plus-org-invited-join';
     btn.style.cssText = 'max-width:100%;white-space:normal;overflow-wrap:anywhere;';   // a long name wraps on a phone
