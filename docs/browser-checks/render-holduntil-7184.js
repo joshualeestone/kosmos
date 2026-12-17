@@ -103,7 +103,7 @@ function chk(ok, label, extra) {
       await waitText(page, '#tk-hold-until', /^Waiting for task 2 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/);   // kosmos#11384: no reason, so the time is here
       chk(/^Waiting for task 2 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/.test(await text(page, '#tk-hold-until') || '') && JSON.stringify(stored(p.id, 1).onHoldUntil) === '{"task":2}'
         && await page.isDisabled('#tk-hold-save') && await text(page, '#tk-hold-msg') === 'Saved.',
-        `${tag} Save stores { task: 2 } and the line says Waiting for task 2 to close.`, JSON.stringify([await text(page, '#tk-hold-until'), stored(p.id, 1).onHoldUntil]));
+        `${tag} Save stores { task: 2 } and the line says Waiting for task 2 to close. Last confirmed today at <time>.`, JSON.stringify([await text(page, '#tk-hold-until'), stored(p.id, 1).onHoldUntil]));
       await waitText(page, '#tk-activity', /Put on hold until task #2 is closed/);
       chk(/Put on hold until task #2 is closed/.test(await text(page, '#tk-activity') || ''), `${tag} the activity says what it waits for, in the engine's words`);
 
@@ -118,7 +118,7 @@ function chk(ok, label, extra) {
       await page.fill('#tk-hold-at', local);
       await page.click('#tk-hold-save');
       await waitText(page, '#tk-hold-until', /^Waiting until /);
-      chk(/^Waiting until .*9:30/.test(await text(page, '#tk-hold-until') || '') && stored(p.id, 1).onHoldUntil && stored(p.id, 1).onHoldUntil.at === wantAt,
+      chk(/^Waiting until [^.]*9:30/.test(await text(page, '#tk-hold-until') || '') && stored(p.id, 1).onHoldUntil && stored(p.id, 1).onHoldUntil.at === wantAt,
         `${tag} A date and time saves the picker's local time as that instant and the line says Waiting until it`, JSON.stringify([await text(page, '#tk-hold-until'), stored(p.id, 1).onHoldUntil, wantAt]));
       await waitText(page, '#tk-activity', /Put on hold until [A-Z][a-z]{2},/);
       const act = await text(page, '#tk-activity') || '';
@@ -192,7 +192,7 @@ function chk(ok, label, extra) {
         && JSON.stringify(s3.onHoldUntil) === '{"task":1}' && s3.onHoldByPerson !== true && s3.onHold === true,
         `${tag} Put on hold on a stale page changes nothing: the agent's condition stays, the hold stays the agent's`, JSON.stringify(s3));
       chk(/^Waiting for task 1 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/.test(await text(page, '#tk-hold-until') || '') && await page.isVisible('#tk-hold-takeover') && await text(page, '#tk-hold') === 'Take off hold',
-        `${tag} the page then shows it: Waiting for task 1 to close., and Saving makes this hold yours`, await text(page, '#tk-hold-until'));
+        `${tag} the page then shows it: Waiting for task 1 to close. Last confirmed today at <time>., and Saving makes this hold yours`, await text(page, '#tk-hold-until'));
 
       /* kosmos#10951: an agent's hold that waits for an outside event says it as written, even words that read as a date
          (the line used to guess the kind from the words, and Date.parse takes these). */
