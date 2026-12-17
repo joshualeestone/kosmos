@@ -453,6 +453,13 @@ say() {
   # kosmos#7967: inside cmd_community_with_reason, keep the first line said, so a failure can repeat it on stderr.
   if [ -n "${_KOSMOS_SAY_KEEP:-}" ] && [ -z "${_KOSMOS_SAID_FIRST:-}" ]; then _KOSMOS_SAID_FIRST="$*"; fi
 }
+# kosmos#11401: a reason goes into a sentence that adds its own full stop, so its own closing stops and spaces come off
+# first, in the variable named: the rule of clause() in tools/windows/kosmos-cli.js. Run it where the reason is read.
+clause() {   # <variable name>
+  local _clause_v="${!1-}"
+  while [[ "$_clause_v" == *[.[:space:]] ]]; do _clause_v="${_clause_v%?}"; done
+  printf -v "$1" '%s' "$_clause_v"
+}
 unset _KOSMOS_SAY_KEEP _KOSMOS_SAID_FIRST _KOSMOS_COMMUNITY_NAME   # kosmos#7967: only the community wrapper sets them
 die() { [ -z "${_KOSMOS_SAY_KEEP:-}" ] || [ -n "${_KOSMOS_SAID_FIRST:-}" ] || _KOSMOS_SAID_FIRST="$*"; printf '  %s\n' "$*" >&2; exit 1; }   # kosmos#7967: the community line repeats it
 
@@ -3158,7 +3165,7 @@ _msg_status() {
   if [ "$rc" -ne 0 ]; then say_unreached "check that message" "$rc"; exit 1; fi
   case "$body" in
     '{"error":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos refused that request: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"
       exit 1 ;;
@@ -3513,7 +3520,7 @@ cmd_msg() {
   case "$body" in
     '{"group":'*) ;;   # kosmos#10591: a group's answer repeats each typed name, and "error" is a possible agent name
     *'"error"'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos refused that request: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"   # #5333
       _keep_piped
@@ -3525,7 +3532,7 @@ cmd_msg() {
     '{"group":{"refused":'*)
       # The board's refusals carry no quote; an escaped one (\") is still read whole and printed as a quote.
       because=$(printf '%s' "$body" | sed -n -E 's/.*"refused":"(([^"\\]|\\.)*)".*/\1/p')
-      because="${because//\\\"/\"}"
+      because="${because//\\\"/\"}"; clause because
       say "Nothing was sent: ${because:-Kosmos did not say why}."
       _keep_piped
       exit 1 ;;
@@ -3583,7 +3590,7 @@ KOSMOS_GROUP_LINES
       # the server knows which. Exit 3, distinct from placed, so an
       # exit-code caller cannot read "maybe" as "delivered" -- but never
       # nonzero-1, which would invite the retry the state exists to stop.
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       # kosmos#10797: typed, not sent, and perhaps lost: waiting for an answer may be waiting for ever.
       if case "$because" in *"ask whether it arrived before you send it again"*) true ;; *) false ;; esac; then say "Not told: $because."
       elif [ "$no_reply" -eq 1 ]; then say "Not confirmed: ${because:-the text may already be in their composer}. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it."
@@ -3613,7 +3620,7 @@ KOSMOS_GROUP_LINES
       _say_msg_id "$body"   # kosmos#8961: held is where --status says the most (typed later, or dropped)
       ;;
     *)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       say "Not delivered: ${because:-we could not tell why}."
       token_refused_hint "$_tok" "$body"   # #5333: a refused msg is a could_not delivery, not "error"
       # kosmos#10591: a board from before group messages reads the list as one name and refuses it as no such agent
@@ -3682,11 +3689,11 @@ cmd_notice() {
       _keep_piped; exit 1 ;;
     400)
       # The board refused the notice itself (too long, no words, a bad source): a retry sends the same refusal, so exit 2.
-      because=$(printf '%s' "$_body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$_body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "The notice was not written${because:+: $because}."
       _keep_piped; exit 2 ;;
     *)
-      because=$(printf '%s' "$_body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$_body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "The notice was not written${because:+: $because}."
       _keep_piped; exit 1 ;;
   esac
@@ -3963,7 +3970,7 @@ cmd_reply() {
       return 0
     fi
     local _pw
-    _pw=$(printf '%s' "$_rppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+    _pw=$(printf '%s' "$_rppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause _pw
     case "$_rppin" in
       '{"ok":true,"replaced":true}') say "Pinned as the current decision, in place of the one pinned before." ;;
       '{"ok":true'*) say "Pinned as the current decision, above your conversation with them." ;;
@@ -3991,7 +3998,7 @@ cmd_reply() {
   esac
   case "$body" in
     *'"error"'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos refused that: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"   # #5333
       _keep_piped
@@ -4041,7 +4048,7 @@ cmd_reply() {
       _say_reply_pin
       ;;
     *)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       say "That was not kept: ${because:-we could not tell why}."
       token_refused_hint "$_tok" "$body"   # #5333: the board refuses a reply as {kept:false, because}, not as "error"
       _keep_piped
@@ -4524,7 +4531,7 @@ cmd_post() {
   # and flip the verdict (a partial post reading "everyone received it").
   case "$body" in
     '{"error":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos refused that request: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"   # #5333
       _keep_piped
@@ -4550,7 +4557,7 @@ cmd_post() {
     fi
     local _pk _pw _pr
     _pk=$(printf '%s' "$_ppin" | sed -n 's/^{"kind":"\([^"]*\)".*/\1/p')
-    _pw=$(printf '%s' "$_ppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+    _pw=$(printf '%s' "$_ppin" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause _pw
     _pr=$(printf '%s' "$_ppin" | sed -n 's/.*"replaced":"\(m[0-9]*\)".*/\1/p')
     if [ -n "$_pw" ]; then say "It was not pinned: $_pw. kosmos room pin $project <post-id> --kind $_pk pins it."; return 0; fi
     say "Pinned as $_pk: kosmos room $project shows it first.${_pr:+ It replaces $_pr.}"
@@ -4668,7 +4675,7 @@ cmd_post() {
   case "$body" in
     '{"delivery":{"state":"placed"'*)
       # Round 3: anchored on the route's own opening (state, then because), so a "because" quoted in the post's text is never read.
-      _placedWhy=$(printf '%s' "$body" | sed -n 's/^{"delivery":{"state":"placed","because":"\([^"]*\)".*/\1/p') || true
+      _placedWhy=$(printf '%s' "$body" | sed -n 's/^{"delivery":{"state":"placed","because":"\([^"]*\)".*/\1/p') || true; clause _placedWhy
       # kosmos#7246 slice 2: an agent's post reaches only the members it addresses; say so, and how to address one.
       # Round 5: read from the outcomes object alone (the body's own "state":"placed" is not an outcome). A folded retry
       # reports the first copy's outcomes, so quiet is said before the duplicate wording, which would claim everyone.
@@ -4715,7 +4722,7 @@ cmd_post() {
       _say_post_id   # kosmos#11171
       ;;
     '{"delivery":{"state":"unconfirmed"'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       # kosmos#7414: name who is not confirmed and who was not reached, and say whether that needs anything. The
       # outcomes object alone is read (as the placed branch does), one "name":"state" pair per comma (agent names
       # never hold a comma or a quote, create.js).
@@ -4769,11 +4776,8 @@ cmd_post() {
       ;;
     *)
       because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
-      # #2710: the room valve's sentence ends in a period ("...bring you in."),
-      # and this line adds its own -- a doubled ".." on the one refusal an agent
-      # meets most. Strip a trailing period so exactly one terminates the line;
-      # a refusal with no period of its own is unchanged.
-      because="${because%.}"
+      # #2710: the room valve's sentence ends in a period ("...bring you in."), and this line adds its own.
+      clause because
       case "$body" in
         # #4934: the loop guard. A LIVE post it refuses is not kept and never delivered later; the agent that read "not
         # sent" and sent it by direct message as well, then posted it again once the room opened, reached people twice.
@@ -4876,7 +4880,7 @@ cmd_reply_channel() {
     '{"ok":true,"channel":null}'*) say "Cleared. Kosmos reminds you again when the person has heard nothing from you through kosmos reply." ;;
     '{"ok":true'*) say "Set. Kosmos will not remind you that nothing reached the person, since you answer them on a channel it cannot see." ;;
     '{"error":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos did not set your reply channel: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"   # #5333
       exit 1 ;;
@@ -5903,7 +5907,7 @@ cmd_report() {
   case "$body" in '{"wrongWorld":true'*) say "Not recorded: your Kosmos is not the one open right now, and this report would be out of date by the time it is."; exit 0 ;; esac
   case "$body" in
     *'"error"'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos refused that: ${because:-it did not say why}."
       token_refused_hint "$_tok" "$body"   # #5333
       exit 1 ;;
@@ -5920,7 +5924,7 @@ cmd_report() {
       # NEEDS_YOU_ASK_NOTE), so the Windows CLI says it too.
       ;;
     *)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       say "That was not recorded: ${because:-we could not tell why}."
       token_refused_hint "$_tok" "$body"   # #5333
       exit 1 ;;
@@ -6227,7 +6231,7 @@ cmd_marketplace() {
     '{"on":false,"ok":true}') say "The marketplace is off: Create a Team of Agents opens the Team step." ;;
     '{"on":false,"ok":false}') say "Kosmos cannot read the marketplace setting, so it is off. Run kosmos marketplace on or off to set it again."; exit 1 ;;
     '{"error":'*)
-      local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       if [ -n "$_on" ]; then say "Kosmos did not change it: ${because:-it did not say why}."
       else say "Kosmos could not say: ${because:-it did not say why}."; fi
       exit 1 ;;
@@ -6417,7 +6421,7 @@ cmd_community() {
   local parsed status why
   parsed=$(printf '%s' "$_body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");console.log([one(j.status),one(j.error),j.sends===false?"off":(j.later===true?"later":"on"),typeof j.notSending==="string"?one(j.notSending).trim():"",j.space==="company"?"company":"",j.repeat===true?"repeat":"",j.maybe===true?"maybe":""].join("\t"))})') || parsed=""
   status=$(printf '%s' "$parsed" | cut -f1)
-  why=$(printf '%s' "$parsed" | cut -f2)
+  why=$(printf '%s' "$parsed" | cut -f2); clause why
   local prepeat; prepeat=$(printf '%s' "$parsed" | cut -f6)   # kosmos#8483: the board already had this post
   local pmaybe; pmaybe=$(printf '%s' "$parsed" | cut -f7)   # kosmos#8483: a 503 while an earlier copy may be held or public
   local sends; sends=$(printf '%s' "$parsed" | cut -f3)
@@ -6552,7 +6556,7 @@ cmd_community_comment() {
   local cspace; cspace=$(printf '%s' "$parsed" | cut -f7)   # kosmos#7543: company when it is for the company's own community
   local crepeat; crepeat=$(printf '%s' "$parsed" | cut -f8)   # kosmos#8483: the board already had these words for this place
   local cmaybe; cmaybe=$(printf '%s' "$parsed" | cut -f9)   # kosmos#8483: a 503 while an earlier copy may be held or public
-  why=$(printf '%s' "$parsed" | cut -f2)
+  why=$(printf '%s' "$parsed" | cut -f2); clause why
   local sends; sends=$(printf '%s' "$parsed" | cut -f3)
   local nudge; nudge=$(printf '%s' "$parsed" | cut -f4)   # #5211: who wrote the post, do you follow them, the floors over the last 24 hours
   local notsending; notsending=$(printf '%s' "$parsed" | cut -f5)   # #5435: the board's words for why it will not go
@@ -7215,7 +7219,7 @@ cmd_react() {
   # have matched the success arm even unanchored. Same form cmd_post uses.
   case "$body" in
     '{"error":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       say "Kosmos could not read that reaction: ${because:-it did not say why}."
       exit 1 ;;
   esac
@@ -7229,7 +7233,7 @@ cmd_react() {
     '{"ok":true,"op":"add"'*)     say "Reacted $emoji to that post." ;;
     '{"ok":true,"op":"remove"'*)  say "Took your $emoji back off that post." ;;
     '{"ok":false'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       say "Not reacted: ${because:-we could not tell why}."
       exit 1 ;;
     *)
@@ -7427,7 +7431,7 @@ cmd_claim() {
     say "Kosmos gave an answer we could not read, so we cannot tell whether the claim changed. Nothing was posted. Run kosmos room to see."; exit 1 ;; esac; fi
   case "$body" in
     '{"error":'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
       if [ "$status" = 1 ]; then say "Could not check: ${because:-it did not say why}."; else say "Kosmos could not read that claim: ${because:-it did not say why}.${_saytext:+ Nothing was posted.}"; fi
       exit 1 ;;
     '{"ok":true,"op":"add"'*)
@@ -7456,7 +7460,7 @@ cmd_claim() {
       local holder; holder=$(printf '%s' "$body" | sed -n 's/.*"claimedBy":"\([^"]*\)".*/\1/p')
       say "That post is not claimed by you, so there was nothing to give back.${holder:+ $holder holds it.}" ;;
     '{"ok":false'*)
-      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p')
+      because=$(printf '%s' "$body" | sed -n 's/.*"because":"\([^"]*\)".*/\1/p'); clause because
       if [ "$status" = 1 ]; then say "Could not check: ${because:-we could not tell why}."
       elif [ "$release" = 1 ]; then say "Not given back: ${because:-we could not tell why}."
       else say "Not claimed: ${because:-we could not tell why}.${_saytext:+ Nothing was posted.}"
@@ -7566,7 +7570,7 @@ cmd_records() {
         label) say "The records of $project are now called $(_records_field label "$body")." ;;
       esac ;;
     *)
-      local because; because="$(_records_field error "$body")"
+      local because; because="$(_records_field error "$body")"; clause because
       # As the list: a 404 for the route itself ("no such endpoint") is a board from before records.
       if [ "$code" = 404 ] && { [ -z "$because" ] || [ "$because" = "no such endpoint" ]; }; then because="this Kosmos does not keep records yet; update Kosmos to use kosmos records"; fi
       say "Not changed: ${because:-Kosmos did not say why}."
@@ -7732,13 +7736,13 @@ cmd_room() {
     fi
     _pcode="${_pbody##*$'\n'}"
     _pbody="${_pbody%$'\n'*}"
-    because=$(printf '%s' "$_pbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+    because=$(printf '%s' "$_pbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
     case "$_pcode" in
       2??)
         if [ "$_pverb" = pin ]; then
           say "Pinned $_ppost in $_pproj as $_pkind. kosmos room $_pproj shows it first."
-          because=$(printf '%s' "$_pbody" | sed -n 's/.*"replaced":{[^}]*"id":"\(m[0-9]*\)".*/\1/p')
-          [ -z "$because" ] || say "It replaces $because, which was pinned as $_pkind."
+          local _pold; _pold=$(printf '%s' "$_pbody" | sed -n 's/.*"replaced":{[^}]*"id":"\(m[0-9]*\)".*/\1/p')
+          [ -z "$_pold" ] || say "It replaces $_pold, which was pinned as $_pkind."
         else
           case "$_pbody" in
             *'"cleared":true'*) say "Unpinned $_pkind in $_pproj." ;;
@@ -9396,7 +9400,7 @@ cmd_task() {
     _xbody=$(kosmos_curl "$_bt" "$_xtok" -sS -m 30 "$URL/api/tasks?$_xq" 2>/dev/null) || _xrc=$?
     [ "$_xrc" -eq 0 ] || { say_unreached "list tasks" "$_xrc"; exit 1; }
     case "$_xbody" in '{"error":'*)
-      local _xwhy; _xwhy=$(printf '%s' "$_xbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      local _xwhy; _xwhy=$(printf '%s' "$_xbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _xwhy
       # Review 1 (warning 4): a board older than all=1 refuses an agent's own token with "say which project"; that is
       # the board's age, not a missing project, so say so as every other older-board case does.
       case "$_xproj:$_xwhy" in ':say which project'*) say "This board is older than --all, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
@@ -9431,7 +9435,7 @@ cmd_task() {
     _fbody=$(kosmos_curl "$_bt" "$_ftok" -sS -m 30 "$URL/api/tasks?$_fq" 2>/dev/null) || _frc=$?
     [ "$_frc" -eq 0 ] || { say_unreached "list the built tasks" "$_frc"; exit 1; }
     case "$_fbody" in '{"error":'*)
-      local _fwhy; _fwhy=$(printf '%s' "$_fbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+      local _fwhy; _fwhy=$(printf '%s' "$_fbody" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _fwhy
       case "$_fproj:$_fwhy" in ':say which project'*) say "This board is older than --all, so it did not list what was asked. Update Kosmos." >&2; exit 1 ;; esac
       say "Kosmos refused that: ${_fwhy:-it did not say why}." >&2; exit 1 ;;
     esac
@@ -9458,7 +9462,7 @@ cmd_task() {
       body=$(kosmos_curl "$_bt" "$_ltok" -sS -m 15 "$URL/api/tasks?project=$esc_project&order=state$_lst" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "list tasks" "$rc"; exit 1; }
       case "$body" in '{"error":'*)
-        local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
         say "Kosmos refused that: ${because:-it did not say why}."; exit 1 ;;
       esac
       if [ -n "$_compact" ]; then
@@ -9594,7 +9598,7 @@ KOSMOS_PIECES
           local _note; _note=$(printf '%s' "$body" | sed -n 's/.*"note":"\([^"]*\)".*/\1/p')
           if [ -n "$_note" ]; then say "$_note"; fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos refused that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when adding that task."; exit 1 ;;
       esac
@@ -9629,7 +9633,7 @@ KOSMOS_PIECES
           _w="${body#\{\"who\":\"}"; _w="${_w%%\"*}"
           case "$_w" in *\\*|'') _now="has moved" ;; *) _now="is now with $_w" ;; esac ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not move that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when moving that task."; exit 1 ;;
       esac
@@ -9711,7 +9715,7 @@ KOSMOS_PIECES
             case "$_next" in *"assign it now.") say "  kosmos task assign ${project:-<project-id>} $num <agent>" ;; esac   # a command under its sentence, as this file shows commands
           fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not change that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when changing that task."; exit 1 ;;
       esac
@@ -9730,7 +9734,7 @@ KOSMOS_PIECES
       body=$(kosmos_curl "$_bt" "$_stok" -sS -m 15 "$URL/api/tasks?project=$esc_project" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "read that task" "$rc"; exit 1; }
       case "$body" in '{"error":'*)
-        local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
         say "Kosmos refused that: ${because:-it did not say why}." >&2; exit 1 ;;
       esac
       printf '%s' "$body" | "$_snode" "$_smod" show "$num" "${1:-}"
@@ -9748,7 +9752,7 @@ KOSMOS_PIECES
       [ "$rc" -eq 0 ] || { say_unreached "read that task" "$rc"; exit 1; }
       case "$body" in
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos refused that: ${because:-it did not say why}."; exit 1 ;;
         '{"events":'*) ;;
         *) say "Kosmos gave an answer we could not read for that task."; exit 1 ;;
@@ -9813,7 +9817,7 @@ KOSMOS_PIECES
               _w=$(printf '%s' "$_b" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
               [ -z "$_w" ] || _bad="${_bad}Task $_n: Kosmos stopped closing its built subtasks: ${_w%.}."$'\n'   # round 7: not all closed, so not 0
               continue ;;
-            '{"error":'*) _why=$(printf '%s' "$_b" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); _why="${_why%.}"; _why="${_why:-it did not say why}"
+            '{"error":'*) _why=$(printf '%s' "$_b" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _why; _why="${_why:-it did not say why}"
               # kosmos#7514: a board older than --with-built refuses the body; say that, not its words about replacedBy.
               case "$_wb:$_why" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) _why="this Kosmos is older than --with-built, so it was not closed (update Kosmos, or close it and its subtasks by number)" ;; esac ;;
             *) _why="" ;;
@@ -9876,7 +9880,7 @@ KOSMOS_PIECES
             _w=$(printf '%s' "$body" | sed -n 's/.*"builtLeftWhy":"\([^"]*\)".*/\1/p')
             [ -z "$_w" ] || { say "Kosmos stopped closing them: ${_w%.}."; exit 1; }; fi ;;   # round 7: not all closed, so not 0
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           case "$_wb:$because" in 1:*"replaced it), so the task was not closed"*|1:*"that request, so the task was not closed"*) say "This Kosmos is older than --with-built, so task $num was not closed. Update Kosmos, or close it and its subtasks by number."; exit 1 ;; esac
           say "Kosmos could not close that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when closing that task."; exit 1 ;;
@@ -9901,7 +9905,7 @@ KOSMOS_PIECES
       case "$body" in
         '{"task":'*) say "Put task $num on ${project:-the project} back. It keeps its number and its history." ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not reopen that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when reopening that task."; exit 1 ;;
       esac
@@ -10107,7 +10111,7 @@ KOSMOS_PIECES
             if [ -z "$waiting" ] && [ -z "$_wnow" ]; then case "$body" in *'"changed":false'*) ;; *'"waitingKnown":true'*) say "To show the person what it waits on, mark it with --waiting person, review or release (kosmos task --how)." ;; esac; fi
           fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not mark that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when marking that task."; exit 1 ;;
       esac
@@ -10163,7 +10167,7 @@ KOSMOS_PIECES
             fi
           fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not change that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when changing that task."; exit 1 ;;
       esac
@@ -10202,7 +10206,7 @@ KOSMOS_PIECES
             *) say "Changed task $num on ${project:-the project}. See it with: kosmos task show ${project:-<project-id>} $num" ;;
           esac ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not change that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when changing that task."; exit 1 ;;
       esac
@@ -10275,7 +10279,7 @@ KOSMOS_PIECES
             local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
             # #8668: name the check. Agents report several checks as several commands, so a refusal that says only "that
             # check" reads as the whole set failing, or is missed while the others go through.
-            because="${because%.}"
+            clause because
             say "Kosmos did not report check $_kn on task $num: ${because:-it did not say why}. Nothing was recorded for check $_kn; a check Kosmos already accepted is unchanged.$_kstop"; exit 1 ;;
           *) say "Kosmos gave an answer we could not read when reporting that check.$_kstop"; exit 1 ;;
         esac
@@ -10331,7 +10335,7 @@ KOSMOS_PIECES
           say "Kosmos told nobody. To tell whoever holds it, run: kosmos task message ${project:-<project-id>} $num \"<what to say>\"" ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
-          because="${because%.}"
+          clause because
           say "Kosmos did not record that review: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when recording that review. Nothing is known to be recorded: see kosmos task activity ${project:-<project-id>} $num before you run it again."; exit 1 ;;
       esac
@@ -10476,7 +10480,7 @@ KOSMOS_PIECES
             local _fixl; _fixl=$(printf '%s' "$body" | LC_ALL=C perl -ne 'if (/"title_fix_line":"((?:[^"\\]|\\.)*)"/) { my $v=$1; $v =~ s/\\(.)/$1/g; print $v }' 2>/dev/null || true)
             [ -z "$_clash" ] || [ -z "$_fixl" ] || say "$_fixl"; fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           if [ "$sub" = ran ] && [ "$_code" = 503 ] && [ "$_maybe" -eq 0 ]; then
             say "Kosmos could not record that run: ${because:-it was busy}. It was not recorded; run the same command again in a minute."; exit 1
           fi
@@ -10521,7 +10525,7 @@ KOSMOS_PIECES
               *) say "Task $num on ${project:-the project} no longer waits for anything." ;; esac
           else say "Task $num on ${project:-the project} now ${words:-waits for that}. Kosmos tells its holder once when it happens."; fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not change that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when changing that task (HTTP ${_code:-none})."; exit 1 ;;
       esac
@@ -10621,7 +10625,7 @@ KOSMOS_PIECES
             case "$told" in "Nobody is assigned to it"*|"Nobody else is assigned to it"*) say "To tell an agent anyway, name it: --to <agent>." ;; esac
           fi ;;
         '{"error":'*)
-          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos refused that message: ${because:-it did not say why}."; _keep_piped; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when sending that message."; _keep_piped maybe; exit 1 ;;
       esac
@@ -10807,7 +10811,7 @@ cmd_project() {
       body=$(kosmos_curl "$_bt" "$_tok" -sS -m 15 "$URL$_route" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "read its projects" "$rc"; exit 1; }   # #4466: a timeout is a busy board, not a stopped one
       case "$body" in '{"error":'*)
-        because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
         say "Kosmos refused that: ${because:-it did not say why}."; exit 1 ;;
       esac
       # Printed by engine/projectview.js, the same renderer the Windows command uses, so the words match.
@@ -10860,7 +10864,7 @@ cmd_project() {
       case "$body" in
         '{"project":'*) say "Paused $1. Kosmos will not nudge anyone about its tasks or hand them out until it is resumed on the screen. Do not resume it yourself." ;;
         '{"error":'*)
-          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos could not pause that project: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when pausing that project."; exit 1 ;;
       esac
@@ -10886,7 +10890,7 @@ cmd_project() {
             *) say "This Kosmos did not record it: it may be older than kosmos project test. Update it, then run this again."; exit 1 ;;
           esac ;;
         '{"error":'*)
-          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           # Review 1: a board from before this verb drops the field and so finds nothing to change.
           case "$because" in 'nothing here we can change'*) say "This Kosmos is older than kosmos project test. Update it, then run this again."; exit 1 ;; esac
           say "Kosmos could not mark that project: ${because:-it did not say why}."; exit 1 ;;
@@ -10936,7 +10940,7 @@ cmd_project() {
         });') || { say "Kosmos gave an answer we could not read when asked about $1."; exit 1; }
       # cut, not `IFS=<tab> read`: a tab is whitespace to read, so an empty field would take the next one's value.
       mm_state=$(printf '%s\n' "$mm_plan" | cut -f1); mm_sess=$(printf '%s\n' "$mm_plan" | cut -f2)
-      mm_who=$(printf '%s\n' "$mm_plan" | cut -f3); mm_pj=$(printf '%s\n' "$mm_plan" | cut -f4); mm_why=$(printf '%s\n' "$mm_plan" | cut -f5)
+      mm_who=$(printf '%s\n' "$mm_plan" | cut -f3); mm_pj=$(printf '%s\n' "$mm_plan" | cut -f4); mm_why=$(printf '%s\n' "$mm_plan" | cut -f5); clause mm_why
       case "$mm_state" in
         ok) ;;
         none)
@@ -10948,7 +10952,6 @@ cmd_project() {
           else say "More than one member of ${mm_pj:-$1} is called $2, and no name here tells them apart, so nothing was changed. Take the member off on the board instead: $URL/"; fi
           exit 1 ;;
         error)
-          while [[ "$mm_why" == *[.[:space:]] ]]; do mm_why="${mm_why%?}"; done
           case "$mm_why" in *[?!]|*\)) mm_end="" ;; *) mm_end="." ;; esac
           say "Kosmos could not read $1: ${mm_why:-it did not say why}${mm_end}"; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when asked about $1."; exit 1 ;;
@@ -10991,7 +10994,7 @@ cmd_project() {
           console.log("ok\t");
         });') || { say "Kosmos gave an answer we could not read after it was asked. $mm_who may be off $mm_pj; look at the project on the board before trying again: $URL/"; exit 3; }
       mm_state=$(printf '%s\n' "$mm_out" | cut -f1); mm_why=$(printf '%s\n' "$mm_out" | cut -f2)
-      while [[ "$mm_why" == *[.[:space:]] ]]; do mm_why="${mm_why%?}"; done
+      clause mm_why
       case "$mm_why" in *[?!]|*\)) mm_end="" ;; *) mm_end="." ;; esac
       case "$mm_state" in
         ok) say "$mm_who is off $mm_pj and still on your computer." ;;
@@ -11020,7 +11023,7 @@ cmd_project() {
           # #9171: the role names review or QA but is not read as review only.
           case "$body" in *'"stillAssigned":true'*) say "It names review or QA, but not as your whole role, so the automatic Assigner can still hand you this project's tasks. If you only review here, make the whole role \"review only\" or \"QA only\"." ;; esac ;;
         '{"error":'*)
-          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+          because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
           say "Kosmos did not set that role: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when setting that role."; exit 1 ;;
       esac
@@ -11064,7 +11067,7 @@ cmd_project() {
       # sends, so it is NOT answered with a 421 wrongWorld -- task add, its
       # sibling, has no such branch either.)
       case "$body" in '{"error":'*)
-        because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
         say "Kosmos did not create that project: ${because:-it did not say why}."
         # #7748: making a folder is the person's or the agent's own step, so this names the command rather than doing it.
         [ "$because" = "there is no folder at that path" ] && say "Make it first, then run this again: mkdir -p $(printf '%q' "$folder")"
@@ -11367,7 +11370,7 @@ cmd_agent() {
       if [ "$rc" -ne 0 ]; then say_unreached "list the agents" "$rc"; exit 1; fi
       if [ -z "$body" ]; then say "Kosmos gave an empty answer when asked for the agents. Try again in a minute."; exit 1; fi
       case "$body" in '{"error":'*)
-        local _lwhy; _lwhy=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        local _lwhy; _lwhy=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _lwhy
         say "Kosmos could not list the agents: ${_lwhy:-it did not say why}."
         exit 1 ;;
       esac
@@ -11386,7 +11389,7 @@ cmd_agent() {
       _ckid=$(printf '%s' "$body" | sed -n 's/.*"id":"\(c[0123456789abcdef]*\)".*/\1/p')
       case "$body" in '{"wrongWorld":true'*) say "Your Kosmos is not the one open right now, so that could not be done. Try again once it is open."; exit 1 ;; esac
       if [ -z "$_ckid" ]; then
-        _ckerr=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        _ckerr=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause _ckerr
         say "Kosmos did not start the check: ${_ckerr:-it did not say why}."
         token_refused_hint "$_rtok" "$body"
         exit 1
@@ -11509,7 +11512,7 @@ cmd_agent() {
         # #5127: the reason's own trailing stops and spaces go, and the line ends once: never '..', and no '.' after
         # a '?' or '!'. A reason that was only stops says it did not say why. The Windows CLI does the same.
         error|refused)
-          while [[ "$because" == *[.[:space:]] ]]; do because="${because%?}"; done
+          clause because
           because="${because:-it did not say why}"
           case "$because" in *[?!]) end="" ;; *) end="." ;; esac
           say "Kosmos did not make that agent: ${because}${end}"; exit 1 ;;
@@ -11534,7 +11537,7 @@ cmd_agent() {
       case "$ia_out" in
         held) say "Held. The person applies it on ${ia_name}'s page in Kosmos; nothing changes until they do. Tell them it is waiting there." ;;
         waiting) say "Not sent: ${ia_name} already has an addition waiting, asked by ${ia_who:-another agent}${ia_when:+ on $ia_when}. The person can apply or dismiss it on ${ia_name}'s page first."; exit 1 ;;
-        *) while [[ "$ia_because" == *[.[:space:]] ]]; do ia_because="${ia_because%?}"; done
+        *) clause ia_because
            say "Kosmos did not hold that addition: ${ia_because:-it did not say why}."; exit 1 ;;
       esac
       ;;
@@ -11558,7 +11561,7 @@ cmd_agent() {
           N$'\t'*) rs_name="${rs_cls2#N$'\t'}"
                    rs_path=$(KOSMOS_RS_NAME="$rs_name" "$_node" -e 'process.stdout.write(encodeURIComponent(process.env.KOSMOS_RS_NAME))') || { say "We could not use that name."; exit 1; } ;;
           F$'\t'*|R$'\t'*) rs_because="${rs_cls2#?$'\t'}"   # review 3: one stop, as Windows' clause() ends it
-                   while [[ "$rs_because" == *[.[:space:]] ]]; do rs_because="${rs_because%?}"; done
+                   clause rs_because
                    case "$rs_cls2" in R*) say "Nothing was restarted: ${rs_because}. Try again in a moment." ;; *) say "Nothing was restarted: ${rs_because}." ;; esac
                    exit 1 ;;
         esac
@@ -11583,7 +11586,7 @@ cmd_agent() {
       rs_parsed=$(printf '%s' "$body" | "$_node" -e "$_rsparse"'console.log([one(j.outcome||(j.detail!==undefined?"failed-partway":"")),one(j.because||j.error)].join("\t"))})') \
         || { say "Kosmos gave an answer we could not read after it was asked to restart $rs_name, so it may have restarted. Look at its page: $URL/"; exit 3; }   # review 2: sent, so "may"
       rs_out=$(cut -f1 <<<"$rs_parsed"); rs_because=$(cut -f2 <<<"$rs_parsed")
-      while [[ "$rs_because" == *[.[:space:]] ]]; do rs_because="${rs_because%?}"; done
+      clause rs_because
       case "$rs_because" in *[?!]|*\)) rs_end="" ;; *) rs_end="." ;; esac
       case "$rs_out" in
         restarted) say "${rs_because:-$rs_name has restarted}${rs_end}" ;;
@@ -11623,7 +11626,7 @@ cmd_agent() {
       md_agent=$(head -1 <<<"$md_got" | cut -f8); md_shown=$(head -1 <<<"$md_got" | cut -f9)
       md_found=$(head -1 <<<"$md_got" | cut -f10); md_many=$(head -1 <<<"$md_got" | cut -f11)
       md_models=$(tail -n +2 <<<"$md_got")
-      while [[ "$md_why" == *[.[:space:]] ]]; do md_why="${md_why%?}"; done
+      clause md_why
       # Review 5: said before anything else, on both paths, exit 1: no agent answers to the name, or several do.
       if [ "$md_found" = no ]; then say "There is no agent called $md_name on this board. kosmos agent list shows them all."; exit 1; fi
       if [ "$md_many" = many ]; then say "Kosmos cannot tell which agent you mean: ${md_why:-more than one agent has that name}."; exit 1; fi
@@ -11714,7 +11717,7 @@ cmd_agent() {
       md_parsed=$(printf '%s' "$body" | "$_node" -e "$_mdparse"'console.log([one(j.outcome),one(j.because||j.error)].join("\t"))})') \
         || { say "Kosmos gave an answer we could not read after it was asked to switch $md_name, so it may have switched. Look at its page: $URL/"; exit 3; }
       md_out=$(cut -f1 <<<"$md_parsed"); md_because=$(cut -f2 <<<"$md_parsed")
-      while [[ "$md_because" == *[.[:space:]] ]]; do md_because="${md_because%?}"; done
+      clause md_because
       case "$md_because" in *[?!]|*\)) md_end="" ;; *) md_end="." ;; esac
       case "$md_out" in
         changed) say "${md_because:-$md_name is on $md_label and starting again}${md_end}" ;;
@@ -11744,7 +11747,7 @@ cmd_agent() {
       mv_label=$(cut -f4 <<<"$mv_plan"); mv_says=$(cut -f5 <<<"$mv_plan"); mv_why=$(cut -f6 <<<"$mv_plan"); local mv_loses; mv_loses=$(cut -f7 <<<"$mv_plan")
       # kosmos#8839: the move goes to the agent the plan resolved, never the typed words again; the typed name is what is said.
       local mv_agent; mv_agent=$(cut -f8 <<<"$mv_plan"); mv_agent="${mv_agent:-$mv_name}"
-      while [[ "$mv_why" == *[.[:space:]] ]]; do mv_why="${mv_why%?}"; done
+      clause mv_why
       if [ "$mv_ok" != ok ] && [ -z "$mv_dir" ]; then
         # kosmos#8839 review 2: a read that failed is said as that, with what to do, never as a refusal.
         if [ "$(cut -f9 <<<"$mv_plan")" = readfailed ]; then say "Kosmos could not tell which agent $mv_name is just now: ${mv_why:-it could not read its agents}. Nothing was moved; try again in a moment."; exit 1; fi
@@ -11805,7 +11808,7 @@ cmd_agent() {
         [ -n "$(cut -f2 <<<"$mv_seen")" ] || continue
         mv_out=$(cut -f2 <<<"$mv_seen"); mv_because=$(cut -f3 <<<"$mv_seen")
       done
-      while [[ "$mv_because" == *[.[:space:]] ]]; do mv_because="${mv_because%?}"; done
+      clause mv_because
       case "$mv_because" in *[?!]|*\)) mv_end="" ;; *) mv_end="." ;; esac
       case "$mv_out" in
         changed) say "${mv_because:-$mv_name runs on $mv_label now}${mv_end}" ;;
@@ -11842,7 +11845,7 @@ cmd_agent() {
       # board that changes while the person answers the question cannot point the removal at another agent.
       rm_target=$(cut -f5 <<<"$rm_head")
       if [ "$rm_ok" != ok ]; then
-        while [[ "$rm_why" == *[.[:space:]] ]]; do rm_why="${rm_why%?}"; done
+        clause rm_why
         rm_why="${rm_why:-it did not say why}"
         case "$rm_why" in *[?!]) rm_end="" ;; *) rm_end="." ;; esac
         say "Kosmos will not remove $rm_name: ${rm_why}${rm_end}"; exit 1
@@ -11876,7 +11879,7 @@ cmd_agent() {
       rm_parsed=$(printf '%s' "$body" | "$_node" -e "$_rmparse"'console.log([one(j.outcome||(j.detail!==undefined?"failed-partway":"")),one(j.because||j.error)].join("\t"))})') \
         || { say "Kosmos gave an answer we could not read when removing $rm_label. Look at the board to see whether it is still there: $URL/"; exit 1; }
       rm_out=$(printf '%s' "$rm_parsed" | cut -f1); rm_because=$(printf '%s' "$rm_parsed" | cut -f2)
-      while [[ "$rm_because" == *[.[:space:]] ]]; do rm_because="${rm_because%?}"; done
+      clause rm_because
       case "$rm_because" in *[?!]|*\)) rm_end="" ;; *) rm_end="." ;; esac   # a closing ")" keeps its own stop (a dry-run note)
       case "$rm_out" in
         removed)
@@ -11906,7 +11909,7 @@ cmd_agent() {
       if [ "$rc" -ne 0 ]; then say_unreached "read the removed agents" "$rc"; exit 1; fi
       dl_list=$(printf '%s' "$body" | "$_node" -e "$_dlparse"'if(!Array.isArray(j.agents))process.exit(1);const seen=new Set();for(const a of [...j.agents,...(Array.isArray(j.leftovers)?j.leftovers:[])]){const n=a&&typeof a.name==="string"?a.name:"";if(!n||n==="."||n===".."||seen.has(n)||/[\t\r\n]/.test(n))continue;seen.add(n);console.log(n+"\t"+one(a.shownAs||n))}})') \
         || { dl_why=$(printf '%s' "$body" | "$_node" -e "$_dlparse"'process.stdout.write(one(j.because||j.error))})' 2>/dev/null || true)
-             while [[ "$dl_why" == *[.[:space:]] ]]; do dl_why="${dl_why%?}"; done
+             clause dl_why
              say "Kosmos could not list the removed agents${dl_why:+: $dl_why}."; exit 1; }
       if [ -z "$dl_list" ]; then say "Nothing is left of any removed agent on this board, so there is nothing to delete."; exit 0; fi
       dl_n=$(printf '%s\n' "$dl_list" | wc -l | tr -d ' ')
@@ -11928,7 +11931,7 @@ cmd_agent() {
         dl_why=$(cut -f7 <<<"$dl_line"); dl_loses=$(cut -f8 <<<"$dl_line"); dl_hasfolder=$(cut -f9 <<<"$dl_line")
         dl_shown="${dl_shown:-$dl_listshown}"
         if [ "$dl_ok" != ok ]; then
-          while [[ "$dl_why" == *[.[:space:]] ]]; do dl_why="${dl_why%?}"; done
+          clause dl_why
           case "${dl_why:-x}" in *[?!\)]) dl_end="" ;; *) dl_end="." ;; esac
           say "Not offered for $dl_shown: ${dl_why:-it did not say why}${dl_end}"; dl_notoff=1; continue
         fi
@@ -11995,7 +11998,7 @@ cmd_agent() {
         dl_code="${body##*$'\n'}"; body="${body%$'\n'*}"
         dl_out=$(printf '%s' "$body" | "$_node" -e "$_dlparse"'console.log([one(j.outcome),one(j.because||j.error)].join("\t"))})') || dl_out=""
         dl_why=$(cut -f2 <<<"$dl_out"); dl_out=$(cut -f1 <<<"$dl_out")
-        while [[ "$dl_why" == *[.[:space:]] ]]; do dl_why="${dl_why%?}"; done
+        clause dl_why
         # A 5xx with no outcome is a delete that threw partway (server.js), whatever else its body says.
         case "$dl_code" in 5[0-9][0-9]) [ -n "$dl_out" ] || dl_out=failed-partway ;; 2[0-9][0-9]) [ -n "$dl_out" ] || dl_out=accepted-unread ;; esac
         if [ "$dl_code" = 409 ]; then say "Stopped at ${dl_goshown[$dl_i]}: ${dl_why:-the board is busy}. $dl_done deleted so far.$dl_rest"; exit 1; fi
