@@ -2165,7 +2165,9 @@ if [ -z "$adopt" ]; then
       _held_bin="${_held%%$'\n'*}"; _held_set=""
       case "$_held" in *$'\n'"SETTINGS /"*) _held_set="${_held#*$'\n'SETTINGS }"; _held_set="${_held_set%%$'\n'*}" ;; esac
       case "$_held_bin" in
-        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ]; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); PERM_ARGS=(); else _held="NOSET"; fi ;;
+        # The merge above read PERM_ARGS[1] as its one file, so a held start replaces PERM_ARGS only while it is empty or
+        # exactly (--settings <file>); any other shape keeps the person's own copy with its own arguments, said as NOSET.
+        "BIN /"*"/claude-held/"*) if [ -n "$_held_set" ] && [ -f "$_held_set" ] && { [ -z "${PERM_ARGS[0]+x}" ] || { [ "${PERM_ARGS[0]}" = --settings ] && [ -n "${PERM_ARGS[1]+x}" ] && [ -z "${PERM_ARGS[2]+x}" ]; }; }; then CLAUDE="${_held_bin#BIN }"; HELD_ARGS=(--settings "$_held_set"); PERM_ARGS=(); else _held="NOSET"; fi ;;
         "BIN /"*) CLAUDE="${_held_bin#BIN }" ;;
       esac
       unset _held_bin _held_set
@@ -2175,7 +2177,7 @@ if [ -z "$adopt" ]; then
     case "${_held:-}" in "BIN /"*) ;; NOSET)
       # Review 4: the held copy was picked but its settings file was not there at launch: the person's own copy starts,
       # and the board says why rather than "not recorded".
-      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && { printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/.${SESSION:?}.json.$$" && mv -f "${_hd:?}/agents/.${SESSION:?}.json.$$" "${_hd:?}/agents/${SESSION:?}.json"; } 2>/dev/null || rm -f "${_hd:?}/agents/.${SESSION:?}.json.$$" 2>/dev/null ;; esac
       unset _hd ;;
     *)
       case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && rm -f "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
