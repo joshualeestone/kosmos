@@ -404,7 +404,9 @@ test('#9760: the Bedrock row has no address and no key page; its models are Bedr
   const v = compat.VENDORS.bedrock;
   assert.equal(compat.kindOf(v), 'aws');
   assert.equal(v.baseUrl, null); assert.equal(v.checkUrl, null); assert.equal(v.keyPage, null);
-  for (const m of v.models) assert.match(m, /^us\.anthropic\.claude-/, m);
+  // The exact ids, as Claude Code 2.1.351 names them for Bedrock (read from the installed program 2026-12-17). A change
+  // here is a deliberate edit of the row; no live AWS account has confirmed them yet (#9760 piece 1c).
+  assert.deepEqual([...v.models], ['us.anthropic.claude-sonnet-5-5', 'us.anthropic.claude-opus-5-5', 'us.anthropic.claude-haiku-5-5']);
   assert.ok(v.regions.length > 0);
   for (const id of ['deepseek', 'glm', 'minimax', 'kimi']) assert.equal(compat.kindOf(compat.VENDORS[id]), 'key', id);
 });
@@ -460,6 +462,12 @@ test('#9760: the Bedrock check is local: it reads only AWS section names, sends 
     assert.equal((await compat.validateLive({ ...ep, profile: 'keyed' })).state, compat.STATE.UNKNOWN);
     assert.equal((await compat.validateLive({ ...ep, profile: 'default' })).state, compat.STATE.UNKNOWN);
     assert.deepEqual(sent, [], 'the Bedrock check sent a request');
+    // The launch removes AWS_CONFIG_FILE, so the agent never reads a file it names: neither does the check.
+    const elsewhere = nodePath.join(awsHome, 'elsewhere-config');
+    fs.writeFileSync(elsewhere, '[profile onlythere]\n');
+    const prevCfg = process.env.AWS_CONFIG_FILE; process.env.AWS_CONFIG_FILE = elsewhere;
+    try { assert.equal((await compat.validateLive({ ...ep, profile: 'onlythere' })).state, compat.STATE.NONE); }
+    finally { if (prevCfg === undefined) delete process.env.AWS_CONFIG_FILE; else process.env.AWS_CONFIG_FILE = prevCfg; }
     // Control: the same fetcher IS used by a key vendor, so the empty list above means something.
     await compat.validateLive({ vendor: 'deepseek', model: 'deepseek-chat', key: 'sk-0123456789abcdef' });
     assert.equal(sent.length, 1);

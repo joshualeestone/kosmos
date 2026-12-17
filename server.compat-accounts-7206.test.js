@@ -359,3 +359,21 @@ test('#9793: Kimi is refused, stored nowhere and sent no key while only DeepSeek
     assert.equal(on.vendors.some((v) => v.id === 'kimi'), true, 'CONTROL: with its own switch on, Kimi is offered');
   } finally { sw.setVendorAt(SANDBOX, 'kimi', false); }
 });
+
+test('#9760: with Bedrock\'s switch on, the add route still refuses it (its form is piece 1b) and GET does not offer it', { skip: SKIP_COMPAT_MAC }, async () => {
+  const sw = require('./test-support/compat-switch');
+  sw.setVendorAt(SANDBOX, 'bedrock', true);
+  try {
+    const urls = vendorAnswers(hasModels);
+    for (const body of [{ vendor: 'bedrock', profile: 'acme', region: 'us-east-1' }, { vendor: 'bedrock', key: KEY }]) {
+      const r = await post('/api/accounts/compat', { ...body, label: 'br' });
+      assert.equal(r.status, 400);
+      assert.match((await r.json()).error, /AWS Bedrock is not available in Kosmos yet/);
+    }
+    assert.equal(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br')), false, 'a Bedrock folder was made');
+    assert.deepEqual(urls, []);
+    const status = await (await fetch(base + '/api/accounts/compat')).json();
+    assert.equal(status.vendors.some((v) => v.id === 'bedrock'), false, 'the page was offered Bedrock');
+    assert.equal(status.vendors.some((v) => v.id === 'deepseek'), true, 'CONTROL: the list itself is not empty');
+  } finally { sw.setVendorAt(SANDBOX, 'bedrock', false); }
+});

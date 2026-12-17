@@ -63,6 +63,7 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
 - The page is untouched: /api/accounts/compat lists only key-kind vendors, so even with compat-bedrock-on the page
   never offers its key form for Bedrock; the #6233 menu-words test exempts bedrock by name, and the exemption goes red
   the moment a menu row appears (1b removes it).
-- The add route builds a profile and region account for an AWS-kind vendor, so 1b needs only the page.
+- The add route refuses an AWS-kind vendor even with its switch on (round 1): it takes keys only, and 1b brings the
+  profile form and its route together.
 - Model defaults for a Bedrock agent: Sonnet, Opus and Haiku ids from the row; the small, fast model is Haiku.
 - Tests: 66 in the four vendor files, 352 in the eleven other files that name the touched code; all pass.

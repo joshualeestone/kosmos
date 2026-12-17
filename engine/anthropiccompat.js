@@ -355,13 +355,14 @@ async function validateLive(ep, opts) {
    else, and never sends anything. So it can say NONE for a profile that does not exist and never CONNECTED: whether
    AWS accepts the profile, and offers the model there, is a live check that needs a signed request and a real account
    (#9760 piece 1c). */
-function awsFilesHome() { return process.env.AGENT_WORKFORCE_HOME || os.homedir(); }
+/* The default files only: the launch removes AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE (LAUNCH_VARS), so the
+   agent reads ~/.aws, and so does this, from the same home the account folders are read from. */
 function awsProfileNames() {
   const names = new Set();
   let readAny = false;
   const files = [
-    [process.env.AWS_CONFIG_FILE || path.join(awsFilesHome(), '.aws', 'config'), true],
-    [process.env.AWS_SHARED_CREDENTIALS_FILE || path.join(awsFilesHome(), '.aws', 'credentials'), false],
+    [path.join(homeDir(), '.aws', 'config'), true],
+    [path.join(homeDir(), '.aws', 'credentials'), false],
   ];
   for (const [file, isConfig] of files) {
     let text;
