@@ -79253,7 +79253,11 @@ function memberInStep(m, one) {
           : why === 'gave_up' ? one.state === 'connection_lost' && phase(one) === 'gave_up'
             : why === 'own_bound' || why === 'kos_refused' ? !!(one.ownBound && one.ownBound.raised === true)   // kos_refused: kosmos#10454's raised ownBound
               : why === 'delivery_stall' ? !!one.deliveryStall : false;
-    if (still) return true;
+    /* kosmos#11361: these three can carry a delivery stall beside them, and the engine's Dismiss key then names both
+       ('own_bound+delivery_stall', projects.needsDismissKey). So the stall half must agree too, or for one projects poll
+       the row keeps a key from before a stall began or after it cleared. The engine's STALL_COMPOUNDABLE. */
+    const withStall = ['crash_loop', 'own_bound', 'kos_refused'].includes(why);
+    if (still && (!withStall || !!m.deliveryStall === !!one.deliveryStall)) return true;
   }
   return m.state === one.state && !!m.deliveryStall === !!one.deliveryStall && looping(m) === looping(one)
     && phase(m) === phase(one) && (m.needsYouHere !== 'question' || String(m.because || '') === String(one.because || ''));
