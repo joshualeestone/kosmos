@@ -206,8 +206,6 @@ test('#5316: the logo list strips the new suffix as it strips "coming soon"', ()
 /* #5316 review 3: Add a provider's option (museAsk) says the same words as its state, without the browser queue. */
 // eslint-disable-next-line no-new-func
 const loadAsk = new Function('document', 'fetch', `
-  ${grabLine('const ACCT_ADD_INTRO =')}
-  ${grabLine('const ACCT_ADD_INTRO_MUSE =')}
   ${grabLine('const MUSE_NOT_HERE =')}
   function acctAddPickSay() {}
   function pjSentence(b) { return typeof b === 'string' && b ? b : ''; }

@@ -74,7 +74,7 @@ function doors() {
   ].join('\n');
   const picked = [];
   const fn = new Function('document', 'acctPick', 'frConnActive', 'ACCT_FLOW_LAST',
-    'ACCT_ADD_TITLE', 'ACCT_ADD_INTRO', 'picked',
+    'ACCT_ADD_TITLE', 'picked',
     // #3566: openAcctAdd also clears the Gemini/Grok key step (acctApikeyShow(null)).
     'acctApikeyShow',
     // #3939: openAcctAdd also puts Meta Muse's step away and asks whether it is offered.
@@ -85,7 +85,7 @@ function doors() {
     // #3939 slice 3c-2: openAcctAdd also counts the visit and clears the line beside the picker.
     'let ACCT_REAUTH_DIR = null;\nlet ACCT_ADD_RETURN_FOCUS = null;\nlet ACCT_ADD_VISIT = 0;\nlet ACCT_MUSE_ASKING = null;\nconst acctAddPickSay = () => {};\nconst acctPolicyNote = () => {};   // kosmos#8938: openAcctAdd shows the providers the company allows\nconst acctQwenShow = () => {};   // #5977: openAcctAdd puts the Qwen step away too\nconst acctCompatShow = () => {};   // #7206: and the DeepSeek step\nconst compatAsk = () => Promise.resolve(false);   // #7206: whether DeepSeek is offered\nconst loginAdvInert = () => {};   // kosmos#7198: each opener makes the login notices inert (render-refreshlogin-5407 D3)\nconst acctFlowReset = () => {};   // kosmos#11265: each opener empties the code field (render-signin-again-11265)\n' + src);
   const api = fn(dom.document, (w, o) => picked.push([w, o]), () => false, null,
-    'Add a provider', 'Pick which AI provider you want to connect.', picked, () => {}, () => {}, () => {});
+    'Add a provider', picked, () => {}, () => {}, () => {});
   return { dom, api, picked };
 }
 
@@ -104,6 +104,7 @@ test('pressing sign-in-again on a row aims the ONE flow at that account', () => 
   assert.match(dom.els.get('acct-add-t').textContent, /Sign in again/);
   assert.match(dom.els.get('acct-add-in').textContent, /her@example\.com/, 'the dialog does not say which account this is for');
   assert.match(dom.els.get('acct-add-in').textContent, /does not make a second one/, 'the dialog does not promise the thing the card is about');
+  assert.equal(dom.els.get('acct-add-in').hidden, false, '#9760: the sign-in-again sentence is written to a hidden line');
   assert.match(dom.els.get('acct-claude-warn').innerHTML, /sign in as her@example\.com/,
     'the warning still tells her to sign in to the OTHER account, which is the wrong instruction here');
 });
@@ -137,6 +138,9 @@ test('🛑 the stock door CLEARS the aim, so + Add a provider can never quietly 
   assert.equal(dom.els.get('acct-add-t').textContent, 'Add a provider', 'the dialog kept the reauth title');
   assert.equal(dom.els.get('acct-provider-field').hidden, false, 'the provider chooser stayed hidden');
   assert.equal(dom.els.get('acct-add').textContent, 'Start the sign-in', 'the button kept the reauth label');
+  // #9760: Add a provider has no intro, so the sign-in-again sentence is cleared and its line hidden.
+  assert.equal(dom.els.get('acct-add-in').textContent, '', 'the sign-in-again sentence stayed on Add a provider');
+  assert.equal(dom.els.get('acct-add-in').hidden, true, 'the empty intro line is still shown');
 });
 
 test('one button, two requests, and never a plain start', () => {

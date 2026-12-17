@@ -22,7 +22,7 @@ const noteText = new Function(page.lift(SCRIPT, 'acctPolicyNoteText') + '\nretur
 
 test('the lifted pieces exist (a rename here would make every assertion vacuous)', () => {
   assert.match(SCRIPT, /acctPolicyNote\(\);\s+\/\/ kosmos#8938/, 'openAcctAdd calls acctPolicyNote');
-  assert.match(HTML, /<p class="rm-small" id="acct-add-in">[^\n]*<\/p>\n\s+<!-- kosmos#8938[^\n]*-->\n\s+<p class="rm-small" id="acct-policy-note" hidden><\/p>/, 'the note sits under the intro');
+  assert.match(HTML, /<p class="rm-small" id="acct-add-in"(?: hidden)?>[^\n]*<\/p>\n\s+<!-- kosmos#8938[^\n]*-->\n\s+<p class="rm-small" id="acct-policy-note" hidden><\/p>/, 'the note sits under the intro');
 });
 
 test('a company list is said in the menu words the server sends', () => {
