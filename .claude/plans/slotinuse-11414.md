@@ -26,6 +26,10 @@ test each). This replaces the sentence agreed in `signedoutacct-5948.md`; that p
 - Claude has no such row, and "Connect another" takes no name. Its row and the way back are kosmos#11422. Before this
   change the next Claude account, whoever's it was, took the folder.
 
+- A folder that is gone altogether (deleted by hand) while agents still name it is not asked about, as in #11412. Asking
+  there too would leave no free folder at all whenever the agents' jobs cannot all be read, since every folder then
+  counts as in use.
+
 ## Also covered
 Sign in again for ChatGPT takes its temporary folder from the same place and deletes it afterwards. It now passes over a
 signed-out folder agents name. kosmos#11417 gives that sign-in a folder of its own.
