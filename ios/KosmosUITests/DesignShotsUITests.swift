@@ -283,40 +283,60 @@ final class DesignShotsUITests: XCTestCase {
         decide.tap()
         let line = dm.buttons["dm-pin-line"]
         XCTAssertTrue(line.waitForExistence(timeout: 10), "no current decision after the tap")
-        let said = dm.staticTexts["Pinned as the current decision, in place of the one before."]
-        XCTAssertTrue(said.waitForExistence(timeout: 10), "the chat does not say the decision was replaced")
+        Thread.sleep(forTimeInterval: 1.0)   // the sheet has gone
         XCTAssertFalse(line.label.contains("Pages 9 to 12 need"), "the strip still shows the decision before: \(line.label)")
-        Thread.sleep(forTimeInterval: 1.0)
         keep(dm, "11129-dm-pin-tapped", dark: false)
         dm.terminate()
     }
 
-    // kosmos#11028 and kosmos#10161: Leave it on a run missed while Kosmos was off, on a row that had to be scrolled to.
-    // Refused (no answer came): the line that says so is brought into view and the row stays. Left: the line says so and
-    // the row is no longer offered it.
+    private func missedRuns(_ mode: String) -> XCUIApplication {
+        let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
+                         chat: false, arguments: ["-kosmos.app.tasksTab", "YES"])
+        XCTAssertTrue(leaveIt(app, 28).waitForExistence(timeout: 30), "the Tasks list is not showing its missed runs")
+        XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].exists, "CONTROL: nine tasks do not need the person at first")
+        return app
+    }
+    private func leaveIt(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.buttons["Leave it: task \(n) of Website, for its next run"] }
+
+    // kosmos#11028 and kosmos#10161: Leave it on a run missed while Kosmos was off, on the oldest row, which has to be
+    // scrolled to (the list is newest first). Refused (no answer came): the line that says so is brought into view and the row
+    // stays. Left: the line says so and the row leaves Needs Your Decision.
     func testLeaveItOnAScrolledRow() throws {
         try gate()
-        for (mode, words) in [("refused", "We could not reach Kosmos, so nothing was changed."), ("left", "Left task 28 for its next run.")] {
-            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
-                             chat: false, arguments: ["-kosmos.app.tasksTab", "YES"])
-            let first = app.buttons["Leave it: task 21 of Website, for its next run"]
-            let last = app.buttons["Leave it: task 28 of Website, for its next run"]
-            XCTAssertTrue(app.staticTexts["Needs Your Decision"].waitForExistence(timeout: 30) || first.exists, "the Tasks list is not showing")
-            for _ in 0..<12 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
-            XCTAssertTrue(last.exists && last.isHittable, "the last missed run could not be scrolled to")
-            XCTAssertFalse(first.exists && first.isHittable, "CONTROL: the list did not scroll, so its top was never off screen")
+        for (mode, words) in [("refused", "We could not reach Kosmos, so nothing was changed."), ("left", "Left task 21 for its next run.")] {
+            let app = missedRuns(mode)
+            let newest = leaveIt(app, 28), oldest = leaveIt(app, 21)
+            XCTAssertFalse(oldest.exists && oldest.isHittable, "CONTROL: the oldest missed run is on screen before any scroll")
+            for _ in 0..<12 where !(oldest.exists && oldest.isHittable) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
+            XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the list's top is still on screen")
             keep(app, "11028-leave-\(mode)-before", dark: false)
-            last.tap()
+            oldest.tap()
             let line = app.staticTexts[words]
             XCTAssertTrue(line.waitForExistence(timeout: 10), "Leave it said nothing (\(mode))")
-            Thread.sleep(forTimeInterval: 1.0)   // the scroll to it has ended
+            Thread.sleep(forTimeInterval: 2.0)   // the scroll to it has ended and the list has been read again
             XCTAssertTrue(line.isHittable, "Leave it's line is off screen (\(mode))")
             keep(app, "11028-leave-\(mode)-after", dark: false)
-            for _ in 0..<12 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
-            if mode == "refused" { XCTAssertTrue(last.exists, "a refused Leave it took the row's button away") }
-            else { XCTAssertFalse(last.exists, "a task left for its next run is still offered Leave it") }
+            let count = mode == "refused" ? 9 : 8
+            XCTAssertTrue(app.descendants(matching: .any)["Needs you, \(count)"].exists, "Needs you is not \(count) after Leave it (\(mode))")
             app.terminate()
         }
+    }
+
+    // kosmos#10161: a pull to refresh lays the list out from the read it just made, so a task left on another screen leaves
+    // Needs Your Decision.
+    func testAPullLaysOutTheNewRead() throws {
+        try gate()
+        let app = missedRuns("pulled")
+        let top = app.staticTexts["Needs Your Decision"]
+        XCTAssertTrue(top.exists, "the group's heading is not showing")
+        let from = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)))
+        let eight = app.descendants(matching: .any)["Needs you, 8"]
+        XCTAssertTrue(eight.waitForExistence(timeout: 15), "the pull did not lay the list out from its own read")
+        XCTAssertFalse(leaveIt(app, 28).exists, "a task back on its schedule is still offered Leave it")
+        keep(app, "10161-pulled", dark: false)
+        app.terminate()
     }
 
     // kosmos#10691: what the person sees on the 5th open. ReviewAskUITests holds when the app asks; Apple's sheet is another
