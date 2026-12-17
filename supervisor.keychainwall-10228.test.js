@@ -645,7 +645,7 @@ test('behind the wall launchd refuses its job list; outside the wall, in the sam
 });
 
 /* The ruling's step 4 put one sentence about this in the Add a provider dialog. Taken out 2026-12-17 (Splinter, on Josh's ruling
-   that the app shows only what a person needs to use it): the privacy policy says it instead. */
+   that the app shows only what a person needs to use it); it belongs in the privacy policy (chaoskosmos-site PR #270). */
 test('the Add a provider dialog does not explain what an agent can read', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
   const start = page.indexOf('id="acct-add-modal"');

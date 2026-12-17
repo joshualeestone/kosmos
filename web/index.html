@@ -12085,6 +12085,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
   place-items: center; font-size: .875rem; font-weight: 700; }
 .acct-connbox .fr-check.ok .fr-mark {
   background: rgba(184,137,32,.13); border: 1px solid rgba(184,137,32,.4); color: var(--warn-ink); }   /* a fixed dark brown here was near invisible in dark */
+.acct-connbox .fr-check > div:last-child { min-width: 0; overflow-wrap: anywhere; }   /* a long email wraps on a phone */
 /* With nothing under the title, the title sits level with the mark. */
 .acct-connbox .fr-check:has(.fr-cdetail:empty) { align-items: center; }
 .acct-connbox .fr-cdetail:empty { display: none; }
