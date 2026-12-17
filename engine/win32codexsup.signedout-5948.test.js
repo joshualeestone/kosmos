@@ -255,6 +255,24 @@ test('kosmos#11389 CONTROL: the same wiring with only the per-turn read switched
   assert.deepEqual(kept.files.get('grokstale'), ['m1'], 'still kept, still signed out');
 });
 
+test('kosmos#11389: a rebuild that moves the CLI home starts a fresh conversation; the same home resumes it', async (t) => {
+  const asked = [];
+  const runTurn = async (o) => { asked.push(o.sessionId || null); return OK; };   // OK carries sessionId conv-1
+  const home = { now: 'C:/keyhome' };
+  const rekey = () => ({ XAI_API_KEY: 'k', GEMINI_CLI_HOME: home.now });
+  const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await settle();
+  h.send('b', () => {});
+  await settle();
+  home.now = 'C:/accounthome';   // the key went away, so Gemini's home moved
+  h.send('c', () => {});
+  await settle();
+  // CONTROL: turn b, on the same home, resumed the conversation turn a made; only turn c, on a new home, did not.
+  assert.deepEqual(asked, [null, 'conv-1', null], 'resume ids asked for, per turn');
+});
+
 test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with', async (t) => {
   const seen = [];
   const runTurn = async (o) => { seen.push((o.env && o.env.XAI_API_KEY) || null); return OK; };

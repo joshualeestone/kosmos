@@ -279,6 +279,26 @@ test('kosmos#11389: a hook file that cannot be written is said in the log once, 
   assert.equal(lines.length, 2, 'three turns on one home and one on another said: ' + JSON.stringify(lines));
 });
 
+test('kosmos#11389: once the hook file is set up, the same failure coming back is said again', { skip: NODE_UNSAFE_HERE }, () => {
+  const root = path.join(fs.realpathSync.native(SANDBOX), 'xhook11389b');
+  const acct = path.join(root, 'acct1');
+  fs.mkdirSync(acct, { recursive: true });
+  const mod = fakeAccounts(root, { [acct]: 'apikey' });
+  const bad = path.join(SANDBOX, 'a"b', 'x.js');
+  const good = path.join(fs.realpathSync.native(SANDBOX), 'bin', 'grok-report-bridge.js');
+  const said = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };
+  try {
+    keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bad });
+    keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bad });
+    keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: good });   // set up
+    keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bad });
+  } finally { process.stderr.write = write; }
+  const lines = said.filter((l) => l.includes('Grok report and edit hooks were not set up'));
+  assert.equal(lines.length, 2, 'said on the first failure and again after it was set up: ' + JSON.stringify(lines));
+});
+
 test('kosmos#8348: outside a test run the grok turn env names the bridge create.js births the hook with', () => {
   // A swallowed TypeError here (a missing export) would make the heal dead code that every injected test hides.
   const want = require('./create').grokBridgePath();
