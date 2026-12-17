@@ -70,11 +70,12 @@ function command(providerWord, name) {
   return 'kosmos accounts key ' + clean(providerWord) + ' "' + clean(name) + '" --stdin';
 }
 
-/* The refusals both CLIs say before anything is sent, so the two cannot drift. A key is piped in from a file or a
-   variable; the example is Git Bash's (in PowerShell, text piped into kosmos never reaches it, and `<` is refused). */
+/* The refusals both CLIs say before anything is sent, so the two cannot drift. The example reads the key from a file
+   the person saved it in (not a shell variable, which child processes can see), in Git Bash or a Mac or Linux terminal
+   (in PowerShell, text piped into kosmos never reaches it, and `<` is refused). */
 const SAY = Object.freeze({
   agent: (p, n) => 'A key is your person\'s to put on an account, not an agent\'s. Tell the person who runs this computer: ' + command(p, n),
-  pipe: (p, n) => 'Pipe it in from Git Bash or a Mac or Linux terminal: printf \'%s\' "$KEY" | ' + command(p, n),
+  pipe: (p, n) => 'Give it from a file, in Git Bash or a Mac or Linux terminal: ' + command(p, n) + ' < key.txt',
   empty: (p, n) => 'No key came on standard input, so no key was changed. ' + SAY.pipe(p, n),
   tooLong: 'No key was changed: what came on standard input is too long to be a key.',
   cutShort: 'No key was changed: the key on standard input stopped arriving without ending, so it may be cut short.',

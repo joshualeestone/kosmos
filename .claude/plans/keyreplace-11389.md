@@ -81,6 +81,15 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
 - The PR body states the dependency: merge after #11407. Before merge, CI's Linux and macOS runs of
   cli.accountkey-11389.test.js are read for their test count (not only the exit code), since this box cannot run them.
 
+## Review round 5
+- Fixed: the Mac/Linux "restart" sentence no longer prints a literal `<name>` placeholder; the pipe example reads the
+  key from a file (`... --stdin < key.txt`), not a shell variable a child process could see.
+- Not changed, with reasons: (a) merge order: Baron's pool orders this after #11407 (confirmed 12-17 12:53), and the
+  PR body says so; (b) "an old 401 keeps the row rejected for 5 minutes after a replace": not so; both the Grok and
+  Gemini row builders in GET /api/accounts return the row unchanged unless the observation verdict is "working", so a
+  rejection never badges a key row; (c) one shared isOwnAccountDir for both modules: the two modules already mirror
+  each other function by function, and the rule is three lines.
+
 ## Left for later, on purpose
 - One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests
