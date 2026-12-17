@@ -12,7 +12,14 @@
 #
 #   tools/promote-run.sh --site <site checkout> --version <V> --sha <Mac sha256, 8+> --linux-sha <8+> \
 #       --setup-sha <installer sha256, 8+> --commit <site commit that published V on staging> \
-#       --approval "<who said GO, when, naming what>" [--port N] [--force --hand-check "<text>"]
+#       --approval "<who said GO, when, naming what>" [--port N] [--force --hand-check "<text>"] \
+#       [--claude-passed <file> [--claude-passed-lower]]
+#
+# --claude-passed (kosmos#11337): the file the #10779 watch writes (tools/claude-redraw.js), exactly {"version":"x.y.z"}.
+# It is committed with the pointers as dist/claude-passed.json, which boards on every channel read (PR #11335), so it
+# moves only at a promote, never at a staging cut. It never stops a promote: a missing, unreadable or malformed file, or a
+# version lower than the one already published, leaves the published copy as it is and says so in one line. A lower
+# version is published only with --claude-passed-lower.
 #
 # Exit: 0  PROMOTE-DONE        promoted, committed, pushed and deployed (or already live)
 #       20 PROMOTE-HELD        a gate could not tell; dist/latest.json was not written
@@ -39,20 +46,21 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND=""
+SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND="" CP="" CPLOWER=0
 usage() { echo "promote-run: $*" >&2; echo "usage: promote-run.sh --site <dir> --version <V> --sha <8+> --linux-sha <8+> --setup-sha <8+> --commit <site commit> --approval \"<words>\" [--port N] [--force --hand-check \"<text>\"]" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
     --force) FORCE=1; continue ;;
-    --site|--version|--sha|--linux-sha|--setup-sha|--commit|--approval|--port|--hand-check)
+    --claude-passed-lower) CPLOWER=1; continue ;;
+    --site|--version|--sha|--linux-sha|--setup-sha|--commit|--approval|--port|--hand-check|--claude-passed)
       [ $# -gt 0 ] || usage "$a needs a value"; val="$1"; shift ;;
     *) usage "unknown argument $a" ;;
   esac
   case "$a" in
     --site) SITE="$val" ;; --version) V="$val" ;; --sha) MSHA="$val" ;; --linux-sha) LSHA="$val" ;;
     --setup-sha) SSHA="$val" ;; --commit) NC="$val" ;; --approval) APPROVAL="$val" ;; --port) PORT="$val" ;;
-    --hand-check) HAND="$val" ;;
+    --hand-check) HAND="$val" ;; --claude-passed) CP="$val" ;;
   esac
 done
 [ -n "$SITE" ] && [ -n "$V" ] && [ -n "$MSHA" ] && [ -n "$LSHA" ] && [ -n "$SSHA" ] && [ -n "$NC" ] && [ -n "$APPROVAL" ] || usage "every one of --site --version --sha --linux-sha --setup-sha --commit --approval is required"
@@ -62,6 +70,7 @@ for h in "$MSHA" "$LSHA" "$SSHA"; do [[ "$h" =~ ^[0-9a-f]{8,64}$ ]] || usage "a 
 [ -z "$PORT" ] || [[ "$PORT" =~ ^[0-9]+$ ]] || usage "--port must be a number (got '$PORT')"
 [ "$FORCE" = 0 ] || [ "${#HAND}" -ge 20 ] || usage "--force needs --hand-check \"<what you checked on $V, and how>\" (20 or more characters; promote-channel.sh then applies its own check)"
 [ "$FORCE" = 1 ] || [ -z "$HAND" ] || usage "--hand-check goes with --force"
+[ "$CPLOWER" = 0 ] || [ -n "$CP" ] || usage "--claude-passed-lower goes with --claude-passed"
 SITE="$(cd "$SITE" 2>/dev/null && pwd)" || usage "--site is not a folder"
 
 # Test seams (tools/test-promote-run-10350.sh): each names a stand-in script. Unset, the real commands run.
@@ -142,6 +151,31 @@ ptr_field() { local x; x="$(sed -n "s/.*\"$1\": *\"\\([^\"]*\\)\".*/\\1/p")"; pr
 starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]; }
 promote_subject="$V: promote to prod"
+# kosmos#11337: the Claude Code version a board may move to. Echoes "x.y.z" for an exact {"version":"x.y.z"} with at
+# most one trailing newline, nothing otherwise. Never more than 64 bytes are read.
+cp_version() { local raw; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"; raw="${raw%$'\n'}"
+  [[ "$raw" =~ ^\{\"version\":\"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\"\}$ ]] || return 1
+  printf '%s' "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"; }
+cp_lower() { local a b i; IFS=. read -r -a a <<< "$1"; IFS=. read -r -a b <<< "$2"   # is $1 lower than $2?
+  for i in 0 1 2; do [ "${a[$i]}" -lt "${b[$i]}" ] && return 0; [ "${a[$i]}" -gt "${b[$i]}" ] && return 1; done; return 1; }
+# Writes and stages dist/claude-passed.json when --claude-passed names a version to publish (returns 0); otherwise says
+# why in one line and returns 1. It never stops the promote.
+claude_passed() {
+  local want have t
+  [ -n "$CP" ] || return 1
+  want="$(cp_version "$CP")" || { echo "claude-passed: $CP is missing, unreadable or not exactly {\"version\":\"x.y.z\"}; the published dist/claude-passed.json is left as it is"; return 1; }
+  if have="$(cp_version "$SITE/dist/claude-passed.json")"; then
+    [ "$want" = "$have" ] && { echo "claude-passed: $want is already the published version"; return 1; }
+    if cp_lower "$want" "$have" && [ "$CPLOWER" = 0 ]; then
+      echo "claude-passed: $want is lower than the published $have; left as it is (--claude-passed-lower publishes a lower one)"; return 1
+    fi
+  fi
+  t="$(mktemp "$SITE/dist/.claude-passed.XXXXXX")" || { echo "claude-passed: could not make a temp file in $SITE/dist; left as it is"; return 1; }
+  printf '{"version":"%s"}\n' "$want" > "$t" && mv -f "$t" "$SITE/dist/claude-passed.json" && git -C "$SITE" add -- dist/claude-passed.json \
+    || { rm -f "$t"; git -C "$SITE" checkout -q HEAD -- dist/claude-passed.json 2>/dev/null || rm -f "$SITE/dist/claude-passed.json"
+         echo "claude-passed: could not write dist/claude-passed.json; left as it is"; return 1; }
+  echo "claude-passed: publishing $want (was ${have:-none})"; return 0
+}
 promote_trailer="Promote-Run: $V ${MSHA:0:8}"   # marks a pointer commit this script made (a hand-made one has the same subject)
 REPO="$(cd "$HERE/.." && pwd)"
 
@@ -176,7 +210,7 @@ git -C "$SITE" merge -q --ff-only origin/main \
 ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not count site commits ahead of origin"
 if [ "$ahead" != 0 ]; then
   # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
-  extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|setup|setup\.sha256)$')"
+  extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|dist/claude-passed\.json|setup|setup\.sha256)$')"
   [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
@@ -319,6 +353,7 @@ for pair in dist/latest-staging.json:dist/latest.json dist/latest-linux-staging.
 done
 F=(dist/latest.json dist/latest-linux.json)
 git -C "$SITE" diff --quiet -- setup setup.sha256 || F+=(setup setup.sha256)
+claude_passed && F+=(dist/claude-passed.json)
 if git -C "$SITE" diff --quiet HEAD -- "${F[@]}"; then
   echo "pointers already committed"
 else
