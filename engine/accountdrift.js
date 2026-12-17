@@ -42,7 +42,9 @@ function launchCcd(name, opts = {}) {
   const file = linux ? require('./linuxjob').unitPath(name) : create.plistPath(name);
   let text;
   try {
-    if (!opts.readText) create.refuseRealLaunchReadUnderTest(file);   // kosmos#10167 (it passes any file outside the real launch folder)
+    // kosmos#10167: passes any file outside the real launch folder. Its throw is swallowed here like any failed read;
+    // it also sets process.exitCode, which fails the test file that tried.
+    if (!opts.readText) create.refuseRealLaunchReadUnderTest(file);
     text = (opts.readText || ((f) => fs.readFileSync(f, 'utf8')))(file);
   } catch { return null; }
   // When the file last changed (null when unknown): a process older than that was started from an earlier version.

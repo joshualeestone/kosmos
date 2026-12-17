@@ -11241,7 +11241,7 @@ async function paneCcdReadAsync(target) {
    never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
    skips; a landed read that changed what was known clears the advisory's cache, so the next poll shows it. Read again
    after LOGIN_ADV_TTL_MS, or after PANE_LOGIN_RETRY_MS when the last read settled nothing. */
-const paneCcdWarm = new Map();   // target -> { at, gotAt, asking, have, got, gen, seen }
+const paneCcdWarm = new Map();   // target -> { at, gotAt, asking, have, got, gen, seen, whole, wholeAt }
 /* Splinter's review: a sign-in that completes bumps loginexpiry's generation, which already clears the advisory's own
    cache; a pane read under an older generation is read again on the next poll too (served as it was until the new read
    lands), so a sign-in never waits on this cache's TTL. Entries no poll has asked about for two TTLs are dropped (review
@@ -11259,7 +11259,10 @@ function paneCcdReadWarm(target, now = Date.now()) {
     Promise.resolve().then(() => paneCcdReadAsync(target)).then((got) => {
       const next = got || { ccd: undefined, pid: null };
       const changed = !e.have || !e.got || e.got.ccd !== next.ccd;
-      e.got = next; e.have = true; e.gotAt = began;   // kosmos#11388: when the reading now held was taken
+      e.got = next; e.have = true; e.gotAt = began;
+      // kosmos#11388: the last whole reading and when it was taken, kept through a read that failed, so the account
+      // notice does not blink off for one bad ps; its process must still be alive for it to count.
+      if (next.ccd !== undefined && /^\d+$/.test(String(next.pid || ''))) { e.whole = next; e.wholeAt = began; }
       if (changed) loginAdvCache.at = 0;
     }, () => {}).then(() => { e.asking = false; });
   }
@@ -11277,7 +11280,7 @@ function notePaneRead(target, got, now) {
   if (e) e.seen = now;   // the pane is still there, whatever this read found: its kept reading is not pruned as gone
   if (!got || !/^\d+$/.test(String(got.pid || '')) || got.ccd === undefined) return got;   // only a whole reading
   if (e && e.asking) return got;
-  paneCcdWarm.set(target, { at: now, gotAt: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now });
+  paneCcdWarm.set(target, { at: now, gotAt: now, asking: false, have: true, got, gen: require('./loginexpiry').loginGeneration(), seen: now, whole: got, wholeAt: now });
   return got;
 }
 
@@ -11510,14 +11513,19 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   const home = (seams && seams.home) || require('node:os').homedir();
   const read = seams && seams.read ? seams.read : (target) => {
     const w = paneCcdWarm.get(target);
-    return w && w.have && w.got ? { ...w.got, readAt: Number.isFinite(w.gotAt) ? w.gotAt : null } : null;
+    return w && w.whole ? { ...w.whole, readAt: Number.isFinite(w.wholeAt) ? w.wholeAt : null } : null;
   };
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
   const launchOf = seams && seams.launch ? seams.launch : (name) => ad.launchCcd(name, { platform });
   const startsOf = seams && seams.startsOf ? seams.startsOf : (pids) => ad.startsOf(pids);
+  // The launch file is read again each login TTL for the same process (a file fixed by hand is seen, and its new
+  // mtime then says the fix waits for a restart); a new process reads it at once. The start stays with the process.
   const entry = (name, pid) => {
     const e = accountDriftLaunch.get(name);
-    if (e && e.pid === pid && (e.got || nowMs - e.at < LOGIN_ADV_TTL_MS)) return e;
+    if (e && e.pid === pid) {
+      if (nowMs - e.at >= LOGIN_ADV_TTL_MS) { e.got = launchOf(name); e.at = nowMs; }
+      return e;
+    }
     const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined, startAt: 0, asking: false };
     accountDriftLaunch.set(name, fresh);
     return fresh;
@@ -11552,10 +11560,10 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   // rounded down, so a start after the reading is certain); an unknown reading time says nothing.
   const readHere = (e, readAt) => readAt != null && e.start != null && e.start <= readAt;
   const groups = ad.groupDrifts(found.map(([n, d, e, readAt]) => [n, afterFile(e) && readHere(e, readAt) ? d : null]));
-  if (!groups.length) return groups;
   /* The names the person gave them, and each account's email (null when unreadable: the page then names the folder),
      as the login notice does; both kept a login TTL, so a notice that stands is not a file read per poll. */
   for (const [k, e] of accountDriftLook) if (nowMs - e.at >= LOGIN_ADV_TTL_MS) accountDriftLook.delete(k);
+  if (!groups.length) return groups;
   const look = (key, f) => {   // an entry still here is inside its TTL (pruned just above)
     if (accountDriftLook.has(key)) return accountDriftLook.get(key).v;
     const v = f();
@@ -11571,6 +11579,11 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
     running: accountDriftLabel(g.running, home), launched: accountDriftLabel(g.launched, home),
     runningEmail: look('e:' + JSON.stringify(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + JSON.stringify(g.launched), () => emailOf(g.launched)) }))
     .filter((g) => !(g.runningEmail && g.runningEmail === g.launchedEmail));
+}
+
+// A fault in this notice costs the notice, never the snapshot.
+function safeAccountDrifts(panes, nowMs) {
+  try { return computeAccountDrifts(panes, nowMs); } catch { return []; }
 }
 
 function computeLoginAdvisories(panes, nowMs, opts = {}) {
@@ -12437,7 +12450,7 @@ function snapshot() {
     clientUpdates: computeClientUpdates(panes, nowMs),
     // kosmos#11388: agents on another AI account than their launch file names: [{ agents, names, running, launched,
     // runningEmail, launchedEmail }]; running/launched are a folder's last part, '' for the home folder, null for default.
-    accountDrifts: computeAccountDrifts(panes, nowMs),
+    accountDrifts: safeAccountDrifts(panes, nowMs),
   };
 }
 
@@ -12784,6 +12797,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   computeLoginAdvisories,
   computeClientUpdates,
   computeAccountDrifts,   // kosmos#11388
+  safeAccountDrifts,
   setAccountDriftSeamsForTests: (seams) => { accountDriftSeams = seams || null; accountDriftLaunch.clear(); accountDriftLook.clear(); },
   paneReadOfPs,
   envSeenInPs,

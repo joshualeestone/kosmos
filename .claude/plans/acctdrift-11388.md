@@ -28,8 +28,10 @@ is silent.
    no readable Claude job), `folderOf`, `sameAccount(a, b, home)`, `driftOf(read, launched, home)` and
    `groupDrifts(readings)`.
 2. engine/status.js: `computeAccountDrifts(panes, nowMs)` looking at the reading the login notice keeps in the warm map
-   (it never asks for one, so it adds no read and resets no cache). Judged only while the process that reading came
-   from is alive and started before the reading was taken, and the launch file is read once per process (again when the pid
+   (it never asks for one, so it adds no read and resets no cache; it keeps the last whole reading through a failed
+   one, so a standing notice does not blink off for one bad ps). A fault in it returns no notice, never a failed
+   snapshot. Judged only while the process that reading came
+   from is alive and started before the reading was taken, and the launch file is read once per process and again each login TTL, so a file fixed by hand is seen (again when the pid
    changes; a failed read is tried again after a login TTL). A difference counts only when the process started after
    the launch file last changed (ps start time, to the second, against the file's change time; the shared second
    counts, since #11382's wrong-account restart follows the write at once; the start is read in the background, one

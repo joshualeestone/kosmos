@@ -110,18 +110,21 @@ test('the snapshot field: drifted Claude agents grouped with names, emails and f
   try { assert.deepEqual(await looked([pane('ann')], 1e12), [], 'Windows judges nothing'); } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('a move is never judged across two processes: the launch file is read once per process, again when the pid changes', async () => {
+test('a move is never judged across two processes: the launch file is read again each TTL and when the pid changes, and a process older than the file waits for its restart', async () => {
   let read = { ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '100' }, file = { ccd: '/acct/a', mtimeMs: 1 }, reads = 0;
-  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => read, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => { reads++; return file; }, emailOf: () => null, displayName: (n) => n });
+  // pid 100 started before the new file is written (2e9); 200 and 300 are restarts after it.
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => read, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, p === '100' ? 1e9 : 3e9])), launch: () => { reads++; return file; }, emailOf: () => null, displayName: (n) => n });
   try {
     const look = (t) => looked([pane('ann')], t);
     assert.deepEqual(await look(1e12), [], 'same account');
-    file = { ccd: '/acct/b', mtimeMs: 2 };   // the move writes the new launch file; the old process still runs on a
+    assert.deepEqual(await look(1e12 + 1000), [], 'same account');
+    assert.equal(reads, 1, 'the launch file was read again inside a TTL');
+    file = { ccd: '/acct/b', mtimeMs: 2e9 };   // the move writes the new launch file after the process started; it still runs on a
     assert.deepEqual(await look(1e12 + 10 * 60 * 1000), [], 'the old process was judged against the new launch file');
-    assert.equal(reads, 1, 'the launch file was read again for the same process');
+    assert.equal(reads, 2, 'the launch file was not read again after a TTL');
     read = { ccd: '/acct/b', envSeen: true, readAt: 2e12, pid: '200' };   // restarted on b
     assert.deepEqual(await look(1e12 + 11 * 60 * 1000), [], 'the new process was judged against the old launch file');
-    assert.equal(reads, 2);
+    assert.equal(reads, 3);
     read = { ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '300' };   // CONTROL: a process on a that its launch file does not name
     assert.deepEqual(await look(1e12 + 12 * 60 * 1000), [{ agents: ['ann'], names: ['ann'], running: 'a', launched: 'b', runningEmail: null, launchedEmail: null }]);
   } finally { st.setAccountDriftSeamsForTests(null); }
@@ -209,7 +212,9 @@ test('the production read goes through the warm map and carries when its reading
   const warm = st.paneCcdWarmForTests();
   const now = Date.now();
   const gen = require('./loginexpiry').loginGeneration();
-  const put = (gotAt) => warm.set('wz:0.0', { at: now, gotAt, asking: false, have: true, got: { ccd: '/acct/a', pid: '42', envSeen: true }, gen, seen: now });
+  const whole = { ccd: '/acct/a', pid: '42', envSeen: true };
+  // A failed read since (ccd unknown) is what the login notice holds; the account notice keeps the last whole one.
+  const put = (wholeAt) => warm.set('wz:0.0', { at: now, gotAt: now, asking: false, have: true, got: { ccd: undefined, pid: null }, gen, seen: now, whole, wholeAt });
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, now - 60000])),
     launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), emailOf: () => null, displayName: (n) => n });
   try {
@@ -236,6 +241,15 @@ test('the start is read in the background: the first look says nothing and does 
     assert.equal(asks, 1, 'a second start read was started while the first ran');
     await settle(); await settle();
     assert.equal(st.computeAccountDrifts([pane('ann')], 1e12, {}).length, 1);
+  } finally { st.setAccountDriftSeamsForTests(null); }
+});
+
+test('a fault in the account notice costs the notice, never the snapshot', () => {
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
+    startsOf: () => new Map(), launch: () => { throw new Error('boom'); }, displayName: (n) => n, emailOf: () => null });
+  try {
+    assert.throws(() => st.computeAccountDrifts([pane('ann')], 1e12, {}), /boom/, 'premise: the fault reaches the notice');
+    assert.deepEqual(st.safeAccountDrifts([pane('ann')], 1e12), []);
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
