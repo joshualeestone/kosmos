@@ -7,3 +7,4 @@ Finished means: the time table names more than 80% of the files the Windows job 
 - Rejected: lowering the 80% floor (it is what makes both checks able to see anything); adding only the missing keys by hand (the medians would then mix old and new runs).
 - Weakest premise: three runs is a small sample for a median; a stale table costs minutes, never a file (the tool's own header), so a rough median is fine.
 - Data only: no code changes. engine/windows-tests-1777.test.js and tools.windows-test-times-9562.test.js pass (34 of 34).
+- After CI (run 50021870911): tools.signin-dates-9977.test.js's privacy check (no file but the reader's own names it) found the table, which lists that test file by name. Decided: the table goes on that check's allowed list (Splinter's suggestion). Rejected: deleting the one key (Renet's suggestion, which also works today): the next rebuild would put it back and trip the check again. The table holds only test file names and seconds.
