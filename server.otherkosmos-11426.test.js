@@ -125,6 +125,34 @@ test('#11426 reader: an agent of another Kosmos is read with its folder and its 
   assert.equal(okA.otherKosmosAgents('codex').entries.some((e) => e.sessionName === 'wkreader'), false, 'another runner\'s agent was counted');
 });
 
+test('#11426 reader: a profile with no launch file, here or in another Kosmos, is proven absent, not "cannot tell"', () => {
+  const profiles = path.join(WORK_ROOT, store.PROFILES_DIRNAME);
+  fs.mkdirSync(profiles, { recursive: true });
+  fs.writeFileSync(path.join(profiles, 'wknojob.json'), JSON.stringify({ name: 'wknojob' }));
+  assert.equal(fs.existsSync(jobfix.jobPath('wknojob', WORK.id)), false, 'CONTROL: the Work agent must have no launch file');
+  const got = okA.otherKosmosAgents('gemini', { includeRemoved: true });
+  assert.equal(got.complete, true, 'a profile with no launch file made the whole answer "cannot tell"');
+  assert.equal(got.entries.some((e) => e.sessionName === 'wknojob'), false);
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(removal.REMOVED_FILE, 'utf8')); } catch { list = []; }
+  fs.mkdirSync(path.dirname(removal.REMOVED_FILE), { recursive: true });
+  fs.writeFileSync(removal.REMOVED_FILE, JSON.stringify([...list, { name: 'gonenojob', removedAt: new Date().toISOString(), stopped: true }]));
+  assert.equal(fs.existsSync(jobfix.jobPath('gonenojob')), false, 'CONTROL: the removed agent must have no launch file');
+  assert.equal(okA.removedAgentsHere('gemini').complete, true, 'a removed agent with no launch file made the answer "cannot tell"');
+});
+
+test('#11426 reader: a removed agent of another Kosmos matches its profile whatever the spelling in the removed list', () => {
+  const dir = path.join(geminiAccounts.homeDir(), '.gemini-spelling');
+  workAgentOn('cai', 'gemini', dir);
+  const file = path.join(WORK_ROOT, path.basename(removal.REMOVED_FILE));
+  let list = [];
+  try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { list = []; }
+  fs.writeFileSync(file, JSON.stringify([...list, { name: 'Cai', removedAt: new Date().toISOString(), stopped: true }]));
+  assert.equal(okA.otherKosmosAgents('gemini', { includeRemoved: false }).entries.some((e) => e.sessionName === 'cai'), false,
+    'a removed agent listed as Cai still counted against its account');
+  assert.equal(okA.otherKosmosAgents('gemini', { includeRemoved: true }).entries.some((e) => e.sessionName === 'cai'), true, 'CONTROL');
+});
+
 test('#11426 case 1: a label-less add skips a keyless folder an agent of another Kosmos names', async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   const old = lapsedGemini();
