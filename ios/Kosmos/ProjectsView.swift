@@ -1428,8 +1428,8 @@ struct ArchivedRow: View {
 // any other need would make the pill Issue. Through the real parsers, as a board sends it.
 extension Board {
     enum SampleHeldPart { case projects, tasks }
-    // kosmos#11028, kosmos#10161: KOSMOS_SAMPLE_MISSED=refused or left puts eight runs missed while Kosmos was off in Needs
-    // Your Decision, so the last one's Leave it is a scroll away from the line that answers it.
+    // kosmos#11028, kosmos#10161: KOSMOS_SAMPLE_MISSED=refused, left or pulled puts eight runs missed while Kosmos was off in Needs
+    // Your Decision, so the oldest one's Leave it is a scroll away from the line that answers it.
     static func sampleMissed(_ json: String) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil else { return json }
         assert(json.hasSuffix("]}"), "sampleMissed: the sample no longer ends with its tasks")

@@ -986,6 +986,9 @@ final class BoardClient: ObservableObject {
     }
 
     func refreshTasks() async {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil { await sampleReadTasks(); return }
+        #endif
         guard let held = admitted else { return }
         let gen = generation
         let result = await env.send(Board.readyTasksRequest(mac: held.url))
@@ -1120,19 +1123,26 @@ final class BoardClient: ObservableObject {
     }
 
     #if DEBUG
-    // kosmos#10161: what Leave it gets in the sample with KOSMOS_SAMPLE_MISSED=left: the Mac's 200, with the task back on
-    // its repeat as the next read would show it. Nil in every other run (the sample has no Mac, so
-    // KOSMOS_SAMPLE_MISSED=refused gets no answer).
+    // kosmos#10161: KOSMOS_SAMPLE_MISSED=left answers Leave it with the Mac's 200, and the next read has the task back on
+    // its repeat; =pulled has task 28 back on it at the next read, as if it was left on another screen. Any other run
+    // gets nil, as the sample has no Mac (=refused).
     func sampleLeaveMissed(project: String, number: Int) -> (Data, HTTPURLResponse)? {
-        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] == "left", let read = tasksList,
-              let url = URL(string: "https://sample.invalid/"),
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] == "left", let url = URL(string: "https://sample.invalid/"),
               let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return nil }
-        let back = #"{"tasks":[{"projectId":"p-site","projectName":"Website","number":\#(number),"sentence":"Morning link check \#(number)","state":"scheduled","repeat":{"every":"day"},"repeatWords":"daily","repeatNextWords":"tomorrow at 9am","createdAt":"2026-10-23T14:00:00Z"}]}"#
-        guard let scheduled = Board.parseTasks(Data(back.utf8))?.tasks.first else { return nil }
-        tasksList = Board.TasksRead(tasks: read.tasks.map { $0.projectId == project && $0.number == number ? scheduled : $0 },
-                                    rosterUnknown: read.rosterUnknown, asking: read.asking)
+        sampleLeft = number
         return (Data("{}".utf8), ok)
     }
+    private func sampleReadTasks() async {
+        let pulled = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] == "pulled"
+        guard let number = sampleLeft ?? (pulled ? 28 : nil), let read = tasksList else { return }
+        sampleLeft = nil
+        let back = #"{"tasks":[{"projectId":"p-site","projectName":"Website","number":\#(number),"sentence":"Morning link check \#(number)","state":"scheduled","repeat":{"every":"day"},"repeatWords":"daily","repeatNextWords":"tomorrow at 9am","createdAt":"2026-10-23T14:00:00Z"}]}"#
+        guard let scheduled = Board.parseTasks(Data(back.utf8))?.tasks.first else { return }
+        try? await Task.sleep(nanoseconds: 300_000_000)   // a read takes time, so the answer is drawn first
+        tasksList = Board.TasksRead(tasks: read.tasks.map { $0.id == scheduled.id ? scheduled : $0 },
+                                    rosterUnknown: read.rosterUnknown, asking: read.asking)
+    }
+    private var sampleLeft: Int?
     #endif
 
     // Messages sent from a chat that its conversation does not hold yet, by agent, and each chat's unsent words. Kept
