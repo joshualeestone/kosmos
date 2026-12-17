@@ -366,7 +366,7 @@ function writeState(s) {
    from this watch's own record on every turn. The release promote publishes it (kosmos#11337) and refuses a lower one. */
 const passedFile = () => path.join(stateDir(), 'claude-passed.json');
 function passedVersion(state) {
-  const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read' && r.installer).map(([v]) => v).sort(cmp);
+  const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read' && r.installer === true).map(([v]) => v).sort(cmp);
   return read.length ? read[read.length - 1] : null;
 }
 function writePassed(state) {
@@ -382,7 +382,7 @@ function writePassed(state) {
     log(`claude-passed.json said ${JSON.stringify(had.slice(0, 80))}; written again as ${v}${isVersion(was) && cmp(v, was) < 0 ? ' (OLDER than it said: the promote refuses a lower one)' : ''}`);
   }
   fs.mkdirSync(stateDir(), { recursive: true });
-  const tmp = `${passedFile()}.tmp`;   // one name: the job's lock makes this the only writer, so a leftover is simply overwritten
+  const tmp = `${passedFile()}.${process.pid}`;   // per process, like state.json's: a lock taken over as stale can overlap a long turn
   try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true, recursive: true }); }
   return v;
 }
@@ -548,7 +548,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     if (out.odd && out.odd !== state.odd) tell(`cannot run a Claude Code that is out under a name it does not know (${out.odd}), so nobody checks that one. The others are checked as always.`);
     state.odd = out.odd;
     for (const v of Object.values(out).filter(isVersion)) state.versions[v] = { first: now, ...state.versions[v], seen: now };
-    if (isVersion(out.installer)) state.versions[out.installer].installer = true;   // kosmos#10781: only a version people are actually served is passed to boards
+    if (isVersion(out.installer)) state.versions[out.installer].installer = true;   // kosmos#10781: only a version the installer has once served is passed to boards
   }
   const due = out ? toRun(out, state, now) : [];
   if (out && !due.length) log(`nothing new: the installer serves ${out.installer}, npm has ${out.latest} and ${out.next}`);
