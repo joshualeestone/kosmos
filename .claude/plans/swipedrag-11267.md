@@ -24,3 +24,6 @@ That the flick, not the app, is the cause. Evidence: the same code passed on its
 
 ## Tests
 The PR's own iPhone run runs both tests (this ios tree changes). Node tests that read the UI test folder: 21 of 21.
+
+## Review 2 (sonnet): no BLOCKER, no WARNING
+- NITs (comment wording only: a long comment line in QuickLookPage.swift, "Review 1:" in a WebFile comment, "only ever means"): left, so no line lands after the last review.
