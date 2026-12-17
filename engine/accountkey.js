@@ -58,10 +58,34 @@ function body(dir, key) {
   return JSON.stringify({ dir: String(dir), key: String(key == null ? '' : key).trim() });
 }
 
+/* The command as the person ran it, for the sentences that tell them how to run it again. The name is shown as typed
+   (control characters out), never interpreted. */
+function command(providerWord, name) {
+  return 'kosmos accounts key ' + clean(providerWord) + ' "' + clean(name) + '" --stdin';
+}
+
+/* The refusals both CLIs say before anything is sent, so the two cannot drift. A key is piped in from a file or a
+   variable; the example is Git Bash's (in PowerShell, text piped into kosmos never reaches it, and `<` is refused). */
+const SAY = Object.freeze({
+  agent: (p, n) => 'A key is your person\'s to put on an account, not an agent\'s. Tell the person who runs this computer: ' + command(p, n),
+  pipe: (p, n) => 'Pipe it in from Git Bash or a Mac or Linux terminal: printf \'%s\' "$KEY" | ' + command(p, n),
+  empty: (p, n) => 'No key came on standard input, so no key was changed. ' + SAY.pipe(p, n),
+  tooLong: 'No key was changed: what came on standard input is too long to be a key.',
+  cutShort: 'No key was changed: the key on standard input stopped arriving without ending, so it may be cut short.',
+  powershell: (p, n) => 'No key was changed: a key piped into kosmos in PowerShell does not reach it. A key is never put on a command line, so there is no PowerShell form. ' + SAY.pipe(p, n),
+});
+
+/* What the POST's answer says. A key the provider could not be asked about (it could not be reached) is saved, as the
+   add route saves it; the person is told it was not checked, so a mistyped key is not taken for a fixed account. */
 function answer(status, json) {
-  if (status === 200) return { lines: [clean((json && json.because) || 'The new key is saved.')] };
+  if (status === 200) {
+    const lines = [clean((json && json.because) || 'The new key is saved.')];
+    const state = json && json.account && json.account.connection ? json.account.connection.state : null;
+    if (typeof state === 'string' && state && state !== 'connected') lines.push('Kosmos could not check it with the provider just now, so it is not yet known to work; kosmos accounts says once it has been used.');
+    return { lines };
+  }
   const why = json && (json.error || json.because) ? clean(json.error || json.because).replace(/[.\s]+$/, '') : 'the board gave no reason';
   return { fail: 'The key was not changed: ' + why + '.' };
 }
 
-module.exports = { USAGE, target, body, answer };
+module.exports = { USAGE, SAY, command, target, body, answer };

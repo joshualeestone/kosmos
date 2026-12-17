@@ -5783,19 +5783,28 @@ async function verbAccountsKey(ctx, args) {
   const ak = ctx.engine('accountkey');
   const words = (args || []).filter((a) => a !== '--stdin');
   if (words.length !== 2 || !(args || []).includes('--stdin') || words.some((w) => /^--/.test(w))) { ctx.err(ak.USAGE); return 2; }
-  if (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION) {
-    ctx.out('A key is your person\'s to put on an account, not an agent\'s. Tell the person who runs this computer: kosmos accounts key ' + words[0] + ' "' + words[1] + '" --stdin');
-    return 1;
-  }
+  if (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION) { ctx.out(ak.SAY.agent(words[0], words[1])); return 1; }
+  // As verbConnect (#5946): a key piped in PowerShell never reaches kosmos; said at once rather than as an empty key.
+  if (ctx.psPipeline) { ctx.err(ak.SAY.powershell(words[0], words[1])); return 2; }
   const piped = await ctx.readStdin(STDIN_QUIET_LIMIT_MS, ACCOUNT_KEY_MAX_BYTES);
+  if (piped && piped.overflow) { ctx.err(ak.SAY.tooLong); return 2; }
   const key = piped && typeof piped.text === 'string' ? piped.text.trim() : '';
-  if (!key) { ctx.err('No key came on standard input, so no key was changed. Pipe it in: ' + ak.USAGE.replace(/^Usage: /, '').split('   (')[0] + ' < key.txt'); return 2; }
+  if (!key) { ctx.err(ak.SAY.empty(words[0], words[1])); return 2; }
+  if (!piped.ended) { ctx.err(ak.SAY.cutShort); return 2; }
   const r = await ctx.call('GET', '/api/accounts', undefined, { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
   if (!r.reached) return ctx.unreachable('read which accounts are set up');
   const t = ak.target(r.status, r.json, words[0], words[1]);
   if (t.fail) { ctx.err(t.fail); return 1; }
-  const put = await ctx.call('POST', '/api/accounts/' + t.route + '/key', JSON.parse(ak.body(t.dir, key)), { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
-  if (!put.reached) return ctx.unreachable('put the new key on that account');
+  // kosmos#6464, as verbConnect: `secret`, the body carries the key, so it is never sent without a token to prove with.
+  const put = await ctx.call('POST', '/api/accounts/' + t.route + '/key', JSON.parse(ak.body(t.dir, key)), { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS, secret: true });
+  if (!put.reached) {
+    if (put.notProven || put.connRefused) return ctx.unreachable('put the new key on that account');
+    // kosmos#11125, as verbConnect: a cut after connecting may have stored the key; only a failure to connect sent nothing.
+    if (put.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. The key may have been changed; check with: kosmos accounts');
+    if (!put.notConnected) return maybe(ctx.err, 'Kosmos did not finish answering. The key may have been changed; check with: kosmos accounts');
+    ctx.err('We could not reach Kosmos, so no key was changed.');
+    return 1;
+  }
   const got = ak.answer(put.status, put.json);
   if (got.fail) { ctx.err(got.fail); return 1; }
   for (const l of got.lines) ctx.out(l);
