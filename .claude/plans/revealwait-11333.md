@@ -26,15 +26,16 @@ A page that moved more than four frames after the words would be read too early.
 
 
 ## Checks
-Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`. In these late runs the Settings arms (7 per engine) still had normal frames; see round 2.
+Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`. All on the final check, except the guard row, which ran before the round 2 fix (its late run left the Settings arms at normal speed).
 
 | Page | Where | Frames | Result |
 |---|---|---|---|
 | as it is | Mac | normal, late | 206 of 206, both |
 | as it is | Linux container | normal, late | 206 of 206, both |
-| `frRevealReason` does not scroll | Mac | normal | 95 failures (run before the review fix below) |
+| `frRevealReason` does not scroll | Mac | normal | 95 failures |
 | #11320's "one answer only" guard taken out | Mac | normal, late | 6 failures in each, all "two slow reads" |
 
 ## Review
-Round 1: the "two slow reads" arm still had a fixed 120 ms wait, and a machine slower than that would have passed it wrongly. It now waits until the page has been handed every late answer. The guard-removed runs above were made after that fix.
+Round 1: the "two slow reads" arm still had a fixed 120 ms wait, and a machine slower than that would have passed it wrongly. It now waits until the page has been handed every late answer. The guard runs above were made after that fix.
 Round 2: `FRAME_DELAY` did not reach the Settings arms, which open their own page. It is now set in the script both pages load.
+Round 3: nothing to fix. Every caller of `frRevealReason` was read: each asks for the move in the same task as it writes the words.
