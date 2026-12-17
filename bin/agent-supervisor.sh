@@ -1948,7 +1948,8 @@ if [ -z "$adopt" ]; then
     # selects Bedrock with the person's AWS profile, and has no key and no launch secret. The one way an ANTHROPIC_*
     # value reaches a pane today is the tmux server's global environment (nothing above forwards one or hands one in as
     # a secret): each variable the account sets is a -e pair, which beats it, and every other launch variable is
-    # removed with env -u (the AWS_* ones on a Bedrock launch only, see below), so nothing inherited can send the agent or its key somewhere else. The key
+    # removed with env -u (the AWS_* ones on a Bedrock launch only, see below), so no inherited launch variable can send
+    # the agent or its key somewhere else. Proxy settings and AWS_CA_BUNDLE are inherited on purpose (a company proxy). The key
     # travels as a launch secret, never in tmux's environment. A folder named for a vendor whose settings cannot be used
     # stops the launch with the reason: starting Claude Code against Anthropic with no sign-in would only fail later,
     # in words about Claude.

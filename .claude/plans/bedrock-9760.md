@@ -16,12 +16,13 @@ of pointing ANTHROPIC_BASE_URL somewhere.
   checkUrl, no keyPage.
 - Account file (same name, kosmos-vendor.json, mode 600): `{ vendor: 'bedrock', model, profile, region }`. No secret
   in it at all. accountProblem/normalize/readAccount branch on kind: profile is an AWS profile name
-  (letters, digits, `-`, `_`, `.`, 1..64), region one of the list.
+  (letters, digits and . _ - @ / : + = , , 1..64; see round 5), region one of the list.
 - launchEnv for kind 'aws': CLAUDE_CODE_USE_BEDROCK=1, AWS_PROFILE, AWS_REGION, ANTHROPIC_MODEL and the small, fast,
   default and subagent model ids, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1. No ANTHROPIC_BASE_URL, no token.
 - LAUNCH_VARS (unset first) gains the AWS variables that pick an identity, a file, an address or a region (the
-  list in engine/anthropiccompat.js is the record; a test keeps the supervisor's copy equal to it). Unset for EVERY vendor launch, so a key vendor's agent cannot
-  be pushed onto Bedrock by an inherited variable either.
+  list in engine/anthropiccompat.js is the record; a test keeps the supervisor's copy equal to it). The AWS ones are
+  unset on a Bedrock launch only; the Bedrock switches are unset for every launch, so a key vendor's agent cannot be
+  pushed onto Bedrock by an inherited variable (round 4).
 - bin/agent-supervisor.sh: the vendor case matches `.kosmos-bedrock-?*` too; for a Bedrock account nothing is a
   launch secret (there is none), the pairs go in as -e, and the AWS variables join the unset list.
 - The connection check (validateLive / checkLive) for kind 'aws' is LOCAL in this slice: the profile must be named in
@@ -80,3 +81,6 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
 - Round 6: the card model line (engine/clilists.js) gets its Bedrock words in 1b, together with the page's own modelLine
   and a row in engine/clilists.modelline-8665.test.js, so the two copies never differ. Removing an account names an
   'AWS profile setting', not a key.
+- Round 7: a launch pair the supervisor does not know stops the launch (tested with a node that adds one, and a
+  control). The org rollup shows a Bedrock agent with no model until 1b (MODEL_ID). With the switch on, engine and API
+  paths that read list() (create.js setVendorAccount) can reach a Bedrock account; only the page cannot.
