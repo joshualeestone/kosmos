@@ -3973,7 +3973,7 @@ function sameAccountFolder(a, b) {
 function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
   let got;
   try { got = require('./engine/otherkosmosagents').otherKosmosAgents(runner, { includeRemoved: false }); }
-  catch { return { names: [], complete: false }; }
+  catch { return { names: [], kosmoses: 0, complete: false, unreadable: [] }; }
   let complete = got.complete;
   const names = [];
   const kosmoses = new Set();
@@ -3983,7 +3983,7 @@ function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
     catch { complete = false; continue; }
     if (onIt) { names.push(`${spoken || sessionName} (in the Kosmos called ${worldName})`); kosmoses.add(worldName); }
   }
-  return { names, kosmoses: kosmoses.size, complete };
+  return { names, kosmoses: kosmoses.size, complete, unreadable: Array.isArray(got.unreadable) ? got.unreadable : [] };
 }
 /* kosmos#11426: the refusal when another Kosmos's agents use the account, or null. Says what to do, in that Kosmos.
    `here` (this Kosmos's own usedBy) is named in the words too, so the person learns of both at once; it stays out of
@@ -3991,7 +3991,10 @@ function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
    board must not stop another Kosmos's agents, and stopping only its own would not free the account. */
 function usedElsewhereRefusal(dir, isDefault, runner, here) {
   const el = agentsOfOtherKosmosOnAccount(dir, isDefault, runner);
-  if (!el.complete) return { error: 'we could not check the agents of the other Kosmoses on this computer, so nothing was changed', usedBy: [] };
+  if (!el.complete) {
+    const which = el.unreadable.length ? ` (something in ${el.unreadable.map((n) => 'the Kosmos called ' + n).join(' and ')} could not be read)` : '';
+    return { error: `we could not check the agents of the other Kosmoses on this computer${which}, so nothing was changed`, usedBy: [] };
+  }
   if (!el.names.length) return null;
   // This Kosmos's own agents by the name the person knows too (the profile's display name), as the others are.
   const mine = (Array.isArray(here) ? here : []).filter((n) => typeof n === 'string' && n).map((n) => {

@@ -226,6 +226,34 @@ test('#11426 case 2: a label-less add skips a keyless folder a removed agent of 
   assert.equal(fs.existsSync(geminiAccounts.keyFile(old.dir)), false, 'the new key landed in the folder a removed agent comes back to');
 });
 
+test('#11426 case 2: a removed entry spelled with capitals still finds its launch file under the machine name', async () => {
+  geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  const old = lapsedGemini();
+  removedHereOn('gonecap', 'gemini', old.dir);
+  const list = JSON.parse(fs.readFileSync(removal.REMOVED_FILE, 'utf8')).map((r) => (r.name === 'gonecap' ? Object.assign({}, r, { name: 'Gonecap' }) : r));
+  fs.writeFileSync(removal.REMOVED_FILE, JSON.stringify(list));
+  assert.equal(okA.removedAgentsHere('gemini').entries.some((e) => e.home === old.dir), true, 'the removed agent spelled Gonecap was dropped');
+  const r = await send('POST', '/api/accounts/gemini/apikey', { key: 'AIzaSy-capital-removed-key-114260' });
+  assert.equal(r.status, 200, JSON.stringify(await r.json()));
+  assert.equal(fs.existsSync(geminiAccounts.keyFile(old.dir)), false, 'the new key landed in the folder a removed agent comes back to');
+});
+
+test('#11426: a "cannot tell" refusal names the Kosmos that could not be read', async () => {
+  const file = path.join(WORK_ROOT, path.basename(removal.REMOVED_FILE));
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  const dir = geminiAccount('cannottell');
+  try {
+    fs.writeFileSync(file, '{not a list');
+    const r = await send('DELETE', '/api/accounts/gemini', { dir });
+    const j = await r.json();
+    assert.equal(r.status, 400, JSON.stringify(j));
+    assert.match(j.error, /the Kosmos called Work could not be read/);
+    assert.equal(fs.existsSync(geminiAccounts.keyFile(dir)), true);
+  } finally {
+    if (before === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, before);
+  }
+});
+
 test('#11426: Disconnect refuses, naming the Kosmos, when another Kosmos\'s agent uses the account, and never puts it in usedBy', async () => {
   const dir = geminiAccount('sharedwork');
   workAgentOn('wkuser', 'gemini', dir, { displayName: 'Wren' });
