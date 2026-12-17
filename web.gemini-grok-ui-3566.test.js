@@ -202,6 +202,27 @@ test('#9760: the fixed move sentence under AI Settings names the same per-accoun
   assert.match(PAGE, /id="d-move-hint"/, 'the sentence the painter rewrites lost its id');
 });
 
+test('#9760: a Muse or Antigravity agent gets the stock move sentence back, and the stock sentence is the markup\'s', () => {
+  const stock = PAGE.match(/const MOVE_HINT_STOCK = '([^']*)';/);
+  const markup = PAGE.match(/id="d-move-hint"[^>]*>([^<]*)</);
+  assert.ok(stock && markup, 'MOVE_HINT_STOCK or #d-move-hint moved; re-anchor');
+  assert.equal(stock[1], markup[1], 'the painter\'s stock sentence and the markup\'s say different things');
+  // The no-account branch (Muse, Antigravity) returns before the per-provider sentence is written, so it resets it itself.
+  const a = PAGE.indexOf("if (a && (a.runner === 'antigravity' || a.runner === 'muse')) {");
+  assert.ok(a > -1, 'the no-account branch moved; re-anchor');
+  const branch = PAGE.slice(a, PAGE.indexOf('\n    return;\n', a));
+  assert.match(branch, /moveHint\.textContent = MOVE_HINT_STOCK/, 'the no-account branch no longer puts the stock sentence back');
+});
+
+test('#9760: the Bedrock saved message and the not-set-up words read the check\'s flags, which the server passes on', () => {
+  const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
+  assert.equal((SERVER.match(/const connection = \{ state: live\.state, because: live\.because, \.\.\.\(live\.profileFound === true \? \{ profileFound: true \} : \{\}\) \};/g) || []).length, 2,
+    'an add handler no longer passes profileFound on');
+  assert.match(PAGE, /out\.connection\.profileFound === true\) && out && out\.connection && out\.connection\.because/, 'the saved message no longer reads profileFound');
+  assert.match(PAGE, /acctLive\.authMode === 'aws' && acctLive\.connection && acctLive\.connection\.profileMissing === true/, 'the not-set-up words no longer read profileMissing');
+  assert.doesNotMatch(PAGE, /is set up here/, 'a check is matching the account line\'s words again');
+});
+
 test('#3566: a DEFAULT Gemini/Grok agent joins its own provider\'s default row, never OpenAI\'s', () => {
   const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const a = SERVER.indexOf('  const foreign = !!(job.runner && job.runner !== \'claude\');');

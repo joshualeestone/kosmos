@@ -4836,7 +4836,7 @@ function handleQwenAccountStore(req, res) {
       catch { giveBack(); sendJson(res, 400, { error: 'we could not save this Qwen account on this computer' }); return; }
       if (typeof body.name === 'string' && body.name.trim()) qwenAccounts.writeName(named.dir, body.name);
       const account = qwenAccounts.list().find((a) => a.dir === named.dir) || null;
-      const connection = { state: live.state, because: live.because };
+      const connection = { state: live.state, because: live.because, ...(live.profileFound === true ? { profileFound: true } : {}) };   // #9760: the saved message reads it
       sendJson(res, 200, { ok: true, account: account ? { ...account, connection } : null, connection });
     })
     .catch(() => sendJson(res, 400, { error: 'we could not add that Qwen account' }));
@@ -4934,7 +4934,7 @@ function handleCompatAccountStore(req, res) {
       try { compatAccounts.storeAccount(named.dir, acct); }
       catch { giveBack(); sendJson(res, 400, { error: `we could not save this ${v.name} account on this computer` }); return; }
       const account = compatAccounts.list(v.id).find((a) => a.dir === named.dir) || null;
-      const connection = { state: live.state, because: live.because };
+      const connection = { state: live.state, because: live.because, ...(live.profileFound === true ? { profileFound: true } : {}) };   // #9760: the saved message reads it
       sendJson(res, 200, { ok: true, account: account ? { ...account, connection } : null, connection });
     })
     .catch(() => sendJson(res, 400, { error: 'we could not add that account' }));
