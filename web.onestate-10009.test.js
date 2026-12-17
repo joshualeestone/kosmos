@@ -287,3 +287,38 @@ test('kosmos#10059: each poll stamps the moment it was sent, not the moment its 
   assert.ok(asked !== -1 && sent !== -1 && asked < sent, 'the projects poll does not note its send time before it asks');
   assert.match(pj, /PJ_ASKED_AT = askedAt;/, 'the projects reading is not stamped with its send time');
 });
+
+test('kosmos#11361: for a reason that carries a delivery stall, the stall half must agree too, or the Dismiss key waits', () => {
+  const stall = { since: new Date().toISOString(), count: 2 };
+  const keeps = {
+    crash_loop: { crashLoop: { looping: true, count: 4 } },
+    own_bound: { ownBound: { raised: true, items: [{ cls: 'gaveup' }] } },
+    kos_refused: { ownBound: { raised: true, items: [{ cls: 'kosrefused' }] } },
+  };
+  for (const why of Object.keys(keeps)) {
+    /* The stall cleared on the card since the projects poll: the row's key still names it. */
+    const cleared = overlay([card('a', { state: 'idle', ...keeps[why] })])
+      .memberWithOneState(member('a', { state: 'idle', ...keeps[why], deliveryStall: stall, needsYouHere: why, needsYouKey: why + '+delivery_stall' }));
+    assert.equal(cleared.pjPending, true, why + ': a stall that cleared on the card kept the projects poll\'s with-stall key');
+    assert.equal(cleared.needsYouKey, null, why + ': the stale with-stall key would be sent by a Dismiss');
+    /* A stall began on the card since the projects poll: the row's key is still the bare reason. */
+    const began = overlay([card('a', { state: 'idle', ...keeps[why], deliveryStall: stall })])
+      .memberWithOneState(member('a', { state: 'idle', ...keeps[why], needsYouHere: why, needsYouKey: why }));
+    assert.equal(began.pjPending, true, why + ': a stall that began on the card kept the bare key');
+    assert.equal(began.needsYouKey, null, why + ': the stale bare key would be sent by a Dismiss');
+    /* CONTROL: both readings agree on the stall, and the state word flips (the case review 7 keeps in step). */
+    const agree = overlay([card('a', { state: 'working', ...keeps[why], deliveryStall: stall })])
+      .memberWithOneState(member('a', { state: 'idle', ...keeps[why], deliveryStall: stall, needsYouHere: why, needsYouKey: why + '+delivery_stall' }));
+    assert.notEqual(agree.pjPending, true, why + ' CONTROL: readings that agree on the stall were held back');
+    assert.equal(agree.needsYouKey, why + '+delivery_stall', why + ' CONTROL: the current with-stall key was dropped');
+  }
+});
+
+test('kosmos#11361: the page\'s list of reasons that carry a stall is the engine\'s STALL_COMPOUNDABLE', () => {
+  const eng = fs.readFileSync(nodePath.join(__dirname, 'engine', 'projects.js'), 'utf8').match(/^const STALL_COMPOUNDABLE = \[([^\]]+)\];/m);
+  assert.ok(eng, 'STALL_COMPOUNDABLE vanished from engine/projects.js');
+  const page = pageFnSource('memberInStep').match(/const withStall = \[([^\]]+)\]\.includes\(why\)/);
+  assert.ok(page, 'memberInStep no longer names the reasons that carry a stall');
+  const names = (s) => [...s.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
+  assert.deepEqual(names(page[1]), names(eng[1]), 'the page and the engine disagree on which reasons carry a stall');
+});
