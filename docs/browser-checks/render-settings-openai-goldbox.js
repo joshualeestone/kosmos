@@ -122,6 +122,27 @@ function isGold(rgb) {
     return { gold, plain };
   });
 
+  /* The mark reads in both themes (it was a fixed dark brown, 1.44:1 in dark), the box lines up with Close, and a long
+     email stays inside it on a phone. */
+  const looks = {};
+  for (const scheme of ['light', 'dark']) {
+    for (const width of [1280, 375]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width, height: 1000 });
+      looks[scheme + ' ' + width] = await page.evaluate(() => {
+        acctShowSuccess('', frCheckRow({ state: 'ok', title: 'Saved', detail: 'a'.repeat(70) + '@example.com' }));
+        const px = (c) => { const v = document.createElement('canvas').getContext('2d'); v.fillStyle = c; v.fillRect(0, 0, 1, 1); const d = v.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+        const box = document.getElementById('acct-success-box'), mark = box.querySelector('.fr-mark');
+        const layers = []; for (let n = mark; n; n = n.parentElement) layers.unshift(px(getComputedStyle(n).backgroundColor));
+        const bg = layers.reduce((u, o) => [0, 1, 2].map((i) => o[i] * o[3] + u[i] * (1 - o[3])), [255, 255, 255]);
+        const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+        const a = lum(px(getComputedStyle(mark).color)), b = lum(bg);
+        const close = document.getElementById('acct-success-close');
+        return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), boxLeft: box.getBoundingClientRect().left, closeLeft: close.getBoundingClientRect().left, spill: box.scrollWidth - box.clientWidth };
+      });
+    }
+  }
+
   if (r.error) { console.error('render-settings-openai-goldbox: ' + r.error); await browser.close(); process.exit(1); }
   if (pageErrors.length) { console.error('render-settings-openai-goldbox: page error(s): ' + pageErrors.join(' | ')); await browser.close(); process.exit(1); }
 
@@ -137,6 +158,10 @@ function isGold(rgb) {
     check('the gold-box arm hides the default check, "Success!" heading and say line',
       !g.defaultCheckVisible && !g.headingVisible && !g.sayVisible,
       'check ' + g.defaultCheckVisible + ', heading ' + g.headingVisible + ', say ' + g.sayVisible);
+  }
+  for (const [at, l] of Object.entries(looks)) {
+    check('the check mark reads at 4.5:1 or better, ' + at, l.contrast >= 4.5, l.contrast.toFixed(2));
+    check('the box lines up with Close and a long email stays inside it, ' + at, Math.abs(l.boxLeft - l.closeLeft) <= 1 && l.spill <= 0, 'left ' + l.boxLeft + ' / ' + l.closeLeft + ', spill ' + l.spill);
   }
   // Control: a plain success stays the green-check panel, not the gold box.
   check('CONTROL: a plain (Claude) success shows the green-check panel, not the gold box',

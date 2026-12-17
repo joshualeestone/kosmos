@@ -16,3 +16,4 @@ moves to the privacy policy. It is in chaoskosmos-site PR #270, which waits on J
 Seen while retaking the Bedrock pictures: in dark the check mark is nearly invisible (a fixed dark brown on a dark wash), for every provider that ends on
 this box. It now uses the colour that follows the theme. The box also lines up with Close instead of floating in the middle, and a title with
 nothing under it (Bedrock's, from #9760) sits level with the mark.
+A long email in it now wraps on a phone. `render-settings-openai-goldbox.js` checks all of this, and fails on main.
