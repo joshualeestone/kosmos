@@ -4927,7 +4927,7 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
            (agent-supervisor.sh), so a running agent there needs a restart. */
         because: process.platform === 'win32'
           ? 'The new key is saved. Agents on this account use it from their next turn.'
-          : 'The new key is saved. Agents already running on this account use it once they restart (kosmos agent restart "<name>", or Restart on its page).' });
+          : 'The new key is saved. Agents already running on this account use it once they are restarted (Restart on each one\'s page, or kosmos agent restart with its name).' });
     })
     .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
 }

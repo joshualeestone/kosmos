@@ -106,7 +106,7 @@ test('kosmos#11389: piped in PowerShell (where it never arrives): said at once, 
   assert.equal(read, 0);
   assert.equal(h.sent.length, 0);
   assert.match(h.all(), /piped into kosmos in PowerShell does not reach it/);
-  assert.match(h.all(), /printf '%s' "\$KEY" \| kosmos accounts key grok "Work key" --stdin/, 'the way to run it from Git Bash');
+  assert.match(h.all(), /kosmos accounts key grok "Work key" --stdin < key\.txt/, 'the way to run it from Git Bash, the key from a file');
 });
 
 test('kosmos#11389: a key too long to be one, or one cut short, is refused before anything is sent', async () => {
