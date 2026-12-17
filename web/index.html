@@ -12216,8 +12216,9 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    the key step are the same buttons and drew the same blue. */
 #acct-add-dialog .btn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 /* kosmos#7198: the login notice opens this dialog on any page, a phone included, so its Start the sign-in is
-   finger-sized there (render-refreshlogin-5407 P1). The other steps' buttons keep their own sizes. */
-@media (pointer: coarse) { #acct-add-dialog #acct-add { min-height: 44px; } }
+   finger-sized there (render-refreshlogin-5407 P1), and so are its question's two buttons and Close (kosmos#11422).
+   The other steps' buttons keep their own sizes. */
+@media (pointer: coarse) { #acct-add-dialog :is(#acct-add, #acct-add-confirm-go, #acct-add-confirm-no, #acct-add-close) { min-height: 44px; } }
 #firstrun .fr-confirm .btn.uprime:hover { background: var(--gold); }
 #firstrun .fr-msg { color: var(--k-ink); }
 /* When a permission step's action FAILS, its message must read as an error, not
@@ -35805,7 +35806,7 @@ async function paintAccounts(opts) {
   for (const btn of box.querySelectorAll('[data-reauth]')) {
     btn.addEventListener('click', () => {
       const row = drawnRows.find((x) => String(x.dir) === btn.dataset.reauth);
-      openAcctReauth(btn.dataset.reauth, (row && row.email) || '', row && row.signedOutRow ? acctUsersWords(row) : '');
+      openAcctReauth(btn.dataset.reauth, (row && row.email) || '', row && row.signedOutRow ? { name: acctPrimaryName(row), users: acctUsersWords(row), many: (row.usedBy || []).length > 1 } : null);
     });
   }
   /* #2568/#2584: the OpenAI ChatGPT reauth opens the SUBSCRIPTION sign-in aimed at this
@@ -37453,7 +37454,7 @@ const ACCT_ADD_TITLE = 'Add a provider';
    versions) went with it. The line stays, empty and hidden, for Sign in again's own sentence. */
 /* The stock warning says to sign in to the Claude account you WANT, which is the
    correct instruction when adding one and too loose here: it must be this one. */
-function acctReauthChrome(on, email, users) {
+function acctReauthChrome(on, email, gone) {
   const t = document.getElementById('acct-add-t');
   const intro = document.getElementById('acct-add-in');
   const warn = document.getElementById('acct-claude-warn');
@@ -37471,8 +37472,11 @@ function acctReauthChrome(on, email, users) {
        against a future change to where email comes from. */
     warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in as ' + esc(email || 'this account') + ' in your browser.</b> Kosmos never sees your password.';
     add.textContent = 'Sign in again';
-    if (users) {   // kosmos#11422: signing out took the account's address with it, so there is none to name or to check
-      intro.textContent = 'Sign in with the same account as before. Kosmos cannot check this for you: ' + users + ' will run on whichever account you sign in with.';
+    if (gone) {   // kosmos#11422: signing out took the account's address with it, so there is none to name or to check
+      t.textContent = 'Sign in again: ' + gone.name;
+      /* No restart: measured on Claude Code 2.1.351, a running agent uses the new sign-in on its next message. */
+      intro.textContent = 'Sign in with the same account as before. Kosmos cannot check this for you: ' + gone.users + ' will run on whichever account you sign in with. '
+        + (gone.many ? 'They carry on with the next message they get.' : gone.users + ' carries on with the next message it gets.') + ' No restart needed.';
       warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to that account in your browser.</b> Kosmos never sees your password.';
     }
   } else {
@@ -37501,9 +37505,9 @@ function loginAdvInert(on) {
   if (on && !advSlot.inert) { advSlot.inert = true; ACCT_ADD_INERTED_ADV = true; }
   else if (!on && ACCT_ADD_INERTED_ADV) { advSlot.inert = false; ACCT_ADD_INERTED_ADV = false; }
 }
-function openAcctReauth(dir, email, users) {
+function openAcctReauth(dir, email, gone) {
   ACCT_REAUTH_DIR = dir;
-  acctReauthChrome(true, email, users);
+  acctReauthChrome(true, email, gone);
   acctFlowReset();   // kosmos#11265: each account's sign-in starts with an empty code field
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step

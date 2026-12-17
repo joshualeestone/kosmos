@@ -8,7 +8,7 @@
  * Hermetic: a sandboxed board with made-up accounts; the sign-in and move requests are caught, so no Claude runs.
  * CONTROLS: the account signed in again has an ordinary row, and one no agent uses has none.
  *
- * SHOTS=<folder> saves the row and the box in light and dark, at desktop and phone width.
+ * SHOTS=<folder> saves the row and the box in light and dark, at desktop size and on a touch phone.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-claudeback-11422.js
  */
@@ -110,6 +110,8 @@ const useAccount = (name, dir) => {
     await btn.click();
     const box = await words(p.locator('#acct-add-dialog'));
     chk(box.includes('Sign in with the same account as before. Kosmos cannot check this for you: Ada will run on whichever account you sign in with.'), 'the box says Kosmos cannot check the account', box.slice(0, 300));
+    chk(await words(p.locator('#acct-add-t')) === 'Sign in again: work1', 'the box is titled with the account', box.slice(0, 80));
+    chk(box.includes('Ada carries on with the next message it gets. No restart needed.'), 'the box says the agent carries on without a restart', box.slice(0, 300));
     chk(!/this account in your browser|as this account/.test(box), 'the box does not claim to know the account', box.slice(0, 300));
     await p.click('#acct-add');
     await p.click('#acct-add-confirm-go');   // this board has no Claude Code, so the box asks before fetching it
@@ -118,6 +120,7 @@ const useAccount = (name, dir) => {
     chk(!!start && start[1].accountDir === GONE && start[1].reauth === true && !start[1].another, 'the sign-in is asked for in the account\'s own folder', JSON.stringify(start));
     await p.evaluate(() => { closeAcctAdd(); openAcctReauth('/x', 'a@example.com'); });
     chk(/as a@example\.com/.test(await words(p.locator('#acct-add-dialog'))), 'CONTROL: an account that is known is still named in the box');
+    chk(await words(p.locator('#acct-add-t')) === 'Sign in again' && !/No restart needed/.test(await words(p.locator('#acct-add-dialog'))), 'CONTROL: its title and words are the ordinary ones');
     await p.evaluate(() => { closeAcctAdd(); showTab('agents'); openDetail('ada'); });
     await p.waitForFunction(() => /signed out/.test((document.querySelector('#d-account option') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
     chk(await p.evaluate(() => document.querySelector('#d-account option').textContent) === 'work1 (signed out)', 'the agent\'s account menu names it', await p.evaluate(() => document.querySelector('#d-account option').textContent));
@@ -125,9 +128,9 @@ const useAccount = (name, dir) => {
     await ctx.close();
 
     useAccount('ida', GONE); useAccount('bea', GONE);
-    for (const [size, viewport] of [['desktop', { width: 1280, height: 950 }], ['phone', { width: 390, height: 844 }]]) {
+    for (const [size, device] of [['desktop', { viewport: { width: 1280, height: 950 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
       for (const colorScheme of ['light', 'dark']) {
-        const v = await open({ viewport, colorScheme });
+        const v = await open({ ...device, colorScheme });
         await toAccounts(v.p);
         const g = row(v.p, GONE);
         const t = await words(g);
@@ -135,8 +138,19 @@ const useAccount = (name, dir) => {
         chk(await v.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), size + ' ' + colorScheme + ': nothing runs off the side');
         if (SHOTS) { await g.scrollIntoViewIfNeeded(); await v.p.screenshot({ path: path.join(SHOTS, 'row-' + size + '-' + colorScheme + '.png') }); }
         await g.locator('[data-reauth]').click();
-        chk(/Ada and 2 other agents will run on whichever account/.test(await words(v.p.locator('#acct-add-dialog'))), size + ' ' + colorScheme + ': the box counts them too');
-        if (SHOTS) await v.p.screenshot({ path: path.join(SHOTS, 'box-' + size + '-' + colorScheme + '.png') });
+        const dialog = v.p.locator('#acct-add-dialog');
+        const inBox = await words(dialog);
+        chk(/Ada and 2 other agents will run on whichever account you sign in with\. They carry on with the next message they get\. No restart needed\./.test(inBox), size + ' ' + colorScheme + ': the box counts them too', inBox.slice(0, 300));
+        if (SHOTS) await dialog.screenshot({ path: path.join(SHOTS, 'box-' + size + '-' + colorScheme + '.png') });
+        if (size === 'phone') {   // a finger needs 44 px
+          const tall = async () => dialog.evaluate((d) => [...d.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => [b.id || b.className, Math.round(b.getBoundingClientRect().height * 10) / 10]));
+          const first = await tall();
+          await v.p.click('#acct-add');
+          await v.p.waitForSelector('#acct-add-confirm-go', { state: 'visible' });
+          const asked = await tall();
+          const small = [...first, ...asked].filter(([, h]) => h < 44);
+          chk(first.length > 0 && asked.length > 0 && small.length === 0, colorScheme + ': every button in the box is 44 px high for a finger', JSON.stringify({ first, asked }));
+        }
         await v.ctx.close();
       }
     }
