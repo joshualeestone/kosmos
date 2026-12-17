@@ -11490,7 +11490,8 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   for (const [n, e] of accountDriftLaunch) if (nowMs - e.at > 2 * LOGIN_ADV_TTL_MS) accountDriftLaunch.delete(n);
   const groups = ad.groupDrifts(ours.map((p) => {
     const r = read(p.target);
-    if (!r || r.envSeen !== true || r.ccd === undefined) return [p.name, null];   // not read yet, or no environment seen
+    // Not read yet, or no environment seen: nothing to judge, so its launch file is not read either.
+    if (!r || r.envSeen !== true || r.ccd === undefined) return [p.name, null];
     return [p.name, ad.driftOf(r, launch(p.name), seams && seams.home)];
   }));
   if (!groups.length) return groups;

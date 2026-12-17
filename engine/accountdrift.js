@@ -48,12 +48,12 @@ function launchCcd(name, opts = {}) {
   return { ccd: launchCcdFromText(text, linux) };
 }
 
-/* A folder as Claude Code would open it: a leading ~ is the home folder, and a trailing slash is dropped. */
+/* A folder as Claude Code would open it: a leading ~ is the home folder; path.resolve drops a trailing slash and . and ..
+   segments. */
 function folderOf(ccd, home = os.homedir()) {
   let s = String(ccd);
   if (s === '~' || s.startsWith('~/')) s = home + s.slice(1);
-  s = path.resolve(s);
-  return s.length > 1 ? s.replace(/\/+$/, '') : s;
+  return path.resolve(s);
 }
 
 /* Same account: both unset, or both set to the same folder. Set against unset is different (#2129). An empty value
