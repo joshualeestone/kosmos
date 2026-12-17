@@ -69,12 +69,19 @@ const DIRNAME = 'task-chats';
    transcript (the follow-up reveal surface) still owns escaping for its display
    layer. Do not read stored text as render-safe. */
 const FIELD_MAX = 4000;
-function clean(v) {
+/* kosmos#11358: `lines` keeps a line break (\n; \r\n and a lone \r become \n) and still flattens every other control
+   character. Only a message's own words ask for it (a 'said' row's text): JSON.stringify writes the break as the two
+   characters \n, so the row stays one physical line all the same. Every other field stays one line, and so does any
+   place that shows a message on one line or types it into a session: each flattens at its own edge
+   (chat.cleanMessage, tasklist's q, taskactphrase for the CLIs). */
+function clean(v, lines = false) {
   if (v == null) return null;
   // Numbers and booleans carry no control characters and JSON.stringify emits
   // them safely, so preserve their type -- a partId stays a number, not "1".
   if (typeof v === 'number' || typeof v === 'boolean') return v;
-  const s = String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
+  const s = lines
+    ? String(v).replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ')
+    : String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
   return s.length > FIELD_MAX ? s.slice(0, FIELD_MAX) : s;
 }
 
@@ -145,7 +152,8 @@ function fileFields(list) {
 /**
  * Append one event to a task's transcript. Returns true on write, false on any
  * refusal or failure (never throws). `event` is `{ kind, ...fields }`; `kind` is
- * required and every value is cleaned to a bounded, single-line string (or null).
+ * required and every value is cleaned to a bounded, single-line string (or null); a message's own text keeps its
+ * line breaks (kosmos#11358).
  * The `at` timestamp is stamped here so callers cannot forget it and the record
  * orders itself.
  */
@@ -158,7 +166,7 @@ function record(projectId, number, event) {
     for (const [k, v] of Object.entries(event)) {
       if (k === 'kind' || k === 'at') continue;
       if (k === 'attachment' || k === 'attachments') continue;   // kosmos#11297: kept whole below, never flattened to a string
-      row[k] = clean(v);
+      row[k] = clean(v, k === 'text' && row.kind === 'said');   // kosmos#11358: a message keeps its line breaks
     }
     const files = fileFields(event.attachments);
     if (files.length) { row.attachment = files[0]; row.attachments = files; }
