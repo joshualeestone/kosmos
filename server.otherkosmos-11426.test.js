@@ -298,15 +298,31 @@ test('#11426 CONTROL: a REMOVED agent of another Kosmos does not block a Disconn
   assert.equal(j.forgotten, true);
 });
 
+/* An agent of THIS Kosmos on `dir` too, so a refusal that moved below the stop loop would stop it (a stop records a
+   removal). */
+function hereAgentOn(name, runner, dir) {
+  store.writeProfile(name, { role: 'writer' });
+  const pp = jobfix.jobPath(name);
+  fs.mkdirSync(path.dirname(pp), { recursive: true });
+  fs.writeFileSync(pp, jobfix.jobFor(name, '/mock/' + runner, '/bin/tmux', null, dir, runner));
+}
+
 test('#11426: the OpenAI Disconnect refuses the same way', async () => {
   const dir = path.join(process.env.AGENT_WORKFORCE_HOME, '.codex-sharedwork');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'sk-test-11426' }), { mode: 0o600 });
   workAgentOn('wkcodex', 'codex', dir);
-  const r = await send('DELETE', '/api/accounts/openai', { dir, stopAgents: true });
-  const j = await r.json();
+  hereAgentOn('herecodex', 'codex', dir);
+  const calls = [];
+  removal.setRunner((file, args) => { calls.push([file, ...(args || [])].join(' ')); return (args || [])[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' }; });
+  let r, j;
+  try { r = await send('DELETE', '/api/accounts/openai', { dir, stopAgents: true, stopNames: ['herecodex'] }); j = await r.json(); }
+  finally { removal.setRunner(null); }
+  assert.deepEqual(calls, [], 'a stop ran before the refusal: ' + JSON.stringify(calls));
   assert.equal(r.status, 400, JSON.stringify(j));
   assert.deepEqual(j.usedBy, []);
+  assert.equal(removal.removedAgents().some((x) => x.name === 'herecodex'), false, 'this Kosmos\'s agent was stopped before the refusal');
+  assert.equal(fs.existsSync(jobfix.jobPath('herecodex')), true, 'this Kosmos\'s agent lost its launch file before the refusal');
   assert.deepEqual(j.usedElsewhere, ['wkcodex (in the Kosmos called Work)']);
   assert.equal(fs.existsSync(path.join(dir, 'auth.json')), true, 'the account was taken despite the refusal');
 });
@@ -316,10 +332,17 @@ test('#11426: the Claude Remove refuses the same way', async () => {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'sharedwork@example.com' } }));
   workAgentOn('wkclaude', 'claude', dir);
-  const r = await send('DELETE', '/api/accounts/claude', { dir, stopAgents: true });
-  const j = await r.json();
+  hereAgentOn('hereclaude', 'claude', dir);
+  const calls = [];
+  removal.setRunner((file, args) => { calls.push([file, ...(args || [])].join(' ')); return (args || [])[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' }; });
+  let r, j;
+  try { r = await send('DELETE', '/api/accounts/claude', { dir, stopAgents: true, stopNames: ['hereclaude'] }); j = await r.json(); }
+  finally { removal.setRunner(null); }
+  assert.deepEqual(calls, [], 'a stop ran before the refusal: ' + JSON.stringify(calls));
   assert.equal(r.status, 400, JSON.stringify(j));
   assert.deepEqual(j.usedBy, []);
+  assert.equal(removal.removedAgents().some((x) => x.name === 'hereclaude'), false, 'this Kosmos\'s agent was stopped before the refusal');
+  assert.equal(fs.existsSync(jobfix.jobPath('hereclaude')), true, 'this Kosmos\'s agent lost its launch file before the refusal');
   assert.deepEqual(j.usedElsewhere, ['wkclaude (in the Kosmos called Work)']);
   assert.equal(fs.existsSync(path.join(dir, '.claude.json')), true, 'the account was taken despite the refusal');
 });

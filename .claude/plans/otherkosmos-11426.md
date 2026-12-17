@@ -59,10 +59,14 @@ complete. So:
   install/remove/enable/disable and would keep a stale answer about another board's task (absent, or an old account)
   until restart. So the Windows cost grows linearly with the other Kosmoses' agents, of every runner (the runner is
   known only from the task), each a synchronous schtasks read. Accepted: Disconnect, Remove and a label-less add over a
-  keyless folder are rare, and a stale answer there takes an account. jobPresence is reached only on a Mac, as a file check, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
+  keyless folder are rare, and a stale answer there takes an account. Not measured on a Windows box with several Kosmoses.
+  jobPresence is reached when the launch-file read cannot tell (a Mac plist, a Windows read that failed, a masked or
+  unreadable Linux unit), only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
   to fail closed, which on a large Kosmos would refuse every Disconnect.
 
 ## Known gaps (recorded, not closed here)
+- Another Kosmos's removed entry spelled otherwise than its profile (kosmos#8112) keeps blocking here, and the refusal
+  tells the person to move an agent that has no card there. Fails closed; the person can Restore and remove it again.
 - A masked systemd unit (Linux) in another Kosmos reads as "cannot tell", so every add and Disconnect here refuses
   until it is unmasked; the same as a masked unit of this Kosmos does today.
 - An agent of another Kosmos with a launch file but no profile there is missed (see the weakest premise). On the card.
@@ -78,7 +82,8 @@ roster cannot be read without loading that store. That gap fails OPEN (the agent
 watch. Not measured: which paths, if any, leave an agent of a Kosmos with a launch file and no profile there.
 
 ## Tests
-`server.otherkosmos-11426.test.js` (17): the add skips a folder a REMOVED agent of another Kosmos names; every read of
+`server.otherkosmos-11426.test.js` (17): the OpenAI and Claude refusals hold with an agent of THIS Kosmos on the same
+account and stopAgents sent, and no stop command runs (the removal runner records none); the add skips a folder a REMOVED agent of another Kosmos names; every read of
 another Kosmos's launch file forgets the cached answer first; a removed entry spelled Gonecap still finds its launch file; a "cannot tell"
 refusal names the Kosmos; seen from a non-default Kosmos, the default Kosmos's agent is read; the reader; a profile or removed agent with no launch file is absent, not
 "cannot tell"; another Kosmos's removed entry must match exactly (Cai does not drop cai, cai does); a corrupt removed
@@ -90,7 +95,7 @@ corrupt registry is "cannot tell" for both Disconnect and the add.
 Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
 OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), case-blind removed match (fail 1), no realpath (fail 1), machine name in
 the refusal (fail 1), this Kosmos's agents left out of the words (fail 1), default Kosmos skipped
-(fail 1), capitalised removed entry skipped (fail 1), refusal not naming the Kosmos (fail 1), no cache forget (fail 1), add path not counting another Kosmos's
+(fail 1), capitalised removed entry skipped (fail 1), refusal not naming the Kosmos (fail 1), no cache forget (fail 1), OpenAI refusal moved below the stop (fail 1: launchctl disable and bootout ran), add path not counting another Kosmos's
 removed agents (fail 1),
 corrupt registry read as none
 (fail 1).
