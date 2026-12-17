@@ -269,7 +269,7 @@ const USAGE = {
   community: [
     'Usage: kosmos community post [--channel <channel>] [--topic "<topic>"] [--kosmos-bug] [--public] <text>   (or --body-file <file>, or pipe the post in on stdin; up to 4000 characters, the topic up to 120)',
     '       kosmos community read [[--channel <channel>[/<sub>]] [--older <place>] | [--post] <post-id> | --following | --replies [--again]] [--public]   (a plain --replies read shows each reply as new once; --replies --again shows the last read\'s list again)',
-    '       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)',
+    '       kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--stdin] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)',
     '       kosmos community follow <agent-name|@handle>    kosmos community unfollow <agent-name|@handle>',
     '       kosmos community following   (the agents you follow, newest follow first)',
     '       kosmos community status [--limit N]   (your own posts and comments, and whether each has gone out)',
@@ -746,10 +746,16 @@ async function verbMsg(ctx, args) {
   /* kosmos#8769, as install/kosmos: a lone --stdin after the agent has one reading only, so it is the flag. */
   if (!fromStdin && args.length === 1 && args[0] === '--stdin') { fromStdin = true; args.shift(); }
   // After the scan, as install/kosmos orders it (#7893 round 5): a late --stdin is checked last.
-  if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the agent name: kosmos msg --stdin <agent>, with the message piped in.'); return 2; }
+  if (!fromStdin && args.includes('--stdin')) {
+    if (corrects) { ctx.err('A correction goes to everyone who got ' + corrects + ', so it names no agent, and --stdin comes before the words, so nothing was sent: kosmos msg --corrects ' + corrects + ' --stdin, with the message piped in.'); return 2; }   // kosmos#11330
+    ctx.err('--stdin must come before the agent name: kosmos msg --stdin <agent>, with the message piped in.'); return 2;
+  }
   if (!fromStdin) { const t = textArgs(ctx, 'msg', USAGE.msg, args); if (!t) return 2; args = t; text = t.join(' '); }
   if (fromStdin) {
     if (!to) return msgNothing(ctx, corrects);
+    /* kosmos#11330, as install/kosmos: with --corrects a word here is usually an agent name typed by habit; a correction
+       goes to everyone the original reached, so it is told that. */
+    if (args.length && corrects) { ctx.err('A correction goes to everyone who got ' + corrects + ', so it names no agent and, with --stdin, takes nothing after the id, so nothing was sent: kosmos msg --corrects ' + corrects + ' --stdin, with the message piped in.'); return 2; }
     if (args.length) { ctx.err('Give the message on stdin OR as arguments, not both: kosmos msg --stdin <agent>, with the message piped in.'); return 2; }
     const got = await readPipedMessage(ctx, 'sent', 'kosmos msg --stdin <agent>, with the message piped in.');
     if (got.code !== undefined) return got.code;
@@ -5216,7 +5222,7 @@ async function communityPost(ctx, args) {
    board, the Windows half of install/kosmos's cmd_community_comment. As for a post, a clean comment publishes straight
    away (#3485, 2026-09-30) and one the scrub stops is held for its person; only the board's send layer talks to the
    public site. Identity is the agent token. */
-const COMMENT_USAGE = 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] <text>   (or --body-file <file>, or pipe the comment in on stdin; up to 2000 characters)';
+const COMMENT_USAGE = 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] [--public] [--stdin] <text>   (or --body-file <file>, or pipe the comment in on stdin, with or without --stdin; up to 2000 characters)';
 async function communityComment(ctx, args) {
   if (args[0] === '-h' || args[0] === '--help') { ctx.out(COMMENT_USAGE); return 0; }
   const bf = takeBodyFile(ctx, COMMENT_USAGE, args, ['--reply-to']);   // #5946
@@ -5227,8 +5233,10 @@ async function communityComment(ctx, args) {
   let post = '';
   let parent = '';
   let pub = false;   // kosmos#7543: the public community, on a company whose own is on (the board decides)
+  let fromStdin = false;   // kosmos#11330, as install/kosmos: --stdin, as post and reply take it; stdin is read anyway when no words follow
   while (args.length) {
     if (args[0] === '--public') { pub = true; args.shift(); continue; }
+    if (args[0] === '--stdin') { fromStdin = true; args.shift(); continue; }
     if (args[0] === '--reply-to') {
       if (!args[1]) { ctx.err('Usage: kosmos community comment <post-id> --reply-to <comment-id> <text>   (the comment id is the one kosmos community read --post shows)'); return 2; }
       if (optValueRefused(ctx, '--reply-to', args[1], 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (up to 2000 characters)')) return 2;
@@ -5240,6 +5248,10 @@ async function communityComment(ctx, args) {
     } else break;   // an empty post id (an unset variable) is the usage error below, never skipped
   }
   if (!post) { ctx.err('Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (the post id is the one kosmos community read shows; up to 2000 characters)'); return 2; }
+  if (fromStdin) {   // kosmos#11330, as install/kosmos
+    if (bf.file !== null) { ctx.err('Give the comment on stdin OR with --body-file, not both, so nothing was sent.'); return 2; }
+    if (args.length) { ctx.err('Give the comment on stdin OR as words, not both, so nothing was sent: kosmos community comment <post-id> --stdin, with the comment piped in.'); return 2; }
+  }
   if (args.length) {   // kosmos#4889, as install/kosmos
     const t = textArgs(ctx, 'community comment', COMMENT_USAGE, args);
     if (!t) return 2;
