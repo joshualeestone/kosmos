@@ -18,7 +18,7 @@ const crypto = require('node:crypto');
 const heldclaude = require('./heldclaude');
 
 const HOST = 'https://downloads.claude.ai/claude-code-releases';
-const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // published by slice 2b; 404 until then
+const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // provisional: slice 2b agrees where it is served; 404 until then
 const EVERY_MS = 6 * 60 * 60 * 1000;
 const SMALL = 256 * 1024;                   // the passed file and the manifest are a few hundred bytes
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
@@ -51,12 +51,23 @@ function cmp(a, b) {
   return 0;
 }
 
+/* Whether this Linux has glibc, asked once per process. A diagnostic report is built synchronously, so its slowest part
+   (the network interfaces) is left out. */
+let glibcSeen;
+function glibcHere() {
+  if (glibcSeen !== undefined) return glibcSeen;
+  const r = process.report;
+  const was = r ? r.excludeNetwork : undefined;
+  try { if (r) r.excludeNetwork = true; glibcSeen = (r && r.getReport().header.glibcVersionRuntime) || null; } catch { glibcSeen = null; } finally { try { if (r) r.excludeNetwork = was; } catch { /* left as it was */ } }
+  return glibcSeen;
+}
+
 /* This computer's name in Claude Code's build list. Linux without glibc is the musl build. Windows: none (not offered). */
 function platformKey(platform = process.platform, arch = process.arch, glibc) {
   if (platform !== 'darwin' && platform !== 'linux') return null;
   let key = `${platform}-${arch}`;
   if (platform === 'linux') {
-    const g = glibc !== undefined ? glibc : (() => { try { return process.report.getReport().header.glibcVersionRuntime; } catch { return undefined; } })();
+    const g = glibc !== undefined ? glibc : glibcHere();
     if (!g) key += '-musl';
   }
   return PLATFORMS.has(key) ? key : null;
@@ -210,9 +221,9 @@ async function refreshOnce(opts) {
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
-  if (cur && (cmp(want.version, cur) < 0 || (cmp(want.version, cur) === 0 && curWhole))) {
-    if (curWhole || cmp(want.version, cur) > 0) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
-    want.version = cur;   // the held version's program is gone and the passed one is older: fetch the held one again
+  if (cur && cmp(want.version, cur) <= 0) {
+    if (curWhole) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+    want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
   }
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
@@ -235,9 +246,10 @@ async function refreshOnce(opts) {
     if (!signed) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
     if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // turned off while it downloaded: change nothing
     const dest = path.join(r, want.version);
-    fs.rmSync(dest, { recursive: true, force: true });   // a newer version than the held one, or the held one not whole
-    fs.renameSync(tmp, dest);
-    tmp = null;
+    let isDir = false;
+    try { isDir = fs.lstatSync(dest).isDirectory(); } catch { /* not there */ }
+    if (isDir) fs.renameSync(file, path.join(dest, 'claude'));   // replaces the program only: an agent running the old one keeps it
+    else { fs.renameSync(tmp, dest); tmp = null; }
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
     prune(r, [want.version, ...(cur ? [cur] : [])]);
     return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null }, now);
