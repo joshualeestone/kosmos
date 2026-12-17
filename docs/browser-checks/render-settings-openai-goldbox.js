@@ -138,7 +138,11 @@ function isGold(rgb) {
         const lum = (c) => { const f = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
         const a = lum(px(getComputedStyle(mark).color)), b = lum(bg);
         const close = document.getElementById('acct-success-close');
-        return { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), boxLeft: box.getBoundingClientRect().left, closeLeft: close.getBoundingClientRect().left, spill: box.scrollWidth - box.clientWidth };
+        const out = { contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), boxLeft: box.getBoundingClientRect().left, closeLeft: close.getBoundingClientRect().left, spill: box.scrollWidth - box.clientWidth };
+        acctShowSuccess('', frCheckRow({ state: 'ok', title: 'Saved', detail: '' }));   // a title alone (AWS Bedrock's, #9760)
+        const mid = (q) => { const b2 = box.querySelector(q).getBoundingClientRect(); return b2.height ? b2.top + b2.height / 2 : NaN; };
+        out.off = Math.abs(mid('.fr-mark') - mid('.fr-ctitle'));
+        return out;
       });
     }
   }
@@ -162,6 +166,7 @@ function isGold(rgb) {
   for (const [at, l] of Object.entries(looks)) {
     check('the check mark reads at 4.5:1 or better, ' + at, l.contrast >= 4.5, l.contrast.toFixed(2));
     check('the box lines up with Close and a long email stays inside it, ' + at, Math.abs(l.boxLeft - l.closeLeft) <= 1 && l.spill <= 0, 'left ' + l.boxLeft + ' / ' + l.closeLeft + ', spill ' + l.spill);
+    check('a title with nothing under it sits level with the mark, ' + at, l.off <= 0.6, 'off by ' + l.off.toFixed(2));
   }
   // Control: a plain success stays the green-check panel, not the gold box.
   check('CONTROL: a plain (Claude) success shows the green-check panel, not the gold box',
