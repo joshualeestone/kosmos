@@ -35,6 +35,11 @@ which may be another person's.
   Two more limits it shares with those routes, accepted: the walk is one snapshot per request, so an agent created on
   a keyless folder between the walk and the claim is not seen; and folders are compared by `path.resolve`, so a
   configDir reaching the folder through a symlink or another letter case does not match.
+- A lapsed key folder that NO agent names is still reused, and the add still drops its name. That is the #3566 design
+  (a reused slot must not hand the new account an earlier name, pinned by "#3566 store: a reused slot does not hand
+  the new account an earlier account's display name"); with no agent on it, nothing runs on the wrong key.
+- Cost: the Grok sign-in start now reads the agent walk synchronously when an existing keyless folder comes up, the
+  same blocking read the disconnect and remove routes already make; a fresh slot costs nothing.
 - A Grok "sign in again" (reauth) passes no label and keeps its own account folder, so `inUse` never applies to it.
 
 ## Tests
