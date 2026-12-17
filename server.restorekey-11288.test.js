@@ -157,3 +157,42 @@ test('#11288: no company or a family makes none; a key for another company, or a
     assert.deepEqual((await call('GET', R, SCREEN)).json, { offer: true, key: null });
   }
 });
+
+const A = '/api/org/restore', board = require('./engine/companyrestoreboard');
+test('#11288 slice 6: the restore itself is the screen\'s only, off without the switch, and a remote session signs in again to act on it', async (t) => {
+  const b = fleet.install([fleet.agent('leo', { state: 'idle' })]);
+  t.after(() => b.restore());
+  board._resetForTests();
+  const none = { state: 'none', running: false, startedAt: null, last: null };
+  assert.deepEqual((await call('GET', A, SCREEN)).json, none);
+  const agent = { ...SCREEN, 'x-kosmos-agent-token': sendertoken.mint('leo').token };
+  for (const h of [agent, {}]) {
+    assert.equal((await call('GET', A, h)).status, 403);
+    assert.equal((await call('POST', A, h, { stop: true })).status, 403);
+  }
+  for (const body of [{ id: 'x', list: true }, { id: 'x', key: 'k' }]) assert.equal((await call('POST', A, SCREEN, body)).json.code, 'another_restore');
+  assert.equal((await call('POST', A, SCREEN, { stop: true })).json.code, 'not_running');
+  const { needsRemoteStepUp } = require('./server');
+  assert.deepEqual([needsRemoteStepUp(A, 'POST'), needsRemoteStepUp(A, 'GET')], [true, false]);
+  delete process.env.KOSMOS_ORG_RESTORE;
+  assert.deepEqual((await call('GET', A, SCREEN)).json, none);
+  assert.equal((await call('POST', A, SCREEN, { id: 'x', list: true })).status, 409);
+});
+
+test('#11288 slice 6: a new code is told to Kosmos+ at once, and the code stays while a restore runs with it', async (t) => {
+  enroll('org_1');
+  let asks = 0;
+  const { refresh, running } = board;
+  t.after(() => Object.assign(board, { refresh, running }));
+  board.refresh = async () => { asks += 1; };
+  const { code } = (await call('POST', R, SCREEN, {})).json.key;
+  assert.equal(asks, 1);
+  await call('POST', R, SCREEN, {});
+  assert.equal(asks, 1, 'the code already there was told already');
+  board.running = () => true;
+  const no = await call('POST', R, SCREEN, { remove: true, code });
+  assert.deepEqual([no.status, /Stop it first/.test(no.json.because)], [409, true]);
+  assert.ok(rk.read());
+  board.running = running;
+  assert.equal((await call('POST', R, SCREEN, { remove: true, code })).status, 200);
+});

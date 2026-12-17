@@ -35,10 +35,9 @@
  * and returns what was restored (partial). The destination's grant (r4) is expected to ride on its released request
  * instead.
  *
- * Not here, and refused by name instead (#5536 comment 6404447686; the open card for it is #7156): a chunk under
- * another key epoch. backupsnapshot.js keeps an indexed chunk's epoch on purpose, the route grants only the request's
- * epoch, and runRestore opens with one member key, so a snapshot taken after a rotation inside its week names chunks
- * this restore cannot read yet.
+ * Not here, and refused by name instead (#5536 comment 6404447686): a chunk under another key epoch. The route grants
+ * only the request's epoch, and runRestore opens with one member key. Since 0.7.69 (#7156) a backup made after a key
+ * change stores its files again under the new key, so only an older snapshot can name such chunks.
  */
 
 const GRANT_KEYS = 500;   // the route's most keys in one call

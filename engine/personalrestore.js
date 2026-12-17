@@ -9,8 +9,11 @@
  *                          itself (engine/restorerun.js) under the member proof, then the files moved into the world.
  *
  * The member key stays on this computer. A manifest proves itself to it (backupformat.openManifestByProof), so Kosmos+
- * can hide a snapshot from the list and cannot supply one. `trust: 'member-proof'` is set here and only here, for the
- * org personalbackup.js holds; a company's manifest given this trust carries no proof and is refused.
+ * can hide a snapshot from the list and cannot supply one. `trust: 'member-proof'` is set here and only here (PERSONAL), for
+ * the org personalbackup.js holds; a company's manifest given this trust carries no proof and is refused.
+ *
+ * What comes after the keys (`shared`) also serves engine/companyrestore.js (kosmos#11288). Each caller says HOW in one
+ * object: which routes it asks, how a manifest is trusted, its words for a refusal and the new Kosmos's name.
  *
  * One restore at a time in this process; across a board, engine/personalrestorejob.js holds the slot. Restored agents
  * stay stopped: nothing here enables one, and restoreworld's review is what offers them. Never throws: { ok: true, ... } or { ok: false, because, code? }.
@@ -29,7 +32,7 @@ const READ_ROUTE = '/v1/org/backup/mine/read';
 // mac-request carries 64 KiB (kosmos-relay crates/tunnel/src/coordinator.rs): about 400 keys at the ids Kosmos+ makes,
 // fewer at longer ones, so the batch comes from the key's length. Room is left for the body's own fields and a key.
 const MAC_BODY_BYTES = 64 * 1024;
-const batchFor = (key) => Math.min(400, Math.floor((MAC_BODY_BYTES - key.length - 64) / (key.length + 3)));
+const batchFor = (key, other = 64) => Math.min(400, Math.floor((MAC_BODY_BYTES - key.length - other) / (key.length + 3)));
 // Room left on the disk after a restore, so a large one cannot fill it.
 const DISK_MARGIN_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -53,13 +56,25 @@ function wordsFor(got) {
   return r ? 'Kosmos+ refused to hand over this backup.' : 'Kosmos+ could not be reached.';
 }
 
+/* How a personal backup is asked for and trusted. `run` goes to restorerun.runRestore as it is. */
+const PERSONAL = {
+  manifests: (epoch) => [MANIFESTS_ROUTE, { epoch }],
+  read: (body) => [READ_ROUTE, body],   // mine/read takes the member from the signature, so restorefetch's `member` is not sent
+  otherBytes: 64,
+  words: wordsFor,
+  run: () => ({ trust: 'member-proof' }),
+  prove: provenManifest,
+  named: (keys, opts) => opts.memberName || 'Personal backup',
+};
+
 /* The list across every epoch this computer holds, newest first. listSnapshots says why a row cannot be restored. */
-async function listAll(d, keys) {
+async function listAll(d, keys, how) {
   const rows = [];
   let more = false;
   for (const { epoch } of [...keys.epochs].sort((a, b) => b.epoch - a.epoch)) {
-    const got = await d.macRequest('POST', MANIFESTS_ROUTE, { epoch });
-    if (!got || !got.ok) return refused(wordsFor(got), got && got.refusal && got.refusal.code);
+    const [route, ask] = how.manifests(epoch);
+    const got = await d.macRequest('POST', route, ask);
+    if (!got || !got.ok) return refused(how.words(got), got && got.refusal && got.refusal.code);
     const data = got.data;
     if (!data || !Array.isArray(data.manifests) || data.member !== keys.member) return refused('Kosmos+ answered for another backup');
     if (data.more === true) more = true;
@@ -93,10 +108,13 @@ async function listBackups(opts = {}) {
     const d = deps(opts);
     const keys = await keysFor(d, opts, false);
     if (!keys.ok) return keys;
-    const all = await listAll(d, keys);
-    if (!all.ok) return all;
-    return { ok: true, more: all.more, keyMissing: keys.missing.length > 0, backups: all.rows.map((r) => ({ key: r.key, epoch: r.epoch, takenAt: r.claimedAt, problem: r.problem })) };
+    return await listed(d, keys, PERSONAL);
   } catch { return refused('the backups could not be listed on this computer'); }
+}
+async function listed(d, keys, how) {
+  const all = await listAll(d, keys, how);
+  if (!all.ok) return all;
+  return { ok: true, more: all.more, keyMissing: keys.missing.length > 0, backups: all.rows.map((r) => ({ key: r.key, epoch: r.epoch, takenAt: r.claimedAt, problem: r.problem })) };
 }
 
 /* How much restore may write: the free space, less a margin. */
@@ -106,15 +124,15 @@ function diskBudget(dir, opts) {
   return Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Number(st.bavail) * Number(st.bsize) - DISK_MARGIN_BYTES));
 }
 
-/* A read grant, as restorefetch wants it: a refusal stops the restore, and anything that may pass is thrown. mine/read
-   takes the member from the signature, so restorefetch's `member` is not sent. */
-function grantOf(d) {
+/* A read grant, as restorefetch wants it: a refusal stops the restore, and anything that may pass is thrown. */
+function grantOf(d, how) {
   return async ({ epoch, manifest, keys }) => {
-    const got = await d.macRequest('POST', READ_ROUTE, { epoch, manifest, keys });
+    const [route, ask] = how.read({ epoch, manifest, keys });
+    const got = await d.macRequest('POST', route, ask);
     if (got && got.ok) return { ok: true, answer: got.data };
     const status = got && got.refusal && got.refusal.status;
     if (Number.isSafeInteger(status) && status >= 400 && status < 500) {
-      return { ok: false, because: wordsFor(got) };
+      return { ok: false, because: how.words(got) };
     }
     throw new Error('not reached');
   };
@@ -128,10 +146,13 @@ let running = false;
     so. details: { failed: [{ path, why }], leftOutAtBackup, fetchProblems } from the run, each path the backup's own
     text, for the screen to escape. ⚠️ A route builds opts by hand, never from a request: they replace this module's calls. */
 async function restoreFiles(pick, opts = {}) {
+  return oneAtATime(pick, () => restoreNow(pick, opts));
+}
+async function oneAtATime(pick, run) {
   if (typeof (pick && pick.key) !== 'string') return refused('That backup is not on Kosmos+ any more.', 'no_such_backup');
   if (running) return refused('A restore is already running on this computer.', 'restore_running');
   running = true;
-  try { return await restoreNow(pick, opts); } catch { return refused('the restore failed on this computer'); } finally { running = false; }
+  try { return await run(); } catch { return refused('the restore failed on this computer'); } finally { running = false; }
 }
 
 /* The worlds' own base: on a board running a named Kosmos, the data root is that world's, and a world made there would
@@ -145,23 +166,28 @@ async function restoreNow(pick, opts) {
   const d = deps(opts);
   const keys = await keysFor(d, opts, true);
   if (!keys.ok) return keys;
-  try { return await withKeys(d, keys, pick, opts); } finally { for (const e of keys.epochs) e.sk.fill(0); }
+  return withKeys(d, keys, pick, opts, PERSONAL);
 }
 
-async function withKeys(d, keys, pick, opts) {
-  const all = await listAll(d, keys);
+/* keys: { org, member, epochs: [{ epoch, sk }] }, emptied here whatever happens. */
+async function withKeys(d, keys, pick, opts, how) {
+  try { return await restoreRow(d, keys, pick, opts, how); } finally { for (const e of keys.epochs) e.sk.fill(0); }
+}
+
+async function restoreRow(d, keys, pick, opts, how) {
+  const all = await listAll(d, keys, how);
   if (!all.ok) return all;
   const row = all.rows.find((r) => r.key === pick.key);
   if (!row) return all.more ? refused('That backup is older than the ones Kosmos+ lists.', 'no_such_backup') : refused('That backup is not on Kosmos+ any more.', 'no_such_backup');
   if (row.problem) return refused(row.problem);
   if (d.restorefetch.keyProblem(row.record.key, { org: keys.org, member: keys.member, epoch: String(row.epoch), period: row.record.period })) return refused('this backup names a file Kosmos+ could not have stored');
   // Before a Kosmos is made: a refusal, an outage or a failed proof must not spend one of the day's restored names.
-  const why = await provenManifest(d, keys, row, opts);
+  const why = await how.prove(d, keys, row, opts, how);
   if (why) return refused(why);
   const base = baseOf(d, opts);
-  const made = d.restoreworld.prepareRestoreWorld(base, { member: opts.memberName || 'Personal backup', memberId: keys.member });
+  const made = d.restoreworld.prepareRestoreWorld(base, { member: how.named(keys, opts), memberId: keys.member });
   if (!made.ok) return made;
-  const out = await runInto(d, keys, row, made, base, opts);
+  const out = await runInto(d, keys, row, made, base, opts, how);
   // Nothing landed: the empty Kosmos goes off the list, or every try would add another.
   if (!out.ok && !out.partial) {
     let hidden = false;
@@ -182,12 +208,12 @@ const detailsOf = (r) => {
 };
 
 const MANIFEST_GET_MS = 10 * 60 * 1000;   // a top plan's manifest is about 130 MiB; about 230 KB/s fetches it (kosmos#7404)
-const fetcherOf = (d, keys, row, opts) => d.restorefetch.readGrantFetcher({ manifestTimeoutMs: MANIFEST_GET_MS, grant: grantOf(d), org: keys.org, member: keys.member, epoch: row.epoch, manifest: row.record,
-  grantKeys: batchFor(row.record.key), fetch: opts.fetch });
+const fetcherOf = (d, keys, row, opts, how) => d.restorefetch.readGrantFetcher({ manifestTimeoutMs: MANIFEST_GET_MS, grant: grantOf(d, how), org: keys.org, member: keys.member, epoch: row.epoch, manifest: row.record,
+  grantKeys: batchFor(row.record.key, how.otherBytes), fetch: opts.fetch });
 
 /* Why this manifest will not open, or null. The run checks it all again: this only stops a doomed one early. */
-async function provenManifest(d, keys, row, opts) {
-  const fetcher = fetcherOf(d, keys, row, opts);
+async function provenManifest(d, keys, row, opts, how) {
+  const fetcher = fetcherOf(d, keys, row, opts, how);
   const bytes = await fetcher.fetchObject(row.record.key, { maxBytes: d.restorerun.MAX_MANIFEST_OBJECT });
   if (!bytes) {
     const p = fetcher.planned() || {};
@@ -199,7 +225,7 @@ async function provenManifest(d, keys, row, opts) {
   return openManifestByProof(sk, ctx, bytes) ? null : 'this backup could not be proved to be yours with this key, so it was not restored';
 }
 
-async function runInto(d, keys, row, made, base, opts) {
+async function runInto(d, keys, row, made, base, opts, how) {
   const stopped = (because, extra) => Object.assign({ ok: false, because, world: made.world }, extra);
   let budget, sink;
   try { budget = diskBudget(made.restoreDir, opts); } catch { return stopped('the free space on this computer could not be read, so nothing was restored'); }
@@ -208,8 +234,8 @@ async function runInto(d, keys, row, made, base, opts) {
   }
   let result;
   try {
-    const fetcher = fetcherOf(d, keys, row, opts);
-    result = await d.restorerun.runRestore({ org: keys.org, member: keys.member, epoch: row.epoch, manifest: row.record, trust: 'member-proof',
+    const fetcher = fetcherOf(d, keys, row, opts, how);
+    result = await d.restorerun.runRestore({ ...how.run(keys), org: keys.org, member: keys.member, epoch: row.epoch, manifest: row.record,
       memberSk: keys.epochs.find((e) => e.epoch === row.epoch).sk,
       fetchObject: fetcher.fetchObject, plan: fetcher.plan, planned: fetcher.planned, sink, maxTotalBytes: budget, manifestTimeoutMs: MANIFEST_GET_MS + 60000 });
   } catch { result = { ok: false, because: 'the restore failed on this computer' }; }
@@ -228,4 +254,7 @@ async function runInto(d, keys, row, made, base, opts) {
     moved: fin.moved, kept: fin.kept, heldBack: fin.heldBack, fetchProblems: fin.fetchProblems, details: detailsOf(result) }, fin.board ? { board: fin.board } : {}, fin.ok ? {} : { because: fin.because, partial: true });   // board: kosmos#10517
 }
 
-module.exports = { listBackups, restoreFiles, batchFor };
+// For engine/companyrestore.js only.
+const shared = { deps, refused, listed, oneAtATime, withKeys, fetcherOf, MANIFEST_GET_MS };
+
+module.exports = { listBackups, restoreFiles, batchFor, shared };

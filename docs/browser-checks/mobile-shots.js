@@ -806,12 +806,21 @@ async function joinWaiting(page, confirmed, retry) {
     body: JSON.stringify({ supported: true, held: true, join_code: retry ? '' : '482 915', on: 'homemac', asked_of: ['homemac'], failed: false, confirmed: !!confirmed,
       confirm_expired: !!retry, needs_retry: !!retry }) }));
 }
+/* kosmos#11288 slice 6: what /api/org/restore answers in the states where a restore has arrived. */
+const ARRIVED = {
+  unconfirmed: () => ({ state: 'unreachable', because: 'Kosmos+ could not be reached.' }),
+  released: () => ({ state: 'released', restore: { id: 'ab'.repeat(32), email: 'pat@example.com' } }),
+  running: () => ({ state: 'released', restore: { id: 'ab'.repeat(32), email: 'pat@example.com' }, running: true, startedAt: Date.now() }),
+  finished: () => ({ state: 'none', last: { ok: true, restored: 41, failed: 0, world: { id: 'w1', name: 'Restored: pat@example.com (ab12)' }, details: { failed: [], leftOutAtBackup: 0, leftOut: [] } } }),
+};
 /* kosmos#11288: the company restore block in one of its states (the plus-restore-* screens). */
 async function restoreCode(page, state) {
   await orgConnected(page, state !== 'left');
+  const arrived = ARRIVED[state];
   const key = { org: 'org_sample', code: '3f9a 21c0 7d4e 88b1 c25a 0f6e 91b3 d7a4 0be7 c4d2 56f8 1a9e e403 7bc5 a8d2 6f13', createdAt: Date.now() };
   const body = state === 'left' ? { offer: false, key: null, remove: true, error: require('../../engine/restorekey').SAY.left }
-    : state === 'made' || state === 'remove' ? { offer: false, key } : { offer: true, key: null };
+    : state === 'made' || state === 'remove' || (arrived && state !== 'finished') ? { offer: false, key } : { offer: true, key: null };
+  if (arrived) await page.route('**/api/org/restore', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ running: false, startedAt: null, last: null, ...arrived() }) }));
   await page.route('**/api/org/restorekey', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }));
   await at(page, '?tab=settings&sec=plus');
   await page.waitForSelector('#plus-restore-open', { state: 'visible', timeout: 10000 });
@@ -3144,6 +3153,10 @@ const SCREENS = [
   { name: 'plus-restore-made', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'made') },
   { name: 'plus-restore-remove', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'remove') },
   { name: 'plus-restore-left', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'left') },
+  { name: 'plus-restore-unconfirmed', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'unconfirmed') },
+  { name: 'plus-restore-released', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'released') },
+  { name: 'plus-restore-running', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'running') },
+  { name: 'plus-restore-finished', owner: 'Mona Lisa', noServiceWorker: true, go: (page) => restoreCode(page, 'finished') },
   /* kosmos#6817 (Mona Lisa): the board's notice that someone in the company was made a reviewer, in the floating stack
      on the agents tab, with See who and its x. Two unseen grants (one notice); the name is a sample. The page reads the
      grants once a minute, so the shot asks for that read itself rather than wait for it. */

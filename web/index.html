@@ -13448,6 +13448,15 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus #plus-restore:has(#plus-restore-body:not([hidden])) { margin-bottom: calc(var(--space-6) * 1.5); }
 #s-sec-plus #plus-restore-body { margin-top: var(--space-4); }
 @media (pointer: coarse) { #s-sec-plus #plus-restore-open { min-height: 44px; } }
+/* kosmos#11288 slice 6: the restore that arrived, above the code it arrived by. */
+#s-sec-plus #plus-arrive { margin-bottom: var(--space-5); }
+#plus-arrive-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; max-height: 40vh; overflow-y: auto; }
+#plus-arrive-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--separator); font: var(--text-callout) var(--font-ui); color: var(--label-2); }
+#plus-arrive-list li span + span { color: var(--label-3); }
+#plus-arrive details summary { cursor: pointer; min-height: 44px; display: list-item; padding: 12px 0; color: var(--label-2); }
+#plus-arrive details summary:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+#plus-arrive details ul { max-height: 40vh; overflow-y: auto; margin: 0 0 var(--space-4); padding-left: 20px; font: var(--text-callout) var(--font-ui); color: var(--label-2); overflow-wrap: anywhere; }
+#plus-arrive-say:empty { display: block; margin: 0; }   /* as #pb-files-last:empty: a live region stays in the tree */
 #s-sec-plus #plus-restore-code { display: block; max-width: 20ch; line-height: 1.7; font-size: .95rem; }
 #s-sec-plus #plus-org-adminkey-entry { width: 100%; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); }
 #s-sec-plus .plus-lost-link:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -22256,6 +22265,25 @@ window.kosmosMeasureScrollbarWidth();
           <div id="plus-restore" hidden>
             <button type="button" class="plus-lost-link" id="plus-restore-open" aria-expanded="false" aria-controls="plus-restore-body">Receive a company restore</button>
             <div id="plus-restore-body" hidden>
+              <!-- kosmos#11288 slice 6: the restore itself (/api/org/restore, plusArriveShow). -->
+              <div id="plus-arrive" role="group" aria-label="The restore for this computer" hidden>
+                <p class="fhint" id="plus-arrive-say" role="status" tabindex="-1"></p>
+                <ul id="plus-arrive-list" role="list" hidden></ul>
+                <p class="fhint" id="plus-arrive-more" hidden>Older backups are not shown.</p>
+                <details id="plus-arrive-failed" hidden><summary class="fhint" id="plus-arrive-failed-sum"></summary><ul id="plus-arrive-failed-list"></ul></details>
+                <details id="plus-arrive-leftout" hidden><summary class="fhint" id="plus-arrive-leftout-sum"></summary><ul id="plus-arrive-leftout-list"></ul></details>
+                <div class="frow" id="plus-arrive-row">
+                  <button class="btn uprime" type="button" id="plus-arrive-open" hidden>Open the copy</button>
+                  <button class="btn uprime" type="button" id="plus-arrive-go" hidden>Restore</button>
+                  <button class="btn" type="button" id="plus-arrive-see" hidden>Choose an older backup</button>
+                  <button class="btn" type="button" id="plus-arrive-stop" hidden>Stop</button>
+                </div>
+                <div id="plus-arrive-ask" hidden>
+                  <p class="fhint" id="plus-arrive-sure">Stop now? What is restored so far stays in the copy.</p>
+                  <div class="frow"><button class="btn danger-btn" type="button" id="plus-arrive-yes" aria-describedby="plus-arrive-sure">Stop</button><button class="btn" type="button" id="plus-arrive-no" aria-describedby="plus-arrive-sure">Keep going</button></div>
+                </div>
+                <p class="fmsg" id="plus-arrive-msg" role="alert"></p>
+              </div>
               <p class="fhint" id="plus-restore-what"></p>
               <p class="fhint" id="plus-restore-coderow" hidden><code id="plus-restore-code"></code></p>
               <p class="fhint" id="plus-restore-keep" hidden>Keep it until the restore has arrived. Nothing arrives until two admins approve it.</p>
@@ -64297,8 +64325,9 @@ function plusRestoreShow() {
   const key = s.key && typeof s.key.code === 'string' ? s.key : null;
   const err = typeof s.error === 'string' ? s.error : '';
   if (!key || key.code !== p.asking) p.asking = '';
-  box.hidden = !(key || err || s.offer === true || p.line);
-  const open = p.open === null ? !!(key || err || p.line) : p.open;
+  const arrived = plusArriveShow(!!key);
+  box.hidden = !(key || err || s.offer === true || p.line || arrived);
+  const open = p.open === null ? !!(key || err || p.line || arrived) : p.open;
   $('-open').setAttribute('aria-expanded', String(open));
   $('-body').hidden = !open;
   const made = key && new Date(key.createdAt);
@@ -64308,10 +64337,10 @@ function plusRestoreShow() {
     : 'Your company can send a member\'s backed up work to this computer. Make a code and give it to a company admin. Nothing arrives until two admins approve it.'));
   $('-coderow').hidden = !key;
   say('-code', key ? key.code : '');
-  $('-keep').hidden = !key || !!p.asking;
+  $('-keep').hidden = !key || !!p.asking || arrived;   // it has been approved by then
   $('-make').hidden = s.offer !== true || !!key;
   $('-copy').hidden = !key;
-  $('-remove').hidden = !key && s.remove !== true;
+  $('-remove').hidden = (!key && s.remove !== true) || PLUS_ARRIVE.running === true;
   $('-again').hidden = !err || s.remove === true;   // it could not be read just now: the press asks again
   $('-row').hidden = !!p.asking;
   $('-ask').hidden = !p.asking;
@@ -64330,6 +64359,7 @@ function plusRestoreMaybe(where) {
     else { const out = document.getElementById('plus-org-out'); out.parentNode.insertBefore(box, out); }
   }
   plusRestoreShow();
+  plusArriveRead();
   if (p.busy || Date.now() - p.at < 60000) return null;
   p.at = Date.now();
   const n = p.presses;
@@ -64409,6 +64439,151 @@ document.getElementById('plus-restore-copy').addEventListener('click', async (e)
   const say = (line) => { if (n === PLUS_RESTORE.presses) plusRestoreLine(line, PLUS_RESTORE.undo); };
   const got = await copyTextOrdered(document.getElementById('plus-restore-code').textContent, e.currentTarget, () => say('Copied.'));
   say(got ? 'Copied.' : 'Kosmos could not copy it. Select the code and press ' + copyKeysWord() + '.');
+});
+/* kosmos#11288 slice 6: the restore a company released to this computer's code. Read from /api/org/restore while the panel
+   is painted, every 5 seconds while one runs and once a minute otherwise. It comes back as a Kosmos of its own, and the
+   end is said in the personal restore's words (pbfLastWords). Everything shown is set as text. */
+// st: the board's last answer. running: st says one is. list: the backups read for `id`, or null. asking: Stop was pressed once.
+const PLUS_ARRIVE = { st: null, running: false, at: 0, seq: 0, reading: false, busy: false, list: null, more: false, id: null, what: '', asking: false };
+/* Returns whether there is something of a restore to show. hasKey: a code is kept here. */
+function plusArriveShow(hasKey) {
+  const $ = (id) => document.getElementById('plus-arrive' + id);
+  const a = PLUS_ARRIVE, st = a.st || {};
+  const r = st.state === 'released' && st.restore ? st.restore : null;
+  a.running = st.running === true;
+  if (!a.running) a.asking = false;
+  if (!r || r.id !== a.id) { a.list = null; a.id = r ? r.id : null; }
+  const end = a.running ? null : pbfLastWords(st.last);
+  const whose = r && typeof r.email === 'string' && r.email ? r.email + '\'s backed up work' : 'The backed up work';
+  let say = '';
+  if (a.running) say = 'Restoring ' + (a.what || 'a backup') + (Number.isFinite(st.startedAt) ? ', started ' + pbfStartedWhen(st.startedAt) : '') + '. This can take a while, and you can keep using Kosmos.';
+  else if (end) say = end.line + (r ? ' The code is kept, so you can restore again.' : '');
+  else if (r) say = whose + ' is ready for this computer. It comes back as a separate Kosmos, and nothing here changes.';
+  else if (st.over === true && !hasKey) say = 'That restore is over, so its code was removed. If one did not arrive, ask a company admin to start again.';
+  else if (hasKey && st.state === 'unreachable') say = 'Kosmos+ has not confirmed this code yet, and nothing can be sent to it until then. ' + asSentence(String(st.because || '')) + ' Kosmos asks again every hour.';
+  const arrived = a.running || !!end || !!r;
+  const box = $('');
+  box.hidden = !say;
+  if ($('-say').textContent !== say) $('-say').textContent = say;
+  const rows = !a.running && r && Array.isArray(a.list) ? a.list : [];
+  const ul = $('-list'), sig = JSON.stringify(rows);
+  if (ul.dataset.sig !== sig) {
+    ul.dataset.sig = sig; ul.textContent = '';
+    for (const b of rows) {
+      const li = document.createElement('li'), when = document.createElement('span');
+      when.textContent = pbfBackupWhen(b);
+      li.appendChild(when);
+      if (b.problem) { const why = document.createElement('span'); why.textContent = asSentence(b.problem); li.appendChild(why); }
+      else {
+        const go = document.createElement('button'); go.className = 'btn'; go.type = 'button'; go.textContent = 'Restore';
+        go.setAttribute('aria-label', 'Restore ' + pbfBackupWhen(b));
+        go.addEventListener('click', () => plusArriveStart(b));
+        li.appendChild(go);
+      }
+      ul.appendChild(li);
+    }
+  }
+  for (const b of ul.querySelectorAll('button')) b.disabled = a.busy;
+  ul.hidden = !rows.length;
+  $('-more').hidden = !(rows.length && a.more);
+  for (const [id, sum, items] of [['-failed', end && end.failedSum, end && end.failedPaths], ['-leftout', end && end.leftOutSum, end && end.leftOutItems.map((t) => t.name + ': ' + t.why)]]) {
+    $(id).hidden = !sum;
+    const l = $(id + '-list'), lsig = JSON.stringify(sum ? items : []);
+    if (!sum || l.dataset.sig === lsig) continue;
+    l.dataset.sig = lsig; l.textContent = ''; $(id + '-sum').textContent = sum;
+    for (const t of items) { const li = document.createElement('li'); li.textContent = t; l.appendChild(li); }
+  }
+  $('-open').hidden = !(end && end.world);
+  $('-go').hidden = a.running || !r || !!rows.length;
+  $('-see').hidden = a.running || !r || !!rows.length;
+  $('-stop').hidden = !a.running || a.asking;
+  $('-ask').hidden = !a.asking;
+  for (const id of ['-go', '-see', '-stop', '-yes']) $(id).disabled = a.busy;
+  return arrived || (st.over === true && !hasKey);
+}
+function plusArriveMsg(t) { document.getElementById('plus-arrive-msg').textContent = t ? asSentence(t) : ''; }
+function plusArriveRead(force) {
+  const a = PLUS_ARRIVE;
+  if (!force && (a.reading || Date.now() - a.at < (a.running ? 4500 : 60000))) return;
+  a.at = Date.now();
+  a.reading = true;
+  const seq = ++a.seq;
+  fetch('/api/org/restore', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (seq !== a.seq) return;
+    a.reading = false;
+    if (!j) return;
+    const ended = a.running && j.running !== true;
+    const held = ended && document.getElementById('plus-arrive').contains(document.activeElement);
+    a.st = j;
+    if (ended) { a.list = null; a.what = ''; plusArriveMsg(''); PLUS_RESTORE.at = 0; }   // its code may have gone with it
+    plusRestoreShow();
+    if (ended) plusRestoreMaybe(PLUS_RESTORE.where);
+    if (held) document.getElementById('plus-arrive-say').focus();
+  }).catch(() => { if (seq === a.seq) a.reading = false; });
+}
+async function plusArrivePost(body) {
+  const a = PLUS_ARRIVE;
+  a.busy = true; plusArriveMsg(''); plusRestoreShow();
+  let j = null, reached = true;
+  try {
+    const r = await fetch('/api/org/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    j = await r.json().catch(() => null);
+  } catch { reached = false; }
+  a.busy = false;
+  if (j && j.ok === true) return j;
+  plusArriveMsg((j && (j.because || j.error)) || (reached ? 'That did not work. Try again.' : 'Kosmos could not be reached. Try again.'));
+  return null;
+}
+async function plusArriveList() {
+  const a = PLUS_ARRIVE, id = a.id;
+  const j = await plusArrivePost({ id, list: true });
+  if (!j || a.id !== id) { plusRestoreShow(); return null; }
+  a.more = j.more === true;
+  return Array.isArray(j.backups) ? j.backups : [];
+}
+async function plusArriveStart(b) {
+  const a = PLUS_ARRIVE;
+  if (a.busy) return;
+  const j = await plusArrivePost({ id: a.id, key: b.key });
+  if (j) { a.what = 'the backup from ' + pbfBackupWhen(b); a.st = { ...a.st, running: true, startedAt: j.startedAt, last: null }; }
+  plusRestoreShow();
+  plusArriveRead(true);
+  if (j) document.getElementById('plus-arrive-stop').focus();
+}
+/* The newest one. When that cannot be restored, the list is shown with the reason: an older one is the person's to pick. */
+document.getElementById('plus-arrive-go').addEventListener('click', async () => {
+  if (PLUS_ARRIVE.busy) return;
+  const rows = await plusArriveList();
+  if (!rows) return;
+  if (rows.length && !rows[0].problem) { await plusArriveStart(rows[0]); return; }
+  plusArriveListed(rows);
+});
+document.getElementById('plus-arrive-see').addEventListener('click', async () => {
+  if (PLUS_ARRIVE.busy) return;
+  const rows = await plusArriveList();
+  if (rows) plusArriveListed(rows);
+});
+function plusArriveListed(rows) {
+  PLUS_ARRIVE.list = rows;
+  plusArriveMsg(!rows.length ? 'Kosmos+ lists no backups in this restore. Ask your company admin.' : rows[0].problem ? 'The newest backup cannot be restored. Choose another one.' : '');
+  plusRestoreShow();
+  const first = document.querySelector('#plus-arrive-list button') || document.getElementById('plus-arrive-go');
+  first.focus();
+}
+document.getElementById('plus-arrive-stop').addEventListener('click', () => { PLUS_ARRIVE.asking = true; plusRestoreShow(); document.getElementById('plus-arrive-no').focus(); });
+document.getElementById('plus-arrive-no').addEventListener('click', () => { PLUS_ARRIVE.asking = false; plusRestoreShow(); document.getElementById('plus-arrive-stop').focus(); });
+document.getElementById('plus-arrive-yes').addEventListener('click', async () => {
+  await plusArrivePost({ stop: true });
+  PLUS_ARRIVE.asking = false;
+  plusRestoreShow();
+  plusArriveRead(true);
+});
+document.getElementById('plus-arrive-open').addEventListener('click', async () => {
+  const end = pbfLastWords(PLUS_ARRIVE.st && PLUS_ARRIVE.st.last);
+  if (!end || !end.world) return;
+  try { await worldsFetch(); } catch { /* the confirm names the copy by id anyway */ }   // as pbfOpen
+  worldswOpen();
+  worldswConfirmSwitch(end.world.id, end.world.name);
 });
 function plusOrgPaint() {
   const st = PLUS_ORG.state || {};
