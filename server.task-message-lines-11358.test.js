@@ -107,6 +107,9 @@ test('one-line places flatten a kept line break at their own edge', () => {
 test('a run of empty lines keeps at most one blank line', () => {
   assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a' + '\n'.repeat(500) + 'b\n\nc' }), true);
   assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\n\nb\n\nc');
+  // review 2: a line of only spaces or tabs is blank too
+  assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a' + '\n\t '.repeat(50) + '\nb  \nc' }), true);
+  assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\n\nb\nc');
 });
 
 test('the board draws a message line break as a line break (the activity line keeps white-space: pre-line)', () => {
