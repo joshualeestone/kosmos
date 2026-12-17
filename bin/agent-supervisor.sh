@@ -224,8 +224,8 @@ pane_path_of_env() {
 # When new-session is what starts the tmux server (right after a reboot launchd starts every agent at once, so an agent,
 # not the board, usually does), tmux copies this client's environment into the server's global one, and every later pane
 # on the machine inherits it: one agent's account (#11382), board port, token or provider key. What an agent's own pane
-# needs goes to it by -e or the one-use secrets file. A running server takes only PATH and the names of group 1 below
-# from a client. Kept, because they are the same for every agent of this person:
+# needs goes to it by -e or the one-use secrets file. A running server by default takes only PATH and the names of
+# group 1 below from a client. Kept, because they are the same for every agent of this person:
 #   1. tmux's own update-environment names: a running server takes these from EVERY client, so a new session made
 #      without one has it removed (measured on 3.6a: a pane lost SSH_AUTH_SOCK)
 #   2. what tmux itself reads (TMUX_TMPDIR and TMUX say which server) or may need to start (where its libraries are),
@@ -233,7 +233,6 @@ pane_path_of_env() {
 #   3. language, time zone and folders
 #   4. the desktop session (Linux: the keyring and systemctl --user)
 #   5. the network this machine is on: proxies and company certificates
-# A provider setting dropped here (one set for the whole login, say) is named in the log, never its value.
 # The four account variables are dropped by name as well: a bash built without compgen lists nothing, and #11382 must
 # hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
 # arguments.
@@ -244,14 +243,14 @@ tmux_new_session() {
     unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
     while IFS= read -r _v; do
       case "$_v" in
-        '') ;;
+        ''|_pp|_tmux|_v|_lost) ;;
         DISPLAY|KRB5CCNAME|MSYSTEM|SSH_ASKPASS|SSH_AUTH_SOCK|SSH_AGENT_PID|SSH_CONNECTION|WINDOWID|XAUTHORITY) ;;
         TMUX|TMUX_TMPDIR|TERM|TERMINFO|TERMINFO_DIRS|LD_LIBRARY_PATH|DYLD_LIBRARY_PATH|DYLD_FALLBACK_LIBRARY_PATH|HOME|PATH|SHELL|USER|LOGNAME) ;;
         LANG|LANGUAGE|LC_*|LOCALE_ARCHIVE|TZ|TMPDIR|__CF_USER_TEXT_ENCODING) ;;
         WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|XDG_CONFIG_DIRS|XDG_DATA_HOME|XDG_DATA_DIRS|XDG_CACHE_HOME|XDG_STATE_HOME|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|WSL_DISTRO_NAME|WSL_INTEROP) ;;
         http_proxy|https_proxy|no_proxy|all_proxy|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CURL_CA_BUNDLE|REQUESTS_CA_BUNDLE|GIT_SSL_CAINFO|AWS_CA_BUNDLE|CODEX_CA_CERTIFICATE|NODE_USE_SYSTEM_CA|NODE_USE_ENV_PROXY) ;;
         *)
-          case "$_v" in ANTHROPIC_*|AWS_*|CLAUDE_CODE_USE_*|*_API_KEY) _lost="$_lost $_v" ;; esac
+          case "$_v" in ANTHROPIC_*|AWS_*|CLAUDE_CODE_USE_*|CLAUDE_CODE_CLIENT_*|GOOGLE_*|VERTEX_*|CLOUD_ML_*|*_OAUTH_TOKEN|*_AUTH_TOKEN|*_API_KEY|*_BASE_URL) _lost="$_lost $_v" ;; esac
           unset "$_v" 2>/dev/null || true ;;
       esac
     done <<< "$(compgen -e 2>/dev/null || true)"
