@@ -973,7 +973,7 @@ test('kosmos#10642: the introduction line is never held for the digest; the floo
 test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post gone out: no reminder and no try booked; CONTROLS: refused, unreadable, waiting, below the floor', () => {
   const waiting = 'Kosmos here: 1 comment on your post "X" has no answer from you yet.';
   const sinceSeen = [];
-  const quiet = tickArgs({ dayPostDone: (s, since) => { sinceSeen.push([s, since]); return true; }, lineFor: () => null });
+  const quiet = tickArgs({ dayPostDone: (s, since) => { sinceSeen.push([s, since]); return true; }, lineFor: () => '' });
   assert.deepEqual(ct.tickOnce(quiet.o), [], 'an agent whose post went out and has nothing waiting was reminded');
   assert.deepEqual(quiet.sent, []);
   assert.equal(quiet.o.book.size, 0, 'a skipped agent was booked a try');
@@ -984,13 +984,19 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
   ct.tickOnce(blank.o);
   assert.deepEqual(blank.sent, []);
 
+  // CONTROL: no read of what is waiting (null, a throw, no lineFor) keeps the prompt: an unknown is not "nothing".
+  for (const lf of [() => null, () => { throw new Error('x'); }, undefined]) {
+    const unread = tickArgs({ dayPostDone: () => true, lineFor: lf });
+    ct.tickOnce(unread.o);
+    assert.deepEqual(unread.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'a missing home read skipped the agent');
+  }
   // CONTROL: a refused post (false) and a status that cannot be read (null) keep the prompt, which says a refused post is owed.
   for (const answer of [false, null]) {
-    const kept = tickArgs({ dayPostDone: () => answer, lineFor: () => null });
+    const kept = tickArgs({ dayPostDone: () => answer, lineFor: () => '' });
     ct.tickOnce(kept.o);
     assert.deepEqual(kept.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'dayPostDone ' + answer + ' should keep the prompt');
   }
-  const threw = tickArgs({ dayPostDone: () => { throw new Error('x'); }, lineFor: () => null });
+  const threw = tickArgs({ dayPostDone: () => { throw new Error('x'); }, lineFor: () => '' });
   ct.tickOnce(threw.o);
   assert.equal(threw.sent.length, 2, 'a dayPostDone that throws keeps the prompt');
   // CONTROL: something waiting still reaches the agent, asked with floorMet so it is the owed-comments form.
@@ -1000,17 +1006,17 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
   assert.deepEqual(owed.sent.map(([, t]) => t), [waiting, waiting]);
   assert.ok(asked.length && asked.every((x) => x === true), 'the waiting line was not asked for with floorMet');
   // CONTROL: below the floor (no post in the last day) the floor line is sent whatever dayPostDone says.
-  const floor = tickArgs({ postTimes: () => [ago(30 * H)], dayPostDone: () => true, lineFor: () => null });
+  const floor = tickArgs({ postTimes: () => [ago(30 * H)], dayPostDone: () => true, lineFor: () => '' });
   ct.tickOnce(floor.o);
   assert.deepEqual(floor.sent.map(([, t]) => t), [ct.FLOOR_TEXT, ct.FLOOR_TEXT]);
 });
 
 test('kosmos#11385: tickOnceAsync skips the same agents, and its per-agent recheck reads dayPostDone again', async () => {
-  const quiet = tickArgs({ dayPostDone: () => true, lineFor: () => null });
+  const quiet = tickArgs({ dayPostDone: () => true, lineFor: () => '' });
   assert.deepEqual(await ct.tickOnceAsync(quiet.o), []);
   // bea's post has not gone out when the pass starts, and has by the time the pass reaches her: she is not sent to.
   const calls = { ann: 0, bea: 0 };
-  const late = tickArgs({ dayPostDone: (s) => { calls[s] += 1; return s === 'bea' && calls.bea > 1; }, lineFor: () => null });
+  const late = tickArgs({ dayPostDone: (s) => { calls[s] += 1; return s === 'bea' && calls.bea > 1; }, lineFor: () => '' });
   await ct.tickOnceAsync(late.o);
   assert.deepEqual(late.sent.map(([s]) => s), ['ann']);
   assert.ok(calls.bea >= 2, 'the recheck did not ask about bea again');
@@ -1023,6 +1029,13 @@ test('kosmos#11385: the board passes dayPostDone (communitystatus.postWentOrGoin
   assert.ok(at > -1, 'the board\'s turn pass moved; re-anchor');
   const call = SERVER.slice(at, SERVER.indexOf('\n        });', at));
   assert.match(call, /lineFor: \(session, opts\) => communityHomeLine\(session, opts\)/);
+  assert.match(SERVER, /opts\.floorMet === true \? \(e\.owedLine \|\| ''\) : e\.line\) : null;/, 'communityHomeLine no longer tells a read with nothing owed (\'\') from no read (null)');
   assert.match(call, /dayPostDone: \(session, since\) => require\('\.\/engine\/communitystatus'\)\.postWentOrGoing\(session, since\)/);
   assert.equal(typeof require('./communitystatus').postWentOrGoing, 'function');
+});
+
+test('kosmos#11385 (Splinter 12-17): new comments on an agent\'s posts still reach it past the floor through the reply nudge, which this rule does not gate', () => {
+  const RN = fs.readFileSync(path.join(__dirname, 'replynudge.js'), 'utf8');
+  assert.equal(typeof require('./replynudge').nudgeText, 'function', 'CONTROL: this is the reply nudge');
+  for (const gate of ['quietPastFloor', 'postWentOrGoing', 'dayPostDone']) assert.doesNotMatch(RN, new RegExp(gate), 'the reply nudge is gated by ' + gate);
 });
