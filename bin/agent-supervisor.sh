@@ -1944,7 +1944,8 @@ if [ -z "$adopt" ]; then
     unset _MUSE_ENV _MUSE_DIR
   else
     # #7206: an account home named for a vendor whose endpoint speaks Claude Code's API (~/.kosmos-deepseek-<label>,
-    # engine/anthropiccompat.js) points this agent at that vendor with the person's key. The one way an ANTHROPIC_*
+    # engine/anthropiccompat.js) points this agent at that vendor with the person's key; a Bedrock home (#9760) instead
+    # selects Bedrock with the person's AWS profile, and has no key and no launch secret. The one way an ANTHROPIC_*
     # value reaches a pane today is the tmux server's global environment (nothing above forwards one or hands one in as
     # a secret): each variable the account sets is a -e pair, which beats it, and every other launch variable is
     # removed with env -u, so nothing inherited can send the agent or its key somewhere else. The key
@@ -1980,7 +1981,7 @@ if [ -z "$adopt" ]; then
         # environment). The model also goes to --model, since $MODEL would otherwise send a claude-* id to the vendor.
         # #9760: every launch variable (engine/anthropiccompat.js LAUNCH_VARS); the ones this account sets are taken out
         # of the list below, since `env -u` runs inside the pane, after tmux's -e pairs, and would remove them again.
-        _cx_unset=(ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_MODEL ANTHROPIC_SMALL_FAST_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_BETAS CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_OAUTH_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE ANTHROPIC_BEDROCK_BASE_URL CLAUDE_CODE_SKIP_BEDROCK_AUTH ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE AWS_ENDPOINT_URL AWS_ENDPOINT_URL_BEDROCK AWS_ENDPOINT_URL_BEDROCK_RUNTIME AWS_CA_BUNDLE AWS_USE_FIPS_ENDPOINT AWS_USE_DUALSTACK_ENDPOINT CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
+        _cx_unset=(ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_MODEL ANTHROPIC_SMALL_FAST_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_BETAS CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_OAUTH_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE ANTHROPIC_BEDROCK_BASE_URL CLAUDE_CODE_SKIP_BEDROCK_AUTH ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI AWS_CONTAINER_AUTHORIZATION_TOKEN AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE AWS_ENDPOINT_URL AWS_ENDPOINT_URL_BEDROCK AWS_ENDPOINT_URL_BEDROCK_RUNTIME AWS_ENDPOINT_URL_SSO AWS_ENDPOINT_URL_SSO_OIDC AWS_ENDPOINT_URL_STS AWS_EC2_METADATA_SERVICE_ENDPOINT AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE AWS_EC2_METADATA_DISABLED AWS_IGNORE_CONFIGURED_ENDPOINT_URLS AWS_USE_FIPS_ENDPOINT AWS_USE_DUALSTACK_ENDPOINT CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
         for _cx_pair in "${_cx_set[@]}"; do
           case "$_cx_pair" in
             ANTHROPIC_AUTH_TOKEN=*)
@@ -1996,9 +1997,14 @@ if [ -z "$adopt" ]; then
             *) say "$SESSION: its provider account gave a setting Kosmos does not pass on; the agent was not started"; exit 1 ;;
           esac
         done
-        # Keep in the unset list only what this account did not set.
+        # Keep in the unset list only what this account did not set. The AWS_* names are removed only on a Bedrock launch
+        # (the account set CLAUDE_CODE_USE_BEDROCK): Claude Code reads them only on Bedrock, and a key vendor's agent keeps
+        # whatever AWS settings its own tool work was given, as before #9760.
+        _cx_bedrock=0
+        for _cx_pair in "${_cx_set[@]}"; do case "$_cx_pair" in CLAUDE_CODE_USE_BEDROCK=1) _cx_bedrock=1 ;; esac; done
         _cx_keep=()
         for _cx_var in "${_cx_unset[@]}"; do
+          case "$_cx_var" in AWS_*) [ "$_cx_bedrock" = 1 ] || continue ;; esac
           _cx_isset=0
           for _cx_pair in "${_cx_set[@]}"; do case "$_cx_pair" in "$_cx_var="*) _cx_isset=1 ;; esac; done
           [ "$_cx_isset" = 1 ] || _cx_keep+=("$_cx_var")
@@ -2007,7 +2013,7 @@ if [ -z "$adopt" ]; then
         # The variables the account does not set are removed outright, so a server-global value cannot reach the pane.
         COMPAT_PREFIX=(/usr/bin/env)
         for _cx_var in "${_cx_unset[@]}"; do COMPAT_PREFIX+=(-u "$_cx_var"); done
-        unset _cx_file _cx_rc _cx_why _cx_set _cx_pair _cx_var _cx_unset _cx_keep _cx_isset
+        unset _cx_file _cx_rc _cx_why _cx_set _cx_pair _cx_var _cx_unset _cx_keep _cx_isset _cx_bedrock
         ;;
     esac
     # #2808 class-1 / #2129: re-apply the folder-trust write + bypass pre-accept BEFORE
