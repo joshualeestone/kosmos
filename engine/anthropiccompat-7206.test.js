@@ -431,7 +431,7 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   compat.storeAccount(dir, { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme', region: 'us-east-2' });
   const raw = JSON.parse(fs.readFileSync(nodePath.join(dir, 'kosmos-vendor.json'), 'utf8'));
   assert.deepEqual(raw, { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme', region: 'us-east-2' });
-  assert.equal((fs.statSync(nodePath.join(dir, 'kosmos-vendor.json')).mode & 0o777), 0o600);
+  if (!NO_POSIX_MODES) assert.equal((fs.statSync(nodePath.join(dir, 'kosmos-vendor.json')).mode & 0o777), 0o600);   // Windows keeps no POSIX modes
   const row = compat.list('bedrock').find((a) => a.dir === dir);
   assert.ok(row, 'the account is not listed');
   assert.equal(row.authMode, 'aws'); assert.equal(row.keyTail, null);
