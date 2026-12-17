@@ -793,3 +793,18 @@ test('both readers stand in the job file, so installing it again keeps them', ()
   assert.match(p, /<key>CLAUDE_REDRAW_BACKUP<\/key><string>[^<]+:0\.0<\/string>/, 'without a word from outside there is still a second reader');
   assert.notEqual(/REDRAW_TO<\/key><string>([^<]+)/.exec(p)[1], /REDRAW_BACKUP<\/key><string>([^<]+)/.exec(p)[1]);
 }));
+
+test('kosmos#10781: claude-passed.json names the newest version that read, and never goes back', async () => {
+  fresh();
+  const pf = w.passedFile();
+  await turn({ runFn: async (v) => ({ version: v, result: 'unread', screens: [drawn({ bad: ['x'] })] }) });
+  assert.equal(fs.existsSync(pf), false, 'a version that did not read was written as passed');
+  fresh();
+  fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
+  w.writeState(JSON.parse(JSON.stringify(KNOWN)));
+  await turn();
+  assert.equal(fs.readFileSync(pf, 'utf8'), '{"version":"2.1.350"}\n');
+  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.350', 'it went back to an older version');
+  assert.equal(JSON.parse(fs.readFileSync(pf, 'utf8')).version, '2.1.350');
+  assert.equal(w.passedVersion({ versions: { '2.1.9': { result: 'read' }, '2.1.10': { result: 'read' }, '2.1.11': { result: 'unread' }, 'x': { result: 'read' } } }), '2.1.10', 'compared as text, or counted an unread one');
+});

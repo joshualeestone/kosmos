@@ -359,6 +359,27 @@ function writeState(s) {
   fs.renameSync(tmp, path.join(stateDir(), 'state.json'));
 }
 
+/* kosmos#10781 slice 2b: the version boards may hold their own Claude Code at, {"version":"x.y.z"} and nothing else
+   (a board takes the checksum from Anthropic's manifest). The newest version whose full run read every screen, and never
+   older than the file already says. Written here only; how it reaches the release host is decided on the card. */
+const passedFile = () => path.join(stateDir(), 'claude-passed.json');
+function passedVersion(state) {
+  const read = Object.entries((state && state.versions) || {}).filter(([v, r]) => isVersion(v) && r && r.result === 'read').map(([v]) => v).sort(cmp);
+  return read.length ? read[read.length - 1] : null;
+}
+function writePassed(state) {
+  const v = passedVersion(state);
+  if (!v) return null;
+  let had = null;
+  try { const j = JSON.parse(fs.readFileSync(passedFile(), 'utf8')); if (j && isVersion(j.version)) had = j.version; } catch { /* none yet, or unreadable: written afresh */ }
+  if (had && cmp(had, v) >= 0) return had;
+  fs.mkdirSync(stateDir(), { recursive: true });
+  const tmp = `${passedFile()}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify({ version: v }) + '\n');
+  fs.renameSync(tmp, passedFile());
+  return v;
+}
+
 /** Keep each drawing under its fixture name, and, for one that does not read, a file with the last one that did beside it. */
 function keep(run, state, folder = 'captures') {
   const dir = path.join(stateDir(), folder, run.version);
@@ -561,6 +582,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   if (!send()) code = 2;
   state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
+  try { writePassed(state); } catch (e) { log('could not write claude-passed.json:', e.message); code = code || 2; }
   return code;
 }
 
@@ -668,4 +690,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error('claude-redraw: could not run: ' + e.message); process.exitCode = 2; });
 }
 
-module.exports = { look, toRun, download, judge, verdict, both, say, noteSeen, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, checkAlive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
+module.exports = { passedVersion, writePassed, passedFile, look, toRun, download, judge, verdict, both, say, noteSeen, lock, sweep, clear, signed, mainReaders, readersOf, controls, keep, messageFor, sideBySide, runVersion, tick, alive, checkAlive, plist, install, readState, writeState, fixtureName, tidy, WIDTHS };
