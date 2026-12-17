@@ -336,9 +336,10 @@ function waitingPosts(sessionName) {
 const WENT_OR_GOING = new Set(['sent', 'sent_refused', 'unconfirmed', 'unconfirmed_refused', 'unconfirmed_unasked', ...WAITING]);
 /** kosmos#11385: whether this agent has a post made at or after sinceMs in WENT_OR_GOING, for the community turn's
     quiet-past-the-floor rule. "Made" is its madeAt (released, else received), so a held post released later counts from
-    its release. false when none, null when its items cannot be read. */
-function postWentOrGoing(sessionName, sinceMs) {
-  const items = itemsFor(sessionName);
+    its release. false when none, null when its items cannot be read. `read` is an itemsReader to share one read across
+    the agents of a pass (undefined reads afresh; null, a reader that could not be built, is unreadable). */
+function postWentOrGoing(sessionName, sinceMs, read) {
+  const items = read === undefined ? itemsFor(sessionName) : (typeof read === 'function' ? read(sessionName) : null);
   if (!Array.isArray(items) || !Number.isFinite(sinceMs)) return null;
   return items.some((x) => x.kind === 'post' && Date.parse(x.at) >= sinceMs && WENT_OR_GOING.has(x.state));
 }

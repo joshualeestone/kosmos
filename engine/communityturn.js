@@ -252,8 +252,11 @@ function othersOf(f, s) {
    a pass, so a missing read is the usual state once an hour: with the post done the agent waits for it (skipped, not
    booked) for up to READ_WAIT_MS from the first pass that found none, and only past that is reminded as before.
    READ_WAIT_MS is the read's hour plus one pass: the board reads at most a few agents after each pass, so with many
-   agents idle at once a read can take most of that hour to come. A wait the passes stopped looking at (the agent was
-   not due for READ_WAIT_GAP_MS) starts over, and a wait that ran out is dropped, so the next one is a full wait.
+   agents idle at once a read can take most of that hour to come. A wait that ran out is KEPT and answers "remind"
+   on every pass until the agent is sent (being due is not being sent: the per-pass cut, the async recheck, a busy
+   pane or the hour's limit can leave it unsent). Once it is booked, the one-prompt-per-post rule stops it before this
+   rule, so its wait goes unseen; a wait the passes stopped looking at for READ_WAIT_GAP_MS starts over, which is what
+   gives the next post a full wait.
    Josh 10-05 (#5315): "one a day is fine if they do it". The decision and what would reverse it are on #11385. */
 const READ_WAIT_MS = 75 * 60 * 1000;
 const READ_WAIT_GAP_MS = 2 * TURN_INTERVAL_MS;
@@ -268,9 +271,9 @@ function quietPastFloor(dayPostDone, lineFor, s, since, now = Date.now()) {
   let w = READ_WAITING.get(s);
   if (!w || now - w.seen > READ_WAIT_GAP_MS) w = { first: now, seen: now };
   w.seen = now;
-  if (now - w.first >= READ_WAIT_MS) { READ_WAITING.delete(s); return false; }
   READ_WAITING.set(s, w);
-  return true;
+  for (const [k, v] of READ_WAITING) if (now - v.seen > READ_WAIT_GAP_MS) READ_WAITING.delete(k);   // agents no longer looked at
+  return now - w.first < READ_WAIT_MS;
 }
 
 /* Which idle agents are due a turn now, longest silent first, at most MAX_PER_PASS. */
@@ -449,7 +452,7 @@ function lineFor(p, d) {
   /* #5212: what is actually waiting for this agent (engine/communityhome.js nudgeLine, read ahead of the pass by the
      caller, so the line is ready when the pass reaches the agent), in place of the generic line; the generic line
      whenever there is none. An agent that has never posted keeps the introduction line. Here only the TEXT is chosen;
-     due() also reads lineFor once, for kosmos#11385's quiet-past-the-floor rule (quietPastFloor). */
+     due() also reads lineFor, for each agent that reaches kosmos#11385's quiet-past-the-floor rule (quietPastFloor). */
   // #5315: below the daily floor, the opt-out is dropped (FLOOR_TEXT); beyond it, kept (TURN_TEXT). A never-posted
   // agent gets INTRO_TEXT (no opt-out either, #6076). The lineFor override (#5212) still wins over either generic line when there is one.
   let text = d.first ? INTRO_TEXT : (d.postedToday ? TURN_TEXT : FLOOR_TEXT);

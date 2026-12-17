@@ -1004,18 +1004,27 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
     ct.tickOnce(past.o);
     assert.deepEqual(past.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'no read for READ_WAIT_MS still skipped the agent');
   }
-  // A read that arrives ends the wait: a later missing read starts a new one.
+  // A read that arrives ends the wait: a later missing read starts a new one. Passes every 15 minutes, so only the read
+  // (not the start-over gap) can end it.
   ct._readWaiting.clear();
   ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
-  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => '', now: NOW + 30 * 60 * 1000 }).o);
-  const fresh = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + ct.READ_WAIT_MS });
-  ct.tickOnce(fresh.o);
-  assert.deepEqual(fresh.sent, [], 'a read that arrived did not end the earlier wait');
-  // A wait that ran out is dropped: the next missing read waits in full.
+  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => '', now: NOW + ct.TURN_INTERVAL_MS }).o);
+  for (let t = NOW + 2 * ct.TURN_INTERVAL_MS; t <= NOW + ct.READ_WAIT_MS; t += ct.TURN_INTERVAL_MS) {
+    const fresh = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: t });
+    ct.tickOnce(fresh.o);
+    assert.deepEqual(fresh.sent, [], 'a read that arrived did not end the earlier wait (' + ((t - NOW) / 60000) + ' minutes)');
+  }
+  // A wait that ran out is kept and keeps answering "remind" until the agent is sent: an agent left unsent at the end
+  // of its wait (here, the pass's limit of one) is not given a fresh wait on the next pass.
   ct._readWaiting.clear();
   ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
-  for (let t = NOW + ct.TURN_INTERVAL_MS; t <= NOW + ct.READ_WAIT_MS; t += ct.TURN_INTERVAL_MS) ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null, now: t }).o);
-  assert.equal(ct._readWaiting.size, 0, 'a wait that ran out was kept');
+  for (let t = NOW + ct.TURN_INTERVAL_MS; t < NOW + ct.READ_WAIT_MS; t += ct.TURN_INTERVAL_MS) ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null, now: t }).o);
+  const one = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + ct.READ_WAIT_MS });
+  const due1 = ct.due({ ...one.o, roster: one.o.roster(), projects: [], now: NOW + ct.READ_WAIT_MS });
+  assert.equal(due1.length, 2, 'CONTROL: both agents are due once their waits run out');
+  const next = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + ct.READ_WAIT_MS + ct.TURN_INTERVAL_MS });
+  ct.tickOnce(next.o);
+  assert.deepEqual(next.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'an agent due but unsent at the end of its wait was given a fresh wait');
   // A wait the passes stopped looking at (the agent was not due for a while) starts over rather than ending at once.
   ct._readWaiting.clear();
   ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
@@ -1063,7 +1072,8 @@ test('kosmos#11385: the board passes dayPostDone (communitystatus.postWentOrGoin
   const call = SERVER.slice(at, SERVER.indexOf('\n        });', at));
   assert.match(call, /lineFor: \(session, opts\) => communityHomeLine\(session, opts\)/);
   assert.match(SERVER, /opts\.floorMet === true \? require\('\.\/engine\/communityhome'\)\.floorMetLine\(e\) : e\.line\) : null;/, 'communityHomeLine does not ask floorMetLine past the floor');
-  assert.match(call, /dayPostDone: \(session, since\) => require\('\.\/engine\/communitystatus'\)\.postWentOrGoing\(session, since\)/);
+  assert.match(call, /dayPostDone: \(session, since\) => \{ const cs = require\('\.\/engine\/communitystatus'\); if \(itemsNow === undefined\) \{ try \{ itemsNow = cs\.itemsReader\(\); \} catch \{ itemsNow = null; \} \} return cs\.postWentOrGoing\(session, since, itemsNow\); \}/);
+  assert.match(SERVER, /beforeRecheck: \(\) => \{ postsNow = undefined; taskDoneTries = undefined; itemsNow = undefined; \}/, 'a recheck reuses the pass\'s status read');
   assert.equal(typeof require('./communitystatus').postWentOrGoing, 'function');
 });
 

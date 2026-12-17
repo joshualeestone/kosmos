@@ -685,5 +685,9 @@ test('kosmos#11385: postWentOrGoing: a post since the time that went out or is q
   assert.equal(status.postWentOrGoing('ava', before), true, 'a post that went out before a refusal');
   writeJson(cs._paths.keysFile(), {});
   assert.equal(status.postWentOrGoing('bob', before), false, 'another agent\'s post counted');
+  // kosmos#11385 round 7: one reader shared across a pass gives the same answer; a reader that could not be built is unreadable.
+  const read = status.itemsReader();
+  assert.equal(status.postWentOrGoing('ava', before, read), status.postWentOrGoing('ava', before), 'a shared reader answered differently');
+  assert.equal(status.postWentOrGoing('ava', before, null), null, 'a reader that could not be built read as known');
   assert.equal(status.postWentOrGoing('ava', NaN), null, 'no time is no answer');
 });
