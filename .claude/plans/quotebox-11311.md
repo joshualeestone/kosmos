@@ -15,7 +15,9 @@ that step in `classify` is covered, so unsent words about a usage limit or a fai
 - full screen: the box scrolls and its edge says so, "─── ↑ 30 more ───" above, "─── ↓ 22 more ───" below when the cursor has moved up,
   and a named session's name at the end of the top edge, where a long one leaves no rule before it, on a short box too;
 - the other display: the box grows past the top of the pane, so no top edge is on the screen at all.
-Both are in use on the fleet, so `claudeBox` reads every one of them, and the five screens are recorded in `test-support/claude-screens`.
+Both are in use on the fleet, so `claudeBox` reads every one of them, and eight screens are recorded in `test-support/claude-screens`. The board also reads
+scrollback (40 and 200 rows). Captured live with it, the second display always has the box's own top edge or nothing but its rows there, also
+after the box was cleared and filled again, and all read right.
 
 **Why the box only, and not a menu above it.** Existing tests hold that a menu above a live box still reads as asking ("blocked beats
 busy"), and showing a blocked agent as fine is worse than a false alarm. So a dialog quoted in the conversation itself still reads as
@@ -31,7 +33,8 @@ and a test holds that.
 both. The guard that reads the box first (`composerText`) looks for the box's ❯, and a box whose first row is out of sight draws none, so it
 could not read it, or read an older box further up as empty. The existing design already says what to do with a box that shows only its
 end, so `composerText` now returns those visible rows with `cut`, and the rest follows unchanged: other text is never typed behind, the
-board's own long line is recognised by its end and pressed, the card says text is waiting, and the sweep leaves it as "too long to read
+board's own long line is recognised by its end and pressed (never with rows hidden below: those cannot be its own, and
+the text says "↓ 5 more" at its end, so it does not match), the card says text is waiting, and the sweep leaves it as "too long to read
 whole". `claudeBox` is the one finder behind this and the blanking.
 
 **Still read as asking, as before (each errs toward asking, never toward calm):**

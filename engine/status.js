@@ -1966,7 +1966,7 @@ function visibleWithoutDim(line, dimIn = false, state = null) {
    that drew the rule dim still ends the box there rather than merging the footer into it. */
 const rawRow = (line) => String(line).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
 /* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most).
-   kosmos#11311: a box with an end out of sight answers its visible rows, with `cut: true`. */
+   kosmos#11311: a box with an end out of sight answers its visible rows, and "↓ 5 more" for rows hidden below, with `cut: true`. */
 function composerText(ansi, opts) {
   if (typeof ansi !== 'string' || !ansi) return { ok: false };
   const lines = ansi.split('\n');
@@ -1975,7 +1975,8 @@ function composerText(ansi, opts) {
   if (live && live.cut) {   // never a placeholder, so dim is not asked about
     const shown = raw.slice(live.first, live.low);
     const words = (r) => String(r || '').replace(/^❯/, '').replace(/[\s\u00a0─]+/g, ' ').trim();
-    const text = shown.join(' ').replace(/^❯/, '').replace(/[\s\u00a0]+/g, ' ').trim() || words(raw[live.first - 1]) || words(raw[live.low]);   // blank rows in sight: an edge's words, never ''
+    const visible = shown.join(' ').replace(/^❯/, '').replace(/[\s\u00a0]+/g, ' ').trim() || words(raw[live.first - 1]);   // blank rows in sight: an edge's words, never ''
+    const text = [visible, words(raw[live.low])].filter(Boolean).join(' ');   // "↓ 5 more" stands at the end, so rows hidden below are never taken for nothing
     return { ok: true, text, cut: true, ...(opts && opts.rows ? { rows: shown.length } : {}) };
   }
   const carry = { dim: false };
