@@ -425,7 +425,7 @@ final class RoomListUITests: XCTestCase {
         // Its neighbours would sit beside it on screen if the filter failed (cells off screen are not in the tree, so only
         // these two can fail; review 3).
         for n in [6, 8] { XCTAssertFalse(Self.post(list, n).exists, "post \(n) is still in the room under a search for post 7") }
-        field.typeText("zzz")
+        ChatSearchUITests.typeMore("zzz", field)   // kosmos#11405
         let none = list.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches \"Post 7 ofzzz\"'")).firstMatch
         XCTAssertTrue(none.waitForExistence(timeout: 5), "no no-match line naming the words typed")
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "room-list-search-none"; shot.lifetime = .keepAlways; add(shot)
