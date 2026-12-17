@@ -25707,13 +25707,18 @@ function modelLineHtml(a, line, whole) {
   const tail = 'AI Settings';
   return esc(line.slice(0, -tail.length)) + open + '>' + tail + '</a>';
 }
-/* #4416: what the Gemini/Grok model menu says it runs on: the card's own line (modelLine), never a second reading of
-   the model, so a stopped agent is not named two ways. While no model is known at all the menu says the runner picks
-   its own ('' here). Antigravity and Muse really do pick their own. Defined after modelLine and derived from it on
-   purpose: several tests lift modelLine alone, so modelLine must not call anything new. */
-function menuRunsOn(a) {
-  if (!a || (a.runner !== 'gemini' && a.runner !== 'grok')) return '';
-  return (a.modelName || a.plannedModelName) ? modelLine(a) : '';
+/* kosmos#11395 (Josh 12-17 10:21, "absolute simplification"): an agent whose model this page cannot change. A Qwen
+   agent and a claude agent on a vendor account (DeepSeek, Z.ai GLM, MiniMax, Kimi, AWS Bedrock) run the one model
+   their account names; Gemini and Grok run the model their job names; Antigravity and Meta Muse pick their own. Its
+   model menu could only hold one choice under a Switch that never works, and the Runs on card above already names
+   the model, so the agent page shows no model block for it and no line about changing the model. One rule for the
+   three places that hide them (paintModelPicker, paintProviderPicker, fillSwitchAccounts). */
+function oneModelAgent(a) {
+  if (!a) return false;
+  const p = a.account && a.account.provider;
+  if (a.runner === 'codex') return p === 'alibaba';
+  return a.runner === 'gemini' || a.runner === 'grok' || a.runner === 'antigravity' || a.runner === 'muse'
+    || p === 'deepseek' || p === 'glm' || p === 'minimax' || p === 'kimi' || p === 'bedrock';
 }
 /**
  * The Runs on line, in the tense that is true of it.
@@ -68774,11 +68779,12 @@ async function paintModelPicker(a) {
      provider's path, so the next agent's block comes back. */
   const modelStep = document.getElementById('d-model-row') && document.getElementById('d-model-row').closest('.mstep');
   const neverRec = !!(a && a.neverRecorded === true);
-  /* #9760 (Mona's pass, 12-17): a Bedrock agent's menu has one choice and the model is in bold on the Runs on card, so
-     the block could only repeat it. Hidden the same way. */
-  const bedrockOne = !!(a && a.account && a.account.provider === 'bedrock');
-  if (modelStep) modelStep.hidden = neverRec || bedrockOne;
-  if (neverRec || bedrockOne) {
+  /* #9760, widened by kosmos#11395: an agent whose model this page cannot change (oneModelAgent) would get a menu with
+     one choice under a Switch that never works, and the model is in bold on the Runs on card, so the block could only
+     repeat it. Hidden the same way. */
+  const oneModel = oneModelAgent(a);
+  if (modelStep) modelStep.hidden = neverRec || oneModel;
+  if (neverRec || oneModel) {
     OPENAI_DETAIL_GEN += 1;   // an OpenAI models fetch for the previous agent must not land in the hidden block
     sel.disabled = true;
     go.disabled = true;
@@ -68790,37 +68796,8 @@ async function paintModelPicker(a) {
      models), so an OpenAI agent would show Claude Sonnet 5 etc. as switchable options
      -- the exact "Claude models under an OpenAI agent" bug Josh flagged on the create
      form (#2167), here on the detail surface. Delegate and return. */
-  /* #5977: a Qwen agent runs on codex but its account names its one model, so it gets no OpenAI list. */
-  const isQwen = !!(a && a.runner === 'codex' && a.account && a.account.provider === 'alibaba');
-  // #7206 (1b review 3): a claude agent on a DeepSeek account runs the model its account names, as a Qwen agent does.
-  const isVendor = !!(a && a.runner !== 'codex' && a.account && (a.account.provider === 'deepseek' || a.account.provider === 'glm' || a.account.provider === 'minimax' || a.account.provider === 'kimi' || a.account.provider === 'bedrock'));
-  if (a && !isQwen && (a.provider === 'openai' || a.runner === 'codex')) { await paintOpenaiDetailModel(a, forWhom); return; }
-  /* #3566: Kosmos has no list of Gemini's or Grok's models to offer, so the menu states
-     what the agent runs as its one option and Switch stays down. The Claude flow below would otherwise offer Claude models under a
-     Gemini agent, the #2167 "Claude models under an OpenAI agent" shape again. */
-  if (a && (isQwen || isVendor || a.runner === 'gemini' || a.runner === 'grok' || a.runner === 'antigravity' || a.runner === 'muse')) {   // #3568: antigravity too; #3939 3c-3b: muse; #5977: Qwen
-    /* An OpenAI models fetch started for this panel (e.g. just before a switch to Gemini)
-       must not land on it, and an OpenAI note must not stay under a Gemini agent. */
-    OPENAI_DETAIL_GEN += 1;
-    if (msg && msg.textContent) msg.textContent = '';
-    const word = a.runner === 'grok' ? 'Grok' : a.runner === 'muse' ? 'Meta Muse' : 'Gemini';   // gemini and antigravity (Gemini by subscription)
-    /* #4416: a Gemini or Grok agent runs the model its job names, or the one Kosmos pins when it names none, so the
-       menu says the same model the card does. Antigravity and Muse really do pick their own. */
-    const runsOn = menuRunsOn(a);
-    // #5977: a Qwen agent says the model its account names, or that the account names it.
-    const qwenSays = isQwen ? ((a.modelName || a.plannedModelName) ? 'Runs on ' + modelLine(a) : 'The Qwen account names the model')
-      : isVendor ? ((a.modelName || a.plannedModelName) ? 'Runs on ' + modelLine(a) : 'The ' + (a.account.provider === 'glm' ? 'Z.ai GLM' : a.account.provider === 'minimax' ? 'MiniMax' : a.account.provider === 'kimi' ? 'Kimi' : a.account.provider === 'bedrock' ? 'AWS Bedrock' : 'DeepSeek') + ' account names the model') : '';
-    const one = '<option value="" selected>' + (qwenSays ? esc(qwenSays) : esc(runsOn ? 'Runs on ' + runsOn : word + ' picks its own model')) + '</option>';
-    if (sel.innerHTML !== one) sel.innerHTML = one;
-    sel.dataset.current = '';
-    sel.disabled = true;
-    /* The same gate as below (kosmos#990), which here always holds the button down:
-       the one option has no value, so there is nothing to switch to. */
-    go.disabled = !sel.value || sel.value === (sel.dataset.current || '');
-    { const row = document.getElementById('d-model-row'); if (row) row.hidden = false; }
-    const why = document.getElementById('d-model-why'); if (why) why.textContent = '';
-    return;
-  }
+  /* A Qwen agent also runs on codex, but oneModelAgent took it above, so every codex agent here is OpenAI's. */
+  if (a && (a.provider === 'openai' || a.runner === 'codex')) { await paintOpenaiDetailModel(a, forWhom); return; }
   if (!CREATE_MODELS.length) {
     try {
       const res = await fetch('/api/roles', { cache: 'no-store' });
@@ -69757,7 +69734,7 @@ function paintProviderPicker(a) {
   SWITCH_MODEL_GEN += 1;   // review 2: an OpenAI list still loading for the agent before never lands on this one
   /* #5091: the menu is about to show this agent's own provider, so its own rows show: synchronously, for every runner
      (an Antigravity or Muse agent's account picker returns early, before the refill that would also do this). */
-  { const cur0 = document.getElementById('d-current-rows'); if (cur0) cur0.hidden = false; for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = h.id === 'd-model-restart-hint' && !!a && (a.neverRecorded === true || !!(a.account && a.account.provider === 'bedrock')); }   // #5491: no model; #9760: nor for Bedrock's one model control, so no line about changing it
+  { const cur0 = document.getElementById('d-current-rows'); if (cur0) cur0.hidden = false; for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = h.id === 'd-model-restart-hint' && !!a && (a.neverRecorded === true || oneModelAgent(a)); }   // #5491: no model; #11395: nor for an agent whose model this page cannot change, so no line about changing it
   const current = providerOf(a);
   /* kosmos#990: the row states what the agent IS on. The two real providers
      are both selectable -- the current one has to be, or it could not be
@@ -70047,7 +70024,7 @@ function fillSwitchAccounts() {
     const other = !!CURRENT && !!prov.value && prov.value !== providerOf(CURRENT);
     const cur = document.getElementById('d-current-rows'); if (cur) cur.hidden = other;
     // Round 2: the two lines under the block describe ITS controls (model change, account move); they go with it.
-    for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = other || (h.id === 'd-model-restart-hint' && !!CURRENT && (CURRENT.neverRecorded === true || !!(CURRENT.account && CURRENT.account.provider === 'bedrock')));   // #5491; #9760
+    for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = other || (h.id === 'd-model-restart-hint' && !!CURRENT && (CURRENT.neverRecorded === true || oneModelAgent(CURRENT)));   // #5491; #11395
   }
 
   /* Hidden for THREE reasons, and the condition below names all of them because a
