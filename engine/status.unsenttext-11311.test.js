@@ -96,10 +96,49 @@ test('#11311: what is not plainly the box comes back as it was', () => {
     "a dialog's own footer under it": inBox(QUOTE).replace(FOOTER[1], '  Enter to select · Esc to cancel'),
     'a row that is not indented': inBox(QUOTE).replace('  one agent', 'one agent'),
     'no rule above it': inBox(QUOTE).replace(RULE, ''),
-    'the top of the box out of sight': inBox(QUOTE).split('\n').slice(5).join('\n'),
+    'only blank rows above the rule': ['', '', RULE, ...FOOTER].join('\n'),
   };
   for (const [what, text] of Object.entries(same)) assert.equal(status.withoutUnsentText(text), text, what);
   for (const x of [null, undefined, '']) assert.equal(status.withoutUnsentText(x), x);
+});
+
+test('#11311: the box as Claude Code 2.1.349 draws it with an end out of sight, recorded', () => {
+  const recorded = {
+    'unsent-box-more-above-80x24-2.1.349.txt': /^quoted line 30 .*closing words of the long message 11311$/,
+    'unsent-box-more-above-named-80x24-2.1.349.txt': /^quoted line 25 .*closing words of the long message 11311$/,
+    'unsent-box-more-both-ends-80x24-2.1.349.txt': /^quoted line 8 .*quoted line 14 of the report$/,
+    'unsent-box-more-below-80x24-2.1.349.txt': /^Report from another agent, .*quoted line 6 of the report$/,
+    'unsent-box-taller-than-pane-80x24-2.1.349.txt': /^quoted line 16 .*closing words of the long message 11311$/,
+  };
+  for (const [f, text] of Object.entries(recorded)) {
+    const screen = fs.readFileSync(path.join(SCREENS, f), 'utf8');
+    const box = status.composerText(screen);
+    assert.equal(box.cut, true, f);
+    assert.match(box.text, text, f);
+    assert.equal(stateOf(screen), 'idle', f);
+    assert.equal(chat.questionIn(screen, 'claude'), null, f);
+  }
+  // CONTROL: the quoted dialog is on the screen, and without the prompt's footer under it, it reads as asking.
+  for (const f of ['unsent-box-more-above-80x24-2.1.349.txt', 'unsent-box-taller-than-pane-80x24-2.1.349.txt']) {
+    const bare = fs.readFileSync(path.join(SCREENS, f), 'utf8').replace(/^ {2}⏵⏵.*$/m, '');
+    assert.equal(stateOf(bare), 'needs_you', f);
+  }
+});
+
+test('#11311: a cut box whose rows in sight are blank is not read as empty', () => {
+  for (const [top, low] of [['─── ↑ 20 more ' + '─'.repeat(66), RULE], [RULE, '─── ↓ 5 more ' + '─'.repeat(67)]]) {
+    const screen = ['⏺ Done.', '', top, ...(top === RULE ? ['❯\u00a0'] : []), '', '', low, ...FOOTER].join('\n');
+    assert.match(status.composerText(screen).text, /^[↑↓] \d+ more$/);
+  }
+});
+
+test('#11311: a cut box whose first row in sight is a quoted option is still the box', () => {
+  const screen = underEdge(['❯ 1. Yes', '  2. No', '', 'Esc to cancel'], ['Do you want to proceed?']);
+  assert.equal(status.withoutUnsentText(screen).includes('1. Yes'), false);
+});
+
+test('#11311: a screen with nothing above the rule has no box to type into', () => {
+  assert.deepEqual(status.composerText(['', '', RULE, ...FOOTER].join('\n')), { ok: false });
 });
 
 test('#11311: the reminder sweep does not call a quoted prompt an open one', () => {

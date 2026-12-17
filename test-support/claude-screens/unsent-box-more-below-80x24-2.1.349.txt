@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/example
+
+⚠ Remote managed settings failed to load (authentication rejected (401)) · no
+  remote policy applied · /status for details
+
+
+
+
+
+
+                scroll wheel is sending arrow keys · pageup/pagedown to scroll
+────────────────────────────────────────────────────────────────────────────────
+❯ Report from another agent, quoting a screen:
+  quoted line 1 of the report
+  quoted line 2 of the report
+  quoted line 3 of the report
+  quoted line 4 of the report
+  quoted line 5 of the report
+  quoted line 6 of the report
+─── ↓ 30 more ──────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

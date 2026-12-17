@@ -1,0 +1,24 @@
+  quoted line 16 of the report
+  quoted line 17 of the report
+  quoted line 18 of the report
+  quoted line 19 of the report
+  quoted line 20 of the report
+  quoted line 21 of the report
+  quoted line 22 of the report
+  quoted line 23 of the report
+  quoted line 24 of the report
+  quoted line 25 of the report
+  quoted line 26 of the report
+  quoted line 27 of the report
+  quoted line 28 of the report
+  quoted line 29 of the report
+  quoted line 30 of the report
+      Do you want to proceed?
+      ❯ 1. Yes
+        2. No
+
+      Esc to cancel
+  closing words of the long message 11311
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)          ctrl+g to edit in Vim
+
