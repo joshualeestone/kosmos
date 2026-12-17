@@ -2,12 +2,12 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosoldest-9932
-diff_hash: 891fd191d3105b85d7912fdd69c9c8039788052fd7b73845b9d225ea84f9bf9d
+diff_hash: 1ecd6577ea755267106bc598fe8bbb984d635e6789ae37db851e996766cef0f5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T08:26:28Z
-iterations: 5
-converged: true
+timestamp: 2026-12-17T09:23:18Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
@@ -48,3 +48,23 @@ converged: true
 - validation_log_run_or_skip PASSED (queued-heavy "pre-pr iosoldest-9932"); subdir CLAUDE.md audit rc=0.
 - ios.ui-sample-oldest-9932 5/5, ui-sample-relaunch-10478 8/8, ui-sample-shard-9582 6/6, uibuild-8993 7/7, ui-sample-crashed-11064 9/9.
 - The oldest-iOS job itself stays red on iOS 17.5 (15 of 36), all of them #11349 (a drag never scrolls the list there), which is an app fault outside this card.
+
+### Way 2 (Baron 12-17 m16020): the 15 drag checks expected to fail below iOS 18, naming #11349 (1546c7b9cf onward)
+
+### Iteration 6 (Opus, at 1546c7b9cf): 3 warnings, 3 nits
+- [WARNING] the workflow header's "WHAT GREEN CERTIFIES" no longer held below iOS 18. FIXED (80d0ee7c24): it says the 15 are excused and EndPull's two "does nothing" pulls pass either way.
+- [WARNING] the room jump has no drag, so "a drag never scrolls" does not explain it. FIXED (80d0ee7c24): its own reason, unproven.
+- [WARNING] the end-pull trace no longer prints for the excused end-pull checks. DEFERRED, documented in the plan and the workflow header: #11349 traces on its own branch.
+- [NIT] the name said iOS 17 but covers iOS 16 too: renamed knownToFailBelowIOS18. [NIT] nothing shows what a green run excused: each call prints a UI-NOTE. [NIT] the plan said 33 tests: 36. All FIXED (80d0ee7c24).
+
+### Iteration 7 (Sonnet, at 80d0ee7c24): 1 warning, 3 nits
+- [WARNING] the room jump's UI-NOTE ran past ui-sample.sh's 200-character cut, losing "cause unproven". FIXED (1f283ce945): a short reason and the bare test name (longest line about 164).
+- [NIT] nothing pinned the excused set. FIXED (1f283ce945): a test pins the count per class, below iOS 18 only, not strict (perturbed: removing one call turns it red). [NIT] the helper comment now says an excused check reads as passed. [NIT] EarlierPages setUp: not this diff.
+
+### Iteration 8 (Opus, at 1f283ce945, the 8-round cap): 2 warnings, 3 nits, no blocker
+- [WARNING] the pin test counts calls per class rather than naming the 15 methods, so moving a call within a class, into a shared helper, or into a comment would pass. DEFERRED: it catches a call in any other class and any change of count; the cases it misses are deliberate edits a reviewer sees, and all 15 calls are temporary (out when #11349 is fixed).
+- [WARNING] the expected failure covers each excused check's opening controls and launch too, so below iOS 18 those 15 prove nothing. DEFERRED: that is what "excused" means in the workflow header; said in plain words on PR #10814 and #11349 rather than reopening the code past the cap.
+- [NIT] the helper checks are presence-only regexes; [NIT] "drag checks" includes the room jump; [NIT] the header could say the excused set also decides what the job certifies. Not taken (cap).
+
+### Validation at 1f283ce945
+- ios.ui-sample-oldest-9932 6/6 (the new pin test included); full validation queued as "pre-pr iosoldest-9932 r8".
