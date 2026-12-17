@@ -45,11 +45,15 @@ function launchCcd(name, opts = {}) {
     if (!opts.readText) create.refuseRealLaunchReadUnderTest(file);   // kosmos#10167 (it passes any file outside the real launch folder)
     text = (opts.readText || ((f) => fs.readFileSync(f, 'utf8')))(file);
   } catch { return null; }
-  return { ccd: launchCcdFromText(text, linux) };
+  // When the file last changed (null when unknown): a process older than that was started from an earlier version.
+  let mtimeMs = null;
+  try { const m = (opts.mtimeOf || ((f) => fs.statSync(f).mtimeMs))(file); mtimeMs = Number.isFinite(m) ? m : null; } catch { mtimeMs = null; }
+  return { ccd: launchCcdFromText(text, linux), mtimeMs };
 }
 
 /* A folder as Claude Code would open it: a leading ~ is the home folder; path.resolve drops a trailing slash and . and ..
    segments. */
+// A relative value resolves against the board's folder, not the agent's: Kosmos never writes one, so it is not modelled.
 function folderOf(ccd, home = os.homedir()) {
   let s = String(ccd);
   if (s === '~' || s.startsWith('~/')) s = home + s.slice(1);
@@ -68,6 +72,9 @@ function sameAccount(a, b, home) {
 function driftOf(read, launched, home) {
   if (!read || read.envSeen !== true || read.ccd === undefined) return null;
   if (!launched || launched.ccd === undefined) return null;
+  // `ps eww` separates entries by spaces, so a value holding whitespace is never read whole from the pane (ccdFromPsEnv
+  // stops at the first space): such an account cannot be compared, and is not.
+  if (launched.ccd != null && /\s/.test(String(launched.ccd))) return null;
   const running = read.ccd == null ? null : String(read.ccd);
   if (sameAccount(running, launched.ccd, home)) return null;
   return { running, launched: launched.ccd };
