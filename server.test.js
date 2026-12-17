@@ -12731,6 +12731,11 @@ test('the tips route (#3574): nothing seen on a fresh board, seen only grows, re
   try { require('node:fs').rmSync(tipsStore.FILE(), { force: true }); } catch { /* not there */ }
   const fresh = JSON.parse((await req('/api/tips')).body);
   assert.deepEqual([fresh.ok, fresh.seen, fresh.off], [true, [], false]);
+  /* kosmos#11338: an ordinary board is not a restored one; one made by a restore says so. */
+  assert.equal(fresh.restored, false);
+  const ra = require('./engine/restoredagents');
+  const realHere = ra.isHere;
+  try { ra.isHere = () => true; assert.equal(JSON.parse((await req('/api/tips')).body).restored, true); } finally { ra.isHere = realHere; }
   const one = await put({ seen: ['tour'] });
   assert.equal(one.status, 200, one.body);
   assert.deepEqual(JSON.parse(one.body).seen, ['tour']);
