@@ -263,7 +263,7 @@ test('only the restore the person was shown is run, and only one restore at a ti
 test('a refusal is said in this module\'s words, never the tunnel\'s', async () => {
   const w = await company();
   const inner = w.opts.macRequest;
-  const cases = [[429, null, /an hour allows/], [409, 'read_own_bucket_unsupported', /own storage/], [403, 'restore_not_yours', /no restore for this computer/], [500, 'x', /refused/]];
+  const cases = [[429, null, /an hour allows/], [409, 'read_own_bucket_unsupported', /own storage/], [403, 'restore_not_yours', /no restore for this computer/], [409, 'restore_code_waits', /two to three hours/], [500, 'x', /refused/]];
   for (const [status, code, says] of cases) {
     const macRequest = async (m, route, b) => (route.endsWith('manifests') ? { ok: false, because: 'raw tunnel line', refusal: { status, code } } : inner(m, route, b));
     assert.match((await cr.listBackups({ ...w.opts, macRequest })).because, says);
