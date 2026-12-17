@@ -1,4 +1,4 @@
-// Browser-check-surface: acct-compat-flow acct-compat-key acct-compat-go acct-compat-msg acct-compat-keylabel acct-compat-keypage acct-compat-bills data-compat-tile
+// Browser-check-surface: acct-compat-flow acct-compat-key acct-compat-go acct-compat-msg acct-compat-keylabel acct-compat-keypage acct-compat-bills data-compat-tile acct-compat-keybox acct-compat-awsbox acct-compat-profile acct-compat-region
 'use strict';
 /**
  * kosmos#7206 slice 2b: Z.ai GLM in Settings, AI Models, Add a provider, beside DeepSeek on one key form, each vendor
@@ -14,6 +14,9 @@
  *   - the setup step's GLM row reads "Add in Settings" only while GLM's switch is on; DeepSeek's stays "Coming soon";
  *   - slice 3: MiniMax by its own switch alone, in its own words, posting vendor minimax.
  *   - #9793: Kimi by its own switch alone, in its own words, posting vendor kimi.
+ *   - #9760 piece 1b: AWS Bedrock by its own switch alone: the key field is hidden, the profile and region are asked
+ *     for (profile focused, regions from the board), and the post carries vendor, profile and region and no key, even
+ *     with a key left in the hidden field; picking Kimi after it shows the key field again with no profile left.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-glm-add-7206.js
  */
@@ -54,7 +57,7 @@ const chk = (ok, label, extra) => {
         return enc(a.body, a.status);
       }
       if (/\/api\/accounts\/compat(\?|$)/.test(u)) {
-        return enc({ enabled: window.__on.length > 0, vendors: window.__on.map((id) => ({ id })) });
+        return enc({ enabled: window.__on.length > 0, vendors: window.__on.map((id) => (id === 'bedrock' ? { id, kind: 'aws', regions: ['us-east-1', 'us-east-2', 'us-west-2'] } : { id, kind: 'key' })) });
       }
       if (/\/api\/accounts(\?|$)/.test(u)) return enc({ accounts: [] });
       if (/\/api\/runners(\?|$)/.test(u)) return enc({ runners: {} });
@@ -248,6 +251,60 @@ const chk = (ok, label, extra) => {
   await q(() => frPaintCompat()); await settle();
   const tk3 = await tiles();
   chk(tk3.kimi && tk3.kimi.soon === 'Add in Settings' && tk3.minimax && tk3.minimax.soon === 'Coming soon', 'Kimi only: its setup row reads Add in Settings, MiniMax\'s Coming soon', JSON.stringify(tk3));
+
+  // ---- #9760 piece 1b: AWS Bedrock, by its own switch alone, asks for a profile and a region and never a key
+  const br0off = await row('bedrock');
+  chk(br0off.disabled && /coming soon/.test(br0off.text || '') && tk3.bedrock && tk3.bedrock.soon === 'Coming soon', 'Kimi only: AWS Bedrock\'s row and setup row stay Coming soon', JSON.stringify({ br0off, bedrock: tk3.bedrock }));
+  await q(() => { window.__on = ['bedrock']; });
+  await reopen();
+  const br0 = await row('bedrock');
+  const km1 = await row('kimi');
+  chk(!br0.disabled && br0.text === 'AWS Bedrock' && km1.disabled, 'AWS Bedrock only: its row is offered, Kimi\'s is not', JSON.stringify({ br0, km1 }));
+  await pick('bedrock'); await settle();
+  const fbr = await form();
+  const aws = await q(() => ({
+    keyHidden: document.getElementById('acct-compat-keybox').hidden,
+    awsShown: !document.getElementById('acct-compat-awsbox').hidden,
+    regions: [...document.getElementById('acct-compat-region').options].map((o) => o.value),
+  }));
+  chk(fbr.shown && aws.keyHidden && aws.awsShown && fbr.focus === 'acct-compat-profile', 'AWS Bedrock: the key field is hidden, profile and region shown, profile focused', JSON.stringify({ aws, focus: fbr.focus }));
+  chk(JSON.stringify(aws.regions) === JSON.stringify(['us-east-1', 'us-east-2', 'us-west-2']), 'AWS Bedrock: the regions are the board\'s', JSON.stringify(aws.regions));
+  chk(/through your own AWS account/.test(fbr.words) && /never an AWS key/.test(fbr.words) && !/Kimi|pointed at/.test(fbr.words.replace(/Kimi API key[^.]*/g, '')),
+    'AWS Bedrock: the form is in AWS Bedrock\'s words', fbr.words);
+  await q(() => { window.__posts.length = 0; document.getElementById('acct-compat-go').click(); });
+  await settle();
+  const brEmpty = await q(() => ({ posts: window.__posts.length, msg: document.getElementById('acct-compat-msg').textContent }));
+  chk(brEmpty.posts === 0 && /AWS profile name first/.test(brEmpty.msg), 'AWS Bedrock: no profile, nothing posted, and it says what is missing', JSON.stringify(brEmpty));
+  await q(() => {
+    window.__posts.length = 0;
+    document.getElementById('acct-compat-key').value = 'sk-left-behind-0000';   // a key left in the hidden field must not travel
+    document.getElementById('acct-compat-profile').value = 'bedrock-only';
+    document.getElementById('acct-compat-region').value = 'us-west-2';
+    window.__addAnswer = { status: 200, body: { ok: true, connection: { state: 'unknown' } } };
+    document.getElementById('acct-compat-go').click();
+  });
+  await settle();
+  const pbr = await q(() => window.__posts.slice());
+  chk(pbr.length === 1 && pbr[0].vendor === 'bedrock' && pbr[0].profile === 'bedrock-only' && pbr[0].region === 'us-west-2' && !('key' in pbr[0]),
+    'AWS Bedrock: the post carries vendor, profile and region, and no key', JSON.stringify(pbr));
+  const fbr2 = await form();
+  chk(fbr2.success && /AWS Bedrock account saved/.test(fbr2.successText) && /asked when an agent first uses it/.test(fbr2.successText), 'AWS Bedrock: the success view says it is saved and AWS is asked later', fbr2.successText);
+  await q(() => { window.__addAnswer = null; frPaintCompat(); }); await settle();
+  const tb = await tiles();
+  chk(tb.bedrock && tb.bedrock.soon === 'Add in Settings' && tb.kimi && tb.kimi.soon === 'Coming soon', 'AWS Bedrock only: its setup row reads Add in Settings, Kimi\'s Coming soon', JSON.stringify(tb));
+  // Back to a key vendor: the key field returns and no profile is left behind.
+  await q(() => { window.__on = ['bedrock', 'kimi']; });
+  await reopen();
+  await pick('bedrock'); await settle();
+  await q(() => { document.getElementById('acct-compat-profile').value = 'typed-not-sent'; });
+  await pick('kimi'); await settle();
+  const back = await q(() => ({
+    keyHidden: document.getElementById('acct-compat-keybox').hidden,
+    awsShown: !document.getElementById('acct-compat-awsbox').hidden,
+    profile: document.getElementById('acct-compat-profile').value,
+    focus: document.activeElement && document.activeElement.id,
+  }));
+  chk(!back.keyHidden && !back.awsShown && back.profile === '' && back.focus === 'acct-compat-key', 'AWS Bedrock then Kimi: the key field is back, the profile cleared', JSON.stringify(back));
 
   chk(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();

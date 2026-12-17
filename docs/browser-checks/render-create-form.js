@@ -297,13 +297,14 @@ function check(name, pass, detail) {
         && enabled.some(([t]) => /openai/i.test(t))
         // #3568: Google Gemini (Google subscription), gated on Antigravity being installed
         // (off in this check's sandbox, which has no agy); its name matches /gemini/ above.
-        // #7206: twelve with DeepSeek, Z.ai GLM, MiniMax and Kimi, each refused up front while its own switch is off (this
-        // sandbox has no marker).
-        && seen.providers.length === 12
+        // #7206: thirteen with DeepSeek, Z.ai GLM, MiniMax, Kimi and (#9760) AWS Bedrock, each refused up front while
+        // its own switch is off (this sandbox has no marker).
+        && seen.providers.length === 13
         && seen.providers.some(([t, d]) => /deepseek/i.test(t) && d)
         && seen.providers.some(([t, d]) => /glm/i.test(t) && d)
         && seen.providers.some(([t, d]) => /minimax/i.test(t) && d)
-        && seen.providers.some(([t, d]) => /^kimi\b/i.test(t) && d),   // #9793: the row reads Kimi (it read Moonshot / Kimi)
+        && seen.providers.some(([t, d]) => /^kimi\b/i.test(t) && d)
+        && seen.providers.some(([t, d]) => /^aws bedrock\b/i.test(t) && d),   // #9760   // #9793: the row reads Kimi (it read Moonshot / Kimi)
       `${enabled.length} of ${seen.providers.length} selectable: ${enabled.map((x) => x[0]).join(', ')}`);
     /* #3566: the loose check above cannot see the gate break (a gate that always offers
        Gemini/Grok passes it). This one compares each against what the page's own account
