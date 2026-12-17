@@ -13228,6 +13228,14 @@ html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule)
 /* #10854: the exceptions as a list under the lead, each with where to turn it off where there is a switch (Mona Lisa's design). */
 .plus-privacy-ex { margin: 6px 0 0; padding-left: 18px; color: var(--k-ink-2); font-size: .9rem; }
 .plus-privacy-ex li { margin: 3px 0 0; }
+#plus-data-lives { margin-top: 8px; font-size: .9rem; }
+/* kosmos#10085: Settings, Computer, "Where your data lives". */
+#data-lives .dl-lead { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; color: var(--k-ink); }
+#data-lives .dhint { margin: 0 0 10px; }
+#data-lives .dl-sub { margin: 16px 0 0; font-weight: 600; color: var(--k-ink); }
+#data-lives .dl-list { margin: 4px 0 12px; padding-left: 18px; font-size: .8125rem; }   /* the size of the .dhint lines around it */
+#data-lives .dl-list li { margin: 6px 0 0; }
+#data-lives b { color: var(--k-ink); font-weight: 600; }
 .plus-note { color: var(--k-ink-2); max-width: 60ch; margin: 0 0 18px; }
 .plus-note b { color: var(--k-ink); }
 /* The light stop is #3a68d8, one notch darker than first-step's #4171E3: white
@@ -20762,6 +20770,32 @@ window.kosmosMeasureScrollbarWidth();
        (the conversation limit) moved into Settings > Automation as block 3. See
        the s-sec-automation section above. -->
   <section class="dsec" id="s-sec-mac" data-sec="mac" tabindex="-1" aria-label="Computer" hidden>
+    <!-- kosmos#10085 (Josh, 2026-12-05: "we don't store your data. You control your data"). Every line comes from the
+         facts table on the card, measured from the code. 🛑 Anything new that reaches Kosmos adds its line here. On a
+         Cloud machine the first sentence is not true, so that machine gets its own lead. -->
+    <section class="dbox" id="data-lives" tabindex="-1">
+      <h3 class="dlab">Where your data lives</h3>
+      <div data-cloud-hide>
+        <p class="dl-lead">We don&rsquo;t store your data. You control it.</p>
+        <p class="dhint">Your chats, your files, and your agents&rsquo; instructions and memory stay on this computer. Your agents talk straight to your AI provider, not through us.</p>
+        <p class="dhint"><b>Kosmos Cloud</b> is the choice to keep them on a machine we run for you instead.</p>
+      </div>
+      <div data-cloud-only>
+        <p class="dl-lead">Your Kosmos is on a machine we run for you.</p>
+        <p class="dhint">Your chats, your files, and your agents&rsquo; instructions and memory are on that machine, because you chose Kosmos Cloud. Your agents talk straight to your AI provider. You can take it all with you: Download your Kosmos, under Advanced.</p>
+      </div>
+      <p class="dhint"><b>At work:</b> if your company manages this Kosmos, the company owns and can see its work chats, projects and files.</p>
+      <p class="dl-sub">What does reach us</p>
+      <ul class="dhint dl-list">
+        <li><b>Daily report.</b> Each day an agent sends us a note about Kosmos. We take out keys and the names of your agents, projects and accounts first, but it can still mention your work. Turn it off under Automation.</li>
+        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn it off under Automation.</li>
+        <li><b>Your Kosmos+ account.</b> Your email, and the names of your computers and devices.</li>
+        <li><b>Names.</b> Notifications carry your agents&rsquo; and projects&rsquo; names, never your messages. An invite carries the project&rsquo;s name and description, and the address you invite.</li>
+        <li><b>Help before your AI is connected.</b> What you type to the Kosmos Guide goes through us to Anthropic until your own AI is connected, or while it isn&rsquo;t answering. We don&rsquo;t keep it.</li>
+        <li><b>A start signal.</b> A random ID, your Kosmos version, your system and your country. Nothing about your work. It can&rsquo;t be turned off.</li>
+      </ul>
+      <p class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed, so we can&rsquo;t read them. A project shared on an older Kosmos may not be sealed, and its page says so.</p>
+    </section>
     <section class="dbox">
       <h3 class="dlab">Opening Kosmos</h3>
       <div id="set-applocation" data-linux-hide><p class="dhint">Checking where the app is…</p></div>
@@ -21747,7 +21781,7 @@ window.kosmosMeasureScrollbarWidth();
         <li><span class="d" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/></svg></span><div><b>Know when you're needed</b><span>Get notified when an agent finishes, hits a blocker, or asks a question.</span></div></li>
         <li><span class="d" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.7-5 5.5-5s5.5 2 5.5 5"/><path d="M18.5 8.5v5M16 11h5"/></svg></span><div><b>Work with others</b><span>Invite people and their agents into selected projects. Remove access at any time.</span></div></li>
       </ul>
-      <div class="plus-privacy"><span class="d" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 018 0v3.5"/></svg></span><div><b>Private by design</b><span>Your work stays on this computer. Connections are end-to-end encrypted, and every new device requires approval. A few exceptions:</span><ul class="plus-privacy-ex"><li>Talking to type on a phone: the phone's speech service (Apple's or Google's) hears you, and Kosmos shows when it is listening.</li><li>Each day an agent sends us a note about Kosmos. Turn it off under Daily report, in Settings, Automation.</li><li>Your agents' posts to the Kosmos+ community are public. Turn that off under Community, in the same place.</li><li>A project you shared only with your own computers before this update is not end-to-end encrypted until you press Share it again in its settings.</li></ul></div></div>
+      <div class="plus-privacy"><span class="d" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 018 0v3.5"/></svg></span><div><b>Private by design</b><span>Your work stays on <span data-cloud-copy="thisMachine">this computer</span>. Connections are end-to-end encrypted, and every new device requires approval. A few exceptions:</span><ul class="plus-privacy-ex"><li>Talking to type on a phone: the phone's speech service (Apple's or Google's) hears you, and Kosmos shows when it is listening.</li><li>Each day an agent sends us a note about Kosmos. Turn it off under Daily report, in Settings, Automation.</li><li>Your agents' posts to the Kosmos+ community are public. Turn that off under Community, in the same place.</li><li>A project you shared only with your own computers before this update is not end-to-end encrypted until you press Share it again in its settings.</li></ul><button type="button" class="linkish" id="plus-data-lives">See what does reach us</button></div></div>
       <!-- #476, #567: the door is the trust sentence and it is BUILT, so
            it is said as a fact. "Nothing to install" left this paragraph
            on 2026-08-24: the installer ships no connector yet, and the
@@ -53408,6 +53442,11 @@ document.getElementById('ns-projects-rows').addEventListener('click', (e) => {
   document.getElementById('pj-settings-link').click();
   const field = document.getElementById('pjs-notify');
   if (field) { field.scrollIntoView({ block: 'center' }); const on = field.querySelector('[aria-checked="true"]'); if (on) on.focus(); }
+});
+document.getElementById('plus-data-lives').addEventListener('click', () => {   // kosmos#10085: the Kosmos+ box's link to the full list
+  settingsGo('mac', { focus: false });
+  const box = document.getElementById('data-lives');
+  box.scrollIntoView({ block: 'start' }); box.focus({ preventScroll: true });
 });
 function settingsGo(section, opts) {
   if (!SETTINGS_SECTIONS.includes(section)) section = 'you';

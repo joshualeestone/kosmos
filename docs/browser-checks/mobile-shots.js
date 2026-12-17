@@ -3340,6 +3340,23 @@ const SCREENS = [
   } },
   /* #5206: Settings > Advanced, where every row is an on/off switch whose 44px target is a ::after past its 42x24
      box: the tap audit must count it as the finger reaches it. */
+  /* kosmos#10085: Settings > Computer, "Where your data lives", on a person's own computer and on a Cloud machine
+     (the served kosmos-cloud-machine meta, then the page's own copy pass). */
+  { name: 'settings-datalives-10085', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=mac');
+    await page.waitForSelector('#data-lives', { state: 'visible', timeout: 8000 });
+    await page.$eval('#data-lives', (el) => el.scrollIntoView({ block: 'start' }));
+  } },
+  { name: 'settings-datalives-cloud-10085', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=mac');
+    await page.waitForSelector('#data-lives', { state: 'visible', timeout: 8000 });
+    await page.evaluate(() => {
+      for (const [name, content] of [['kosmos-platform', 'linux'], ['kosmos-cloud-machine', '1']]) document.querySelector('meta[name="' + name + '"]').setAttribute('content', content);
+      applyPlatformCopy(document);
+    });
+    await page.waitForSelector('#data-lives [data-cloud-only]', { state: 'visible', timeout: 8000 });
+    await page.$eval('#data-lives', (el) => el.scrollIntoView({ block: 'start' }));
+  } },
   { name: 'settings-advanced', owner: 'Mona Lisa', go: async (page) => {
     await at(page, '?tab=settings&sec=advanced');
     await page.waitForSelector('#look-toggle', { state: 'visible', timeout: 8000 });
