@@ -223,13 +223,17 @@ function bornUnderHome(name, configDir) {
 
 /* kosmos#11366: engine/importsfrom.js keeps the home reading while every file's size and times are unchanged. Two
    same-size rewrites inside one file-system tick (a few ms on Linux CI) look unchanged, so the test read the old
-   answer. Each call sets the file's time n seconds ahead of now (n counts the calls), so no two rewrites share a
-   time and the reader always sees the change. Rewrite the home CLAUDE.md in this file only through writeHome. */
+   answer. Each call sets the file's modified time n seconds ahead of now (n counts the calls), so no two rewrites
+   share one and the reader always sees the change. Review 2: the reader also holds a slow call's answer for ten
+   seconds without looking at the disk (SLOW_MS), so a loaded runner could fail the same assertion that way;
+   setBudget() with no argument restores the default budget and forgets those held answers. Rewrite the home
+   CLAUDE.md in this file only through writeHome. */
 let homeWrites = 0;
 function writeHome(file, text) {
   fs.writeFileSync(file, text);
   const t = new Date(Date.now() + 1000 * (++homeWrites));
   fs.utimesSync(file, t, t);
+  require('./engine/importsfrom').importsFromForTests.setBudget();
 }
 
 test('kosmos#10240: the thread says the files are the home instructions\' own only when every listed one is', async () => {
