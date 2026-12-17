@@ -303,8 +303,8 @@ function check(name, pass, detail) {
         && seen.providers.some(([t, d]) => /deepseek/i.test(t) && d)
         && seen.providers.some(([t, d]) => /glm/i.test(t) && d)
         && seen.providers.some(([t, d]) => /minimax/i.test(t) && d)
-        && seen.providers.some(([t, d]) => /^kimi\b/i.test(t) && d)
-        && seen.providers.some(([t, d]) => /^aws bedrock\b/i.test(t) && d),   // #9760   // #9793: the row reads Kimi (it read Moonshot / Kimi)
+        && seen.providers.some(([t, d]) => /^kimi\b/i.test(t) && d)   // #9793: the row reads Kimi (it read Moonshot / Kimi)
+        && seen.providers.some(([t, d]) => /^aws bedrock\b/i.test(t) && d),   // #9760
       `${enabled.length} of ${seen.providers.length} selectable: ${enabled.map((x) => x[0]).join(', ')}`);
     /* #3566: the loose check above cannot see the gate break (a gate that always offers
        Gemini/Grok passes it). This one compares each against what the page's own account

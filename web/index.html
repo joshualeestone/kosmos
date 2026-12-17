@@ -16364,8 +16364,8 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" style="margin:8px 0 0;">Qwen answers questions and runs commands well; check the files it edits.</p>
     </div>
 
-    <!-- #7206: DeepSeek, Z.ai GLM, MiniMax or Kimi (a key), or AWS Bedrock (a profile and a region). Kosmos checks the key with the vendor before it saves it; its agents run
-         on Claude Code, pointed at the vendor. The words below are DeepSeek's; acctCompatShow repaints them per vendor. -->
+    <!-- #7206: DeepSeek, Z.ai GLM, MiniMax or Kimi (a key), or AWS Bedrock (a profile and a region). The words below are
+         DeepSeek's; acctCompatShow repaints them per vendor and shows the key box or the AWS box. -->
     <div id="acct-compat-flow" hidden style="margin-top: var(--space-5);">
       <p class="dwarn" style="margin:0 0 8px;"><b id="acct-compat-runs">DeepSeek agents run on Claude Code, pointed at DeepSeek with your key.</b> <span id="acct-compat-bills">Kosmos checks the key with DeepSeek before it saves it, and DeepSeek bills you for what your agents use.</span></p>
       <div id="acct-compat-keybox">
@@ -34716,7 +34716,7 @@ async function paintAccounts(opts) {
          the opposite of the row's advice (Sign in again). */
       : (acctProvider(a) === 'xai' && a.authMode === 'subscription' && a.connection && a.connection.state === 'connected'
         && (a.connection.badge === 'working' || !Number.isFinite(a.connection.notConfirmedSince))) ? 'grok'   // review 5: a row seen working keeps it
-        : (acctProvider(a) === 'deepseek' || acctProvider(a) === 'glm' || acctProvider(a) === 'minimax' || acctProvider(a) === 'kimi' || acctProvider(a) === 'bedrock') ? 'compat' : '';   // #7206: asks the vendor's own model list with the key, free
+        : (acctProvider(a) === 'deepseek' || acctProvider(a) === 'glm' || acctProvider(a) === 'minimax' || acctProvider(a) === 'kimi') ? 'compat' : '';   // #7206: asks the vendor's own model list with the key, free. #9760: not AWS Bedrock, whose local check can never confirm a working profile
     const canCheckSignIn = !!signInCheck;
     /* #2095: the human-chosen name is the primary label (was key-last-4-only). */
     const who = esc(acctPrimaryName(a));
@@ -35123,6 +35123,7 @@ async function paintAccounts(opts) {
           + 'title="Takes this account off the list. '
           + ((isOpenai || a.authMode === 'subscription') ? 'Its sign-in file stays on this computer'
             : acctProvider(a) === 'alibaba' ? 'Its endpoint setting is set aside on this computer'   // #5977
+            : a.authMode === 'aws' ? 'Its AWS profile setting is set aside on this computer'   // #9760: no key (the server says the same)
             : 'Its key is set aside on this computer')
           + ', so nothing is deleted.'
           + (a.isDefault && isOpenai ? ' Kosmos stops looking inside it, so any history kept only '
@@ -35184,6 +35185,8 @@ async function paintAccounts(opts) {
              without the misleading comparison. */
           + 'title="' + (acctProvider(a) === 'alibaba'
             ? 'Deletes this Qwen account from this computer: its endpoint setting and any key saved with it. Unlike Disconnect, this cannot be undone.'   // #5977
+            : a.authMode === 'aws'
+            ? 'Deletes this AWS Bedrock account from this computer: the profile name and region Kosmos kept. Your AWS settings are not touched. Unlike Disconnect, this cannot be undone.'   // #9760
             : !isKeyed && a.apiKey
             ? 'Deletes this account from this computer: its saved API key and its whole folder, including any history in it. This cannot be undone.'
             : (isKeyed && !isOpenai && a.authMode !== 'subscription')

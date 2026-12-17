@@ -110,8 +110,11 @@ test('the step is a real slice of the model pane', () => {
      short of swallowing the create form.
      ⚠️ RAISED 49000 -> 54000 (#3939 3c-4): the Meta row gained its hidden Connect and the Muse sign-in panel
      under it. The slice measures 49755; `id="create-model"` sits 115234 chars from the slice start, so 54000
-     is still ~61k short of swallowing the create form. */
-  assert.ok(STEP.length > 200 && STEP.length < 54000, 'the slice is ' + STEP.length + ' chars, so it is not this step');
+     is still ~61k short of swallowing the create form.
+     ⚠️ RAISED 54000 -> 60000 (#9760 piece 1b): the AWS Bedrock row, with Claude's mark inlined (on Bedrock the agent
+     runs Claude). The slice measures 55430; `id="create-model"` sits 136795 chars from the slice start, so 60000 is
+     still ~77k short of swallowing the create form. */
+  assert.ok(STEP.length > 200 && STEP.length < 60000, 'the slice is ' + STEP.length + ' chars, so it is not this step');
   assert.match(STEP, /Your agents run on your own subscription/, 'the slice does not contain the model step');
   assert.ok(!STEP.includes('id="create-model"'), 'the slice ran past this step into the create form');
 });
@@ -173,7 +176,7 @@ test('OpenAI is choosable too, with its own key-entry connect', () => {
 test('no disclosure survives: all eleven providers render in the open', () => {
   assert.ok(!/<details/.test(STEP), 'a collapsed disclosure came back');
   assert.ok(!/<summary/.test(STEP), 'a collapsed disclosure came back');
-  for (const name of ['Claude', 'Gemini', 'Grok', 'ChatGPT', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'GLM', 'Kimi', 'MiniMax']) {
+  for (const name of ['Claude', 'Gemini', 'Grok', 'ChatGPT', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'GLM', 'Kimi', 'MiniMax', 'AWS Bedrock']) {
     assert.ok(STEP.includes(name), name + ' is missing from the step');
   }
   /* Nine coming-soon rows (Gemini, then #3386's Grok grouped with it, then Llama,
@@ -186,14 +189,14 @@ test('no disclosure survives: all eleven providers render in the open', () => {
      Connect, so they are `.llm on` like Claude and GPT and carry no pill. The seven
      genuinely unavailable providers stay `.llm off` and say "Coming soon", and no
      "After setup" pill survives (it said the opposite of what the row now does). */
-  assert.equal((STEP.match(/class="llm off"/g) || []).length, 6,   // #5977: Qwen is available (in Settings), not Coming soon
-    'expected exactly the six not-yet-available providers at .llm off weight');
+  assert.equal((STEP.match(/class="llm off"/g) || []).length, 7,   // #5977: Qwen is available (in Settings), not Coming soon; #9760: AWS Bedrock
+    'expected exactly the seven not-yet-available providers at .llm off weight');
   assert.equal((STEP.match(/class="llm on"/g) || []).length, 4,
     'expected Claude, GPT, Gemini and Grok as connectable rows');
   /* #5977: Qwen is connectable in Settings but not on this step (it needs Ollama), so its pill says where,
      and the other six still say "Coming soon". */
-  assert.equal((STEP.match(/class="soon"[^>]*>Coming soon</g) || []).length, 6,
-    'expected a "Coming soon" pill on each of the six still-unavailable providers');
+  assert.equal((STEP.match(/class="soon"[^>]*>Coming soon</g) || []).length, 7,
+    'expected a "Coming soon" pill on each of the seven still-unavailable providers');
   assert.match(STEP, /data-pmark="qwen"(?:(?!class="llm )[\s\S])*class="soon"[^>]*>Add in Settings</,
     'the Qwen row should say it is added in Settings (#5977)');
   assert.equal((STEP.match(/After setup/g) || []).length, 0,
@@ -215,8 +218,9 @@ test('every provider carries a real, inlined vendor mark', () => {
   assert.match(STEP, /class="llm-m pmark live" data-pmark="openai"/, 'OpenAI is not a live mark');
   /* #3658: Gemini's mark is live now (it connects here); the seven coming-soon marks stay dim. */
   assert.match(STEP, /class="llm-m pmark live" data-pmark="gemini"/, 'Gemini is not a live mark');
-  assert.equal((STEP.match(/class="llm-m pmark dim"/g) || []).length, 6,   // #5977: Qwen's mark is live
-    'expected all six still-coming-soon marks to be dimmed');
+  assert.equal((STEP.match(/class="llm-m pmark dim"/g) || []).length, 7,   // #5977: Qwen's mark is live; #9760: AWS Bedrock wears Claude's, dimmed
+    'expected all seven still-coming-soon marks to be dimmed');
+  assert.match(STEP, /data-compat-tile="bedrock"><span class="llm-m pmark dim" data-pmark="claude"[^>]*>\s*<svg/, 'AWS Bedrock has no inline mark (#9760)');
   assert.match(STEP, /class="llm fr-qwen"><span class="llm-m pmark live" data-pmark="qwen"/, 'the Qwen row reads as available (live, not off)');
 });
 

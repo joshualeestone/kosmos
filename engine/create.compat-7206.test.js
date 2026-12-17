@@ -273,6 +273,23 @@ test('#9760 piece 1b: an AWS Bedrock agent\'s refused sign-in names AWS and the 
   assert.doesNotMatch(auth.text, /key|Sign in again|Claude/, auth.text);
   // CONTROL: DeepSeek on the same arm still names its key.
   assert.match(accountProblemOf(failing[DS]).text, /Dee's DeepSeek key is no longer accepted/);
+  // At a limit: AWS has no credits to add, so the card says AWS is limiting it; DeepSeek's still says credits.
+  const limited = cardsFor({ [BR]: ['rate_limited', 'Bea'], [DS]: ['rate_limited', 'Dee'] });
+  const lim = accountProblemOf(limited[BR]);
+  assert.ok(lim, 'a limited Bedrock agent gave no problem');
+  assert.equal(lim.provider, 'AWS Bedrock');
+  assert.match(lim.text, /AWS is limiting it/);
+  assert.doesNotMatch(lim.text, /credits/, lim.text);
+  assert.match(accountProblemOf(limited[DS]).text, /DeepSeek usage limit/, 'CONTROL: DeepSeek keeps its own limit words');
+  assert.doesNotMatch(accountProblemOf(limited[DS]).text, /AWS/, 'CONTROL: DeepSeek was given the AWS words');
+});
+
+test('#9760 piece 1b: a Bedrock inference-profile id reads as its Claude model; anything else after the prefix is not named Claude', () => {
+  const status = require('./status');
+  assert.equal(status.modelDisplayName('us.anthropic.claude-sonnet-5-5'), 'Claude Sonnet 5.5');
+  assert.equal(status.modelDisplayName('eu.anthropic.claude-opus-5-5'), 'Claude Opus 5.5');
+  assert.equal(status.modelDisplayName('global.anthropic.claude-haiku-5-5'), status.modelDisplayName('claude-haiku-5-5'));
+  assert.doesNotMatch(status.modelDisplayName('us.anthropic.titan-x'), /Claude/, 'a non-Claude id behind the prefix was named Claude');
 });
 
 test('a DeepSeek agent\'s problems name DeepSeek and its key, never a Claude sign-in; a Claude agent is unchanged', () => {
