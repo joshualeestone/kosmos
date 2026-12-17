@@ -35,7 +35,7 @@ A blind review of this branch found it.
 
 ## Weakest part
 
-The fixture and the tests use the shapes `server.js` and the iPhone's tests show. No live board has held a post for this app.
+The fixture and the tests use the shapes `server.js` and the iPhone's tests show. A throwaway board started from this code has held and then delivered one post for the app, on an emulator (Android 15, 2026-12-16, no account): the line said mara had not got it, then that mara has it now. Not seen: a real phone, TalkBack, two agents held at once.
 
 ## Done when
 
