@@ -27342,14 +27342,14 @@ function paintLoginAdvisories(advs) {
   }));
 }
 /* kosmos#11388: agents running on another AI account than Kosmos started them on (engine/accountdrift.js). data.accountDrifts
-   is [{ agents, names, running, launched, runningEmail, launchedEmail }]: running and launched are the config folder,
-   or null for the default account. An account is named by its email, else by the folder's last part, never the whole
-   path (it holds the home folder's name). Absent or empty clears the slot; dataset.v keeps an unchanged notice still. */
-function acctDriftAccount(email, ccd) {
+   is [{ agents, names, running, launched, runningEmail, launchedEmail }]: running and launched are the account folder's
+   last part as the board sends it ('' for the home folder itself, null for the default account); the board never sends
+   a full path. An account is named by its email when the board could read one. Absent or empty clears the slot;
+   dataset.v keeps an unchanged notice still. */
+function acctDriftAccount(email, folder) {
   if (typeof email === 'string' && email) return email;
-  if (ccd == null) return 'the default account';
-  const last = String(ccd).replace(/\/+$/, '').split('/').pop();
-  return last ? 'the account in ' + last : 'an unnamed account';
+  if (folder == null) return 'the default account';
+  return folder === '' ? 'the account in your home folder' : 'the account in ' + folder;
 }
 function paintAccountDrifts(drifts) {
   const slot = document.getElementById('acct-drift-slot');

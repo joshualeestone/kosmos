@@ -7,8 +7,8 @@
 
    The two values compared, and why these two:
    - running: the CLAUDE_CONFIG_DIR in the pane's Claude process environment (`ps eww`, loginexpiry.ccdFromPsEnv), or
-     null when unset. Judged only on a read that saw an environment at all (`envSeen`): macOS shows none for a shell,
-     and "no variable in no environment" is not "unset".
+     null when unset. Judged only on a read that speaks for the agent's environment (`envSeen`, engine/status.js
+     envSeenInPs), because "no variable in a text that shows no environment" is not "unset".
    - launched: the launch file's own CLAUDE_CONFIG_DIR entry (the plist on macOS, the systemd unit on Linux), or null
      when it has none. NOT job.configDir: create.js records null for a default-account agent even when its launcher
      exports CLAUDE_CONFIG_DIR=~/.claude, and on macOS set-to-~/.claude and unset read different Keychain entries (the
@@ -42,7 +42,7 @@ function launchCcd(name, opts = {}) {
   const file = linux ? require('./linuxjob').unitPath(name) : create.plistPath(name);
   let text;
   try {
-    if (!opts.readText && !linux) create.refuseRealLaunchReadUnderTest(file);   // kosmos#10167
+    if (!opts.readText) create.refuseRealLaunchReadUnderTest(file);   // kosmos#10167 (it passes any file outside the real launch folder)
     text = (opts.readText || ((f) => fs.readFileSync(f, 'utf8')))(file);
   } catch { return null; }
   return { ccd: launchCcdFromText(text, linux) };

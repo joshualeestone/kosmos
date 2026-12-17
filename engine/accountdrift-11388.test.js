@@ -59,27 +59,75 @@ test('groupDrifts: one group per pair, agents sorted, stable order', () => {
   assert.deepEqual(ad.groupDrifts([]), []);
 });
 
-test('the pane read says whether it saw an environment at all (a HOME= entry)', () => {
-  assert.equal(st.envSeenInPs('123 s000 S+ 0:01.00 claude --x HOME=/Users/a PATH=/bin'), true);
-  assert.equal(st.envSeenInPs('123 s000 Ss 0:00.01 -zsh'), false, 'a shell shows no environment on macOS');
-  assert.equal(st.envSeenInPs('claude XHOME=/x'), false);
+const PS = (cmd, env) => '  PID   TT  STAT      TIME COMMAND\n  123 s000  S+     0:01.00 ' + cmd + (env ? ' ' + env : '') + '\n';
+test('the pane read speaks for the agent only with an environment shown (HOME=) and a leader that is not a shell', () => {
+  assert.equal(st.envSeenInPs(PS('claude --model x', 'HOME=/Users/a PATH=/bin')), true);
+  assert.equal(st.envSeenInPs(PS('/opt/homebrew/bin/claude', 'HOME=/Users/a CLAUDE_CONFIG_DIR=/c')), true);
+  assert.equal(st.envSeenInPs(PS('-zsh')), false, 'a login shell shows no environment');
+  assert.equal(st.envSeenInPs(PS('/bin/zsh', 'HOME=/Users/a PATH=/bin')), false, 'a shell leader\'s environment is the shell\'s');
+  assert.equal(st.envSeenInPs(PS('-bash', 'HOME=/Users/a')), false);
+  assert.equal(st.envSeenInPs(PS('claude', 'XHOME=/x')), false);
+  assert.equal(st.envSeenInPs(''), false);
+  // Both pane readers hand on this one parse.
+  assert.deepEqual(st.paneReadOfPs(PS('claude', 'HOME=/Users/a CLAUDE_CONFIG_DIR=/acct/c'), '123'), { ccd: '/acct/c', pid: '123', envSeen: true });
+  assert.deepEqual(st.paneReadOfPs(PS('claude', 'HOME=/Users/a'), '123'), { ccd: null, pid: '123', envSeen: true });
+  const src = fs.readFileSync(path.join(__dirname, 'status.js'), 'utf8');
+  for (const fn of ['function paneCcdRead(', 'async function paneCcdReadAsync(']) {
+    const body = src.slice(src.indexOf(fn), src.indexOf('\n}\n', src.indexOf(fn)));
+    assert.match(body, /return paneReadOfPs\(/, fn + ' no longer hands on the shared parse');
+  }
 });
 
 const pane = (name, runner = 'claude') => ({ name, session: name, claim: name, target: name + ':0.0', runner, command: runner });   // claimed by Kosmos, as isNamedOurs reads it
 
-test('the snapshot field: drifted Claude agents grouped with their names and emails; matched, unread and other runners say nothing', () => {
-  const reads = { 'ann:0.0': { ccd: '/acct/c', envSeen: true }, 'bob:0.0': { ccd: '/acct/b', envSeen: true }, 'cy:0.0': { ccd: null, envSeen: false }, 'dee:0.0': { ccd: '/acct/c', envSeen: true } };
-  const launches = { ann: { ccd: '/acct/b' }, bob: { ccd: '/acct/b' }, cy: { ccd: '/acct/b' }, dee: { ccd: '/acct/b' } };
+test('the snapshot field: drifted Claude agents grouped with names, emails and folder names; matched, unread, dead and other runners say nothing', () => {
+  const reads = { 'ann:0.0': { ccd: '/acct/c', envSeen: true, pid: '11' }, 'bob:0.0': { ccd: '/acct/b', envSeen: true, pid: '12' },
+    'cy:0.0': { ccd: null, envSeen: false, pid: '13' }, 'dee:0.0': { ccd: '/acct/c', envSeen: true, pid: '14' },
+    'eve:0.0': { ccd: '/acct/c', envSeen: true, pid: '15' }, 'fay:0.0': { ccd: '/acct/c', envSeen: true, pid: null } };
+  const launches = { ann: { ccd: '/acct/b' }, bob: { ccd: '/acct/b' }, cy: { ccd: '/acct/b' }, dee: { ccd: '/acct/b' }, eve: { ccd: '/acct/b' }, fay: { ccd: '/acct/b' } };
   const launched = [];
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: (t) => reads[t], launch: (n) => { launched.push(n); return launches[n]; },
-    displayName: (n) => n.toUpperCase(), emailOf: (c) => (c === '/acct/b' ? 'b@example.com' : null) });
+    alive: (pid) => pid !== '15', displayName: (n) => n.toUpperCase(), emailOf: (c) => (c === '/acct/b' ? 'b@example.com' : null) });
   try {
-    const g = st.computeAccountDrifts([pane('ann'), pane('bob'), pane('cy'), pane('dee', 'codex')], 1e12, {});
-    assert.deepEqual(g, [{ running: '/acct/c', launched: '/acct/b', agents: ['ann'], names: ['ANN'], runningEmail: null, launchedEmail: 'b@example.com' }]);
-    assert.deepEqual(launched, ['ann', 'bob'], 'a launch file was read for a pane with no environment seen, or for another runner');
+    const g = st.computeAccountDrifts([pane('ann'), pane('bob'), pane('cy'), pane('dee', 'codex'), pane('eve'), pane('fay')], 1e12, {});
+    assert.deepEqual(g, [{ agents: ['ann'], names: ['ANN'], running: 'c', launched: 'b', runningEmail: null, launchedEmail: 'b@example.com' }]);
+    assert.deepEqual(launched, ['ann', 'bob'], 'a launch file was read for a pane with no environment, a dead or unknown process, or another runner');
+    assert.ok(!JSON.stringify(g).includes('/acct'), 'a full path went to the page');
   } finally { st.setAccountDriftSeamsForTests(null); }
-  st.setAccountDriftSeamsForTests({ platform: 'win32', read: () => ({ ccd: '/x', envSeen: true }), launch: () => ({ ccd: '/y' }) });
+  st.setAccountDriftSeamsForTests({ platform: 'win32', read: () => ({ ccd: '/x', envSeen: true, pid: '1' }), alive: () => true, launch: () => ({ ccd: '/y' }) });
   try { assert.deepEqual(st.computeAccountDrifts([pane('ann')], 1e12, {}), [], 'Windows judges nothing'); } finally { st.setAccountDriftSeamsForTests(null); }
+});
+
+test('a move is never judged across two processes: the launch file is read once per process, again when the pid changes', () => {
+  let read = { ccd: '/acct/a', envSeen: true, pid: '100' }, file = { ccd: '/acct/a' }, reads = 0;
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => read, alive: () => true, launch: () => { reads++; return file; }, emailOf: () => null, displayName: (n) => n });
+  try {
+    const look = (t) => st.computeAccountDrifts([pane('ann')], t, {});
+    assert.deepEqual(look(1e12), [], 'same account');
+    file = { ccd: '/acct/b' };   // the move writes the new launch file; the old process still runs on a
+    assert.deepEqual(look(1e12 + 10 * 60 * 1000), [], 'the old process was judged against the new launch file');
+    assert.equal(reads, 1, 'the launch file was read again for the same process');
+    read = { ccd: '/acct/b', envSeen: true, pid: '200' };   // restarted on b
+    assert.deepEqual(look(1e12 + 11 * 60 * 1000), [], 'the new process was judged against the old launch file');
+    assert.equal(reads, 2);
+    read = { ccd: '/acct/a', envSeen: true, pid: '300' };   // CONTROL: a process on a that its launch file does not name
+    assert.deepEqual(look(1e12 + 12 * 60 * 1000), [{ agents: ['ann'], names: ['ann'], running: 'a', launched: 'b', runningEmail: null, launchedEmail: null }]);
+  } finally { st.setAccountDriftSeamsForTests(null); }
+});
+
+test('a standing notice reads each email and name once a login TTL, and the home folder is never named', () => {
+  const calls = { e: 0, n: 0 };
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: HOME, envSeen: true, pid: '7' }), alive: () => true,
+    launch: () => ({ ccd: null }), emailOf: () => { calls.e++; return null; }, displayName: (n) => { calls.n++; return n; } });
+  try {
+    const g1 = st.computeAccountDrifts([pane('ann')], 1e12, {});
+    st.computeAccountDrifts([pane('ann')], 1e12 + 1000, {});
+    assert.deepEqual(calls, { e: 2, n: 1 }, 'emails or names were read again within the TTL');
+    st.computeAccountDrifts([pane('ann')], 1e12 + 6 * 60 * 1000, {});
+    assert.deepEqual(calls, { e: 4, n: 2 }, 'they were never read again after the TTL');
+    assert.deepEqual(g1, [{ agents: ['ann'], names: ['ann'], running: '', launched: null, runningEmail: null, launchedEmail: null }]);
+    assert.ok(!JSON.stringify(g1).includes('someone'), 'the home folder\'s name went to the page');
+  } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
 /* The page's notice, lifted from web/index.html as the page runs it. */
@@ -101,16 +149,17 @@ function loadPainter() {
   return { paint: ctx.paint, slot };
 }
 
-test('the notice names the agents and both accounts, by email or the folder\'s last part, never the whole path', () => {
+test('the notice names the agents and both accounts, by email or the folder name the board sends', () => {
   const { paint, slot } = loadPainter();
-  paint([{ agents: ['ann'], names: ['Ann'], running: HOME + '/.claude-account-c', launched: null, runningEmail: null, launchedEmail: 'a@example.com' }]);
+  paint([{ agents: ['ann'], names: ['Ann'], running: '.claude-account-c', launched: null, runningEmail: null, launchedEmail: 'a@example.com' }]);
   assert.match(slot.innerHTML, /An agent is on a different AI account than Kosmos started it on/);
   assert.match(slot.innerHTML, /Ann: Kosmos started it on a@example\.com, and it is running on the account in \.claude-account-c\./);
-  assert.ok(!slot.innerHTML.includes(HOME), 'the home folder\'s path was shown');
-  paint([{ agents: ['ann', 'bob'], names: ['Ann', 'Bob'], running: null, launched: '/acct/b', runningEmail: null, launchedEmail: null }]);
+  paint([{ agents: ['ann'], names: ['Ann'], running: '', launched: 'b', runningEmail: null, launchedEmail: null }]);
+  assert.match(slot.innerHTML, /Kosmos started it on the account in b, and it is running on the account in your home folder\./);
+  paint([{ agents: ['ann', 'bob'], names: ['Ann', 'Bob'], running: null, launched: 'b', runningEmail: null, launchedEmail: null }]);
   assert.match(slot.innerHTML, /2 agents are on a different AI account than Kosmos started them on/);
   assert.match(slot.innerHTML, /Ann, Bob: Kosmos started them on the account in b, and they are running on the default account\./);
-  paint([{ agents: ['x<y'], names: ['<b>'], running: null, launched: '/a', runningEmail: null, launchedEmail: null }]);
+  paint([{ agents: ['x<y'], names: ['<b>'], running: null, launched: 'a', runningEmail: null, launchedEmail: null }]);
   assert.ok(slot.innerHTML.includes('&lt;b&gt;') && !slot.innerHTML.includes('<b>&lt;') && !/<b><b>/.test(slot.innerHTML), 'a name was not escaped');
   paint([]);
   assert.equal(slot.innerHTML, '', 'an empty list did not clear it');
