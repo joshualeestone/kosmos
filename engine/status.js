@@ -8840,7 +8840,7 @@ function modelDisplayName(id) {
   if (!id) return null;
   if (MODEL_NAMES[id]) return MODEL_NAMES[id];
   // #9760: a Bedrock inference-profile id (us.anthropic.claude-sonnet-5-5) is the Claude model behind a geography prefix.
-  const bedrock = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+)$/.exec(id);
+  const bedrock = /^(?:us|eu|apac|global)\.anthropic\.(claude-[a-z0-9.-]+?)(?:-v\d+(?::\d+)?)?$/.exec(id);   // and its -v1:0 version suffix
   if (bedrock) return modelDisplayName(bedrock[1]);
   // Dated IDs (…-20251001) are the same model with a snapshot suffix.
   const undated = id.replace(/-\d{8}$/, '');
