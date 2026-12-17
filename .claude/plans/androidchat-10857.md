@@ -20,6 +20,7 @@ Addresses #10857 and #10699 (the Android halves; the iPhone and the board have b
 - **An answer that got no reply from the computer keeps the buttons off.** It may have arrived. The message's own "Tap to try again" looks before it sends, and deleting that message brings the buttons back. The iPhone lets the person press again here, which can send the answer twice; Liu Kang asked that nothing go twice.
 - **An answer the computer took hides the buttons before the next read.** Otherwise they come back for a moment.
 - **No buttons until this opening has read the conversation, and none while the computer is not answering.** The question may have been answered on the board since. Question buttons already follow this rule (`withoutChoices`); the iPhone's offered answers do not.
+- **Buttons that arrive on the newest message scroll the chat down to them.** They come with the first read, after the chat has opened, so without this they sat below the screen at large text sizes. Found on an emulator.
 - **No buttons while the search row is open:** a search leaves rows out.
 - **What is typed in the box stays,** as on the iPhone.
 - **One column at every text size,** as the iPhone; the board wraps them in a row.

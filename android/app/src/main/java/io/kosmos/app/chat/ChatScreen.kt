@@ -777,6 +777,7 @@ private fun Conversation(
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
+    // And an agent's offered answers (kosmos#10699), for the same reason.
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
     // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
     // which can wrap onto a second line.
@@ -786,7 +787,7 @@ private fun Conversation(
     val newestPicture by remember(pictureStore, newestPreview) {
         derivedStateOf { LinkPreview.newestPictureKept(newestPreview, pictureStore?.value?.kept ?: emptyMap<String, Any>()) } }
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + (offered?.rowId ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
         "|" + newestPicture
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
