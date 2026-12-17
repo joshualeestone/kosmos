@@ -28,13 +28,16 @@ final class ChatSearchUITests: XCTestCase {
         return XCTWaiter().wait(for: [x], timeout: timeout) == .completed
     }
 
-    /* kosmos#11405: more words into a search already begun, with the cursor put back first if iOS took it. Measured on a slow
-       runner 12-17, on a test and its retry: the first key waited 4.6 to 5.3 s inside the simulator's own keyboard, before the
-       app was told of the letter; iOS gives up on an app that does not answer its keyboard for about 5 s, and takes the cursor.
-       Said when it happens, since an app that drops the cursor by itself would look the same here. */
-    static func typeMore(_ words: String, _ field: XCUIElement) {
-        if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true {
-            print("UI-NOTE kosmos#11405: the search had lost the keyboard before '\(words)'; tapped back in")
+    // kosmos#11405: iOS takes the keyboard from an app that does not answer it for about 5 s, seen once on a slow runner.
+    // Only after typing that slow is the cursor put back, and said so; lost any other way, the typing below fails, as it should.
+    static func typeTimed(_ words: String, _ field: XCUIElement) -> TimeInterval {
+        let began = Date()
+        field.typeText(words)
+        return Date().timeIntervalSince(began)
+    }
+    static func typeMore(_ words: String, _ field: XCUIElement, after took: TimeInterval) {
+        if took > 5, (field.value(forKey: "hasKeyboardFocus") as? Bool) != true {
+            print("UI-NOTE kosmos#11405: the search lost the keyboard after typing that took \(String(format: "%.1f", took)) s; tapped back in")
             field.tap()
         }
         field.typeText(words)
@@ -51,7 +54,7 @@ final class ChatSearchUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "no search field after the search button")
         // The field is focused a turn after it shows: type only once the keyboard is up.
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard for the search field")
-        field.typeText("Message 15")
+        let took = Self.typeTimed("Message 15", field)
         XCTAssertTrue(Self.gone(newest), "Message 260 still drawn under a search it does not match")
         let last = Self.message(app, 159)
         XCTAssertTrue(last.waitForExistence(timeout: 5), "Message 159, the newest match, is not drawn")
@@ -62,7 +65,7 @@ final class ChatSearchUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "search-matches"; shot.lifetime = .keepAlways; add(shot)
 
         // No match: the line says so, and nothing else is drawn.
-        Self.typeMore("9x", field)
+        Self.typeMore("9x", field, after: took)
         let none = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Nothing here matches'")).firstMatch
         XCTAssertTrue(none.waitForExistence(timeout: 5), "no 'Nothing here matches' line for a search with no match")
         XCTAssertTrue(Self.gone(last), "Message 159 still drawn under a search it no longer matches")
