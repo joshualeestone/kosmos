@@ -5,17 +5,17 @@ branch: claudepassed-10781
 diff_hash: 3fd668a912343486f3139852faee2ff4238c31310775a6bd3f172fb6461c9307
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T06:30:22Z
-iterations: 8
+timestamp: 2026-12-17T07:03:42Z
+iterations: 9
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the fleet's standing 8-round cap (operator rule: only an open BLOCKER earns a ninth round; none was open). Round 8 raised findings that were fixed in 0e5def5152; those fixes were not blind-reviewed again.
+**Iterations:** 9
+**Converged:** No. 8 rounds ran to the fleet's 8-round cap; Baron's pool rule then asked for one blind round on round 8's fixes (m15996). Round 9 raised no BLOCKER and one WARNING, deferred below with reasoning, so it is recorded as not converged rather than stretched into a convergence.
 **Total findings:** 0 BLOCKERs, 14 WARNINGs (all fixed or documented), 0 open CONVENTIONs, several NITs
-**Fixed:** 13 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Fixed:** 13 | **Deferred:** 2 | **Asked (awaiting user):** 0
 
 Final validation (queued-heavy "pre-pr claudepassed-10781", 2026-12-17 00:30 CST): validation PASSED for stack=typescript hash=3fd668a91234, subdir audit rc=0, on HEAD 0e5def5152.
 
@@ -80,6 +80,19 @@ Final validation (queued-heavy "pre-pr claudepassed-10781", 2026-12-17 00:30 CST
 - [NIT] comment wording --> FIXED (0e5def5152)
 Not re-reviewed: stopped at the 8-round cap.
 
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] tools/claude-redraw.js:386 - a SIGKILL or power loss between the temp write and the rename leaves a claude-passed.json.<pid> file that nothing sweeps --> DEFERRED: the same is already true of state.json.<pid> and seen.json.<pid> in this watch; the leftover is a few bytes, never read, and cannot be mistaken for the real file. Sweeping all three temp kinds is a separate change.
+- [NIT] tools/claude-redraw.js:386 - recursive in the finally's rmSync is unneeded
+- [NIT] tools/claude-redraw.js:4-36 - the header does not name claude-passed.json as an output
+- [NIT] tools.claude-redraw.test.js:810 - the failure path's temp cleanup is not exercised by a test
+- [STRENGTH] per-pid temp plus same-directory rename is atomic; overlapping turns cannot corrupt each other
+- [STRENGTH] strict installer === true and isVersion keep npm-only builds and malformed keys out; numeric order tested
+- [STRENGTH] failure handling bounded: exit 2 without masking 1, counter resets on success, message at most every 6 hours, all tested
+All 53 tests pass; no em dashes in the diff.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -101,6 +114,7 @@ Not re-reviewed: stopped at the 8-round cap.
 | 15 | 7 | WARNING | tools/claude-redraw.js | BRANCH | withdrawn version stays | DEFERRED | promote refuses lower versions |
 | 16 | 8 | WARNING | tools/claude-redraw.js | SELF | shared temp name across processes | FIXED | 0e5def5152 |
 | 17 | 8 | WARNING | tools/claude-redraw.js | BRANCH | installer flag truthiness | FIXED | 0e5def5152 |
+| 18 | 9 | WARNING | tools/claude-redraw.js:386 | SELF | temp file left on crash | DEFERRED | same as state.json/seen.json temps; never read |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
