@@ -91,7 +91,8 @@ const VENDORS = Object.freeze({
      hold. The model ids are the US cross-region inference profiles Claude Code 2.1.351 names for Bedrock (read from
      the installed program 2026-12-17), so the regions are the US ones those profiles serve. No live AWS account has
      answered yet: the first real call, and a live check, wait for Josh to name the AWS account (#9760, 12-17). Off
-     until its own switch (compat-bedrock-on) exists. */
+     until its own switch (compat-bedrock-on) exists. The agent runs with that profile for all its work, so it can use
+     whatever the profile allows in AWS, not only Bedrock: piece 1b's form asks for a profile limited to Bedrock. */
   bedrock: Object.freeze({
     id: 'bedrock',
     name: 'AWS Bedrock',
@@ -251,7 +252,7 @@ function rowFor(dir) {
     label: path.basename(dir).slice(dirPrefix(vendor).length),
     isDefault: false,
     email: null,
-    authMode: kindOf(v) === 'aws' ? 'aws' : 'key',   // #9760: the page learns 'aws' in piece 1's page slice
+    authMode: kindOf(v) === 'aws' ? 'aws' : 'key',   // #9760: the page learns 'aws' in piece 1b
     keyTail: acct && typeof acct.key === 'string' && acct.key.length >= 16 ? acct.key.slice(-4) : null,   // never a large share of a short key
     ...(kindOf(v) === 'aws' ? { awsProfile: acct ? acct.profile : null, awsRegion: acct ? acct.region : null } : {}),
     model: acct ? acct.model : null,
@@ -496,14 +497,19 @@ const LAUNCH_VARS = Object.freeze([
   /* Review 1: Claude Code's other provider switches (any one makes it ignore the base URL) and its own sign-in token. */
   'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_OAUTH_TOKEN',
   /* #9760: the AWS side. Any of these inherited would decide which AWS identity, file, address or region a Bedrock agent
-     uses (an access key beats the profile), or switch a key vendor's agent onto someone's AWS account. A Bedrock launch
-     sets the profile, the region and the Bedrock switch itself; everything else here is removed for every vendor. */
+     uses (an access key beats the profile). A Bedrock launch sets the profile, the region and the Bedrock switch itself
+     and removes the rest. The supervisor removes the AWS_* names on a Bedrock launch only: Claude Code reads them only on
+     Bedrock (CLAUDE_CODE_USE_BEDROCK is removed for every other launch), and a key vendor's agent keeps the AWS settings
+     its own tool work was given. AWS_CA_BUNDLE is kept, so a Bedrock agent behind a company TLS proxy can still reach
+     AWS. */
   'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
   'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE',
   'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH', 'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
   'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ROLE_ARN', 'AWS_ROLE_SESSION_NAME', 'AWS_CONTAINER_CREDENTIALS_FULL_URI',
   'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_AUTHORIZATION_TOKEN', 'AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE',
-  'AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_BEDROCK', 'AWS_ENDPOINT_URL_BEDROCK_RUNTIME', 'AWS_CA_BUNDLE',
+  'AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_BEDROCK', 'AWS_ENDPOINT_URL_BEDROCK_RUNTIME', 'AWS_ENDPOINT_URL_SSO',
+  'AWS_ENDPOINT_URL_SSO_OIDC', 'AWS_ENDPOINT_URL_STS', 'AWS_EC2_METADATA_SERVICE_ENDPOINT',
+  'AWS_EC2_METADATA_SERVICE_ENDPOINT_MODE', 'AWS_EC2_METADATA_DISABLED', 'AWS_IGNORE_CONFIGURED_ENDPOINT_URLS',
   'AWS_USE_FIPS_ENDPOINT', 'AWS_USE_DUALSTACK_ENDPOINT',
   /* Set, not removed: Claude Code's own background requests (updates, error reports) are not sent to Anthropic. */
   'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',

@@ -59,6 +59,10 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   sets: `env -u` runs inside the pane after tmux's -e pairs, so a static list would have removed
   CLAUDE_CODE_USE_BEDROCK and AWS_PROFILE again. A launch-env pair the supervisor does not know now refuses the launch
   instead of being dropped silently. Perturbation: without the per-launch filter, 3 supervisor tests go red.
+- The supervisor removes the AWS_* names on a Bedrock launch only (round 4): a key vendor's agent keeps the AWS
+  settings its own tools were given, as before; CLAUDE_CODE_USE_BEDROCK and the other Bedrock switches are removed for
+  every launch. AWS_CA_BUNDLE is never removed (a company TLS proxy). A Bedrock agent can use its profile for any AWS
+  call the profile allows: 1b's form asks for a profile limited to Bedrock.
 - The page is untouched: /api/accounts/compat lists only key-kind vendors, so even with compat-bedrock-on the page
   never offers its key form for Bedrock; the #6233 menu-words test exempts bedrock by name, and the exemption goes red
   the moment a menu row appears (1b removes it).
