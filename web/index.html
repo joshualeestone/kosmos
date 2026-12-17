@@ -1759,6 +1759,8 @@ body:has(#panel-create:not([hidden]) :is(#cstep-market, #cstep-marketteam):not([
   .utoast.rline .uacts { flex: 1 0 100%; margin-left: 19px; }
   /* kosmos#6613: the certificate notice's small line says whether the check is still on; a phone keeps it. */
   .utoast.cwnote .utxt small { display: block; }
+  /* kosmos#11388: the account notice's line is which agent and which two accounts, the point of it; a phone keeps it. */
+  .utoast.acct-drift .utxt small { display: block; }
 }
 /* The updating overlay: the board is about to vanish on purpose, and this is
    the sentence that stops that being alarming. Same ground as the modals. */

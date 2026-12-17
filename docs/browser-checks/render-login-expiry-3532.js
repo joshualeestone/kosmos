@@ -1,4 +1,4 @@
-// Browser-check-surface: topnotes uabort-slot login-adv-slot utoast-slot uchip utxt
+// Browser-check-surface: topnotes uabort-slot login-adv-slot utoast-slot uchip utxt acct-drift-slot
 'use strict';
 
 /**
@@ -16,6 +16,8 @@
  *   expired   1 agent, expired  -> "An agent's login has expired", .login-adv.urgent
  *   stopsat   #5164: expired, access token alive -> "2 agents stop working at about <time>"
  *   stoppedpast #5164: expired, access token already ran out -> "has expired" (control)
+ *   drift     kosmos#11388: data.accountDrifts with one agent -> #acct-drift-slot names it and both accounts, at 1400
+ *             and on a phone, never the home path; [] leaves that slot empty (its control)
  *   none      []                -> the slot is EMPTY (the control: the pill shows ONLY
  *                                  when there is an advisory, so the three above prove
  *                                  a real render and not a permanent banner)
@@ -469,6 +471,46 @@ const CASES = [
   chk(!!noticeDark && !!urgentDark && noticeDark !== urgentDark,
     'dark mode: notice tone differs from urgent (escalation survives dark, not all salmon)',
     'notice=' + noticeDark + ' urgent=' + urgentDark);
+
+  /* kosmos#11388: an agent on another AI account than Kosmos started it on. The same stub at the network edge, for
+     data.accountDrifts; the page's own poll and paintAccountDrifts draw it. [] is the control. */
+  const DRIFT = [{ agents: ['mona'], names: ['Mona Lisa'], running: '/Users/someone/.claude-account-c', launched: null,
+    runningEmail: null, launchedEmail: 'mona@example.com' }];
+  for (const [key, drifts, phone] of [['drift', DRIFT, false], ['drift phone', DRIFT, true], ['drift none (CONTROL)', [], false]]) {
+    const pg = await b.newPage({ viewport: { width: 1400, height: 800 } });
+    if (phone) await phoneAt(pg, { width: 390, height: 844 });   // a phone: narrow AND touch (kosmos#9783); the page closes with touch on
+    const errs = [];
+    pg.on('pageerror', (e) => errs.push(e.message));
+    await pg.route('**/api/status', async (route) => {
+      try {
+        let res, data;
+        try { res = await route.fetch(); data = await res.json(); } catch { await route.abort().catch(() => {}); return; }
+        data.accountDrifts = drifts;
+        await route.fulfill({ response: res, body: JSON.stringify(data), headers: { ...res.headers(), 'content-type': 'application/json' } });
+      } catch { await route.abort().catch(() => {}); }
+    });
+    await pg.goto(URL, { waitUntil: 'networkidle' });
+    if (!(await pg.$('#firstrun[hidden]'))) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(400); }
+    if (drifts.length) {
+      await pg.waitForFunction(() => document.querySelector('#acct-drift-slot .acct-drift'), null, { timeout: 12000 }).catch(() => {});
+      const txt = await pg.$eval('#acct-drift-slot', (el) => el.innerText).catch(() => '');
+      chk(/An agent is on a different AI account than Kosmos started it on/.test(txt), key + ': the notice renders its headline', JSON.stringify(txt));
+      chk(/Mona Lisa: Kosmos started it on mona@example\.com, and it is running on the account in \.claude-account-c\./.test(txt),
+        key + ': it names the agent and both accounts', JSON.stringify(txt));
+      chk(!txt.includes('/Users/someone'), key + ': the home folder path is not shown', JSON.stringify(txt));
+      const wide = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      chk(wide <= 0, key + ': no sideways scroll', String(wide));
+      const box = await pg.$('#acct-drift-slot');
+      if (box) await box.screenshot({ path: path.join(OUT, 'acct-drift-' + (phone ? 'phone' : 'desktop') + '.png') });
+    } else {
+      await pg.waitForTimeout(1500);
+      const inner = await pg.$eval('#acct-drift-slot', (el) => el.innerHTML.trim()).catch(() => 'NO-SLOT');
+      chk(inner === '', key + ': no drift leaves the slot empty', JSON.stringify(inner));
+    }
+    chk(errs.length === 0, key + ': no console errors', errs.join(' | '));
+    await pg.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+    await pg.close();
+  }
 
   await b.close();
   console.log(fail.length ? '\nFAILED: ' + fail.join(', ') : '\nall good');
