@@ -64443,23 +64443,27 @@ function plusArriveShow(hasKey) {
   a.live = a.running || !!r;
   if (!r || r.id !== a.id) { a.list = null; a.id = r ? r.id : null; }
   if (!a.running) a.stopping = false;
-  if (a.running ? a.ask !== 'stop' : (a.ask === 'stop' || !a.list)) a.ask = null;
+  if (a.running ? (a.ask !== 'stop' || st.arrived === true) : (a.ask === 'stop' || !a.list || st.otherRunning === true)) a.ask = null;
   const end = a.running ? null : pbfLastWords(st.last);
   const whose = r && typeof r.email === 'string' && r.email ? r.email + '\'s backed up work' : 'The backed up work';
   let say = '';
-  if (a.running && a.stopping) say = 'Stopping the restore.';
+  const other = !a.running && st.otherRunning === true;   // a personal restore has the one slot
+  if (a.running && st.arrived === true) say = 'The files are here. Kosmos is finishing up.';
+  else if (a.running && a.stopping) say = 'Stopping the restore.';
   else if (a.running) say = 'Restoring ' + (a.what || 'a backup') + (Number.isFinite(st.startedAt) ? ', started ' + pbfStartedWhen(st.startedAt) : '') + '. This can take a while, and you can keep using Kosmos.';
   else if (end) say = end.line + (r ? ' The code is kept, so you can restore again.' : '');
   else if (r) say = whose + ' is ready for this computer. It comes back as a separate Kosmos, and nothing here changes. You can bring back one backup, and then the code is used up.';
+  if (r && other) say += ' Another restore is running on this computer, so this one has to wait for it.';
   else if (st.over === true && !hasKey) say = 'That restore is over, so its code was removed. If one did not arrive, ask a company admin to start again.';
-  else if (hasKey && st.state === 'waiting') say = 'Kosmos+ has confirmed this code. Keep Kosmos running on this computer while you wait.';
+  else if (hasKey && st.state === 'waiting') say = 'This computer is ready to receive a restore. Keep Kosmos running on it while you wait.';
   else if (hasKey && st.state === 'unreachable' && st.confirmed === true) say = asSentence(String(st.because || '')) + ' Kosmos asks again every hour.';
   else if (hasKey && st.state === 'unreachable') say = 'Kosmos+ has not confirmed this code yet, and nothing can be sent to it until then. ' + asSentence(String(st.because || '')) + ' Kosmos asks again every hour.';
   const arrived = a.running || !!end || !!r;
   const box = $('');
   box.hidden = !say;
   if ($('-say').textContent !== say) $('-say').textContent = say;
-  const rows = !a.running && r && Array.isArray(a.list) ? a.list : [];
+  const can = !a.running && !!r && !other;
+  const rows = can && Array.isArray(a.list) ? a.list : [];
   const ul = $('-list'), sig = JSON.stringify(rows);
   if (ul.dataset.sig !== sig) {
     ul.dataset.sig = sig; ul.textContent = '';
@@ -64488,9 +64492,9 @@ function plusArriveShow(hasKey) {
     for (const t of items) { const li = document.createElement('li'); li.textContent = t; l.appendChild(li); }
   }
   $('-open').hidden = !(end && end.world);
-  $('-go').hidden = a.running || !r || !!rows.length;
-  $('-see').hidden = a.running || !r || !!rows.length;
-  $('-stop').hidden = !a.running || !!a.ask || a.stopping;
+  $('-go').hidden = !can || !!rows.length;
+  $('-see').hidden = !can || !!rows.length;
+  $('-stop').hidden = !a.running || !!a.ask || a.stopping || st.arrived === true;
   $('-ask').hidden = !a.ask;
   if (a.ask) {
     const stop = a.ask === 'stop';
@@ -64500,13 +64504,15 @@ function plusArriveShow(hasKey) {
     $('-yes').classList.toggle('danger-btn', stop); $('-yes').classList.toggle('uprime', !stop);
     $('-no').textContent = stop ? 'Keep going' : 'Not now';
   }
+  $('-row').hidden = ['-open', '-go', '-see', '-stop'].every((id) => $(id).hidden);
   for (const id of ['-go', '-see', '-stop', '-yes']) $(id).disabled = a.busy;
   return arrived || (st.over === true && !hasKey);
 }
 function plusArriveMsg(t) { document.getElementById('plus-arrive-msg').textContent = t ? asSentence(t) : ''; }
+const plusArriveSig = (st) => (st ? [st.state, st.running, st.otherRunning === true, st.restore && st.restore.id].join(' ') : '');
 function plusArriveRead(force) {
   const a = PLUS_ARRIVE;
-  if (!force && (a.reading || Date.now() - a.at < (a.running ? 4500 : 60000))) return;
+  if (!force && (a.reading || Date.now() - a.at < (a.running || (a.st && a.st.otherRunning) ? 4500 : 60000))) return;
   a.at = Date.now();
   a.reading = true;
   const seq = ++a.seq;
@@ -64516,6 +64522,7 @@ function plusArriveRead(force) {
     if (!j) return;
     const ended = a.running && j.running !== true;
     const held = ended && document.getElementById('plus-arrive').contains(document.activeElement);
+    if (plusArriveSig(a.st) !== plusArriveSig(j)) plusArriveMsg('');   // a refusal was about what is no longer so
     a.st = j;
     if (ended) { a.list = null; a.what = ''; plusArriveMsg(''); PLUS_RESTORE.at = 0; }   // its code may have gone with it
     plusRestoreShow();

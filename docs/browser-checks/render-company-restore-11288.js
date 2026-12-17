@@ -90,13 +90,16 @@ function standIn() {
     await board({ state: 'unreachable', confirmed: true, because: 'Kosmos+ refused to hand over this restore.' });
     say(/^Kosmos\+ refused to hand over this restore\. Kosmos asks again/.test(await words()), tag + ' a code confirmed before is not called unconfirmed', await words());
     await board({ state: 'waiting' });
-    say(/has confirmed this code/.test(await words()) && await shown('restore-code') && await shown('restore-keep') && !(await shown('arrive-go')), tag + ' waiting: the code, and that Kosmos+ has it', await words());
+    say(/^This computer is ready to receive/.test(await words()) && await shown('restore-code') && await shown('restore-keep') && !(await shown('arrive-go')), tag + ' waiting: the code, and that Kosmos+ has it', await words());
     await pic('waiting');
 
     await board({ state: 'released', restore: R }, { backups: [{ key: 'new', epoch: 1, takenAt: now - day, problem: null }, { key: 'old', epoch: 1, takenAt: now - 9 * day, problem: null }] });
     say(/^pat@company\.test's backed up work is ready/.test(await words()) && /one backup, and then the code is used up/.test(await words()) && await shown('arrive-go') && await shown('restore-code') && !(await shown('restore-keep')), tag + ' released: whose work, one Restore, the code kept', await words());
     await pic('released');
 
+    await board({ state: 'released', restore: R, otherRunning: true });
+    say(/has to wait for it/.test(await words()) && !(await shown('arrive-go')) && !(await shown('arrive-see')), tag + ' while a personal restore runs it waits, and says so', await words());
+    await board({ state: 'released', restore: R });
     await page.click('#plus-arrive-go');
     await page.waitForSelector('#plus-arrive-stop', { state: 'visible' });
     const posts = await page.evaluate(() => window.__b.posts);
@@ -154,6 +157,10 @@ function standIn() {
     await page.click('#plus-arrive-yes');
     await page.waitForTimeout(60);
     say(/already running/.test(await page.locator('#plus-arrive-msg').innerText()) && !(await shown('arrive-stop')), tag + ' a refusal is shown');
+    await board({ state: 'waiting' }, { refuse: null });
+    say((await page.locator('#plus-arrive-msg').innerText()) === '', tag + ' and goes when what it was about has');
+    await board({ state: 'released', restore: R, running: true, startedAt: Date.now(), arrived: true });
+    say(/^The files are here/.test(await words()) && !(await shown('arrive-stop')), tag + ' once the files are here there is nothing to stop', await words());
 
     await board({ state: 'none', over: true }, { key: false, refuse: null });
     say(/That restore is over/.test(await words()) && !(await shown('arrive-go')), tag + ' a restore that is over says so', await words());

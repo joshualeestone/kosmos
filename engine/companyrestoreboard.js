@@ -62,8 +62,9 @@ function settle() {
   if (last && last.finished === true) { seen = NOTHING; confirmed = false; code += 1; } else askedAt = 0;
 }
 
-/* The code was made or removed here, so nothing known of the last one stands, nor what its restore ended with. */
-function codeChanged() { seen = NOTHING; over = false; confirmed = false; ran = false; askedAt = 0; code += 1; job().dropLast(); }
+/* The code was made or removed here, so nothing known of the last one stands, nor what its restore ended with.
+   Never while one runs (the route refuses both then). */
+function codeChanged() { seen = NOTHING; over = false; confirmed = false; ran = false; askedAt = 0; code += 1; job().drop(); }
 
 async function status(opts = {}) {
   if (!on()) return { state: 'none', running: false, startedAt: null, last: null };

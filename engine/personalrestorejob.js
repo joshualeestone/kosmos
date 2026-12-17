@@ -226,8 +226,9 @@ function statusOf(kind, opts = {}) {
     if (was.details) shown.details = { failedCount: counted(was.details.failed), leftOutAtBackup: was.details.leftOutAtBackup };
   }
   const here = !!restoring && restoring.kind === kind;
+  // arrived: the files are in their Kosmos and only telling Kosmos+ is left, so there is nothing to stop.
   // otherRunning: the one slot is the other kind's, so a start here is refused though nothing of this kind runs.
-  return { running: here, startedAt: here ? restoring.startedAt : null, last: shown, ...(restoring && !here ? { otherRunning: true } : {}) };
+  return { running: here, startedAt: here ? restoring.startedAt : null, last: shown, ...(here && restoring.arrived ? { arrived: true } : {}), ...(restoring && !here ? { otherRunning: true } : {}) };
 }
 
 /* The person's Stop. The answer arrives through start's own settle, so the slot frees there, as on any end. */
@@ -271,12 +272,15 @@ function resetForTests() {
   for (const k of Object.keys(last)) { last[k] = null; listing[k] = null; }
 }
 
+/* The last answer and any list in flight, gone. Only while this kind runs nothing: it ends that kind's children. */
+function dropOf(kind) { last[kind] = null; listing[kind] = null; endChildren(kind); }
+
 /* One kind's calls. list(id, deps) and start(key, id, deps): id names the released restore, which the board got from
    Kosmos+ itself, never from a page. */
 function forKind(kind) {
   if (!Object.hasOwn(ROUTES_OF, kind)) throw new Error('no such kind of restore');
   return { list: (id, deps) => listOf(kind, id, deps), start: (key, id, deps) => startOf(kind, key, id, deps),
-    status: (opts) => statusOf(kind, opts), stop: () => stopOf(kind), dropLast: () => { last[kind] = null; } };
+    status: (opts) => statusOf(kind, opts), stop: () => stopOf(kind), drop: () => dropOf(kind) };
 }
 const list = (deps) => listOf('personal', null, deps);
 const start = (key, deps) => startOf('personal', key, null, deps);
