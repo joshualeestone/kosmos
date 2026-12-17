@@ -389,8 +389,6 @@ function awsProfileCheck(ep) {
   /* #9760: profileMissing / profileFound say which answer this is, so the page never decides by these words. */
   if (!readAny) return { state: STATE.NONE, profileMissing: true, because: `this computer has no AWS settings yet, so the profile ${ep.profile} does not exist here` };
   if (!names.has(ep.profile)) return { state: STATE.NONE, profileMissing: true, because: `this computer's AWS settings have no profile called ${ep.profile}` };
-  /* #9760: shown whole as the account's line in Settings, under the line that already names the profile and region,
-     so it is short and says only who checks (Mona's design review, card 14:44 UTC 12-17). */
   return { state: STATE.UNKNOWN, profileFound: true, because: 'Set up' };   // #9760: Mona's pass 12-17, it does not claim AWS said yes
 }
 
