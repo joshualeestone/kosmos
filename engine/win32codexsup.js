@@ -366,6 +366,7 @@ function superviseCodexStreaming(spec, opts) {
   let turnEnv = null;
   let rekey = null;          // kosmos#11389: rebuilds turnEnv with the account's key as it is now (Gemini/Grok only)
   let keptEnvSaid = false;   // kosmos#11389: the kept-env line was said for the current spell of key-home failures
+  let rekeyFailSaid = false; // kosmos#11389: the rebuild-failed line was said for the current spell of failed rebuilds
   const queue = [];
   let turning = false;
   /* kosmos#5953 slice 4b (#4612 on Windows): a Muse agent that answers the person's DM in its own words, without running
@@ -442,11 +443,16 @@ function superviseCodexStreaming(spec, opts) {
       const dir = s.configDir || null;
       /* { env, pinFailed }: pinFailed is turnEnv's own word that a Gemini key home was needed and could not be made
          this time (pump() keeps the last env for that one turn), never a guess from the env's shape. */
+      /* o.keyedTurnEnv: the tests' stand-in for win32keyed.turnEnv only, so a test drives THIS closure (the onPinFailed
+         wiring) and not a whole stand-in rebuild. */
+      const build = typeof o.keyedTurnEnv === 'function' ? o.keyedTurnEnv : win32keyed.turnEnv;
       rekey = () => {
         let pinFailed = false;
-        const env = win32keyed.turnEnv(runner, base, dir, { onPinFailed: () => { pinFailed = true; } });
+        const env = build(runner, base, dir, { onPinFailed: () => { pinFailed = true; } });
         return { env, pinFailed };
       };
+      keptEnvSaid = false;
+      rekeyFailSaid = false;
       turnEnv = rekey().env;   // a pinFailed here is not kept: at the start there is no earlier env to fall back on
     }
     /* kosmos#11389: the tests' stand-in for the account read; when given it wins over the real one built above. In
@@ -577,7 +583,10 @@ function superviseCodexStreaming(spec, opts) {
            settings), the key is the same, and the home moved: a failed pin leaves the new build on the account home,
            so a move here means the last turn ran in the key home. A passing write failure then costs neither the
            conversation nor a turn on a home that chose a browser login. Said in the log once per spell. (A pin that
-           failed at the start, with no earlier key home, is not kept: there is nothing better to run on.)
+           failed at the start, with no earlier key home, is not kept: there is nothing better to run on.) If the key
+           home's settings were deleted or changed and cannot be written back (permissions, a full disk), the kept
+           home no longer chooses the key either; NO_BROWSER makes such a turn fail at once rather than wait on a
+           login, and the kept-env line in the log says why it is failing.
        Otherwise the new env is taken. When it moves the CLI's home (for Gemini a key that came or went, or the person's
        own settings changing, switches GEMINI_CLI_HOME between Kosmos's key home and the account home) the kept
        conversation lives in the other home, so it is dropped (said in the log) and the turn starts a fresh one, rather
@@ -599,7 +608,14 @@ function superviseCodexStreaming(spec, opts) {
             turnEnv = next;
           }
         }
-      } catch { /* keep the last env */ }
+        rekeyFailSaid = false;
+      } catch (e) {
+        // Keep the last env, and say so once per spell: a rebuild failing every turn would bring back the stale key.
+        if (!rekeyFailSaid) {
+          rekeyFailSaid = true;
+          say('rekey-failed', 'its account could not be read again before this turn (' + String((e && e.message) || e) + '), so it ran with what it had');
+        }
+      }
     }
     const before = front ? queue.slice() : null;
     const batch = takeBatch(queue);   // everything pending, not just the oldest
