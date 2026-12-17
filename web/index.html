@@ -1195,6 +1195,10 @@ select:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
    select in the box below it shares the rule. #9760: the agent's model select too, whose one option on Bedrock
    ("Runs on AWS Bedrock Claude Sonnet 5.5") ran it 9px past its card on a 393px phone. */
 #community-industry, #agent-language, #d-model { max-width: 100%; }
+/* #9760: #d-current-rows is a flex item of its own row, so its floor is its widest line: on Bedrock the model select's one
+   long option ("Runs on AWS Bedrock Claude Sonnet 5.5"), which ran the block 8px past its card on a 393px phone. With
+   the floor lowered, the select's max-width above holds it to the row. */
+#d-current-rows, #d-model { min-width: 0; }
 /* #2697 (Josh, design channel 2026-09-10, on the agent Profile tab): the three
    Profile fields each ran the full container width. Josh asked for Name ~25%,
    What they do ~50%, Reports to ~25%, each left-aligned on its own row. Scoped to
