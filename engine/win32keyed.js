@@ -707,6 +707,9 @@ function turnEnv(runner, base, configDir, deps) {
           SAID_HOOKS.add(said);
           process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
         }
+      } else {
+        // Set up now, so a failure that comes back later is said again.
+        for (const s of SAID_HOOKS) if (s.startsWith(String(dir) + '\n')) SAID_HOOKS.delete(s);
       }
     }
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,

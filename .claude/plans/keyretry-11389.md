@@ -25,9 +25,14 @@ supervisor the file changed, and a restart loses the in-memory conversation id).
 
 Consequences named so they are not surprises:
 - For Gemini a key that appears or disappears between turns can move `GEMINI_CLI_HOME` (Kosmos's key home versus the
-  account home), so a kept conversation id may name a session in the other home. That turn then fails to resume and
-  the existing reset path (`parseTurn` `resetSession`) starts a fresh session, as it does for any lost conversation;
-  the key change is the reason, and it is the change the person made.
+  account home), so a kept conversation id would name a session in the other home. The supervisor compares the CLI
+  home (`GEMINI_CLI_HOME`, `GROK_HOME`) before and after each rebuild and drops the conversation id when it moved, so
+  the turn starts a fresh session instead of relying on the CLI's resume failure being recognised as a lost session
+  (no Gemini resume-failure text from another home has been measured). The key change is the reason, and it is the
+  change the person made.
+- The hook file in the Grok home (for a default-account agent, the person's own ~/.grok) is checked every turn
+  instead of every start, so if something else keeps changing it Kosmos puts its own back each turn. That is what the
+  Mac supervisor already does before every launch (#7976); an unchanged file is not rewritten.
 - The start still builds the env once (the board reporter and the first report use it before any turn); the first
   turn builds it again. The extra build is a few small reads.
 - The Grok hook-file refusal line is logged once per home and reason per process (it would otherwise repeat each
@@ -43,7 +48,9 @@ existing account, while `kosmos accounts` tells the person to "add the key ... i
 - wired for real (no env, no stand-in for the account read): a temp Grok account whose key file appears after the
   first turn; the retry reads it;
 - CONTROL: the same wiring with only the per-turn read switched off (a rebuild yielding nothing) stays signed out;
-- a rebuild that throws keeps the last env.
+- a rebuild that throws keeps the last env;
+- a rebuild that moves the CLI home starts a fresh conversation, while the same home resumes it (control in the same
+  test).
 `engine/win32keyed.test.js`: a hook file that cannot be written is logged once for three turns on one home, and
-again for a second home.
+again for a second home; once set up, the same failure coming back is logged again.
 Control run: with the `pump()` rebuild line removed, the first, wired and throw tests fail.

@@ -273,6 +273,13 @@ function installCodexHookFor(home, bin, env, deps) {
   }).catch(() => ({ ok: false, because: 'we could not set up the Codex hook' }));
 }
 
+/* kosmos#11389: the folder a Gemini or Grok CLI keeps its sessions in, as a turn env names it ('' when it names none,
+   which means the CLI's own default). A conversation id is only good in the home it was made in. */
+function cliHomeOf(env) {
+  const e = env || {};
+  return String(e.GEMINI_CLI_HOME || '') + '\n' + String(e.GROK_HOME || '');
+}
+
 /**
  * Supervise a codex agent. Returns a handle with `send(text, done)`, `stop()`,
  * `current()` and `sessionId`, the same surface `main()` wires a claude handle
@@ -430,8 +437,9 @@ function superviseCodexStreaming(spec, opts) {
       rekey = () => win32keyed.turnEnv(runner, base, dir);
       turnEnv = rekey();
     }
-    /* kosmos#11389: the tests' stand-in for the account read. In production only Gemini and Grok get a rekey (above);
-       Codex, Antigravity and Muse run every turn on the env of the start, as before. */
+    /* kosmos#11389: the tests' stand-in for the account read; when given it wins over the real one built above. In
+       production only Gemini and Grok get a rekey (above); Codex, Antigravity and Muse run every turn on the env of the
+       start, as before. */
     if (typeof o.rekey === 'function') rekey = o.rekey;
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
@@ -549,9 +557,21 @@ function superviseCodexStreaming(spec, opts) {
     if (turning || hookPending || !running || queue.length === 0) return;
     if (!keeper.mayRun()) return;   // #5948: held, only the retry runs a turn; or a recovery clear is on its way
     turning = true;
-    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. A rebuild that
-       throws keeps the env the last turn ran with (turnEnv never throws today; this guards a future one). */
-    if (rekey) { try { const next = rekey(); if (next && typeof next === 'object') turnEnv = next; } catch { /* keep the last env */ } }
+    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. Two ways keep the
+       env the last turn ran with: a rebuild that throws (turnEnv never throws today; this guards a future one) and one
+       that yields no env (the tests' control uses that). When the rebuild moves the CLI's home (for Gemini a key that
+       came or went switches GEMINI_CLI_HOME between Kosmos's key home and the account home), the kept conversation
+       lives in the other home, so it is dropped here and the turn starts a fresh one, rather than relying on the CLI's
+       resume failure to be recognised as a lost session. */
+    if (rekey) {
+      try {
+        const next = rekey();
+        if (next && typeof next === 'object') {
+          if (cliHomeOf(next) !== cliHomeOf(turnEnv)) threadId = null;
+          turnEnv = next;
+        }
+      } catch { /* keep the last env */ }
+    }
     const before = front ? queue.slice() : null;
     const batch = takeBatch(queue);   // everything pending, not just the oldest
     const turn = keeper.beginTurn(batch.parts);
