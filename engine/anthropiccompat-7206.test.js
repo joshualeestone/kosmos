@@ -444,12 +444,14 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   assert.equal('ANTHROPIC_AUTH_TOKEN' in l.env, false); assert.equal('ANTHROPIC_BASE_URL' in l.env, false);
   for (const k of Object.keys(l.env)) assert.ok(compat.LAUNCH_VARS.includes(k), k + ' is set but not a launch variable, so nothing removes an inherited one');
   for (const k of ['CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_GATEWAY', 'ANTHROPIC_AWS_API_KEY']) assert.ok(compat.LAUNCH_VARS.includes(k), k);
-  // Not on the page until 1b: listLive leaves it out even with its switch on.
+  // Piece 1b: with its switch on, listLive offers the row to the page. Compat vendors are offered on macOS only
+  // (enabled() is false on any other platform), so elsewhere the row stays off the page.
   const sw = require('../test-support/compat-switch');
   sw.setVendor('bedrock', true);
   try {
     assert.equal(compat.enabled('darwin', 'bedrock'), true, 'CONTROL: the switch is on');
-    assert.equal((await compat.listLive()).some((r) => r.provider === 'bedrock'), true, 'piece 1b: a Bedrock row under its own switch is listed to the page');
+    assert.equal((await compat.listLive()).some((r) => r.provider === 'bedrock'), process.platform === 'darwin',
+      'piece 1b: a Bedrock row under its own switch is listed to the page on macOS, and only there');
   } finally { sw.setVendor('bedrock', false); }
 });
 
