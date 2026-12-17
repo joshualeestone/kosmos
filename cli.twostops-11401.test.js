@@ -4,6 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#11401: install/kosmos puts the board's reason into a sentence and adds a full stop, so a reason that
  * already ended in one printed "..". One helper, clause(), takes it off first, as tools/windows/kosmos-cli.js does.
  *   - the refusals of a spread of commands, typed against a stub board;
+ *   - the same and a few more from the Windows command, through its injected fetch;
  *   - the helper gives what the Windows clause() gives;
  *   - a sweep of the Windows command for a reason joined to a stop without clause();
  *   - a sweep of install/kosmos as text: a reason read in shell or in inline node is trimmed before a stop is added.
@@ -39,7 +40,7 @@ async function withBoard(answer, fn) {   // the health page for healthy(), `answ
   finally { await new Promise((r) => server.close(r)); }
 }
 
-const delivery = (because) => ({ code: 200, body: { state: 'could_not', because } });
+const delivery = (because) => ({ code: 200, body: { delivery: { state: 'could_not', because } } });
 const error = (because) => ({ code: 400, body: { error: because } });
 const REFUSALS = [
   [['msg', 'hive', 'hello'], delivery, 'Not delivered: '],
@@ -56,6 +57,36 @@ test('a refusal ends in one full stop, whether or not its reason had one', { ski
       const out = await withBoard(shape('hive is paused. Set it to Active' + end), (env) => run(args, env));
       assert.ok(out.text.includes(lead + 'hive is paused. Set it to Active.\n'), args.join(' ') + ' with ' + JSON.stringify(end) + ' said: ' + out.text);
       assert.notEqual(out.code, 0, args.join(' ') + ' was refused, so it must not exit 0');
+    }
+  }
+});
+
+const because = (more) => (why) => ({ code: 200, body: { ...more, because: why } });
+const WINDOWS = [
+  ...REFUSALS,
+  [['msg', 'team', 'hello'], (why) => ({ code: 200, body: { group: { refused: why } } }), 'Nothing was sent: '],
+  [['remind', 'cancel', 'r1'], because({ ok: true, cancelled: false }), 'Nothing cancelled: '],
+  [['connections', 'found', 'github', 'read', 'works'], because({ recorded: false }), 'Not recorded: '],
+  [['notice', '--from', 'job', '--stdin', 'p'], error, 'The notice was not written: '],
+  [['task', 'close', 'p', '3', '--with-built'], (why) => ({ code: 200, body: { task: { n: 3, status: 'closed', closedWith: [], builtLeft: [4], builtLeftWhy: why } } }), 'Kosmos stopped closing them: '],
+  [['post', 'p', 'words'], (why) => ({ code: 200, body: { delivery: { state: 'placed', outcomes: { hive: 'quiet' }, because: why } } }), 'Note: '],
+];
+test('the Windows command ends them in one full stop too', async () => {
+  const win = require('./tools/windows/kosmos-cli.js');
+  const url = 'http://127.0.0.1:16180';
+  for (const [args, shape, lead] of WINDOWS) {
+    for (const end of ['.', '', '. ', '..']) {
+      const said = [];
+      const answer = shape('hive is paused. Set it to Active' + end);
+      await win.main(args, {
+        env: { AGENT_WORKFORCE_DATA: DATA }, url, out: (l) => said.push(l), err: (l) => said.push(l),
+        readStdin: async () => ({ text: 'words', ended: true }),
+        hook: { agentToken: () => (args[0] === 'notice' ? '' : 'a'.repeat(64)),   // a notice is for a job, not an agent
+              readBoardToken: () => 'board-tok', resolveUrl: () => url },
+        fetch: async () => ({ status: answer.code, text: async () => JSON.stringify(answer.body) }),
+      });
+      const text = said.join('\n') + '\n';
+      assert.match(text, new RegExp(lead + 'hive is paused\\. Set it to Active\\.(?![.])'), args.join(' ') + ' with ' + JSON.stringify(end) + ' said: ' + text);
     }
   }
 });

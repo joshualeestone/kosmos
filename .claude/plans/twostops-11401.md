@@ -13,8 +13,9 @@ first, with the same loop pasted 15 times; four places took off one; the rest, `
   `replace`), and `builtLeftWhy`. Windows trims in `refusedBy`; the places it reads a reason directly now use
   `clause` too.
 - `kosmos room pin` held the id it replaces in the variable that also held the reason; the id has its own now.
-- `cli.twostops-11401.test.js`: seven commands against a stub board, the helper against the Windows one, and a sweep
-  of each script that goes red when a reason it recognises reaches a joined stop untrimmed.
+- `cli.twostops-11401.test.js`: seven commands against a stub board; the same and six more from the Windows command
+  through its injected fetch; the helper against the Windows one; and a sweep of each script that goes red when a reason
+  it recognises reaches a joined stop untrimmed.
 
 **Decided**
 - Trim in the variable, not inside `say`: `say` also prints paths and people's own words, where two dots can be meant.
