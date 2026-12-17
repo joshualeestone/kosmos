@@ -808,3 +808,21 @@ test('kosmos#10781: claude-passed.json names the newest version that read, and n
   assert.equal(JSON.parse(fs.readFileSync(pf, 'utf8')).version, '2.1.350');
   assert.equal(w.passedVersion({ versions: { '2.1.9': { result: 'read' }, '2.1.10': { result: 'read' }, '2.1.11': { result: 'unread' }, 'x': { result: 'read' } } }), '2.1.10', 'compared as text, or counted an unread one');
 });
+
+test('kosmos#10781: a damaged claude-passed.json is set aside, and a failed write makes the turn exit 2', async () => {
+  fresh();
+  fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
+  fs.writeFileSync(w.passedFile(), 'not json');
+  assert.equal(w.writePassed({ versions: { '2.1.345': { result: 'read' } } }), '2.1.345');
+  assert.equal(fs.readFileSync(w.passedFile() + '.damaged', 'utf8'), 'not json', 'the damaged file was not kept');
+  assert.equal(JSON.parse(fs.readFileSync(w.passedFile(), 'utf8')).version, '2.1.345');
+  fresh();
+  fs.mkdirSync(process.env.CLAUDE_REDRAW_STATE, { recursive: true });
+  w.writeState(JSON.parse(JSON.stringify(KNOWN)));
+  fs.mkdirSync(w.passedFile());   // a folder where the file goes: reading it fails, so the write cannot happen
+  const { code } = await turn();
+  assert.equal(code, 2, 'a turn whose passed file could not be written exited ' + code);
+  fs.rmSync(w.passedFile(), { recursive: true, force: true });
+  const ok = await turn();
+  assert.equal(ok.code, 0, 'CONTROL: the same turn with the file writable');
+});
