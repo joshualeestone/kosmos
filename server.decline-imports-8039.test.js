@@ -223,7 +223,8 @@ function bornUnderHome(name, configDir) {
 
 /* kosmos#11366: engine/importsfrom.js keeps the home reading while every file's size and times are unchanged. Two
    same-size rewrites inside one file-system tick (a few ms on Linux CI) look unchanged, so the test read the old
-   answer. Each rewrite here moves the file's time a further second on, so the reader always sees it. */
+   answer. Each call sets the file's time n seconds ahead of now (n counts the calls), so no two rewrites share a
+   time and the reader always sees the change. Rewrite the home CLAUDE.md in this file only through writeHome. */
 let homeWrites = 0;
 function writeHome(file, text) {
   fs.writeFileSync(file, text);
