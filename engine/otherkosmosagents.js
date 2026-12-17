@@ -63,7 +63,7 @@ function otherKosmosAgents(runner, opts) {
   let raw;
   try { raw = d.registryRaw !== undefined ? d.registryRaw : readFile(worlds.registryPath(base)); }
   catch (e) { return { entries, complete: !!(e && e.code === 'ENOENT') }; }
-  if (raw === null) return { entries, complete: true };   // deps: no registry file
+  if (raw === null) return { entries, complete: true };   // the tests' seam for "no registry file" (deps.registryRaw)
   let obj;
   try { obj = JSON.parse(raw); } catch { return { entries, complete: false }; }
   if (!obj || typeof obj !== 'object' || !Array.isArray(obj.worlds)) return { entries, complete: false };

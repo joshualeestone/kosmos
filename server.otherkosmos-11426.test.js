@@ -285,7 +285,7 @@ test('#11426: Disconnect refuses, naming the Kosmos, when another Kosmos\'s agen
   assert.deepEqual(j.usedBy, [], 'another Kosmos\'s agent must never be in usedBy, which disconnect-and-stop stops');
   assert.deepEqual(j.usedElsewhere, ['Wren (in the Kosmos called Work)'], 'the refusal must use the name the person knows the agent by');
   assert.match(j.error, /Open that Kosmos/);
-  assert.match(j.error, /Hugo/, 'this Kosmos\'s own agent on the account was not named by its display name');
+  assert.match(j.error, /Hugo \(in this Kosmos\)/, 'this Kosmos\'s own agent on the account was not named by its display name, as being here');
   assert.equal(fs.existsSync(geminiAccounts.keyFile(dir)), true, 'the account was taken despite the refusal');
 });
 

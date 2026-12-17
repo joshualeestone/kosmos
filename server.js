@@ -4002,7 +4002,7 @@ function usedElsewhereRefusal(dir, isDefault, runner, here) {
     catch { /* the machine name */ }
     return n;
   });
-  const all = [...el.names, ...mine];
+  const all = [...el.names, ...mine.map((n) => `${n} (in this Kosmos)`)];
   const one = all.length === 1;
   const where = el.kosmoses === 1 ? 'that Kosmos' : 'each of those Kosmoses';
   return {
