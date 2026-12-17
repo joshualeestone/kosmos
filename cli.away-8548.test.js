@@ -42,7 +42,11 @@ function withStubBoard(fn, reply) {
     if (req.url.startsWith('/api/away')) {
       seen.push({ method: req.method, url: req.url, headers: req.headers });
       const r = typeof reply === 'function' ? reply(req) : reply;
-      if (r.hang) return;   // never answers
+      if (r.hang) {   // never answers; `held` is how long the CLI then waited, whatever its own start took (kosmos#11344)
+        const at = Date.now();
+        seen[seen.length - 1].held = new Promise((done) => res.on('close', () => done(Date.now() - at)));
+        return;
+      }
       res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8' });
       res.end(r.text);
       return;
@@ -92,10 +96,12 @@ test('--hook says nothing and exits 0 on a refusal, other words, an empty answer
       assert.deepEqual([out.code, out.stdout], [0, ''], JSON.stringify(reply));
     }, reply);
   }
-  await withStubBoard(async (port) => {
+  await withStubBoard(async (port, seen) => {
     const out = await runCli(['away', '--hook'], envFor(port));
     assert.deepEqual([out.code, out.stdout], [0, '']);
-    assert.ok(out.ms < 3000, 'the 1 s cap holds a startup for about a second: ' + out.ms + ' ms');
+    assert.equal(seen.length, 1, 'asked once, not again after the cap');
+    const held = await seen[0].held;
+    assert.ok(held < 3000, 'the 1 s cap holds a startup for about a second: ' + held + ' ms');
   }, { hang: true });
 });
 
