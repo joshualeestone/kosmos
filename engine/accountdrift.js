@@ -53,13 +53,14 @@ function launchCcd(name, opts = {}) {
   return { ccd: launchCcdFromText(text, linux), mtimeMs };
 }
 
-/* A folder as Claude Code would open it: a leading ~ is the home folder; path.resolve drops a trailing slash and . and ..
-   segments. */
+/* A folder as Claude Code would open it: a leading ~ is the home folder; path.posix.resolve drops a trailing slash and .
+   and .. segments. POSIX rules on every host: these folders come from a launchd or tmux environment, which only a Mac or
+   Linux computer has (launchCcd answers null on Windows), and the host's rules would turn /Users/x into D:\Users\x. */
 // A relative value resolves against the board's folder, not the agent's: Kosmos never writes one, so it is not modelled.
 function folderOf(ccd, home = os.homedir()) {
   let s = String(ccd);
   if (s === '~' || s.startsWith('~/')) s = home + s.slice(1);
-  return path.resolve(s);
+  return path.posix.resolve(s);
 }
 
 /* Same account: both unset (null), or both set to the same folder. Set against unset is different (#2129). Callers pass
