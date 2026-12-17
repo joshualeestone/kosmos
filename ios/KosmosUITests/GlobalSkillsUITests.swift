@@ -28,7 +28,9 @@ final class GlobalSkillsUITests: XCTestCase {
         app.staticTexts["Release notes"].tap()
         XCTAssertEqual(remove.label, "Remove the skill Release notes", "a tap on the skill's name armed Remove")
         remove.tap()
-        XCTAssertEqual(remove.label, "Remove it for good?", "the first press did not ask")
+        // kosmos#11365: waited for, not read once; a simulator that has just started can still show the old label here.
+        let asks = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Remove it for good?'"), object: remove)
+        XCTAssertEqual(XCTWaiter().wait(for: [asks], timeout: 5), .completed, "the first press did not ask: " + remove.label)
         XCTAssertTrue(app.staticTexts["Release notes"].exists, "the first press removed the skill without asking")
         shot(app, "global-skills-remove-asks")
         remove.tap()
