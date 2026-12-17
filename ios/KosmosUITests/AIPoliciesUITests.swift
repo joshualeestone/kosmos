@@ -28,7 +28,9 @@ final class AIPoliciesUITests: XCTestCase {
         let remove = app.buttons["policy-remove-p2"]
         reveal(app, remove)
         remove.tap()
-        XCTAssertEqual(remove.label, "Remove it for good?", "the first press did not ask")
+        // kosmos#11365: waited for, not read once; a simulator that has just started can still show the old label here.
+        let asks = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Remove it for good?'"), object: remove)
+        XCTAssertEqual(XCTWaiter().wait(for: [asks], timeout: 5), .completed, "the first press did not ask: " + remove.label)
         XCTAssertTrue(app.staticTexts["Engineering"].exists, "the first press removed the policy without asking")
         remove.tap()
         XCTAssertTrue(app.staticTexts["Removed. No agents are running, so there was nothing to take back."].waitForExistence(timeout: 5),
