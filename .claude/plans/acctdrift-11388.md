@@ -27,11 +27,13 @@ is silent.
    setup-assistant.agentJobConfigDirs, which now calls it), `launchCcd(name, opts)` (`{ ccd }`, or null when there is
    no readable Claude job), `folderOf`, `sameAccount(a, b, home)`, `driftOf(read, launched, home)` and
    `groupDrifts(readings)`.
-2. engine/status.js: `computeAccountDrifts(panes, nowMs)` reusing the login notice's per-pane reads. Judged only while
-   the process that read came from is alive, and the launch file is read once per process (again when the pid
+2. engine/status.js: `computeAccountDrifts(panes, nowMs)` looking at the reading the login notice keeps in the warm map
+   (it never asks for one, so it adds no read and resets no cache). Judged only while the process that reading came
+   from is alive and started before the reading was taken, and the launch file is read once per process (again when the pid
    changes; a failed read is tried again after a login TTL). A difference counts only when the process started after
    the launch file last changed (ps start time, to the second, against the file's change time; the shared second
-   counts, since #11382's wrong-account restart follows the write at once), so a move is never judged across two
+   counts, since #11382's wrong-account restart follows the write at once; the start is read in the background, one
+   ps for all, so the board never waits and nothing is said until it lands), so a move is never judged across two
    processes, even by a board that restarted in between. A launch value holding whitespace is not compared (ps cannot
    show it whole). Emails and names are kept a login TTL. Snapshot field
    `accountDrifts: [{ agents, names, running, launched, runningEmail, launchedEmail }]`, where running and launched
@@ -40,8 +42,8 @@ is silent.
 3. web/index.html: one notice in its own slot beside the sign-in notice (not a line on the agent card: the sign-in
    notice is where a person already looks for an account problem, and one notice covers several agents on the same
    pair). Words (cut to the minimum after Josh's 12-17 simplification ruling): "<Name> is on a different AI account" /
-   "Running on <account>, started on <account>." (several agents: "N agents are on a different AI account" / "<names>:
-   running on ..."). An account is its email, else "the account in <folder>", "the account in your home folder", or
+   "Running on <account> instead of <account>." (several agents: "N agents are on a different AI account" / "<names>:
+   running on ..."). "Instead of", not "started on": in #11382 the agent never ran on the account its file names. An account is its email, else "the account in <folder>", "the account in your home folder", or
    "the default account". Two folders signed in to the same email are not shown (one account to a person). No button,
    no option. A phone keeps the second line.
 4. Tests: engine/accountdrift-11388.test.js (parse, compare, the pane-read parse, the snapshot field, a move, the

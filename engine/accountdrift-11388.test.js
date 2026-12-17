@@ -86,9 +86,12 @@ test('the pane read speaks for the agent only with an environment shown (HOME=) 
   }
 });
 
+const settle = () => new Promise((r) => setImmediate(r));
+// A difference is judged once its process's start has been read, in the background: look, let that read land, look again.
+async function looked(panes, t) { st.computeAccountDrifts(panes, t, {}); await settle(); return st.computeAccountDrifts(panes, t, {}); }
 const pane = (name, runner = 'claude') => ({ name, session: name, claim: name, target: name + ':0.0', runner, command: runner });   // claimed by Kosmos, as isNamedOurs reads it
 
-test('the snapshot field: drifted Claude agents grouped with names, emails and folder names; matched, unread, dead and other runners say nothing', () => {
+test('the snapshot field: drifted Claude agents grouped with names, emails and folder names; matched, unread, dead and other runners say nothing', async () => {
   const reads = { 'ann:0.0': { ccd: '/acct/c', envSeen: true, readAt: 2e12, pid: '11' }, 'bob:0.0': { ccd: '/acct/b', envSeen: true, readAt: 2e12, pid: '12' },
     'cy:0.0': { ccd: null, envSeen: false, pid: '13' }, 'dee:0.0': { ccd: '/acct/c', envSeen: true, readAt: 2e12, pid: '14' },
     'eve:0.0': { ccd: '/acct/c', envSeen: true, readAt: 2e12, pid: '15' }, 'fay:0.0': { ccd: '/acct/c', envSeen: true, readAt: 2e12, pid: null } };
@@ -98,111 +101,111 @@ test('the snapshot field: drifted Claude agents grouped with names, emails and f
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: (t) => reads[t], launch: (n) => { launched.push(n); return launches[n]; },
     alive: (pid) => pid !== '15', startsOf: (ps) => new Map(ps.map((p) => [p, 1000])), displayName: (n) => n.toUpperCase(), emailOf: (c) => (c === '/acct/b' ? 'b@example.com' : null) });
   try {
-    const g = st.computeAccountDrifts([pane('ann'), pane('bob'), pane('cy'), pane('dee', 'codex'), pane('eve'), pane('fay')], 1e12, {});
+    const g = await looked([pane('ann'), pane('bob'), pane('cy'), pane('dee', 'codex'), pane('eve'), pane('fay')], 1e12);
     assert.deepEqual(g, [{ agents: ['ann'], names: ['ANN'], running: 'c', launched: 'b', runningEmail: null, launchedEmail: 'b@example.com' }]);
     assert.deepEqual(launched, ['ann', 'bob'], 'a launch file was read for a pane with no environment, a dead or unknown process, or another runner');
     assert.ok(!JSON.stringify(g).includes('/acct'), 'a full path went to the page');
   } finally { st.setAccountDriftSeamsForTests(null); }
   st.setAccountDriftSeamsForTests({ platform: 'win32', read: () => ({ ccd: '/x', envSeen: true, readAt: 2e12, pid: '1' }), alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, 1000])), launch: () => ({ ccd: '/y', mtimeMs: 1 }) });
-  try { assert.deepEqual(st.computeAccountDrifts([pane('ann')], 1e12, {}), [], 'Windows judges nothing'); } finally { st.setAccountDriftSeamsForTests(null); }
+  try { assert.deepEqual(await looked([pane('ann')], 1e12), [], 'Windows judges nothing'); } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('a move is never judged across two processes: the launch file is read once per process, again when the pid changes', () => {
+test('a move is never judged across two processes: the launch file is read once per process, again when the pid changes', async () => {
   let read = { ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '100' }, file = { ccd: '/acct/a', mtimeMs: 1 }, reads = 0;
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => read, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => { reads++; return file; }, emailOf: () => null, displayName: (n) => n });
   try {
-    const look = (t) => st.computeAccountDrifts([pane('ann')], t, {});
-    assert.deepEqual(look(1e12), [], 'same account');
+    const look = (t) => looked([pane('ann')], t);
+    assert.deepEqual(await look(1e12), [], 'same account');
     file = { ccd: '/acct/b', mtimeMs: 2 };   // the move writes the new launch file; the old process still runs on a
-    assert.deepEqual(look(1e12 + 10 * 60 * 1000), [], 'the old process was judged against the new launch file');
+    assert.deepEqual(await look(1e12 + 10 * 60 * 1000), [], 'the old process was judged against the new launch file');
     assert.equal(reads, 1, 'the launch file was read again for the same process');
     read = { ccd: '/acct/b', envSeen: true, readAt: 2e12, pid: '200' };   // restarted on b
-    assert.deepEqual(look(1e12 + 11 * 60 * 1000), [], 'the new process was judged against the old launch file');
+    assert.deepEqual(await look(1e12 + 11 * 60 * 1000), [], 'the new process was judged against the old launch file');
     assert.equal(reads, 2);
     read = { ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '300' };   // CONTROL: a process on a that its launch file does not name
-    assert.deepEqual(look(1e12 + 12 * 60 * 1000), [{ agents: ['ann'], names: ['ann'], running: 'a', launched: 'b', runningEmail: null, launchedEmail: null }]);
+    assert.deepEqual(await look(1e12 + 12 * 60 * 1000), [{ agents: ['ann'], names: ['ann'], running: 'a', launched: 'b', runningEmail: null, launchedEmail: null }]);
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('a standing notice reads each email and name once a login TTL, and the home folder is never named', () => {
+test('a standing notice reads each email and name once a login TTL, and the home folder is never named', async () => {
   const calls = { e: 0, n: 0 };
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: HOME, envSeen: true, readAt: 2e12, pid: '7' }), alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, 1000])),
     launch: () => ({ ccd: null, mtimeMs: 1 }), emailOf: () => { calls.e++; return null; }, displayName: (n) => { calls.n++; return n; } });
   try {
-    const g1 = st.computeAccountDrifts([pane('ann')], 1e12, {});
-    st.computeAccountDrifts([pane('ann')], 1e12 + 1000, {});
+    const g1 = await looked([pane('ann')], 1e12);
+    await looked([pane('ann')], 1e12 + 1000);
     assert.deepEqual(calls, { e: 2, n: 1 }, 'emails or names were read again within the TTL');
-    st.computeAccountDrifts([pane('ann')], 1e12 + 6 * 60 * 1000, {});
+    await looked([pane('ann')], 1e12 + 6 * 60 * 1000);
     assert.deepEqual(calls, { e: 4, n: 2 }, 'they were never read again after the TTL');
     assert.deepEqual(g1, [{ agents: ['ann'], names: ['ann'], running: '', launched: null, runningEmail: null, launchedEmail: null }]);
     assert.ok(!JSON.stringify(g1).includes('someone'), 'the home folder\'s name went to the page');
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('a process started before its launch file last changed is a restart still to come: after a board restart too; the shared second counts', () => {
+test('a process started before its launch file last changed is a restart still to come: after a board restart too; the shared second counts', async () => {
   let start = 5000, file = { ccd: '/acct/b', mtimeMs: 9000 }, asks = [];
   const seams = (extra = {}) => ({ platform: 'darwin', home: HOME, read: (t) => ({ ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: t === 'ann:0.0' ? '42' : '43' }), alive: () => true,
     startsOf: (ps) => { asks.push(ps.slice()); return new Map(ps.map((p) => [p, start])); }, launch: () => file, emailOf: () => null, displayName: (n) => n, ...extra });
-  const look = (t = 1e12, panes = [pane('ann')]) => st.computeAccountDrifts(panes, t, {});
+  const look = (t = 1e12, panes = [pane('ann')]) => looked(panes, t);
   const drift = [{ agents: ['ann'], names: ['ann'], running: 'a', launched: 'b', runningEmail: null, launchedEmail: null }];
   try {
     // A fresh board (nothing cached) meets an agent that predates its moved launch file.
     st.setAccountDriftSeamsForTests(seams());
-    assert.deepEqual(look(), [], 'a process older than its launch file was called a wrong account');
+    assert.deepEqual(await look(), [], 'a process older than its launch file was called a wrong account');
     start = 7100;   // ps gives whole seconds (and Linux can be a second off): 7.1 can be a start after a file written at 8.9
     file = { ccd: '/acct/b', mtimeMs: 8900 };
     st.setAccountDriftSeamsForTests(seams());
     asks = [];
-    assert.deepEqual(look(), drift, 'a restart within the slack of the file was silenced');
-    look();
+    assert.deepEqual(await look(), drift, 'a restart within the slack of the file was silenced');
+    await look();
     assert.deepEqual(asks, [['42']], 'the start of one process was read more than once');
     start = 6800;   // CONTROL: past the slack, the file is newer than the process
     st.setAccountDriftSeamsForTests(seams());
-    assert.deepEqual(look(), [], 'a process started well before its file was judged');
+    assert.deepEqual(await look(), [], 'a process started well before its file was judged');
     // Several differing agents: one ps for all of them.
     start = 9500;
     st.setAccountDriftSeamsForTests(seams());
     asks = [];
-    assert.equal(look(1e12, [pane('ann'), pane('bob')]).length, 1);
+    assert.equal((await look(1e12, [pane('ann'), pane('bob')])).length, 1);
     assert.deepEqual(asks, [['42', '43']], 'the starts were not read in one ps');
     // An unknown start says nothing, and is asked again after a login TTL, not on every poll.
     st.setAccountDriftSeamsForTests(seams({ startsOf: (ps) => { asks.push(ps.slice()); return new Map(); } }));
     asks = [];
-    assert.deepEqual(look(1e12), [], 'an unknown start was judged');
-    look(1e12 + 60 * 1000);
+    assert.deepEqual(await look(1e12), [], 'an unknown start was judged');
+    await look(1e12 + 60 * 1000);
     assert.equal(asks.length, 1, 'an unknown start was asked again within the TTL');
-    look(1e12 + 6 * 60 * 1000);
+    await look(1e12 + 6 * 60 * 1000);
     assert.equal(asks.length, 2, 'an unknown start was never asked again');
     st.setAccountDriftSeamsForTests(seams({ launch: () => ({ ccd: '/acct/b', mtimeMs: null }) }));
-    assert.deepEqual(look(), [], 'an unknown change time was judged');
+    assert.deepEqual(await look(), [], 'an unknown change time was judged');
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('a reading taken before its process started is an earlier process with the same pid, and says nothing', () => {
+test('a reading taken before its process started is an earlier process with the same pid, and says nothing', async () => {
   let readAt = 2e12;
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/acct/a', envSeen: true, readAt, pid: '42' }), alive: () => true,
     startsOf: (ps) => new Map(ps.map((p) => [p, 1.5e12])), launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), emailOf: () => null, displayName: (n) => n });
   try {
-    assert.equal(st.computeAccountDrifts([pane('ann')], 3e12, {}).length, 1, 'premise: a reading after the start is judged');
+    assert.equal((await looked([pane('ann')], 3e12)).length, 1, 'premise: a reading after the start is judged');
     readAt = 1e12;   // the reading predates this process
-    assert.deepEqual(st.computeAccountDrifts([pane('ann')], 3e12, {}), [], 'a reused pid paired an old reading with a new process');
+    assert.deepEqual(await looked([pane('ann')], 3e12), [], 'a reused pid paired an old reading with a new process');
     readAt = null;
-    assert.deepEqual(st.computeAccountDrifts([pane('ann')], 3e12, {}), [], 'an unknown reading time was judged');
+    assert.deepEqual(await looked([pane('ann')], 3e12), [], 'an unknown reading time was judged');
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('an email is read from the folder the compare used: a leading ~ expanded, the default account as null', () => {
+test('an email is read from the folder the compare used: a leading ~ expanded, the default account as null', async () => {
   const asked = [];
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '~/.claude-x', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
     startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: null, mtimeMs: 1 }), displayName: (n) => n,
     emailOf: (c) => { asked.push(c); return null; } });
   try {
-    st.computeAccountDrifts([pane('ann')], 1e12, {});
+    await looked([pane('ann')], 1e12);
     assert.deepEqual(asked.sort(), [HOME + '/.claude-x', null].sort());
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('the production read goes through the warm map and carries when its reading was taken', () => {
+test('the production read goes through the warm map and carries when its reading was taken', async () => {
   const warm = st.paneCcdWarmForTests();
   const now = Date.now();
   const gen = require('./loginexpiry').loginGeneration();
@@ -211,55 +214,74 @@ test('the production read goes through the warm map and carries when its reading
     launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), emailOf: () => null, displayName: (n) => n });
   try {
     put(now - 1000);
-    assert.equal(st.computeAccountDrifts([pane('wz')], now, {}).length, 1, 'a held reading through the warm map was not judged');
+    assert.equal((await looked([pane('wz')], now)).length, 1, 'a held reading through the warm map was not judged');
     put(undefined);
-    assert.deepEqual(st.computeAccountDrifts([pane('wz')], now, {}), [], 'a reading with no time was judged');
+    assert.deepEqual(await looked([pane('wz')], now), [], 'a reading with no time was judged');
+    // It only looks: a pane the login notice holds no reading for gets no entry, no read and no reset from here.
+    await looked([pane('wy')], now);
+    assert.equal(warm.has('wy:0.0'), false, 'the account notice started a read of its own');
   } finally { st.setAccountDriftSeamsForTests(null); warm.delete('wz:0.0'); }
 });
 
-test('the root folder is named as itself, not as the home folder', () => {
-  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
-    startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: null, mtimeMs: 1 }), displayName: (n) => n, emailOf: () => null });
-  try { assert.equal(st.computeAccountDrifts([pane('ann')], 1e12, {})[0].running, '/'); } finally { st.setAccountDriftSeamsForTests(null); }
+test('the start is read in the background: the first look says nothing and does not wait, the next one judges', async () => {
+  let landed = false, asks = 0;
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
+    startsOf: (ps) => { asks++; return new Promise((r) => setImmediate(() => { landed = true; r(new Map(ps.map((p) => [p, 1e9]))); })); },
+    launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), displayName: (n) => n, emailOf: () => null });
+  try {
+    assert.deepEqual(st.computeAccountDrifts([pane('ann')], 1e12, {}), [], 'a difference was judged before its start was read');
+    assert.equal(landed, false, 'the board waited for the start read');
+    st.computeAccountDrifts([pane('ann')], 1e12, {});   // another poll while it runs
+    await settle();
+    assert.equal(asks, 1, 'a second start read was started while the first ran');
+    await settle(); await settle();
+    assert.equal(st.computeAccountDrifts([pane('ann')], 1e12, {}).length, 1);
+  } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('two folders signed in to the same email are not called different accounts', () => {
+test('the root folder is named as itself, not as the home folder', async () => {
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
+    startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: null, mtimeMs: 1 }), displayName: (n) => n, emailOf: () => null });
+  try { assert.equal((await looked([pane('ann')], 1e12))[0].running, '/'); } finally { st.setAccountDriftSeamsForTests(null); }
+});
+
+test('two folders signed in to the same email are not called different accounts', async () => {
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: HOME + '/.claude', envSeen: true, readAt: 2e12, pid: '9' }), alive: () => true,
     startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => ({ ccd: null, mtimeMs: 1 }), displayName: (n) => n,
     emailOf: () => 'same@example.com' });
-  try { assert.deepEqual(st.computeAccountDrifts([pane('ann')], 1e12, {}), [], '~/.claude set against unset, one email, was shown'); } finally { st.setAccountDriftSeamsForTests(null); }
+  try { assert.deepEqual(await looked([pane('ann')], 1e12), [], '~/.claude set against unset, one email, was shown'); } finally { st.setAccountDriftSeamsForTests(null); }
 });
 
-test('the start reader pins the locale and time zone, reads every pid in one ps, and keeps only what parses', () => {
+test('the start reader pins the locale and time zone, reads every pid in one ps, and keeps only what parses', async () => {
   const calls = [];
   const run = (bin, args, o) => { calls.push({ bin, args, env: o.env }); return { status: 1, stdout: '   42 Thu Dec 17 16:25:22 2026    \n   43 Do. 17 Dez. 16:22:51 2026\n' }; };
-  const got = ad.startsOf(['42', '43', '44', 'x'], { run, exists: (f) => f === '/usr/bin/ps' });
+  const got = await ad.startsOf(['42', '43', '44', 'x'], { run, exists: (f) => f === '/usr/bin/ps' });
   assert.deepEqual([...got], [['42', Date.UTC(2026, 11, 17, 16, 25, 22)]], 'a C-locale UTC line was misread, or a foreign one kept');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].bin, '/usr/bin/ps', 'the second ps path was not tried');
   assert.deepEqual(calls[0].args, ['-o', 'pid=,lstart=', '-p', '42,43,44']);
   assert.equal(calls[0].env.LC_ALL, 'C');
   assert.equal(calls[0].env.TZ, 'UTC0');
-  assert.equal(ad.startsOf([], { run }).size, 0);
-  assert.equal(ad.startsOf(['1'], { run: () => { throw new Error('boom'); }, exists: () => true }).size, 0);
+  assert.equal((await ad.startsOf([], { run })).size, 0);
+  assert.equal((await ad.startsOf(['1'], { run: () => { throw new Error('boom'); }, exists: () => true })).size, 0);
   // The real ps, on this computer: this process started moments ago.
   if (process.platform !== 'win32') {
-    const me = ad.startsOf([String(process.pid)]).get(String(process.pid));
+    const me = (await ad.startsOf([String(process.pid)])).get(String(process.pid));
     assert.ok(Number.isFinite(me) && Math.abs(Date.now() - me) < 10 * 60 * 1000, 'the real ps start of this process was not read: ' + me);
   }
 });
 
-test('a launch file that could not be read is tried again after a login TTL, not on every poll and not never', () => {
+test('a launch file that could not be read is tried again after a login TTL, not on every poll and not never', async () => {
   let got = null, reads = 0;
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, read: () => ({ ccd: '/acct/a', envSeen: true, readAt: 2e12, pid: '42' }), alive: () => true,
     startsOf: (ps) => new Map(ps.map((p) => [p, 1e9])), launch: () => { reads++; return got; }, emailOf: () => null, displayName: (n) => n });
   try {
-    const look = (t) => st.computeAccountDrifts([pane('ann')], t, {});
-    assert.deepEqual(look(1e12), []);
+    const look = (t) => looked([pane('ann')], t);
+    assert.deepEqual(await look(1e12), []);
     got = { ccd: '/acct/b', mtimeMs: 1 };
-    assert.deepEqual(look(1e12 + 60 * 1000), [], 'a failed read was tried again within the TTL');
+    assert.deepEqual(await look(1e12 + 60 * 1000), [], 'a failed read was tried again within the TTL');
     assert.equal(reads, 1);
-    assert.equal(look(1e12 + 6 * 60 * 1000).length, 1, 'a failed read was never tried again');
+    assert.equal((await look(1e12 + 6 * 60 * 1000)).length, 1, 'a failed read was never tried again');
     assert.equal(reads, 2);
   } finally { st.setAccountDriftSeamsForTests(null); }
 });
@@ -287,12 +309,12 @@ test('the notice names the agents and both accounts, by email or the folder name
   const { paint, slot } = loadPainter();
   paint([{ agents: ['ann'], names: ['Ann'], running: '.claude-account-c', launched: null, runningEmail: null, launchedEmail: 'a@example.com' }]);
   assert.match(slot.innerHTML, /<b>Ann is on a different AI account<\/b>/);
-  assert.match(slot.innerHTML, /<small>Running on the account in \.claude-account-c, started on a@example\.com\.<\/small>/);
+  assert.match(slot.innerHTML, /<small>Running on the account in \.claude-account-c instead of a@example\.com\.<\/small>/);
   paint([{ agents: ['ann'], names: ['Ann'], running: '', launched: 'b', runningEmail: null, launchedEmail: null }]);
-  assert.match(slot.innerHTML, /Running on the account in your home folder, started on the account in b\./);
+  assert.match(slot.innerHTML, /Running on the account in your home folder instead of the account in b\./);
   paint([{ agents: ['ann', 'bob'], names: ['Ann', 'Bob'], running: null, launched: 'b', runningEmail: null, launchedEmail: null }]);
   assert.match(slot.innerHTML, /<b>2 agents are on a different AI account<\/b>/);
-  assert.match(slot.innerHTML, /Ann, Bob: running on the default account, started on the account in b\./);
+  assert.match(slot.innerHTML, /Ann, Bob: running on the default account instead of the account in b\./);
   paint([{ agents: ['x<y'], names: ['<b>'], running: null, launched: 'a', runningEmail: null, launchedEmail: null }]);
   assert.ok(slot.innerHTML.includes('&lt;b&gt; is on') && !/<b><b>/.test(slot.innerHTML), 'a name was not escaped');
   paint([]);

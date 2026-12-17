@@ -3,7 +3,7 @@
 
    #11382: after a reboot, agents came back signed in on the wrong Claude account, because a supervisor that started
    the tmux server gave it its own CLAUDE_CONFIG_DIR. That cause is fixed there; this says so when it happens anyway (a
-   server that picked up the wrong account keeps it until it ends, and any later cause), on the agent's card.
+   server that picked up the wrong account keeps it until it ends, and any later cause), in a notice on the board.
 
    The two values compared, and why these two:
    - running: the CLAUDE_CONFIG_DIR in the pane's Claude process environment (`ps eww`, loginexpiry.ccdFromPsEnv), or
@@ -27,9 +27,9 @@ function launchCcdFromText(text, linux) {
   return linux ? m[1] : m[1].split('&lt;').join('<').split('&gt;').join('>').split('&apos;').join("'").split('&quot;').join('"').split('&amp;').join('&');
 }
 
-/* An agent's launched account: { ccd } (null: the file sets none), or null when it cannot be told (no job, a job that
-   is not a Claude one, Windows, a file that cannot be read). opts are test seams: platform, readJobVerdict(name),
-   readText(file). */
+/* An agent's launched account: { ccd, mtimeMs } (ccd null: the file sets none; mtimeMs: when the file last changed, null
+   when unknown), or null when it cannot be told (no job, a job that is not a Claude one, Windows, a file that cannot
+   be read). opts are test seams: platform, readJobVerdict(name), readText(file), mtimeOf(file). */
 function launchCcd(name, opts = {}) {
   const platform = opts.platform || process.platform;
   if (platform === 'win32') return null;
@@ -60,8 +60,8 @@ function folderOf(ccd, home = os.homedir()) {
   return path.resolve(s);
 }
 
-/* Same account: both unset, or both set to the same folder. Set against unset is different (#2129). An empty value
-   counts as set (Claude Code reads the variable's presence). */
+/* Same account: both unset (null), or both set to the same folder. Set against unset is different (#2129). Callers pass
+   an empty value as null (driftOf does). */
 function sameAccount(a, b, home) {
   if (a == null || b == null) return a == null && b == null;
   return folderOf(a, home) === folderOf(b, home);
@@ -97,20 +97,23 @@ function groupDrifts(readings) {
   return out;
 }
 
-/* When each process started, as epoch ms: Map pid -> ms, holding only the pids ps answered for. One ps for all of them.
+/* When each process started, as epoch ms: a promise of Map pid -> ms, holding only the pids ps answered for. One ps for
+   all of them, run in the background so the board never waits on it.
    The locale and time zone are pinned (as restoresink does): lstart follows LC_TIME, and a German board's
    "Do. 17 Dez." does not parse. A missing pid makes ps exit 1 and still prints the others, so the output is read
    whatever the status. */
-function startsOf(pids, opts = {}) {
+async function startsOf(pids, opts = {}) {
   const out = new Map();
   const want = (Array.isArray(pids) ? pids : []).map(String).filter((p) => /^[1-9]\d*$/.test(p));
   if (!want.length) return out;
-  const run = opts.run || require('node:child_process').spawnSync;
+  const run = opts.run || ((bin, args, o) => new Promise((resolve) => {
+    require('node:child_process').execFile(bin, args, o, (err, stdout) => resolve({ stdout: stdout || (err && err.stdout) || '' }));
+  }));
   const exists = opts.exists || fs.existsSync;
   for (const ps of ['/bin/ps', '/usr/bin/ps']) {
     if (!exists(ps)) continue;
     let r;
-    try { r = run(ps, ['-o', 'pid=,lstart=', '-p', want.join(',')], { encoding: 'utf8', timeout: 2000, env: { LC_ALL: 'C', LANG: 'C', TZ: 'UTC0', PATH: '/bin:/usr/bin' } }); } catch { return out; }
+    try { r = await run(ps, ['-o', 'pid=,lstart=', '-p', want.join(',')], { encoding: 'utf8', timeout: 2000, env: { LC_ALL: 'C', LANG: 'C', TZ: 'UTC0', PATH: '/bin:/usr/bin' } }); } catch { return out; }
     for (const line of String((r && r.stdout) || '').split('\n')) {
       const m = line.trim().match(/^(\d+)\s+(\S.*)$/);
       const at = m ? Date.parse(m[2].replace(/\s+/g, ' ') + ' UTC') : NaN;
