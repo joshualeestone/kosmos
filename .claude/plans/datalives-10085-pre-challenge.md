@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: datalives-10085
-diff_hash: 1ac6d6d32ecf89ac62b7d4bbc25680d319668e7cc3269b24ef9577d6a86c6a5e
+diff_hash: 901704eaa1a55d361772428670d837dd15d9e4b043b6f6f6e64ac7b49e9f973d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T10:01:58Z
-iterations: 13
+timestamp: 2026-12-17T11:41:37Z
+iterations: 17
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 13 (8 on the first layout, then 5 after the design look on the pull request regrouped the list)
+**Iterations:** 17 (8 on the first layout, 5 after the design look on the pull request regrouped the list, 4 after CI's named-controls check failed)
 **Converged:** Yes
-**Fixed:** every BLOCKER and WARNING below except those marked deferred | **Deferred:** 4 | **Asked (awaiting user):** 0
+**Fixed:** every BLOCKER and WARNING below except those marked deferred | **Deferred:** 5 | **Asked (awaiting user):** 0
 
 Iteration 7 was stopped once and restarted: validation found that the new test did not load the temp folder helper first, and that fix had to be inside the round.
 
@@ -117,6 +117,33 @@ The owner then found two things this round did not: the box said the privacy pol
 - Duplicates of deferred findings: the headline, "owns and can see", and what the sender guard cannot see
 - [WARNING] web/index.html - check-ins under "Only if you use it" --> not a defect: they are sent only while the computer is signed in to Kosmos+
 - [WARNING] web/index.html - a link to a switch that is not ready yet focuses no switch --> not a defect: it lands on the switch's section; the browser check opens all three links
+**Converged** on that version. CI then failed `named-controls`: the Notifications link had the same name as the section button. Fixed (b4316a3509), so the loop went on.
+
+#### Iteration 14
+**Reviewer model:** opus
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - "Everything that reaches us" promised more than the box holds --> FIXED: "What reaches us", and the daily report's line names the version and system it carries (6d38ef9d7c)
+- [WARNING] web/index.html - a Cloud machine was not told that we see who connects, when and how much --> FIXED, with a check (6d38ef9d7c)
+
+#### Iteration 15
+**Reviewer model:** sonnet
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - the Kosmos+ box said "end-to-end encrypted" on a Cloud machine too --> FIXED, with a check (8d26de758c; the check's reading corrected in 6fbf93a3b6)
+- [WARNING] web/index.html - the Notifications link shows no phone switch without Kosmos+ --> DEFERRED: the line says "With Kosmos+", and without it none are sent
+- Duplicate of a deferred finding: "owns and can see"
+
+#### Iteration 16
+**Reviewer model:** opus
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - check-ins cannot be turned off on a Cloud machine, so "Only if you use it" was not true there --> FIXED: under "Always" there, with a check (a4fa016b6a). Iteration 13 had judged this line right; it is, on a person's own computer only
+- [NIT] web/index.html - "No chats", the Guide's ID, and a leftover exception in the Kosmos+ box on Cloud --> FIXED (a4fa016b6a)
+
+#### Iteration 17
+**Reviewer model:** sonnet
+**New findings:** 0 fixed
+- [WARNING] web/index.html - a notification carries a session name too --> not a defect: it is the name the agent was created with, and the line says agents' names
+- [WARNING] the plan says the words wait for a yes --> not a defect: the pull request is a draft until then
+- Duplicates: the two sentences about our side, and the Notifications link
 **Converged**: whole branch, nothing to change.
 
 ### NITs (non-blocking)
@@ -124,6 +151,10 @@ The owner then found two things this round did not: the box said the privacy pol
 - [NIT] web/index.html - "With Kosmos+ switched off" could say "remote access off" (iteration 8)
 - [NIT] web.datalives-10085.test.js - invitestep.js is off by default and sends only a signed request (iteration 8)
 - [NIT] web.datalives-10085.test.js - a sender that names neither an address nor a route is not seen; the test and the plan say so (iterations 2, 7, 8)
+
+- [NIT] web/index.html - on an ordinary Linux computer no identifying code is sent, though More says one is; it overstates, which is the safe way round (iteration 16)
+- [NIT] web/index.html - a notification also carries its own random ID, which More does not say (iteration 17)
+- [NIT] web/index.html - links in the box are 36 px tall on touch, the one in the Kosmos+ box 44 (iterations 14, 16)
 
 ### Strengths
 - [STRENGTH] The browser check has a control: it finds the headline and the sealed line on an own computer before requiring both to be absent on Cloud
