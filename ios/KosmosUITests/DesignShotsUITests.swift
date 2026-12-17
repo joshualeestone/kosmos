@@ -297,7 +297,7 @@ final class DesignShotsUITests: XCTestCase {
         let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
                          chat: false, arguments: ["-kosmos.app.tasksTab", "YES"]
                              + (largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
-        XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].waitForExistence(timeout: 30), "CONTROL: nine tasks do not need the person at first")
+        XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].waitForExistence(timeout: 30), "CONTROL: the sample does not start with nine tasks that need the person")
         if !largest { XCTAssertTrue(leaveIt(app, 28).exists, "the Tasks list is not showing its missed runs") }   // below the screen at the largest text
         return app
     }
@@ -306,8 +306,13 @@ final class DesignShotsUITests: XCTestCase {
         let line = app.staticTexts[words], bar = app.buttons["New task"]
         XCTAssertTrue(bar.exists, "CONTROL: the bar's New task button is not there to measure against")
         guard line.exists else { return false }
-        print("ui-sample: the line is at \(line.frame), the bar's button at \(bar.frame)")
         return line.frame.minY >= bar.frame.maxY && line.frame.maxY <= app.frame.maxY
+    }
+    /// Up to 15 s for the answer to come into view, then a moment for the scroll to end and the list to be read again.
+    private func settle(_ app: XCUIApplication, _ words: String) {
+        let end = Date().addingTimeInterval(15)
+        while !inView(app, words) && Date() < end { Thread.sleep(forTimeInterval: 0.5) }
+        Thread.sleep(forTimeInterval: 2.0)
     }
     private func leaveIt(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.buttons["Leave it: task \(n) of Website, for its next run"] }
 
@@ -326,7 +331,7 @@ final class DesignShotsUITests: XCTestCase {
             keep(app, "11028-leave-\(mode)-before", dark: false)
             Thread.sleep(forTimeInterval: 1.5)   // the list has stopped moving: a press on a moving list only stops it
             oldest.tap()
-            Thread.sleep(forTimeInterval: 3.0)   // answered, scrolled, and the list read again
+            settle(app, words)
             keep(app, "11028-leave-\(mode)-after", dark: false)
             XCTAssertTrue(inView(app, words), "Leave it's line is not on screen (\(mode))")
             let count = mode == "refused" ? 9 : 8
@@ -345,7 +350,7 @@ final class DesignShotsUITests: XCTestCase {
         keep(app, "11028-leave-largest-before", dark: false)
         Thread.sleep(forTimeInterval: 1.5)
         oldest.tap()
-        Thread.sleep(forTimeInterval: 4.0)
+        settle(app, "We could not reach Kosmos, so nothing was changed.")
         keep(app, "11028-leave-largest-after", dark: false)
         XCTAssertTrue(inView(app, "We could not reach Kosmos, so nothing was changed."), "Leave it's line is not on screen at the largest text")
         app.terminate()
