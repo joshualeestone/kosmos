@@ -216,6 +216,23 @@ test('#11426 case 1: a label-less add skips a keyless folder an agent of another
   assert.equal(fs.readFileSync(path.join(old.dir, '.kosmos-name'), 'utf8'), 'Old account');
 });
 
+test('#11426 case 1: a label-less add also skips a keyless folder a REMOVED agent of another Kosmos names', async () => {
+  geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  const old = lapsedGemini();
+  workAgentOn('wkgonegem', 'gemini', old.dir, { removed: true });
+  const r = await send('POST', '/api/accounts/gemini/apikey', { key: 'AIzaSy-other-removed-key-1142600' });
+  assert.equal(r.status, 200, JSON.stringify(await r.json()));
+  assert.equal(fs.existsSync(geminiAccounts.keyFile(old.dir)), false, 'the new key landed in the folder a removed agent of the Work Kosmos comes back to');
+});
+
+test('#11426 reader: every read of another Kosmos\'s launch file is a fresh one (Windows keeps a task cache this board never busts for it)', () => {
+  const dir = path.join(geminiAccounts.homeDir(), '.gemini-fresh');
+  workAgentOn('wkfresh', 'gemini', dir);
+  const forgot = [];
+  okA.otherKosmosAgents('gemini', { deps: { forgetTaskSpec: (name, id) => forgot.push(name + '@' + id) } });
+  assert.ok(forgot.includes('wkfresh@' + WORK.id), 'the cached answer about another Kosmos\'s task was not forgotten before the read: ' + JSON.stringify(forgot));
+});
+
 test('#11426 case 2: a label-less add skips a keyless folder a removed agent of this Kosmos names', async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   const old = lapsedGemini();

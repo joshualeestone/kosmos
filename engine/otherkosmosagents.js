@@ -18,7 +18,7 @@
  * that file names. A caller choosing a folder to hand out counts it (true); Disconnect and Remove do not (false), as
  * for this Kosmos's own removed agents (server.js knownAgentNames).
  *
- * deps (tests): { base, registryRaw, myRoot, readJobVerdict, jobPresence, readdir, readFile }.
+ * deps (tests): { base, registryRaw, myRoot, readJobVerdict, jobPresence, readdir, readFile, forgetTaskSpec }.
  */
 const fs = require('fs');
 const path = require('path');
@@ -44,7 +44,11 @@ function otherKosmosAgents(runner, opts) {
   const create = require('./create');
   const readdir = d.readdir || ((p) => fs.readdirSync(p));
   const readFile = d.readFile || ((p) => fs.readFileSync(p, 'utf8'));
-  const readJobVerdict = d.readJobVerdict || ((name, id) => create.readJobVerdict(name, id));
+  /* Windows: this board's task cache is busted only by its own install/remove/enable/disable, and another Kosmos is
+     another board process, so a remembered answer about ITS task (absent, or on an old account) would never go stale
+     here. Forgotten before each read, so every answer about another Kosmos is a fresh schtasks read. */
+  const forget = d.forgetTaskSpec || ((name, id) => { if (process.platform === 'win32') require('./win32job').forgetTaskSpec(name, id); });
+  const readJobVerdict = d.readJobVerdict || ((name, id) => { forget(name, id); return create.readJobVerdict(name, id); });
   const jobPresence = d.jobPresence || ((name, id) => create.jobPresence(name, undefined, id));
   const remove = require('./remove');
   const entries = [];   // { sessionName, spoken, home, worldId, worldName }
@@ -141,6 +145,7 @@ function removedAgentsHere(runner, opts) {
   catch (e) { return { entries, complete: !!(e && e.code === 'ENOENT') }; }
   if (!Array.isArray(parsed)) return { entries, complete: false };
   let complete = true;
+  // Every entry, hidesCard or not: a partly stopped one is also in the walk, and counting it twice only refuses more.
   for (const r of parsed) {
     if (!r || typeof r.name !== 'string') continue;
     /* A removed entry keeps the person's spelling ("Cai", kosmos#8112) while its launch file is under the machine
