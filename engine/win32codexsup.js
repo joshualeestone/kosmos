@@ -447,7 +447,7 @@ function superviseCodexStreaming(spec, opts) {
         const env = win32keyed.turnEnv(runner, base, dir, { onPinFailed: () => { pinFailed = true; } });
         return { env, pinFailed };
       };
-      turnEnv = rekey().env;
+      turnEnv = rekey().env;   // a pinFailed here is not kept: at the start there is no earlier env to fall back on
     }
     /* kosmos#11389: the tests' stand-in for the account read; when given it wins over the real one built above. In
        production only Gemini and Grok get a rekey (above); Codex, Antigravity and Muse run every turn on the env of the
@@ -574,8 +574,10 @@ function superviseCodexStreaming(spec, opts) {
          - the rebuild throws (turnEnv never throws today; this guards a future one) or yields no env (production never
            does; the tests' control uses it);
          - turnEnv says the Gemini key home could not be made this time (an antivirus or the indexer holding its
-           settings) while the last turn ran in that key home with the same key: a passing write failure then costs
-           neither the conversation nor a turn on a home that chose a browser login. Said in the log once per spell.
+           settings), the key is the same, and the home moved: a failed pin leaves the new build on the account home,
+           so a move here means the last turn ran in the key home. A passing write failure then costs neither the
+           conversation nor a turn on a home that chose a browser login. Said in the log once per spell. (A pin that
+           failed at the start, with no earlier key home, is not kept: there is nothing better to run on.)
        Otherwise the new env is taken. When it moves the CLI's home (for Gemini a key that came or went, or the person's
        own settings changing, switches GEMINI_CLI_HOME between Kosmos's key home and the account home) the kept
        conversation lives in the other home, so it is dropped (said in the log) and the turn starts a fresh one, rather
@@ -586,7 +588,7 @@ function superviseCodexStreaming(spec, opts) {
         const next = got && got.env && typeof got.env === 'object' ? got.env : null;
         if (next) {
           const moved = cliHomeOf(next) !== cliHomeOf(turnEnv);
-          if (moved && got.pinFailed === true && keyOf(next) === keyOf(turnEnv) && turnEnv.GEMINI_CLI_HOME) {
+          if (moved && got.pinFailed === true && keyOf(next) === keyOf(turnEnv)) {
             if (!keptEnvSaid) { keptEnvSaid = true; say('kept-env', 'its key home could not be set up this turn, so it ran on the one the last turn used'); }
           } else {
             keptEnvSaid = false;

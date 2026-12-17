@@ -411,10 +411,6 @@ test('a gemini or grok agent whose supervisor is up is live, with its OWN runner
   assert.deepEqual(rows.map((r) => [r.name, r.runner]).sort(), [['gem', 'gemini'], ['grk', 'grok']], 'claude rows still come only from claude agents --json');
 });
 
-/* #4003: a person's own gemini settings that choose a Google login made every headless turn
-   stop at gemini's "[Y/n]" consent prompt forever even with a key (measured). A keyed turn must
-   use the key; the person's own file is never edited; an agent with NO key is left alone, so
-   the person's own Google login in the gemini CLI still works for it. */
 test('kosmos#11389 turnEnv gemini: a key file that appears between two turns moves GEMINI_CLI_HOME (the supervisor\'s fresh-session rule rests on this)', () => {
   const root = path.join(SANDBOX, 'gmove11389');
   const acct = path.join(root, 'default');
@@ -455,6 +451,10 @@ test('kosmos#11389 turnEnv gemini: onPinFailed is called when the key home canno
   assert.equal(failed, 1, 'a home that was not needed is not a failure');
 });
 
+/* #4003: a person's own gemini settings that choose a Google login made every headless turn
+   stop at gemini's "[Y/n]" consent prompt forever even with a key (measured). A keyed turn must
+   use the key; the person's own file is never edited; an agent with NO key is left alone, so
+   the person's own Google login in the gemini CLI still works for it. */
 test('#4003 turnEnv gemini: an agent WITH a key never waits on a browser login, and a home that chose Google login is swapped for one that pins the key', () => {
   const root = path.join(SANDBOX, 'gauth');
   const acct = path.join(root, 'default');

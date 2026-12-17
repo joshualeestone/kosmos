@@ -290,7 +290,10 @@ const SAID_LEFT_OUT = new Set();
    folder to its Set of lines), so two agents served by one process never hide each other's lines. */
 const SAID_PLUGINS = new Map();
 /* kosmos#11389: the Grok hook-file lines already written to stderr by this process, as "<home>\n<reason>". turnEnv now
-   runs before every turn, and a home whose hook can never be written would otherwise repeat the same line each time. */
+   runs before every turn, and a home whose hook can never be written would otherwise repeat the same line each time.
+   Keyed by home, not by agent like SAID_PLUGINS, because only a supervisor calls turnEnv and each Windows agent has its
+   own supervisor process (supervisor-boot.js <name>, win32supervisor.js), so two agents sharing ~/.grok never share this
+   set and each one's log still gets the line. If one process ever serves several agents, key this by agent too. */
 const SAID_HOOKS = new Set();
 /* engine/grokplugins.js's NOT_NAMED and UNREAD, for the lines grokPluginsStep and claudeHomesOf say before that
    module is loaded (it is loaded lazily, so one that will not load is said in the log and never stops a turn).
