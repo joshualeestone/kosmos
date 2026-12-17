@@ -415,6 +415,23 @@ test('a gemini or grok agent whose supervisor is up is live, with its OWN runner
    stop at gemini's "[Y/n]" consent prompt forever even with a key (measured). A keyed turn must
    use the key; the person's own file is never edited; an agent with NO key is left alone, so
    the person's own Google login in the gemini CLI still works for it. */
+test('kosmos#11389 turnEnv gemini: a key file that appears between two turns moves GEMINI_CLI_HOME (the supervisor\'s fresh-session rule rests on this)', () => {
+  const root = path.join(SANDBOX, 'gmove11389');
+  const acct = path.join(root, 'default');
+  const personal = path.join(root, 'person');
+  fs.mkdirSync(acct, { recursive: true });
+  fs.mkdirSync(path.join(personal, '.gemini'), { recursive: true });
+  fs.writeFileSync(path.join(personal, '.gemini', 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
+  const keyHome = path.join(root, 'kosmos', 'gemini-key-home', 'default');
+  const deps = { geminiAccounts: fakeAccounts(root, {}), doorDir: null, homeDir: personal, keyHome, bridge: null };
+  const before = keyed.turnEnv('gemini', {}, null, deps);   // no key yet: the person's own (login) home
+  assert.equal('GEMINI_CLI_HOME' in before, false, 'precondition: with no key the home is left as it is');
+  fs.writeFileSync(path.join(acct, '.key'), 'BACK-KEY\n');
+  const after = keyed.turnEnv('gemini', {}, null, deps);
+  assert.equal(after.GEMINI_API_KEY, 'BACK-KEY');
+  assert.equal(after.GEMINI_CLI_HOME, keyHome, 'the key came back, so the turn runs in the home that pins it');
+});
+
 test('#4003 turnEnv gemini: an agent WITH a key never waits on a browser login, and a home that chose Google login is swapped for one that pins the key', () => {
   const root = path.join(SANDBOX, 'gauth');
   const acct = path.join(root, 'default');

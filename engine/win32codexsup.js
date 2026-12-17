@@ -279,6 +279,11 @@ function cliHomeOf(env) {
   const e = env || {};
   return String(e.GEMINI_CLI_HOME || '') + '\n' + String(e.GROK_HOME || '');
 }
+/* kosmos#11389: the account key a Gemini or Grok turn env carries ('' when none). Compared, never logged. */
+function keyOf(env) {
+  const e = env || {};
+  return String(e.GEMINI_API_KEY || '') + '\n' + String(e.XAI_API_KEY || '');
+}
 
 /**
  * Supervise a codex agent. Returns a handle with `send(text, done)`, `stop()`,
@@ -557,18 +562,26 @@ function superviseCodexStreaming(spec, opts) {
     if (turning || hookPending || !running || queue.length === 0) return;
     if (!keeper.mayRun()) return;   // #5948: held, only the retry runs a turn; or a recovery clear is on its way
     turning = true;
-    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. Two ways keep the
-       env the last turn ran with: a rebuild that throws (turnEnv never throws today; this guards a future one) and one
-       that yields no env (the tests' control uses that). When the rebuild moves the CLI's home (for Gemini a key that
-       came or went switches GEMINI_CLI_HOME between Kosmos's key home and the account home), the kept conversation
-       lives in the other home, so it is dropped here and the turn starts a fresh one, rather than relying on the CLI's
-       resume failure to be recognised as a lost session. */
+    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. The env the last
+       turn ran with is kept when the rebuild throws (turnEnv never throws today; this guards a future one) or yields no
+       env (production never does; the tests' control uses it).
+       The CLI's home can move with the rebuild: for Gemini a key that came or went switches GEMINI_CLI_HOME between
+       Kosmos's key home and the account home. A move WITH a key change is the person's change: the kept conversation
+       lives in the other home, so it is dropped (said in the log) and the turn starts a fresh one, rather than relying
+       on the CLI's resume failure being recognised as a lost session. A move with the SAME key is not theirs (the key
+       home could not be written this turn, an antivirus or indexer holding its settings): the last env is kept, so a
+       passing write failure neither costs the conversation nor runs the turn on a home that chose a browser login. */
     if (rekey) {
       try {
         const next = rekey();
         if (next && typeof next === 'object') {
-          if (cliHomeOf(next) !== cliHomeOf(turnEnv)) threadId = null;
-          turnEnv = next;
+          if (cliHomeOf(next) === cliHomeOf(turnEnv)) turnEnv = next;
+          else if (keyOf(next) !== keyOf(turnEnv)) {
+            if (threadId) say('fresh-session', 'its key came or went, so its CLI keeps its sessions in another folder now');
+            threadId = null;
+            turnEnv = next;
+          }
+          // else: the home moved with the key unchanged; keep the last env (see above)
         }
       } catch { /* keep the last env */ }
     }

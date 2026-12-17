@@ -707,7 +707,7 @@ function turnEnv(runner, base, configDir, deps) {
           SAID_HOOKS.add(said);
           process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
         }
-      } else {
+      } else if (r && r.prepared !== false) {
         // Set up now, so a failure that comes back later is said again.
         for (const s of SAID_HOOKS) if (s.startsWith(String(dir) + '\n')) SAID_HOOKS.delete(s);
       }
