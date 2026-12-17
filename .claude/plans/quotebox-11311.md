@@ -11,6 +11,11 @@ been left unsent in that agent's input box, and the board read the quoted menu a
 reminder sweep's `screenOpen`. All five were fooled by a quoted dialog. Every rule after
 that step in `classify` is covered, so unsent words about a usage limit or a failed sign-in no longer count either.
 
+**And the three menu readers** (`claudeQuestionMenu`, `claudeQuestionMenuUp`, `claudePermissionPrompt`) blank it themselves (kosmos#11323).
+They decide which number the board presses for an answer, and whether it presses Escape before a typed reply. On a card asking for another
+reason, a menu only quoted in unsent text got that key: Escape at a live prompt can interrupt the agent. Doing it inside the readers covers
+every caller.
+
 **A long text has an end out of sight, and Claude Code has two displays.** Captured from a real 2.1.349 pane with a made-up report:
 - full screen: the box scrolls and its edge says so, "─── ↑ 30 more ───" above, "─── ↓ 22 more ───" below when the cursor has moved up,
   and a named session's name at the end of the top edge, where a long one leaves no rule before it, on a short box too;
@@ -38,9 +43,14 @@ the text says "↓ 5 more" at its end, so it does not match), the card says text
 whole". `claudeBox` is the one finder behind this and the blanking.
 
 **Still read as asking, as before (each errs toward asking, never toward calm):**
-- a prompt whose footer has neither ⏵⏵ nor "? for shortcuts" under it, which may be so in the default and plan modes while the box holds
-  text. No such screen has been recorded, so the rule is not widened on a guess. Agents Kosmos starts run in a mode that draws ⏵⏵.
+- a prompt whose footer has none of ⏵⏵, "⏸ manual mode on", "⏸ plan mode on" and "? for shortcuts". The manual footer is recorded; the plan
+  one is Claude Code's wording for the same row.
+- text after the shell mark (`!`) in place of ❯.
 - unsent text whose first row is a numbered item, while that row is in sight.
+
+The box's first row may be the first row captured, its top edge just out of reach: that is read as the box too.
+
+The count of background jobs under the box (`backgroundShellsIn`) uses the same finder, so a box taller than it shows no longer reads as none.
 
 Other providers' prompts are not touched.
 
