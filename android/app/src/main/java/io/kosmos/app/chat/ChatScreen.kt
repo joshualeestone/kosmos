@@ -777,7 +777,6 @@ private fun Conversation(
     // The failed count too: a send turning failed adds its not-sent line, which follows down like any new line.
     // And the live question's key: buttons arriving on a row already shown (a reopen, or a read after one that took them
     // away) grow that row, which follows down like a new line when the reader was at the end.
-    // And an agent's offered answers (kosmos#10699), for the same reason.
     // And the line under the buttons (Sending..., Sent., the arm note, not sure): it grows the last row, so it follows too.
     // And waiting/approval: the agent starting to wait turns the newest ask's line into "Answer it on your computer.",
     // which can wrap onto a second line.
@@ -787,7 +786,7 @@ private fun Conversation(
     val newestPicture by remember(pictureStore, newestPreview) {
         derivedStateOf { LinkPreview.newestPictureKept(newestPreview, pictureStore?.value?.kept ?: emptyMap<String, Any>()) } }
     val follow = Chat.followKey(thread) + "|" + state.pending.size + "|" + state.pending.count { it.failed } + "|" +
-        (Chat.liveChoices(thread)?.key ?: "") + "|" + (offered?.rowId ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
+        (Chat.liveChoices(thread)?.key ?: "") + "|" + waiting + "|" + approval + "|" + state.pressing + "|" + state.armed?.n + "|" + state.answered?.at + "|" + state.unsureKey +
         "|" + newestPicture
     var pendingCount by remember { mutableStateOf(state.pending.size) }
     var newestShown by remember { mutableStateOf<String?>(null) }
@@ -850,6 +849,14 @@ private fun Conversation(
         }
         else if (!onlyOlder) unseen = true
     }
+    // kosmos#10699: an agent's offered answers arriving on the newest message, already shown: a reader who was at the very
+    // end is brought down to them. Not in the follow key: they go and come back with a missed read, and a reader part way
+    // up a long reply must stay put. Read while composing, so from the layout without them; with a new line, the follow
+    // above does it.
+    val offerAtEnd = remember(offered?.rowId) { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation {
+        list.layoutInfo.totalItemsCount > 0 && lastShown && seen.endKey == lines.lastOrNull()?.key
+    } }
+    LaunchedEffect(offered?.rowId) { if (offered != null && offerAtEnd) list.toTheEnd(lines.size - 1) }
     // The keyboard coming up shrinks the list from below: a reader who was at the end stays there (the iPhone keeps
     // the newest row in view too). "At the end" is the reading from before the shrink. Any shrink in place counts (the
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
