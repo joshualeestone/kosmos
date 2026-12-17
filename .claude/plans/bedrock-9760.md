@@ -69,8 +69,8 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   the moment a menu row appears (1b removes it).
 - The add route refuses an AWS-kind vendor even with its switch on (round 1): it takes keys only, and 1b brings the
   profile form and its route together.
-- Engine tables that name every vendor: the org rollup's provider list and the model line (clilists) know
-  bedrock; the account-move chat word (engine/accountmove.js moveChatWord) does NOT yet, because a test pins that map
+- Engine tables that name every vendor: the org rollup's provider list knows bedrock (round 6 moved the model line,
+  engine/clilists.js, to 1b); the account-move chat word (engine/accountmove.js moveChatWord) does NOT yet, because a test pins that map
   to the page's keyed-provider set (ACCT_KEYED_ROUTE), and the page gains Bedrock only in 1b. 1b adds it to both.
 - The board's known-secrets collector skips a vendor account with no key (round 2: a Bedrock folder made it throw,
   and the caught throw turned off masking by value for every secret).
@@ -84,3 +84,9 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
 - Round 7: a launch pair the supervisor does not know stops the launch (tested with a node that adds one, and a
   control). The org rollup shows a Bedrock agent with no model until 1b (MODEL_ID). With the switch on, engine and API
   paths that read list() (create.js setVendorAccount) can reach a Bedrock account; only the page cannot.
+- Round 8 (the last under the 8-round cap; no BLOCKER) found two sentences that are wrong for Bedrock and are reachable
+  only with the switch on, which stays off until 1b. Both are 1b work, with the menus and moveChatWord:
+  (1) engine/accountproblem.js says a Bedrock agent's "key is no longer accepted" and points at Check now; it needs
+  an aws arm that says the AWS sign-in (for SSO, `aws sso login`) and that Check now cannot settle it.
+  (2) create.js setVendorAccount can move an agent between two Bedrock accounts, and moveChatWord, with no bedrock
+  entry, says everything comes with it; 1b adds the entry, or refuses aws moves until then.
