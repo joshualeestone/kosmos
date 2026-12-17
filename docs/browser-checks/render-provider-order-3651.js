@@ -65,8 +65,9 @@ function ok(name, cond, detail) {
       };
     }
     out.FOUR = FOUR; out.FIVE = FIVE;
-    // First-run provider rows, in document order, keeping only the four that work.
-    const fr = [...document.querySelectorAll('#firstrun .llm [data-pmark]')].map((e) => e.getAttribute('data-pmark'));
+    // First-run provider rows, in document order, keeping only the four that work. kosmos#9760: the AWS Bedrock row
+    // (a data-compat-tile row) shows the Claude mark for Claude through AWS; it is not one of the four, so it is left out.
+    const fr = [...document.querySelectorAll('#firstrun .llm:not([data-compat-tile]) [data-pmark]')].map((e) => e.getAttribute('data-pmark'));
     out.firstrun = fr.filter((k) => ['claude', 'openai', 'gemini', 'xai'].includes(k));
     // Account boxes, fed in the REVERSE order.
     const html = accountGroupsHtml([
