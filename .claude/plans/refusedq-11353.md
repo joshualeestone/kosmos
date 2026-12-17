@@ -33,5 +33,9 @@ it, and the command block just above it. The marker loop in `questionIn` passes 
 
 - Claude Code only, from 2.1.351's drawing. Another provider's refusal, or an older drawing, is read as before.
 - A refusal whose head row has scrolled off the top of the captured text is read as before.
+- The agent's own words are read as before: after a refusal, "I was denied permission to post it" still counts as a live
+  question. Measured over this Mac's records for 7 days: none of the agents' texts in the 10 blocks after a refusal held a
+  marker phrase, and 12 of 10,818 texts did in all. If it shows up, the fix is in the thread routes, not here.
+- Only the one command block right above the refusal is passed over. Several commands over one refusal has not been seen drawn.
 - The weakest part: the block is found by the words "Not run · permission denied". If Claude Code rewords them, the old fault
   comes back, and no real prompt is hidden.
