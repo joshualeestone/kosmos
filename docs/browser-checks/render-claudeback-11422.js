@@ -141,6 +141,16 @@ const useAccount = (name, dir) => {
       }
     }
 
+    /* The setup guide on the same account is not counted, as everywhere the page counts agents. */
+    const g = await open();
+    const counted = await g.p.evaluate((dir) => {
+      const was = LAST; LAST = [{ sessionName: 'guide', isGuide: true }, { sessionName: 'ada' }];
+      const of = (usedBy, sessions) => acctUsersWords(acctSignedOutClaude({ unlistedAccounts: [{ provider: 'anthropic', signedOut: true, dir, usedBy, sessions }] })[0]);
+      try { return [of(['Guide', 'Ada'], ['guide', 'ada']), of(['Guide'], ['guide'])]; } finally { LAST = was; }
+    }, GONE);
+    chk(counted[0] === 'Ada' && counted[1] === 'Guide', 'the setup guide is not counted beside an agent, and is named when it is alone', counted.join(' | '));
+    await g.ctx.close();
+
     account('.claude-work1', 'second@example.com');
     const back = await open();
     await toAccounts(back.p);

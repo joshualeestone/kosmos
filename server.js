@@ -22508,15 +22508,17 @@ const server = http.createServer(async (req, res) => {
           const want = path.resolve(body.accountDir);
           let known = accounts.list().find((a) => a.dir === want);
           /* kosmos#11422: signing out takes an account off that list while its agents still use it, so one of those may
-             be signed in to again: the folder is its agents' own, never a new account. A folder that is gone is set up
-             as a new one is, or its agents would come back with no history. */
+             be signed in to again: the folder is its agents' own, never a new account. With the folder or its link to
+             the shared history gone, it is set up first as a new one is, or its agents would come back with no history. */
           if (!known) {
             const gone = unlistedAccountsNow({ anthropic: accounts.list() }).rows
               .find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
             if (gone) {
-              if (!fs.existsSync(want)) {
-                const prep = accounts.prepare(gone.label);
-                if (!prep.ok || prep.dir !== want || !prep.memoryShared) {
+              let bare = false;
+              try { fs.lstatSync(path.join(want, 'projects')); } catch { bare = true; }
+              if (bare) {
+                const prep = accounts.prepareDir(want, gone.label);
+                if (!prep.ok || !prep.memoryShared) {
                   sendJson(res, 500, { error: prep.ok ? 'we could not set up that account\'s folder again, so we did not start the sign-in' : prep.because });
                   return null;
                 }

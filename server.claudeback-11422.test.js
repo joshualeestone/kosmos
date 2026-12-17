@@ -117,6 +117,7 @@ test('#11422 a folder Kosmos does not look in is not offered a sign-in that woul
   const dir = claudeFolder('.claude-work5', undefined, mk('elsewhere'));
   agentOn('back-outside', 'claude', dir);
   const [row] = await rowsFor(dir);
+  assert.match(row.connection.because, /its folder, which is not one Kosmos looks in, and /);
   assert.deepEqual([row.signedOut, row.connection.badge], [false, 'unlisted']);
   assert.equal((await signIn(dir)).status, 400);
 });
@@ -128,6 +129,28 @@ test('#11422 an account folder that is gone is set up again, sharing this comput
   const r = await signIn(dir);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(accounts.sharesMemory(dir, false), true);
+});
+
+test('#11422 a folder that lost only its link to the history gets it back before the sign-in', async () => {
+  const dir = claudeFolder('.claude-work7');
+  agentOn('back-nolink', 'claude', dir);
+  fs.rmSync(path.join(dir, 'projects'));
+  const r = await signIn(dir);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(accounts.sharesMemory(dir, false), true);
+});
+
+test('#11422 a folder named in a way Kosmos would not name one is set up itself, never the account its name resembles', async () => {
+  const other = claudeFolder('.claude-my-work', { oauthAccount: { emailAddress: 'other@example.com' } });
+  const dir = claudeFolder('.claude-my_work');
+  agentOn('back-oddname', 'claude', dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+  const before = fs.readdirSync(other).sort();
+  const r = await signIn(dir);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.configDir, dir);
+  assert.equal(accounts.sharesMemory(dir, false), true);
+  assert.deepEqual(fs.readdirSync(other).sort(), before, 'another account\'s folder was written to');
 });
 
 test('#11422 a vendor account run through Claude Code is not a signed-out Claude account', async () => {
