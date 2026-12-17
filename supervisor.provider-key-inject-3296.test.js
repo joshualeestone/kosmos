@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 // kosmos#8378: the tests below that need something Windows does not have skip there, each saying what.
 const { skipOnWin32 } = require('./test-support/skip-on-win32');
@@ -51,7 +52,6 @@ function runSupervisor({ runner, model, envHome, envVar }) {
   const env = {
     PATH: process.env.PATH,
     HOME: SANDBOX,
-    REC: rec,
     AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'),
     // kosmos#9574: the supervisor's 2 s pause between two "session gone" answers (before it retires the run's token)
     // tests nothing against this fake tmux, whose answer cannot change; 37 of them were 74 of this file's 90 s.
@@ -63,7 +63,7 @@ function runSupervisor({ runner, model, envHome, envVar }) {
     `agent-${runner}`,        // session
     SANDBOX,                  // workdir
     '/usr/bin/true',          // runner bin ("$CLAUDE")
-    FAKE_TMUX,                // tmux bin
+    tmuxWith(FAKE_TMUX, { REC: rec }),   // tmux bin
     '',                       // log
     model,                    // model
     runner,                   // runner
@@ -146,9 +146,9 @@ function runSupervisorWithDoor({ runner, model, doorVar, doorValue, keyBasename 
     '  has-session) exit 1 ;;', '  *) exit 0 ;;', 'esac',
   ].join('\n') + '\n', { mode: 0o755 });
   const envVar = runner === 'gemini' ? 'GEMINI_CLI_HOME' : 'GROK_HOME';
-  const env = { PATH: process.env.PATH, HOME: tree, REC: rec, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0' };   // kosmos#9574, as above
+  const env = { PATH: process.env.PATH, HOME: tree, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0' };   // kosmos#9574, as above
   env[envVar] = acct;
-  spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), `agent-${runner}`, tree, '/usr/bin/true', fake, '', model, runner], { env, encoding: 'utf8', timeout: 20000 });
+  spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), `agent-${runner}`, tree, '/usr/bin/true', tmuxWith(fake, { REC: rec }), '', model, runner], { env, encoding: 'utf8', timeout: 20000 });
   const argv = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';
   const secrets = fs.existsSync(`${rec}.secrets`) ? fs.readFileSync(`${rec}.secrets`, 'utf8').split('\n').filter(Boolean).map((line) => `-e ${line}`).join('\n') : '';
   const out = `${secrets}\n${argv}`;
@@ -233,13 +233,13 @@ function runGrokWithAccount({ door, keyFile, authJson, authRaw, keyIsDir, defaul
     '  has-session) exit 1 ;;', '  *) exit 0 ;;', 'esac',
   ].join('\n') + '\n', { mode: 0o755 });
   fs.mkdirSync(nodePath.join(tree, 'data'), { recursive: true });
-  const env = { PATH: process.env.PATH, HOME: tree, REC: rec, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_DATA: nodePath.join(tree, 'data'),
+  const env = { PATH: process.env.PATH, HOME: tree, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_DATA: nodePath.join(tree, 'data'),
     AGENT_WORKFORCE_GONE_RECHECK_SECS: '0' };   // kosmos#9574: a fake tmux here too, so the 2 s recheck tests nothing
   if (!defaultHome) env.GROK_HOME = acct;
   /* A stand-in grok binary. tmux is fake, so it is recorded in the launch line and never run. */
   const runner = nodePath.join(tree, 'fake-grok.sh');
   fs.writeFileSync(runner, '#!/bin/bash\nexit 0\n', { mode: 0o755 });
-  const r = spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), 'agent-grok', tree, runner, fake, '', 'grok-4.6', 'grok'], { env, encoding: 'utf8', timeout: 20000 });
+  const r = spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), 'agent-grok', tree, runner, tmuxWith(fake, { REC: rec }), '', 'grok-4.6', 'grok'], { env, encoding: 'utf8', timeout: 20000 });
   const argv = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';
   const secrets = fs.existsSync(`${rec}.secrets`) ? fs.readFileSync(`${rec}.secrets`, 'utf8').split('\n').filter(Boolean).map((line) => `-e ${line}`).join('\n') : '';
   const out = `${secrets}\n${argv}`;

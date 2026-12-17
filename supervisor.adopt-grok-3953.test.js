@@ -14,6 +14,7 @@ const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
 const status = require('./engine/status');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-adopt-grok-3953-'));
@@ -35,8 +36,8 @@ fs.writeFileSync(FAKE_TMUX, [
 
 function runOver(paneCmd) {
   const rec = nodePath.join(SANDBOX, `rec-${paneCmd}-${Math.random().toString(36).slice(2)}.txt`);
-  const r = spawnSync('/bin/bash', [SUP, 'elon', SANDBOX, '/usr/bin/true', FAKE_TMUX, '', 'grok-4.6', 'grok'], {
-    env: { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), REC: rec, SESSION_NAME: 'elon', PANE_CMD: paneCmd },
+  const r = spawnSync('/bin/bash', [SUP, 'elon', SANDBOX, '/usr/bin/true', tmuxWith(FAKE_TMUX, { REC: rec, SESSION_NAME: 'elon', PANE_CMD: paneCmd }), '', 'grok-4.6', 'grok'], {
+    env: { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data') },
     encoding: 'utf8', timeout: 20000,
   });
   const calls = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';
@@ -85,8 +86,8 @@ const SERVER_ONLY = '/srv-3953-not-a-folder/bin';
 const DIRTY_PATH = `rel-3953:${process.env.PATH || ''}:`;
 function launch(runner, serverPath = `PATH=${SERVER_ONLY}`, jobPath = process.env.PATH) {
   const rec = nodePath.join(SANDBOX, `launch-${runner}-${Math.random().toString(36).slice(2)}.txt`);
-  const r = spawnSync('/bin/bash', [SUP, `a-${runner}`, SANDBOX, '/usr/bin/true', LAUNCH_TMUX, '', runner === 'claude' ? '' : 'm', runner], {
-    env: { PATH: jobPath, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), REC: rec, SERVER_PATH: serverPath },
+  const r = spawnSync('/bin/bash', [SUP, `a-${runner}`, SANDBOX, '/usr/bin/true', tmuxWith(LAUNCH_TMUX, { REC: rec, SERVER_PATH: serverPath }), '', runner === 'claude' ? '' : 'm', runner], {
+    env: { PATH: jobPath, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data') },
     encoding: 'utf8', timeout: 20000,
   });
   return { r, rec: fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '' };

@@ -48,6 +48,7 @@ printf '%s\n' 'never' > "$SB/secrets/env/BAD.NAME"
 : > "$SB/secrets/env/EMPTY_TOKEN"                          # empty: nothing to hand over
 cat > "$SB/tmux" <<'STUB'
 #!/bin/sh
+STUB_DIR="$(dirname "$0")"   # kosmos#11387: new-session is not given the supervisor's variables
 case "$1" in
   has-session) exit 1 ;;
   new-session)

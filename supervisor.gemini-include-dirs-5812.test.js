@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-gemdirs-5812-')));
@@ -44,7 +45,7 @@ function run({ runner = 'gemini', projects, trust, session = 'gem-agent', world 
   const fake = nodePath.join(tree, 'rec-tmux.sh');
   /* new-session's argv, one argument per line in $REC.args, so an argument holding a space shows whole. */
   fs.writeFileSync(fake, ['#!/bin/bash', 'case "$1" in', '  new-session) printf "%s\\n" "$*" >> "$REC"; printf "%s\\n" "$@" >> "$REC.args"; exit 0 ;;', '  has-session) exit 1 ;;', '  *) exit 0 ;;', 'esac'].join('\n') + '\n', { mode: 0o755 });
-  const r = spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), session, work, '/usr/bin/true', fake, '', 'gemini-2.5-flash', runner], { env, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', [nodePath.join(tree, 'bin', 'agent-supervisor.sh'), session, work, '/usr/bin/true', tmuxWith(fake, { REC: env.REC }), '', 'gemini-2.5-flash', runner], { env, encoding: 'utf8', timeout: 30000 });
   const rec = fs.existsSync(env.REC) ? fs.readFileSync(env.REC, 'utf8') : '';
   const theirFile = nodePath.join(tree, '.gemini', 'trustedFolders.json');
   const theirs = fs.existsSync(theirFile) ? JSON.parse(fs.readFileSync(theirFile, 'utf8')) : null;

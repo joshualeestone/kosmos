@@ -37,6 +37,7 @@ printf '%s\n' "$PWD/engine" > "$SB/bin/engine-path"
 # launched agent can see the planted hook.
 cat > "$SB/tmux" <<'STUB'
 #!/bin/bash
+STUB_DIR="$(dirname "$0")"   # kosmos#11387: new-session is not given the supervisor's variables
 case "$1" in
   has-session) exit 1 ;;
   show-environment) exit 1 ;;

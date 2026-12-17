@@ -37,6 +37,7 @@ make_sandbox() {
   printf '%s\n' "$PWD/engine" > "$dir/bin/engine-path"
   cat > "$dir/tmux" <<'STUB'
 #!/bin/sh
+STUB_DIR="$(dirname "$0")"   # kosmos#11387: new-session is not given the supervisor's variables
 case "$1" in
   has-session) exit 1 ;;
   new-session) printf '%s\n' "$@" > "$STUB_DIR/new-session.args"; exit 0 ;;

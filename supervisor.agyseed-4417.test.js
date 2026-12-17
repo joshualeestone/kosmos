@@ -22,6 +22,7 @@ const { answerProof, mintedTokens } = require('./test-support/boardproof-stub');
 const nodePath = require('node:path');
 const { spawn } = require('node:child_process');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs the supervisor (bin/agent-supervisor.sh) through /bin/bash by an absolute POSIX path, which Windows cannot run');   // kosmos#8378
+const { tmuxWith } = require('./test-support/tmux-with');
 
 const SUP = nodePath.join(__dirname, 'bin', 'agent-supervisor.sh');
 const ROOT = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-sup-agyseed-4417-'));
@@ -76,10 +77,10 @@ async function run(name, { signedIn, adopt = false, extraEnv = {}, gitWork = fal
     /* TMPDIR, so the bridge's throttle marker lands in this process's tmpscope dir, not the real /tmp (review 8). */
     PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: dir, AGENT_WORKFORCE_HOME: dir, AGENT_WORKFORCE_DATA: data,
     AGENT_WORKFORCE_AGY_HOME: nodePath.join(dir, 'agyhome'), KOSMOS_PORT: String(board.port),
-    REC: rec, SESSION_NAME: session, ...(adopt ? { ADOPT: '1' } : {}), ...extraEnv,
+    ...extraEnv,
   };
   const r = await new Promise((resolve) => {
-    const child = spawn('/bin/bash', [SUP, session, work, FAKE_AGY, FAKE_TMUX, '', '', 'antigravity'], { env });
+    const child = spawn('/bin/bash', [SUP, session, work, FAKE_AGY, tmuxWith(FAKE_TMUX, { REC: rec, SESSION_NAME: session, ADOPT: adopt ? '1' : undefined }), '', '', 'antigravity'], { env });
     let err = '';
     child.stderr.on('data', (d) => { err += d; });
     const kill = setTimeout(() => child.kill('SIGKILL'), 30000);
