@@ -571,29 +571,42 @@ function keyProblem(key) {
    source keeps the on-screen wording identical whichever path refused. */
 const MISSING_RUNNER_SENTENCE = 'we could not find the OpenAI runner on this computer, so there is nothing to sign in to';
 
+/* Why a key cannot be added, as far as this computer can tell: the key's shape, the runner, the name. Null when it can.
+   Asked before OpenAI is, and again when the account is made (a name can be taken while OpenAI answers). */
+function keyAddRefusal({ key, label, codexBin }) {
+  const problem = keyProblem(key);
+  if (problem) return problem;
+  const bin = String(codexBin || '');
+  /* #1616: runnable, not merely present. existsSync says yes to a folder at the codex
+     path, and the spawn below then fails with a worse message than this one. Same
+     definition as the first-run screen and every gate in create.js. */
+  if (!bin || !runners.isRunnable(bin)) return MISSING_RUNNER_SENTENCE;
+  if (label != null && String(label).trim()) {
+    const clean = cleanLabel(label);
+    if (!clean) return 'that is not a name we can use for an account';
+    const dir = path.join(homeDir(), `.codex-${clean}`);
+    if (fs.existsSync(authFile(dir))) return 'there is already an OpenAI account by that name on this computer';
+    // #2338: a live ChatGPT-subscription sign-in already owns this auth-less dir
+    // (its auth.json is not written yet). Refuse rather than write an api-key
+    // account into it -- the sign-in's anti-litter would later delete this account.
+    if (activeChatgptDirs.has(dir)) return 'a sign-in for that name is already in progress';
+  }
+  return null;
+}
+
 /**
  * Add an OpenAI account from an API key, through codex's own login so the
  * file it writes is the file it reads. Returns the new row, never the key.
  * `inUse`: see nextWorkDir.
  */
 function addWithKey({ key, label, codexBin, inUse }) {
-  const problem = keyProblem(key);
-  if (problem) return { ok: false, because: problem };
+  const refusal = keyAddRefusal({ key, label, codexBin });
+  if (refusal) return { ok: false, because: refusal };
   const bin = String(codexBin || '');
-  /* #1616: runnable, not merely present. existsSync says yes to a folder at the codex
-     path, and the spawn below then fails with a worse message than this one. Same
-     definition as the first-run screen and every gate in create.js. */
-  if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
   let spot;
   if (label != null && String(label).trim()) {
     const clean = cleanLabel(label);
-    if (!clean) return { ok: false, because: 'that is not a name we can use for an account' };
     spot = { label: clean, dir: path.join(homeDir(), `.codex-${clean}`) };
-    if (fs.existsSync(authFile(spot.dir))) return { ok: false, because: 'there is already an OpenAI account by that name on this computer' };
-    // #2338: a live ChatGPT-subscription sign-in already owns this auth-less dir
-    // (its auth.json is not written yet). Refuse rather than write an api-key
-    // account into it -- the sign-in's anti-litter would later delete this account.
-    if (activeChatgptDirs.has(spot.dir)) return { ok: false, because: 'a sign-in for that name is already in progress' };
   } else {
     // #2338: skip a slot a live ChatGPT sign-in is holding (auth.json not written
     // yet, so nextWorkDir would otherwise judge it free and both flows would land
@@ -625,72 +638,26 @@ function addWithKey({ key, label, codexBin, inUse }) {
     if (madeDir) { try { fs.rmSync(spot.dir, { recursive: true, force: true }); } catch { /* best effort */ } }
     return { ok: false, because: 'the OpenAI runner did not accept that key' };
   }
-  /* `madeDir` rides on the success answer so a caller that undoes the add later
-     (addWithKeyLive, after a live rejection) can honour the SAME anti-litter
-     guard this function uses above: remove the whole directory only when we
-     created it, never one that was already here. */
-  return { ok: true, account: row, madeDir };
+  return { ok: true, account: row };
 }
 
 /**
- * addWithKey, then confirm the key LIVE with OpenAI before the add stands (#1315).
+ * Ask OpenAI about the key, then add it (#1315). `codex login --with-api-key` is LOCAL ONLY and takes a key that never
+ * existed, so without this a typo'd key is accepted and the account only reads not connected later.
  *
- * 🛑 THE SYMPTOM THIS FIXES: addWithKey validates a key only by `codex login
- * --with-api-key`'s exit status, which is LOCAL ONLY -- a fabricated,
- * never-valid key still exits 0 (see the live-check comment below). So the
- * add route ACCEPTED a dead or typo'd key, and the account only read
- * not-connected LATER, on the badge. To the person that is "I added my key and
- * it will not connect." This runs the SAME live check the badge uses, at ADD
- * time, so a key OpenAI positively rejects is refused at entry.
+ * Only OpenAI's own `invalid_api_key` refuses the add. A restricted project key that may not list models, or an OpenAI we
+ * cannot reach, is UNKNOWN and is accepted: that answer does not say the key is bad (see keyVerdict).
  *
- * ⚠️ IT REUSES checkLive's ASYMMETRY RATHER THAN REINVENTING IT, and that is
- * the whole point. Only OpenAI's own `invalid_api_key` code is a positive
- * rejection (checkLive maps it to NONE); a scope-restricted project key that
- * 401s on model-listing while working fine for everything an agent does, or an
- * unreachable OpenAI, is UNKNOWN -- and we ACCEPT those, never blocking a good
- * key on an answer that does not confirm the key is bad. After a SUCCESSFUL
- * addWithKey the auth file exists, so checkLive's other NONE branch (an absent
- * file) cannot fire here: post-add, NONE means invalid_api_key and nothing else.
- *
- * Async because the live check is; addWithKey stays sync so its own callers and
- * tests are untouched. Same {ok, account}/{ok:false, because} contract as
- * addWithKey, so the one route calling it changes by one awaited word.
+ * kosmos#11421: asked BEFORE anything is made. The account used to be made first and its folder deleted on a refusal,
+ * and while OpenAI answered it was already listed, so an agent could be moved onto a folder about to go.
+ * @returns {Promise<{ok:true, account} | {ok:false, because:string}>}
  */
 async function addWithKeyLive({ key, label, codexBin, inUse }) {
-  const added = addWithKey({ key, label, codexBin, inUse });
-  if (!added.ok) return added;
-  const live = await checkLive(added.account.dir);
-  if (live.state === subscription.STATE.NONE) {
-    /* Positively rejected. Undo the add so no half-made, never-usable account
-       is left behind -- the same anti-litter promise addWithKey keeps on its
-       own local-failure path, extended to the one failure it could not see.
-       🛑 AND THE SAME GUARD, not a stronger one. addWithKey removes the whole
-       directory ONLY when it created it (`madeDir`), precisely so it never
-       deletes a directory that was already here -- addWithKey can succeed into a
-       pre-existing dir that merely lacked an auth.json (a reused work slot, or a
-       labelled `.codex-<label>` folder with other contents). So: whole dir only
-       when we made it; otherwise remove JUST the files this add wrote -- the
-       auth.json AND the #2095 `.kosmos-name` sidecar -- which is safe because
-       addWithKey only SUCCEEDS into a dir that had no auth.json before (it
-       refuses a taken label), so both files present now are ours to undo and
-       nothing else in that directory is.
-       🛑 #2095: the name file MUST be removed here too. Without it, a labelled
-       add into a pre-existing auth-less slot that is then live-rejected orphans
-       `.kosmos-name`; since nextWorkDir reuses an auth-less dir, a LATER add
-       would inherit that stale name -- a different account showing someone
-       else's typed name. */
-    try {
-      if (added.madeDir) fs.rmSync(added.account.dir, { recursive: true, force: true });
-      else {
-        fs.rmSync(authFile(added.account.dir), { force: true });
-        fs.rmSync(nameFile(added.account.dir), { force: true });
-      }
-    } catch { /* best effort */ }
-    return { ok: false, because: 'OpenAI did not accept this key' };
-  }
-  /* `madeDir` was an internal detail for the cleanup above; it never belongs in
-     the answer the route serializes, so it does not ride out on success. */
-  return { ok: true, account: added.account };
+  const refusal = keyAddRefusal({ key, label, codexBin });
+  if (refusal) return { ok: false, because: refusal };
+  const live = await keyVerdict(String(key).trim());
+  if (live.state === subscription.STATE.NONE) return { ok: false, because: live.because };
+  return addWithKey({ key, label, codexBin, inUse });
 }
 
 /**
@@ -1332,6 +1299,43 @@ async function askModels(key) {
   }
 }
 
+/** What OpenAI says about a key, asked live: NONE only for its own `invalid_api_key`. Reads and writes no file. */
+async function keyVerdict(key) {
+  const STATE = subscription.STATE;
+  const r = await askModels(key);
+  if (r.unreachable) {
+    return { state: STATE.UNKNOWN, plan: null, checkedLive: true, because: r.because };
+  }
+  if (r.status === 200) {
+    return { state: STATE.CONNECTED, plan: null, checkedLive: true, because: 'OpenAI confirmed this key still works' };
+  }
+  if (r.status === 401 || r.status === 403) {
+    /* ⚠️ A 401/403 IS NOT ALWAYS "THE KEY IS BAD". Caught in challenge-loop
+       iteration 2: an OpenAI project key can be scoped/restricted in the
+       dashboard and legitimately lack permission to LIST models while still
+       being fully valid for everything an agent actually does with it --
+       that also answers 401/403 here, for a permissions reason, not a
+       revoked-key reason. Only OpenAI's own `invalid_api_key` error code is
+       a POSITIVE confirmation the key itself is rejected; anything else
+       shaped like a 401/403 is an honest "we asked and got refused, but
+       cannot confirm the key is bad" -- UNKNOWN, not a guessed NONE. This
+       is the same asymmetry rule as everywhere else in this module, applied
+       to a response body's error code instead of a missing/corrupt file. */
+    const code = r.body && r.body.error && typeof r.body.error.code === 'string' ? r.body.error.code : null;
+    if (code === 'invalid_api_key') {
+      return { state: STATE.NONE, plan: null, checkedLive: true, because: 'OpenAI did not accept this key' };
+    }
+    return {
+      state: STATE.UNKNOWN, plan: null, checkedLive: true,
+      because: 'OpenAI refused to check this key in a way that does not confirm the key itself is bad',
+    };
+  }
+  return {
+    state: STATE.UNKNOWN, plan: null, checkedLive: true,
+    because: 'we asked OpenAI whether this key still works and it answered ' + (r.status || 'nothing usable'),
+  };
+}
+
 /**
  * `identityOf()`'s file-read answer, but confirmed live with OpenAI.
  *
@@ -1465,38 +1469,7 @@ async function checkLive(dir, opts) {
   if (typeof key !== 'string' || !key) {
     return { state: STATE.UNKNOWN, plan: null, checkedLive: true, because: 'we could not read this account\'s key to check it' };
   }
-  const r = await askModels(key);
-  if (r.unreachable) {
-    return { state: STATE.UNKNOWN, plan: null, checkedLive: true, because: r.because };
-  }
-  if (r.status === 200) {
-    return { state: STATE.CONNECTED, plan: null, checkedLive: true, because: 'OpenAI confirmed this key still works' };
-  }
-  if (r.status === 401 || r.status === 403) {
-    /* ⚠️ A 401/403 IS NOT ALWAYS "THE KEY IS BAD". Caught in challenge-loop
-       iteration 2: an OpenAI project key can be scoped/restricted in the
-       dashboard and legitimately lack permission to LIST models while still
-       being fully valid for everything an agent actually does with it --
-       that also answers 401/403 here, for a permissions reason, not a
-       revoked-key reason. Only OpenAI's own `invalid_api_key` error code is
-       a POSITIVE confirmation the key itself is rejected; anything else
-       shaped like a 401/403 is an honest "we asked and got refused, but
-       cannot confirm the key is bad" -- UNKNOWN, not a guessed NONE. This
-       is the same asymmetry rule as everywhere else in this module, applied
-       to a response body's error code instead of a missing/corrupt file. */
-    const code = r.body && r.body.error && typeof r.body.error.code === 'string' ? r.body.error.code : null;
-    if (code === 'invalid_api_key') {
-      return { state: STATE.NONE, plan: null, checkedLive: true, because: 'OpenAI did not accept this key' };
-    }
-    return {
-      state: STATE.UNKNOWN, plan: null, checkedLive: true,
-      because: 'OpenAI refused to check this key in a way that does not confirm the key itself is bad',
-    };
-  }
-  return {
-    state: STATE.UNKNOWN, plan: null, checkedLive: true,
-    because: 'we asked OpenAI whether this key still works and it answered ' + (r.status || 'nothing usable'),
-  };
+  return keyVerdict(key);
 }
 
 /* #1026: the OpenAI side of the model picker, sourced from the /v1/models the

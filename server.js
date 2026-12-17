@@ -18918,7 +18918,7 @@ const server = http.createServer(async (req, res) => {
           claudeAccounts.storeKey(prepared.dir, body.key);
           claudeAccounts.wireApiKeyHelper(settingsPath, prepared.dir);
         } catch {
-          // Anti-litter (mirrors openaiaccounts.addWithKeyLive's undo): take back the
+          // Anti-litter (mirrors openaiaccounts.addWithKey's own clean-up): take back the
           // sensitive artifacts we may have written, so a failed add leaves no orphaned
           // key file or dangling apiKeyHelper pointer behind.
           try { claudeAccounts.forgetKey(prepared.dir); } catch { /* best effort */ }
