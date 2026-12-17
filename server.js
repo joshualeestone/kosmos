@@ -4836,6 +4836,63 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
     .catch(() => sendJson(res, 400, { error: deleteDoor ? 'we could not delete that account' : 'we could not read that request' }));
 }
 
+/* kosmos#11389 slice 2: put a NEW key on an EXISTING Gemini or Grok key account (Settings > AI Models' Replace key, and
+   `kosmos accounts key`). Body: { dir, key }. The add route refuses an existing account on purpose (it must never
+   overwrite one by accident); this is the deliberate way, so an account whose key lapsed keeps its name and its agents,
+   and the agents' next turn reads the new key (win32codexsup rebuilds the turn env every turn; the Mac launcher reads
+   the key file at every launch). Refused before anything is written, and before the key is sent anywhere:
+     - not a folder Kosmos made for this provider (~/.<provider>-<label>): the default account is the person's own CLI
+       home, as removeAccount says, so Kosmos does not write a key there;
+     - a symlink, or no folder at all;
+     - a subscription sign-in (a Grok account with auth.json and no key): it has no key to replace;
+     - a sign-in still in progress on it.
+   Then the key's shape, then the provider's own live check (validateLive), and only a key the provider did not refuse
+   is stored (storeKey: atomic, mode 600, refuses a symlinked folder itself too). */
+function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
+  readBody(req)
+    .then(async (raw) => {
+      let body = null;
+      try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+      const dir = body && typeof body.dir === 'string' ? body.dir.trim() : '';
+      if (!dir || !body || typeof body.key !== 'string') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      if (!runners.resolveBin(runner).present || runners.installing(runner)) {
+        sendJson(res, 400, { error: `we could not find the ${providerLabel} runner on this computer, so there is nothing to sign in to`, needsRunner: true, provider: runner });
+        return;
+      }
+      const notOurs = `that is not a ${providerLabel} key account Kosmos made on this computer`;
+      const clean = path.resolve(dir);
+      if (clean === path.resolve(mod.defaultDir())) {
+        sendJson(res, 400, { error: `the default ${providerLabel} account is your computer's own ${providerLabel} home; Kosmos does not put a key there. Add a ${providerLabel} account with the key instead` });
+        return;
+      }
+      if (path.dirname(clean) !== path.resolve(mod.homeDir()) || !path.basename(clean).startsWith(mod.DIR_PREFIX)) {
+        sendJson(res, 400, { error: notOurs }); return;
+      }
+      let st = null;
+      try { st = fs.lstatSync(clean); } catch { st = null; }
+      if (!st || st.isSymbolicLink() || !st.isDirectory()) { sendJson(res, 400, { error: notOurs }); return; }
+      let who = null;
+      try { who = mod.identityOf(clean); } catch { who = null; }
+      if (who && who.authMode && who.authMode !== 'apikey') {
+        sendJson(res, 400, { error: `that ${providerLabel} account signs in rather than using a key, so there is no key to replace; sign it in again instead` });
+        return;
+      }
+      if (typeof mod.isSignInPending === 'function' && mod.isSignInPending(clean)) {
+        sendJson(res, 400, { error: 'a sign-in for that account is still in progress; finish or cancel it first' }); return;
+      }
+      const shape = mod.keyProblem(body.key);
+      if (shape) { sendJson(res, 400, { error: shape }); return; }
+      const live = await mod.validateLive(String(body.key).trim());
+      if (live.state === mod.STATE.NONE) { sendJson(res, 400, { error: live.because }); return; }
+      try { mod.storeKey(clean, body.key); } catch (err) {
+        sendJson(res, 500, { error: 'we could not save the key: ' + String((err && err.message) || err) }); return;
+      }
+      sendJson(res, 200, { account: { dir: clean, name: (() => { try { return mod.readName(clean); } catch { return null; } })(), connection: { state: live.state } },
+        because: `The new key is saved. Agents on this account use it from their next turn.` });
+    })
+    .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
+}
+
 /* #5977: add a Qwen account (an OpenAI-compatible endpoint the codex runner is pointed at). Body:
    { baseUrl, model, contextWindow?, key?, label?, name? }. The endpoint is checked before anything is written: an
    endpoint that positively says no (the model is not there, the key is refused) stores nothing; one that cannot be
@@ -7074,6 +7131,7 @@ const REMOTE_STEP_UP_EXACT = new Set([
   // A key, a token, or a sign-in that leaves a provider's or a service's credential on this computer.
   'POST /api/accounts/openai', 'POST /api/accounts/claude/apikey', 'POST /api/accounts/gemini/apikey',
   'POST /api/accounts/grok/apikey', 'POST /api/accounts/qwen', 'POST /api/cloudflare/token',
+  'POST /api/accounts/gemini/key', 'POST /api/accounts/grok/key',   // kosmos#11389: a replaced key is a key left here too
   'POST /api/accounts/openai/subscription/start', 'POST /api/accounts/grok/subscription/start',
   'POST /api/antigravity/signin', 'POST /api/antigravity/signin/switch', 'POST /api/antigravity/win32signin', 'POST /api/muse/signin',
   'POST /api/muse/signin/retry', 'POST /api/github/start', 'POST /api/github-device/start', 'POST /api/vercel/start',
@@ -18833,6 +18891,15 @@ const server = http.createServer(async (req, res) => {
   /* #3391 accounts slice: the Grok mirror of the route above. */
   if (pathname === '/api/accounts/grok/apikey' && req.method === 'POST') {
     handleApikeyAccountStore(req, res, { mod: grokAccounts, runner: 'grok', providerLabel: 'Grok' });
+    return;
+  }
+  /* kosmos#11389 slice 2: a new key on an existing Gemini/Grok key account (handleApikeyAccountReplace). */
+  if (pathname === '/api/accounts/gemini/key' && req.method === 'POST') {
+    handleApikeyAccountReplace(req, res, { mod: geminiAccounts, runner: 'gemini', providerLabel: 'Gemini' });
+    return;
+  }
+  if (pathname === '/api/accounts/grok/key' && req.method === 'POST') {
+    handleApikeyAccountReplace(req, res, { mod: grokAccounts, runner: 'grok', providerLabel: 'Grok' });
     return;
   }
   /* #3296/#3391 accounts slice: disconnect (forget) or, with `remove:true`, DELETE a

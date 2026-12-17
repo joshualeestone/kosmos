@@ -5237,6 +5237,7 @@ cmd_whats_new() {
 # checks most accounts when asked, so it is for a moment that needs the answer, never a loop. Board token, as
 # connections.
 cmd_accounts() {
+  if [ "${1:-}" = key ]; then shift; cmd_accounts_key "$@"; return; fi   # kosmos#11389 slice 2
   if ! healthy; then
     say_not_up "it cannot say which accounts are set up"
     exit 1
@@ -5261,6 +5262,79 @@ cmd_accounts() {
   if [ "$prc" -eq 3 ]; then exit 1; fi
   if [ "$prc" -eq 4 ]; then say "Kosmos could not find its own reader for the board's accounts; this install looks incomplete."; exit 1; fi
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts."; exit 1; fi
+}
+
+# ---- kosmos accounts key     (kosmos#11389 slice 2)
+# A new key on a Gemini or Grok key account that exists (POST /api/accounts/<route>/key), so an account whose key lapsed
+# comes back with its name and its agents. The decisions and words live once, in engine/accountkey.js, which the Windows
+# CLI's verbAccountsKey calls too. The key comes on standard input only, never as an argument (a command line is kept in
+# shell history and shown in a process list), and is passed between steps on a pipe, never in an argument or a variable
+# exported to a child. A key is the person's: an agent is refused, by the marks cmd_marketplace uses.
+cmd_accounts_key() {
+  local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
+  local _mod; _mod="$(kosmos_engine_module accountkey).js"
+  local _usage; _usage="$("$_node" -e 'try { process.stdout.write(require(process.argv[1]).USAGE); } catch { process.exit(4); }' "$_mod")" \
+    || { say "Kosmos could not find its own reader for account keys; this install looks incomplete."; exit 1; }
+  local _a _stdin=0 _w=()
+  for _a in "$@"; do
+    case "$_a" in
+      --stdin) _stdin=1 ;;
+      --*) say "$_usage"; exit 2 ;;
+      *) _w+=("$_a") ;;
+    esac
+  done
+  if [ "$_stdin" != 1 ] || [ "${#_w[@]}" -ne 2 ]; then say "$_usage"; exit 2; fi
+  if _invoked_by_agent; then
+    say "A key is your person's to put on an account, not an agent's. Tell the person who runs this computer: kosmos accounts key ${_w[0]} \"${_w[1]}\" --stdin"
+    exit 1
+  fi
+  local _pipe_it="Pipe it in: kosmos accounts key ${_w[0]} \"${_w[1]}\" --stdin < key.txt"
+  if [ -t 0 ]; then say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2; fi
+  _read_stdin_quiet || { say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2; }
+  case "$KOSMOS_STDIN_TEXT" in *[![:space:]]*) ;; *) say "No key came on standard input, so no key was changed. $_pipe_it"; exit 2 ;; esac
+  if ! healthy; then say_not_up "no key can be changed"; exit 1; fi
+  local _bt; _bt="$(board_token || true)"
+  local body rc=0 code
+  body=$(kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' "$URL/api/accounts" 2>/dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then say_unreached "read which accounts are set up" "$rc"; exit 1; fi
+  code="${body##*$'\n'}"
+  body="${body%$'\n'*}"
+  # Which account the name means: "<route>\t<dir>" on stdout, or the refusal (exit 3).
+  local _t prc=0
+  _t="$(printf '%s' "$body" | KOSMOS_HTTP_CODE="$code" "$_node" -e '
+    const { target } = require(process.argv[1]);
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j = null; try { j = JSON.parse(s); } catch { j = null; }
+      const t = target(Number(process.env.KOSMOS_HTTP_CODE), j, process.argv[2], process.argv[3]);
+      if (t.fail) { process.stdout.write(t.fail); process.exit(3); }
+      process.stdout.write(t.route + "\t" + t.dir);
+    });' "$_mod" "${_w[0]}" "${_w[1]}")" || prc=$?
+  if [ "$prc" -eq 3 ]; then say "$_t"; exit 1; fi
+  if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts, so no key was changed."; exit 1; fi
+  local _route="${_t%%$'\t'*}" _dir="${_t#*$'\t'}"
+  # The body is built from the key on a pipe, and handed to curl on a pipe.
+  local put prc2=0
+  put=$(printf '%s' "$KOSMOS_STDIN_TEXT" | "$_node" -e '
+    const { body } = require(process.argv[1]);
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => { process.stdout.write(body(process.argv[2], s)); });' "$_mod" "$_dir" \
+    | kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" \
+      -H 'content-type: application/json' --data-binary @- 2>/dev/null) || prc2=$?
+  KOSMOS_STDIN_TEXT=""
+  if [ "$prc2" -ne 0 ]; then say_unreached "put the new key on that account" "$prc2"; exit 1; fi
+  code="${put##*$'\n'}"
+  put="${put%$'\n'*}"
+  local _said arc=0
+  _said="$(printf '%s' "$put" | KOSMOS_HTTP_CODE="$code" "$_node" -e '
+    const { answer } = require(process.argv[1]);
+    let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
+      let j = null; try { j = JSON.parse(s); } catch { j = null; }
+      const r = answer(Number(process.env.KOSMOS_HTTP_CODE), j);
+      if (r.fail) { process.stdout.write(r.fail); process.exit(3); }
+      process.stdout.write(r.lines.join("\n"));
+    });' "$_mod")" || arc=$?
+  if [ "$arc" -eq 3 ]; then say "$_said"; exit 1; fi
+  if [ "$arc" -ne 0 ]; then say "Kosmos gave an answer we could not read about that key, so check kosmos accounts."; exit 1; fi
+  printf '%s\n' "$_said"
 }
 
 # ---- kosmos language     (kosmos#5080 item 4)
@@ -8202,6 +8276,7 @@ if [ "$_kosmos_help" = 1 ]; then
     accounts)
       # #5359: not with the read-only group below. Run bare it checks every account live, which --help must not do.
       printf 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)\n'
+      printf '       kosmos accounts key <gemini|grok> "<account>" --stdin   (a new key on a key account that exists, named as kosmos accounts shows it; the key on stdin only; the person'"'"'s, never an agent'"'"'s)\n'
       exit 0 ;;
     agents)
       # #4891 N9: it fell to the general list below. It takes no arguments and only reads.
@@ -12068,7 +12143,7 @@ case "${1:-}" in
   asks) shift; cmd_asks "$@" ;;   # kosmos#11009
   connections) shift; _how_hint connections "$@"; cmd_connections "$@" ;;
   images) shift; cmd_images "$@" ;;   # kosmos#10695
-  accounts) cmd_accounts ;;
+  accounts) shift; cmd_accounts "$@" ;;   # kosmos#11389: "key" is its subcommand
   language) cmd_language ;;   # kosmos#5080 item 4
   start-check) shift; cmd_start_check "$@" ;;   # kosmos#8865
   whats-new) shift; cmd_whats_new "$@" ;;   # kosmos#7411
