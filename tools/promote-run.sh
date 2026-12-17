@@ -221,13 +221,23 @@ ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not 
 if [ "$ahead" != 0 ]; then
   # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|dist/claude-passed\.json|setup|setup\.sha256)$')"
-  # A carried dist/claude-passed.json must still read as a version. It is not compared with origin's again: the run that
-  # made this commit (it bears this script's trailer) compared it with the same parent, origin's main.
+  # A carried dist/claude-passed.json must still read as a version (checked below), and is compared with origin's again
+  # after the commit checks: a commit rebased by hand onto a newer origin may now carry a lower one.
   CPD="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"
   [ "$ahead" = 1 ] && [ "$extra" = 0 ] && { [ -z "$CPD" ] || CPOUT="$(cp_version "$SITE/dist/claude-passed.json")"; } && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
+  if [ -n "$CPD" ] && [ "$CPLOWER" = 0 ]; then
+    ot="$(mktemp "$(git -C "$SITE" rev-parse --absolute-git-dir)/claude-passed-origin.XXXXXX")" || stop "could not make a temp file to read origin's dist/claude-passed.json"
+    git -C "$SITE" show origin/main:dist/claude-passed.json > "$ot" 2>/dev/null; ov="$(cp_version "$ot")"; rm -f "$ot"
+    [ -z "$ov" ] || ! cp_lower "$CPOUT" "$ov" \
+      || stop "the unpushed promote commit carries dist/claude-passed.json naming $CPOUT, lower than origin's $ov (--claude-passed-lower pushes it on purpose)"
+  fi
   echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below${CPD:+, with dist/claude-passed.json naming $CPOUT}"
+elif [ "$(git -C "$SITE" diff --name-only HEAD~1 HEAD -- dist/claude-passed.json 2>/dev/null)" ] \
+  && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null \
+  && CPOUT="$(cp_version "$SITE/dist/claude-passed.json")"; then
+  CPD=pushed   # an earlier run pushed its pointer commit carrying the file, and this run deploys it
 fi
 
 # ---- the approved bytes, read from the commit that published V on staging (kosmos#7005) ----
