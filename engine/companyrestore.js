@@ -47,6 +47,7 @@ function wordsFor(got) {
   if (r.status === 429) return 'Kosmos+ has handed over as much as an hour allows, so this restore stopped here.';
   if (r.code === 'read_own_bucket_unsupported') return 'These backups are in your company\'s own storage, which Kosmos cannot read from yet.';
   if (r.code === 'restore_code_used') return 'This restore is over. Make a new code if there is another one to receive.';
+  if (r.code === 'restore_code_waits') return 'A restore for this computer\'s last code was still open, so Kosmos+ takes the new code two to three hours after the old one was removed. Keep Kosmos running.';
   if (r.code === 'restore_not_yours') return 'Kosmos+ says there is no restore for this computer. It may be over, or this computer may have left the company.';
   return 'Kosmos+ refused to hand over this restore.';
 }
