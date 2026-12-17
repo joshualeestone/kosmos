@@ -12090,6 +12090,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 /* With nothing under the title, the title sits level with the mark. */
 .acct-connbox .fr-check:has(.fr-cdetail:empty) { align-items: center; }
 .acct-connbox .fr-cdetail:empty { display: none; }
+.acct-connbox .fr-ctitle:has(+ .fr-cdetail:empty) { margin-bottom: 0; }
 .acct-connbox .fr-ctitle { font-size: 1rem; font-weight: 600; margin-bottom: 2px; color: var(--k-ink); }
 .acct-connbox .fr-cdetail { font-size: .875rem; color: var(--k-ink-2); line-height: 1.5; }
 /* ⚠️ `.fr-body p.fr-confirm-t`, NOT `.fr-confirm-t`. At (1,1,0) it lost every
