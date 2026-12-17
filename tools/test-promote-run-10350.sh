@@ -462,7 +462,10 @@ cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"
 git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: could not push the earlier run's pointers"
 printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
-[ -z "$(cp_origin)" ] && has "$out" "committed by an earlier run" && pass "claude-passed when an earlier run pushed the pointers: file left, said why (rc $rc)" || bad "cp later pushed: rc $rc, origin '$(cp_origin)': $out"
+[ -z "$(cp_origin)" ] && has "$out" "committed by an earlier run" && has "$last" "PROMOTE-DONE $V" && pass "claude-passed when an earlier run pushed the pointers: file left, said why, DONE" || bad "cp later pushed: rc $rc, origin '$(cp_origin)': $out"
+# usage: an empty --claude-passed (an unset variable in a launch script) is refused, not skipped in silence
+newsite cpempty; go --claude-passed "" --claude-passed-lower
+[ "$rc" = 2 ] && has "$out" "--claude-passed needs a file" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed \"\": usage error before anything runs" || bad "cp empty: rc $rc: $out"
 # usage: --claude-passed-lower alone is refused before anything runs
 newsite cpusage; go --claude-passed-lower
 [ "$rc" = 2 ] && has "$out" "--claude-passed-lower goes with --claude-passed" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed-lower alone: usage error" || bad "cp usage: rc $rc: $out"
