@@ -42,6 +42,14 @@ test('kosmos#11389: refusals: none by that name, two by that name, the default a
   assert.deepEqual(ak.target(200, same, 'grok', 'Work key'), { dir: '/h/.grok-work', route: 'grok' });
 });
 
+test('kosmos#11389: a board that could not finish its account walk does not say "there is none" (it may be missing)', () => {
+  const partial = Object.assign({}, BOARD, { unlistedAccounts: [], unlistedComplete: false });
+  assert.match(ak.target(200, partial, 'grok', 't5948 test').fail, /could not finish checking every agent's account.*may be missing.*Try again in a minute/);
+  // CONTROL: the same name on a complete walk is a plain "there is none"; a listed account still matches on a partial walk.
+  assert.match(ak.target(200, Object.assign({}, partial, { unlistedComplete: true }), 'grok', 't5948 test').fail, /There is no Grok account called/);
+  assert.deepEqual(ak.target(200, partial, 'grok', 'Work key'), { dir: '/h/.grok-work', route: 'grok' });
+});
+
 test('kosmos#11389: a board answer that could not be read changes nothing, and says why', () => {
   assert.match(ak.target(500, { error: 'busy.' }, 'grok', 'Work key').fail, /could not read which accounts are set up: busy, so no key was changed/);
   assert.match(ak.target(200, null, 'grok', 'Work key').fail, /could not read/);

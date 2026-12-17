@@ -4847,7 +4847,8 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
      - a sign-in file in it (a Grok auth.json), readable or not: an auth.json Kosmos cannot describe is still someone's
        sign-in (the add route's holdsCredentials rule), and a key written beside it would win over it from then on;
      - a sign-in still in progress on it, or an add that has claimed it (accountclaim), so the two never race;
-     - an agent: a key is the person's (the CLI refuses an agent too; this is the rule, the CLI is a courtesy).
+     - a caller that presents an agent token: a key is the person's. Cooperative, as /api/marketplace-setting is: an
+       agent that sends only the board token is not told apart here (the CLI refuses one by its own marks too).
    Then the key's shape, then the provider's own live check (validateLive). The folder is looked at again AFTER that
    await (an add, a sign-in or a sign-in file may have arrived while the provider answered), and only then is a key the
    provider did not refuse stored (storeKey: atomic, mode 600, refuses a symlinked folder itself too). */
@@ -4863,7 +4864,7 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       const dir = body && typeof body.dir === 'string' ? body.dir.trim() : '';
       if (!dir || !body || typeof body.key !== 'string') { sendJson(res, 400, { error: 'we could not read that request' }); return; }
       if (!runners.resolveBin(runner).present || runners.installing(runner)) {
-        sendJson(res, 400, { error: `we could not find the ${providerLabel} runner on this computer, so there is nothing to sign in to`, needsRunner: true, provider: runner });
+        sendJson(res, 400, { error: `the ${providerLabel} runner is not installed on this computer, so no agent could use a key here; install it from Settings > AI Models first`, needsRunner: true, provider: runner });
         return;
       }
       const notOurs = `that is not a ${providerLabel} key account Kosmos made on this computer`;
@@ -4925,7 +4926,12 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
         sendJson(res, 500, { error: 'we could not store that key on this computer' }); return;
       }
       sendJson(res, 200, { account: { dir: clean, name: (() => { try { return mod.readName(clean); } catch { return null; } })(), connection: { state: live.state } },
-        because: `The new key is saved. Agents on this account use it from their next turn.` });
+        /* When the agents see it: a Windows supervisor rebuilds a Gemini/Grok turn's env, key included, before every
+           turn (win32codexsup, kosmos#11389 slice 1); a Mac or Linux pane reads the key file once, at launch
+           (agent-supervisor.sh), so a running agent there needs a restart. */
+        because: process.platform === 'win32'
+          ? 'The new key is saved. Agents on this account use it from their next turn.'
+          : 'The new key is saved. Agents already running on this account use it once they restart (kosmos agent restart "<name>", or Restart on its page).' });
     })
     .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
 }

@@ -20,8 +20,7 @@ const PROVIDERS = Object.freeze({
 });
 
 const USAGE = 'Usage: kosmos accounts key <gemini|grok> "<account>" --stdin   (puts a new key on a key account that exists, '
-  + 'named as kosmos accounts shows it; the key is read from standard input only, so it never appears on a command line, '
-  + 'and agents on the account use it from their next turn)';
+  + 'named as kosmos accounts shows it; the key is read from standard input only, so it never appears on a command line)';
 
 const clean = (v) => lineClean(v).trim();   // accountline.clean: control and line-separator characters out
 
@@ -39,6 +38,11 @@ function target(status, json, providerWord, name) {
   for (const a of rows) if (clean(accountName(a)).toLowerCase() === want && !byDir.has(a.dir)) byDir.set(a.dir, a);
   const hits = [...byDir.values()];
   if (!hits.length) {
+    /* As accountline: a board that could not finish its walk of the agents' accounts may have left out exactly the
+       lapsed account this verb is for, so "there is none" would be a guess. */
+    if (json.unlistedComplete === false) {
+      return { fail: 'Kosmos could not finish checking every agent\'s account just now, so a ' + p.label + ' account called "' + clean(name) + '" may be missing from its list; no key was changed. Try again in a minute.' };
+    }
     return { fail: 'There is no ' + p.label + ' account called "' + clean(name) + '" on this board, so no key was changed. kosmos accounts lists them by name.' };
   }
   if (hits.length > 1) {
