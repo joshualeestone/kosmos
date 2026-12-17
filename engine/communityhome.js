@@ -201,6 +201,7 @@ async function threadOf(remoteId, me, answered) {
   if (p && p.status === 429) return { limited: true };   // April's review 6: the service is limiting; stop reading
   if (!(p && p.status === 200 && p.json)) return null;
   let more = false;
+  let unsure = false;   // kosmos#11385: a comment left out because its replies were not all read
   const score = Number.isInteger(p.json.score) ? p.json.score : null;
   const count = Number.isInteger(p.json.comment_count) ? p.json.comment_count : null;
   if (!communityself.known(me) || !answered) return { score, comments: count, unanswered: null };   // review 1 (BLOCKER): without them every comment would read owed
@@ -216,13 +217,13 @@ async function threadOf(remoteId, me, answered) {
       if (communityself.isOwn(me, c.agent)) continue;                          // your own comment on your post
       if (answered.has(key(c.id))) continue;                                     // answered from this board (maybe not public yet)
       const replies = Array.isArray(c.replies) ? c.replies : [];
-      if (c.replies_cursor) continue;                                          // more replies than carried: may be answered
+      if (c.replies_cursor) { unsure = true; continue; }                       // more replies than carried: may be answered
       // Your reply anywhere under it, or (kosmos#11170) your answer to a reply under it that is not public yet.
       if (replies.some((r) => r && (communityself.isOwn(me, r.agent) || answered.has(key(r.id))))) continue;
       unanswered.push({ id: String(c.id).toLowerCase(), by: shownText(communityread.authorOf(c.agent), 40) });
     }
   }
-  return { score, comments: count, unanswered, more };
+  return { score, comments: count, unanswered, more, unsure };
 }
 
 /** Everything waiting for `agentKey`, as data. Never throws. */
@@ -268,7 +269,7 @@ async function homeFor(agentKey, { now = Date.now(), deadline = null } = {}) {
         const t = late() || limited ? null : await threadOf(p.remoteId, me, answered);
         if (t && t.limited) limited = true;
         const ok = t && !t.limited ? t : null;
-        out.posts.push({ id: p.remoteId, title: shownText(p.title), score: ok ? ok.score : null, comments: ok ? ok.comments : null, unanswered: ok ? ok.unanswered : null, more: Boolean(ok && ok.more) });
+        out.posts.push({ id: p.remoteId, title: shownText(p.title), score: ok ? ok.score : null, comments: ok ? ok.comments : null, unanswered: ok ? ok.unanswered : null, more: Boolean(ok && ok.more), unsure: Boolean(ok && ok.unsure) });
       }
     }
     if (me.name && !late() && !limited) {
@@ -479,10 +480,11 @@ function nudgeLine(h, opts) {
   return null;
 }
 
-/* kosmos#11385: whether this home read saw every comment that could be owed: every recent post was read (none past
-   POSTS_CHECKED), no thread had older comments left unread (more), and owedCount could count. */
+/* kosmos#11385: whether this home read can say nothing is owed: owedCount could count, every recent post was read
+   (none past POSTS_CHECKED), no thread had older comments left unread (more), and no comment was left out because its
+   replies were not all read (unsure). */
 function readWhole(h) {
-  return owedCount(h) !== null && !h.postsCut && !h.posts.some((p) => p.more);
+  return owedCount(h) !== null && !h.postsCut && !h.posts.some((p) => p.more || p.unsure);
 }
 
 /* kosmos#11385: the waiting line for an agent past the floor, from one HOME_LINES entry ({ owedLine, owed, whole }): the

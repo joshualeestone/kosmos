@@ -984,12 +984,29 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
   ct.tickOnce(blank.o);
   assert.deepEqual(blank.sent, []);
 
-  // CONTROL: no read of what is waiting (null, a throw, no lineFor) keeps the prompt: an unknown is not "nothing".
+  // No read of what is waiting yet (null, a throw, no lineFor): the agent waits for one, not booked, for up to
+  // READ_WAIT_MS from the first pass that found none, and past that is reminded as before (an unknown is not "nothing").
   for (const lf of [() => null, () => { throw new Error('x'); }, undefined]) {
-    const unread = tickArgs({ dayPostDone: () => true, lineFor: lf });
-    ct.tickOnce(unread.o);
-    assert.deepEqual(unread.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'a missing home read skipped the agent');
+    ct._readWaiting.clear();
+    const first = tickArgs({ dayPostDone: () => true, lineFor: lf });
+    ct.tickOnce(first.o);
+    assert.deepEqual(first.sent, [], 'a missing read sent the prompt before the read had a pass to arrive');
+    assert.equal(first.o.book.size, 0, 'an agent waiting for its read was booked a try');
+    const almost = tickArgs({ dayPostDone: () => true, lineFor: lf, now: NOW + ct.READ_WAIT_MS - 1 });
+    ct.tickOnce(almost.o);
+    assert.deepEqual(almost.sent, [], 'the wait ended early');
+    const past = tickArgs({ dayPostDone: () => true, lineFor: lf, now: NOW + ct.READ_WAIT_MS });
+    ct.tickOnce(past.o);
+    assert.deepEqual(past.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'no read for READ_WAIT_MS still skipped the agent');
   }
+  // A read that arrives ends the wait: a later missing read starts a new one.
+  ct._readWaiting.clear();
+  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
+  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => '', now: NOW + 30 * 60 * 1000 }).o);
+  const fresh = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + ct.READ_WAIT_MS });
+  ct.tickOnce(fresh.o);
+  assert.deepEqual(fresh.sent, [], 'a read that arrived did not end the earlier wait');
+  ct._readWaiting.clear();
   // CONTROL: a refused post (false) and a status that cannot be read (null) keep the prompt, which says a refused post is owed.
   for (const answer of [false, null]) {
     const kept = tickArgs({ dayPostDone: () => answer, lineFor: () => '' });
@@ -1056,6 +1073,7 @@ test('kosmos#11385: readWhole is false when a recent post or older comments were
   const post = (extra) => Object.assign({ unanswered: [], more: false }, extra);
   assert.equal(readWhole({ posts: [post(), post()] }), true, 'CONTROL: every post read, no older comments');
   assert.equal(readWhole({ posts: [post(), post({ more: true })] }), false, 'a thread with older comments unread');
+  assert.equal(readWhole({ posts: [post(), post({ unsure: true })] }), false, 'a comment left out because its replies were not all read');
   assert.equal(readWhole({ posts: [post()], postsCut: true }), false, 'recent posts past POSTS_CHECKED unread');
   assert.equal(readWhole({ posts: [post({ unanswered: null })] }), false, 'an unreadable thread');
   assert.equal(readWhole({}), false, 'no posts read');

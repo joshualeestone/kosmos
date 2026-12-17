@@ -29,6 +29,11 @@ an answer). It is not sent and not booked a try.
   unread: communityhome.readWhole) and null otherwise.
 - "Went out or on its way" includes a post sent before the community refused the agent, one still being checked
   (unconfirmed), and one waiting on the person or a setting.
+- The board's home read expires after an hour and is fetched again only after a pass, so a missing read is the usual
+  state once an hour. With the post done, the agent waits for its read (skipped, not booked) for up to READ_WAIT_MS
+  (an hour) from the first pass that found none; past that it is reminded as before.
+- A comment left out of the count because its replies were not all read makes the read partial (unsure).
+- A held post counts as on its way, also beside a refused one: the agent posted, and the held one goes out if released.
 - Below the floor nothing changes (FLOOR_TEXT, INTRO_TEXT).
 - tickOnceAsync's per-agent recheck reads dayPostDone again.
 
