@@ -1,4 +1,6 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
 /**
  * kosmos#10085: Settings > Computer, "What does reach us". The list is words on a page, so this holds it to the source:
  * every file in engine/, and server.js, that names one of Kosmos's own addresses or a coordinator route is listed here
