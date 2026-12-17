@@ -61,6 +61,21 @@ test('kosmos#11384: the same hold command again keeps the wait and moves the con
   assert.equal(stored(f.id, f.n).onHoldUntil, undefined, 'a bare hold kept the event: the instructions warn of something that does not happen');
 });
 
+test('kosmos#11384: once the date to ask again has passed, the same event with a later date keeps the wait and moves the time', () => {
+  const f = fixture();
+  tasks.setOnHold(f.id, f.n, true, { until: { event: 'CI is green', at: new Date(Date.now() + 3600000).toISOString() } });
+  projects.mutate(f.id, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === f.n ? { ...x, onHoldUntil: { ...x.onHoldUntil, at: new Date(Date.now() - 3600000).toISOString() } } : x)) }));   // the date has passed
+  backdate(f.id, f.n, 2 * 3600000);
+  const old = stored(f.id, f.n).onHoldConfirmedAt;
+  const later = new Date(Date.now() + 2 * 86400000).toISOString();
+  tasks.setOnHold(f.id, f.n, true, { until: { event: 'CI is green', at: later } });
+  const s = stored(f.id, f.n);
+  assert.equal(s.onHold, true);
+  assert.equal(s.onHoldUntil.event, 'CI is green', 'the later date lost the event');
+  assert.equal(s.onHoldUntil.at, later, 'the later date was not kept');
+  assert.ok(Date.parse(s.onHoldConfirmedAt) > Date.parse(old), 'the later date did not move the confirmed time');
+});
+
 test('kosmos#11384: a hold confirmed today says the time; yesterday and older say only the day, as before', () => {
   const f = fixture();
   tasks.setOnHold(f.id, f.n, true, { until: { event: 'the review' } });
