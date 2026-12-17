@@ -727,10 +727,12 @@ function latestOf(rows, cut) {
       /* #7915: and whether it is held, so asking a held question for real starts a new ask, dated now. */
       /* kosmos#11383: a `blocked` also by what it is blocked on (`--on`), so a block re-set on something else is a new
          block, dated now, and is not reminded as a day old. A question keeps its key (its words are the ask; its date
-         places it in the chat, #5943), and the same block reported again stays the same run, as before. */
+         places it in the chat, #5943), and the same block reported again stays the same run, as before. Not a block
+         Kosmos wrote (by 'auto', the report hook's `--on "provider api (<kind>)"`): one outage that changes kind is
+         still one wait (review 1). */
       const key = row.state + '\u0000' + (typeof row.because === 'string' ? row.because : '') + '\u0000' + (project || '')
         + '\u0000' + (row.state === 'needs_you' && row.held === true ? 'held' : '')
-        + '\u0000' + (row.state === 'blocked' && typeof row.on === 'string' ? row.on : '');
+        + '\u0000' + (row.state === 'blocked' && row.by !== 'auto' && typeof row.on === 'string' ? row.on : '');
       if (key !== runKey) { runKey = key; runAt = typeof row.at === 'string' ? row.at : null; runFromFirst = parsed === 0; }
       parsed += 1;
     }

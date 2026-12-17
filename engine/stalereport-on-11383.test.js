@@ -70,3 +70,16 @@ test('#11383 a question keeps its key: the same words with a different --on are 
   ]);
   assert.equal(selfreport.read('askon').askedAt, DAY1);
 });
+
+test('#11383 review 1: adding --on to a block that had none is a new block; a Kosmos-written provider block keeps one run', () => {
+  writeReports('addon', [
+    { state: 'blocked', by: 'agent', because: 'waiting', at: DAY1 },
+    { state: 'blocked', by: 'agent', because: 'waiting', on: 'the release gate', at: LATER },
+  ]);
+  assert.equal(selfreport.read('addon').askedAt, LATER);
+  writeReports('outage', [
+    { state: 'blocked', by: 'auto', on: 'provider api (rate_limit)', at: DAY1 },
+    { state: 'blocked', by: 'auto', on: 'provider api (overloaded)', at: LATER },
+  ]);
+  assert.equal(selfreport.read('outage').askedAt, DAY1, 'one outage that changes kind is one wait');
+});

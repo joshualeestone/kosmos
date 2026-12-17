@@ -27,6 +27,15 @@ new block, dated from when it was set.
 - **Add `--owner` or `--until`.** `--until` already holds a reminder back (untilDefers, #6683); `--owner` was not in the
   report.
 
+## Review 1 (Opus)
+
+- MINOR, fixed: the report hook writes Kosmos's own provider blocks as `blocked --auto --on "provider api (<kind>)"`, so an
+  outage changing kind would have restarted the card's wait time (display only; the reminder skips automatic blocks).
+  A block by 'auto' is keyed as before; tested.
+- MINOR, left: a slightly different `--on` can now hide a stale wait. Changing the free text already could, so the
+  exposure is the same in kind.
+- Gap filled: adding `--on` to a block that had none is a new block; tested.
+
 ## Weakest premise
 
 That the agent's "new wording" went into `--on`. If it changed the free text, the run already restarted and the reminder
