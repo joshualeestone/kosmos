@@ -992,9 +992,14 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
     ct.tickOnce(first.o);
     assert.deepEqual(first.sent, [], 'a missing read sent the prompt before the read had a pass to arrive');
     assert.equal(first.o.book.size, 0, 'an agent waiting for its read was booked a try');
-    const almost = tickArgs({ dayPostDone: () => true, lineFor: lf, now: NOW + ct.READ_WAIT_MS - 1 });
-    ct.tickOnce(almost.o);
-    assert.deepEqual(almost.sent, [], 'the wait ended early');
+    // Passes every 15 minutes, as the board runs them, up to just before the end of the wait.
+    let t = NOW;
+    while (t + ct.TURN_INTERVAL_MS < NOW + ct.READ_WAIT_MS) {
+      t += ct.TURN_INTERVAL_MS;
+      const mid = tickArgs({ dayPostDone: () => true, lineFor: lf, now: t });
+      ct.tickOnce(mid.o);
+      assert.deepEqual(mid.sent, [], 'the wait ended early, at ' + ((t - NOW) / 60000) + ' minutes');
+    }
     const past = tickArgs({ dayPostDone: () => true, lineFor: lf, now: NOW + ct.READ_WAIT_MS });
     ct.tickOnce(past.o);
     assert.deepEqual(past.sent.map(([, t]) => t), [ct.TURN_TEXT, ct.TURN_TEXT], 'no read for READ_WAIT_MS still skipped the agent');
@@ -1006,6 +1011,17 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
   const fresh = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + ct.READ_WAIT_MS });
   ct.tickOnce(fresh.o);
   assert.deepEqual(fresh.sent, [], 'a read that arrived did not end the earlier wait');
+  // A wait that ran out is dropped: the next missing read waits in full.
+  ct._readWaiting.clear();
+  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
+  for (let t = NOW + ct.TURN_INTERVAL_MS; t <= NOW + ct.READ_WAIT_MS; t += ct.TURN_INTERVAL_MS) ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null, now: t }).o);
+  assert.equal(ct._readWaiting.size, 0, 'a wait that ran out was kept');
+  // A wait the passes stopped looking at (the agent was not due for a while) starts over rather than ending at once.
+  ct._readWaiting.clear();
+  ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
+  const back = tickArgs({ dayPostDone: () => true, lineFor: () => null, now: NOW + 2 * ct.READ_WAIT_MS });
+  ct.tickOnce(back.o);
+  assert.deepEqual(back.sent, [], 'an old wait the passes had stopped looking at ended a new one at once');
   ct._readWaiting.clear();
   // CONTROL: a refused post (false) and a status that cannot be read (null) keep the prompt, which says a refused post is owed.
   for (const answer of [false, null]) {
