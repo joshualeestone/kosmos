@@ -490,6 +490,28 @@ test('kosmos#11392: forgetting a name that never reported is not a failure', () 
   assert.equal(selfreport.forget('neverreported11392'), true);
 });
 
+test('kosmos#11392: a self-report file that will not go is said in the log, and the delete still completes', () => {
+  const selfreport = require('./selfreport');
+  leftoverAgent('stuckreport');
+  // A folder where the file should be: rmSync with force (and no recursive) refuses it, as it would a file held open.
+  fs.mkdirSync(selfreport.fileFor('stuckreport'), { recursive: true });
+  const said = [];
+  const realErr = console.error;
+  console.error = (...a) => { said.push(a.join(' ')); };
+  let done;
+  try {
+    assert.equal(selfreport.forget('stuckreport'), false, 'forget did not say it failed');
+    said.length = 0;
+    quiet();
+    done = mac.del('stuckreport');
+  } finally {
+    console.error = realErr;
+    fs.rmSync(selfreport.fileFor('stuckreport'), { recursive: true, force: true });
+  }
+  assert.equal(done.outcome, leftover.OUTCOME.DELETED, done.because);
+  assert.ok(said.some((l) => l.includes('could not clear the self-reports for stuckreport')), 'nothing said in the log: ' + JSON.stringify(said));
+});
+
 test('#5000: a trusted name is put back at the start by the delete, so a new agent under it is not trusted', () => {
   const cs = require('./communitystore');
   leftoverAgent('trusty');

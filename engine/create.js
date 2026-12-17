@@ -7199,7 +7199,7 @@ function createAgentInner(opts) {
      signed in" held every message to a new Grok agent for good. */
   try {
     if (require('./selfreport').forget(name) === false) console.error('create: could not clear the self-reports left under ' + name);
-  } catch { /* best-effort */ }
+  } catch (e) { console.error('create: could not clear the self-reports left under ' + name + ': ' + ((e && e.message) || e)); }
   try { require('./instructionreread').forget(name); } catch { /* kosmos#7149: nor an old agent's copy of what it last read */ }
   const priorTokens = sendertoken.revoke(name);
   if (priorTokens.ok !== true) {

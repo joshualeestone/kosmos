@@ -810,6 +810,8 @@ function read(sessionName) {
 function forget(sessionName) {
   let file;
   try { file = fileFor(sessionName); } catch { return false; }
+  /* Keyed by the name as given, as lostTimesOf keys it; another spelling with the same safeKey keeps its entry, which is
+     harmless: lostTimesOf stats the file first and drops the entry when it is gone. */
   LOST_TIMES.delete(sessionName);
   try { fs.rmSync(file, { force: true }); return true; } catch { return false; }
 }
