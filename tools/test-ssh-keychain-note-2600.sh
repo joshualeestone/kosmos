@@ -3,7 +3,8 @@
 # (a remote SSH session is the usual one) says so in one sentence, with the fix, and goes ahead. A supervised start
 # (launchd, the person's desktop session) and an already-running board say nothing.
 # The CLI is SOURCED (it returns before its dispatch when sourced), so nothing here starts a board; the function is
-# called directly. KOSMOS_UNAME stands in for the platform and KOSMOS_SECURITY_BIN for `security`.
+# called directly. KOSMOS_UNAME stands in for the platform, KOSMOS_SECURITY_BIN for `security`, and KOSMOS_OSASCRIPT_BIN
+# for the question whether the session has a desktop (kosmos#5246); the arms say "none", the SSH case, unless they pass another.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -14,9 +15,11 @@ pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1"; fails=$((fails+1)); }
 # A clean shell: sandbox HOME and KOSMOS_HOME (every path the CLI writes hangs off KOSMOS_HOME), nothing inherited.
 note() {  # [VAR=value...]
-  env -i PATH=/usr/bin:/bin HOME="$T/home" KOSMOS_HOME="$T/kh" "$@" \
+  env -i PATH=/usr/bin:/bin HOME="$T/home" KOSMOS_HOME="$T/kh" KOSMOS_OSASCRIPT_BIN="$T/osa-none" "$@" \
     bash -c '. "$1/install/kosmos" >/dev/null 2>&1; keychain_note; echo "rc=$?"' _ "$REPO"
 }
+session() { printf '#!/bin/sh\n%s\n' "$2" > "$T/osa-$1"; chmod +x "$T/osa-$1"; printf '%s' "$T/osa-$1"; }   # <name> <what it runs>
+session none 'echo none' >/dev/null
 SAID="cannot read this computer's Keychain"
 # A stand-in `security`: records its arguments, then answers with the code asked for (or hangs).
 stub() {  # <name> <exit code | hang>
@@ -33,6 +36,23 @@ case "$out" in *'SSH session is the usual reason'*) case "$out" in *'Tell the pe
 case "$out" in *'rc=0'*) pass "and goes ahead (advice, never a refusal)" ;; *) fail "the note did not return 0: $out" ;; esac
 [ "$(cat "$T/s36.args" 2>/dev/null)" = "show-keychain-info" ] && pass "it asks exactly 'security show-keychain-info' (the default keychain, the one claude reads)" \
   || fail "the probe was asked: '$(cat "$T/s36.args" 2>/dev/null)'"
+
+# kosmos#5246: with a desktop, the keychain check can leave macOS's password window up, so it must not run at all. Each
+# stand-in `security` here would answer 36, so a check that did run would also give the note.
+unasked() {  # <stub name> <what> <output>
+  if [ -e "$T/$1.args" ]; then fail "$2: the keychain was asked"; else pass "$2: the keychain is never asked"; fi
+  case "$3" in *"$SAID"*) fail "$2: gave the note" ;; *'rc=0'*) pass "$2: no note, and the start goes ahead" ;; *) fail "$2: did not return 0: $3" ;; esac
+}
+unasked d36 "a session with a desktop" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub d36 36)" KOSMOS_OSASCRIPT_BIN="$(session desk 'echo desktop')")"
+unasked e36 "macOS does not say" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub e36 36)" KOSMOS_OSASCRIPT_BIN="$(session empty 'exit 1')")"
+unasked m36 "no osascript" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub m36 36)" KOSMOS_OSASCRIPT_BIN="$T/no-such-osascript")"
+t0=$(date +%s); out="$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub h36 36)" KOSMOS_OSASCRIPT_BIN="$(session slow 'exec sleep 10')" 2>&1)"; t1=$(date +%s)
+unasked h36 "the desktop question hangs" "$out"
+[ $((t1 - t0)) -le 6 ] && pass "and that question is cut within its 3 s bound (took $((t1 - t0)) s)" || fail "a hung desktop question held the start for $((t1 - t0)) s"
+if [ "$(uname -s)" = Darwin ]; then   # the real question, on the Mac this runs on: it touches no keychain
+  real="$(env -i PATH=/usr/bin:/bin HOME="$T/home" KOSMOS_HOME="$T/kh" bash -c '. "$1/install/kosmos" >/dev/null 2>&1; _session_desktop' _ "$REPO")"
+  case "$real" in desktop|none) pass "the real question is answered here: $real" ;; *) fail "the real question gave: '$real'" ;; esac
+else echo "SKIP  the real desktop question needs macOS"; fi
 
 out="$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub s0 0)")"
 case "$out" in *"$SAID"*) fail "CONTROL: rc 0 (the Keychain answers) gave the note" ;; *) pass "CONTROL: rc 0 (the Keychain answers) says nothing" ;; esac
