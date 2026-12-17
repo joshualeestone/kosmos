@@ -216,12 +216,26 @@ function check(name, pass, detail) {
       const reloaded = await meet(false);
       await wiz.evaluate(() => { window.INTERRUPTED = { ...window.INTERRUPTED, interruptedAt: '2026-12-16T02:00:00.000Z' }; });
       const next = await meet(false);
+      // Met on the poll while setup is closed, with Claude's own install question left open: shown at the next opening.
+      const closed = await wiz.evaluate(async () => {
+        window.INTERRUPTED = { ...window.INTERRUPTED, interruptedAt: '2026-12-16T03:00:00.000Z' };
+        document.getElementById('fr-claude-confirm').hidden = false;
+        document.getElementById('firstrun').hidden = true;
+        FR_CONN_LAST = null; frPaintConnect(window.INTERRUPTED);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const kept = localStorage.getItem(FR_INTERRUPTION_SEEN_KEY);
+        document.getElementById('firstrun').hidden = false;
+        return { kept };
+      });
+      const reopened = await meet(false);
       const at = `${engine} ${width}x${height}`;
       check(`${at}: why a connection was interrupted is in view the first time it is met`, first.inView, JSON.stringify(first));
       check(`${at}: CONTROL: without the reveal it is out of view`, without.drawn && !without.inView && without.scrollTop === 0, JSON.stringify(without));
       check(`${at}: the same interruption does not move the page again, coming back or after a reload`,
         again.drawn && again.scrollTop === 0 && reloaded.drawn && reloaded.scrollTop === 0, JSON.stringify({ again, reloaded }));
       check(`${at}: a new interruption is brought into view`, next.inView, JSON.stringify(next));
+      check(`${at}: one that came while setup was closed is brought into view when it is opened, past Claude's own question`,
+        closed.kept === '2026-12-16T02:00:00.000Z' && reopened.inView, JSON.stringify({ closed, reopened }));
     }
 
     // 7. #11253: the board's answer about the old interruption comes late, after another provider's form was opened. The page
@@ -243,7 +257,7 @@ function check(name, pass, detail) {
                 if (/\/apikey$/.test(String(u))) return { ok: false, json: async () => ({ error: 'That key was refused. Check it and try again.' }) };
                 return realFetch(u, o);
               };
-              if (!on) frProviderFormOpen = () => false;
+              if (!on) frMayMoveToClaude = () => true;
               frOpen(); frGo(1); frGo(5);
               frKeyedChoose(provider, 'key');
             }, [which, guard]);
