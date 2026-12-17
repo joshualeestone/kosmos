@@ -59,7 +59,7 @@ const OWN = {
 };
 // What is the same for every agent on this computer. tmux keeps these, with their values.
 const SHARED = {
-  SSH_AUTH_SOCK: '/agent/sock', LANG: 'en_US.UTF-8', TZ: 'America/Chicago', SHELL: '/bin/sh',
+  SSH_AUTH_SOCK: '/agent/sock', LANG: 'en_US.UTF-8', LC_PAPER: 'en_GB.UTF-8', LD_LIBRARY_PATH: '/opt/tmux/lib', TZ: 'America/Chicago', SHELL: '/bin/sh',
   XDG_RUNTIME_DIR: '/run/user/501', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/501/bus',
   HTTPS_PROXY: 'http://proxy.example:3128', NODE_EXTRA_CA_CERTS: '/etc/company ca.pem', AWS_CA_BUNDLE: '/etc/company.pem',
 };

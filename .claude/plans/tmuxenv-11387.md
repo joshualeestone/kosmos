@@ -6,7 +6,7 @@ Card: kosmos#11387 (follow-up of #11382).
 After a reboot, launchd starts every agent at once, and usually an agent's `tmux new-session` is what starts the tmux server. tmux then copies that client's whole environment into the server's global one, and every later pane on the machine inherits it: one agent's board port, token or provider key. #11382 removed the four account variables. The rest still leaked.
 
 ## Change
-- `bin/agent-supervisor.sh`, `tmux_new_session`: every exported variable is dropped before `new-session` except a short list that is the same for every agent of this person (tmux's own update-environment names, what tmux reads, home and shell, language, the desktop session, proxies and certificates).
+- `bin/agent-supervisor.sh`, `tmux_new_session`: every exported variable is dropped before `new-session` except a short list that is the same for every agent of this person (tmux's own update-environment names, what tmux reads or needs to start, home and shell, language, the desktop session, proxies and certificates).
 - What an agent's own pane needs already goes to it by `-e` or the one-use secrets file. On a running server a client's other variables were never used, so no pane could rely on them.
 
 ## Decisions
