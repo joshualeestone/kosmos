@@ -87,6 +87,7 @@ async function arm(browser, cloud) {
   check('every line under "On until you turn it off" has a link that opens its switch', ON.length === 3 && ON.every((l) => l.opens === true), JSON.stringify(ON));
   check('no line in the other groups claims a switch', USE.length === 6 && ALWAYS.length === 3 && USE.concat(ALWAYS).every((l) => l.opens === null), JSON.stringify([USE, ALWAYS]));
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
+  check('Kosmos+ box: only an own computer is told connections are end-to-end encrypted', /Connections are end-to-end encrypted, and every new device requires approval\./.test(own.plus) && !/Every new device/.test(own.plus) && /Every new device requires approval\./.test(cloud.plus) && !/Connections are end-to-end/.test(cloud.plus), own.plus.slice(0, 170) + ' | ' + cloud.plus.slice(0, 170));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
   const touch = await browser.newPage({ viewport: { width: 390, height: 900 }, hasTouch: true, isMobile: true });
   await touch.goto('file://' + PAGE);
