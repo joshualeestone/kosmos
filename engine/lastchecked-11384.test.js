@@ -80,7 +80,8 @@ test('kosmos#11384: the agents\' instructions say to run the same hold command a
   const f = fixture();
   tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges' } });
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
-  assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with the same `--until-event`\s+and `--until`: the board then shows when you last confirmed it/);
+  assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with the same `--until-event`\s+and `--until` \(a later `--until` once that date has passed\): the board then shows when you last confirmed it/);
+  assert.match(text, /A hold waiting on the person \(`--for-you`\) shows when you asked them instead\./);
   // It follows the --until-event line it refers to ("such a wait").
   assert.ok(text.indexOf('Each time you check on such a wait') > text.indexOf('`--until-event "<what it waits for>"`'), 'the line came before the one it refers to');
 });

@@ -100,8 +100,8 @@ function chk(ok, label, extra) {
       await page.selectOption('#tk-hold-task', '2');
       chk(await page.isEnabled('#tk-hold-save'), `${tag} choosing task 2 turns Save on`);
       await page.click('#tk-hold-save');
-      await waitText(page, '#tk-hold-until', /^Waiting for task 2 to close\.$/);
-      chk(await text(page, '#tk-hold-until') === 'Waiting for task 2 to close.' && JSON.stringify(stored(p.id, 1).onHoldUntil) === '{"task":2}'
+      await waitText(page, '#tk-hold-until', /^Waiting for task 2 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/);   // kosmos#11384: no reason, so the time is here
+      chk(/^Waiting for task 2 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/.test(await text(page, '#tk-hold-until') || '') && JSON.stringify(stored(p.id, 1).onHoldUntil) === '{"task":2}'
         && await page.isDisabled('#tk-hold-save') && await text(page, '#tk-hold-msg') === 'Saved.',
         `${tag} Save stores { task: 2 } and the line says Waiting for task 2 to close.`, JSON.stringify([await text(page, '#tk-hold-until'), stored(p.id, 1).onHoldUntil]));
       await waitText(page, '#tk-activity', /Put on hold until task #2 is closed/);
@@ -191,7 +191,7 @@ function chk(ok, label, extra) {
       chk(await text(page, '#tk-hold-msg') === 'This is already on hold, so nothing changed.'
         && JSON.stringify(s3.onHoldUntil) === '{"task":1}' && s3.onHoldByPerson !== true && s3.onHold === true,
         `${tag} Put on hold on a stale page changes nothing: the agent's condition stays, the hold stays the agent's`, JSON.stringify(s3));
-      chk(await text(page, '#tk-hold-until') === 'Waiting for task 1 to close.' && await page.isVisible('#tk-hold-takeover') && await text(page, '#tk-hold') === 'Take off hold',
+      chk(/^Waiting for task 1 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/.test(await text(page, '#tk-hold-until') || '') && await page.isVisible('#tk-hold-takeover') && await text(page, '#tk-hold') === 'Take off hold',
         `${tag} the page then shows it: Waiting for task 1 to close., and Saving makes this hold yours`, await text(page, '#tk-hold-until'));
 
       /* kosmos#10951: an agent's hold that waits for an outside event says it as written, even words that read as a date
@@ -199,8 +199,8 @@ function chk(ok, label, extra) {
       tasks.setOnHold(p.id, 3, true, { until: { event: 'December 20, 2026' } });
       await page.evaluate(async () => { await pjReload(); });
       await waitText(page, '#tk-hold-until', /^Waiting for: /);
-      chk(await text(page, '#tk-hold-until') === 'Waiting for: December 20, 2026.',
-        `${tag} an event reads as written ("Waiting for: December 20, 2026."), never as a time`, await text(page, '#tk-hold-until'));
+      chk(/^Waiting for: December 20, 2026\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/.test(await text(page, '#tk-hold-until') || ''),
+        `${tag} an event reads as written ("Waiting for: December 20, 2026."), never as a time, and with no reason says when it was last confirmed (kosmos#11384)`, await text(page, '#tk-hold-until'));
       /* kosmos#10958: an event with a date to ask again says both, keeps the event in the Wait-for select, and Save keeps
          the pair whole when another field changes (it sends the stored condition back unchanged). */
       const askAt = new Date(Date.now() + 7 * 86400000).toISOString();
@@ -217,7 +217,7 @@ function chk(ok, label, extra) {
       tasks.setOnHold(p.id, 3, false, { viaScreen: true });
       tasks.setOnHold(p.id, 3, true, { until: { event: 'December 20, 2026' } });   // back as the steps below expect it
       await page.evaluate(async () => { await pjReload(); });
-      await waitText(page, '#tk-hold-until', /^Waiting for: December 20, 2026\.$/);
+      await waitText(page, '#tk-hold-until', /^Waiting for: December 20, 2026\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/);
       // Review 2: the Wait-for select agrees with the line, and leaving the event clears it while the hold stays.
       chk(await page.inputValue('#tk-hold-for') === 'event' && await page.isHidden('#tk-hold-for-when'),
         `${tag} the Wait-for select shows An outside event, with no Until row`, await page.inputValue('#tk-hold-for'));
@@ -229,7 +229,7 @@ function chk(ok, label, extra) {
       tasks.setOnHold(p.id, 3, false, { viaScreen: true });   // Save made it the person's; back to an agent's hold
       tasks.setOnHold(p.id, 3, true, { until: { task: 1 } });   // back as the steps below expect it
       await page.evaluate(async () => { await pjReload(); });
-      await waitText(page, '#tk-hold-until', /^Waiting for task 1 to close\.$/);
+      await waitText(page, '#tk-hold-until', /^Waiting for task 1 to close\. Last confirmed today at \d{1,2}:\d{2}\b[^.]*\.$/);
 
       /* Review 1: Save on a page that has not seen an agent take the hold off changes nothing (it would put the task back
          on hold as the person's). */
