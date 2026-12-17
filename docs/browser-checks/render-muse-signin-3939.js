@@ -122,7 +122,7 @@ const chk = (ok, label, extra) => {
     return { off: o.dataset.off || '', pill: pill ? pill.textContent : null };
   });
   chk(offPill.off === '' && offPill.pill === 'Coming soon', 'flag off: no reason on the option, and the row\'s pill reads Coming soon', JSON.stringify(offPill));
-  chk(/xAI Grok and Alibaba Qwen work today/.test((await G('acct-add-in')).text), 'flag off: the intro names the five that work today (#5977 added Qwen)');
+  chk(await q(() => { const el = document.getElementById('acct-add-in'); return el.hidden && el.textContent === ''; }), 'flag off: Add a provider has no intro (#9760)');
   for (const bad of [500, 'throw']) {
     await q((b) => { window.__museOn = true; window.__museRead = b; closeAcctAdd(); openAcctAdd(); }, bad);
     await settle();
@@ -134,7 +134,7 @@ const chk = (ok, label, extra) => {
   await q(() => { window.__museOn = true; closeAcctAdd(); openAcctAdd(); });
   await settle();
   chk(await q(() => document.querySelector('#acct-provider-pick option[value="meta"]').disabled === false), 'flag on: the Meta option is live');
-  chk(/Alibaba Qwen and Meta Muse work today/.test((await G('acct-add-in')).text), 'flag on: the intro names Meta Muse too', (await G('acct-add-in')).text);
+  chk(await q(() => { const el = document.getElementById('acct-add-in'); return el.hidden && el.textContent === ''; }), 'flag on: still no intro (#9760)', (await G('acct-add-in')).text);
   await choose('meta');
   await settle();
   const shown = await q(() => ({
@@ -393,7 +393,6 @@ const chk = (ok, label, extra) => {
   await q(() => document.getElementById('acct-muse-cancel').click()); await settle();
 
   /* ---- round 5 of review ---- */
-  chk(await q(() => ACCT_ADD_INTRO_MUSE !== ACCT_ADD_INTRO && /Meta Muse/.test(ACCT_ADD_INTRO_MUSE)), 'the Muse intro is derived from the stock one and really differs');
   // The latest read wins: an older answer (off) landing after a newer one (on) changes nothing.
   await q(() => { closeAcctAdd(); window.__museOn = false; window.__holdMuse = new Promise((r) => { window.__releaseMuse = r; }); openAcctAdd(); });
   await settle();

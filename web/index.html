@@ -16149,7 +16149,7 @@ window.kosmosMeasureScrollbarWidth();
 <div class="rm-back" id="acct-add-modal" hidden>
   <div class="rm-box rm-box-form" id="acct-add-dialog" role="dialog" aria-modal="true" aria-labelledby="acct-add-t" aria-describedby="acct-add-in acct-policy-note">
     <h2 class="rm-title" id="acct-add-t">Add a provider</h2>
-    <p class="rm-small" id="acct-add-in">Pick which AI provider you want to connect. Anthropic Claude, OpenAI, Google Gemini, xAI Grok and Alibaba Qwen work today; the rest are listed so you can see what is coming.</p>
+    <p class="rm-small" id="acct-add-in" hidden></p>
     <!-- kosmos#8938: the AI providers a company's or family's policy allows (acctPolicyNote). -->
     <p class="rm-small" id="acct-policy-note" hidden></p>
     <div class="field" id="acct-provider-field">
@@ -37039,15 +37039,9 @@ let ACCT_REAUTH_DIR = null;
    reauth (the dangerous stale-dir direction that rule guards). */
 let ACCT_OPENAI_REAUTH_DIR = null;
 const ACCT_ADD_TITLE = 'Add a provider';
-const ACCT_ADD_INTRO = 'Pick which AI provider you want to connect. Anthropic Claude, OpenAI, Google Gemini, xAI Grok and Alibaba Qwen work today; the rest are listed so you can see what is coming.';
-// #3939: derived from the stock sentence, so the two cannot drift (round 5).
-const ACCT_ADD_INTRO_MUSE = ACCT_ADD_INTRO.replace('xAI Grok and Alibaba Qwen', 'xAI Grok, Alibaba Qwen and Meta Muse');   // #5977
-/* #5977 UI review 3: on Windows (no Qwen agents yet) either intro without Qwen. One function, so the Muse swap and
-   the Windows rewrite cannot leave each other's sentence behind. */
-function acctAddIntroWin(text) {
-  return String(text).replace('Google Gemini, xAI Grok and Alibaba Qwen', 'Google Gemini and xAI Grok')
-    .replace('xAI Grok, Alibaba Qwen and Meta Muse', 'xAI Grok and Meta Muse');
-}
+/* #9760 (Josh 12-17 10:21, only what a person needs to use it; Splinter agreed 10:25): Add a provider has no intro
+   sentence. The menu marks what is not ready "Coming soon", so the list of what works today (and its Muse and Windows
+   versions) went with it. The line stays, empty and hidden, for Sign in again's own sentence. */
 /* The stock warning says to sign in to the Claude account you WANT, which is the
    correct instruction when adding one and too loose here: it must be this one. */
 function acctReauthChrome(on, email) {
@@ -37058,6 +37052,7 @@ function acctReauthChrome(on, email) {
   if (on) {
     t.textContent = 'Sign in again';
     intro.textContent = 'This signs in again as ' + (email || 'this account') + ' and updates the account you already have. It does not make a second one.';
+    intro.hidden = false;
     /* #1760: esc() the email here. This is the one board sink that put a dynamic
        account string into innerHTML raw -- the intro line above uses textContent,
        and every other account/name path in this file (acctRowHtml, card, the
@@ -37069,7 +37064,8 @@ function acctReauthChrome(on, email) {
     add.textContent = 'Sign in again';
   } else {
     t.textContent = ACCT_ADD_TITLE;
-    intro.textContent = ACCT_ADD_INTRO;
+    intro.textContent = '';
+    intro.hidden = true;   // #9760: Add a provider has no intro
     warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the Claude account you want in your browser.</b> Kosmos never sees your password, and any account you already have stays connected.';
     add.textContent = 'Start the sign-in';
   }
@@ -39709,13 +39705,11 @@ function openAcctAdd(ev) {
   ACCT_REAUTH_DIR = null;
   ACCT_OPENAI_REAUTH_DIR = null;
   acctReauthChrome(false);
-  /* #5977 UI review 2: on Windows Kosmos cannot start a Qwen agent yet, so Qwen is listed as coming and the intro
-     does not say it works today (nobody downloads 4.7 GB for an agent that will be refused). */
+  /* #5977 UI review 2: on Windows Kosmos cannot start a Qwen agent yet, so Qwen is listed as coming (nobody downloads
+     4.7 GB for an agent that will be refused). */
   if (typeof onWindows === 'function' && onWindows()) {
     const q = sel && sel.querySelector ? sel.querySelector('option[value="alibaba"]') : null;
     if (q) { q.disabled = true; q.textContent = 'Alibaba Qwen · coming to Windows'; q.dataset.off = 'Coming to Windows'; }
-    const intro = document.getElementById('acct-add-in');
-    if (intro && (intro.textContent === ACCT_ADD_INTRO || intro.textContent === ACCT_ADD_INTRO_MUSE)) intro.textContent = acctAddIntroWin(intro.textContent);
   }
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
@@ -40808,13 +40802,6 @@ async function museAsk() {
     const sel = opt.parentElement;
     if (sel && sel.dataset && sel.dataset.pcombo) sel.value = sel.value;  // eslint-disable-line no-self-assign
   }
-  /* The dialog's intro names what works today (round 3): with Meta Muse live it says so. Only the plain
-     Add screen's sentence is swapped, never a sign-in again's. */
-  const intro = document.getElementById('acct-add-in');
-  /* #5977 UI review 3: on Windows the same swap in its no-Qwen wording (acctAddIntroWin), whichever form is shown. */
-  const winIntro = typeof onWindows === 'function' && onWindows() && typeof acctAddIntroWin === 'function';
-  const say = (x) => (winIntro ? acctAddIntroWin(x) : x);
-  if (intro && [ACCT_ADD_INTRO, ACCT_ADD_INTRO_MUSE].some((x) => intro.textContent === x || intro.textContent === say(x))) intro.textContent = say(on ? ACCT_ADD_INTRO_MUSE : ACCT_ADD_INTRO);
   return on;
 }
 /* Whether Meta Muse is offered right now: the option's own state, the one fact museAsk sets (round 1). */
