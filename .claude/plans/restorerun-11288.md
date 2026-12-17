@@ -62,7 +62,7 @@ that card open; correct the comment when touching the file.
 - Each state of the panel, light and dark, phone and computer; through Kosmos+, the second step for every action and no file names.
 
 ## Not here
-The walk on a hosted runner (slice 7).
+The walk (slice 7). On production, not a hosted runner: a board trusts only production escrowd's keys (kosmos#11288, 12-17).
 
 ## As built (12-16)
 - `engine/companyrestore.js` asks where the restore is (`look`), lists its backups, restores one and reports it done.
