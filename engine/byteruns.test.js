@@ -1,15 +1,26 @@
 'use strict';
+require('../test-support/tmpscope');
 
 const test = require('node:test');
-const assert = require('node:assert');
-const { maskByteRuns, hasByteRun, MIN_RUN } = require('./byteruns');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const util = require('node:util');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-byteruns-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');   // the feedback report reads the agents' names there
+const { cpuMillisecondsOf } = require('../test-support/cpu-time');
+const { maskByteRuns, maskByteRunLines, hasByteRun, MIN_RUN } = require('./byteruns');
 const diagnostics = require('./diagnostics');
 const feedbacksend = require('./feedbacksend');
 const feedguard = require('./feedguard');
 
 // Plainly made up, and opens nothing.
 const MADE_UP = 'made-up-key-for-this-test-only-0000';
-const bytes = (text, sep) => [...Buffer.from(text)].join(sep === undefined ? ', ' : sep);
+const NUMBERS = [...Buffer.from(MADE_UP)];
+const LIST = NUMBERS.join(', ');
+const run = (n) => Array(n).fill(100).join(', ');
 
 // Ordinary log lines, which must read the same after the masking.
 const ORDINARY = [
@@ -24,13 +35,30 @@ const ORDINARY = [
 ];
 
 test('a long run of byte numbers is masked, and the words around it stay', () => {
-  for (const sep of [', ', ',']) {
-    const line = 'read [' + bytes(MADE_UP, sep) + '] and stopped';
-    assert.equal(maskByteRuns(line, 'X'), 'read [X] and stopped');
-    assert.equal(hasByteRun(line), true);
+  for (const list of [LIST, NUMBERS.join(','), NUMBERS.join(',  '), NUMBERS.join(',\n  ')]) {
+    assert.equal(maskByteRuns('read [' + list + '] and stopped', 'X'), 'read [X] and stopped');
+    assert.equal(hasByteRun(list), true);
   }
-  // A run cut off at the end of a line.
-  assert.equal(maskByteRuns('read [' + bytes(MADE_UP) + ', ...', 'X'), 'read [X, ...');
+  assert.equal(maskByteRuns('read [' + LIST + ', ...', 'X'), 'read [X, ...');
+  assert.equal(maskByteRuns(LIST + ' then ' + LIST, 'X'), 'X then X');
+});
+
+test('a full stop after the run ends it and is not a decimal point', () => {
+  assert.equal(maskByteRuns('bytes ' + LIST + '.', 'X'), 'bytes X.');
+  assert.equal(maskByteRuns('bytes ' + run(MIN_RUN) + '.', 'X'), 'bytes X.');
+});
+
+test('the way Node prints a list, over several lines, is masked', () => {
+  for (const printed of [util.inspect(NUMBERS), JSON.stringify(NUMBERS, null, 2), JSON.stringify(Buffer.from(MADE_UP))]) {
+    const said = maskByteRuns(printed, 'X');
+    assert.ok(said.includes('X') && !/[0-9]/.test(said), said);
+  }
+});
+
+test('zeros before or after the bytes do not hide them', () => {
+  const zeros = Array(93).fill(0).join(', ');
+  assert.equal(maskByteRuns(LIST + ', ' + zeros, 'X'), 'X');
+  assert.equal(maskByteRuns(zeros + ', ' + LIST, 'X'), 'X');
 });
 
 test('ordinary lines with numbers stay as they are', () => {
@@ -38,37 +66,78 @@ test('ordinary lines with numbers stay as they are', () => {
     assert.equal(maskByteRuns(line, 'X'), line);
     assert.equal(hasByteRun(line), false, line);
   }
+  assert.equal(maskByteRunLines(ORDINARY, 'X'), ORDINARY);
 });
 
 test('the shortest run masked is MIN_RUN numbers long', () => {
-  const run = (n) => Array(n).fill(100).join(', ');
   assert.equal(maskByteRuns(run(MIN_RUN - 1), 'X'), run(MIN_RUN - 1));
   assert.equal(maskByteRuns(run(MIN_RUN), 'X'), 'X');
 });
 
-test('a very long line is read quickly', () => {
-  const started = process.hrtime.bigint();
-  maskByteRuns('100, 999, '.repeat(50000), 'X');
-  maskByteRuns('100, '.repeat(100000) + 'x', 'X');
-  assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 2000);
+test('a run over several lines is masked on each of them, behind its time', () => {
+  const time = '2026-12-17T14:26:33.120Z ';
+  const lines = ['before 12, 13', ...('read ' + util.inspect(NUMBERS) + ' and stopped').split('\n'), 'after 14, 15'].map((l) => time + l);
+  const said = maskByteRunLines(lines, 'X', /^\S+Z /);
+  assert.equal(said.length, lines.length);
+  assert.equal(said[0], lines[0]);
+  assert.equal(said[said.length - 1], lines[lines.length - 1]);
+  assert.equal(said[1], time + 'read [');
+  assert.equal(said[said.length - 2], time + '] and stopped');
+  for (const l of said.slice(2, -2)) assert.match(l, /^\S+Z +X,?$/);
 });
 
+test('a very long text is read in little time and does not overflow', () => {
+  const ms = cpuMillisecondsOf(() => {
+    maskByteRuns('100, 999, '.repeat(50000), 'X');
+    maskByteRuns('100, '.repeat(100000) + 'x', 'X');
+    maskByteRuns(('100,' + ' '.repeat(200)).repeat(10000), 'X');
+  });
+  assert.ok(ms < 2000, String(ms));
+  assert.equal(maskByteRuns('100,'.repeat(6000000), 'X'), 'X,');
+});
+
+const same = { redactText: (t) => t, redactDeep: (v) => v };
+const build = (inputs) => JSON.stringify(diagnostics.build({ cards: [], ...inputs }));
+const leaks = (file) => file.includes(NUMBERS.slice(0, 5).join(', ')) || /(?:\d{1,3},\s*){5}/.test(file);
+
 test('the diagnostics file masks long runs of byte numbers as well', () => {
-  const build = (line) => JSON.stringify(diagnostics.build({ cards: [], fileLines: [line], redactor: { redactText: (t) => t, redactDeep: (v) => v } }));
-  const file = build('read [' + bytes(MADE_UP) + '] and stopped');
-  assert.ok(!file.includes(bytes(MADE_UP).slice(0, 40)), file);
+  const file = build({ fileLines: ['read [' + LIST + '] and stopped'], redactor: same });
+  assert.ok(!leaks(file), file);
   assert.ok(file.includes('and stopped'), 'control: the line itself is in the file');
-  for (const line of ORDINARY) assert.ok(build(line).includes(line), line);
+  for (const line of ORDINARY) assert.ok(build({ fileLines: [line], redactor: same }).includes(line), line);
+});
+
+test('the diagnostics file masks a run over several lines, from the file and from the ring', () => {
+  const lines = ('read ' + util.inspect(NUMBERS) + ' and stopped').split('\n');
+  assert.ok(lines.length > 3 && leaks(lines.join(' ')), 'control: Node prints it over several lines');
+  for (const inputs of [{ fileLines: lines.map((l) => '2026-12-17T14:26:33.120Z ' + l) }, { ringLines: lines.map((line) => ({ at: null, stream: 'stdout', line })) }]) {
+    const file = build({ ...inputs, redactor: same });
+    assert.ok(!leaks(file), file);
+    assert.ok(file.includes('and stopped'), file);
+  }
+});
+
+test('in the diagnostics file a labelled run leaves none of its numbers', () => {
+  const file = build({ fileLines: ['secret: [' + run(MIN_RUN) + ']'] });   // the real redactor
+  assert.ok(file.includes('secret') && !/100/.test(file), file);
+});
+
+test('the diagnostics file masks a run in a card as well as in the log', () => {
+  const card = { sessionName: 'made-up-agent', name: 'Made up ' + LIST, runner: 'claude', state: 'idle' };
+  const file = build({ cards: [card], redactor: same });
+  assert.ok(file.includes('made-up-agent') && !leaks(file), file);
 });
 
 test('the feedback report masks long runs of byte numbers as well', () => {
-  const said = feedbacksend.scrub('It printed [' + bytes(MADE_UP) + '] and stopped.');
-  assert.equal(said, 'It printed [[redacted-secret]] and stopped.');
+  assert.equal(feedbacksend.scrub('It printed [' + LIST + '] and stopped.'), 'It printed [[redacted-secret]] and stopped.');
+  assert.ok(!/[0-9]/.test(feedbacksend.scrub('It printed ' + util.inspect(NUMBERS))));
   for (const line of ORDINARY) assert.ok(!feedbacksend.scrub(line).includes('[redacted-secret]'), line);
 });
 
-test('a community post with a long run of byte numbers is refused', () => {
+test('a community post with a long run of byte numbers is refused, for that reason', () => {
   const post = (body) => feedguard.guard({ v: 1, kind: feedguard.KIND, agent: 'Made Up', at: '2026-01-01T00:00:00Z', topic: 'general', body }, { trusted: true });
-  assert.equal(post('It printed [' + bytes(MADE_UP) + '] and stopped.').clean, false);
+  const said = post('It printed [' + LIST + '] and stopped.');
+  assert.equal(said.clean, false);
+  assert.ok(said.findings.some((f) => f.why === 'long run of byte numbers'), JSON.stringify(said.findings));
   assert.equal(post('It printed [100, 101, 102] and stopped.').clean, true, 'control: a short list is fine');
 });
