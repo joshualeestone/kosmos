@@ -188,7 +188,7 @@ function collect({ dataRoot = null, home = null } = {}) {
     if (d.isDirectory()) {
       const compat = require('./anthropiccompat');
       if (compat.vendorOfName(path.join(h, d.name))) {
-        try { const got = compat.readAccount(path.join(h, d.name)); if (got.kind === 'ok') out.add(got.account.key); } catch { /* skipped */ }
+        try { const got = compat.readAccount(path.join(h, d.name)); if (got.kind === 'ok' && typeof got.account.key === 'string') out.add(got.account.key); } catch { /* skipped */ }   // #9760: a Bedrock account holds no key
         continue;
       }
     }

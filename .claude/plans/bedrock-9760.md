@@ -65,5 +65,10 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
   the moment a menu row appears (1b removes it).
 - The add route refuses an AWS-kind vendor even with its switch on (round 1): it takes keys only, and 1b brings the
   profile form and its route together.
+- Engine tables that name every vendor: the org rollup's provider list and the model line (clilists) know
+  bedrock; the account-move chat word (engine/accountmove.js moveChatWord) does NOT yet, because a test pins that map
+  to the page's keyed-provider set (ACCT_KEYED_ROUTE), and the page gains Bedrock only in 1b. 1b adds it to both.
+- The board's known-secrets collector skips a vendor account with no key (round 2: a Bedrock folder made it throw,
+  and the caught throw turned off masking by value for every secret).
 - Model defaults for a Bedrock agent: Sonnet, Opus and Haiku ids from the row; the small, fast model is Haiku.
 - Tests: 66 in the four vendor files, 352 in the eleven other files that name the touched code; all pass.

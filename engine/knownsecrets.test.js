@@ -140,3 +140,19 @@ test('#4111 isPublicName: a public part and no secret part', () => {
     'MODEL_PASSPHRASE', 'REGION_BEARER', 'model.api-key', 'model-secret', 'modelToken', 'REGION_TOKEN_VERSION', 'CF_ZONE_ID', 'SESSION_ID', 'ID',
     'PRIVKEY_VERSION', 'APITOKEN_MODEL', 'SECRETKEY_REGION', 'ACCESSKEY_VERSION', 'apiKeyModel', 'APIVERSION', 'MODELNAME']) assert.equal(isPublicName(n), false, n);
 });
+
+test('#9760 a Bedrock account (no key) beside a DeepSeek one: collect still returns every held value', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-known-br-')));
+  try {
+    const data = path.join(root, 'data');
+    const home = path.join(root, 'home');
+    const put = (p, text) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+    put(path.join(data, 'board.token'), 'boardtoken0123456789abcdef\n');
+    put(path.join(home, '.kosmos-bedrock-acme', 'kosmos-vendor.json'), JSON.stringify({ vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme', region: 'us-east-1' }));
+    put(path.join(home, '.kosmos-deepseek-x', 'kosmos-vendor.json'), JSON.stringify({ vendor: 'deepseek', model: 'deepseek-chat', key: 'sk-deepseek-0123456789abcdef' }));
+    const got = new Set(collect({ dataRoot: data, home }));
+    assert.ok(got.has('sk-deepseek-0123456789abcdef'), 'the DeepSeek key was not held (a Bedrock folder beside it broke the read)');
+    assert.ok(got.has('boardtoken0123456789abcdef'), 'the board token was not held');
+    assert.ok(!got.has('acme'), 'a profile name is not a secret');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
