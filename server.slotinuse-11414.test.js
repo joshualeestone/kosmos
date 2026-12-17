@@ -167,6 +167,29 @@ test('#11414 another Claude account skips a signed-out folder an agent names', a
   }
 });
 
+test('#11414 when an agent\'s launch file cannot be read, a nameless add takes a new folder, never an existing one', { skip: SKIP_FAKE_RUNNER }, async () => {
+  const f = { codex: signedOut('codex', 1), claude: signedOut('claude', 1) };
+  const made = [];
+  const realRead = create.readJob;
+  create.readJob = (n, ...rest) => { if (n === 'unread-11414') throw new Error('EACCES'); return realRead(n, ...rest); };
+  store.writeProfile('unread-11414', { role: 'writer' });
+  try {
+    const key = await post('/api/accounts/openai', { key: 'sk-madeup-11414-2222222222222222' });
+    assert.equal(key.status, 200, JSON.stringify(key.body));
+    assert.notEqual(key.body.account.dir, f.codex);
+    const claude = await post('/api/connect/start', { another: true });
+    assert.equal(claude.status, 200, JSON.stringify(claude.body));
+    assert.notEqual(claude.body.configDir, f.claude);
+    made.push(key.body.account.dir, claude.body.configDir);
+  } finally {
+    create.readJob = realRead;
+    fs.rmSync(path.join(store.PROFILES, store.profileFileName('unread-11414')), { force: true });
+    await post('/api/connect/cancel', {});
+    connect.resetForTests();
+    for (const d of [...Object.values(f), ...made]) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test('#11414 nextWorkDir asks inUse only about an existing folder it would hand out', () => {
   for (const [mod, provider] of [[openaiAccounts, 'codex'], [accounts, 'claude']]) {
     const pick = (inUse) => (provider === 'codex' ? mod.nextWorkDir(undefined, inUse) : mod.nextWorkDir(inUse));
