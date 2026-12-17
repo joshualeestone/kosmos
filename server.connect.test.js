@@ -1031,7 +1031,8 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
-    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null;   // kosmos#11324
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
+    const frProviderLines = () => [];
     const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
     const frRevealClaude = ${pageFunction('frRevealClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
@@ -2098,16 +2099,17 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const w = new Function(`
-    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
-    const w = { moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [] };
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
+    const w = { moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
     const pane = { querySelector: () => (w.open ? {} : null) };
     const document = { getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
     class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
     const requestAnimationFrame = (f) => { w.frames.push(f); };
     const frClaudeInView = () => w.box;
+    const frProviderLines = () => w.lines;
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
-    w.reveal = frRevealClaude; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; };
+    w.reveal = frRevealClaude; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
     w.frame = () => { for (const f of w.frames.splice(0)) f(); };
     w.close = () => { w.open = false; if (w.changed) w.changed(); w.frame(); };
     return w;`);
@@ -2128,6 +2130,15 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
 
   x = held(); x.step(6); x.close();
   assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'closed by leaving the step: not seen, so still owed for coming back');
+  x.step(5); x.changed(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'back on the step before the board answered: the box is empty, so that is not showing it');
+  x.reveal();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'the answer drew the box: shown, once');
+
+  x = held(); x.lines = ['', 'Grok is connected']; x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'the form closed because it is done: the page stays with that line, and the box is still owed');
+  x = w(); x.lines = ['Gemini is connected', '']; x.reveal(); x.frame(); x.close();
+  assert.equal(x.moves, 1, 'CONTROL: a line that was there before does not hold it back');
 
   x = w(); x.box = true; x.reveal(); x.frame(); x.close();
   assert.equal(x.moves, 0, 'it was in view beside the form: seen, so never moved to');
