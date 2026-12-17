@@ -78213,14 +78213,17 @@ const RESTART_HELLO_SEQ = {};
    still show the PRE-restart session as idle -- accepting that as ready would
    fire hello into the pane that is about to die. So ready is accepted only after
    we have seen the agent NOT-ready at least once. The cost is that an agent that
-   comes back faster than one poll falls to the manual line, which is the current
-   behavior anyway; the card states a mistimed send is worse than manual, so the
+   comes back faster than one poll falls to the manual line (for Start this agent, see
+   seenUnready below), which is the current behavior anyway; the card states a mistimed send is worse than manual, so the
    bias is deliberate.
 
    kosmos#11373: `seenUnready` is a look the CALLER took before it asked for the start (agentReadyNow). When that
    look was not ready, the gap is already seen, so the first ready poll is accepted. That is safe for the reason
    above: a stale snapshot can only show the agent as it was BEFORE the start, and it was not ready then. Start this
-   agent passes it; a restart of a running agent does not (its look before would be ready, which proves nothing). */
+   agent passes it; a restart of a running agent does not (its look before would be ready, which proves nothing).
+   The look is itself a snapshot (engine/status.js SESSION_CACHE_MS): an agent that something else brought back just
+   before the press can still read not ready in it, and then a ready poll of that window, which the start replaces,
+   is accepted. */
 async function restartReadyWait(name, mine, { seenUnready = false } = {}) {
   const until = Date.now() + RESTART_READY_WINDOW_MS;
   let sawUnready = seenUnready === true;
@@ -78249,7 +78252,7 @@ async function restartReadyWait(name, mine, { seenUnready = false } = {}) {
    read (the caller then knows nothing, and the readiness wait keeps its own rule). */
 async function agentReadyNow(name) {
   try {
-    const res = await fetch('/api/status', { cache: 'no-store' });
+    const res = await (typeof statusFetchWithin === 'function' ? statusFetchWithin() : fetch('/api/status', { cache: 'no-store' }));   // #4562
     if (!res.ok) return null;
     const agents = (await res.json()).agents || [];
     return restartedAndReady(agents.find((a) => a.sessionName === name));
