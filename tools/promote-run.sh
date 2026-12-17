@@ -237,7 +237,7 @@ if [ "$ahead" != 0 ]; then
 elif [ "$(git -C "$SITE" diff --name-only HEAD~1 HEAD -- dist/claude-passed.json 2>/dev/null)" ] \
   && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null \
   && CPOUT="$(cp_version "$SITE/dist/claude-passed.json")"; then
-  CPD=pushed   # an earlier run pushed its pointer commit carrying the file, and this run deploys it
+  CPD=pushed   # an earlier run pushed its pointer commit carrying the file; sets only CPD and CPOUT, which the lines read
 fi
 
 # ---- the approved bytes, read from the commit that published V on staging (kosmos#7005) ----
