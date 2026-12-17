@@ -3969,25 +3969,33 @@ function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
   catch { return { names: [], complete: false }; }
   let complete = got.complete;
   const names = [];
-  for (const { sessionName, home, worldName } of got.entries) {
+  const kosmoses = new Set();
+  for (const { sessionName, spoken, home, worldName } of got.entries) {
     let onIt = false;
     try { onIt = home ? path.resolve(home) === path.resolve(dir) : isDefault; }
     catch { complete = false; continue; }
-    if (onIt) names.push(`${sessionName} (in the Kosmos called ${worldName})`);
+    if (onIt) { names.push(`${spoken || sessionName} (in the Kosmos called ${worldName})`); kosmoses.add(worldName); }
   }
-  return { names, complete };
+  return { names, kosmoses: kosmoses.size, complete };
 }
-/* kosmos#11426: the refusal when another Kosmos's agents use the account, or null. Says what to do, in that Kosmos. */
-function usedElsewhereRefusal(dir, isDefault, runner) {
+/* kosmos#11426: the refusal when another Kosmos's agents use the account, or null. Says what to do, in that Kosmos.
+   `here` (this Kosmos's own usedBy) is named in the words too, so the person learns of both at once; it stays out of
+   the reply's usedBy, which is empty so the page offers no "Disconnect and stop" (the page reads usedBy for that): this
+   board must not stop another Kosmos's agents, and stopping only its own would not free the account. */
+function usedElsewhereRefusal(dir, isDefault, runner, here) {
   const el = agentsOfOtherKosmosOnAccount(dir, isDefault, runner);
   if (!el.complete) return { error: 'we could not check the agents of the other Kosmoses on this computer, so nothing was changed', usedBy: [] };
   if (!el.names.length) return null;
-  const one = el.names.length === 1;
+  const mine = (Array.isArray(here) ? here : []).filter((n) => typeof n === 'string' && n);
+  const all = [...el.names, ...mine];
+  const one = all.length === 1;
+  const where = el.kosmoses === 1 ? 'that Kosmos' : 'each of those Kosmoses';
   return {
-    error: `${el.names.join(', ')} ${one ? 'uses' : 'use'} this account, so nothing was changed. Open that Kosmos and give ${one ? 'it' : 'them'} another account first.`,
+    error: `${all.join(', ')} ${one ? 'uses' : 'use'} this account, so nothing was changed. Open ${where} and give ${el.names.length === 1 ? 'that agent' : 'those agents'} another account first`
+      + (mine.length ? `, and move ${mine.length === 1 ? mine[0] : 'the ones here'} too.` : '.'),
     usedBy: [],
     usedElsewhere: el.names,
-    stopUnavailable: true,   // the page offers no "Disconnect and stop": this board must not stop another Kosmos's agents
+    stopUnavailable: true,
   };
 }
 /* #3296/#3391 accounts slice: the fail-closed "which agents run on this account
@@ -4791,7 +4799,7 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
         sendJson(res, 400, { error: 'we could not check which agents are on this account, so nothing was changed', usedBy: [] });
         return;
       }
-      const elsewhere = usedElsewhereRefusal(dir, isDefault, runner);   // kosmos#11426
+      const elsewhere = usedElsewhereRefusal(dir, isDefault, runner, usedBy);   // kosmos#11426
       if (elsewhere) { sendJson(res, 400, elsewhere); return; }
       /* #3391: a Grok subscription account holds a sign-in, not a key; say which. */
       let what = 'key';
@@ -19677,7 +19685,7 @@ const server = http.createServer(async (req, res) => {
           });
           return;
         }
-        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'codex');   // kosmos#11426, before any stop below
+        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'codex', usedBy);   // kosmos#11426, before any stop below
         if (elsewhere) { sendJson(res, 400, elsewhere); return; }
 
         /* #2570 option 2, DISCONNECT AND STOP. With no `stopAgents` in the body
@@ -20193,7 +20201,7 @@ const server = http.createServer(async (req, res) => {
           });
           return;
         }
-        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'claude');   // kosmos#11426, before any stop below
+        const elsewhere = usedElsewhereRefusal(dir, isDefault, 'claude', usedBy);   // kosmos#11426, before any stop below
         if (elsewhere) { sendJson(res, 400, elsewhere); return; }
         /* kosmos#10943 review 3 (blocker): an agent moved off the DEFAULT whose session has not restarted yet still runs
            on the default's sign-in, though its launch file (all the walk above reads) already names the new account.

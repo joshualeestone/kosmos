@@ -66,10 +66,10 @@ fs.writeFileSync(REGISTRY, GOOD_REGISTRY);
 const WORK_ROOT = worlds.worldStoreRoot(BASE, WORK);
 
 /** An agent of the Work Kosmos whose launch file names `configDir`; `removed` records it removed there. */
-function workAgentOn(name, runner, configDir, { removed = false } = {}) {
+function workAgentOn(name, runner, configDir, { removed = false, displayName = null } = {}) {
   const profiles = path.join(WORK_ROOT, store.PROFILES_DIRNAME);
   fs.mkdirSync(profiles, { recursive: true });
-  fs.writeFileSync(path.join(profiles, name + '.json'), JSON.stringify({ name }));
+  fs.writeFileSync(path.join(profiles, name + '.json'), JSON.stringify(displayName ? { name, displayName } : { name }));
   const pp = jobfix.jobPath(name, WORK.id);
   fs.mkdirSync(path.dirname(pp), { recursive: true });
   fs.writeFileSync(pp, jobfix.jobFor(name, `/mock/${runner}`, '/bin/tmux', null, configDir, runner));
@@ -141,16 +141,52 @@ test('#11426 reader: a profile with no launch file, here or in another Kosmos, i
   assert.equal(okA.removedAgentsHere('gemini').complete, true, 'a removed agent with no launch file made the answer "cannot tell"');
 });
 
-test('#11426 reader: a removed agent of another Kosmos matches its profile whatever the spelling in the removed list', () => {
+test('#11426 reader: another Kosmos\'s removed entry must match the profile exactly to drop the agent (otherwise it still counts)', () => {
   const dir = path.join(geminiAccounts.homeDir(), '.gemini-spelling');
   workAgentOn('cai', 'gemini', dir);
   const file = path.join(WORK_ROOT, path.basename(removal.REMOVED_FILE));
-  let list = [];
-  try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { list = []; }
-  fs.writeFileSync(file, JSON.stringify([...list, { name: 'Cai', removedAt: new Date().toISOString(), stopped: true }]));
-  assert.equal(okA.otherKosmosAgents('gemini', { includeRemoved: false }).entries.some((e) => e.sessionName === 'cai'), false,
-    'a removed agent listed as Cai still counted against its account');
-  assert.equal(okA.otherKosmosAgents('gemini', { includeRemoved: true }).entries.some((e) => e.sessionName === 'cai'), true, 'CONTROL');
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  const list = before ? JSON.parse(before) : [];
+  try {
+    fs.writeFileSync(file, JSON.stringify([...list, { name: 'Cai', removedAt: new Date().toISOString(), stopped: true }]));
+    assert.equal(okA.otherKosmosAgents('gemini').entries.some((e) => e.sessionName === 'cai'), true,
+      'a removed entry spelled Cai dropped the live agent cai: this Kosmos\'s own walk matches exactly, so this one must');
+    fs.writeFileSync(file, JSON.stringify([...list, { name: 'cai', removedAt: new Date().toISOString(), stopped: true }]));
+    assert.equal(okA.otherKosmosAgents('gemini').entries.some((e) => e.sessionName === 'cai'), false, 'CONTROL: an exact entry drops it');
+  } finally {
+    if (before === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, before);
+  }
+});
+
+test('#11426 reader: an unreadable removed list or profiles folder in another Kosmos is "cannot tell"', () => {
+  const file = path.join(WORK_ROOT, path.basename(removal.REMOVED_FILE));
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  try {
+    fs.writeFileSync(file, '{not a list');
+    assert.equal(okA.otherKosmosAgents('gemini').complete, false, 'a corrupt removed list read as none removed');
+    assert.equal(okA.otherKosmosAgents('gemini', { includeRemoved: true }).complete, true, 'CONTROL: the add path does not read it');
+  } finally {
+    if (before === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, before);
+  }
+  const other = { id: 'notread11426', name: 'Broken' };
+  const reg = JSON.stringify({ worlds: [{ id: 'default' }, WORK, other], activeWorldId: 'default' });
+  const proot = worlds.worldStoreRoot(BASE, other);
+  fs.mkdirSync(proot, { recursive: true });
+  fs.writeFileSync(path.join(proot, store.PROFILES_DIRNAME), 'a file where the folder should be');
+  try {
+    fs.writeFileSync(REGISTRY, reg);
+    assert.equal(okA.otherKosmosAgents('gemini').complete, false, 'a profiles folder that could not be read read as no agents');
+  } finally {
+    fs.writeFileSync(REGISTRY, GOOD_REGISTRY);
+  }
+  assert.equal(okA.otherKosmosAgents('gemini').complete, true, 'CONTROL: without the broken Kosmos the answer is complete');
+});
+
+test('#11426 reader: this Kosmos is found in the registry through a symlinked spelling of its folder', require('./test-support/skip-on-win32').skipOnWin32('a symlink needs rights a Windows runner may not have'), () => {
+  const link = path.join(SANDBOX, 'data-link');
+  if (!fs.existsSync(link)) fs.symlinkSync(BASE, link);
+  const got = okA.otherKosmosAgents('gemini', { deps: { myRoot: link } });
+  assert.equal(got.entries.some((e) => e.worldId === WORK.id), true, 'a symlinked spelling of this Kosmos\'s folder made it look like no Kosmos, which reads no others');
 });
 
 test('#11426 case 1: a label-less add skips a keyless folder an agent of another Kosmos names', async () => {
@@ -176,13 +212,19 @@ test('#11426 case 2: a label-less add skips a keyless folder a removed agent of 
 
 test('#11426: Disconnect refuses, naming the Kosmos, when another Kosmos\'s agent uses the account, and never puts it in usedBy', async () => {
   const dir = geminiAccount('sharedwork');
-  workAgentOn('wkuser', 'gemini', dir);
+  workAgentOn('wkuser', 'gemini', dir, { displayName: 'Wren' });
+  // An agent of THIS Kosmos on the same account: named in the words, never offered to stop.
+  store.writeProfile('heregem', { role: 'writer' });
+  const pp = jobfix.jobPath('heregem');
+  fs.mkdirSync(path.dirname(pp), { recursive: true });
+  fs.writeFileSync(pp, jobfix.jobFor('heregem', '/mock/gemini', '/bin/tmux', null, dir, 'gemini'));
   const r = await send('DELETE', '/api/accounts/gemini', { dir });
   const j = await r.json();
   assert.equal(r.status, 400, JSON.stringify(j));
   assert.deepEqual(j.usedBy, [], 'another Kosmos\'s agent must never be in usedBy, which disconnect-and-stop stops');
-  assert.deepEqual(j.usedElsewhere, ['wkuser (in the Kosmos called Work)']);
+  assert.deepEqual(j.usedElsewhere, ['Wren (in the Kosmos called Work)'], 'the refusal must use the name the person knows the agent by');
   assert.match(j.error, /Open that Kosmos/);
+  assert.match(j.error, /heregem/, 'this Kosmos\'s own agent on the account was not named');
   assert.equal(fs.existsSync(geminiAccounts.keyFile(dir)), true, 'the account was taken despite the refusal');
 });
 

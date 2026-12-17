@@ -47,7 +47,7 @@ function otherKosmosAgents(runner, opts) {
   const readJobVerdict = d.readJobVerdict || ((name, id) => create.readJobVerdict(name, id));
   const jobPresence = d.jobPresence || ((name, id) => create.jobPresence(name, undefined, id));
   const remove = require('./remove');
-  const entries = [];   // { sessionName, home, worldId, worldName }
+  const entries = [];   // { sessionName, spoken, home, worldId, worldName }
 
   let base;
   try { base = d.base || require('./worldenv').bootedBaseDir() || worlds.baseRoot(worlds.preWorldEnv(process.env)); }
@@ -63,19 +63,30 @@ function otherKosmosAgents(runner, opts) {
   let obj;
   try { obj = JSON.parse(raw); } catch { return { entries, complete: false }; }
   if (!obj || typeof obj !== 'object' || !Array.isArray(obj.worlds)) return { entries, complete: false };
-  const list = worlds.readRegistry(base).worlds;   // the same file, now known to parse: its own id guard applies
+  /* The list from this one read (a second read through readRegistry could see another file). The default Kosmos is
+     always there, as readRegistry adds it; an unsafe id is skipped by worldStoreRoot's own guard (it throws). */
+  const list = obj.worlds.filter((w) => w && typeof w.id === 'string')
+    .map((w) => (w.id === worlds.DEFAULT_ID ? Object.assign({}, w, { name: worlds.defaultWorld().name }) : w));   // its name is fixed
+  if (!list.some((w) => w.id === worlds.DEFAULT_ID)) list.unshift(worlds.defaultWorld());
 
+  /* Which entry is THIS Kosmos is decided on canonical paths: a symlinked home, /var against /private/var, or a
+     drive letter's case must not make this Kosmos look like none of them (that answer reads no others). */
+  const canon = (p) => {
+    let r = path.resolve(p);
+    try { r = (fs.realpathSync.native || fs.realpathSync)(r); } catch { /* not there yet: as given */ }
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
   let me;
-  try { me = path.resolve(d.myRoot || store.ROOT); } catch { return { entries, complete: false }; }
+  try { me = canon(d.myRoot || store.ROOT); } catch { return { entries, complete: false }; }
   const all = [];
   for (const w of list) {
     try { all.push({ w, root: worlds.worldStoreRoot(base, w) }); } catch { /* an unsafe id: not a Kosmos to read */ }
   }
-  if (!all.some((x) => path.resolve(x.root) === me)) return { entries, complete: true };
+  if (!all.some((x) => canon(x.root) === me)) return { entries, complete: true };
 
   let complete = true;
   for (const { w, root } of all) {
-    if (path.resolve(root) === me) continue;
+    if (canon(root) === me) continue;
     let files;
     try { files = readdir(path.join(root, store.PROFILES_DIRNAME)); }
     catch (e) { if (!(e && e.code === 'ENOENT')) complete = false; continue; }
@@ -86,19 +97,24 @@ function otherKosmosAgents(runner, opts) {
       try {
         const parsed = JSON.parse(readFile(path.join(root, path.basename(remove.REMOVED_FILE))));
         if (!Array.isArray(parsed)) { complete = false; continue; }
-        // Compared by store.safeKey: a profile file is named by it (lowercased), the removed list keeps the spelling.
-        gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && remove.hidesCard(r)).map((r) => store.safeKey(r.name)));
+        /* Matched exactly, as this Kosmos's own walk does (knownAgentNames): a removed entry spelled otherwise than the
+           profile leaves the agent counted, which can only refuse more, never take an account from under one. */
+        gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && remove.hidesCard(r)).map((r) => r.name));
       } catch (e) {
         if (!(e && e.code === 'ENOENT')) { complete = false; continue; }
       }
     }
     for (const name of names) {
-      if (gone.has(store.safeKey(name))) continue;
+      if (gone.has(name)) continue;
       const v = launchJob(name, w.id, readJobVerdict, jobPresence);
       if (v.unknown) { complete = false; continue; }
       if (v.absent) continue;
       if (v.job.runner !== runner) continue;
-      entries.push({ sessionName: name, home: v.job.configDir || null, worldId: w.id, worldName: String(w.name || w.id) });
+      // The name to speak (#1367): the profile's display name where it has one, else the machine name.
+      let spoken = name;
+      try { const prof = JSON.parse(readFile(path.join(root, store.PROFILES_DIRNAME, name + '.json'))); if (prof && typeof prof.displayName === 'string' && prof.displayName.trim()) spoken = prof.displayName.trim(); }
+      catch { /* the machine name */ }
+      entries.push({ sessionName: name, spoken, home: v.job.configDir || null, worldId: w.id, worldName: String(w.name || w.id) });
     }
   }
   return { entries, complete };
