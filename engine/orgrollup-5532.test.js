@@ -76,11 +76,14 @@ test('#9760 piece 1b: a Bedrock agent rolls up with its Claude model id, the inf
       { name: 'Eve', provider: 'bedrock', model: 'eu.anthropic.claude-opus-5-5', state: 'working' },
       { name: 'Mal', provider: 'bedrock', model: 'us.anthropic.acme-secret-project', state: 'working' },
       { name: 'Odd', provider: 'bedrock', model: 'xx.anthropic.claude-sonnet-5-5', state: 'working' },
+      { name: 'Ver', provider: 'bedrock', model: 'us.anthropic.claude-haiku-5-5-v1:0', state: 'working' },
+      { name: 'Raw', provider: 'anthropic', model: 'claude-sonnet-5-5-v1:0', state: 'working' },
     ],
     projects: [], usageByDay: {},
   });
   assert.deepEqual(b.agents.map((a) => [a.name, a.provider, a.model]),
-    [['Bea', 'bedrock', 'claude-sonnet-5-5'], ['Eve', 'bedrock', 'claude-opus-5-5'], ['Mal', 'bedrock', null], ['Odd', 'bedrock', null]]);
+    [['Bea', 'bedrock', 'claude-sonnet-5-5'], ['Eve', 'bedrock', 'claude-opus-5-5'], ['Mal', 'bedrock', null], ['Odd', 'bedrock', null],
+     ['Ver', 'bedrock', 'claude-haiku-5-5'], ['Raw', 'anthropic', null]]);   // the suffix is dropped only behind the Bedrock prefix
 });
 
 test('#5532 done-when: a planted secret in every free field never reaches the body as more than a cleaned, bounded name', () => {

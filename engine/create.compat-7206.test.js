@@ -288,6 +288,7 @@ test('#9760 piece 1b: a Bedrock inference-profile id reads as its Claude model; 
   const status = require('./status');
   assert.equal(status.modelDisplayName('us.anthropic.claude-sonnet-5-5'), 'Claude Sonnet 5.5');
   assert.equal(status.modelDisplayName('eu.anthropic.claude-opus-5-5'), 'Claude Opus 5.5');
+  assert.equal(status.modelDisplayName('us.anthropic.claude-sonnet-5-5-v1:0'), 'Claude Sonnet 5.5', 'the -v1:0 version suffix');
   assert.equal(status.modelDisplayName('global.anthropic.claude-haiku-5-5'), status.modelDisplayName('claude-haiku-5-5'));
   assert.doesNotMatch(status.modelDisplayName('us.anthropic.titan-x'), /Claude/, 'a non-Claude id behind the prefix was named Claude');
 });
