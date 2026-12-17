@@ -111,4 +111,10 @@ first question, and the screen says to update Kosmos.
 ## After the rebase onto main (12-17)
 - The full run was red in web.restorekey-11288.test.js, slice 2's page test: it lifts the block this slice draws its panel in, and did
   not have `pbfLastWords`. The test now lifts it, keeps this panel's requests apart from its own, and holds that they are asked
-  once a minute. No line of the product changed. Every web.*.test.js passes.
+  once a minute. No line of the product changed.
+
+## Review round 3 (blind, sonnet, the commits after round 2): no blocker, one warning, three nits
+- Answered: "two to three hours" in the sentence for `restore_code_waits`. The relay's slice 4 takes a new code once the last one has
+  been quiet for two hours (`restoregrant.rs`), and this board asks every hour.
+- Fixed: the once-a-minute assertion now answers the first request, so only the minute holds the second back.
+- Fixed: only a read of `/api/org/restore` is kept apart in that test; a post would show among the block's own requests.
