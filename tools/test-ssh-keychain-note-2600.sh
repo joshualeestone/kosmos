@@ -46,7 +46,7 @@ unasked() {  # <stub name> <what> <output>
 unasked d36 "a session with a desktop" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub d36 36)" KOSMOS_OSASCRIPT_BIN="$(session desk 'echo desktop')")"
 unasked e36 "macOS does not say" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub e36 36)" KOSMOS_OSASCRIPT_BIN="$(session empty 'exit 1')")"
 unasked m36 "no osascript" "$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub m36 36)" KOSMOS_OSASCRIPT_BIN="$T/no-such-osascript")"
-t0=$(date +%s); out="$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub h36 36)" KOSMOS_OSASCRIPT_BIN="$(session slow 'exec sleep 10')" 2>&1)"; t1=$(date +%s)
+t0=$(date +%s); out="$(note KOSMOS_UNAME=Darwin KOSMOS_SECURITY_BIN="$(stub h36 36)" KOSMOS_OSASCRIPT_BIN="$(session slow 'exec perl -e "select(undef, undef, undef, 10)"')" 2>&1)"; t1=$(date +%s)
 unasked h36 "the desktop question hangs" "$out"
 [ $((t1 - t0)) -le 6 ] && pass "and that question is cut within its 3 s bound (took $((t1 - t0)) s)" || fail "a hung desktop question held the start for $((t1 - t0)) s"
 if [ "$(uname -s)" = Darwin ]; then   # the real question, on the Mac this runs on: it touches no keychain
