@@ -128,11 +128,20 @@ test('#9464: a registry lock released between the failed mkdir and the stat is t
 });
 
 // Mutual exclusion, not the refusal: the tests above, which inject it, are what fail without the fix.
+// A writer that waits its five seconds and gives up says so and has lost nothing, so it asks again: on a slow hosted
+// Windows machine one of the eight did that twice in three days (12-14 and 12-17). Any other error still fails the test.
 test('#9464: eight processes writing one report at once lose no section', async () => {
   const data = fresh();
   const date = '2026-11-29';
   const code = `const f = require(${JSON.stringify(path.join(__dirname, 'feedback.js'))});
-    for (let i = 0; i < 3; i += 1) f.write('round ' + i, { date: '${date}', from: process.argv[1] });`;
+    const put = (text) => {
+      for (let n = 0; ; n += 1) {
+        try { f.write(text, { date: '${date}', from: process.argv[1] }); return; } catch (e) {
+          if (n >= 9 || !/another write of this report is still running/.test(e.message)) throw e;
+        }
+      }
+    };
+    for (let i = 0; i < 3; i += 1) put('round ' + i);`;
   const env = { ...process.env, AGENT_WORKFORCE_DATA: data };
   const out = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve) => {
     const c = spawn(process.execPath, ['-e', code, 'writer' + i], { env, stdio: ['ignore', 'ignore', 'pipe'] });
