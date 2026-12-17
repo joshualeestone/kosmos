@@ -5,7 +5,8 @@
  * the way a Qwen agent (#5977, engine/qwenaccounts.js) runs on the codex runner pointed at its endpoint.
  *
  * An account is NOT a Claude account. It is a folder in the person's home, ~/.kosmos-<vendor>-<label>, holding
- * kosmos-vendor.json (mode 600): { "vendor": "deepseek", "model": "deepseek-chat", "key": "..." }. The folder is the
+ * kosmos-vendor.json (mode 600): { "vendor": "deepseek", "model": "deepseek-chat", "key": "..." }; an AWS Bedrock account
+ * (#9760) holds { vendor, model, profile, region } and no key. The folder is the
  * agent's CLAUDE_CONFIG_DIR, and it holds no Claude sign-in. Every path that judges a Claude account (the key check
  * against api.anthropic.com, the sign-in and usage readers, the machine banner) walks ~/.claude-* folders and never
  * sees this one, by construction. A Claude KEY account pointed at another address was rejected: adding its key asks
@@ -483,7 +484,7 @@ function removeAccount(dir, usedBy) {
 
 /* ---- launch ----------------------------------------------------------------- */
 
-/* Every ANTHROPIC_* variable the launch owns. The supervisor UNSETS each before setting its own: the tmux server's
+/* Every variable the launch owns (ANTHROPIC_*, Claude Code's provider switches, and since #9760 the AWS ones). The supervisor UNSETS each before setting its own: the tmux server's
    global environment and Windows' whole-environment copy can carry one into every Claude pane (#7206 survey), and an
    inherited ANTHROPIC_API_KEY or base URL would send this agent, and its key, somewhere else. */
 const LAUNCH_VARS = Object.freeze([
@@ -497,7 +498,9 @@ const LAUNCH_VARS = Object.freeze([
      sets the profile, the region and the Bedrock switch itself; everything else here is removed for every vendor. */
   'AWS_PROFILE', 'AWS_DEFAULT_PROFILE', 'AWS_REGION', 'AWS_DEFAULT_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY',
   'AWS_SESSION_TOKEN', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_CONFIG_FILE', 'AWS_SHARED_CREDENTIALS_FILE',
-  'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
+  'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH', 'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
+  'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ROLE_ARN', 'AWS_ROLE_SESSION_NAME', 'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+  'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_AUTHORIZATION_TOKEN', 'AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE',
   /* Set, not removed: Claude Code's own background requests (updates, error reports) are not sent to Anthropic. */
   'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
 ]);
@@ -512,7 +515,8 @@ function launchEnv(dir) {
   const refuse = (because) => ({ ok: false, because: `this ${named ? vendorOf(named).name + ' ' : ''}account cannot be used: ${because}` });
   const got = readAccount(dir);   // refuses a linked folder or settings file itself (review 4)
   if (got.kind !== 'ok') {
-    return refuse(got.kind === 'invalid' ? got.because : (got.kind === 'absent' ? 'it has no key set up' : 'its settings file could not be read'));
+    const nothing = named && kindOf(vendorOf(named)) === 'aws' ? 'it has no AWS profile set up' : 'it has no key set up';
+    return refuse(got.kind === 'invalid' ? got.because : (got.kind === 'absent' ? nothing : 'its settings file could not be read'));
   }
   const a = got.account;
   const v = vendorOf(a.vendor);

@@ -34,6 +34,7 @@ function cardModelLine(a) {
   if (prov === 'glm') return name ? (/glm/i.test(name) ? name : 'Z.ai GLM ' + name) : 'Z.ai GLM';
   if (prov === 'minimax') return name ? (/minimax/i.test(name) ? name : 'MiniMax ' + name) : 'MiniMax';
   if (prov === 'kimi') return name ? (/kimi/i.test(name) ? name : 'Kimi ' + name) : 'Kimi';   // #9793
+  if (prov === 'bedrock') return name ? 'AWS Bedrock ' + name : 'AWS Bedrock';   // #9760
   if (a.runner === 'gemini' && name && !notRunning && a.settingModelName) return name + ' (set to ' + a.settingModelName + ')';
   if (a.runner === 'gemini' || a.runner === 'grok') return name || (a.runner === 'gemini' ? 'Gemini' : 'Grok');
   if (a.runner === 'antigravity') return name || 'Gemini (Google subscription)';
