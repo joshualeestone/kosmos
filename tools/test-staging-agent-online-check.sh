@@ -845,10 +845,35 @@ sigafter() {
   one="$(sigpend "$pid" "$sig")"
   case "$one" in exited*) printf '%s' "$one" ;; *) sleep 3; printf '%s; 3 s later: %s' "$one" "$(sigpend "$pid" "$sig")" ;; esac
 }
+# sigsend <pid> <signal name>: sends it, and sends it ONCE more when it was lost. bash 5.2 (ubuntu-latest's) can drop a
+# trapped signal that lands while it runs a command substitution, which the check does every poll: measured on a hosted
+# ubuntu-24.04 runner (kosmos#10731), a tight $(...) loop lost 12 of 2000 HUPs and 9 of 2000 PIPEs, bash 5.3 lost none.
+# Lost means: still running 4 s later and the signal still CAUGHT. Once the trap has run, cleanup's trap '' sets it to
+# ignored, so a check that is only slow to finish its cleanup is not sent a second one. Without /proc (the Mac) nothing
+# can tell, so nothing is sent again. The case still passes only on exit 2 with its agents removed, so a broken trap
+# still fails. Sets krc, lost (the reading before the second send, or empty) and after.
+sigsend() {
+  local pid="$1" sig="$2" num cgt i=0
+  kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; lost=""
+  while [ "$i" -lt 40 ]; do case "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" in ''|Z*) break ;; esac; sleep 0.1; i=$((i+1)); done
+  num="$(kill -l "$sig" 2>/dev/null)"
+  if [ "$i" -ge 40 ] && [ -n "$num" ] && [ -r "/proc/$pid/status" ]; then
+    cgt="$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
+    if [ "$(( (0x${cgt:-0} & (1 << (num - 1))) != 0 ))" = 1 ]; then
+      lost="$(sigpend "$pid" "$sig")"
+      kill -"$sig" "$pid" 2>>"$R/kill.err"
+    fi
+  fi
+  after="$(sigafter "$pid" "$sig")"
+}
+# signote <signal name>: the line a passing case prints when its first signal was lost, so a resend is never silent.
+signote() {
+  [ -z "$lost" ] || printf '      note (kosmos#10731): %s was lost once (bash %s) and sent again; when it was lost: %s\n' "$1" "$BASH_VERSION" "$lost"
+}
 # sigreport: the lines a failing signal case prints, from the values its case recorded.
 sigreport() {
-  printf '      (kosmos#10731) first agent after %s x 0.1 s; kill rc=%s %s\n      before the kill: %s\n      after it: %s\n      the check said (its last 40 lines):\n' \
-    "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag" "$after"
+  printf '      (kosmos#10731) first agent after %s x 0.1 s; kill rc=%s %s\n      before the kill: %s\n      lost and sent again: %s\n      after it: %s\n      the check said (its last 40 lines):\n' \
+    "$n" "$krc" "$(cat "$R/kill.err" 2>/dev/null)" "$diag" "${lost:-no}" "$after"
   tail -n 40 "$R/check.out" 2>/dev/null | sed 's/^/        /'
 }
 
@@ -860,9 +885,9 @@ env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGEN
   bash "$CHECK" > "$R/check.out" 2>&1 &
 pid=$!; n=0
 while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-sleep 1; diag="$(sigdiag "$pid" TERM)"; kill -TERM "$pid" 2>"$R/kill.err"; krc=$?; after="$(sigafter "$pid" TERM)"; wait "$pid"; rc=$?
+sleep 1; diag="$(sigdiag "$pid" TERM)"; sigsend "$pid" TERM; wait "$pid"; rc=$?
 if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
-  pass "TERM part way through -> exit 2, its agent removed"
+  pass "TERM part way through -> exit 2, its agent removed"; signote TERM
 else bad "TERM part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
   sigreport; fi
 rm -rf "$R" "$ST"*
@@ -876,13 +901,36 @@ for sig in HUP PIPE; do
     bash "$CHECK" > "$R/check.out" 2>&1 &
   pid=$!; n=0
   while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done   # until its first agent exists
-  sleep 1; diag="$(sigdiag "$pid" "$sig")"; kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; after="$(sigafter "$pid" "$sig")"; wait "$pid"; rc=$?
+  sleep 1; diag="$(sigdiag "$pid" "$sig")"; sigsend "$pid" "$sig"; wait "$pid"; rc=$?
   if [ "$rc" = 2 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
-    pass "$sig part way through -> exit 2, its agent removed"
+    pass "$sig part way through -> exit 2, its agent removed"; signote "$sig"
   else bad "$sig part way: rc=$rc removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
     sigreport; fi
   rm -rf "$R" "$ST"*
 done
+
+# kosmos#10731 CONTROL for sigsend: a copy of the check whose trap ignores the first signal, the way bash 5.2 can lose
+# one, must still end with exit 2 and its agent removed, and say the signal was sent again. Needs /proc (Linux CI):
+# without it nothing can tell a lost signal, so the case says it was skipped.
+if [ -r /proc/self/status ]; then
+  R="$(mktemp -d "${TMPDIR:-/tmp}/aoc-root.XXXXXX")"; printf 'tok\n' > "$R/board.token"; ST="$(mktemp "${TMPDIR:-/tmp}/aoc-state.XXXXXX")"; : > "$ST"
+  sed "s/^trap 'cleanup; exit 2' INT TERM HUP PIPE\$/trap 'if [ -n \"\${_aoc_once:-}\" ]; then cleanup; exit 2; fi; _aoc_once=1' INT TERM HUP PIPE/" "$CHECK" > "$R/check-once.sh"
+  if ! grep -q '_aoc_once=1' "$R/check-once.sh"; then bad "kosmos#10731 control: could not make the check that loses its first signal (its trap line changed?)"
+  else
+    env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGENT_WORKFORCE_WORKERS="$R/workers" AGENT_WORKFORCE_DATA="$R/data" \
+      MOCK_STATE="$ST" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" KOSMOS_STORE_ROOT="$R" KOSMOS_PORT=19999 \
+      KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=60 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=stopped-forever \
+      bash "$R/check-once.sh" > "$R/check.out" 2>&1 &
+    pid=$!; n=0
+    while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done
+    sleep 1; diag="$(sigdiag "$pid" HUP)"; sigsend "$pid" HUP; wait "$pid"; rc=$?
+    if [ "$rc" = 2 ] && [ -n "$lost" ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
+      pass "kosmos#10731 control: a first HUP the check loses is sent again -> exit 2, its agent removed"
+    else bad "kosmos#10731 control: rc=$rc lost=[${lost:-not seen}] removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
+      sigreport; fi
+  fi
+  rm -rf "$R" "$ST"*
+else printf 'SKIP  kosmos#10731 control: no /proc here, so a lost signal cannot be told apart and is never sent again\n'; fi
 
 # kosmos#6922: after a clear, the gate re-enables the label removal disabled, by the BOARD's label (its leftover plan; the
 # fake's carries a world suffix the gate could not derive), once per provider. Run
