@@ -221,13 +221,23 @@ function bornUnderHome(name, configDir) {
   return born(name, configDir);
 }
 
+/* kosmos#11366: engine/importsfrom.js keeps the home reading while every file's size and times are unchanged. Two
+   same-size rewrites inside one file-system tick (a few ms on Linux CI) look unchanged, so the test read the old
+   answer. Each rewrite here moves the file's time a further second on, so the reader always sees it. */
+let homeWrites = 0;
+function writeHome(file, text) {
+  fs.writeFileSync(file, text);
+  const t = new Date(Date.now() + 1000 * (++homeWrites));
+  fs.utimesSync(file, t, t);
+}
+
 test('kosmos#10240: the thread says the files are the home instructions\' own only when every listed one is', async () => {
   bornUnderHome('di-fromhome', account('acct-h'));
   const homeClaude = nodePath.join(HOME, '.claude');
   fs.mkdirSync(homeClaude, { recursive: true });
   const notes = nodePath.join(homeClaude, 'NOTES.md');
   fs.writeFileSync(notes, 'notes\n');
-  fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
+  writeHome(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n');
   try {
     /* The dialog as Claude Code 2.1.337 draws it (a real capture, 2026-12-06): the list is taken only in that shape. */
     const drawn = (listed) => [
@@ -258,14 +268,14 @@ test('kosmos#10240: the thread says the files are the home instructions\' own on
     const mixed = await ask([notes, '/Users/someone/elsewhere/OWN.md']);
     assert.equal(mixed.importsAsk, true);
     assert.equal(mixed.importsFromHome, false, 'one listed file is not a home import');
-    fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\nno imports\n');
+    writeHome(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\nno imports\n');
     const none = await ask([notes]);
     assert.equal(none.importsAsk, true);
     assert.equal(none.importsFromHome, false, 'the home instructions import nothing');
     /* Review round 2, two more controls with the SAME list and the home instructions importing it again. An agent
        whose folder is not under the home folder: it never reads the home instructions as a parent's file. And an
        agent on the default account: those are its own instructions. */
-    fs.writeFileSync(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n\n');
+    writeHome(nodePath.join(homeClaude, 'CLAUDE.md'), '# Mine\n@NOTES.md\n\n');
     assert.equal((await ask([notes])).importsFromHome, true, 'CONTROL: the yes is back before the two refusals');
     born('di-outhome', account('acct-o'));
     const outside = await ask([notes], 'di-outhome');
