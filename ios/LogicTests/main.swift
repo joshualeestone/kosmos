@@ -8353,12 +8353,12 @@ do {
     // Every design shot that looks for Pin launches the sample that takes pins.
     let shotsSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/KosmosUITests/DesignShotsUITests.swift"), encoding: .utf8)) ?? ""
     let pinShots = shotsSrc.components(separatedBy: "func test").filter { $0.contains("\"Pin as the current decision\"") || $0.contains("dm-pin-") }
-    check(!pinShots.isEmpty && pinShots.allSatisfy { $0.contains("\"KOSMOS_SAMPLE_DMPIN\": \"1\"") },
-          "every design shot that looks for Pin or the strip launches with KOSMOS_SAMPLE_DMPIN=1")
+    check(!pinShots.isEmpty && pinShots.allSatisfy { $0.contains("\"KOSMOS_SAMPLE_DMPIN\": \"1\"") || $0.contains("\"KOSMOS_SAMPLE_DMPIN\": \"none\"") },
+          "every design shot that looks for Pin or the strip launches a sample that takes pins: =1 with one made, =none with none yet")
     // PR #11160's CI: a bubble the strip did not go to draws no ring, and only the pin shots' sample takes pins.
     check(chatView.contains("ZStack {\n            if on {\n                RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(RoomBubble.flashGold, lineWidth: 2).padding(-4)")
           && !chatView.contains(".opacity(on ? 1 : 0)")
-          && boardClientSrc.contains("sample.pinKnown = ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_DMPIN\"] == \"1\"")
+          && boardClientSrc.contains("sample.pinKnown = [\"1\", \"none\"].contains(ProcessInfo.processInfo.environment[\"KOSMOS_SAMPLE_DMPIN\"] ?? \"\")")
           && !boardClientSrc.contains("sample.pinKnown = true"),
           "a chat with no pin shown draws no ring around any bubble, and a sample run without the pin shots offers no Pin")
     // kosmos#11146: under the cap the frame is the lines' last measured height, a fixed height (a maxHeight frame grows to

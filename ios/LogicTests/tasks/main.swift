@@ -570,7 +570,8 @@ let notPulled = Tasks.keepingPlaces(movedOnce, with: missedAgain, project: nil, 
 check(notPulled.first(where: { $0.group.key == "assigned" })?.rows.map(\.number) == [1], "a left row that misses again keeps its place until the next layout")
 check(notPulled.first(where: { $0.group.key == "decision" }) == nil, "and is not pulled back into Needs Your Decision under the thumb")
 check(viewCode.contains(".onChange(of: listInput) { now in if now.pulls != laidOutPulls { layOut(now) } else { update(now) } }"), "a new read, a release (also one that comes after an equal read) and a pull each reach the list, with the new values")
-check(viewCode.contains("ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, pulls: pulls)"), "the value handed over carries all four")
+check(viewCode.contains("ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, project: project, pulls: pulls)"), "the value handed over carries all five, the picked project too")
+check(viewCode.contains("if laidOutFor != project || shown.isEmpty { layOut(now); return }"), "a newly picked project is laid out afresh, from the same value")
 let listCode = viewCode.components(separatedBy: " struct TasksView: View {").dropFirst().first ?? ""
 check(listCode.contains("private func layOut("), "CONTROL: the list's own code was found (the tab above it has a read of its own)")
 check(listCode.contains("guard let read = now.read else") && !listCode.contains("guard let read else"), "the list is drawn from the value handed over, never from the view's own read (kosmos#10161)")
