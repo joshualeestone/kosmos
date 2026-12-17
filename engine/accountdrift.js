@@ -75,9 +75,11 @@ function driftOf(read, launched, home) {
   // `ps eww` separates entries by spaces, so a value holding whitespace is never read whole from the pane (ccdFromPsEnv
   // stops at the first space): such an account cannot be compared, and is not.
   if (launched.ccd != null && /\s/.test(String(launched.ccd))) return null;
-  const running = read.ccd == null ? null : String(read.ccd);
-  if (sameAccount(running, launched.ccd, home)) return null;
-  return { running, launched: launched.ccd };
+  // An empty value is unset, as Claude Code and loginexpiry read it.
+  const running = read.ccd ? String(read.ccd) : null;
+  const want = launched.ccd ? String(launched.ccd) : null;
+  if (sameAccount(running, want, home)) return null;
+  return { running, launched: want };
 }
 
 /* [[name, drift|null], ...] grouped by the pair, each group's agents sorted, groups in a stable order. */
@@ -95,4 +97,28 @@ function groupDrifts(readings) {
   return out;
 }
 
-module.exports = { launchCcdFromText, launchCcd, folderOf, sameAccount, driftOf, groupDrifts };
+/* When each process started, as epoch ms: Map pid -> ms, holding only the pids ps answered for. One ps for all of them.
+   The locale and time zone are pinned (as restoresink does): lstart follows LC_TIME, and a German board's
+   "Do. 17 Dez." does not parse. A missing pid makes ps exit 1 and still prints the others, so the output is read
+   whatever the status. */
+function startsOf(pids, opts = {}) {
+  const out = new Map();
+  const want = (Array.isArray(pids) ? pids : []).map(String).filter((p) => /^[1-9]\d*$/.test(p));
+  if (!want.length) return out;
+  const run = opts.run || require('node:child_process').spawnSync;
+  const exists = opts.exists || fs.existsSync;
+  for (const ps of ['/bin/ps', '/usr/bin/ps']) {
+    if (!exists(ps)) continue;
+    let r;
+    try { r = run(ps, ['-o', 'pid=,lstart=', '-p', want.join(',')], { encoding: 'utf8', timeout: 2000, env: { LC_ALL: 'C', LANG: 'C', TZ: 'UTC0', PATH: '/bin:/usr/bin' } }); } catch { return out; }
+    for (const line of String((r && r.stdout) || '').split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(\S.*)$/);
+      const at = m ? Date.parse(m[2].replace(/\s+/g, ' ') + ' UTC') : NaN;
+      if (m && want.includes(m[1]) && Number.isFinite(at)) out.set(m[1], at);
+    }
+    return out;
+  }
+  return out;
+}
+
+module.exports = { launchCcdFromText, launchCcd, folderOf, sameAccount, driftOf, groupDrifts, startsOf };
