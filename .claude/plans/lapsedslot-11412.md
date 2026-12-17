@@ -31,4 +31,6 @@ which may be another person's.
 ## Tests
 `server.lapsedslot-11412.test.js`: Gemini and Grok adds skip a lapsed folder an agent names and keep its name; CONTROL a
 keyless folder no agent of that runner names is still reused; the engine `inUse` contract (asked only about an existing
-keyless folder, true skips, false keeps the reuse). Mutant: without the route passing `inUse`, the two add tests fail.
+keyless folder, true skips, false keeps the reuse). A label-less Grok subscription sign-in through the route skips the lapsed
+folder too (skipped on Windows, where the stand-in grok, a shell script, cannot run). Mutants: without the key-add route
+passing `inUse`, the two add tests fail; without the sign-in route passing it, the sign-in test fails.
