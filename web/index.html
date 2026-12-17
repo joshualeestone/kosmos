@@ -102326,6 +102326,8 @@ async function frConnResume() {
     const st = await res.json();
     if (seq !== FR_CONN_SEQ) return;
     if (FR_STEP !== 5) return;
+    // kosmos#11324: a failure held back before the step was left, and the board now says something else: nothing to show.
+    if (FR_CLAUDE_OWED_LEFT && FR_CLAUDE_OWED !== st.phase + '|' + (st.because || '')) frOwesClaude(null);
     /**
      * ⚠️ A CONNECTED VERDICT OUTRANKS A STALE FAILURE RECORD. A stuck or
      * interrupted record persists on disk indefinitely, and somebody who
@@ -103132,7 +103134,8 @@ function frOwesClaude(what) {
   if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINES = frProviderLines();
   FR_CLAUDE_OWED = what;
   FR_CLAUDE_OWED_LEFT = false;
-  const step = document.getElementById('fr-pane-5');
+  const step = document.getElementById('fr-pane-5'), body = document.querySelector('#firstrun .fr-body');
+  if (body) body[what === null ? 'removeEventListener' : 'addEventListener']('scroll', frSawClaude, { passive: true });
   if (what === null) {
     if (FR_CLAUDE_OWED_WATCH) { FR_CLAUDE_OWED_WATCH.disconnect(); FR_CLAUDE_OWED_WATCH = null; }
   } else if (!FR_CLAUDE_OWED_WATCH && step && typeof MutationObserver === 'function') {
@@ -103140,6 +103143,10 @@ function frOwesClaude(what) {
     FR_CLAUDE_OWED_WATCH = new MutationObserver(() => requestAnimationFrame(frPayClaude));
     FR_CLAUDE_OWED_WATCH.observe(step, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   }
+}
+/* The person scrolled to Claude's box by themselves: seen, so nothing is owed. */
+function frSawClaude() {
+  if (FR_CLAUDE_OWED !== null && !FR_CLAUDE_OWED_LEFT && FR_CLAUDE_OWED === FR_CONN_LAST && frClaudeInView()) frOwesClaude(null);
 }
 function frPayClaude() {
   if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5 || !frMayMoveToClaude()) return;

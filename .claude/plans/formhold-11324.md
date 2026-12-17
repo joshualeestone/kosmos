@@ -32,6 +32,9 @@ All three are from reading the code. The page check tries each one.
 - **Back on the step before the board has answered**, the box is still empty, and that counted as having shown the failure. After the step was left, only the board's answer shows it. The check answered at once and could not see this; it now answers after 150 ms.
 - Two of the new cases were too strict: the page takes the form up by what the footer grew (that keeps the field in view), and the code step is brought into view on every visit, as on main.
 
+## Review
+Round 1 (Sonnet): a failure held back was never forgotten when the board said something else on coming back, so the same failure could move the page later; and one the person had scrolled to by themselves was still moved to after the form closed. Both fixed, each with a check. A key half typed survives its form being closed by a press of Claude's Connect (the form is hidden, not emptied); now checked too.
+
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 
