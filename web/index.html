@@ -2277,7 +2277,11 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 .asb { position: fixed; right: 16px; bottom: 16px; z-index: 44; width: 52px; height: 52px; border-radius: 50%; padding: 3px;
   border: 0; cursor: pointer; background: var(--k-surface); box-shadow: 0 0 0 2px var(--gold-bright), 0 12px 32px rgba(20,22,26,.22); }
 .asb[hidden], .asb-nudge[hidden], .asp[hidden], .asp-ask[hidden], .asb-dot[hidden] { display: none; }
-.asb img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+/* kosmos#11315: a plain question mark here, not the guide's picture (a person asked for the face to go; it is on every screen).
+   Not the chat glyph: the Messages count on the same screen has it.
+   The picture is in the chat it opens, and beside the switch in Settings. */
+.asb { color: var(--k-ink); }
+.asb .asb-ico { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font: 700 1.375rem/1 var(--font-ui); }
 .asb:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 4px; }
 /* #3733 (Josh 08:23: "It seems like my message just went off into space"): the app's working glyph (.act, the
    board's and the agent page's) while the assistant is working on a reply: on the folded bubble, and in the chat. */
@@ -2346,7 +2350,11 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 .asp-ask small { font-size: .75rem; color: var(--k-ink-2); line-height: 1.4; }
 .asb button:focus-visible, .asp button:focus-visible, .asb-nudge button:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .asp-ask button.pri:focus-visible, .asp-in button:focus-visible { outline-color: #14161a; }
-@media (max-width: 40rem) { .asp { right: 12px; left: 12px; width: auto; max-width: none; } .asb-nudge { display: none; } }
+@media (max-width: 40rem) { .asp { right: 12px; left: 12px; width: auto; max-width: none; } .asb-nudge { display: none; }
+  /* kosmos#11315: out of the way while the person reads down a page (asbAwayWatch), so it never sits on the list they read. */
+  .asb { transition: opacity .15s, visibility .15s; }
+  .asb.away { opacity: 0; visibility: hidden; } }
+@media (max-width: 40rem) and (prefers-reduced-motion: reduce) { .asb { transition: none; } }
 /* #3564 (Josh, 2026-09-24, mock approved 12:13): Agent Swarms. Built as chaoskosmos-site
    design/agent-swarms.html (c8284df). A swarm is one agent to the person; the cluster is its avatar. */
 .swc { position: relative; display: inline-block; flex: none; vertical-align: middle; }
@@ -105732,7 +105740,7 @@ function asbLayerEnsure() {
      and the modal sweep (web.modal-way-out-1316) counts anything carrying aria-modal. */
   layer.innerHTML = '<div class="asb-nudge" id="asb-nudge" hidden><button type="button" id="asb-nudge-go">Need help?</button>'
     + '<button type="button" class="asb-nudge-x" id="asb-nudge-x" aria-label="Hide this for now">&times;</button></div>'
-    + '<button type="button" class="asb" id="asb" aria-label="Open the setup assistant" hidden><img alt=""><span class="asb-dot" hidden></span><span class="act asb-act" aria-hidden="true" hidden><i></i><i></i><i></i></span></button>'
+    + '<button type="button" class="asb" id="asb" aria-label="Open the setup assistant" hidden><span class="asb-ico" aria-hidden="true">?</span><span class="asb-dot" hidden></span><span class="act asb-act" aria-hidden="true" hidden><i></i><i></i><i></i></span></button>'
     + '<button type="button" class="asb-close" id="asb-close" aria-label="Close the Kosmos Guide">&times;</button>'
     + '<p class="asb-close-msg" id="asb-close-msg" role="status" hidden></p>'
     + '<div class="asp" id="asp" role="dialog" aria-label="Setup assistant" hidden>'
@@ -105761,6 +105769,7 @@ function asbLayerEnsure() {
   try { if (typeof voicePaint === 'function' && voiceBridge()) voicePaint(document.getElementById('asp-mic'), 'off'); } catch { /* no voice */ }
   document.getElementById('asb').addEventListener('click', () => asbOpen());
   asbCloseWire();
+  asbAwayWatch();
   document.getElementById('asb-nudge-go').addEventListener('click', () => asbOpen());
   document.getElementById('asb-nudge-x').addEventListener('click', () => { ASB.nudgeGone = true; asbPaint(); });
   document.getElementById('asp-fold').addEventListener('click', () => asbFold());
@@ -105898,7 +105907,8 @@ function asbPaint() {
     : asbIsHosted() ? 'Until you connect your own AI, your questions go online to Kosmos\'s AI.'
     : 'This chat has ended.';   // stepping aside: it no longer takes questions
   if (note && note.textContent !== words) note.textContent = words;
-  for (const img of [bub.querySelector('img'), panel.querySelector('.asp-h img')]) if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+  const pic = panel.querySelector('.asp-h img');
+  if (pic.getAttribute('src') !== src) pic.setAttribute('src', src);
   panel.hidden = !ASB.open;
   bub.hidden = ASB.open;
   const nudge = document.getElementById('asb-nudge');
@@ -105960,6 +105970,7 @@ function asbPaint() {
   const th0 = document.getElementById('asp-th');
   if (th0 && !th0.childElementCount) th0.appendChild(asbOpening());
   bub.querySelector('.asb-dot').hidden = !ASB.dot || ASB.open;
+  if (ASB.dot) bub.classList.remove('away');
   /* Something new to read outranks working; and "working" is all the board knows, not what it is working on. */
   const lab = ASB.dot && !ASB.open ? 'Open the setup assistant, there is something new to read'
     : working && !ASB.open ? 'Open the setup assistant, ' + who + ' is ' + WORKING_VERB : 'Open the setup assistant';
@@ -106475,6 +106486,18 @@ function asbCloseMsgClear() {
 function asbCloseShow(on) {
   const x = document.getElementById('asb-close');
   if (x) x.classList.toggle('on', !!on && !document.getElementById('asb')?.hidden);
+}
+/* kosmos#11315: on a phone the bubble leaves while the page is scrolled down and is back on the first scroll up, at the
+   top of the page, and whenever a reply is waiting. A page too short to scroll keeps it. The stylesheet makes .away mean
+   something only at a phone's width. */
+function asbAwayWatch() {
+  let last = window.scrollY;
+  window.addEventListener('scroll', () => {
+    const y = Math.max(0, window.scrollY), by = y - last;
+    if (Math.abs(by) < 8 && y > 8) return;   // a finger resting, not a direction
+    last = y;
+    document.getElementById('asb')?.classList.toggle('away', by > 0 && y > 8 && !ASB.dot);
+  }, { passive: true });
 }
 function asbCloseWire() {
   const bub = document.getElementById('asb'), x = document.getElementById('asb-close');

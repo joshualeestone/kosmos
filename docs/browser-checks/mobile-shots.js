@@ -1924,6 +1924,22 @@ const SCREENS = [
     await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
     await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
   } },
+  /* kosmos#11315: the Kosmos Guide's bubble in the corner, over a project's Members, with the page scrolled as far down as it
+     goes; and over the agents. The hosted Guide stands in, so no agent has to be one. */
+  ...[['help-bubble-members-11315', true], ['help-bubble-back-11315', true, true], ['help-bubble-agents-11315', false], ['help-bubble-open-11315', false, false, true]].map(([name, members, back, open]) => ({ name, owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    await page.route((u) => new URL(u).pathname === '/api/setup-guide', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, reason: 'none', hosted: true }) }));
+    await page.evaluate(() => { ASB.nextFind = 0; });
+    if (members) {
+      await openTab(page, 'projects');
+      await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+      await page.waitForSelector('#pj-one-agents', { state: 'visible', timeout: 8000 });
+    }
+    await page.waitForFunction(() => { const b = document.getElementById('asb'); return b && !b.hidden; }, null, { timeout: 15000 });
+    if (members) await page.evaluate(() => document.getElementById('pj-one-agents').scrollIntoView({ block: 'end' }));
+    if (back) { await page.waitForTimeout(300); await page.evaluate(() => window.scrollBy(0, -40)); }
+    if (open) await page.click('#asb');
+    await page.waitForTimeout(1800);   // one tick: the bubble takes its place against what is now under it
+  } })),
   /* kosmos#10537 and #10538: the Kosmos+ prompt on Join a project for a computer without Kosmos+: Josh's sentence and
      button, the account line under them (#10538), and "I already have Kosmos+, sign in" (#10537). The gate is held at
      "signup" so the next status poll cannot reopen the form behind it. */
