@@ -64,10 +64,11 @@ test.after(() => {
 });
 
 const token = (name) => sendertoken.mint(name).token;
-async function win(argv, agentToken = null, url = base) {
+async function win(argv, agentToken = null, url = base, input = null) {
   const out = []; const err = [];
   const code = await cli.main(argv, {
     env: {}, url,
+    ...(input === null ? {} : { readStdin: async () => ({ text: input, ended: true, overflow: false }) }),   // kosmos#11294
     hook: { resolveUrl: () => url, readBoardToken: () => null, agentToken: () => agentToken },
     out: (s) => out.push(s), err: (s) => err.push(s),
   });
@@ -76,13 +77,14 @@ async function win(argv, agentToken = null, url = base) {
 const MAC_HOME = path.join(SANDBOX, 'kosmos-home');
 fs.mkdirSync(path.join(MAC_HOME, 'runtime', 'bin'), { recursive: true });
 fs.symlinkSync(process.execPath, path.join(MAC_HOME, 'runtime', 'bin', 'node'));
-function mac(args, agentToken = '', port = server.address().port) {
+function mac(args, agentToken = '', port = server.address().port, input = '') {
   const env = { ...process.env, KOSMOS_HOME: MAC_HOME, KOSMOS_PORT: String(port), TMUX_PANE: '', KOSMOS_NO_LEGACY_MIGRATION: '1', KOSMOS_AGENT_TOKEN: agentToken };
   return new Promise((resolve, reject) => {
-    execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
+    const child = execFile(path.join(__dirname, 'install', 'kosmos'), args, { env, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code: ' + (stderr || err.signal))); return; }
       resolve({ code: err ? err.code : 0, text: (stdout || '') + (stderr || '') });
     });
+    child.stdin.end(input);   // kosmos#11294: an empty stdin unless a test pipes words in
   });
 }
 const BOTH = [['Windows', win], ['Mac', mac]];
@@ -91,6 +93,30 @@ const CLIS = BOTH.filter(([label]) => !(label === 'Mac' && SKIP_POSIX_SHELL));
 const said = (n) => taskchat.read(projectId, n).filter((x) => x.kind === 'said');
 const make = (label) => tasks.create(projectId, { sentence: 'Files for ' + label }).number;
 const put = (name, bytes = 'png') => { const p = path.join(FILES, name); fs.writeFileSync(p, bytes); return p; };
+
+/* kosmos#11294 with kosmos#11297: --stdin and --file together. The words come on stdin and the files with them; typed words
+   beside --stdin are still refused, files or not. Each CLI's input goes in its own last argument. */
+const piped = (label, run, argv, input) => (label === 'Windows' ? run(argv, token('mara'), base, input) : run(argv, token('mara'), server.address().port, input));
+for (const [label, run] of CLIS) {
+  test(`${label}: --file and --stdin together send the piped words and the file`, async () => {
+    const n = make(label + ' piped');
+    const pic = put(label + '-piped.png');
+    const r = await piped(label, run, ['task', 'message', projectId, String(n), '--file', pic, '--stdin'], 'piped words with `ticks` and $HOME\n');
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Attached: 1 file/, r.text);
+    const row = said(n).at(-1);
+    assert.equal(row.text, 'piped words with `ticks` and $HOME');
+    assert.deepEqual((row.attachments || []).map((f) => f.name), [label + '-piped.png']);
+  });
+  test(`${label}: typed words beside --stdin are refused even with --file, and nothing is recorded`, async () => {
+    const n = make(label + ' both');
+    const pic = put(label + '-both.png');
+    const r = await piped(label, run, ['task', 'message', projectId, String(n), '--file', pic, '--stdin', 'typed'], 'piped');
+    assert.equal(r.code, 2, r.text);
+    assert.match(r.text, /Give the message on stdin OR as arguments, not both/, r.text);
+    assert.equal(said(n).length, 0);
+  });
+}
 
 for (const [label, run] of CLIS) {
   test(`${label}: --file puts a picture in the task's conversation, and says so`, async () => {
