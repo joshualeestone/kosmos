@@ -40539,7 +40539,7 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
     const goldBox = frCheckRow({ state: unknown ? 'unknown' : 'ok', title: unknown ? vName + ' account saved' : vName + ' is connected',
       detail: aws
         ? (out && out.connection && out.connection.because && !/is set up here/.test(out.connection.because)
-          ? 'It is saved. ' + out.connection.because.charAt(0).toUpperCase() + out.connection.because.slice(1) + '.'
+          ? 'It is saved. ' + asSentence(out.connection.because)
           : 'The profile is on this Mac. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
         : unknown
           ? 'It is saved, but ' + vName + ' did not answer just now. It is checked again when an agent uses it.'

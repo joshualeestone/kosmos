@@ -129,8 +129,9 @@ test('#4903 seam H: the import from a folder is hidden on a cloud machine, whole
 test('#4903 seam G: the first-run Connect list offers Claude alone on a cloud machine (every other row data-cloud-hide)', () => {
   const pane = PAGE.slice(PAGE.indexOf('id="fr-pane-5"'), PAGE.indexOf('id="fr-pane-6"'));
   assert.ok(pane.length > 1000, 'the Connect pane was not found; the checks below test nothing');
-  const rows = [...pane.matchAll(/<div ((?:data-cloud-hide )?)class="llm[ "][^>]*><span class="llm-m[^"]*" data-pmark="([a-z]+)"/g)]
-    .map((m) => [m[2], m[1] !== '']);
+  // #9760: a row that borrows another vendor's mark (AWS Bedrock wears Claude's) is named by its own data-compat-tile.
+  const rows = [...pane.matchAll(/<div ((?:data-cloud-hide )?)class="llm[ "]([^>]*)><span class="llm-m[^"]*" data-pmark="([a-z]+)"/g)]
+    .map((m) => [((/data-compat-tile="([a-z]+)"/.exec(m[2])) || [])[1] || m[3], m[1] !== '']);
   assert.ok(rows.length >= 10, 'fewer provider rows than the list has: ' + JSON.stringify(rows));
   assert.deepEqual(rows.filter(([prov]) => prov === 'claude'), [['claude', false]], 'no shown Claude row was found; the loop below could pass with Claude gone');
   for (const [prov, hidden] of rows) assert.equal(hidden, prov !== 'claude', prov + (hidden ? ' is hidden' : ' is shown') + ' on a cloud machine');
