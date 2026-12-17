@@ -84988,6 +84988,7 @@ function tkPaintHoldUntil(p, t) {
   const gone = m && !(p.tasks || []).some((x) => x && x.number === n);
   // kosmos#8395: the holder's suggested answer, beside the question it answers (so the reason ends its sentence before it).
   const sug = held ? tskHoldSuggestWords(t).trim() : '';
+  const confirmed = held ? tskHoldConfirmedWords(t) : '';
   const why = held && typeof t.onHoldBecause === 'string' && t.onHoldBecause ? '<span class="tk-hold-why" style="overflow-wrap:anywhere;">Why: ' + esc(t.onHoldBecause) + ((tskHoldConfirmedWords(t) || sug) && !/[.!?]$/.test(t.onHoldBecause) ? '.' : '') + '</span> ' + (tskHoldConfirmedWords(t) ? '<span class="tk-hold-why">' + esc(tskHoldConfirmedWords(t)) + '</span> ' : '') : '';   // kosmos#7749
   const why2 = why + (sug ? '<span class="tk-hold-suggest" style="overflow-wrap:anywhere;">' + esc(sug) + '</span> ' : '');
   const html = why2 + (!u ? ''
@@ -85002,7 +85003,7 @@ function tkPaintHoldUntil(p, t) {
     : '')
     // kosmos#11384: with no reason, the line above carries no confirmed time, so a wait it names says it here (not one
     // already met, which says it can come off hold).
-    + (u && u.met !== true && !gone && !why && tskHoldConfirmedWords(t) ? ' <span class="tk-hold-why">' + esc(tskHoldConfirmedWords(t)) + '</span>' : '');
+    + (u && u.met !== true && !gone && !why && confirmed ? ' <span class="tk-hold-why">' + esc(confirmed) + '</span>' : '');
   if (line.tkPainted !== html) { line.innerHTML = html; line.tkPainted = html; }
   line.hidden = !html;
   if (!held) { document.getElementById('tk-hold-for-when').hidden = true; delete document.getElementById('tk-hold-for').dataset.task; return; }   // round 3: a new hold starts from what is stored

@@ -22,6 +22,9 @@ ago" (web/index.html `tskHoldConfirmedWords`); `kosmos task show` and the list s
   record.
 - **"The same command"** in the words, because a hold call with no condition replaces the condition (tested as the
   control in engine/lastchecked-11384.test.js).
+- **The task page says it with no reason too.** Its "Last confirmed" rode on the reason's line, so an agent's wait with
+  no `--because` (the usual one) showed no time there; it now follows an unmet wait's line, with the same words as the
+  row (today with the time, yesterday, N days ago).
 - **The iPhone app is left as it is** (ios/Kosmos/TaskPageLogic.swift still says "Last confirmed today."): any ios/
   change runs the iPhone UI jobs on hosted Macs for over an hour, and the waits this card is about are read on the
   board and in the CLI. Follow-up card: kosmos#11386.

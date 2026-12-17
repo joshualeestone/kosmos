@@ -76,12 +76,20 @@ test('kosmos#11384: a hold confirmed today says the time; yesterday and older sa
   assert.doesNotMatch(state(f.id, f.n), / at \d/, 'an older hold gained a time of day');
 });
 
+test('kosmos#11384: a hold waiting on the person shows no confirmed time, as the instructions say', () => {
+  const f = fixture();
+  tasks.setOnHold(f.id, f.n, true, { until: { event: 'the person replies' }, forPerson: true, because: 'which plan?' });
+  assert.equal(stored(f.id, f.n).onHoldForPerson, true, 'the fixture is not a hold on the person');
+  assert.ok(typeof stored(f.id, f.n).onHoldConfirmedAt === 'string', 'no confirmed time stored, so the check below proves nothing');
+  assert.doesNotMatch(state(f.id, f.n), /last confirmed/, 'a hold on the person showed a confirmed time');
+});
+
 test('kosmos#11384: the agents\' instructions say to run the same hold command again when they check', () => {
   const f = fixture();
   tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges' } });
   const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
-  assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with the same `--until-event`\s+and `--until` \(a later `--until` once that date has passed\): the board then shows when you last confirmed it/);
-  assert.match(text, /A hold waiting on the person \(`--for-you`\) shows when you asked them instead\./);
+  assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with all the same options\s+\(a later `--until` once that date has passed\): the board then shows when you last confirmed it/);
+  assert.match(text, /A hold waiting on the person \(`--for-you`\) does not show it\./);
   // It follows the --until-event line it refers to ("such a wait").
   assert.ok(text.indexOf('Each time you check on such a wait') > text.indexOf('`--until-event "<what it waits for>"`'), 'the line came before the one it refers to');
 });
