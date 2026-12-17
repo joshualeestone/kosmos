@@ -3958,22 +3958,6 @@ function agentsByAccountWalk(runner, { skipGuide = false, readRoster = null } = 
   }
   return { entries, complete, roster: known.roster };   // kosmos#7152 review 3: the roster read here, so a caller need not take a second
 }
-/* #3296/#3391 accounts slice: the fail-closed "which agents run on this account
-   directory" enumeration, shared by EVERY provider's disconnect/remove route so the
-   safety property lives in ONE place rather than being copied per provider (the
-   "two derivations of the fleet" habit this file's own comments call its worst).
-   Returns { usedBy, complete }:
-     - `usedBy`: the running-or-known agents of runner `runner` whose account home
-       resolves to `dir` (or the default account, when `isDefault` and the agent
-       carries no configDir).
-     - `complete`: FALSE whenever ANYTHING could not be read -- an unreadable roster,
-       a launch file that threw, a non-ENOENT job miss, or a path that would not
-       resolve. A caller MUST refuse the destructive act when `complete` is false:
-       an enumeration that cannot tell "nobody" from "I could not look" is not a
-       safety check (Renet Tilley, reviewing #1447 -- AMBIGUITY WAS SILENTLY NONE).
-   `runner` scopes the walk to ONE provider's agents (a codex account is never held
-   by a gemini agent). This is the exact logic the OpenAI DELETE route grew inline;
-   that route now calls this so the four providers cannot drift. */
 /* kosmos#11426: the agents of ANOTHER Kosmos on this computer on account folder `dir` (the default account when
    `isDefault` and the agent carries no configDir), each named with its Kosmos. { names, complete }, fail-closed like
    enumerateAgentsOnAccount. Kept apart from that function's `usedBy` on purpose: the disconnect-and-stop paths stop
@@ -4003,9 +3987,25 @@ function usedElsewhereRefusal(dir, isDefault, runner) {
     error: `${el.names.join(', ')} ${one ? 'uses' : 'use'} this account, so nothing was changed. Open that Kosmos and give ${one ? 'it' : 'them'} another account first.`,
     usedBy: [],
     usedElsewhere: el.names,
-    stopUnavailable: true,
+    stopUnavailable: true,   // the page offers no "Disconnect and stop": this board must not stop another Kosmos's agents
   };
 }
+/* #3296/#3391 accounts slice: the fail-closed "which agents run on this account
+   directory" enumeration, shared by EVERY provider's disconnect/remove route so the
+   safety property lives in ONE place rather than being copied per provider (the
+   "two derivations of the fleet" habit this file's own comments call its worst).
+   Returns { usedBy, complete }:
+     - `usedBy`: the running-or-known agents of runner `runner` whose account home
+       resolves to `dir` (or the default account, when `isDefault` and the agent
+       carries no configDir).
+     - `complete`: FALSE whenever ANYTHING could not be read -- an unreadable roster,
+       a launch file that threw, a non-ENOENT job miss, or a path that would not
+       resolve. A caller MUST refuse the destructive act when `complete` is false:
+       an enumeration that cannot tell "nobody" from "I could not look" is not a
+       safety check (Renet Tilley, reviewing #1447 -- AMBIGUITY WAS SILENTLY NONE).
+   `runner` scopes the walk to ONE provider's agents (a codex account is never held
+   by a gemini agent). This is the exact logic the OpenAI DELETE route grew inline;
+   that route now calls this so the four providers cannot drift. */
 function enumerateAgentsOnAccount(dir, isDefault, runner) {
   const walk = agentsByAccountWalk(runner);
   let complete = walk.complete;

@@ -18,10 +18,23 @@
  * that file names. A caller choosing a folder to hand out counts it (true); Disconnect and Remove do not (false), as
  * for this Kosmos's own removed agents (server.js knownAgentNames).
  *
- * deps (tests): { base, registryRaw, myRoot, readJobVerdict, readdir, readFile }.
+ * deps (tests): { base, registryRaw, myRoot, readJobVerdict, jobPresence, readdir, readFile }.
  */
 const fs = require('fs');
 const path = require('path');
+
+/* The launch file, or whether it is proven absent. readJobVerdict sets `absent` on Linux and Windows only: on a Mac a
+   missing plist and an unreadable one both come back as no job, so jobPresence (which separates them, for any Kosmos)
+   is asked before calling it "cannot tell". Returns { job } | { absent: true } | { unknown: true }. */
+function launchJob(name, worldId, readJobVerdict, jobPresence) {
+  let v;
+  try { v = readJobVerdict(name, worldId); } catch { return { unknown: true }; }
+  if (v && v.job) return { job: v.job };
+  if (v && v.absent) return { absent: true };
+  let p = 'unknown';
+  try { p = jobPresence(name, worldId); } catch { p = 'unknown'; }
+  return p === 'no' ? { absent: true } : { unknown: true };
+}
 
 function otherKosmosAgents(runner, opts) {
   const o = opts || {};
@@ -32,6 +45,8 @@ function otherKosmosAgents(runner, opts) {
   const readdir = d.readdir || ((p) => fs.readdirSync(p));
   const readFile = d.readFile || ((p) => fs.readFileSync(p, 'utf8'));
   const readJobVerdict = d.readJobVerdict || ((name, id) => create.readJobVerdict(name, id));
+  const jobPresence = d.jobPresence || ((name, id) => create.jobPresence(name, undefined, id));
+  const remove = require('./remove');
   const entries = [];   // { sessionName, home, worldId, worldName }
 
   let base;
@@ -69,18 +84,19 @@ function otherKosmosAgents(runner, opts) {
     let gone = new Set();
     if (!o.includeRemoved) {
       try {
-        const parsed = JSON.parse(readFile(path.join(root, path.basename(require('./remove').REMOVED_FILE))));
+        const parsed = JSON.parse(readFile(path.join(root, path.basename(remove.REMOVED_FILE))));
         if (!Array.isArray(parsed)) { complete = false; continue; }
-        gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && require('./remove').hidesCard(r)).map((r) => r.name));
+        // Compared by store.safeKey: a profile file is named by it (lowercased), the removed list keeps the spelling.
+        gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && remove.hidesCard(r)).map((r) => store.safeKey(r.name)));
       } catch (e) {
         if (!(e && e.code === 'ENOENT')) { complete = false; continue; }
       }
     }
     for (const name of names) {
-      if (gone.has(name)) continue;
-      let v;
-      try { v = readJobVerdict(name, w.id); } catch { complete = false; continue; }
-      if (!v || !v.job) { if (!(v && v.absent)) complete = false; continue; }
+      if (gone.has(store.safeKey(name))) continue;
+      const v = launchJob(name, w.id, readJobVerdict, jobPresence);
+      if (v.unknown) { complete = false; continue; }
+      if (v.absent) continue;
       if (v.job.runner !== runner) continue;
       entries.push({ sessionName: name, home: v.job.configDir || null, worldId: w.id, worldName: String(w.name || w.id) });
     }
@@ -93,13 +109,14 @@ function otherKosmosAgents(runner, opts) {
  * left out of the account walk on purpose (a removal is never refused for it), but put back it starts on that folder,
  * so a caller handing out a folder counts it. The removed list is read here rather than through
  * remove.removedAgents(), which answers an unreadable list with none. Same `{ entries, complete }` shape.
- * deps (tests): { readFile, readJobVerdict }.
+ * deps (tests): { readFile, readJobVerdict, jobPresence }.
  */
 function removedAgentsHere(runner, opts) {
   const d = (opts && opts.deps) || {};
   const create = require('./create');
   const readFile = d.readFile || ((p) => fs.readFileSync(p, 'utf8'));
   const readJobVerdict = d.readJobVerdict || ((name) => create.readJobVerdict(name));
+  const jobPresence = d.jobPresence || ((name) => create.jobPresence(name));
   const entries = [];
   let parsed;
   try { parsed = JSON.parse(readFile(require('./remove').REMOVED_FILE)); }
@@ -108,9 +125,9 @@ function removedAgentsHere(runner, opts) {
   let complete = true;
   for (const r of parsed) {
     if (!r || typeof r.name !== 'string' || !create.NAME_RE.test(r.name)) continue;
-    let v;
-    try { v = readJobVerdict(r.name); } catch { complete = false; continue; }
-    if (!v || !v.job) { if (!(v && v.absent)) complete = false; continue; }
+    const v = launchJob(r.name, undefined, readJobVerdict, jobPresence);
+    if (v.unknown) { complete = false; continue; }
+    if (v.absent) continue;
     if (v.job.runner !== runner) continue;
     entries.push({ sessionName: r.name, home: v.job.configDir || null });
   }

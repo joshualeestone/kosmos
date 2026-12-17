@@ -36,10 +36,20 @@ complete. So:
   needed, all readable by path, so no other store is loaded into this process.
 - The GET accounts list's "unlisted" rows are unchanged (out of scope: they list, they decide nothing).
 
+- A launch file is "proven absent" through `create.jobPresence(name, platform, worldId)` when `readJobVerdict` gives no
+  job without saying `absent` (a Mac plist: missing and unreadable look the same there). Otherwise every profile with
+  no launch file made the whole answer "cannot tell", and every add and Disconnect refused.
+- Removed names are compared by `store.safeKey`, since a profile file is named by it and the removed list keeps the
+  person's spelling.
+- Cost: on Windows each other-Kosmos agent is one Task Scheduler read (jobPresence's by-name query), on the request
+  path, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
+  to fail closed, which on a large Kosmos would refuse every Disconnect.
+
 ## Weakest premise
 That a profile file is the full list of another Kosmos's agents. It is what `register.known()` uses for this one, and a
 running agent always has one, but an agent adopted from panes with no profile in that Kosmos would be missed. Its
-roster cannot be read without loading that store.
+roster cannot be read without loading that store. That gap fails OPEN (the agent is missed), so it is the one to
+watch; Kosmos writes a profile for every agent it creates or adopts, so it needs an agent that Kosmos never registered.
 
 ## Tests
 `server.otherkosmos-11426.test.js` (8): the reader (and a sandbox folder outside the registry reads none; another
