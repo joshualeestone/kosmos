@@ -107,6 +107,15 @@ test('#10781 2a: never older, and the same version only when its program is gone
   const gone = board({ current: '2.1.351' });   // `current` names it, its program is not there
   assert.equal((await refresh(gone, stand())).done, true, 'a held version whose program is gone was not fetched again');
   assert.deepEqual(fs.readFileSync(path.join(gone, '2.1.351', 'claude')), PROGRAM);
+  // A damaged program in a folder an agent started from: only the program is replaced, and the folder's other files stay.
+  const damaged = board({ current: '2.1.351' });
+  fs.mkdirSync(path.join(damaged, '2.1.351'));
+  fs.writeFileSync(path.join(damaged, '2.1.351', 'claude'), 'half', { mode: 0o644 });   // not runnable
+  fs.writeFileSync(path.join(damaged, '2.1.351', 'keep'), 'x');
+  assert.equal((await refresh(damaged, stand())).done, true, 'a damaged held program was not replaced');
+  assert.deepEqual(fs.readFileSync(path.join(damaged, '2.1.351', 'claude')), PROGRAM);
+  assert.ok(fs.existsSync(path.join(damaged, '2.1.351', 'keep')), 'the repair removed the folder an agent may be running from');
+  assert.deepEqual(leftovers(damaged), []);
   // ...and when the passed version is older than a held one whose program is gone, the held one is fetched again.
   const lost = board({ current: '2.1.352' });
   const sl = stand({ manifest: MANIFEST('2.1.352') });
@@ -197,7 +206,7 @@ test('#10781 2a: on a Mac the signature check is the default, elsewhere none', (
 test('#10781 2a: this computer\'s build name, from a fixed list', () => {
   assert.equal(hf.platformKey('darwin', 'arm64'), 'darwin-arm64');
   assert.equal(hf.platformKey('linux', 'x64', '2.39'), 'linux-x64');
-  assert.equal(hf.platformKey('linux', 'x64', undefined), 'linux-x64-musl', 'a Linux without glibc would get a program it cannot run');
+  assert.equal(hf.platformKey('linux', 'x64', null), 'linux-x64-musl', 'a Linux without glibc would get a program it cannot run');
   assert.equal(hf.platformKey('win32', 'x64'), null, 'the hold is not offered on Windows');
   assert.equal(hf.platformKey('linux', 'ia32', '2.39'), null);
 });
