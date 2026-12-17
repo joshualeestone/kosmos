@@ -3963,6 +3963,13 @@ function agentsByAccountWalk(runner, { skipGuide = false, readRoster = null } = 
    enumerateAgentsOnAccount. Kept apart from that function's `usedBy` on purpose: the disconnect-and-stop paths stop
    the agents in `usedBy`, and this board must never stop, or try to stop, an agent of another Kosmos. A removed agent
    there does not count, as here. */
+/* kosmos#11426: one folder compare for the walks that now include another Kosmos's launch files, which may spell a
+   folder in another case on Windows (a case-blind file system there). */
+function sameAccountFolder(a, b) {
+  const x = path.resolve(a);
+  const y = path.resolve(b);
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
 function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
   let got;
   try { got = require('./engine/otherkosmosagents').otherKosmosAgents(runner, { includeRemoved: false }); }
@@ -3972,7 +3979,7 @@ function agentsOfOtherKosmosOnAccount(dir, isDefault, runner) {
   const kosmoses = new Set();
   for (const { sessionName, spoken, home, worldName } of got.entries) {
     let onIt = false;
-    try { onIt = home ? path.resolve(home) === path.resolve(dir) : isDefault; }
+    try { onIt = home ? sameAccountFolder(home, dir) : isDefault; }
     catch { complete = false; continue; }
     if (onIt) { names.push(`${spoken || sessionName} (in the Kosmos called ${worldName})`); kosmoses.add(worldName); }
   }
@@ -4607,11 +4614,9 @@ function accountFolderInUse(runner) {
       } catch { walk = { entries: [], complete: false }; }
     }
     if (!walk.complete) return true;
-    let target;
-    try { target = path.resolve(dir); } catch { return true; }
     return walk.entries.some(({ home }) => {
       if (!home) return false;
-      try { return path.resolve(home) === target; } catch { return true; }
+      try { return sameAccountFolder(home, dir); } catch { return true; }
     });
   };
 }

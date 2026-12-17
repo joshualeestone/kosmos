@@ -189,6 +189,22 @@ test('#11426 reader: this Kosmos is found in the registry through a symlinked sp
   assert.equal(got.entries.some((e) => e.worldId === WORK.id), true, 'a symlinked spelling of this Kosmos\'s folder made it look like no Kosmos, which reads no others');
 });
 
+test('#11426 reader: from another Kosmos, an agent of the DEFAULT Kosmos is read with its folder and its name', () => {
+  const dir = path.join(geminiAccounts.homeDir(), '.gemini-fromwork');
+  store.writeProfile('defgem', { role: 'writer' });
+  const pp = jobfix.jobPath('defgem');
+  fs.mkdirSync(path.dirname(pp), { recursive: true });
+  fs.writeFileSync(pp, jobfix.jobFor('defgem', '/mock/gemini', '/bin/tmux', null, dir, 'gemini'));
+  fs.mkdirSync(WORK_ROOT, { recursive: true });
+  const got = okA.otherKosmosAgents('gemini', { deps: { myRoot: WORK_ROOT } });
+  assert.equal(got.complete, true, JSON.stringify(got));
+  const e = got.entries.find((x) => x.sessionName === 'defgem');
+  assert.ok(e, 'the default Kosmos\'s agent was not seen from the other Kosmos: ' + JSON.stringify(got));
+  assert.equal(e.home, dir);
+  assert.equal(e.worldName, worlds.defaultWorld().name);
+  assert.equal(got.entries.some((x) => x.worldId === WORK.id), false, 'the Kosmos asking counted its own agents as another\'s');
+});
+
 test('#11426 case 1: a label-less add skips a keyless folder an agent of another Kosmos names', async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   const old = lapsedGemini();
