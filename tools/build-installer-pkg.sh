@@ -122,11 +122,26 @@ cat > "$BUILD/distribution.xml" <<XML
        macOS Installer with a clear reason BEFORE any download, instead of
        running setup.sh, hitting its named refusal, and having that reason
        swallowed into /var/log/install.log while the user sees only the generic
-       "The installation failed." arm64 only (Kosmos ships no x86_64 bundle;
-       the old value also listed x86_64, which let Intel Macs in), and macOS
+       "The installation failed." Kosmos ships no x86_64 bundle, and macOS
        13.5 is the same floor setup.sh enforces (the shipped Node runtime's
-       minos). -->
-  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+       minos).
+       #2792: an Intel Mac is refused by needsAppleSilicon, not by leaving
+       x86_64 out of hostArchitectures: then macOS refuses first, and says only
+       "Kosmos can't be installed on this computer" (seen on an Intel Mac with
+       15.8.3). So x86_64 stays listed, for the check to run there. -->
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <installation-check script="needsAppleSilicon()"/>
+  <script><![CDATA[
+    // Refuses only a Mac that says it is Intel; anything unreadable goes on to setup.sh's own check.
+    function needsAppleSilicon() {
+      if (system.sysctl("hw.optional.arm64") == 1) return true;
+      if (system.sysctl("hw.machine") != "x86_64") return true;
+      my.result.type = "Fatal";
+      my.result.title = "Kosmos can’t be installed on this Mac";
+      my.result.message = "Kosmos needs a Mac with Apple silicon (M1 or newer).";
+      return false;
+    }
+  ]]></script>
   <volume-check>
     <allowed-os-versions>
       <os-version min="13.5"/>
