@@ -57,7 +57,9 @@ complete. So:
 - Cost: on Windows each other-Kosmos agent is one fresh Task Scheduler read on the request path: its cached entry is
   forgotten first (`win32job.forgetTaskSpec`, now exported), because this board's cache is busted only by its own
   install/remove/enable/disable and would keep a stale answer about another board's task (absent, or an old account)
-  until restart. jobPresence is reached only on a Mac, as a file check, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
+  until restart. So the Windows cost grows linearly with the other Kosmoses' agents, of every runner (the runner is
+  known only from the task), each a synchronous schtasks read. Accepted: Disconnect, Remove and a label-less add over a
+  keyless folder are rare, and a stale answer there takes an account. jobPresence is reached only on a Mac, as a file check, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
   to fail closed, which on a large Kosmos would refuse every Disconnect.
 
 ## Known gaps (recorded, not closed here)
