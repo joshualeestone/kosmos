@@ -27,6 +27,7 @@
   "screenState": null,
   "limitReported": false,
   "blockedAtPrompt": false,
+  "askingAtPrompt": false,
   "conversationRefused": false,
   "limitUntil": null,
   "twinSession": null,

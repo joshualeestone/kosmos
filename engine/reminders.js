@@ -210,18 +210,31 @@ function agoWords(at, now) {
   return h < 48 ? h + ' hours' : Math.round(h / 24) + ' days';
 }
 
+/* kosmos#11374: a card a reminder may be typed into: idle, or waiting by the agent's own report (blocked, or a question
+   for the person) with its screen at its prompt. An agent moves on to other work while it waits, and its reminder is how
+   it comes back, so the wait must not hold it. Not a prompt on its screen (a permission, a menu): the line would answer
+   it. A remembered screen waits for a fresh look, as the idle test does. */
+function tellableCard(c) {
+  if (require('./taskwake').tellableCard(c)) return true;   // idle, or blocked at its prompt (kosmos#8669)
+  return Boolean(c && c.sessionName && c.isNamedOurs === true && c.state === 'needs_you'
+    && 'askingAtPrompt' in c && c.askingAtPrompt === true
+    && !require('./status').stateIsRemembered(c) && !(c.swarm && c.swarm.active === false));
+}
+
 /* The line typed into the agent. It starts with "Kosmos:", so a reminder's text can never be read as a slash command. */
-function lineFor(r, now = Date.now()) {
+function lineFor(r, now = Date.now(), card = null) {
   const set = Date.parse(r.setAt);
   const t = textOf(String(r.text || '').slice(0, TEXT_MAX));   // again here: a row read from disk is typed only as one line
-  return 'Kosmos: a reminder you set' + (Number.isFinite(set) ? ' ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)');
+  return 'Kosmos: a reminder you set' + (Number.isFinite(set) ? ' ' + agoWords(set, now) + ' ago' : '') + ' (' + r.id + '): ' + (t.ok ? t.text : '(no text)')
+    // Said last, so the reminder's own words come first: the line must not read as the person's answer.
+    + (card && card.state === 'needs_you' ? ' (Your question to the person is still open; this is not their answer.)' : '');
 }
 
 /**
  * One pass, run by the board's minute tick. o = { now, roster, allowed (Kosmos may type into agents), deliver(session,
  * text, roster) -> { state, held?, busy? }, DELIVERY, idleSince(session), idleSeen (Map), log }.
  * Each due reminder is typed once into its agent's session, at most one line per agent per pass, only into an agent
- * that is running, idle and settled. Not counted against Agent Communication's hourly limit: the agent asked for this
+ * that is running, at its prompt (tellableCard) and settled. Not counted against Agent Communication's hourly limit: the agent asked for this
  * line itself, and MAX_PENDING bounds how many it can ask for. A delivery that reached nothing counts a try (recordTry).
  * `fired` (a Set kept by the caller across passes) holds each reminder typed whose fired state could not be saved yet,
  * so it is not typed again every minute (as holdstale's book); its key is dropped once the save succeeds. A delivery the board held back on purpose
@@ -234,10 +247,9 @@ function sweep(o = {}) {
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     const owed = due(now);
     const cards = new Map((Array.isArray(o.roster) ? o.roster : []).filter((a) => a && a.sessionName).map((a) => [a.sessionName, a]));
-    const idleCard = require('./assigner').idleCard;
     const seen = o.idleSeen instanceof Map ? o.idleSeen : new Map();
     for (const [sn, c] of cards) {
-      if (!idleCard(c)) { seen.delete(sn); continue; }
+      if (!tellableCard(c)) { seen.delete(sn); continue; }
       const e = seen.get(sn);
       seen.set(sn, e && now - e.at <= SEEN_GAP_MS ? { since: e.since, at: now } : { since: now, at: now });
     }
@@ -263,7 +275,7 @@ function sweep(o = {}) {
         if (o.allowed !== true) { results.push({ ...item, act: 'held', because: 'Kosmos does not type into agents now' }); continue; }
         const card = cards.get(name);
         if (!card) { results.push({ ...item, act: 'held', because: 'the agent is not running' }); continue; }
-        if (!idleCard(card)) { results.push({ ...item, act: 'held', because: 'the agent is not idle, or cannot be typed into' }); continue; }
+        if (!tellableCard(card)) { results.push({ ...item, act: 'held', because: 'the agent is not at its prompt, or cannot be typed into' }); continue; }
         /* kosmos#8581, as missedtell: also an agent another sweep typed into this last minute (o.recentTyped, session -> ms). */
         const typedRecently = o.recentTyped instanceof Map && now - (Number(o.recentTyped.get(name)) || -Infinity) < 60 * 1000;
         if (typedTo.has(name) || typedRecently) { results.push({ ...item, act: 'held', because: 'one line to an agent per minute' }); continue; }
@@ -275,7 +287,7 @@ function sweep(o = {}) {
         seen.delete(name);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(name, lineFor(reminder, now), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true || r.quiet === true || r.capped === true)); }
+        try { const r = o.deliver(name, lineFor(reminder, now, card), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true || r.quiet === true || r.capped === true)); }
         catch { state = D.UNCONFIRMED != null ? D.UNCONFIRMED : 'unconfirmed'; }   // a throw may have arrived: fired, never retyped
         if (wait) { results.push({ ...item, act: 'held', because: 'the agent cannot take a line just now', delivery: state }); continue; }
         const reached = (D.PLACED != null && state === D.PLACED) || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
@@ -292,4 +304,4 @@ function sweep(o = {}) {
   return { results };
 }
 
-module.exports = { lineFor, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+module.exports = { lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };

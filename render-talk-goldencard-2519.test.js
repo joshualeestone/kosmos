@@ -1027,6 +1027,9 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       /* kosmos#8669 follow-up: whether the card is blocked by the agent's own report while its screen is at the prompt.
          One boolean, nothing identifying. */
       'blockedAtPrompt',
+      /* kosmos#11374: whether the card shows the agent's own question while its screen is at the prompt. One boolean,
+         nothing identifying. */
+      'askingAtPrompt',
       /* kosmos#9817: whether the card is blocked because Meta will not continue this Muse agent's conversation. One
          boolean, nothing identifying. */
       'conversationRefused',
