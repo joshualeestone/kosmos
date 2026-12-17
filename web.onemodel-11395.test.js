@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11395 (Josh 12-17 10:21, "absolute simplification"): an agent whose model the agent page cannot change shows
    no model block and no line about changing the model. One rule, oneModelAgent, decides it for the three places that
    hide them. These run the page's own function. */
