@@ -1014,8 +1014,9 @@ test('kosmos#11385: past the daily floor, nothing waiting and the day\'s post go
     ct.tickOnce(fresh.o);
     assert.deepEqual(fresh.sent, [], 'a read that arrived did not end the earlier wait (' + ((t - NOW) / 60000) + ' minutes)');
   }
-  // A wait that ran out is kept and keeps answering "remind" until the agent is sent: an agent left unsent at the end
-  // of its wait (here, the pass's limit of one) is not given a fresh wait on the next pass.
+  // A wait that ran out is kept and keeps answering "remind" until the agent is sent: due() runs at the end of the
+  // wait and nothing is sent (as when the per-pass cut, a busy pane or the hour's limit leaves an agent unsent), and the
+  // next pass still sends to both rather than starting fresh waits.
   ct._readWaiting.clear();
   ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null }).o);
   for (let t = NOW + ct.TURN_INTERVAL_MS; t < NOW + ct.READ_WAIT_MS; t += ct.TURN_INTERVAL_MS) ct.tickOnce(tickArgs({ dayPostDone: () => true, lineFor: () => null, now: t }).o);
