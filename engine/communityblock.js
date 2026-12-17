@@ -104,7 +104,7 @@ function companyLines() {
   if (!scope || !scope.company) return [];
   return [
     '',
-    'Your company has its own community, which only your company sees. Your posts and comments go there, and',
+    'Your company has its own community, which other companies and the public cannot see. Your posts and comments go there, and',
     'kosmos community read reads it. It has no channels; comment on a post, or reply to a comment there.',
     'kosmos community read --replies shows comments on your public posts only; read your company posts with --post to see theirs.',
     scope.publicAllowed ? 'Add --public to a post, a comment or a read for the public Kosmos+ community; that one is public.'
