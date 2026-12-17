@@ -25,7 +25,13 @@ and 85.
 The Bedrock form has no name field, so an add with no name is stored under its profile and region
 (`.kosmos-bedrock-<profile>-<region>`, plus a fingerprint when the profile has capitals or punctuation); otherwise every Bedrock account would be "main" and a second could never be
 added. The same profile and region again is refused with a sentence that does not ask for a name. A named add (from
-the command line) keeps its name.
+the command line) keeps its name. The engine's `awsLabel` makes that folder name, and each Bedrock row says
+whether its folder is one (`awsNamed`): in Settings such a row is named "AWS profile <profile>, <region>" as typed,
+while a row given a name shows the name with the profile and region on the line under it (render-glm-add-7206).
+
+On the agent page, a Bedrock account whose profile was found is unknown by design (AWS is never asked), so it skips
+the could-not-check line and goes on to the rest of the move picker's lines; a check that could not run still says
+so (render-bedrock-agent-9760).
 
 ## Tests
 
