@@ -16137,10 +16137,6 @@ window.kosmosMeasureScrollbarWidth();
     <p class="rm-small" id="acct-add-in">Pick which AI provider you want to connect. Anthropic Claude, OpenAI, Google Gemini, xAI Grok and Alibaba Qwen work today; the rest are listed so you can see what is coming.</p>
     <!-- kosmos#8938: the AI providers a company's or family's policy allows (acctPolicyNote). -->
     <p class="rm-small" id="acct-policy-note" hidden></p>
-    <!-- kosmos#10228: said plainly where a person sets up a provider tool. One sentence; it describes every
-         provider's agents, whatever is connected. It sits after the policy note, which stays directly under
-         the intro (web.membertold-8938 and render-membertold-8938 pin that). -->
-    <p class="rm-small" id="acct-runs-as-you">An agent runs as you on this computer: it can read the files and the saved passwords that you can.</p>
     <div class="field" id="acct-provider-field">
       <label class="flabel tk-lab" id="acct-provider-lab" for="acct-provider-pick">Provider</label>
       <!-- #770: "list all the others so people can see that they're
@@ -39579,7 +39575,7 @@ function acctShowSuccess(accountLabel, goldBox, make) {
      stale "Success!" with no provider form on the next open. closeAcctAdd has already
      put the modal back to its form state by then, so a no-op here is the clean outcome. */
   if (document.getElementById('acct-add-modal').hidden) return;
-  ['acct-add-t', 'acct-add-in', 'acct-policy-note', 'acct-runs-as-you', 'acct-provider-field', 'acct-claude-flow', 'acct-openai-flow', 'acct-apikey-flow', 'acct-grok-flow', 'acct-gemini-flow', 'acct-qwen-flow', 'acct-compat-flow', 'acct-add-acts']   // #5977: Qwen too; #7206: DeepSeek
+  ['acct-add-t', 'acct-add-in', 'acct-policy-note', 'acct-provider-field', 'acct-claude-flow', 'acct-openai-flow', 'acct-apikey-flow', 'acct-grok-flow', 'acct-gemini-flow', 'acct-qwen-flow', 'acct-compat-flow', 'acct-add-acts']   // #5977: Qwen too; #7206: DeepSeek
     .forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
   /* Unhide the role="status" region BEFORE writing its text: a polite live region
      mutated while hidden is not reliably announced, so the order is what makes a
@@ -39784,7 +39780,7 @@ function closeAcctAdd() {
      open (or a later plain success) starts from the default chrome. */
   const okBox = document.getElementById('acct-success-box');
   if (okBox) { okBox.hidden = true; okBox.innerHTML = ''; }
-  ['acct-success-check', 'acct-success-t', 'acct-success-say', 'acct-add-t', 'acct-add-in', 'acct-runs-as-you', 'acct-provider-field', 'acct-add-acts'].forEach((id) => {
+  ['acct-success-check', 'acct-success-t', 'acct-success-say', 'acct-add-t', 'acct-add-in', 'acct-provider-field', 'acct-add-acts'].forEach((id) => {
     const el = document.getElementById(id); if (el) el.hidden = false;
   });
   document.getElementById('acct-add-dialog').setAttribute('aria-labelledby', 'acct-add-t');
