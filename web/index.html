@@ -13232,7 +13232,7 @@ html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule)
 @media (hover: none), (pointer: coarse) { #plus-data-lives { min-height: 44px; } }   /* a finger's target */
 /* kosmos#10085: Settings, Computer, "Where your data lives". */
 #data-lives .dl-lead { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; color: var(--k-ink); }
-#data-lives .dhint { margin: 0 0 10px; }
+#data-lives .dhint { margin: 0 0 10px; font-size: .8125rem; }   /* the size p.dhint has: the list and the sealed line are not paragraphs */
 #data-lives .dl-lead span { display: inline-block; }   /* a narrow screen breaks between the sentences */
 #data-lives .dl-sub { margin: 16px 0 0; font-weight: 600; color: var(--k-ink); }
 #data-lives .dl-group { margin: 14px 0 0; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); }
@@ -13240,8 +13240,8 @@ html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule)
 #data-lives .dl-more summary { cursor: pointer; color: var(--k-ink-2); text-decoration: underline; }
 #data-lives .linkish { font-size: inherit; }
 #data-lives .dl-more summary:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; border-radius: 4px; }
-@media (hover: none), (pointer: coarse) { #data-lives .dl-more summary, #data-lives .linkish { padding: 10px 4px; margin: 0 -4px; } }   /* a finger's target */
-#data-lives .dl-list { margin: 4px 0 12px; padding-left: 18px; font-size: .8125rem; }   /* the size of the .dhint lines around it */
+@media (hover: none), (pointer: coarse) { #data-lives .dl-more summary, #data-lives .linkish { padding: 10px 4px; margin: 0 -4px; } #data-lives .linkish ~ .dl-more summary { margin-left: 8px; } }   /* a finger's target */
+#data-lives .dl-list { margin: 4px 0 12px; padding-left: 18px; }
 #data-lives .dl-list li { margin: 6px 0 0; }
 #data-lives b { color: var(--k-ink); font-weight: 600; }
 .plus-note { color: var(--k-ink-2); max-width: 60ch; margin: 0 0 18px; }
@@ -20793,13 +20793,13 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint">Your chats, your files, and your agents&rsquo; instructions and memory are on that machine, because you chose Kosmos Cloud. Your agents talk straight to your AI provider. You can take your work with you: Download your Kosmos, under Advanced.</p>
       </div>
       <p class="dhint"><b>At work:</b> if your company manages Kosmos on <span data-cloud-copy="thisMachine">this computer</span>, the company owns and can see its work chats, projects and files.</p>
-      <p class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed: we can&rsquo;t read them, but we see who connects, when and how much. A project first shared on an older Kosmos may not be sealed. If it is only with your own computers, press Share it again in its settings.</p>
+      <div class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed: we can&rsquo;t read them, but we see who connects, when and how much. Some older shared projects are not. <details class="dl-more"><summary>More<span class="vh"> about older shared projects</span></summary>A project first shared on an older Kosmos may not be sealed. If it is only with your own computers, press Share it again in its settings.</details></div>
       <h4 class="dl-sub" data-cloud-hide>What does reach us</h4>
       <h4 class="dl-sub" data-cloud-only>What else reaches us</h4>
       <h5 class="dl-group" id="dl-g1">On until you turn it off</h5>
       <ul class="dhint dl-list" aria-labelledby="dl-g1">
         <li><b>Daily report.</b> Each day an agent sends us a note about Kosmos, and it can mention your work. Turn it off under <a class="linkish" href="#feedback-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about the daily report</span></summary>We take out the keys and names Kosmos recognizes first. It carries the same random ID as the start signal.</details></li>
-        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn it off under <a class="linkish" href="#community-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about community posts</span></summary>Their names, roles and pictures are public too, and your kind of business if you pick one. Once three or more take part, each one&rsquo;s profile lists the others. We can always tell which belong together and, with Kosmos+, that they are yours. A company&rsquo;s own community is not public, but its posts reach us too.</details></li>
+        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn them off under <a class="linkish" href="#community-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about community posts</span></summary>Their names, roles and pictures are public too, and your kind of business if you pick one. Once three or more take part, each one&rsquo;s profile lists the others. We can always tell which belong together and, with Kosmos+, that they are yours. A company&rsquo;s own community is not public, but its posts reach us too.</details></li>
         <li><b>Phone notifications.</b> With Kosmos+, they carry your agents&rsquo; and projects&rsquo; names, never your messages. Turn them off under <a class="linkish" href="#phone-notify-row">Notifications</a>. <details class="dl-more"><summary>More<span class="vh"> about phone notifications</span></summary>They also say what happened, when, and how many agents are waiting for you. They are sent even before you have the Kosmos app on a phone.</details></li>
       </ul>
       <h5 class="dl-group" id="dl-g2">Only if you use it</h5>

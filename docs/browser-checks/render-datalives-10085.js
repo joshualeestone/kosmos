@@ -87,6 +87,18 @@ async function arm(browser, cloud) {
   check('no line in the other groups claims a switch', USE.length === 6 && ALWAYS.length === 3 && USE.concat(ALWAYS).every((l) => l.opens === null), JSON.stringify([USE, ALWAYS]));
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
+  const touch = await browser.newPage({ viewport: { width: 390, height: 900 }, hasTouch: true, isMobile: true });
+  await touch.goto('file://' + PAGE);
+  const gaps = await touch.evaluate(() => {
+    showTab('settings');
+    settingsGo('mac');
+    return [...document.querySelectorAll('#data-lives li')].filter((li) => li.querySelector('a[href^="#"]')).map((li) => {
+      const a = li.querySelector('a[href^="#"]').getBoundingClientRect(), m = li.querySelector('summary').getBoundingClientRect();
+      return { apart: Math.round(Math.max(m.left - a.right, a.left - m.right)), tall: Math.round(Math.min(a.height, m.height)) };
+    });
+  });
+  await touch.close();
+  check('on a phone, a switch link and the More beside it do not touch', gaps.length === 3 && gaps.every((g) => g.tall >= 24 && g.apart >= 8), JSON.stringify(gaps));
   check('no page errors', own.errors.length + cloud.errors.length === 0, own.errors.concat(cloud.errors).join(' | '));
   await browser.close();
   const failed = results.filter((r) => !r.pass);
