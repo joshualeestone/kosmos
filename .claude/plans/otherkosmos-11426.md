@@ -51,11 +51,14 @@ complete. So:
 - The registry is read once; its list comes from that read (the default Kosmos added, as `readRegistry` does).
 - The refusal names agents by the profile's display name, and names this Kosmos's own agents on the account too, so
   one refusal tells the person everything. `usedBy` stays empty, so the page offers no "Disconnect and stop".
-- Cost: on Windows each other-Kosmos agent is one Task Scheduler read (jobPresence's by-name query), on the request
-  path, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
+- Cost: on Windows each other-Kosmos agent is one Task Scheduler read (readJobVerdict's cached task read, which
+  also says when a task is absent; jobPresence is reached only on a Mac, as a file check), on the request path, only when the add meets an existing keyless folder or a Disconnect / Remove runs. Not capped: a cap would have
   to fail closed, which on a large Kosmos would refuse every Disconnect.
 
 ## Known gaps (recorded, not closed here)
+- A masked systemd unit (Linux) in another Kosmos reads as "cannot tell", so every add and Disconnect here refuses
+  until it is unmasked; the same as a masked unit of this Kosmos does today.
+- An agent of another Kosmos with a launch file but no profile there is missed (see the weakest premise). On the card.
 - An agent of another Kosmos moved off the DEFAULT Claude account whose session has not restarted still runs on the
   default sign-in, while its launch file already names the new folder. kosmos#10943's guard (`accountmove.busy()`,
   `agentsStillRunningOnDefault()`) covers this Kosmos only. Reading another Kosmos's move state or sessions needs its
