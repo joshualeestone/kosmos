@@ -7194,6 +7194,12 @@ function createAgentInner(opts) {
   try { require('./toolloop').forget(name); } catch { /* #6071: nor a run of repeated tool failures */ }
   try { require('./ownbounds').forget(name); } catch { /* #5154 slice B: nor an old own-bound give-up episode */ }
   try { require('./liveness').forget(name); } catch { /* #5957 slice 3: nor an old agent's last report */ }
+  /* kosmos#11392: nor an old agent's self-reports. Delete clears them now, but a name freed by a Delete before that (or
+     by any other path) still has them, and the newest line would read as the new card's state: an old automatic "not
+     signed in" held every message to a new Grok agent for good. */
+  try {
+    if (require('./selfreport').forget(name) === false) console.error('create: could not clear the self-reports left under ' + name);
+  } catch { /* best-effort */ }
   try { require('./instructionreread').forget(name); } catch { /* kosmos#7149: nor an old agent's copy of what it last read */ }
   const priorTokens = sendertoken.revoke(name);
   if (priorTokens.ok !== true) {

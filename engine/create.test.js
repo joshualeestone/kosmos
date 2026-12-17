@@ -7462,6 +7462,21 @@ test('#5957 slice 3: a new agent never inherits an old agent\'s last report unde
   assert.equal(liveness.read('idleheir').found, false, 'the new agent was born under an old last report');
 });
 
+test('kosmos#11392: a new agent never starts out reading an old agent\'s last self-report under its name', () => {
+  const selfreport = require('./selfreport');
+  create.setRunner(() => ({ ok: true }));
+  create.setDryRun(false);
+  const blocked = { state: 'blocked', because: 'Not signed in. To authenticate without a browser, run: grok login --device-code', on: 'provider api (authentication_failed)', owner: 'provider', by: 'auto' };
+  assert.equal(selfreport.record('authheir', blocked).recorded, true, 'precondition: the report was written');
+  assert.equal(selfreport.record('authbystander', blocked).recorded, true, 'precondition: the bystander report was written');
+  assert.equal(selfreport.read('authheir').state, 'blocked', 'precondition: an old blocked report is on file under the name');
+  const made = create.createAgent({ ...BINS, name: 'authheir', role: 'pm' });
+  assert.equal(made.outcome, create.OUTCOME.CREATED, made.because || '');
+  assert.notEqual(selfreport.read('authheir').state, 'blocked', 'the new agent was born reading the old agent\'s block');
+  // CONTROL: only the new agent's name is cleared.
+  assert.equal(selfreport.read('authbystander').state, 'blocked', 'CONTROL: another name\'s report was cleared too');
+});
+
 test('#5534: a company policy in force refuses creating or switching an agent onto a provider it does not allow', WIN_TASK_STUB, () => {
   recorder();
   create.setDryRun(false);
