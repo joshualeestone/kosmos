@@ -9,6 +9,8 @@
  * row of that provider names. The provider's DEFAULT folder is not looked at, whether a job names it or names none: a
  * default account can run on this computer's own key from the environment, so a missing file there proves nothing.
  *
+ * kosmos#11422: Claude accounts too. Their list (accounts.js) goes by the account named inside .claude.json instead.
+ *
  * The readers are injectable; the defaults read the disk.
  */
 
@@ -77,7 +79,7 @@ function samePlace(d) {
 
 /**
  * @param {Array} cards the board's cards ({ sessionName, name, runner })
- * @param {{ openai: Array, google: Array, xai: Array }} listed the rows each provider's list already gives
+ * @param {{ openai: Array, google: Array, xai: Array, anthropic: Array }} listed the rows each provider's list already gives
  * @param {(sessionName: string) => ({ configDir?: string|null } | null)} readJob
  * @param {(provider: string, dir: string) => (string|null)} readName the folder's chosen name, or null
  * @param {(file: string) => boolean} [exists] whether a file is there; throws when that cannot be told

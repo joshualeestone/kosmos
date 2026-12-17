@@ -492,8 +492,11 @@ function dirForLabel(label) {
 function prepare(label) {
   const named = dirForLabel(label);
   if (!named.ok) return { ok: false, because: named.because };
-  const clean = named.clean;
-  const dir = named.dir;
+  return prepareDir(named.dir, named.clean);
+}
+
+/** `prepare`, for an account folder already named (kosmos#11422): `dir` is used as given, never rebuilt from a label. */
+function prepareDir(dir, clean) {
   const shared = path.join(homeDir(), '.claude', 'projects');
 
   try { fs.mkdirSync(dir, { recursive: true }); }
@@ -1101,5 +1104,5 @@ function removeAccount(dir, usedBy, known) {
 function forgetAccountFreeing(dir, usedBy, known) { const out = forgetAccount(dir, usedBy, known); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 function removeAccountFreeing(dir, usedBy, known) { const out = removeAccount(dir, usedBy, known); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
-module.exports = { homeDir, removedDefault, hiddenDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
+module.exports = { homeDir, removedDefault, hiddenDefault, clearRemovedDefault /* kosmos#10943 */, wireDefaultHooks, claudeVersionForFolder, defaultFolderClaudeVersion, list, listLive, checkRowLive, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing, FORGOTTEN_PREFIX, identityOf, prepare, prepareDir, dirForLabel, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
   get HOME_FOR_TEST() { return homeDir(); } };
