@@ -1,8 +1,8 @@
 import XCTest
 
 /// kosmos#10691: the App Store rating ask on the 5th open, in the running app. KOSMOS_SAMPLE_REVIEW_OPENS (Debug only)
-/// starts the count, so a launch seeded with 4 is the 5th open and one seeded with 3 is the 4th. Apple's own sheet is not
-/// in the app's tree, so the app draws a mark (sample-review-asked) when it asks.
+/// starts the count, so a launch seeded with 4 is the 5th open and one seeded with 3 is the 4th. The app
+/// draws a mark (sample-review-asked) when it asks; DesignShotsUITests.testTheRatingAsk looks for Apple's own sheet.
 final class ReviewAskUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 

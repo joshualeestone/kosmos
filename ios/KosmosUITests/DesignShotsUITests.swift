@@ -3,8 +3,9 @@ import XCTest
 // Design shots a person looks at, taken on CI's hosted Mac so no simulator has to run on a fleet Mac. Each screenshot is
 // kept under a name that starts with "design-shot-"; ios/tools/export-design-shots.sh copies those out of the run's result
 // and the ios workflow uploads them as the design-shots-<run>-<attempt>-<index> artifact of the "uikit list (sample board) 1/2" job.
-// Sample board only: no account, no real messages. Each check asserts only that the screen it photographs is the one
-// named, so a shot is never of the wrong screen; how the screen looks is the person's call, not this file's.
+// Sample board only: no account, no real messages. Each check asserts that the screen it photographs is the one named, so
+// a shot is never of the wrong screen, and where it presses something, what the press did; how the screen looks is the
+// person's call, not this file's.
 // Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1, on the UIKit list (the list every phone draws for a chat since build 84).
 final class DesignShotsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
@@ -301,12 +302,12 @@ final class DesignShotsUITests: XCTestCase {
         if !largest { XCTAssertTrue(leaveIt(app, 28).exists, "the Tasks list is not showing its missed runs") }   // below the screen at the largest text
         return app
     }
-    /// The line's whole frame between the bar's buttons and the screen's end. isHittable alone said yes to a line hidden behind the bar.
+    /// The line's whole frame between the bar's buttons and the middle of the screen: the scroll puts it at the top. isHittable alone said yes to a line hidden behind the bar.
     private func inView(_ app: XCUIApplication, _ words: String) -> Bool {
         let line = app.staticTexts[words], bar = app.buttons["New task"]
         XCTAssertTrue(bar.exists, "CONTROL: the bar's New task button is not there to measure against")
         guard line.exists else { return false }
-        return line.frame.minY >= bar.frame.maxY && line.frame.maxY <= app.frame.maxY
+        return line.frame.minY >= bar.frame.maxY && line.frame.maxY <= app.frame.midY
     }
     /// Up to 15 s for the answer to come into view, then a moment for the scroll to end and the list to be read again.
     private func settle(_ app: XCUIApplication, _ words: String) {

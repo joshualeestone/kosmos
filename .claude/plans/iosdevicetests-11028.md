@@ -22,7 +22,8 @@ What each needs seen can be shown by the sample board in a UI test on GitHub's h
    | first task, then the header | the answer does not show | the answer does not show |
    | the answer as a row of the list, scrolled to | shows | shows |
 
-   Fix: the last. The line New task writes is the same line, so it moves with it; it looks the same.
+   Fix: the last. The line New task writes is the same line, so it is a row now too. Its spacing is a row's, a little
+   more than the header text had; no picture of it after a New task was taken.
 
 ## What (tests and Debug-only samples)
 | card | test in `DesignShotsUITests` | shows |
@@ -38,7 +39,7 @@ next read has the task back on its repeat.
 
 ## Decided
 - In `DesignShotsUITests`, because its jobs already keep pictures a person can open.
-- "In view" is the line's frame below the bar's buttons. `isHittable` said yes to a line hidden behind the bar.
+- "In view" is the line's frame below the bar's buttons and in the top half. `isHittable` said yes to a line hidden behind the bar.
 - The rating test asserts that the app asked and that the sheet's Not Now is there; a person reads the picture for the rest.
 
 ## Not covered

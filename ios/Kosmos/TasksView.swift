@@ -215,7 +215,7 @@ struct TasksView: View {
             .background(Palette.ground.ignoresSafeArea())
             .onAppear { completedOpen = Self.sampleCompletedOpen; layOut(listInput) }
             .onChange(of: listInput) { now in
-                if now.pulls != laidOutPulls { layOut(now) } else { update(now) }   // update lays a newly picked project out
+                if now.read != nil && now.pulls != laidOutPulls { layOut(now) } else { update(now) }   // update lays a newly picked project out
             }
     }
 
