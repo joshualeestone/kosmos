@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: datalives-10085
-diff_hash: fe649ddbcf9992b9b27e43226755415fa09fd0361aeb550c6c7a0efed3519ff0
+diff_hash: 971fdf87356d3a181c35f5f33b9df6d0fe01b569da994e00a8d962ca471b0f11
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T09:31:58Z
-iterations: 8
+timestamp: 2026-12-17T09:44:49Z
+iterations: 11
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
+**Iterations:** 11 (8 on the first layout, then 3 after the design look on the pull request regrouped the list)
 **Converged:** Yes
-**Fixed:** every BLOCKER and WARNING below except the two deferred | **Deferred:** 2 | **Asked (awaiting user):** 0
+**Fixed:** every BLOCKER and WARNING below except those marked deferred | **Deferred:** 4 | **Asked (awaiting user):** 0
 
 Iteration 7 was stopped once and restarted: validation found that the new test did not load the temp folder helper first, and that fix had to be inside the round.
 
@@ -78,7 +78,30 @@ The owner then found two things this round did not: the box said the privacy pol
 **New findings:** 0
 - Duplicates of the two deferred findings (the headline; "owns and can see")
 - [WARNING] web/index.html - "not through us" sits above the Guide and GIF search --> not a defect: the sentence is about your agents, and both exceptions are in the list under it
-**Converged**: whole branch, no new actionable finding.
+**Converged** on the first layout. The design look then asked for groups, so the box changed and the loop went on.
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - the sealed sentence is flat, and "We don't keep it" has no source here --> the first says what we do see since iteration 10; the second was read in the server's source
+- [WARNING] web.datalives-10085.test.js - the guard finds senders by address or route only --> DEFERRED: stated in the test and in the plan
+- [NIT] web/index.html - the headings skipped a level --> FIXED (f88ddebd30)
+
+#### Iteration 10
+**Reviewer model:** opus
+**Self-generated:** not measured with blame
+- [WARNING] web/index.html - phone notifications turn themselves on with Kosmos+, so "Only if you use it" was not true --> FIXED: moved, with a link to the switch (3868216d09)
+- [WARNING] web/index.html - the agent count has no lasting switch, so "On until you turn it off" was not true --> FIXED: moved, and the line says the next one counts every agent (3868216d09)
+- [WARNING] web/index.html - profiles that list the others are public, and the line read as if only we could tell --> FIXED (3868216d09)
+- The browser check now opens the switch of every line under "On until you turn it off"; both wrong lines would have failed it
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 fixed
+- [WARNING] web/index.html - the agent count is under "Always" though one send can be skipped --> DEFERRED: no heading fits it exactly; the line says both, and the plan gives the reason
+- [WARNING] web/index.html - Cloud shows no sealed sentence --> not a defect: it would mislead there, and the browser check requires it to be absent
+- Duplicate of a deferred finding: the guard. Its example, the update check, sends only the version it asks for
+**Converged**: whole branch, nothing to change.
 
 ### NITs (non-blocking)
 - [NIT] web/index.html - "With Kosmos+ switched off" could say "remote access off" (iteration 8)
