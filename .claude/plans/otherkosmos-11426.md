@@ -49,13 +49,15 @@ complete. So:
 That a profile file is the full list of another Kosmos's agents. It is what `register.known()` uses for this one, and a
 running agent always has one, but an agent adopted from panes with no profile in that Kosmos would be missed. Its
 roster cannot be read without loading that store. That gap fails OPEN (the agent is missed), so it is the one to
-watch; Kosmos writes a profile for every agent it creates or adopts, so it needs an agent that Kosmos never registered.
+watch. Not measured: which paths, if any, leave an agent of a Kosmos with a launch file and no profile there.
 
 ## Tests
-`server.otherkosmos-11426.test.js` (8): the reader (and a sandbox folder outside the registry reads none; another
+`server.otherkosmos-11426.test.js` (10): the reader; a profile or removed agent with no launch file is absent, not
+"cannot tell"; a removed agent listed as Cai matches profile cai; the reader (and a sandbox folder outside the registry reads none; another
 runner's agent is not counted); case 1 add; case 2 add; Gemini Disconnect refuses, `usedBy` empty; CONTROL a removed
 agent of another Kosmos does not block; OpenAI and Claude Remove refuse with `stopAgents: true` and take nothing; a
 corrupt registry is "cannot tell" for both Disconnect and the add.
 Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
-OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), corrupt registry read as none
+OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), raw-name removed compare (fail 1),
+corrupt registry read as none
 (fail 1).
