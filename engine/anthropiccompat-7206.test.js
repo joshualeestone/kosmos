@@ -418,14 +418,15 @@ test('#9760: a Bedrock account is a profile and a region; a key, a bad profile o
   assert.equal(compat.accountProblem(ok), null);
   assert.match(compat.accountProblem({ ...ok, key: 'sk-whatever-0123456789' }), /holds no key/);
   assert.match(compat.accountProblem({ ...ok, profile: '' }), /names no AWS profile/);
-  for (const p of ['a b', '../x', 'x;y', 'x'.repeat(65), 'a\nb']) assert.match(compat.accountProblem({ ...ok, profile: p }), /AWS profile name/, JSON.stringify(p));
+  for (const p of ['a b', 'x;y', 'x"y', "x'y", 'x$y', 'x'.repeat(65), 'a\nb', 'a\tb']) assert.match(compat.accountProblem({ ...ok, profile: p }), /AWS profile name/, JSON.stringify(p));
+  for (const p of ['me@corp.com', 'org/admin', 'acct:role', 'a+b=c,d']) assert.equal(compat.accountProblem({ ...ok, profile: p }), null, p);   // SSO names
   assert.match(compat.accountProblem({ ...ok, region: 'eu-west-1' }), /not offered here in eu-west-1/);
   assert.match(compat.accountProblem({ ...ok, model: 'deepseek-chat' }), /no model called/);
   // Control: a key vendor still needs its key, and is not asked for a profile.
   assert.match(compat.accountProblem({ vendor: 'deepseek', model: 'deepseek-chat', key: '' }), /no DeepSeek key/);
 });
 
-test('#9760: a stored Bedrock account round-trips with no key field, lists as an aws row, and launches on Bedrock', () => {
+test('#9760: a stored Bedrock account round-trips with no key field, lists as an aws row, and launches on Bedrock', async () => {
   const dir = nodePath.join(SANDBOX, '.kosmos-bedrock-rt');
   compat.storeAccount(dir, { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme', region: 'us-east-2' });
   const raw = JSON.parse(fs.readFileSync(nodePath.join(dir, 'kosmos-vendor.json'), 'utf8'));
@@ -442,6 +443,14 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   assert.equal(l.env.CLAUDE_CODE_USE_BEDROCK, '1'); assert.equal(l.env.AWS_PROFILE, 'acme'); assert.equal(l.env.AWS_REGION, 'us-east-2');
   assert.equal('ANTHROPIC_AUTH_TOKEN' in l.env, false); assert.equal('ANTHROPIC_BASE_URL' in l.env, false);
   for (const k of Object.keys(l.env)) assert.ok(compat.LAUNCH_VARS.includes(k), k + ' is set but not a launch variable, so nothing removes an inherited one');
+  for (const k of ['CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_GATEWAY', 'ANTHROPIC_AWS_API_KEY']) assert.ok(compat.LAUNCH_VARS.includes(k), k);
+  // Not on the page until 1b: listLive leaves it out even with its switch on.
+  const sw = require('../test-support/compat-switch');
+  sw.setVendor('bedrock', true);
+  try {
+    assert.equal(compat.enabled('darwin', 'bedrock'), true, 'CONTROL: the switch is on');
+    assert.equal((await compat.listLive()).some((r) => r.provider === 'bedrock'), false, 'a Bedrock row was listed to the page');
+  } finally { sw.setVendor('bedrock', false); }
 });
 
 test('#9760: the Bedrock check is local: it reads only AWS section names, sends nothing, and never says connected', async () => {

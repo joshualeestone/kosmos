@@ -189,9 +189,10 @@ function accountProblem(ep) {
     if (e.key !== undefined && e.key !== null && e.key !== '') return `a ${v.name} account holds no key: it uses an AWS profile you are signed in with`;
     const prof = String(e.profile == null ? '' : e.profile);
     if (!prof) return `it names no AWS profile`;
-    /* An AWS profile name as the AWS tools write it: letters, digits and . _ - only, so it cannot carry a space, a
-       path or anything a shell or a config file would read as more than a name. */
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(prof)) return 'that does not look like an AWS profile name: use letters, digits, dots, dashes or underscores';
+    /* An AWS profile name, including the @ / : + = , that SSO profile names often carry, and never a space, a quote, a
+       control character or anything else that is not one printable token. It reaches the pane as one argument
+       (a tmux -e pair), never through a shell. */
+    if (!/^[A-Za-z0-9._@\/:+=,-]{1,64}$/.test(prof)) return 'that does not look like an AWS profile name: use letters, digits and . _ - @ / : + = , only';
     if (!v.regions.includes(e.region)) return `${v.name} is not offered here in ${String(e.region || '').slice(0, 30) || '(no region)'}; pick one of ${v.regions.join(', ')}`;
     return null;
   }
@@ -416,7 +417,8 @@ function resetLiveCacheForTest() { liveCache.clear(); }
 async function listLiveNow(vendor) {
   /* #7206 2a review 2: only accounts whose vendor's own switch is on are checked. Filtering after the check hid the row
      but had already sent its key to the vendor. */
-  return Promise.all(list(vendor).filter((row) => enabled(process.platform, row.provider)).map(async (row) => {
+  /* #9760: an AWS-kind row (Bedrock) is not listed to the page until it knows one (piece 1b). */
+  return Promise.all(list(vendor).filter((row) => enabled(process.platform, row.provider) && kindOf(vendorOf(row.provider)) === 'key').map(async (row) => {
     try {
       return { ...row, connection: await module.exports.checkLive(row.dir, { cached: true, timeoutMs: LIST_TIMEOUT_MS }) };
     } catch {
@@ -496,6 +498,12 @@ const LAUNCH_VARS = Object.freeze([
   'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_BETAS', 'CLAUDE_CODE_SUBAGENT_MODEL',
   /* Review 1: Claude Code's other provider switches (any one makes it ignore the base URL) and its own sign-in token. */
   'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_OAUTH_TOKEN',
+  /* #9760 round 5: Claude Code's other provider switches and their addresses and keys, read from the installed program
+     (2.1.351): any one could move an agent off the provider its account names. Removed for every launch. */
+  'CLAUDE_CODE_USE_MANTLE', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_GATEWAY',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'ANTHROPIC_BEDROCK_MANTLE_BASE_URL', 'ANTHROPIC_AWS_BASE_URL',
+  'ANTHROPIC_AWS_API_KEY', 'CLAUDE_CODE_SKIP_MANTLE_AUTH', 'ANTHROPIC_BEDROCK_REGION_PREFIX',
+  'ANTHROPIC_BEDROCK_SERVICE_TIER',
   /* #9760: the AWS side. Any of these inherited would decide which AWS identity, file, address or region a Bedrock agent
      uses (an access key beats the profile). A Bedrock launch sets the profile, the region and the Bedrock switch itself
      and removes the rest. The supervisor removes the AWS_* names on a Bedrock launch only: Claude Code reads them only on
