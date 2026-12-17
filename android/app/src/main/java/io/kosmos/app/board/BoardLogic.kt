@@ -55,6 +55,7 @@ object Board {
 
     /** A computer's address as an https origin, only for a single label under the relay domain (as a link may). */
     fun macURL(address: String, coordinatorHost: String): String? {
+        if (!address.all { it.code < 128 }) return null   // before lowercasing: U+212A lowercases to an ASCII k
         val host = address.lowercase()
         if (!ShellLoad.isMacHost(host, coordinatorHost)) return null
         return "https://$host/"

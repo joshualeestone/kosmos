@@ -6,8 +6,9 @@ screenshot is always enough: press the power and volume-down buttons together.
 
 > **Written for the app before #8046**, when it opened Kosmos in Chrome. Since then the app opens
 > natively, and the old Chrome launcher was removed in #11304. Your board now opens inside the app,
-> so steps 3, 4 and 11 no longer wait for an update (#11310). Step 4 was seen on an emulator, not yet on
-> a phone; the rest of this list still describes the older app.
+> so steps 3, 4 and 11 no longer wait for an update (#11310). So far only the tap on **Open my Kosmos** was
+> seen, in a small test screen on an emulator, not with a signed-in account. The rest of this list still
+> describes the older app.
 
 Some steps depend on updates that are not switched on yet, so they are marked:
 
@@ -124,7 +125,9 @@ agent or wait five minutes. (#718)
 
 ## 8. Tap the notification
 
-This needs step 7 working first.
+**Skip this step for now.** It describes the older app. No update brings its second half back: the part that
+opened the agent from a browser notification was removed (#11310), so such a notification opens in Chrome.
+The new app has its own notifications, which no build receives yet (android README, "Native push").
 
 - **Before the server update:** tapping it opens the agent that needs you in a browser window with an
   address bar. That is expected for now. The first time, Chrome may show a one-time notice about ad
@@ -186,7 +189,6 @@ Once your board opens (step 4), try these and tell us if any surprises you (#285
 | What you will notice | Step | Needs |
 |---|---|---|
 | Notifications reach the phone at all | 7 | the Mac release that turns phone notifications on (not made yet), then switching them on in the Mac's Settings (#718) |
-| A notification tap opens the agent inside the app | 8 | the server update, and the Mac release carrying the part that keeps the agent (relay #174, #4140) |
 | The sign-in page loads a little faster than it already does | 9 | the server update (relay #169) |
 
 The other server and relay changes waiting to go out (relay #170, #172, #173 and #175) change

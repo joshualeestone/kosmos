@@ -420,6 +420,8 @@ browser warmup, native offline Retry page, Kosmos notification icon, and the
 agent deep-link receiver. Full-screen handoff and tap routing also require the
 coordinator deploy in Step 3; a signed-out deep link retaining its agent also
 requires the tunnel/Mac release in Steps 6 and 7.
+This is about that vc3 APK. Later builds are the native app, where "Open my Kosmos" opens the board inside the
+app; kosmos#11310 removed the app's side of the full-screen handoff and of this web push tap routing.
 
 **Already on `main`:** notification delegation, the
 `https://login.kosmosplus.com/` launch URL, Kosmos icon resources and the
