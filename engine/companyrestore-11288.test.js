@@ -179,7 +179,9 @@ test('the released backup comes back as its own Kosmos, Kosmos+ is told once, an
 test('done is tried three times, and the files are the person\'s whether or not it arrives', async () => {
   const w = await company();
   w.doneFails = 2;
-  assert.equal((await cr.restoreFiles({ key: w.row.key }, w.opts)).finished, true);
+  const arrived = [];
+  assert.equal((await cr.restoreFiles({ key: w.row.key }, { ...w.opts, onArrived: (r) => arrived.push([r.ok, r.finished, w.times('done')]) })).finished, true);
+  assert.deepEqual(arrived, [[true, undefined, 0]], 'said once, before Kosmos+ is told');
   assert.equal(w.times('done'), 3);
   assert.equal(w.over, true);
   const v = await company();
@@ -275,4 +277,17 @@ test('escrowd\'s reply key is one shipped key, and a test key does not count out
   const code = `const r = require(${file}); r.setVerifyingKeyForTests(Buffer.alloc(32, 1)); process.stdout.write(r.trustAnchor().toString('hex'));`;
   const out = require('node:child_process').execFileSync(process.execPath, ['-e', code], { env: { PATH: process.env.PATH } });
   assert.equal(String(out), releasereply.VERIFYING_KEY);
+});
+
+/* Written by escrowd's own code from the same values (kosmos-relay coordinator/tests/release_vectors_8529.rs). */
+test('a released key signed by escrowd\'s own code is accepted, and no other request, count, epoch, bytes, key or time is', () => {
+  const k = { id: 'ab'.repeat(32), count: 2, epoch: 3, sealed: Buffer.from('not a real wrap, only hashed here'), memberPublic: Buffer.alloc(32, 5), time: 1800000123,
+    signature: Buffer.from('c3e29adea24e1f2e4f62b9dfdf0f93e6330aea9fefd8bdb8dbae0b69aa264f9ca2f024ed97d1840b066a9861fe0f356d3992a8f3e4d0d48f672166df17668a0c', 'hex') };
+  releasereply.setVerifyingKeyForTests(Buffer.from('7a92581ed61fdace64bd9912bd4445014760713976fda62a70e1e08ca253d9b7', 'hex'));
+  try {
+    assert.equal(releasereply.verifyKey(k), true);
+    for (const other of [{ id: 'ac'.repeat(32) }, { count: 1 }, { epoch: 2 }, { sealed: Buffer.from('x') }, { memberPublic: Buffer.alloc(32, 6) }, { time: 1800000124 }]) {
+      assert.equal(releasereply.verifyKey({ ...k, ...other }), false, Object.keys(other)[0]);
+    }
+  } finally { releasereply.setVerifyingKeyForTests(raw(replyKey.publicKey)); }
 });

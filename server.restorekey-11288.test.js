@@ -196,3 +196,19 @@ test('#11288 slice 6: a new code is told to Kosmos+ at once, and the code stays 
   board.running = running;
   assert.equal((await call('POST', R, SCREEN, { remove: true, code })).status, 200);
 });
+
+test('#11288 slice 6: through Kosmos+ a finished restore shows its counts and no file name', async (t) => {
+  const job = require('./engine/personalrestorejob').forKind('company');
+  const { EventEmitter } = require('node:events');
+  const { status, refresh } = board;
+  t.after(() => { Object.assign(board, { status, refresh }); job.dropLast(); });
+  const child = Object.assign(new EventEmitter(), { send() {}, kill() {} });
+  assert.equal(job.start('k', 'ab'.repeat(32), { fork: () => child, base: store.ROOT }).ok, true);
+  child.emit('message', { done: { ok: true, restored: 1, failed: 1, details: { failed: [{ path: 'workers/ann/secret.md', why: 'x' }], leftOutAtBackup: 0, leftOut: [] } } });
+  await new Promise((r) => setImmediate(() => setImmediate(r)));
+  board._resetForTests();
+  const here = (await call('GET', A, SCREEN)).json, away = (await call('GET', A, { ...SCREEN, 'x-forwarded-for': '203.0.113.9' })).json;
+  assert.equal(here.last.details.failed[0].path, 'workers/ann/secret.md');
+  assert.equal(away.last.restored, 1);
+  assert.equal(JSON.stringify(away).includes('secret.md'), false);
+});

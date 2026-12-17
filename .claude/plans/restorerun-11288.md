@@ -86,3 +86,14 @@ The walk on a hosted runner (slice 7).
 ## Needs, before it can be switched on
 A connector that signs the restore routes (the relay's slice 4), then the walk (slice 7). An older connector refuses the
 first question, and the screen says to update Kosmos.
+
+## Review round 1 (blind, opus): one blocker, five warnings, five nits. All fixed
+- **A restore that arrived whole is not offered again.** The board drops the release the moment its run ends finished.
+- A result goes when another code is made, so it never sits over the next person's restore.
+- When Kosmos+ does not answer, what it said last stands. "Has not confirmed this code" is said only of a code it never confirmed.
+- The personal panel keeps its "already running" refusal while a company restore holds the one slot (`otherRunning`).
+- The panel says that one backup comes back and then the code is used up, and asks once before an older one.
+- Stop says "Stopping the restore" and keeps the keyboard.
+- An answer about a code that is gone is dropped. Waiting has its sentence: Kosmos+ has the code, keep Kosmos running.
+- Stopped while only telling Kosmos+ was left: the files had arrived, so that is what is said.
+- A newest backup whose problem shows only when it is opened does start a run, which then ends with the reason.

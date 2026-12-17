@@ -9,6 +9,9 @@
  *
  * With kind: 'company' and the released restore's id, the same two from engine/companyrestore.js (kosmos#11288).
  *
+ * A company restore also sends { arrived: <the answer so far> } when its files are in their Kosmos and only telling
+ * Kosmos+ is left.
+ *
  * and gets ONE answer back, { done: <the answer> }, then this process exits (the board also ends it once it has the
  * answer, and when the person stops the restore).
  *
@@ -54,7 +57,8 @@ async function run(ask) {
   if (ask.op === 'list') return pr.listBackups({ macRequest, ...which });
   // base is the board's own worlds' base (personalrestorejob), never from a request.
   if (ask.op === 'restore' && typeof ask.key === 'string' && typeof ask.base === 'string' && path.isAbsolute(ask.base)) {
-    return pr.restoreFiles({ key: ask.key }, { macRequest, base: ask.base, ...which });
+    const onArrived = (arrived) => { try { process.send({ arrived }); } catch { /* the board is gone */ } };
+    return pr.restoreFiles({ key: ask.key }, { macRequest, base: ask.base, ...which, ...(company ? { onArrived } : {}) });
   }
   return { ok: false, because: 'this Kosmos could not read that restore' };
 }

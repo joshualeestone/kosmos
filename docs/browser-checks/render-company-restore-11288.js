@@ -6,11 +6,12 @@
  * loaded from disk, no board: fetch is a small stand-in that answers as /api/org/restorekey and /api/org/restore do, and
  * every press is a real click, at a computer's width and a phone's, in Chromium and WebKit:
  *  - a code Kosmos+ has not confirmed says so, and offers nothing to restore;
- *  - waiting: the code stands alone, as before this slice;
+ *  - waiting: the code, and that Kosmos+ has it; one confirmed before is never called unconfirmed;
  *  - released: whose work it is, one Restore, and the code still there;
- *  - Restore reads the list and starts the NEWEST one; while it runs the code cannot be removed, and Stop asks first;
+ *  - Restore reads the list and starts the NEWEST one; while it runs the code cannot be removed, Stop asks first, and a
+ *    stop on its way says so with no second Stop; a personal restore refused meanwhile keeps its reason on screen;
  *  - the end is said in the personal restore's words, with Open the copy, and the code is gone;
- *  - a newest backup that cannot be restored starts nothing: the list is shown with the reason, and an older one can be picked;
+ *  - a newest backup that cannot be restored starts nothing: the list is shown with the reason, and an older one can be picked, which asks once;
  *  - a refusal is shown, a phone has no sideways scroll, and the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-company-restore-11288.js
@@ -86,11 +87,14 @@ function standIn() {
     say(/not confirmed this code yet/.test(await words()) && !(await shown('arrive-go')) && await shown('restore-code'), tag + ' an unconfirmed code says so and offers no restore', await words());
     await pic('unconfirmed');
 
+    await board({ state: 'unreachable', confirmed: true, because: 'Kosmos+ refused to hand over this restore.' });
+    say(/^Kosmos\+ refused to hand over this restore\. Kosmos asks again/.test(await words()), tag + ' a code confirmed before is not called unconfirmed', await words());
     await board({ state: 'waiting' });
-    say(!(await arrive.isVisible()) && await shown('restore-code') && await shown('restore-keep'), tag + ' waiting: the code stands alone');
+    say(/has confirmed this code/.test(await words()) && await shown('restore-code') && await shown('restore-keep') && !(await shown('arrive-go')), tag + ' waiting: the code, and that Kosmos+ has it', await words());
+    await pic('waiting');
 
     await board({ state: 'released', restore: R }, { backups: [{ key: 'new', epoch: 1, takenAt: now - day, problem: null }, { key: 'old', epoch: 1, takenAt: now - 9 * day, problem: null }] });
-    say(/^pat@company\.test's backed up work is ready/.test(await words()) && await shown('arrive-go') && await shown('restore-code') && !(await shown('restore-keep')), tag + ' released: whose work, one Restore, the code kept', await words());
+    say(/^pat@company\.test's backed up work is ready/.test(await words()) && /one backup, and then the code is used up/.test(await words()) && await shown('arrive-go') && await shown('restore-code') && !(await shown('restore-keep')), tag + ' released: whose work, one Restore, the code kept', await words());
     await pic('released');
 
     await page.click('#plus-arrive-go');
@@ -104,10 +108,30 @@ function standIn() {
     say(await shown('arrive-ask') && (await page.evaluate(() => window.__b.posts.length)) === 2, tag + ' Stop asks first');
     await page.click('#plus-arrive-no');
     say(!(await shown('arrive-ask')) && await shown('arrive-stop'), tag + ' Keep going keeps it going');
+    // The personal panel's refusal while this one holds the slot: kept by a read that says so, cleared by one that does not.
+    const kept = await page.evaluate(async () => {
+      const was = window.fetch, out = [];
+      for (const otherRunning of [true, false]) {
+        window.fetch = async () => ({ ok: true, json: async () => ({ running: false, startedAt: null, last: null, ...(otherRunning ? { otherRunning } : {}) }) });
+        pbfMsg('A restore is already running on this computer.'); PBF.msgRunning = true;
+        pbfRead(true);
+        await new Promise((r) => setTimeout(r, 30));
+        out.push(document.getElementById('pb-files-msg').textContent !== '');
+      }
+      window.fetch = was;
+      return out;
+    });
+    say(kept[0] === true && kept[1] === false, tag + ' the personal panel keeps its refusal while this restore runs', JSON.stringify(kept));
+    await page.click('#plus-arrive-stop');
+    await page.click('#plus-arrive-yes');
+    await page.waitForTimeout(60);
+    say((await words()) === 'Stopping the restore.' && !(await shown('arrive-stop')) && !(await shown('arrive-ask'))
+      && await page.evaluate(() => document.activeElement.id) === 'plus-arrive-say', tag + ' a stop on its way says so, keeps the keyboard, and offers no second Stop', await words());
 
     await board({ state: 'none', last: { ok: true, restored: 41, failed: 0, world: { id: 'w1', name: 'Restored: pat@company.test, Dec 16 (ab12)' }, details: { failed: [], leftOutAtBackup: 1, leftOut: [{ path: 'workers/ann/big.mov', why: 'too-big' }] } } }, { key: false });
     await page.waitForTimeout(60);
     say(/^Restored 41 files into Restored: pat@company\.test/.test(await words()) && await shown('arrive-open') && !(await shown('restore-code')), tag + ' the end: what came back, Open the copy, and no code', await words());
+    say(await page.evaluate(() => document.activeElement.id) === 'plus-arrive-say', tag + ' the keyboard is on the result');
     say(await page.locator('#plus-arrive-leftout').isVisible(), tag + ' the file the backup left out is named');
     await pic('finished');
 
@@ -120,8 +144,14 @@ function standIn() {
     say((await page.evaluate(() => window.__b.posts.length)) === 1 && /newest backup cannot be restored/.test(await page.locator('#plus-arrive-msg').innerText())
       && (await page.locator('#plus-arrive-list button').count()) === 1, tag + ' a newest one that will not open starts nothing, and the older one is offered');
     await pic('list');
+    await page.click('#plus-arrive-list button');
+    say(/It is not the newest/.test(await page.locator('#plus-arrive-sure').innerText()) && (await page.evaluate(() => window.__b.posts.length)) === 1, tag + ' an older one asks once');
+    await pic('older');
+    await page.click('#plus-arrive-no');
+    say(!(await shown('arrive-ask')) && await page.evaluate(() => document.activeElement.textContent) === 'Restore', tag + ' Not now goes back to its row');
     await page.evaluate(() => { window.__b.refuse = 'A restore is already running on this computer.'; });
     await page.click('#plus-arrive-list button');
+    await page.click('#plus-arrive-yes');
     await page.waitForTimeout(60);
     say(/already running/.test(await page.locator('#plus-arrive-msg').innerText()) && !(await shown('arrive-stop')), tag + ' a refusal is shown');
 

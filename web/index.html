@@ -22279,7 +22279,7 @@ window.kosmosMeasureScrollbarWidth();
                   <button class="btn" type="button" id="plus-arrive-stop" hidden>Stop</button>
                 </div>
                 <div id="plus-arrive-ask" hidden>
-                  <p class="fhint" id="plus-arrive-sure">Stop now? What is restored so far stays in the copy.</p>
+                  <p class="fhint" id="plus-arrive-sure"></p>
                   <div class="frow"><button class="btn danger-btn" type="button" id="plus-arrive-yes" aria-describedby="plus-arrive-sure">Stop</button><button class="btn" type="button" id="plus-arrive-no" aria-describedby="plus-arrive-sure">Keep going</button></div>
                 </div>
                 <p class="fmsg" id="plus-arrive-msg" role="alert"></p>
@@ -64337,7 +64337,7 @@ function plusRestoreShow() {
     : 'Your company can send a member\'s backed up work to this computer. Make a code and give it to a company admin. Nothing arrives until two admins approve it.'));
   $('-coderow').hidden = !key;
   say('-code', key ? key.code : '');
-  $('-keep').hidden = !key || !!p.asking || arrived;   // it has been approved by then
+  $('-keep').hidden = !key || !!p.asking || PLUS_ARRIVE.live;   // approved by then
   $('-make').hidden = s.offer !== true || !!key;
   $('-copy').hidden = !key;
   $('-remove').hidden = (!key && s.remove !== true) || PLUS_ARRIVE.running === true;
@@ -64386,7 +64386,7 @@ async function plusRestorePress(body, words) {
   if (n !== p.presses) return;   // the view is another company's by now
   p.busy = false;
   p.asking = '';
-  if (j && j.ok === true) { p.state = j.key ? { offer: false, key: j.key } : null; plusRestoreLine(words.done); }
+  if (j && j.ok === true) { p.state = j.key ? { offer: false, key: j.key } : null; PLUS_ARRIVE.st = null; plusArriveMsg(''); plusRestoreLine(words.done); plusArriveRead(true); }
   else if (j && typeof j.because === 'string') plusRestoreLine(j.because);
   else plusRestoreLine(reached ? 'That did not work. Try again.' : 'Kosmos could not be reached. Try again.', words.happened);
   p.at = 0;   // and read what this computer now holds
@@ -64443,23 +64443,29 @@ document.getElementById('plus-restore-copy').addEventListener('click', async (e)
 /* kosmos#11288 slice 6: the restore a company released to this computer's code. Read from /api/org/restore while the panel
    is painted, every 5 seconds while one runs and once a minute otherwise. It comes back as a Kosmos of its own, and the
    end is said in the personal restore's words (pbfLastWords). Everything shown is set as text. */
-// st: the board's last answer. running: st says one is. list: the backups read for `id`, or null. asking: Stop was pressed once.
-const PLUS_ARRIVE = { st: null, running: false, at: 0, seq: 0, reading: false, busy: false, list: null, more: false, id: null, what: '', asking: false };
+// st: the board's last answer. running: st says one is. live: one runs or is released. list: the backups read for `id`, or
+// null. ask: 'stop', or the older backup being asked about, or null. stopping: Stop was sent.
+const PLUS_ARRIVE = { st: null, running: false, live: false, at: 0, seq: 0, reading: false, busy: false, list: null, more: false, id: null, what: '', ask: null, stopping: false };
 /* Returns whether there is something of a restore to show. hasKey: a code is kept here. */
 function plusArriveShow(hasKey) {
   const $ = (id) => document.getElementById('plus-arrive' + id);
   const a = PLUS_ARRIVE, st = a.st || {};
   const r = st.state === 'released' && st.restore ? st.restore : null;
   a.running = st.running === true;
-  if (!a.running) a.asking = false;
+  a.live = a.running || !!r;
   if (!r || r.id !== a.id) { a.list = null; a.id = r ? r.id : null; }
+  if (!a.running) a.stopping = false;
+  if (a.running ? a.ask !== 'stop' : (a.ask === 'stop' || !a.list)) a.ask = null;
   const end = a.running ? null : pbfLastWords(st.last);
   const whose = r && typeof r.email === 'string' && r.email ? r.email + '\'s backed up work' : 'The backed up work';
   let say = '';
-  if (a.running) say = 'Restoring ' + (a.what || 'a backup') + (Number.isFinite(st.startedAt) ? ', started ' + pbfStartedWhen(st.startedAt) : '') + '. This can take a while, and you can keep using Kosmos.';
+  if (a.running && a.stopping) say = 'Stopping the restore.';
+  else if (a.running) say = 'Restoring ' + (a.what || 'a backup') + (Number.isFinite(st.startedAt) ? ', started ' + pbfStartedWhen(st.startedAt) : '') + '. This can take a while, and you can keep using Kosmos.';
   else if (end) say = end.line + (r ? ' The code is kept, so you can restore again.' : '');
-  else if (r) say = whose + ' is ready for this computer. It comes back as a separate Kosmos, and nothing here changes.';
+  else if (r) say = whose + ' is ready for this computer. It comes back as a separate Kosmos, and nothing here changes. You can bring back one backup, and then the code is used up.';
   else if (st.over === true && !hasKey) say = 'That restore is over, so its code was removed. If one did not arrive, ask a company admin to start again.';
+  else if (hasKey && st.state === 'waiting') say = 'Kosmos+ has confirmed this code. Keep Kosmos running on this computer while you wait.';
+  else if (hasKey && st.state === 'unreachable' && st.confirmed === true) say = asSentence(String(st.because || '')) + ' Kosmos asks again every hour.';
   else if (hasKey && st.state === 'unreachable') say = 'Kosmos+ has not confirmed this code yet, and nothing can be sent to it until then. ' + asSentence(String(st.because || '')) + ' Kosmos asks again every hour.';
   const arrived = a.running || !!end || !!r;
   const box = $('');
@@ -64477,7 +64483,7 @@ function plusArriveShow(hasKey) {
       else {
         const go = document.createElement('button'); go.className = 'btn'; go.type = 'button'; go.textContent = 'Restore';
         go.setAttribute('aria-label', 'Restore ' + pbfBackupWhen(b));
-        go.addEventListener('click', () => plusArriveStart(b));
+        go.addEventListener('click', () => { if (b === rows[0]) { plusArriveStart(b); return; } a.ask = b; plusRestoreShow(); $('-no').focus(); });
         li.appendChild(go);
       }
       ul.appendChild(li);
@@ -64496,8 +64502,16 @@ function plusArriveShow(hasKey) {
   $('-open').hidden = !(end && end.world);
   $('-go').hidden = a.running || !r || !!rows.length;
   $('-see').hidden = a.running || !r || !!rows.length;
-  $('-stop').hidden = !a.running || a.asking;
-  $('-ask').hidden = !a.asking;
+  $('-stop').hidden = !a.running || !!a.ask || a.stopping;
+  $('-ask').hidden = !a.ask;
+  if (a.ask) {
+    const stop = a.ask === 'stop';
+    $('-sure').textContent = stop ? 'Stop now? What is restored so far stays in the copy.'
+      : 'Restore the backup from ' + pbfBackupWhen(a.ask) + '? It is not the newest. To bring back another one after it, your company has to start again.';
+    $('-yes').textContent = stop ? 'Stop' : 'Restore';
+    $('-yes').classList.toggle('danger-btn', stop); $('-yes').classList.toggle('uprime', !stop);
+    $('-no').textContent = stop ? 'Keep going' : 'Not now';
+  }
   for (const id of ['-go', '-see', '-stop', '-yes']) $(id).disabled = a.busy;
   return arrived || (st.over === true && !hasKey);
 }
@@ -64545,7 +64559,7 @@ async function plusArriveStart(b) {
   const a = PLUS_ARRIVE;
   if (a.busy) return;
   const j = await plusArrivePost({ id: a.id, key: b.key });
-  if (j) { a.what = 'the backup from ' + pbfBackupWhen(b); a.st = { ...a.st, running: true, startedAt: j.startedAt, last: null }; }
+  if (j) { a.ask = null; a.what = 'the backup from ' + pbfBackupWhen(b); a.st = { ...a.st, running: true, startedAt: j.startedAt, last: null }; }
   plusRestoreShow();
   plusArriveRead(true);
   if (j) document.getElementById('plus-arrive-stop').focus();
@@ -64570,12 +64584,22 @@ function plusArriveListed(rows) {
   const first = document.querySelector('#plus-arrive-list button') || document.getElementById('plus-arrive-go');
   first.focus();
 }
-document.getElementById('plus-arrive-stop').addEventListener('click', () => { PLUS_ARRIVE.asking = true; plusRestoreShow(); document.getElementById('plus-arrive-no').focus(); });
-document.getElementById('plus-arrive-no').addEventListener('click', () => { PLUS_ARRIVE.asking = false; plusRestoreShow(); document.getElementById('plus-arrive-stop').focus(); });
-document.getElementById('plus-arrive-yes').addEventListener('click', async () => {
-  await plusArrivePost({ stop: true });
-  PLUS_ARRIVE.asking = false;
+document.getElementById('plus-arrive-stop').addEventListener('click', () => { PLUS_ARRIVE.ask = 'stop'; plusRestoreShow(); document.getElementById('plus-arrive-no').focus(); });
+document.getElementById('plus-arrive-no').addEventListener('click', () => {
+  const b = PLUS_ARRIVE.ask;
+  PLUS_ARRIVE.ask = null;
   plusRestoreShow();
+  const rows = PLUS_ARRIVE.list || [], at = b === 'stop' ? null : document.querySelectorAll('#plus-arrive-list li')[rows.indexOf(b)];
+  ((at && at.querySelector('button')) || document.getElementById(b === 'stop' ? 'plus-arrive-stop' : 'plus-arrive-say')).focus();
+});
+document.getElementById('plus-arrive-yes').addEventListener('click', async () => {
+  const a = PLUS_ARRIVE;
+  if (a.busy) return;
+  if (a.ask !== 'stop') { if (a.ask) await plusArriveStart(a.ask); return; }
+  a.stopping = !!(await plusArrivePost({ stop: true }));   // the end itself comes with a later read
+  a.ask = null;
+  plusRestoreShow();
+  document.getElementById(a.stopping ? 'plus-arrive-say' : 'plus-arrive-stop').focus();
   plusArriveRead(true);
 });
 document.getElementById('plus-arrive-open').addEventListener('click', async () => {
@@ -65821,8 +65845,8 @@ function pbfRead(force) {
     const ended = wasRunning && !j.running;
     if (ended) { PBF.stopAsk = false; PBF.list = null; PBF.asked = null; }   // a restore this tab saw end puts the list, and any confirm, away
     // kosmos#7801: a restore starting or ending clears a refusal. One that said a restore runs is cleared by any read
-    // that sees none running, and kept by one that sees it.
-    if (PBF.msgRunning ? j.running !== true : (ended || (!wasRunning && j.running === true))) pbfMsg('');
+    // that sees none running, and kept by one that sees it, here or in the company's panel (kosmos#11288: otherRunning).
+    if (PBF.msgRunning ? j.running !== true && j.otherRunning !== true : (ended || (!wasRunning && j.running === true))) pbfMsg('');
     // The control in focus (Stop, or the running line) goes with the restore, so the end takes it.
     const inside = ended && document.activeElement && document.activeElement !== document.body
       && document.getElementById('pb-files').contains(document.activeElement);
