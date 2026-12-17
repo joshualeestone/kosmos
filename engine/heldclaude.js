@@ -118,13 +118,14 @@ function noUpdateSettings(r, name, other) {
   } catch { return null; }
 }
 
-/* Written at each start. Best effort: a start never fails over it. */
+/* An agent that is removed: its record and its merged settings file go with it (engine/remove.js). */
 function forget(name, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
 }
+/* Written at each start. Best effort: a start never fails over it. */
 function record(name, got, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
