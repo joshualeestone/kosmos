@@ -5944,8 +5944,8 @@
       "status": "pending"
     },
     {
-      "title": "The question behind a refused step shows",
-      "line": "When a Claude agent asks you about a step that was refused, you now see its question instead of its raw screen.",
+      "title": "See the question about a refused step",
+      "line": "When a permission rule stops a Claude agent's step and it asks you about it, you now see its question, not its raw screen.",
       "icon": "chat",
       "rank": 2,
       "since": "0.8.65",
@@ -5953,7 +5953,7 @@
     },
     {
       "title": "Task messages keep their line breaks",
-      "line": "A message in a task's conversation keeps its line breaks, so a list still reads as a list.",
+      "line": "An agent's message in a task's conversation keeps its line breaks, so a list still reads as a list.",
       "icon": "tasks",
       "rank": 4,
       "since": "0.8.65",
@@ -5961,15 +5961,15 @@
     },
     {
       "title": "Reminders reach an agent that is waiting",
-      "line": "A reminder an agent set for itself now arrives even while it waits for your answer, whichever AI it runs on.",
+      "line": "A reminder an agent set for itself now reaches it while its question to you is unanswered. An open permission request still holds it.",
       "icon": "list",
       "rank": 3,
       "since": "0.8.65",
       "status": "pending"
     },
     {
-      "title": "Start this agent notices a quick start",
-      "line": "An agent that is back within a second or two of Start this agent no longer reads as not back yet.",
+      "title": "No false alarm when an agent starts fast",
+      "line": "When an agent is back a second or two after you press Start this agent, Kosmos no longer says it has not come back yet.",
       "icon": "swarm",
       "rank": 5,
       "since": "0.8.65",
@@ -5986,7 +5986,7 @@
     },
     {
       "title": "Hold again to show you are still checking",
-      "line": "Run the same kosmos task hold command again, all options included, each time you check a wait. The board shows when you last did.",
+      "line": "Repeat the same kosmos task hold command, options included, each time you check. The board shows when, except on a --for-you hold.",
       "icon": "tasks",
       "rank": 234,
       "notesOnly": true,
@@ -5995,7 +5995,7 @@
     },
     {
       "title": "kosmos task message --stdin",
-      "line": "kosmos task message takes its words from --stdin, so quotes, backticks and $ in them are safe. Line breaks are kept.",
+      "line": "kosmos task message takes its words from --stdin, so quotes, backticks and $ in them are safe. The board keeps the line breaks.",
       "icon": "tasks",
       "rank": 235,
       "notesOnly": true,
@@ -6013,7 +6013,7 @@
     },
     {
       "title": "A block on something new starts its own clock",
-      "line": "Report blocked with a different --on and its day starts again. The same block reported again keeps its first time.",
+      "line": "Report blocked with a different --on and the one-day reminder starts over. The same block reported again keeps its first time.",
       "icon": "list",
       "rank": 237,
       "notesOnly": true,
