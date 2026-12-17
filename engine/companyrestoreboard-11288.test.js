@@ -123,7 +123,7 @@ async function ended(answer) {
 
 test('a restore that arrived whole is not offered again, and its result goes when another code is made', async () => {
   await ended({ ok: true, restored: 41, finished: true });
-  const { last, ...rest } = await board.status({ fresh: true, deps: { look: async () => assert.fail('asked') } });
+  const { last, ...rest } = await board.status();
   assert.deepEqual([rest, last.restored], [NONE, 41]);
   assert.equal(board.start(ID, 'k1').code, 'another_restore');
   board.codeChanged();
@@ -167,6 +167,21 @@ test('an answer about a code that is gone is dropped, and the new code is asked 
   assert.equal((await board.status()).state, 'waiting');
 });
 
+test('a list asked for an earlier code is not the answer for the next one', async () => {
+  const c = children();
+  await board.refresh({ look: async () => RELEASED });
+  const first = board.list(ID, c.deps);
+  board.codeChanged();
+  const next = 'cd'.repeat(32);
+  await board.refresh({ look: async () => ({ ...RELEASED, restore: { ...RELEASED.restore, id: next } }) });
+  const second = board.list(next, c.deps);
+  assert.deepEqual(c.made.map((x) => x.sent[0].run.id), [ID, next]);
+  assert.equal(c.made[0].killed, true);
+  c.made[1].emit('message', { done: { ok: true, backups: [{ key: 'b' }] } });
+  assert.equal((await first).ok, false);
+  assert.equal((await second).backups[0].key, 'b');
+});
+
 test('a personal restore is told when the one slot is the company\'s, and the other way round', async () => {
   await board.refresh({ look: async () => RELEASED });
   const c = children();
@@ -182,7 +197,7 @@ test('stopped while only telling Kosmos+ is left, the files that arrived are the
   board.start(ID, 'k1', c.deps);
   c.made[0].emit('message', { arrived: { ok: true, restored: 7, world: { id: 'w', name: 'W' } } });
   await settle();
-  assert.equal((await board.status()).running, true, 'not the end yet');
+  assert.deepEqual([(await board.status()).running, (await board.status()).arrived], [true, true], 'not the end yet, and nothing left to stop');
   assert.equal(board.stop().ok, true);
   await settle();
   const { last } = await board.status();

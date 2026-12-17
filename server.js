@@ -16683,6 +16683,7 @@ const server = http.createServer(async (req, res) => {
      it opens nothing until a company admin registers its code and two of them sign a restore to it. */
   if (pathname === '/api/org/restorekey' && (req.method === 'GET' || req.method === 'POST')) {
     const rk = require('./engine/restorekey');
+    const arriving = require('./engine/companyrestoreboard');
     const said = (err, other) => { const m = String(err && err.message || ''); return Object.values(rk.SAY).includes(m) ? m : other; };
     const look = () => {
       const oe = require('./engine/orgenroll');
@@ -16720,16 +16721,16 @@ const server = http.createServer(async (req, res) => {
           // A working key goes only by its own code, so a screen that is out of date cannot remove a newer one.
           const code = typeof body.code === 'string' ? body.code.replace(/ /g, '') : null;
           if (!here.error && (!here.kept || here.kept.fingerprint !== code)) { sendJson(res, 409, { ok: false, because: 'This computer is not set up with that code any more.' }); return; }
-          const arriving = require('./engine/companyrestoreboard');
           if (arriving.running()) { sendJson(res, 409, { ok: false, because: 'A restore is running with that code. Stop it first, or wait for it to finish.' }); return; }
           try { rk.remove(here.error ? undefined : code); arriving.codeChanged(); sendJson(res, 200, { ok: true }); }
           catch (err) { sendJson(res, 500, { ok: false, because: said(err, rk.SAY.notRemoved) }); }
           return;
         }
+        // The last code has gone and its restore is still telling Kosmos+: its end must not land on the new code.
+        if (!here.kept && arriving.running()) { sendJson(res, 409, { ok: false, because: 'A restore is just finishing on this computer. Try again in a minute.' }); return; }
         try {
           const key = rk.make({ org: here.org });
           // Told to Kosmos+ now, not at the next hour: until it has heard from this computer, no admin can release to it.
-          const arriving = require('./engine/companyrestoreboard');
           if (!here.kept) { arriving.codeChanged(); arriving.refresh(); }
           sendJson(res, 200, { ok: true, key });
         }

@@ -193,15 +193,20 @@ test('#11288 slice 6: a new code is told to Kosmos+ at once, and the code stays 
   const no = await call('POST', R, SCREEN, { remove: true, code });
   assert.deepEqual([no.status, /Stop it first/.test(no.json.because)], [409, true]);
   assert.ok(rk.read());
+  assert.equal((await call('POST', R, SCREEN, {})).json.key.code, code, 'the one that is here is still shown');
+  rk.remove();   // as the run does when the files have arrived
+  const wait = await call('POST', R, SCREEN, {});
+  assert.deepEqual([wait.status, /just finishing/.test(wait.json.because), rk.read()], [409, true, null]);
   board.running = running;
-  assert.equal((await call('POST', R, SCREEN, { remove: true, code })).status, 200);
+  const again = (await call('POST', R, SCREEN, {})).json.key.code;
+  assert.equal((await call('POST', R, SCREEN, { remove: true, code: again })).status, 200);
 });
 
 test('#11288 slice 6: through Kosmos+ a finished restore shows its counts and no file name', async (t) => {
   const job = require('./engine/personalrestorejob').forKind('company');
   const { EventEmitter } = require('node:events');
   const { status, refresh } = board;
-  t.after(() => { Object.assign(board, { status, refresh }); job.dropLast(); });
+  t.after(() => { Object.assign(board, { status, refresh }); job.drop(); });
   const child = Object.assign(new EventEmitter(), { send() {}, kill() {} });
   assert.equal(job.start('k', 'ab'.repeat(32), { fork: () => child, base: store.ROOT }).ok, true);
   child.emit('message', { done: { ok: true, restored: 1, failed: 1, details: { failed: [{ path: 'workers/ann/secret.md', why: 'x' }], leftOutAtBackup: 0, leftOut: [] } } });

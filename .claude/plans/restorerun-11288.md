@@ -26,8 +26,7 @@ it are stopped until the person starts them. The person presses one button, and 
      device-key history escrowd signed, and the code path that skips that must not be reachable from here. A test holds it.
 2. **The job slot is shared with the personal restore**, not copied. Two restores writing at once is the fault the slot
    exists to stop, whichever kind they are. `personalrestorejob.start` takes a kind.
-3. **`GET` and `POST /api/org/restore`**, on this computer only (refused through Kosmos+ in a browser), in the same way as
-   `/api/org/restorekey`.
+3. **`GET` and `POST /api/org/restore`**, in the same way as `/api/org/restorekey` (see "As built" for a session through Kosmos+).
 4. **The panel under the code** (Settings, Kosmos+, where slice 2 put it):
    - waiting: "Your company is restoring a backup to this computer. It is waiting for the admins and for the wait to pass."
    - released: "It is ready. It comes back as a separate Kosmos, and nothing here changes." with one button, **Restore**.
@@ -60,7 +59,7 @@ that card open; correct the comment when touching the file.
 - `done` is not sent when the move fails, and is sent once when it works.
 - A personal restore running refuses a company one, and the other way round.
 - `trust` is never set; a snapshot signed by a key outside the history's window is refused.
-- Each state of the panel, light and dark, phone and computer, and nothing offered through Kosmos+ in a browser.
+- Each state of the panel, light and dark, phone and computer; through Kosmos+, the second step for every action and no file names.
 
 ## Not here
 The walk on a hosted runner (slice 7).
@@ -94,6 +93,17 @@ first question, and the screen says to update Kosmos.
 - The personal panel keeps its "already running" refusal while a company restore holds the one slot (`otherRunning`).
 - The panel says that one backup comes back and then the code is used up, and asks once before an older one.
 - Stop says "Stopping the restore" and keeps the keyboard.
-- An answer about a code that is gone is dropped. Waiting has its sentence: Kosmos+ has the code, keep Kosmos running.
+- An answer about a code that is gone is dropped. Waiting has its sentence: this computer is ready, keep Kosmos running.
 - Stopped while only telling Kosmos+ was left: the files had arrived, so that is what is said.
 - A newest backup whose problem shows only when it is opened does start a run, which then ends with the reason.
+
+## Review round 2 (blind, sonnet): no blocker, one warning, six nits
+- Fixed: a refusal goes when what it was about has. While a personal restore holds the slot the panel says it has to wait, and
+  offers no Restore.
+- Fixed: no new code can be made while the last one's restore is still telling Kosmos+, so its result cannot land on the new code.
+  A list asked for an earlier code is ended with that code.
+- Fixed: once the files are here the panel says so and offers no Stop, which could only have led to a second copy.
+- Kept on purpose: a session through Kosmos+ sees whose work it is (the member's email) without a second step. It is the same
+  person's own screen, and the restore's name carries it too. File names stay out.
+- Not so: the status line does not repeat itself every minute. It names a fixed start time and is written only when it changes.
+- Left: a board that stops between the files' arrival and telling Kosmos+ offers the restore again, so a second copy is possible.
