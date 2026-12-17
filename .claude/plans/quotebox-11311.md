@@ -13,7 +13,7 @@ that step in `classify` is covered, so unsent words about a usage limit or a fai
 
 **A long text has an end out of sight, and Claude Code has two displays.** Captured from a real 2.1.349 pane with a made-up report:
 - full screen: the box scrolls and its edge says so, "─── ↑ 30 more ───" above, "─── ↓ 22 more ───" below when the cursor has moved up,
-  and a named session's name at the end of the top edge;
+  and a named session's name at the end of the top edge, where a long one leaves no rule before it, on a short box too;
 - the other display: the box grows past the top of the pane, so no top edge is on the screen at all.
 Both are in use on the fleet, so `claudeBox` reads every one of them, and the five screens are recorded in `test-support/claude-screens`.
 

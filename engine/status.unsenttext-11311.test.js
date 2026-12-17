@@ -106,6 +106,7 @@ test('#11311: the box as Claude Code 2.1.349 draws it with an end out of sight, 
   const recorded = {
     'unsent-box-more-above-80x24-2.1.349.txt': /^quoted line 30 .*closing words of the long message 11311$/,
     'unsent-box-more-above-named-80x24-2.1.349.txt': /^quoted line 25 .*closing words of the long message 11311$/,
+    'unsent-box-more-above-longname-60x24-2.1.349.txt': /^quoted line 10 .*quoted line 16$/,
     'unsent-box-more-both-ends-80x24-2.1.349.txt': /^quoted line 8 .*quoted line 14 of the report$/,
     'unsent-box-more-below-80x24-2.1.349.txt': /^Report from another agent, .*quoted line 6 of the report$/,
     'unsent-box-taller-than-pane-80x24-2.1.349.txt': /^quoted line 16 .*closing words of the long message 11311$/,
@@ -123,6 +124,14 @@ test('#11311: the box as Claude Code 2.1.349 draws it with an end out of sight, 
     const bare = fs.readFileSync(path.join(SCREENS, f), 'utf8').replace(/^ {2}⏵⏵.*$/m, '');
     assert.equal(stateOf(bare), 'needs_you', f);
   }
+});
+
+test('#11311: the box under a session name long enough to fill its top edge, recorded', () => {
+  const screen = fs.readFileSync(path.join(SCREENS, 'unsent-box-longname-44x24-2.1.349.txt'), 'utf8');
+  assert.equal(stateOf(screen), 'idle');
+  assert.equal(chat.questionIn(screen, 'claude'), null);
+  assert.match(status.composerText(screen).text, /Do you want to proceed\? ❯ 1\. Yes 2\. No$/);
+  assert.equal(stateOf(screen.replace(/^ {2}⏵⏵.*$/m, '')), 'needs_you', 'CONTROL: without the prompt footer it reads as asking');
 });
 
 test('#11311: a cut box whose rows in sight are blank is not read as empty', () => {

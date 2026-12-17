@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/example
+
+⚠ Remote managed settings failed to load (authentication
+  rejected (401)) · no remote policy applied · /status for
+  details
+
+
+
+
+
+                                     ctrl+g to edit in Vim
+─── ↑ 10 more  a long session name about the cart checkou… ─
+  quoted line 10
+  quoted line 11
+  quoted line 12
+  quoted line 13
+  quoted line 14
+  quoted line 15
+  quoted line 16
+────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
