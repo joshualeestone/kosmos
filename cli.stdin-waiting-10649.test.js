@@ -40,17 +40,20 @@ function cliWithEmptyLimit(seconds) {
 }
 
 /* stdin: a string is written and the pipe closed; { open: true } writes nothing and leaves it open; { late, after }
-   writes `late` after `after` ms and then closes it. stdout and stderr are kept apart. */
+   writes `late` after `after` ms and then closes it; { afterLine } writes it just after the waiting line is seen, so a slow
+   start cannot put it before the line (kosmos#11356). stdout and stderr are kept apart. */
 function run(cli, args, { home, data }, stdin) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env, KOSMOS_HOME: home, AGENT_WORKFORCE_DATA: data, KOSMOS_PORT: '9', KOSMOS_AGENT_TOKEN: '', TMUX: '', TMUX_PANE: '' };
     const started = Date.now();
     const child = spawn('bash', [cli, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = ''; let err = ''; let hintAt = null;
+    let out = ''; let err = ''; let hintAt = null; let lateTimer = null;
     child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { err += d; if (hintAt === null && HINT.test(err)) hintAt = Date.now() - started; });
+    child.stderr.on('data', (d) => { err += d; if (hintAt === null && HINT.test(err)) {
+      hintAt = Date.now() - started;
+      if (stdin && typeof stdin.afterLine === 'string') lateTimer = setTimeout(() => child.stdin.end(stdin.afterLine), 300);
+    } });
     const killer = setTimeout(() => child.kill('SIGKILL'), 25000);
-    let lateTimer = null;
     child.on('error', reject);
     child.on('close', (code, signal) => {
       clearTimeout(killer); clearTimeout(lateTimer);
@@ -87,7 +90,7 @@ for (const v of VERBS) {
   });
 
   test('kosmos#10649 ' + v.name + ' --stdin: text that arrives late, after the waiting line, is still read', { skip: SKIP }, async () => {
-    const r = await run(cliWithEmptyLimit(8), v.args, makeHome(), { late: 'arrived after the line\n', after: 4000 });
+    const r = await run(cliWithEmptyLimit(8), v.args, makeHome(), { afterLine: 'arrived after the line\n' });
     assert.match(r.err, HINT);
     assert.doesNotMatch(r.both, /Nothing was \w+: nothing arrived on stdin/, r.both);
     assert.match(r.both, /Kosmos is not running/, 'it reached the send: ' + r.both);
