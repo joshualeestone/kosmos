@@ -12,9 +12,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -120,6 +123,31 @@ class ChatOfferedAnswersTest {
         button("Neither").assertDoesNotExist()
         rule.runOnIdle { state = state.copy(thread = full) }
         button("Neither").assertIsDisplayed()
+        // A read that is missed takes them away, and the next one brings them back.
+        rule.runOnIdle { state = state.copy(thread = Chat.withoutChoices(full)) }
+        button("Neither").assertDoesNotExist()
+        rule.runOnIdle { state = state.copy(thread = full) }
+        button("Neither").assertIsDisplayed()
+    }
+
+    /** The newest message is taller than the screen and the reader is part way up it: buttons that go and come back move nothing. */
+    @Test fun buttonsThatGoAndComeBackLeaveAReaderWhoScrolledUp() {
+        val long = ask("Yes", "No") + mapOf("text" to (1..60).joinToString("\n\n") { "Paragraph $it of the report." })
+        val full = thread(said("Report, please.", "2026-12-05T09:00:00.000Z"), long)
+        state = ChatPoller.State(thread = full)
+        show()
+        button("No").assertIsDisplayed()
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)   // the day, the request, the long reply: its top
+        rule.waitForIdle()
+        button("No").assertIsNotDisplayed()
+        fun top() = rule.onNodeWithText("Paragraph 1 of the report.", substring = true, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        val before = top()
+        rule.runOnIdle { state = state.copy(thread = Chat.withoutChoices(full)) }
+        rule.waitForIdle()
+        assertEquals("when they go", before, top(), 0.5f)
+        rule.runOnIdle { state = state.copy(thread = full) }
+        rule.waitForIdle()
+        assertEquals("and when they come back", before, top(), 0.5f)
     }
 
     @Test fun theWakeHelloIsKosmossLineAndATypedHelloIsThePersons() {

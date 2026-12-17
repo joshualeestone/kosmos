@@ -379,7 +379,11 @@ object Chat {
     fun offered(thread: Thread?, pending: List<Pending>, inTheAir: Boolean): Offered? {
         val row = openOffer(thread) ?: return null
         // The Mac's `at` is an ISO time, so it orders as text.
-        val since = pending.filter { p -> p.after?.let { it >= row.atRaw!! } == true }
+        val since = pending.filter { p ->
+            // One sent before the offer and taken after it (Try again on an older message) counts too.
+            val taken = when (val s = p.state) { is PendingState.Kept -> s.at; is PendingState.KeptUndelivered -> s.at; else -> null }
+            listOfNotNull(p.after, taken).any { it >= row.atRaw!! }
+        }
         if (since.any { it.state !is PendingState.Failed && it.state != PendingState.Sending }) return null
         return Offered(row.id, row.options, off = inTheAir || since.any { it.state == PendingState.Failed(null) })
     }

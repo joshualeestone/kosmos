@@ -82,6 +82,8 @@ class ChatOfferedTest {
         assertNull("kept, as its row will be", offered(ask(1, "Yes"), pending = p(Chat.PendingState.KeptUndelivered("2026-12-05T10:00:02.000Z", "Not sent"))))
         assertFalse("refused: press again", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Failed("It is not running.")))!!.off)
         assertTrue("no answer: it may have arrived", offered(ask(1, "Yes"), pending = p(Chat.PendingState.Failed(null)))!!.off)
+        assertNull("an older message taken since", offered(ask(2, "Yes"), pending = p(Chat.PendingState.Kept("2026-12-05T10:00:03.000Z"))))
+        assertNotNull("and one taken before it", offered(ask(2, "Yes"), pending = p(Chat.PendingState.Kept("2026-12-05T10:00:01.500Z"))))
         assertFalse("sent before this question", offered(ask(2, "Yes"), pending = p(Chat.PendingState.Failed(null)))!!.off)
     }
 
