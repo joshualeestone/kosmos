@@ -4602,7 +4602,8 @@ function claudeAgentsByAccount({ readRoster = null } = {}) {
    logged or echoed back -- the response carries the label + the live verdict only. */
 /* #3566: the exclusive-create marker a label-less add holds on its slot while the key is checked. */
 const { CLAIM_FILE, CLAIM_STALE_MS } = require('./engine/accountclaim');
-/* kosmos#11412: the `inUse` question a label-less add asks before taking an existing keyless work folder. A lapsed key
+/* kosmos#11412: the `inUse` question a label-less add asks before taking an existing work folder that holds no key or
+   sign-in (#11414: OpenAI and Claude ask it too, after the provider's own sign-out). A lapsed key
    account is such a folder and its agents still name it, so a new key there would quietly run those agents on another
    person's key. One walk per request, read only when a keyless folder comes up; a walk that could not read everything
    counts every such folder as used (a fresh slot is still free).
@@ -18852,6 +18853,7 @@ const server = http.createServer(async (req, res) => {
           key: body.key,
           label: body.label,
           codexBin: resolved.bin,
+          inUse: accountFolderInUse('codex'),   // kosmos#11414
         });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         sendJson(res, 200, { account: out.account });
@@ -19278,6 +19280,7 @@ const server = http.createServer(async (req, res) => {
           mode: body.mode,
           codexBin: resolved.bin,
           reauthDir: typeof body.reauthDir === 'string' && body.reauthDir ? body.reauthDir : undefined,
+          inUse: accountFolderInUse('codex'),   // kosmos#11414
         });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         // Only the session + mode are known synchronously. authUrl (the browser
@@ -22586,7 +22589,7 @@ const server = http.createServer(async (req, res) => {
            birth), and run the same flow pointed at that directory. Anything
            else is exactly the call this route has always made. */
         if (body && body.another === true) {
-          const spot = accounts.nextWorkDir();
+          const spot = accounts.nextWorkDir(accountFolderInUse('claude'));   // kosmos#11414
           if (!spot) {
             sendJson(res, 500, { error: 'we could not find a free spot for another account' });
             return null;

@@ -136,7 +136,8 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
     const shown = r.usedBy.slice(0, SHOWN_AGENTS).join(', ')
       + (r.usedBy.length > SHOWN_AGENTS ? ' and ' + (r.usedBy.length - SHOWN_AGENTS) + ' more' : '');
     const who = shown + (r.usedBy.length === 1 ? ' uses' : ' use') + ' it';
-    const fix = ' To fix it, add the key or sign in again in Settings > AI Models.';
+    // The name matters (#11412, #11414): an account added without one never takes a folder agents still use.
+    const fix = ' To fix it, add the account again in Settings > AI Models with the name "' + (r.name || r.label) + '".';
     return {
       ...r,
       connection: connectionOf(r, who, fix),

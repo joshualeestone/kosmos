@@ -536,8 +536,10 @@ function cleanLabel(label) {
     #2338: an optional `exclude` Set of dirs already owned by a live sign-in, so
     two concurrent unlabelled starts are never handed the SAME work slot (the
     on-disk auth.json does not exist yet for either, so without this both would
-    pick the same one). Existing callers pass nothing and are unaffected. */
-function nextWorkDir(exclude) {
+    pick the same one). Existing callers pass nothing and are unaffected.
+    kosmos#11414: `inUse(dir)`, when given, is asked about an existing folder with no sign-in before it is handed out
+    (see geminiaccounts.nextWorkDir): `codex logout` leaves exactly that, with agents still naming it. */
+function nextWorkDir(exclude, inUse) {
   for (let n = 1; n <= 500; n += 1) {
     const label = `work${n}`;
     const dir = path.join(homeDir(), `.codex-${label}`);
@@ -545,7 +547,10 @@ function nextWorkDir(exclude) {
     if (!fs.existsSync(dir)) return { label, dir };
     // A directory with no sign-in in it is free too: a cancelled add leaves
     // exactly this shape, and it must not eat a spot forever.
-    if (!fs.existsSync(authFile(dir))) return { label, dir };
+    if (!fs.existsSync(authFile(dir))) {
+      if (typeof inUse === 'function' && inUse(dir)) continue;
+      return { label, dir };
+    }
   }
   return null;
 }
@@ -570,7 +575,7 @@ const MISSING_RUNNER_SENTENCE = 'we could not find the OpenAI runner on this com
  * Add an OpenAI account from an API key, through codex's own login so the
  * file it writes is the file it reads. Returns the new row, never the key.
  */
-function addWithKey({ key, label, codexBin }) {
+function addWithKey({ key, label, codexBin, inUse }) {
   const problem = keyProblem(key);
   if (problem) return { ok: false, because: problem };
   const bin = String(codexBin || '');
@@ -592,7 +597,7 @@ function addWithKey({ key, label, codexBin }) {
     // #2338: skip a slot a live ChatGPT sign-in is holding (auth.json not written
     // yet, so nextWorkDir would otherwise judge it free and both flows would land
     // on it), for the same reason.
-    spot = nextWorkDir(activeChatgptDirs);
+    spot = nextWorkDir(activeChatgptDirs, inUse);
     if (!spot) return { ok: false, because: 'we could not find a free spot for another account' };
   }
   const madeDir = !fs.existsSync(spot.dir);
@@ -650,8 +655,8 @@ function addWithKey({ key, label, codexBin }) {
  * tests are untouched. Same {ok, account}/{ok:false, because} contract as
  * addWithKey, so the one route calling it changes by one awaited word.
  */
-async function addWithKeyLive({ key, label, codexBin }) {
-  const added = addWithKey({ key, label, codexBin });
+async function addWithKeyLive({ key, label, codexBin, inUse }) {
+  const added = addWithKey({ key, label, codexBin, inUse });
   if (!added.ok) return added;
   const live = await checkLive(added.account.dir);
   if (live.state === subscription.STATE.NONE) {
@@ -814,7 +819,7 @@ function armForceKill(session) {
 // addWithKey). Returns { dir, label, madeDir } or { error }.
 // `own` (a reauth's staging dir, kosmos#11417): only a dir made here. An existing auth-less slot can be a signed-out
 // account's folder, conversations and all, and a staging dir is deleted whole when the sign-in ends.
-function resolveFreshChatgptDir(label, { own = false } = {}) {
+function resolveFreshChatgptDir(label, { own = false, inUse } = {}) {
   let spot;
   if (label != null && String(label).trim()) {
     const clean = cleanLabel(label);
@@ -830,7 +835,7 @@ function resolveFreshChatgptDir(label, { own = false } = {}) {
     // never collide on the same work slot.
     const skip = new Set(activeChatgptDirs);
     for (;;) {
-      spot = nextWorkDir(skip);
+      spot = nextWorkDir(skip, inUse);
       if (!spot) return { error: 'we could not find a free spot for another account' };
       if (!own) break;
       try { fs.mkdirSync(spot.dir); return { dir: spot.dir, label: spot.label, madeDir: true }; }
@@ -1048,7 +1053,7 @@ function promoteReauth(stagingDir, liveDir) {
  * @param {{label?:string, mode?:string, codexBin:string, reauthDir?:string, platform?:string}} args
  * @returns {{ok:true, sessionId:string, mode:string} | {ok:false, because:string}}
  */
-function startChatgptLogin({ label, mode, codexBin, reauthDir, platform } = {}) {
+function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse } = {}) {
   const bin = String(codexBin || '');
   if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
   const m = chatgptLoginMode(mode, platform || process.platform);
@@ -1070,7 +1075,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform } = {}) 
   }
   // A reauth stages in a fresh unlabelled slot and ignores `label` (the account
   // keeps its own name); a new sign-in resolves by label as before.
-  const spot = resolveFreshChatgptDir(reauth ? null : label, { own: Boolean(reauth) });
+  const spot = resolveFreshChatgptDir(reauth ? null : label, { own: Boolean(reauth), inUse });
   if (spot.error) return { ok: false, because: spot.error };
   // Reserve the work slot for the life of this sign-in, so a concurrent start is
   // handed a different one (see resolveFreshChatgptDir / nextWorkDir). For a reauth,
