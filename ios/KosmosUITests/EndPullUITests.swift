@@ -8,7 +8,8 @@ final class EndPullUITests: XCTestCase {
 
     private func launch(_ extra: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_PULL_SECONDS": "4"]
+        // kosmos#9932: traced, so a red here prints why a pull did not count ("allowed", "past the end"); measured needed on iOS 17.5.
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_PULL_SECONDS": "4", "KOSMOS_SAMPLE_TRACE": "1"]
         for (k, v) in extra { app.launchEnvironment[k] = v }
         app.launch()
         UIKitListArm.assertDrawn(app)
