@@ -190,12 +190,20 @@ test('a provider check that throws changes nothing and says it could not check (
   assert.equal(keyOf(grokAccounts, dir), 'xai-old-one-stays-1');
 });
 
-test('on Windows, the folder spelled in another case (as a job may spell it) is still the account', { skip: process.platform !== 'win32' ? 'case-insensitive folders are a Windows rule' : false }, async () => {
-  const dir = account(grokAccounts, 'casedlapsed', null);
-  grokAccounts.setFetcher(async () => ({ status: 200, body: {} }));
-  const r = await post('/api/accounts/grok/key', { dir: dir.toUpperCase(), key: 'xai-cased-key-11389abcd' });
-  assert.equal(r.status, 200, JSON.stringify(await r.clone().json()));
-  assert.equal(keyOf(grokAccounts, dir), 'xai-cased-key-11389abcd');
+test('one rule for "a Kosmos account folder": the route refuses exactly what forget and remove refuse (isOwnAccountDir)', async () => {
+  let asked = 0;
+  grokAccounts.setFetcher(async () => { asked += 1; return { status: 200, body: {} }; });
+  const empty = nodePath.join(SANDBOX, grokAccounts.DIR_PREFIX);   // ".grok-" with no label: never one Kosmos makes
+  fs.mkdirSync(empty, { recursive: true });
+  const r = await post('/api/accounts/grok/key', { dir: empty, key: 'xai-anykey-11389abcd' });
+  assert.equal(r.status, 400);
+  assert.equal(grokAccounts.isOwnAccountDir(empty), false);
+  assert.equal(grokAccounts.removeAccount(empty, []).ok, false, 'remove agrees');
+  assert.equal(asked, 0);
+  // CONTROL: a labelled folder is one for all three.
+  const own = account(grokAccounts, 'onerule', null);
+  assert.equal(grokAccounts.isOwnAccountDir(own), true);
+  assert.equal(geminiAccounts.isOwnAccountDir(nodePath.join(SANDBOX, geminiAccounts.DIR_PREFIX + 'g')), true);
 });
 
 test('a lapsed sign-in account (its sign-in file gone, nothing left in the folder) can take a key: it becomes a key account', async () => {

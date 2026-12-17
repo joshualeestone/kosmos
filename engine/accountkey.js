@@ -1,7 +1,7 @@
 'use strict';
 /**
  * kosmos#11389 slice 2: the one copy of what `kosmos accounts key <gemini|grok> "<account>" --stdin` decides and says,
- * used by both CLIs (install/kosmos cmd_accounts_key and tools/windows/kosmos-cli.js verbAccounts), so the two cannot
+ * used by both CLIs (install/kosmos cmd_accounts_key and tools/windows/kosmos-cli.js verbAccountsKey), so the two cannot
  * drift. Pure: it never reads a file or the network, and it never sees the key except to put it in the request body.
  *
  *   target(status, json, provider, name) -> { dir, route } | { fail }   which account the name means, from GET /api/accounts
@@ -35,7 +35,9 @@ function target(status, json, providerWord, name) {
   const rows = [].concat(Array.isArray(json.accounts) ? json.accounts : [], Array.isArray(json.unlistedAccounts) ? json.unlistedAccounts : [])
     .filter((a) => a && typeof a === 'object' && String(a.provider || '').toLowerCase() === p.provider && typeof a.dir === 'string' && a.dir);
   const byDir = new Map();
-  for (const a of rows) if (clean(accountName(a)).toLowerCase() === want && !byDir.has(a.dir)) byDir.set(a.dir, a);
+  /* One folder however its rows spell it: Windows folders do not tell case apart. */
+  const folderKey = (d) => (/^[a-z]:[\\/]/i.test(d) ? d.split('/').join('\\').toLowerCase() : d);
+  for (const a of rows) if (clean(accountName(a)).toLowerCase() === want && !byDir.has(folderKey(a.dir))) byDir.set(folderKey(a.dir), a);
   const hits = [...byDir.values()];
   if (!hits.length) {
     /* As accountline: a board that could not finish its walk of the agents' accounts may have left out exactly the

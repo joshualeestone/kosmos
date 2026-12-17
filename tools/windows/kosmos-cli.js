@@ -5784,6 +5784,7 @@ async function verbAccountsKey(ctx, args) {
   try { ak = ctx.engine('accountkey'); } catch { ctx.err('Kosmos could not find its own reader for account keys; this install looks incomplete.'); return 1; }
   const words = (args || []).filter((a) => a !== '--stdin');
   if (words.length !== 2 || !(args || []).includes('--stdin') || words.some((w) => /^--/.test(w))) { ctx.err(ak.USAGE); return 2; }
+  // On stdout, as verbMarketplace's agent refusal is: a sentence for the agent to pass on, not an error in its run.
   if (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION) { ctx.out(ak.SAY.agent(words[0], words[1])); return 1; }
   // As verbConnect (#5946): a key piped in PowerShell never reaches kosmos; said at once rather than as an empty key.
   if (ctx.psPipeline) { ctx.err(ak.SAY.powershell(words[0], words[1])); return 2; }

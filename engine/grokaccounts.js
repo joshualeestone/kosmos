@@ -541,6 +541,15 @@ const FORGOTTEN_PREFIX = '.removed-grok-';
  * `usedBy` is supplied by the caller (the route knows which agents run on the dir;
  * this module cannot ask without a cycle through create.js).
  */
+/* kosmos#11389: the one rule for "a folder Kosmos made for a Grok account": directly inside this computer's home,
+   named DIR_PREFIX + a label (an empty label is never one dirForLabel makes). forgetAccount, removeAccount and the
+   replace-key route (server.js handleApikeyAccountReplace) all ask this, so the three cannot disagree about a folder. */
+function isOwnAccountDir(dir) {
+  const clean = path.resolve(String(dir == null ? '' : dir));
+  const base = path.basename(clean);
+  return path.dirname(clean) === path.resolve(homeDir()) && base.startsWith(DIR_PREFIX) && base.length > DIR_PREFIX.length;
+}
+
 function forgetAccount(dir, usedBy) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
@@ -558,7 +567,7 @@ function forgetAccount(dir, usedBy) {
   if (clean === path.resolve(defaultDir())) {
     return { ok: false, forgotten: false, because: 'the default Grok account is your computer\'s own Grok home; Kosmos does not manage it here, so it cannot be disconnected' };
   }
-  if (path.dirname(clean) !== home || !base.startsWith(DIR_PREFIX)) {
+  if (!isOwnAccountDir(clean)) {
     return { ok: false, forgotten: false, because: 'that is not a Grok account on this computer' };
   }
   /* #6000 (the #5994 shape): the account's OWN unfinished "Sign in again" no longer refuses. A person who walked away
@@ -631,7 +640,7 @@ function removeAccount(dir, usedBy) {
   if (clean === path.resolve(defaultDir())) {
     return { ok: false, removed: false, because: 'the default Grok account is your computer\'s own Grok home; Kosmos does not manage it here, so it cannot be deleted' };
   }
-  if (path.dirname(clean) !== home || !base.startsWith(DIR_PREFIX)) {
+  if (!isOwnAccountDir(clean)) {
     return { ok: false, removed: false, because: 'that is not a Grok account on this computer' };
   }
   const ownReauth = isHeldByOwnReauth(clean);   // #6000: as in forgetAccount
@@ -1118,7 +1127,7 @@ module.exports = {
   sinceWords, subscriptionReason, SUBSCRIPTION_STALE_AFTER_MS,
   readApiKey,
   STATE, PROVIDER, PROVIDER_NAME, DIR_PREFIX, KEY_BASENAME, FORGOTTEN_PREFIX,
-  homeDir, defaultDir, keyFile, identityOf, list,
+  homeDir, defaultDir, keyFile, identityOf, isOwnAccountDir /* kosmos#11389 */, list,
   setFetcher, askModels, validateLive, checkLive, listLive, subscriptionLive, subscriptionLiveOnce, resetSubscriptionLiveForTest, refusalIsNewer,
   keyProblem, cleanLabel, dirForLabel, nextWorkDir,
   storeKey, forgetKey, forgetAccount: forgetAccountFreeing, removeAccount: removeAccountFreeing,
