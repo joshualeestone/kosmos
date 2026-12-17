@@ -49,6 +49,7 @@ const path = require('node:path');
 const store = require('./store');
 const feedback = require('./feedback');
 const projects = require('./projects');
+const { maskByteRuns } = require('./byteruns');
 const create = require('./create'); // for WORKERS_DIR, the one definition of the workers root
 
 // #1856: route through the one data-root derivation (store.ROOT = dataRootFor),
@@ -329,6 +330,7 @@ function scrub(text) {
     /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g, // three-segment JWT
   ];
   for (const re of SECRET_PATTERNS) out = out.replace(re, '[redacted-secret]');
+  out = maskByteRuns(out, '[redacted-secret]');   // long runs of byte numbers as well
   // A credential embedded in a URL's userinfo: `scheme://user:PASSWORD@host` (a
   // pasted DB connection string or curl URL, very common in a "what broke"
   // report). Keep scheme+user, redact the password before the `@`. The user part

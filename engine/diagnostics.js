@@ -11,12 +11,26 @@
 
 const { MAX_LINE_CHARS, MAX_LINES } = require('./logring');
 const cardlabel = require('./cardlabel');
+const { maskByteRuns } = require('./byteruns');
+const { MASK } = require('./secretmask');
 
 const FILE_VERSION = 1;
 const AGENT_LOG_LINES = 50;
 const LOG_TAIL_LINES = 300;
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/* The same redactor, which also masks long runs of byte numbers (engine/byteruns) in every string. */
+function withByteRuns(base) {
+  const redactText = (text) => maskByteRuns(base.redactText(text), MASK);
+  const redactDeep = (value) => {
+    if (typeof value === 'string') return maskByteRuns(value, MASK);
+    if (Array.isArray(value)) return value.map(redactDeep);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v)]));
+    return value;
+  };
+  return { redactText, redactDeep: (value) => redactDeep(base.redactDeep(value)) };
+}
 
 /* A name matched whole (not inside a longer name), compiled once per agent. */
 function namePattern(n) { return new RegExp('(?<![A-Za-z0-9_-])' + escapeRe(n) + '(?![A-Za-z0-9_-])'); }
@@ -151,7 +165,9 @@ function stallTraceOf(read, sessionName, now, budget) {
                                                    no held values (only a caller that passes `secrets` gets those) */
 function build(inputs) {
   const i = inputs || {};
-  const redactor = i.redactor && typeof i.redactor.redactDeep === 'function' ? i.redactor : require('./diagredact').makeRedactor();
+  const base = i.redactor && typeof i.redactor.redactDeep === 'function' ? i.redactor : require('./diagredact').makeRedactor();
+  // Long runs of byte numbers go too. Here and not in diagredact, whose other users read a person's own files.
+  const redactor = withByteRuns(base);
   // A roster that could not be read (safeRoster's null) is said so, never shown as a board with no agents.
   const cardsRead = Array.isArray(i.cards);
   const cards = cardsRead ? i.cards : [];
