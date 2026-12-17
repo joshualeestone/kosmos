@@ -85,29 +85,31 @@ function otherKosmosAgents(runner, opts) {
   if (!all.some((x) => canon(x.root) === me)) return { entries, complete: true };
 
   let complete = true;
+  const unreadable = new Set();   // the names of the Kosmoses something could not be read in, for the refusal
   for (const { w, root } of all) {
+    const fail = () => { complete = false; unreadable.add(String(w.name || w.id)); };
     if (canon(root) === me) continue;
     let files;
     try { files = readdir(path.join(root, store.PROFILES_DIRNAME)); }
-    catch (e) { if (!(e && e.code === 'ENOENT')) complete = false; continue; }
+    catch (e) { if (!(e && e.code === 'ENOENT')) fail(); continue; }
     const names = files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length))
       .filter((n) => create.NAME_RE.test(n));
     let gone = new Set();
     if (!o.includeRemoved) {
       try {
         const parsed = JSON.parse(readFile(path.join(root, path.basename(remove.REMOVED_FILE))));
-        if (!Array.isArray(parsed)) { complete = false; continue; }
+        if (!Array.isArray(parsed)) { fail(); continue; }
         /* Matched exactly, as this Kosmos's own walk does (knownAgentNames): a removed entry spelled otherwise than the
            profile leaves the agent counted, which can only refuse more, never take an account from under one. */
         gone = new Set(parsed.filter((r) => r && typeof r.name === 'string' && remove.hidesCard(r)).map((r) => r.name));
       } catch (e) {
-        if (!(e && e.code === 'ENOENT')) { complete = false; continue; }
+        if (!(e && e.code === 'ENOENT')) { fail(); continue; }
       }
     }
     for (const name of names) {
       if (gone.has(name)) continue;
       const v = launchJob(name, w.id, readJobVerdict, jobPresence);
-      if (v.unknown) { complete = false; continue; }
+      if (v.unknown) { fail(); continue; }
       if (v.absent) continue;
       if (v.job.runner !== runner) continue;
       // The name to speak (#1367): the profile's display name where it has one, else the machine name.
@@ -117,7 +119,7 @@ function otherKosmosAgents(runner, opts) {
       entries.push({ sessionName: name, spoken, home: v.job.configDir || null, worldId: w.id, worldName: String(w.name || w.id) });
     }
   }
-  return { entries, complete };
+  return { entries, complete, unreadable: [...unreadable] };
 }
 
 /*
@@ -140,8 +142,15 @@ function removedAgentsHere(runner, opts) {
   if (!Array.isArray(parsed)) return { entries, complete: false };
   let complete = true;
   for (const r of parsed) {
-    if (!r || typeof r.name !== 'string' || !create.NAME_RE.test(r.name)) continue;
-    const v = launchJob(r.name, undefined, readJobVerdict, jobPresence);
+    if (!r || typeof r.name !== 'string') continue;
+    /* A removed entry keeps the person's spelling ("Cai", kosmos#8112) while its launch file is under the machine
+       name (cai). Asked under the spelling the launch file can have; a name with no such form is "cannot tell". */
+    let key = r.name;
+    if (!create.NAME_RE.test(key)) {
+      try { key = require('./store').safeKey(r.name); } catch { key = null; }
+      if (!key || !create.NAME_RE.test(key)) { complete = false; continue; }
+    }
+    const v = launchJob(key, undefined, readJobVerdict, jobPresence);
     if (v.unknown) { complete = false; continue; }
     if (v.absent) continue;
     if (v.job.runner !== runner) continue;
