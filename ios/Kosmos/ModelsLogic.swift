@@ -42,7 +42,7 @@ enum Models {
         let rows: [Account]
     }
     // acctProvider, the page's own (ACCT_KEYED_ROUTE's ids, antigravity and meta by provider or authMode, else anthropic).
-    static let keyedIds: Set<String> = ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax", "kimi"]
+    static let keyedIds: Set<String> = ["openai", "google", "xai", "alibaba", "deepseek", "glm", "minimax", "kimi", "bedrock"]
     static func providerId(_ a: Account) -> String {
         let p = a.rawProvider
         if p == "antigravity" || a.live.authMode == "antigravity" { return "antigravity" }
@@ -50,7 +50,7 @@ enum Models {
         return keyedIds.contains(p) ? p : "anthropic"
     }
     // PROVIDER_ORDER and providerRank: a provider the order does not know sorts after all it knows.
-    static let providerOrder = ["anthropic", "openai", "google", "antigravity", "xai", "meta", "alibaba", "deepseek", "glm", "minimax", "kimi", "mistral"]
+    static let providerOrder = ["anthropic", "openai", "google", "antigravity", "xai", "meta", "alibaba", "deepseek", "glm", "minimax", "kimi", "bedrock", "mistral"]
     static func providerRank(_ id: String) -> Int {
         let v = id.lowercased() == "claude" ? "anthropic" : id.lowercased()
         return providerOrder.firstIndex(of: v) ?? providerOrder.count
