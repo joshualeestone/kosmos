@@ -433,9 +433,10 @@ function chk(ok, label, extra) {
       asked = false;
       await page.evaluate(() => openDetail('nyx'));
       await page.waitForSelector('#panel-detail:not([hidden])');
+      /* Shown and pressed in one step: in Part 11 nyx reads running, so the page's own poll hides Start again, and a
+         separate click could find it hidden. Part 11 stands for a card that still offered Start (a stale poll). */
       await page.evaluate(() => { const b = document.getElementById('d-start-agent'); b.hidden = false; b.disabled = false;
-        document.getElementById('d-start-msg').textContent = ''; });
-      await page.click('#d-start-agent');
+        document.getElementById('d-start-msg').textContent = ''; b.click(); });
       await page.waitForFunction(() => { const m = document.getElementById('d-start-msg');
         return m && /said hello to wake them|has not come back yet/.test(m.textContent); }, { timeout: 5000 }).catch(() => {});
       return page.evaluate(() => { const m = document.getElementById('d-start-msg'); return m ? m.textContent.trim() : null; });
