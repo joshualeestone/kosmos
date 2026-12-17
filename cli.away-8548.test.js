@@ -102,6 +102,7 @@ test('--hook says nothing and exits 0 on a refusal, other words, an empty answer
     assert.equal(seen.length, 1, 'asked once, not again after the cap');
     const held = await seen[0].held;
     assert.ok(held < 3000, 'the 1 s cap holds a startup for about a second: ' + held + ' ms');
+    assert.ok(out.ms < 12000, 'and nothing after it waits either: ' + out.ms + ' ms');   // loose: this one counts a busy Mac's slow start too
   }, { hang: true });
 });
 
