@@ -93,3 +93,11 @@ test('#11330 CONTROL: without --corrects, msg --stdin <agent> <words> keeps its 
   assert.doesNotMatch(h.all(), /A correction/);
   assert.equal(h.sent.length, 0);
 });
+
+test('#11330 CONTROL: without --corrects, a late --stdin (msg leo extra --stdin) keeps its own refusal', async () => {
+  const h = harness({ stdin: 'words' });
+  assert.equal(await cli.main(['msg', 'leo', 'extra', '--stdin'], h.io), 2, h.all());
+  assert.match(h.all(), /--stdin must come before the agent name/);
+  assert.doesNotMatch(h.all(), /A correction/);
+  assert.equal(h.sent.length, 0);
+});
