@@ -354,8 +354,8 @@ test('a needs-you notice is never held', async () => {
 });
 
 /* kosmos#11242: a push already waiting when quiet hours start joins them, rather than going just after the start. */
-// These tests send answers over HTTP before quiet hours start, and a busy machine can take any time over them. So nothing
-// here races the real clock: the module's clock stands still until the test moves it, and the two waits that matter (the
+// The tests that use byHand send answers over HTTP first, and a busy machine can take any time over them. So nothing in
+// them races the real clock: the module's clock stands still until the test moves it, and the two waits that matter (the
 // gathering window's end, a Mac's hold) are long timers the test fires itself, which moves the clock to when they were due.
 const LATE_WINDOW = 40 * 60 * 1000;   // both end inside the hour of quiet, and neither comes by itself during a test
 const LATE_MAC_HOLD = 20 * 60 * 1000;
