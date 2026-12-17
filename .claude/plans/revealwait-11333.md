@@ -25,7 +25,7 @@ A page that moved more than four frames after the words would be read too early.
 The Muse case in CI was not reproduced. That a late frame caused it too is likely, not measured.
 
 ## Checks
-Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`.
+Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`. In these late runs the Settings arms (7 per engine) still had normal frames; see round 2.
 
 | Page | Where | Frames | Result |
 |---|---|---|---|
@@ -36,3 +36,4 @@ Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`.
 
 ## Review
 Round 1: the "two slow reads" arm still had a fixed 120 ms wait, and a machine slower than that would have passed it wrongly. It now waits until the page has been handed every late answer. The guard-removed runs above were made after that fix.
+Round 2: `FRAME_DELAY` did not reach the Settings arms, which open their own page. It is now set in the script both pages load.

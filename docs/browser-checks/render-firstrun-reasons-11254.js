@@ -25,7 +25,7 @@
  *     scrolls today, so a position would prove nothing and the request itself is counted. CONTROL: a helper that does not
  *     ask whether it is in first-run setup does make the request.
  *
- * kosmos#11333: the page moves on its next animation frame, so every reading waits for frames, not for a number of ms
+ * kosmos#11333: the page moves on its next animation frame, so every reading of a position waits for frames, not ms
  * (`settled`). A slow machine's late frame used to be read as a reason left out of view. Two arms per engine say so: with
  * every frame 150 ms late the reason is in view, and CONTROL, with frames held back, a wait of 80 ms reads it out of view.
  * FRAME_DELAY=150 runs the whole check with every frame that late.
@@ -112,10 +112,11 @@ const inView = (id) => {
   }), top: Math.round(body.scrollTop), line: rects.map((r) => Math.round(r.bottom)).join('/'), limit: Math.round(b.bottom - fade) };
 };
 
-const STILL_FRAMES = 4;
+const FRAME_DELAY = Number(process.env.FRAME_DELAY) || 0;
+const STILL_FRAMES = 4;   // the page asks for one frame and its scroll is not animated; the rest is margin
 /* Waits until the page has had its chance to move: where the step is scrolled to and where the line is stay the same over
- * STILL_FRAMES of the page's own frames. The page asks for its frame before this does, so its move comes first. A page that never comes to
- * rest, or draws no frame, is an error after 8 seconds, not a reading. */
+ * STILL_FRAMES of the page's own frames. The page asks for its frame before this does, so its move comes first. A page
+ * that never comes to rest, or draws no frame, is an error after 8 seconds, not a reading. */
 async function settled(page, id) {
   const rested = await page.evaluate(([x, still]) => new Promise((done) => {
     const line = document.getElementById(x); const body = document.querySelector('#firstrun .fr-body');
@@ -298,7 +299,8 @@ async function settingsFails(page, [, which, answers, presses, path, failed, id,
 }
 
 /* Runs in the page before its own script: every request answered from window.__a, or held while its path is window.__hold. */
-function answering() {
+function answering(frameDelay) {
+  window.__late = frameDelay;
   // The page's one-second and 1.2-second waits, shortened so every position can be tried.
   const st = window.setTimeout.bind(window); const si = window.setInterval.bind(window);
   window.setTimeout = (f, ms, ...a) => st(f, ms === 1000 ? 25 : ms, ...a);
@@ -338,7 +340,7 @@ async function lateFrames(page) {
 async function settingsArm(engine, browser) {
   const page = await (await browser.newContext({ viewport: { width: 1024, height: 640 } })).newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(answering);
+  await page.addInitScript(answering, FRAME_DELAY);
   await page.goto('file://' + PAGE);
   for (const c of SETTINGS) {
     const still = await settingsFails(page, c, true);
@@ -357,8 +359,7 @@ async function settingsArm(engine, browser) {
     for (const [width, height] of SIZES) {
       const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
       const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-      await page.addInitScript(answering);
-      await page.addInitScript((ms) => { window.__late = ms; }, Number(process.env.FRAME_DELAY) || 0);
+      await page.addInitScript(answering, FRAME_DELAY);
       await page.goto('file://' + PAGE);
       await page.evaluate(() => { frOpen(); frGo(5); });
       await page.waitForSelector('#fr-pane-5', { state: 'visible', timeout: 5000 });
