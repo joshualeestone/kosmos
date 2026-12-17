@@ -109,7 +109,7 @@ async function smallText(res, max = SMALL) {
 async function getSmall(get, url, redirect = 'error') {
   try {
     const res = await get(url, { signal: AbortSignal.timeout(20000), redirect });
-    if (typeof res.url === 'string' && res.url && !res.url.startsWith('https://')) return {};   // a redirect off https
+    if (typeof res.url === 'string' && res.url && !res.url.startsWith('https://')) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return {}; }   // a redirect off https
     if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
@@ -182,10 +182,15 @@ function lastNote(r) {
 }
 const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFORM]);
 
-/* Writes refresh.json; a failure that repeats the last one counts its attempts. */
+/* Writes refresh.json. A failure that repeats the last one counts its attempts (holding the checked version is not a
+   failure). The last lasting failure is kept across other notes until a fetch succeeds, so the day's wait survives a
+   refresh that failed for another reason in between. */
 function note(r, out, now) {
   const last = lastNote(r);
-  if (!out.done) out = { ...out, attempts: last && !last.done && last.why === out.why && last.version === (out.version || null) ? (Number(last.attempts) || 1) + 1 : 1 };
+  const same = (a, b) => (a || null) === (b || null);
+  if (!out.done && out.why !== WHY.HAVE) out = { ...out, attempts: last && !last.done && last.why === out.why && same(last.version, out.version) ? (Number(last.attempts) || 1) + 1 : 1 };
+  const lasting = LASTING.has(out.why) ? { version: out.version || null, why: out.why, at: new Date(now).toISOString() } : (out.done ? null : (last && last.lasting) || null);
+  if (lasting) out = { ...out, lasting };
   try { heldclaude.saveText(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(now).toISOString(), ...out }) + '\n', 0o600); } catch { /* best effort */ }
   return out;
 }
@@ -259,7 +264,8 @@ async function refreshOnce(opts) {
   // A version that failed for a lasting reason (wrong bytes, unsigned, will not start, no build here) is not downloaded
   // again for a day; refresh.json keeps that attempt, so the day counts from it.
   const last = lastNote(r);
-  if (last && !last.done && last.version === want.version && LASTING.has(last.why) && now - Date.parse(last.at) < RETRY_MS) return { done: false, why: last.why, version: want.version, waiting: true };
+  const held = last && last.lasting;
+  if (held && held.version === want.version && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS) return { done: false, why: held.why, version: want.version, waiting: true };
   const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
