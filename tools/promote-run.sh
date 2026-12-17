@@ -152,7 +152,8 @@ starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]; }
 promote_subject="$V: promote to prod"
 # kosmos#11337: the Claude Code version a board may move to. Echoes "x.y.z" for an exact {"version":"x.y.z"} with at
-# most one trailing newline, nothing otherwise. Only a regular file is read, and only its first 65 bytes.
+# most one trailing newline, nothing otherwise. Only a regular file is read, and only its first 65 bytes: a valid body
+# is far shorter, so a 65th byte can only make it fail.
 cp_version() { local raw; [ -f "$1" ] || return 1; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"; raw="${raw%$'\n'}"
   [[ "$raw" =~ ^\{\"version\":\"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\"\}$ ]] || return 1
   printf '%s' "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"; }
@@ -213,7 +214,8 @@ ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not 
 if [ "$ahead" != 0 ]; then
   # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|dist/claude-passed\.json|setup|setup\.sha256)$')"
-  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
+  cpd="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"   # carried: it must still read as a version
+  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && { [ -z "$cpd" ] || cp_version "$SITE/dist/claude-passed.json" >/dev/null; } && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
   echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below"

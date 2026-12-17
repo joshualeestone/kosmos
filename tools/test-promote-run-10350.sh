@@ -417,7 +417,8 @@ newsite cpmissing; go --claude-passed "$T/no-such-file.json"
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && [ -z "$(cp_origin)" ] && has "$out" "missing, unreadable" && pass "claude-passed missing: promote DONE, nothing published" || bad "cp missing: rc $rc: $out"
 # a published version on origin: equal says so, lower is refused unless --claude-passed-lower, higher moves it
 cp_published() { newsite "$1"; printf '{"version":"%s"}\n' "$2" > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
-  git -C "$S" commit -qm "publish claude $2"; git -C "$S" push -q origin HEAD:main 2>/dev/null; }
+  git -C "$S" commit -qm "publish claude $2"; git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: could not push $2 to origin"
+  [ "$(cp_origin)" = "{\"version\":\"$2\"}" ] || bad "cp setup: origin does not carry $2"; }
 cp_published cpeq 2.1.351; printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && has "$out" "2.1.351 is already the published version" && ! has "$(git -C "$O" show --name-only --format= main)" "claude-passed" && pass "claude-passed equal: not committed again" || bad "cp equal: rc $rc: $out"
 cp_published cplow 2.1.351; printf '{"version":"2.1.99"}\n' > "$CPF"; go --claude-passed "$CPF"
@@ -446,6 +447,12 @@ cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256 dist/claude-passed.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"
 printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && pass "an unpushed promote commit carrying dist/claude-passed.json: pushed" || bad "cp recover: rc $rc, last '$last'"
+# the same shape whose carried file no longer reads as a version: stopped, nothing pushed
+newsite cprecoverbad; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"; printf '{"version":"2.1.351","x":1}\n' > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256 dist/claude-passed.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; go
+[ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && [ -z "$(cp_origin)" ] && pass "an unpushed promote commit carrying a malformed claude-passed.json: stopped, nothing pushed" || bad "cp recover bad: rc $rc, last '$last'"
 # usage: --claude-passed-lower alone is refused before anything runs
 newsite cpusage; go --claude-passed-lower
 [ "$rc" = 2 ] && has "$out" "--claude-passed-lower goes with --claude-passed" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed-lower alone: usage error" || bad "cp usage: rc $rc: $out"
