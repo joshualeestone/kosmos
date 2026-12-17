@@ -62,6 +62,8 @@ test('a refusal ends in one full stop, whether or not its reason had one', { ski
   }
 });
 
+const CLOSE = ['task', 'close', 'p', '3', '--with-built'];
+const stopped = (why) => ({ code: 200, body: { task: { n: 3, status: 'closed', closedWith: [], builtLeft: [4], builtLeftWhy: why } } });
 const because = (more) => (why) => ({ code: 200, body: { ...more, because: why } });
 const WINDOWS = [
   ...REFUSALS,
@@ -69,9 +71,15 @@ const WINDOWS = [
   [['remind', 'cancel', 'r1'], because({ ok: true, cancelled: false }), 'Nothing cancelled: '],
   [['connections', 'found', 'github', 'read', 'works'], because({ recorded: false }), 'Not recorded: '],
   [['notice', '--from', 'job', '--stdin', 'p'], error, 'The notice was not written: '],
-  [['task', 'close', 'p', '3', '--with-built'], (why) => ({ code: 200, body: { task: { n: 3, status: 'closed', closedWith: [], builtLeft: [4], builtLeftWhy: why } } }), 'Kosmos stopped closing them: '],
+  [CLOSE, stopped, 'Kosmos stopped closing them: '],
   [['post', 'p', 'words'], (why) => ({ code: 200, body: { delivery: { state: 'placed', outcomes: { hive: 'quiet' }, because: why } } }), 'Note: '],
 ];
+test('a reason that is nothing but a full stop is still a refusal', { skip: SKIP }, async () => {
+  const out = await withBoard(stopped('.'), (env) => run(CLOSE, env));
+  assert.match(out.text, /Kosmos stopped closing them: it did not say why\.\n/);
+  assert.equal(out.code, 1);
+});
+
 test('the Windows command ends them in one full stop too', async () => {
   const win = require('./tools/windows/kosmos-cli.js');
   const url = 'http://127.0.0.1:16180';
@@ -98,7 +106,7 @@ test('the Windows command trims a reason it reads straight from an answer (refus
   const JOIN = /\.(?:because|refused|error|builtLeftWhy)\b(?:\.\w+\([^;]*?\))*(?: \|\| '[^']*')?(?: : '[^']*')?\)? \+ '\./;
   const raw = (text) => text.split('\n').filter((l) => JOIN.test(l) && !/clause\([^;]*\.(?:because|refused|error|builtLeftWhy)/.test(l));
   assert.deepEqual(raw(src), []);
-  const before = src.replace('clause(p.because)', 'p.because').replace('clause(g.refused)', 'g.refused').replace('clause(r.json.task.builtLeftWhy)', "r.json.task.builtLeftWhy.replace(/\\.$/, '')");
+  const before = src.replace("(clause(p.because) || 'we could not tell why')", 'p.because').replace('clause(g.refused)', 'g.refused').replace("(clause(r.json.task.builtLeftWhy) || 'it did not say why')", "r.json.task.builtLeftWhy.replace(/\\.$/, '')");
   assert.equal(raw(before).length, 3, 'CONTROL: each untrimmed join is seen');
 });
 
@@ -148,7 +156,7 @@ test('every reason that a line joins to a full stop is trimmed where it is read'
   assert.deepEqual(r.bad, [], 'run clause on each of these, or a reason that ends in a full stop prints two');
 });
 test('CONTROL: the sweep sees a read whose clause is gone, and a new join under any name', () => {
-  for (const gone of ['; clause _ckerr', '; clause _bwhy', '\n  clause out', '.replace(/[.\\s]+$/, "")']) {
+  for (const gone of ['; clause _ckerr', 'clause _bwhy; ', '\n  clause out', '.replace(/[.\\s]+$/, "")']) {
     const one = SRC.replace(gone, '');
     assert.notEqual(one, SRC, gone);
     assert.equal(untrimmed(one).bad.length, 1, gone);

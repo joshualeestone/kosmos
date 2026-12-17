@@ -1363,7 +1363,7 @@ async function verbPost(ctx, args) {
       if (pin !== null) say('It was not pinned: this Kosmos is older than --pin. Update Kosmos, then kosmos room pin ' + project + ' <post-id> --kind ' + pin + '.');
       return;
     }
-    if (typeof p.because === 'string') { say('It was not pinned: ' + clause(p.because) + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
+    if (typeof p.because === 'string') { say('It was not pinned: ' + (clause(p.because) || 'we could not tell why') + '. kosmos room pin ' + project + ' <post-id> --kind ' + p.kind + ' pins it.'); return; }
     say('Pinned as ' + p.kind + ': kosmos room ' + project + ' shows it first.' + (typeof p.replaced === 'string' ? ' It replaces ' + p.replaced + '.' : ''));
   };
   /* kosmos#11171, as install/kosmos: whether the room took it as the correction it was sent as. */
@@ -2527,7 +2527,7 @@ async function taskClose(ctx, args) {
           // kosmos#7514: a hint never names a subtask this same command closes (it is one of `all`).
           const left = closedWithOf(one.json.task, 'builtLeft').split(', ').filter((x) => x && !all.includes(x)).join(', ');
           if (left) withs.push('Task ' + n + ' still has built subtasks open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
-          if (typeof one.json.task.builtLeftWhy === 'string' && one.json.task.builtLeftWhy) bad.push('Task ' + n + ': Kosmos stopped closing its built subtasks: ' + clause(one.json.task.builtLeftWhy) + '.');   // round 7: not 0
+          if (typeof one.json.task.builtLeftWhy === 'string' && one.json.task.builtLeftWhy) bad.push('Task ' + n + ': Kosmos stopped closing its built subtasks: ' + (clause(one.json.task.builtLeftWhy) || 'it did not say why') + '.');   // round 7: not 0
           continue;
         }
         // As install/kosmos: an error the board left empty did not say why; anything else is an answer we could not read.
@@ -2583,7 +2583,7 @@ async function taskClose(ctx, args) {
     const left = closedWithOf(r.json.task, 'builtLeft');
     if (left) ctx.out('Its built subtasks are still open: ' + left + '. To close them: kosmos task close ' + projectSlug(project) + ' ' + left.split(', ').join(' '));
     // Round 7: not all closed, so not 0.
-    if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + clause(r.json.task.builtLeftWhy) + '.'); return 1; }
+    if (typeof r.json.task.builtLeftWhy === 'string' && r.json.task.builtLeftWhy) { ctx.err('Kosmos stopped closing them: ' + (clause(r.json.task.builtLeftWhy) || 'it did not say why') + '.'); return 1; }
     return 0;
   }
   if (olderBoard(ctx.refusedBy(r))) { ctx.err('This Kosmos is older than --with-built, so task ' + num + ' was not closed. Update Kosmos, or close it and its subtasks by number.'); return 1; }
