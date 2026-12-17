@@ -1,13 +1,14 @@
 # bedrockfix-9760: Bedrock 1b follow-ups (Mona's design reviews and Josh's 12-17 simplification)
 
-Built on bedrock1b-9760 (PR #11380). Its PR opens after #11380 merges: rebase onto main, run the challenge loop,
-then open it. Fleet Builders tasks 83 and 85.
+Rebased onto main after PR #11380 (bedrock1b-9760) and PR #11400 (addintro-9760) merged. Fleet Builders tasks 83
+and 85.
 
 ## What it carries
 
-- Mona's six faults from her 12-17 pictures (card #9760, 14:44 UTC): the phone model menu fits, the memory size reads a
-  `us.anthropic.` model id, the Bedrock sign-in wording, the move sentence per provider, a short Bedrock account line,
-  the Add screen naming switched-on vendors (8e4a045e3c, 76c09c850e, b557a36746, 7385d906bd, 34da089510, 87377b63f1).
+- Mona's faults from her 12-17 pictures (card #9760, 14:44 UTC): the memory size reads a `us.anthropic.` model id,
+  the Bedrock sign-in wording, the move sentence per provider, a short Bedrock account line. Two of her six are gone
+  rather than fixed: the phone model menu (the model block is now hidden for a Bedrock agent, so its CSS went too) and
+  the Add screen naming switched-on vendors (#11400 removed that sentence).
 - Josh, 12-17 10:21: "absolute simplification so we're not showing extra things or offering up extra things unless
   it's somehow vitally important to the use of the application." Mona's pass on #9760, all seven cuts (ac7a50beea):
   - Add form: the profile with one line ("Use one that can only reach Bedrock. Your agents can do whatever it
@@ -16,15 +17,12 @@ then open it. Fleet Builders tasks 83 and 85.
   - Account row: "Set up". Agent page: no "AWS checks the sign-in" line; the model block and the restart line are
     hidden for a Bedrock agent (one model, already in bold on the Runs on card).
 
-## When addintro-9760 merges first (Mona, card #9760 16:36 UTC)
+## A Bedrock account's folder name
 
-addintro-9760 removes the Add dialog's intro sentence and its constants (`ACCT_ADD_INTRO`, `ACCT_ADD_INTRO_MUSE`,
-`acctAddIntroWin`). On the rebase, take its side in web/index.html, and also delete what this branch added for that
-sentence, which merges without a conflict and could never run afterwards:
-- `function acctAddIntroCompat(text)`;
-- the block beginning "#9760: the Add screen's sentence names the vendors whose switch is on" in the compat paint;
-- `compatIntro` and its use at the end of `museAsk`;
-- and any test or browser check that reads them (search for `acctAddIntroCompat` first).
+The Bedrock form has no name field, so an add with no name is stored under its profile and region
+(`.kosmos-bedrock-<profile>-<region>`); otherwise every Bedrock account would be "main" and a second could never be
+added. The same profile and region again is refused with a sentence that does not ask for a name. A named add (from
+the command line) keeps its name.
 
 ## Tests
 
@@ -32,6 +30,11 @@ render-glm-add-7206 (in full), web.made-before, engine/anthropiccompat-7206, and
 they name (search each changed function's name in the tests before the push).
 
 ## Weakest premise
+
+Two profiles whose names differ only in characters the folder name drops (`a.b` and `a-b`) share a folder name, so the
+second is refused as already added. Profile names like that are rare; the person can still add it from the command line
+with a name.
+
 
 That nothing on the agent page needs the model block for a Bedrock agent. Mona's 12-17 pictures show the page works
 without it; a later Bedrock model choice (more than one model per account) would bring it back.

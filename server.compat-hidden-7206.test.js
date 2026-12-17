@@ -140,7 +140,6 @@ test('the page: every provider menu lists DeepSeek, GLM, MiniMax, Kimi and AWS B
     const doc = {
       querySelectorAll: (q) => { const m = /value="(\w+)"/.exec(q); return m && menus[m[1]] ? menus[m[1]] : []; },
       querySelector: (q) => { const m = /#acct-provider-pick option\[value="(\w+)"\]/.exec(q); return m && menus[m[1]] ? menus[m[1]][0] : null; },
-      getElementById: () => null,   // #9760: compatAsk reads the Add screen's sentence; no Add screen is open here
     };
     let shown = null;
     // eslint-disable-next-line no-new-func
