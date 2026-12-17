@@ -5780,21 +5780,23 @@ async function verbAccounts(ctx, args) {
    key is the person's: an agent is refused, by the same marks verbMarketplace uses. */
 const ACCOUNT_KEY_MAX_BYTES = 4096;
 async function verbAccountsKey(ctx, args) {
-  const ak = ctx.engine('accountkey');
+  let ak;
+  try { ak = ctx.engine('accountkey'); } catch { ctx.err('Kosmos could not find its own reader for account keys; this install looks incomplete.'); return 1; }
   const words = (args || []).filter((a) => a !== '--stdin');
   if (words.length !== 2 || !(args || []).includes('--stdin') || words.some((w) => /^--/.test(w))) { ctx.err(ak.USAGE); return 2; }
   if (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION) { ctx.out(ak.SAY.agent(words[0], words[1])); return 1; }
   // As verbConnect (#5946): a key piped in PowerShell never reaches kosmos; said at once rather than as an empty key.
   if (ctx.psPipeline) { ctx.err(ak.SAY.powershell(words[0], words[1])); return 2; }
+  // The account first, then the key, in install/kosmos's order, so the two CLIs refuse the same thing first.
+  const r = await ctx.call('GET', '/api/accounts', undefined, { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
+  if (!r.reached) return ctx.unreachable('read which accounts are set up');
+  const t = ak.target(r.status, r.json, words[0], words[1]);
+  if (t.fail) { ctx.err(t.fail); return 1; }
   const piped = await ctx.readStdin(STDIN_QUIET_LIMIT_MS, ACCOUNT_KEY_MAX_BYTES);
   if (piped && piped.overflow) { ctx.err(ak.SAY.tooLong); return 2; }
   const key = piped && typeof piped.text === 'string' ? piped.text.trim() : '';
   if (!key) { ctx.err(ak.SAY.empty(words[0], words[1])); return 2; }
   if (!piped.ended) { ctx.err(ak.SAY.cutShort); return 2; }
-  const r = await ctx.call('GET', '/api/accounts', undefined, { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
-  if (!r.reached) return ctx.unreachable('read which accounts are set up');
-  const t = ak.target(r.status, r.json, words[0], words[1]);
-  if (t.fail) { ctx.err(t.fail); return 1; }
   // kosmos#6464, as verbConnect: `secret`, the body carries the key, so it is never sent without a token to prove with.
   const put = await ctx.call('POST', '/api/accounts/' + t.route + '/key', JSON.parse(ak.body(t.dir, key)), { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS, secret: true });
   if (!put.reached) {

@@ -4868,11 +4868,17 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       }
       const notOurs = `that is not a ${providerLabel} key account Kosmos made on this computer`;
       const clean = path.resolve(dir);
-      if (clean === path.resolve(mod.defaultDir())) {
+      /* A folder however it is spelled (a job can spell the home in another case on Windows, as signedoutaccounts'
+         samePlace allows): the real path where there is one, compared without case on Windows. The folder itself must
+         still not be a symlink (refusal(), lstat), so this resolves the home and the default, never a planted link. */
+      const placeOf = (d) => { let p; try { p = fs.realpathSync.native(d); } catch { p = path.resolve(d); } return process.platform === 'win32' ? p.toLowerCase() : p; };
+      if (placeOf(clean) === placeOf(mod.defaultDir())) {
         sendJson(res, 400, { error: `the default ${providerLabel} account is your computer's own ${providerLabel} home; Kosmos does not put a key there. Add a ${providerLabel} account with the key instead` });
         return;
       }
-      if (path.dirname(clean) !== path.resolve(mod.homeDir()) || !path.basename(clean).startsWith(mod.DIR_PREFIX)) {
+      const base = path.basename(clean);
+      const prefixed = process.platform === 'win32' ? base.toLowerCase().startsWith(mod.DIR_PREFIX.toLowerCase()) : base.startsWith(mod.DIR_PREFIX);
+      if (placeOf(path.dirname(clean)) !== placeOf(mod.homeDir()) || !prefixed) {
         sendJson(res, 400, { error: notOurs }); return;
       }
       /* What makes this folder not one to write a key into, or null. Asked before the provider is, and again after. */
@@ -4895,14 +4901,26 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
         if (claimAge !== null && claimAge < CLAIM_STALE_MS) return 'a new account is being set up in that folder right now; try again in a minute';
         return null;
       };
+      /* The key file as it is now (absent, or its size and time). An add that runs start to finish while the provider
+         answers leaves no claim behind, but it does leave a different key file: compared after the await, so this
+         route never writes over a key it did not see. */
+      const keyState = () => { try { const s = fs.statSync(mod.keyFile(clean)); return s.size + ':' + s.mtimeMs; } catch (e) { return e && e.code === 'ENOENT' ? 'absent' : 'unreadable'; } };
       const before = refusal();
       if (before) { sendJson(res, 400, { error: before }); return; }
       const shape = mod.keyProblem(body.key);
       if (shape) { sendJson(res, 400, { error: shape }); return; }
-      const live = await mod.validateLive(String(body.key).trim());
+      const keyBefore = keyState();
+      let live;
+      try { live = await mod.validateLive(String(body.key).trim()); } catch {
+        sendJson(res, 502, { error: `we could not check that key with ${providerLabel} just now, so nothing was changed` }); return;
+      }
       if (live.state === mod.STATE.NONE) { sendJson(res, 400, { error: live.because }); return; }
       const after = refusal();   // the provider's answer took time: look again before writing
       if (after) { sendJson(res, 400, { error: after }); return; }
+      if (keyState() !== keyBefore) {
+        sendJson(res, 409, { error: 'the key on that account changed while this one was being checked, so nothing was changed; look at kosmos accounts and try again' });
+        return;
+      }
       try { mod.storeKey(clean, body.key); } catch {
         sendJson(res, 500, { error: 'we could not store that key on this computer' }); return;
       }
