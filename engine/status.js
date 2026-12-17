@@ -10664,7 +10664,11 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        'operator' and null (legacy, provenance unknown -- selfreport.js:389) stay red, which
        is the safe direction. Read-only passthrough: it changes no state decision here. */
     /* #7915: `held` (the agent holds this question until the person is back) rides along; the card's label reads it. */
-    return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.STRUCTURED, because: said(ASKING_GENERIC), reported: true, conflict: null, by: reported.by || null, held: reported.held === true, ...project };
+    /* kosmos#11374: the agent's OWN question over a screen at its prompt: no turn is running and nothing is open there to
+       type into, so a reminder it set can reach it (reminders.sweep). blockedAtPrompt's rule below, for a question.
+       Never an automatic needs_you (a permission prompt), where typing would answer the prompt. */
+    const askingAtPrompt = reported.by === 'agent' && scraped.state === STATE.IDLE ? { askingAtPrompt: true } : {};
+    return { state: STATE.NEEDS_YOU, confidence: CONFIDENCE.STRUCTURED, because: said(ASKING_GENERIC), reported: true, conflict: null, by: reported.by || null, held: reported.held === true, ...project, ...askingAtPrompt };
   }
   if (reported.state === 'blocked') {
     /* #5948: on a non-Claude card, the automatic sign-in line reads auth_failed, so accountProblemOf and
@@ -12065,6 +12069,8 @@ function snapshot() {
       limitReported: status.limitReported === true,
       /* kosmos#8669 follow-up: blocked by the agent's own report while its screen is at the prompt (reconcileReport). */
       blockedAtPrompt: status.blockedAtPrompt === true,
+      /* kosmos#11374: needs_you by the agent's own report while its screen is at the prompt (reconcileReport). */
+      askingAtPrompt: status.askingAtPrompt === true,
       /* kosmos#9817: blocked because Meta will not continue this Muse agent's conversation; its page offers a new one. */
       conversationRefused: status.conversationRefused === true,
       /* #5805 slice 3: the reset a capped Claude agent is out of usage until (an ISO time, dated or dateless, see
