@@ -997,9 +997,12 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     await page.click('#asp-fold');
     await page.waitForTimeout(300);
     chk(await seen33(), 'B33 opening and closing the chat brings it back');
+    // Scrolled behind the open chat and folded at once, before a poll can repaint it.
     await page.evaluate(() => asbOpen());
-    await go33(1300);
-    await page.click('#asp-fold');
+    await page.evaluate(() => new Promise((done) => {
+      window.addEventListener('scroll', () => { asbFold(); done(); }, { once: true });
+      window.dispatchEvent(new Event('wheel')); window.scrollBy(0, 300);
+    }));
     await page.waitForTimeout(300);
     chk(await seen33() && await page.evaluate(() => document.activeElement.id) === 'asb', 'B33 closing the chat leaves the bubble there, with the keyboard on it');
     await page.evaluate(() => { document.body.style.paddingBottom = ''; });
