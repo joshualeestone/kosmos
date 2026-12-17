@@ -55,3 +55,9 @@ Without the change, the two re-set cases fail and the two controls pass.
 
 Neighbours: answeredq-5943, stalereport-nudge-5959, status.waitingsince-5942, heldq-7915, askwait-11009 and
 diagnostics-5959 pass (80 of 80 with the new file).
+
+## Review 2 (Sonnet): converged
+
+No blocker or major. MINOR, left: rows from before the `by` field (#565 to #1453) have no `by`, so an old provider block
+would be keyed on its `--on`; months old, outside the read window, and matching the text would also catch an agent's own
+block. Mixed auto/agent sequences and the cut-tail rule checked correct. NIT on the "(review 1)" pointer, left.
