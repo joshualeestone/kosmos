@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: bedrock1b-9760
-diff_hash: cc71cb94fe7186a466f4e2e6cfbbcd8334a046b95bee3507f4e93cd6ddb19136
+diff_hash: 3d5f2df11b29658cb220ff115c7baa3e9a1864d5e57e6ead771cda6df73d7d84
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T13:50:51Z
+timestamp: 2026-12-17T14:32:40Z
 iterations: 8
 converged: true
 ---
@@ -101,3 +101,10 @@ standing rule; which of the two ran a given round is not recoverable, so each li
 ### Strengths (across all iterations)
 - Bedrock stays behind its own switch: GET and listLive offer it only with the switch on, and the page never asks for or posts a key for it
 - The browser check's Bedrock arm proves no key is posted even with one left in the hidden field
+
+### After the PR opened: CI fixes and the design review (commit d840a38f18, re-stamped 2026-12-17T14:32:40Z)
+PR #11380 CI went red twice, and the same commit took Mona Lisa's design review (card #9760, 13:59 UTC):
+- [BLOCKER] engine/machine.test.js guard: the Bedrock form said "this Mac" four times (two live strings, two hints) --> FIXED, now "this computer" / "the computer running Kosmos"
+- [BLOCKER] engine/anthropiccompat-7206.test.js:452 (Windows shard 4): listLive was expected to offer the Bedrock row on every platform, but compat vendors are offered on macOS only --> FIXED, the expectation follows process.platform
+- Design: hints at fhint, the profile sentence under AWS profile name, only the sign-in line under Region, placeholder "For example, bedrock" (Mona's words)
+One blind review of that commit (sonnet), no actionable findings: [WARNING] fhint vs sibling dhint, DEFERRED as Mona's explicit ask on the card; [NIT] three code comments still say "this Mac" (not spoken, guard strips comments); [NIT] the hint no longer names the .aws files (Mona's wording). Validation re-run on this diff: PASSED, 715 test files, hash 3d5f2df11b29. Browser checks render-glm-add-7206 and render-deepseek-add-7206 all passed. This is a ninth review pass beyond the 8-round cap, on a fix commit only, with no BLOCKER found.
