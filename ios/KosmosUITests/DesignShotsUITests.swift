@@ -130,7 +130,7 @@ final class DesignShotsUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1.0)
             // Quick Look shows a photo on black in light and dark alike, so these two are not checked for their side.
             keep(app, "11267-viewer-2-of-5", dark: dark, side: false)
-            app.swipeLeft()
+            QuickLookPage.next(app)
             XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe did not go to 3 of 5")
             Thread.sleep(forTimeInterval: 1.5)
             keep(app, "11267-viewer-3-of-5", dark: dark, side: false)

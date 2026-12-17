@@ -151,12 +151,14 @@ final class WebFileUITests: XCTestCase {
         XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 20), "the viewer did not open on the photo tapped, saying 2 of 5")
         XCTAssertTrue(once("2 of 5"), "the place is not shown exactly once with the bars hidden (\(places("2 of 5").count))")
         shot(app, "11267-opened-2-of-5")
-        app.swipeLeft()
-        XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a swipe left did not go to the next file (3 of 5)")
+        QuickLookPage.next(app)
+        XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a drag left did not go to the next file (3 of 5)")
         Thread.sleep(forTimeInterval: 2.5)   // its file comes 1.5 s late: the page is drawn again when it does
         shot(app, "11267-swiped-3-of-5")
-        app.swipeRight(); app.swipeRight()
-        XCTAssertTrue(place("1 of 5").waitForExistence(timeout: 10), "two swipes right did not reach the first file (1 of 5)")
+        QuickLookPage.previous(app)
+        XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 10), "a drag right from 3 of 5 did not go back to 2 of 5")
+        QuickLookPage.previous(app)
+        XCTAssertTrue(place("1 of 5").waitForExistence(timeout: 10), "two drags right did not reach the first file (1 of 5)")
         // The control: the title follows the page, so "2 of 5" is no longer shown on the first.
         XCTAssertFalse(place("2 of 5").exists, "the title still says 2 of 5 on the first file")
         // Quick Look's close is "Done" before iOS 26 and an X after it; either is the person's way out.
