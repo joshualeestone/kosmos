@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11311: text left unsent in Claude Code's input box is not the agent's screen state. A message that quoted another
    agent's dialog sat there, and the board said "it is asking you something". */
 const test = require('node:test');
