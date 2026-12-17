@@ -62,6 +62,15 @@ says something true (Kosmos started it as default, it runs elsewhere), but on ev
 computer: the server global is unset and all five Kosmos-made agents match their launch files, so it shows nothing.
 What would change it: a report of that notice on a computer set up that way on purpose.
 
+## Accepted limits (review round 8, deferred)
+
+- Accounts are compared as written, after a leading ~ and a trailing slash: a symlinked folder, or one spelled in
+  another letter case, reads as another folder. Two folders signed in to one email are still not shown, so this
+  shows a line only when neither email can be read. No realpath: it would be a disk call per pane per poll for a
+  setup Kosmos never writes (its launch files spell the folder one way).
+- Groups are keyed on the values as written, so one pair spelled two ways is two notices with the same words. The
+  same setup is needed; the cost is a repeated line, never a missed one.
+
 ## Not here (follow-ups on the card)
 - Putting it back automatically: a restart may inherit the same server environment (#11382), so the line states the
   fact and does not promise a fix.
