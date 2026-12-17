@@ -25623,7 +25623,8 @@ function modelLine(a) {
   if (a.account && a.account.provider === 'glm') return name ? (/glm/i.test(name) ? name : 'Z.ai GLM ' + name) : 'Z.ai GLM';   // #7206 2b
   if (a.account && a.account.provider === 'minimax') return name ? (/minimax/i.test(name) ? name : 'MiniMax ' + name) : 'MiniMax';   // #7206 slice 3
   if (a.account && a.account.provider === 'kimi') return name ? (/kimi/i.test(name) ? name : 'Kimi ' + name) : 'Kimi';   // #9793
-  // #9760 piece 1b: a Bedrock inference-profile id is shown without its geography and 'anthropic.' prefix.
+  // #9760 piece 1b: a raw Bedrock inference-profile id (a name modelDisplayName did not already turn into 'Claude Sonnet 5.5')
+  // is shown without its geography and 'anthropic.' prefix.
   if (a.account && a.account.provider === 'bedrock') return name ? (/bedrock/i.test(name) ? name : 'AWS Bedrock ' + name.replace(/^(?:us|eu|apac|global)\.anthropic\./, '')) : 'AWS Bedrock';
   /* #5804: a running Gemini agent whose reply came from a model other than the one it is set to (the CLI's own
      fallback) says so. The board decides (engine/geminimodelswitch.js) and sends settingModelName only then; kept

@@ -469,6 +469,7 @@ extension Board {
             if let host = text("baseUrl").flatMap({ URL(string: $0)?.host }), !host.isEmpty { return host }
             return text("label") ?? "Qwen endpoint"
         }
+        // #9760: not bedrock, whose account is an AWS profile with no key tail; it falls through to its label.
         let keyed = ["openai", "google", "xai", "deepseek", "glm", "minimax", "kimi"].contains(p)
         return text("email") ?? (keyed ? text("keyTail").map { "API key ending " + $0 } : nil) ?? text("label") ?? text("dir") ?? ""
     }
