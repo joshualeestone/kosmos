@@ -84,11 +84,32 @@ const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
     rows = [brRow({ state: 'unknown', badge: 'unchecked', because: 'we could not check this account just now' })];
     const cannotCheck = await paint(br);
 
+    // While the accounts load, a Claude agent opened after a Bedrock one already reads the stock sentence: the fetch is
+    // held open, the sentence read, then the fetch let go.
+    await paint(br);
+    const bedrockMove = (document.getElementById('d-move-hint') || {}).textContent || '';
+    let release;
+    const held = new Promise((res) => { release = res; });
+    window.fetch = async () => { await held; return { ok: true, json: async () => ({ accounts: [] }) }; };
+    const clAgent = { sessionName: 'cl0', isNamedOurs: true, runner: 'claude', account: { dir: '/x/.claude', provider: 'anthropic' } };
+    CURRENT = clAgent; ACCOUNTS = []; ACCT_PICKER_FETCH = null;
+    const pending = paintAccountPicker(clAgent);
+    await settle();
+    const midLoad = (document.getElementById('d-move-hint') || {}).textContent || '';
+    release(); await pending; await settle();
+    // A Muse agent (no accounts, an early return) after a Bedrock one gets the stock sentence too.
+    window.fetch = async (url) => ({ ok: true, json: async () => (String(url).startsWith('/api/accounts') ? { accounts: rows } : {}) });
+    await paint(br);
+    const muse = { sessionName: 'mu1', isNamedOurs: true, runner: 'muse', account: null };
+    CURRENT = muse;
+    await paintAccountPicker(muse); await settle();
+    const museMove = (document.getElementById('d-move-hint') || {}).textContent || '';
+
     // CONTROL: a Claude agent on the same page, after the Bedrock one.
     const CL_DIR = '/x/.claude';
     rows = [{ provider: 'anthropic', dir: CL_DIR, label: 'main', email: 'a@example.com', authMode: 'subscription', connection: { state: 'connected', badge: 'working' } }];
     const claude = await paint({ sessionName: 'cl1', isNamedOurs: true, runner: 'claude', account: { dir: CL_DIR, provider: 'anthropic' }, plannedModelId: 'claude-sonnet-5-5' });
-    return { missing, found, foundTwo, cannotCheck, claude, stock: MOVE_HINT_STOCK };
+    return { missing, found, foundTwo, cannotCheck, claude, bedrockMove, midLoad, museMove, stock: MOVE_HINT_STOCK };
   });
 
   const fail = [];
@@ -105,6 +126,8 @@ const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
     chk(r.found.msg === '', 'a found profile says nothing under the move (its unknown state is normal)', r.found.msg);
     chk(r.foundTwo.msg === '', 'a found profile with a second Bedrock account to move to says nothing under the move', r.foundTwo.msg);
     chk(/could not check/.test(r.cannotCheck.msg), 'a Bedrock check that could not run still says it could not check', r.cannotCheck.msg);
+    chk(/AWS Bedrock chat/.test(r.bedrockMove) && r.midLoad === r.stock, 'a Claude agent opened after a Bedrock one reads the stock move line while its accounts load', r.midLoad);
+    chk(/AWS Bedrock chat/.test(r.bedrockMove) && r.museMove === r.stock, 'a Muse agent (no account) opened after a Bedrock one reads the stock move line', r.museMove);
     chk(r.claude.modelBlock === true, 'CONTROL: a Claude agent painted next shows its model block again', JSON.stringify(r.claude));
     chk(r.claude.restartHint === true, 'CONTROL: and its line about changing the model', JSON.stringify(r.claude));
     chk(r.claude.move === r.stock, 'CONTROL: and the stock move line, not the Bedrock one', r.claude.move);
