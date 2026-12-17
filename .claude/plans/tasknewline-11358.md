@@ -19,6 +19,15 @@ escapes `\n` inside a string, so a row can never split. Found by Homer in the Wi
   - the CLI's `task activity` (both CLIs), and the iPhone task page.
 - tasks.js:3995 `onlyAck(e.text)`: must still read "thanks\n" as an ack.
 
+## Audit so far (12-17 03:5x)
+- server.js:28296 `saidOf`: the task list's last message, cut to 400 characters; the CLIs print its first 120 on one
+  line (engine/tasklist.js lastSaidWords). A one-line edge: flatten in lastSaidWords.
+- server.js:31654 `?words=1` (engine/taskactphrase.js phrase): `task activity` on both CLIs prints one line per event.
+  Decide: flatten in phrase() for the CLIs, or indent continuation lines. The page keeps its own copy (tkActPhrase).
+- engine/messages.js:2397 names taskactphrase only in a comment.
+- Still to read: tasks.js:3995 onlyAck, the web conversation and activity rendering, the iPhone task page, and any
+  notice that quotes a message (wake, digest, told).
+
 ## Plan
 1. In `clean()`, keep `\n`; flatten `\r` (so CRLF becomes LF) and every other control character as now. Tab: flatten,
    as now (a tab in a chat line renders unevenly and nobody asked for it).
