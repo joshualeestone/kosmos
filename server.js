@@ -35412,9 +35412,6 @@ function start(port = PORT) {
   try { attachments.sweepOrphans(); } catch { /* best effort */ }
   setInterval(() => { try { attachments.sweepOrphans(); } catch { /* best effort */ } }, 60 * 60 * 1000).unref();
   require('./engine/agentnames').setFleetSource(() => nameCheckFleet());   // #5957: one display name per agent
-  /* kosmos#10781 slice 2a: while the hold is on, fetch the Claude Code our watch checked, now and every 6 hours. While
-     it is off (every board until a person is given the setting) a refresh reads only the switch. Not on Windows. */
-  if (process.platform !== 'win32') { try { require('./engine/heldfetch').start(); } catch { /* the held copy stays as it is */ } }
   /* #7232: the drive table a reply attach reads (which letters are network drives, and their shares), learned in the
      background now and every minute, so an attach rarely waits on it. Windows only; a no-op elsewhere. There is no
      projects-change hook here: an attach meeting a letter the table does not list learns it again once. */
@@ -35452,6 +35449,9 @@ function start(port = PORT) {
     try { attachments.sweepUnnamed(); } catch { /* best effort */ }
     setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
   }, 10 * 60 * 1000).unref();
+  /* kosmos#10781 slice 2a: while the hold is on, fetch the Claude Code our watch checked, now and every 6 hours. While
+     it is off (every board until a person is given the setting) a refresh reads only the switch. Not on Windows. */
+  if (process.platform !== 'win32') { try { require('./engine/heldfetch').start(); } catch { /* the held copy stays as it is */ } }
   // kosmos#9655 slice B: when Kosmos was not running, so a repeating task's missed run can say so (engine/boardup.js).
   try { const up = require('./engine/boardup'); up.atStart(); up.startBeating(); } catch { /* best effort */ }
   /* kosmos#7404: a personal backup's own tick, the same hour, idle unless personalbackup.mayBackUp says yes. */
