@@ -2,55 +2,88 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldclaude-10781
-diff_hash: f2ce92469c3a9d06bbfa827df678949ab23bd2ee389fe22d81e4c3dca70bdada
+diff_hash: 243cc63853a9058f29dd8e1bc1e91ce2725be63f0ccff92ac2c566dba1021731
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-11T15:56:14Z
-iterations: 6
+timestamp: 2026-12-17T03:03:21Z
+iterations: 3
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6, blind (Opus, Sonnet, Opus, Sonnet, Opus, Sonnet).
-**Converged:** round 6 found no blocker and no should-fix.
+This run reviews slice 1 again after its rebase onto main (2,325 commits; every patch id identical before and after)
+and one test fix found by running the suite on the rebased branch (engine/agentchat-10565.test.js did not copy
+held_dir, which the block it runs now calls). The 12-11 run's proof is replaced by this one.
 
-### Round 1 (Opus): 2 blockers, 5 should-fix
-- [BLOCKER] Windows: the not-runnable arm cannot work there. Taken: that arm is skipped on win32.
-- [BLOCKER] token-only agents could write the held folder. Taken: the guard denies it (launchPathDirs, plus KOSMOS_GUARD_CONFIG_DIRS), with a test that fails without it.
-- [SHOULD-FIX] the supervisor and the board could read different data roots. Taken: held_dir is passed to the pick.
-- [SHOULD-FIX] a stale record could read as held, and agents started before the hold went on were silent. Taken: could-not-pick is recorded, the record is forgotten when the hold is off, and "not recorded" is shown while it is on.
-- [SHOULD-FIX] removed agents' records were counted. Taken: remove.js forgets them.
-- [SHOULD-FIX] records were written while the hold was off. Taken.
-- [SHOULD-FIX] the count never left the computer. Taken: it is the last line of the sent body.
+**Iterations:** 3
+**Converged:** Yes
+**Total findings:** 4 actionable (0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs) and 19 NITs
+**Fixed:** 3 | **Deferred:** 1 | **Asked (awaiting user):** 0
 
-### Round 2 (Sonnet): 3 should-fix, 3 nits
-- A start with no pick answer left a stale held record (taken: removed). The guard was not handed the supervisor's own folder (taken). Windows was not actually gated (taken: isOn is false on win32). "not recorded (not-recorded)" (taken).
+Validation: tools/pre-pr.sh through validation_log_run_or_skip, PASSED at each fixed head (189 test files and the
+gates; final hash 243cc63853a9). Before the loop, the whole node suite ran on the rebased branch: 38,562 pass, 0 fail,
+700 skipped.
 
-### Round 3 (Opus): 1 blocker, 2 should-fix, 3 nits
-- [BLOCKER] tests that turn the hold on would fail on Windows. Taken: they skip there; a simulated win32 run passes.
-- [SHOULD-FIX] a named world's held folder is not denied to other worlds' agents. Deferred to slice 2, written on the card: nothing is put in those folders until slice 2 downloads a copy.
-- [SHOULD-FIX] a settings file could turn the updater back on. Measured as true, and fixed (round 4 onward).
-- could-not-pick was deleted by the supervisor (taken: the CLI still names the own program).
+### Per-Iteration Breakdown
 
-### Round 4 (Sonnet): 2 should-fix, 1 nit
-- The last --settings could replace the agent's own. Taken: ONE merged file (Splinter 09:43/09:44), measured on a real start.
-- A settings file gone at launch went unsaid. Taken: held-settings-not-written, with a test that starts from a held record. A temp file left behind (taken).
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 8 NITs
+**Self-generated:** 0 of the above (ITER_COMMITS was empty)
+- [WARNING] bin/agent-supervisor.sh:865, engine/setup-assistant.js:975 — the plan says nothing changes with the hold off, but every token-only agent's guard now denies the held folder whatever the hold --> FIXED (b98d439e4f: the plan states it as a deliberate exception that only makes the guard stricter; heldclaude.root() goes through store.resolveDataRoot, which always returns a path, so the folder is never "missed")
+- [WARNING] bin/agent-supervisor.sh:2117 — a held start runs on a frozen copy of the agent's own --settings; a live rewrite of the original would not reach a held agent if Claude Code re-reads it --> FIXED (b98d439e4f: recorded in the plan as a known difference to measure before slice 4 turns the hold on; nothing differs while it is off)
+- [NIT] heldclaude.js:121 — forget() carried record()'s comment --> fixed in b98d439e4f
+- [NIT] agent-supervisor.sh:230 — the updater-off match looks at every new-session word, wider than its comment
+- [NIT] agent-supervisor.sh:2116 — the held branch is a substring test, not a prefix test on held_dir
+- [NIT] agent-supervisor.sh:2131 — the NOSET record is a plain printf, not atomic (raised as a WARNING in iteration 2)
+- [NIT] heldclaude.js:149 / feedback.js:188 — summary() documents `names`, which its one caller never passes
+- [NIT] server.js:11240 — shown() reads settings.json once per agent per list request
+- [NIT] heldclaude.supervisor-10781.test.js:263 — the guard test's Windows skip names bash, which it never runs
+- [NIT] heldclaude.js:24 — one header line is longer than the rest
 
-### Round 5 (Opus): 1 should-fix, 2 nits
-- The temp-file check could not fail. Taken: it runs after a failed write, in both folders, and goes red without the cleanup. The merged file is now 0600 like its source. The fallback record carries its time.
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs (and one WARNING that was iteration 1's NIT on the NOSET write, now acted on)
+**Self-generated:** 0 of the above (both cited lines predate this loop)
+- [WARNING] bin/agent-supervisor.sh:2113 — the merge reads PERM_ARGS[1] as its one file and a held start then clears PERM_ARGS, so any other shape would lose an argument without a sign --> FIXED (34b49bb0a9: a held start replaces PERM_ARGS only while it is empty or exactly (--settings <file>), checked with set -u safe existence tests; any other shape starts the own copy with all its arguments and the board says why; new test arm, shown red with the guard removed)
+- [WARNING] bin/agent-supervisor.sh:2124 — the NOSET record is written with a plain printf while heldclaude.js writes atomically --> FIXED (34b49bb0a9: temp file then mv, temp removed on failure; the test asserts no temp file is left)
+- [WARNING] engine/heldclaude.js:105 — a person's settings file that is not a JSON object falls back with "held-settings-not-written" and nothing tells the person their file is the cause --> DEFERRED: the fallback is the designed behaviour and the board names the reason; telling the person is the setting's own slice (4), where a person turns the hold on and would see it
+- [NIT] agent-supervisor.sh:2230 — the updater-off match also catches a prompt that mentions the path (harmless: it only turns the updater off)
+- [NIT] heldclaude.js:24 — the long header line
 
-### Round 6 (Sonnet): 0 blockers, 0 should-fix, 2 nits (not taken)
-- An existing looser settings folder keeps its mode (the file inside is 0600). A failed fallback-record write prints to the supervisor's log (harmless; the start goes on).
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings (confirmed resolved):** 0
+- [NIT] agent-supervisor.sh:2119 — an odd PERM_ARGS shape is recorded as held-settings-not-written; a reason of its own would read truer (not reachable today)
+- [NIT] heldclaude.js:490 — on NOSET the merged settings file stays on disk until the next hold-off start or removal (0600, in a folder the guard denies)
+- [NIT] heldclaude.js:438 — summary()'s `names` doc again
+- [NIT] heldclaude.js:294 — the folder-layout comment leaves out no-update-settings.json and settings/<name>.json
+- [NIT] feedback.js:212 — heldFooter copies the header's claude_copies line as found; matching its exact shape would be cheap protection
+- [NIT] agent-supervisor.sh:2111 — one extra node process per start with the hold off (start-up time only)
+**Converged** — no new actionable findings.
 
-### Validation
-- The new test file: 13/13 on macOS; on a simulated win32 run, 1 runs and passes and 12 skip.
-- 39 related files and lints (fixture-discipline, engine.reachable, cli.exit-code-mapping-3628, windows-tests-1777, pipefail-ratchet-8195): 1320 tests, 1308 pass, 0 fail.
-- Every new guard was perturbed and went red: the setting removed, heldLines removed, the guard folder removed, HELD_ARGS removed, the stale-record removal, the fallback record, and the temp cleanup.
-- Hosted Linux with Pete's stand-in (the held copy and the person's own install, both real Claude Code 2.1.341):
-  - held: the launcher was unchanged after 5 minutes; off: it moved to 2.1.345;
-  - the person's env "0" or "" and the project's env "0": unchanged;
-  - with the agent's own chat-config settings file and the person's ask rule for Bash: Bash ran without stopping, and the launcher was unchanged. Control without the merged file: the ask rule stopped it.
+### Final Ledger
 
-### After the PR (CI)
-- [BLOCKER] repo-wide lints red: a raw writeFileSync (#8718), accessSync X_OK and existsSync on the program path (#1616), a constant read as a frozen root (#1432). Fixed with store/securewrite writeSecret, runners.isRunnable, an lstat, and NAME moved. Held-copy, supervisor and feedback tests 482/0; engine.* and ci.* lints 359/0 (2 skipped); check-frozen-roots clean.
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | WARNING | engine/setup-assistant.js:975 | BRANCH | Guard denies the held folder with the hold off; plan said nothing changes | FIXED | b98d439e4f |
+| 2 | 1 | WARNING | bin/agent-supervisor.sh:2117 | BRANCH | Frozen copy of the agent's --settings on a held start | FIXED | b98d439e4f |
+| 3 | 2 | WARNING | bin/agent-supervisor.sh:2113 | BRANCH | PERM_ARGS shape assumed by the merge | FIXED | 34b49bb0a9 |
+| 4 | 2 | WARNING | bin/agent-supervisor.sh:2124 | BRANCH | NOSET record not written atomically | FIXED | 34b49bb0a9 |
+| 5 | 2 | WARNING | engine/heldclaude.js:105 | BRANCH | Person not told their settings file is why a held start fell back | DEFERRED | Board names the reason; telling the person belongs to slice 4 |
+
+### Outstanding questions (ASKED, still unresolved when the run ended)
+- none
+
+### NITs (non-blocking, across all iterations)
+- Listed per iteration above. Left for later slices: the updater-off match width, a substring rather than prefix test for the held branch, summary()'s `names`, a per-request settings read, the guard test's skip reason, the header line length, a separate reason for an odd PERM_ARGS shape, the merged file left on NOSET, the folder-layout comment, the footer's exact-shape match, and one extra node process per start.
+
+### Strengths (across all iterations)
+- The updater switch-off is keyed on the program's path in tmux_new_session, the one place every pane is made, with a test pinning that nothing else calls new-session; the merged --settings file, passed last, is a second layer (iterations 1, 2, 3)
+- Every failure falls back to the person's own copy and leaves a reason on the board; `current` cannot leave the folder; session names are checked before they become paths (iterations 1, 2, 3)
+- With the hold off, the programs, arguments and files an agent runs with are unchanged, with controls (iterations 1, 3)
+- The feedback report carries counts only, through scrub(), and a stale header line is dropped (iteration 1)
+- Tests run the supervisor's own function text and carry controls that can fail (iteration 3)
