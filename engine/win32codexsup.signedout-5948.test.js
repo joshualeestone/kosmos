@@ -339,18 +339,62 @@ test('kosmos#11389: a key home that could not be made with a DIFFERENT key is no
   assert.equal(g.said('kept-env'), 0);
 });
 
-test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with', async (t) => {
+test('kosmos#11389: wired (the real rebuild closure, a Gemini agent): turnEnv\'s onPinFailed keeps the key home for that turn', async (t) => {
+  // Only win32keyed.turnEnv is stood in (o.keyedTurnEnv); the closure that turns its onPinFailed into pinFailed, and
+  // pump()'s rule, are the production code.
+  const homes = [];
+  const asked = [];
+  const events = [];
+  const step = { n: 0 };
+  const keyedTurnEnv = (runner, base, dir, deps) => {
+    step.n += 1;
+    if (step.n === 3 && deps && typeof deps.onPinFailed === 'function') { deps.onPinFailed(); return Object.assign({}, base, { GEMINI_API_KEY: 'K' }); }
+    return Object.assign({}, base, { GEMINI_API_KEY: 'K', GEMINI_CLI_HOME: 'C:/keyhome' });
+  };
+  const runTurn = async (o) => { homes.push(o.env.GEMINI_CLI_HOME || null); asked.push(o.sessionId || null); return OK; };
+  const h = superviseCodexStreaming({ name: 'gemwired', cwd: 'C:/w', runner: 'gemini' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 'sess-1', token: 'abc123', instance: 'i1' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    runTurn,
+    retryMs: 40,
+    lastReport: () => null,
+    board: fakeBoard(),
+    keptStore: memKept(),
+    keyedTurnEnv,
+    onEvent: (e) => events.push(e),
+  });
+  t.after(() => h.stop());
+  h.send('a', () => {});   // build 1 at the start, build 2 for this turn
+  await settle();
+  h.send('b', () => {});   // build 3: the key home could not be made
+  await settle();
+  h.send('c', () => {});   // build 4: made again
+  await settle();
+  assert.deepEqual(homes, ['C:/keyhome', 'C:/keyhome', 'C:/keyhome'], 'no turn ran on the login home');
+  assert.deepEqual(asked, [null, 'conv-1', 'conv-1'], 'and the conversation was kept');
+  assert.equal(events.filter((e) => e.action === 'kept-env').length, 1, 'said once');
+});
+
+test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with, and says so once per spell', async (t) => {
   const seen = [];
+  const events = [];
   const runTurn = async (o) => { seen.push((o.env && o.env.XAI_API_KEY) || null); return OK; };
   let calls = 0;
   const rekey = () => { calls += 1; if (calls > 1) throw new Error('unreadable'); return { env: { XAI_API_KEY: 'k1' }, pinFailed: false }; };
-  const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey });
+  const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey, onEvent: (e) => events.push(e) });
   t.after(() => h.stop());
   h.send('a', () => {});
   await settle();
   h.send('b', () => {});
   await settle();
-  assert.deepEqual(seen, ['k1', 'k1'], 'the second turn kept the first turn\'s env');
+  h.send('c', () => {});
+  await settle();
+  assert.deepEqual(seen, ['k1', 'k1', 'k1'], 'the later turns kept the first turn\'s env');
+  const failed = events.filter((e) => e.action === 'rekey-failed');
+  assert.equal(failed.length, 1, 'said once for two failed rebuilds');
+  assert.match(failed[0].because, /unreadable/);
 });
 
 test('#5948 recovery leaves the agent\'s OWN newer report alone (it asked a question during the turn)', async (t) => {

@@ -58,7 +58,10 @@ existing account, while `kosmos accounts` tells the person to "add the key ... i
   home resumes (control in the same test);
 - the person's own settings moving the home with the same key and no failure is taken (fresh once, then resumed);
 - a reported key-home failure with the same key keeps the last env for those turns only, logged once, then the next
-  good build is taken; with a different key it is not kept.
+  good build is taken; with a different key it is not kept;
+- wired for a Gemini agent: the production rebuild closure, with only `win32keyed.turnEnv` stood in
+  (`o.keyedTurnEnv`), turns its `onPinFailed` into a kept key home (control: fails with the callback unwired);
+- a rebuild that throws keeps the last env and logs `rekey-failed` once per spell.
 `engine/win32keyed.test.js` also checks, with the real `turnEnv`: a Gemini key file that appears between two turns
 (the person's settings choosing a login) moves `GEMINI_CLI_HOME` to the key home; `onPinFailed` is called when the key
 home cannot be made and not when it was made or not needed.
