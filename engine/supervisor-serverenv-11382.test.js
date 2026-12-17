@@ -52,16 +52,15 @@ fs.writeFileSync(TMUX, `#!/bin/sh\nunset TMUX TMUX_PANE\nexec ${realTmux} -S '${
 const ACCOUNT = { CLAUDE_CONFIG_DIR: '/acct-b/claude', CODEX_HOME: '/acct-b/codex', GEMINI_CLI_HOME: '/acct-b/gemini', GROK_HOME: '/acct-b/grok' };
 const VARS = Object.keys(ACCOUNT);
 
-/* The panes report CLAUDE_CONFIG_DIR only, on purpose: the defect is the server's global environment, and serverGlobal()
-   checks all four variables there.
-   Starts session <name> with <how> (a bash fragment that calls new-session with "$@") from an environment holding <env>,
-   with PANE_ENV <paneEnv>; the pane writes its own CLAUDE_CONFIG_DIR (or "unset") to a file, which is returned. */
+/* Starts session <name> with <how> (a bash fragment that calls new-session with "$@") from an environment holding <env>,
+   with PANE_ENV <paneEnv>; the pane writes its four account variables (each its value, or "unset"), one per line, to a
+   file, which is returned. */
 let n = 0;
 function start(how, env, paneEnv) {
   const name = `s${++n}`;
   const out = path.join(SANDBOX, `${name}.out`);
   const arr = paneEnv.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
-  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(${arr})\n${how} -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf %s "\${CLAUDE_CONFIG_DIR-unset}" > "$1"; sleep 30' x ${JSON.stringify(out)}\n`;
+  const script = `set -u\n${FNS}\nTMUX_BIN=${JSON.stringify(TMUX)}\nPANE_ENV=(${arr})\n${how} -d -s ${name} \${PANE_ENV[@]+"\${PANE_ENV[@]}"} /bin/sh -c 'printf "%s\\n%s\\n%s\\n%s" "\${CLAUDE_CONFIG_DIR-unset}" "\${CODEX_HOME-unset}" "\${GEMINI_CLI_HOME-unset}" "\${GROK_HOME-unset}" > "$1"; sleep 30' x ${JSON.stringify(out)}\n`;
   execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...env } });
   const until = Date.now() + 5000;
   while (Date.now() < until) {
@@ -92,16 +91,17 @@ test('CONTROL: on this tmux, a plain new-session that starts the server gives it
 });
 
 test('kosmos#11382: a per-account agent that starts the server does not give it its account', { skip: SKIP }, () => {
-  const own = start('tmux_new_session', ACCOUNT, ['-e', `CLAUDE_CONFIG_DIR=${ACCOUNT.CLAUDE_CONFIG_DIR}`]);
-  assert.equal(own, ACCOUNT.CLAUDE_CONFIG_DIR, 'the agent\'s own pane lost its account');
+  // The forwarding loop hands each runner's account to its pane by -e; all four here, so a pane that lost any one shows.
+  const own = start('tmux_new_session', ACCOUNT, VARS.flatMap((v) => ['-e', `${v}=${ACCOUNT[v]}`]));
+  assert.equal(own, VARS.map((v) => ACCOUNT[v]).join('\n'), 'the agent\'s own pane lost an account variable');
   assert.deepEqual(serverGlobal(), Object.fromEntries(VARS.map((v) => [v, null])), 'an account variable reached the server\'s global environment');
   // A default-account agent started next (no -e, the supervisor's case when its plist names no account) reads none.
-  assert.equal(start('tmux_new_session', {}, []), 'unset', 'a default-account pane inherited another agent\'s account');
+  assert.equal(start('tmux_new_session', {}, []), 'unset\nunset\nunset\nunset', 'a default-account pane inherited another agent\'s account');
 });
 
 test('on a running server tmux_new_session changes nothing the board set: its global value stays', { skip: SKIP }, () => {
   // The board started the server under an account (the #3417 case, deliberate on some machines): that global stays.
   start('"$TMUX_BIN" new-session', { CLAUDE_CONFIG_DIR: '/board-acct' }, []);
-  assert.equal(start('tmux_new_session', ACCOUNT, ['-e', `CLAUDE_CONFIG_DIR=${ACCOUNT.CLAUDE_CONFIG_DIR}`]), ACCOUNT.CLAUDE_CONFIG_DIR);
+  assert.equal(start('tmux_new_session', ACCOUNT, ['-e', `CLAUDE_CONFIG_DIR=${ACCOUNT.CLAUDE_CONFIG_DIR}`]).split('\n')[0], ACCOUNT.CLAUDE_CONFIG_DIR);
   assert.equal(serverGlobal().CLAUDE_CONFIG_DIR, '/board-acct', 'the board\'s global value changed');
 });
