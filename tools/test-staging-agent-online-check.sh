@@ -868,7 +868,7 @@ sigsend() {
 }
 # signote <signal name>: the line a passing case prints when its first signal was lost, so a resend is never silent.
 signote() {
-  [ -z "$lost" ] || printf '      note (kosmos#10731): %s was lost once (bash %s) and sent again; when it was lost: %s\n' "$1" "$BASH_VERSION" "$lost"
+  [ -z "${lost:-}" ] || printf '      note (kosmos#10731): %s was lost once (bash %s) and sent again; when it was lost: %s\n' "$1" "$BASH_VERSION" "${lost:-}"
 }
 # sigreport: the lines a failing signal case prints, from the values its case recorded.
 sigreport() {
@@ -914,13 +914,16 @@ done
 # without it nothing can tell a lost signal, so the case says it was skipped.
 if [ -r /proc/self/status ]; then
   R="$(mktemp -d "${TMPDIR:-/tmp}/aoc-root.XXXXXX")"; printf 'tok\n' > "$R/board.token"; ST="$(mktemp "${TMPDIR:-/tmp}/aoc-state.XXXXXX")"; : > "$ST"
-  sed "s/^trap 'cleanup; exit 2' INT TERM HUP PIPE\$/trap 'if [ -n \"\${_aoc_once:-}\" ]; then cleanup; exit 2; fi; _aoc_once=1' INT TERM HUP PIPE/" "$CHECK" > "$R/check-once.sh"
-  if ! grep -q '_aoc_once=1' "$R/check-once.sh"; then bad "kosmos#10731 control: could not make the check that loses its first signal (its trap line changed?)"
+  # The copy sits in a tools/ folder with engine/ linked beside it, as the real check does: it finds engine/store
+  # from its own folder ($(dirname "$0")/..), so a copy anywhere else would take a different tidy path.
+  mkdir -p "$R/tools" && ln -s "$HERE/../engine" "$R/engine"
+  sed "s/^trap 'cleanup; exit 2' INT TERM HUP PIPE\$/trap 'if [ -n \"\${_aoc_once:-}\" ]; then cleanup; exit 2; fi; _aoc_once=1' INT TERM HUP PIPE/" "$CHECK" > "$R/tools/check-once.sh"
+  if ! grep -q '_aoc_once=1' "$R/tools/check-once.sh"; then bad "kosmos#10731 control: could not make the check that loses its first signal (its trap line changed?)"
   else
     env -u KOSMOS_HOME -u KOSMOS_WORLD AGENT_WORKFORCE_LAUNCH="$R/LaunchAgents" AGENT_WORKFORCE_WORKERS="$R/workers" AGENT_WORKFORCE_DATA="$R/data" \
       MOCK_STATE="$ST" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" KOSMOS_STORE_ROOT="$R" KOSMOS_PORT=19999 \
       KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=60 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=stopped-forever \
-      bash "$R/check-once.sh" > "$R/check.out" 2>&1 &
+      bash "$R/tools/check-once.sh" > "$R/check.out" 2>&1 &
     pid=$!; n=0
     while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done
     sleep 1; diag="$(sigdiag "$pid" HUP)"; sigsend "$pid" HUP; wait "$pid"; rc=$?
