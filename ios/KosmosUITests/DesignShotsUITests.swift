@@ -301,6 +301,14 @@ final class DesignShotsUITests: XCTestCase {
         if !largest { XCTAssertTrue(leaveIt(app, 28).exists, "the Tasks list is not showing its missed runs") }   // below the screen at the largest text
         return app
     }
+    /// The line's whole frame between the bar's buttons and the screen's end. isHittable alone said yes to a line hidden behind the bar.
+    private func inView(_ app: XCUIApplication, _ words: String) -> Bool {
+        let line = app.staticTexts[words], bar = app.buttons["New task"]
+        XCTAssertTrue(bar.exists, "CONTROL: the bar's New task button is not there to measure against")
+        guard line.exists else { return false }
+        print("ui-sample: the line is at \(line.frame), the bar's button at \(bar.frame)")
+        return line.frame.minY >= bar.frame.maxY && line.frame.maxY <= app.frame.maxY
+    }
     private func leaveIt(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.buttons["Leave it: task \(n) of Website, for its next run"] }
 
     // kosmos#11028 and kosmos#10161: Leave it on a run missed while Kosmos was off, on the oldest row, which has to be
@@ -320,8 +328,7 @@ final class DesignShotsUITests: XCTestCase {
             oldest.tap()
             Thread.sleep(forTimeInterval: 3.0)   // answered, scrolled, and the list read again
             keep(app, "11028-leave-\(mode)-after", dark: false)
-            let line = app.staticTexts[words]
-            XCTAssertTrue(line.exists && line.isHittable, "Leave it's line is not on screen (\(mode))")
+            XCTAssertTrue(inView(app, words), "Leave it's line is not on screen (\(mode))")
             let count = mode == "refused" ? 9 : 8
             XCTAssertTrue(app.descendants(matching: .any)["Needs you, \(count)"].exists, "Needs you is not \(count) after Leave it (\(mode))")
             app.terminate()
@@ -340,8 +347,7 @@ final class DesignShotsUITests: XCTestCase {
         oldest.tap()
         Thread.sleep(forTimeInterval: 4.0)
         keep(app, "11028-leave-largest-after", dark: false)
-        let line = app.staticTexts["We could not reach Kosmos, so nothing was changed."]
-        XCTAssertTrue(line.exists && line.isHittable, "Leave it's line is not on screen at the largest text")
+        XCTAssertTrue(inView(app, "We could not reach Kosmos, so nothing was changed."), "Leave it's line is not on screen at the largest text")
         app.terminate()
     }
 
