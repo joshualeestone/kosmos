@@ -812,7 +812,9 @@ function armForceKill(session) {
 // dir (madeDir true) so anti-litter is unambiguous: a labelled slot already holding
 // an account is refused; otherwise an auth-less nextWorkDir slot is used (matching
 // addWithKey). Returns { dir, label, madeDir } or { error }.
-function resolveFreshChatgptDir(label) {
+// `own` (a reauth's staging dir, kosmos#11417): only a dir made here. An existing auth-less slot can be a signed-out
+// account's folder, conversations and all, and a staging dir is deleted whole when the sign-in ends.
+function resolveFreshChatgptDir(label, { own = false } = {}) {
   let spot;
   if (label != null && String(label).trim()) {
     const clean = cleanLabel(label);
@@ -826,8 +828,17 @@ function resolveFreshChatgptDir(label) {
   } else {
     // Skip dirs a live sign-in already holds, so concurrent unlabelled starts
     // never collide on the same work slot.
-    spot = nextWorkDir(activeChatgptDirs);
-    if (!spot) return { error: 'we could not find a free spot for another account' };
+    const skip = new Set(activeChatgptDirs);
+    for (;;) {
+      spot = nextWorkDir(skip);
+      if (!spot) return { error: 'we could not find a free spot for another account' };
+      if (!own) break;
+      try { fs.mkdirSync(spot.dir); return { dir: spot.dir, label: spot.label, madeDir: true }; }
+      catch (e) {
+        if (!e || e.code !== 'EEXIST') return { error: 'we could not make a place for that account on this computer' };
+        skip.add(spot.dir);
+      }
+    }
   }
   // ATOMIC madeDir: a non-recursive mkdir tells us whether WE created the dir.
   // EEXIST means it was already there (an auth-less slot we are reusing, or a
@@ -1059,7 +1070,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform } = {}) 
   }
   // A reauth stages in a fresh unlabelled slot and ignores `label` (the account
   // keeps its own name); a new sign-in resolves by label as before.
-  const spot = resolveFreshChatgptDir(reauth ? null : label);
+  const spot = resolveFreshChatgptDir(reauth ? null : label, { own: Boolean(reauth) });
   if (spot.error) return { ok: false, because: spot.error };
   // Reserve the work slot for the life of this sign-in, so a concurrent start is
   // handed a different one (see resolveFreshChatgptDir / nextWorkDir). For a reauth,
@@ -1088,15 +1099,11 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform } = {}) 
   // A real subscription account (session.account set) is always kept.
   const dropDirIfOurs = () => {
     // #2584: for a REAUTH the real account lives in session.reauthDir; session.dir
-    // is a throwaway STAGING slot, so it is ALWAYS removed here -- on success its
+    // is a throwaway STAGING slot this sign-in made (#11417), so it is removed here -- on success its
     // auth.json has already been promoted, on failure nothing was promoted. The
     // live account dir is NEVER touched by cleanup, which is exactly what makes a
     // failed reauth unable to destroy or duplicate it.
-    if (session.reauthDir) {
-      try { fs.rmSync(session.dir, { recursive: true, force: true }); } catch { /* best effort */ }
-      return;
-    }
-    if (session.account) return;
+    if (session.account && !session.reauthDir) return;
     if (session.madeDir) { try { fs.rmSync(session.dir, { recursive: true, force: true }); } catch { /* best effort */ } }
     else { try { fs.rmSync(authFile(session.dir), { force: true }); } catch { /* best effort */ } }
   };

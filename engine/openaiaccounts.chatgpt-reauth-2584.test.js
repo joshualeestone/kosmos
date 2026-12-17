@@ -18,6 +18,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-chatgpt-reauth-2584-'));
 // The sandbox goes when the file ends (it was left behind on every run before #5994). chmod first: one test makes it read-only.
@@ -177,6 +178,74 @@ test('a FAILED reauth (codex nonzero exit) leaves the live account byte-identica
   delete process.env.FAKE_CODEX_FAIL;
   await new Promise((res) => setTimeout(res, 50));
   assert.equal(workSlots().length, 0, 'a failed reauth leaves no staging account behind');
+});
+
+/* #11417: `codex logout` leaves an account's folder with everything but auth.json, which is also what a free work slot
+   looks like. Two of them, so the search for a slot has to pass more than one. */
+function signedOutFolders() {
+  const dirs = [1, 2].map((n) => nodePath.join(SANDBOX, '.codex-work' + n));
+  for (const dir of dirs) {
+    fs.mkdirSync(nodePath.join(dir, 'sessions'), { recursive: true });
+    fs.writeFileSync(nodePath.join(dir, 'sessions', 'a.jsonl'), dir);
+  }
+  return dirs;
+}
+const history = (dir) => { try { return fs.readFileSync(nodePath.join(dir, 'sessions', 'a.jsonl'), 'utf8'); } catch { return null; } };
+
+for (const [n, how] of ['works', 'fails', 'is cancelled', 'times out'].entries()) {
+  test(`#11417: another account's signed-out folder survives a reauth that ${how}`, { skip: SKIP_BASH_MOCK }, async () => {
+    const live = writeChatgptAccount('.codex-other11417-' + n, 'sam@example.com');   // its own, so no test fails on another's hold
+    const signedOut = signedOutFolders();
+    process.env.FAKE_ID_TOKEN = idToken('sam@example.com');
+    if (how === 'fails') process.env.FAKE_CODEX_FAIL = '1';
+    if (how === 'is cancelled' || how === 'times out') process.env.FAKE_CODEX_SLEEP = '1';
+    if (how === 'times out') openai.setChatgptTimers({ timeout: 60, deviceTimeout: 60 });
+    try {
+      const r = openai.startChatgptLogin({ codexBin: MOCK, mode: 'browser', reauthDir: live });
+      assert.equal(r.ok, true, r.because);
+      STARTED.push(r.sessionId);
+      const during = workSlots().length;
+      if (how === 'is cancelled') openai.cancelChatgptLogin(r.sessionId);
+      else {
+        const s = await waitFor(r.sessionId, terminal);
+        assert.equal(s.state, how === 'works' ? 'connected' : 'error', s.error);
+        if (how === 'times out') assert.match(s.error, /timed out/);
+      }
+      await eventuallyTrue(() => workSlots().length < during, 'the clean-up never ran');
+      for (const dir of signedOut) assert.equal(history(dir), dir, 'the signed-out folder is untouched');
+      assert.deepEqual(workSlots().sort(), ['.codex-work1', '.codex-work2'], 'its own staging folder is gone');
+    } finally {
+      openai.setChatgptTimers({ timeout: 5 * 60 * 1000, deviceTimeout: 14 * 60 * 1000 });
+      for (const dir of [...signedOut, live]) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('#11417: another account\'s signed-out folder survives the board stopping mid-reauth, and the next reauth', { skip: SKIP_BASH_MOCK }, async () => {
+  const live = writeChatgptAccount('.codex-other11417-restart', 'sam@example.com');
+  const signedOut = signedOutFolders();
+  const before = authBytes(live);
+  process.env.FAKE_ID_TOKEN = idToken('sam@example.com');
+  try {
+    // A board of its own, gone the moment its sign-in has started: nothing in it runs the clean-up.
+    const board = spawnSync(process.execPath, ['-e', `
+      const o = require(${JSON.stringify(require.resolve('./openaiaccounts'))});
+      const r = o.startChatgptLogin({ codexBin: ${JSON.stringify(MOCK)}, mode: 'browser', reauthDir: ${JSON.stringify(live)} });
+      process.stdout.write(r.ok ? 'started' : r.because, () => process.kill(process.pid, 'SIGKILL'));
+    `], { env: { ...process.env, FAKE_CODEX_FAIL: '1' }, encoding: 'utf8' });
+    assert.equal(board.stdout, 'started', board.stderr);
+    assert.equal(board.signal, 'SIGKILL');
+    for (const dir of signedOut) assert.equal(history(dir), dir, 'untouched by the board that stopped');
+    assert.equal(authBytes(live), before, 'the live account is as it was');
+    const r = openai.startChatgptLogin({ codexBin: MOCK, mode: 'browser', reauthDir: live });
+    assert.equal(r.ok, true, r.because);
+    STARTED.push(r.sessionId);
+    assert.equal((await waitFor(r.sessionId, terminal)).state, 'connected');
+    for (const dir of signedOut) assert.equal(history(dir), dir, 'untouched by the next sign-in again');
+  } finally {
+    for (const n of workSlots()) fs.rmSync(nodePath.join(SANDBOX, n), { recursive: true, force: true });
+    fs.rmSync(live, { recursive: true, force: true });
+  }
 });
 
 test('a CANCELLED reauth leaves the live account byte-identical', { skip: SKIP_BASH_MOCK }, async () => {
