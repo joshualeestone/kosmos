@@ -51,42 +51,17 @@ enum OrbLogic {
     }()
 
     /// Each letter's distance to its cut, worked out once at a coarse resolution (negative inside the letter).
-    /* kosmos#9932: a named function with every type spelled out, not a closure. Xcode 26.3 (the compiler on GitHub's
-       macos-15, where the oldest-iOS check builds) gave up type-checking this as one closure, even with its parameter
-       types written in; a function body is checked statement by statement. The arithmetic and its order are unchanged. */
-    static let cuts: [[Float]] = (0..<word.count).map { (i: Int) -> [Float] in cut(i) }
-
-    private static func cut(_ i: Int) -> [Float] {
-        let mirror: Bool = i % 2 == 1
-        var lp: [[Double]] = []
-        for q in word[i] {
-            let x: Double = q[0] * ls
-            let y: Double = q[1] * ls
-            lp.append([mirror ? -x : x, y])
-        }
-        let n: Double = Double(cn)
-        var g: [Float] = [Float](repeating: 0, count: cn * cn)
-        for r in 0..<cn {
-            for c in 0..<cn {
-                let x: Double = -1.0 + 2.0 * (Double(c) + 0.5) / n
-                let y: Double = -1.0 + 2.0 * (Double(r) + 0.5) / n
-                var m: Double = 9.0
-                for p in lp {
-                    let dx: Double = x - p[0]
-                    let dy: Double = y - p[1]
-                    m = min(m, dx * dx + dy * dy)
-                }
-                var gap: Double = m.squareRoot() - kr
-                for o in open where Int(o[0]) == i {
-                    let u: Double = x / ls
-                    let v: Double = y / ls - o[1]
-                    let across: Double = u * u / (o[2] * o[2])
-                    let down: Double = v * v / (o[3] * o[3])
-                    if across + down < 1.0 { gap = -1.0 }
-                }
-                g[r * cn + c] = Float(gap)
-            }
-        }
+    static let cuts: [[Float]] = word.enumerated().map { (i, pts) in
+        let lp = pts.map { [(i % 2 == 1 ? -$0[0] : $0[0]) * ls, $0[1] * ls] }
+        var g = [Float](repeating: 0, count: cn * cn)
+        for r in 0..<cn { for c in 0..<cn {
+            let x = -1 + 2 * (Double(c) + 0.5) / Double(cn), y = -1 + 2 * (Double(r) + 0.5) / Double(cn)
+            var m = 9.0
+            for p in lp { let dx = x - p[0], dy = y - p[1]; m = min(m, dx * dx + dy * dy) }
+            var gap = m.squareRoot() - kr
+            for o in open where Int(o[0]) == i { let u = x / ls, v = y / ls - o[1]; if u * u / (o[2] * o[2]) + v * v / (o[3] * o[3]) < 1 { gap = -1 } }
+            g[r * cn + c] = Float(gap)
+        } }
         return g
     }
 
