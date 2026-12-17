@@ -15,7 +15,7 @@ final class WarmReturnChatUITests: XCTestCase {
         // fails. The app names the field "Message " and the session name with its first letter raised (AgentsView,
         // KOSMOS_SAMPLE_OPEN). First simulator run of the "issue" return, 12-04: this looked for Cleo's field in Dana's chat
         // and failed "the chat did not open" before any return, a fault of the test and no finding about the app.
-        app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message " + who.prefix(1).uppercased() + who.dropFirst())).firstMatch
+        app.textBoxes(matching: NSPredicate(format: "placeholderValue == %@", "Message " + who.prefix(1).uppercased() + who.dropFirst())).firstMatch
     }
 
     private func mark(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }

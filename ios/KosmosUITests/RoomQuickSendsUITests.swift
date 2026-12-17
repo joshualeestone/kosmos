@@ -78,7 +78,7 @@ final class RoomQuickSendsUITests: XCTestCase {
         if tall { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_TALL"] = "1" }
         if build84 { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_84"] = parts }
         app.launch()
-        let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch   // by label: the placeholder goes once the box holds words (ComposerSendUITests)
+        let box = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch   // by label: the placeholder goes once the box holds words (ComposerSendUITests)
         guard box.waitForExistence(timeout: 30) else { XCTFail("no message box"); return }
         let anchorWords = long == nil ? "Copy for pages 1 to 8" : (long == "3" ? "Post 2 of 3." : "Post 8 of 9.")
         let agentPost = words(app, anchorWords)

@@ -19,7 +19,7 @@ final class ChatOpensAtNewestUITests: XCTestCase {
     /// The chat's composer, a multi-line TextField ("Message <name>"), which XCUITest may type as a text field or a text
     /// view. It exists only while a chat is open (the search field's prompt is "Search").
     private func composer(_ app: XCUIApplication) -> XCUIElement {
-        app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH %@", "Message ")).firstMatch
+        app.textBoxes(matching: NSPredicate(format: "placeholderValue BEGINSWITH %@", "Message ")).firstMatch
     }
 
     /// Wholly on screen between the top bar and the composer, not merely loaded somewhere in the list.

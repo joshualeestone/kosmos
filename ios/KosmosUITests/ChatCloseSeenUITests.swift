@@ -16,7 +16,7 @@ final class ChatCloseSeenUITests: XCTestCase {
         // kosmos#9833: a diagnostic note shows only while "Show diagnostic messages" is on, and it is off until turned on.
         app.launchArguments = ["-kosmos.showDiagnostics", "<true/>"]
         app.launch()
-        let composer = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
+        let composer = app.textBoxes(matching: NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "the chat did not open")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 3)
@@ -53,7 +53,7 @@ final class ChatCloseSeenUITests: XCTestCase {
     func testARefusalOutOfTriesClosesTheChatAndSaysSo() {
         let app = openAndReturn(["KOSMOS_SAMPLE_RETURN_FLIP": "refused", "KOSMOS_SAMPLE_SCREENCLOSE": "0"], lookForChat: false)
         defer { app.terminate() }
-        let composer = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
+        let composer = app.textBoxes(matching: NSPredicate(format: "placeholderValue == %@", "Message Cleo")).firstMatch
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: composer)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 15), .completed, "the chat stayed open after the refusal ran out of tries")
         let text = read(app, "seen-gave-up")

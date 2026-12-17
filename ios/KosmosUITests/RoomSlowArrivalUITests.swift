@@ -39,7 +39,7 @@ final class RoomSlowArrivalUITests: XCTestCase {
 
     // The room's message box, by its prompt: the room is on screen once it exists.
     private static func box(_ app: XCUIApplication) -> XCUIElement {
-        app.textFields.matching(NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
+        app.textBoxes(matching: NSPredicate(format: "placeholderValue == 'Message Spring catalogue'")).firstMatch
     }
 
     // A drawn post of the sample room, as RoomOpensAtNewestUITests finds one (the lazy list keeps only drawn rows).

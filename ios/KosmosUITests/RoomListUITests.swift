@@ -452,7 +452,7 @@ final class RoomListUITests: XCTestCase {
             XCTAssertFalse(app.collectionViews["room-list-uikit"].waitForExistence(timeout: 3), "the control opened the new list")
         }
         // By its label: the placeholder goes once the box holds words (ComposerSendUITests).
-        let box = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        let box = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no message box")
         return (app, list, box)
     }

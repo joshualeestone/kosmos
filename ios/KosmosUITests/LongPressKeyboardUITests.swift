@@ -139,7 +139,7 @@ final class LongPressKeyboardUITests: XCTestCase {
         // The long sample room: plain posts fill the list, so one sits clear of the banner on any phone (in the short room the last
         // posts are under it on a small phone, and a post's frame runs past its bubble to the lines under it).
         let app = try launch(["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_ROOM_LONG": "220"])
-        let field = app.textFields.matching(NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
+        let field = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no room message box")
         let post = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Post 219 of 220.")).firstMatch
         XCTAssertTrue(post.waitForExistence(timeout: 15), "post 219 is not in the room")
