@@ -303,9 +303,11 @@ const chk = (ok, label, extra) => {
     const btns = [...document.querySelectorAll('button')].filter((b) => (b.dataset.dir || b.dataset.checkDir || b.dataset.acctDir || '').includes('kosmos-bedrock-main') || (b.getAttribute('data-dir') || '').includes('kosmos-bedrock-main'));
     const all = [...document.querySelectorAll('[data-check-signin]')].filter((b) => (b.dataset.checkDir || '').includes('kosmos-bedrock-main'));
     const titles = [...document.querySelectorAll('button[title]')].map((b) => b.getAttribute('title')).filter((t) => /AWS|key/i.test(t || ''));
-    return { check: all.length, titles, listed: document.body.textContent.includes('bedrock-only') || btns.length > 0 };
+    const detail = ([...document.querySelectorAll('.acct-keytail')].map((e) => e.textContent).find((t) => /AWS profile/.test(t))) || null;
+    return { check: all.length, titles, detail, listed: btns.length > 0 || all.length > 0 || !!detail };
   });
-  chk(brRow.check === 0, 'AWS Bedrock row: no Check now button', JSON.stringify(brRow));
+  chk(brRow.listed && brRow.check === 0, 'AWS Bedrock row: painted, with no Check now button', JSON.stringify(brRow));
+  chk(brRow.detail === 'AWS profile bedrock-only, us-west-2', 'AWS Bedrock row: names its AWS profile and region', JSON.stringify(brRow.detail));
   chk(brRow.titles.some((t) => /AWS profile setting is set aside/.test(t)) && brRow.titles.some((t) => /Deletes this AWS Bedrock account/.test(t)) && !brRow.titles.some((t) => /saved API key|Its key is set aside/.test(t)),
     'AWS Bedrock row: Disconnect and Delete say a profile setting, never a key', JSON.stringify(brRow.titles));
   await q(() => { window.__accounts = null; });
