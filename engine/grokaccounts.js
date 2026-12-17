@@ -471,7 +471,8 @@ function dirForLabel(label) {
 
 /** The first free unlabelled work slot, the way openaiaccounts.nextWorkDir hands
     one out. A dir that exists but holds neither a key file nor a sign-in is free too
-    (a cancelled add leaves exactly that shape and must not eat a spot forever). */
+    (a cancelled add leaves exactly that shape and must not eat a spot forever), unless
+    `inUse(dir)` says agents still name it (kosmos#11412, see geminiaccounts.nextWorkDir). */
 function nextWorkDir(exclude, inUse) {
   for (let n = 1; n <= 500; n += 1) {
     const label = `work${n}`;
