@@ -374,7 +374,11 @@ function writePassed(state) {
   let had = null;
   try { had = fs.readFileSync(passedFile(), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   if (had === want) return v;
-  if (had !== null) log(`claude-passed.json said ${JSON.stringify(had.slice(0, 80))}; written again as ${v}`);
+  if (had !== null) {
+    let was = null;
+    try { was = JSON.parse(had).version; } catch { /* not a version: said as it was */ }
+    log(`claude-passed.json said ${JSON.stringify(had.slice(0, 80))}; written again as ${v}${isVersion(was) && cmp(v, was) < 0 ? ' (OLDER than it said: the promote refuses a lower one)' : ''}`);
+  }
   fs.mkdirSync(stateDir(), { recursive: true });
   const tmp = `${passedFile()}.${process.pid}`;
   try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true }); }
@@ -583,11 +587,11 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
   if (!send()) code = 2;
   state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch
   writeState(state);
-  try { writePassed(state); delete state.passedFails; } catch (e) {
+  try { writePassed(state); delete state.passedFails; delete state.passedSaid; } catch (e) {
     log('could not write claude-passed.json:', e.message);
     code = code || 2;
     state.passedFails = (state.passedFails || 0) + 1;
-    if (state.passedFails === TRIES) tell(`could not write ${passedFile()} for ${TRIES} turns in a row (${e.message}), so the release keeps publishing an older passed Claude Code version until it is fixed.`);
+    if (state.passedFails >= TRIES && now - (state.passedSaid || 0) >= AGAIN) { state.passedSaid = now; tell(`could not write ${passedFile()} for ${state.passedFails} turns in a row (${e.message}), so the release keeps publishing an older passed Claude Code version until it is fixed.`); }
   }
   writeState(state);
   return code;
