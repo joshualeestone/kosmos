@@ -178,7 +178,7 @@ function keyedTurns() {
   const seen = [];
   const acct = { key: null };
   const runTurn = async (o) => { seen.push({ message: o.message, key: (o.env && o.env.XAI_API_KEY) || null }); return o.env && o.env.XAI_API_KEY === 'good' ? OK : OUT; };
-  const rekey = () => (acct.key ? { XAI_API_KEY: acct.key } : {});
+  const rekey = () => ({ env: acct.key ? { XAI_API_KEY: acct.key } : {}, pinFailed: false });
   return { seen, acct, runTurn, rekey };
 }
 
@@ -255,50 +255,95 @@ test('kosmos#11389 CONTROL: the same wiring with only the per-turn read switched
   assert.deepEqual(kept.files.get('grokstale'), ['m1'], 'still kept, still signed out');
 });
 
-test('kosmos#11389: a key change that moves the CLI home starts a fresh conversation and says so; the same home resumes it', async (t) => {
-  const asked = [];
-  const runTurn = async (o) => { asked.push(o.sessionId || null); return OK; };   // OK carries sessionId conv-1
-  const now = { key: 'k1', home: 'C:/keyhome' };
-  const rekey = () => ({ GEMINI_API_KEY: now.key, GEMINI_CLI_HOME: now.home });
-  const events = [];
-  const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey, onEvent: (e) => events.push(e) });
-  t.after(() => h.stop());
-  h.send('a', () => {});
-  await settle();
-  h.send('b', () => {});
-  await settle();
-  Object.assign(now, { key: 'k2', home: 'C:/accounthome' });   // the person changed the key, and the home moved with it
-  h.send('c', () => {});
-  await settle();
-  // CONTROL: turn b, on the same home, resumed the conversation turn a made; only turn c, after the move, did not.
-  assert.deepEqual(asked, [null, 'conv-1', null], 'resume ids asked for, per turn');
-  assert.equal(events.filter((e) => e.action === 'fresh-session').length, 1, 'the fresh start is said in the log once');
-});
-
-test('kosmos#11389: a home that moves with the SAME key (a passing write failure) keeps the last env and the conversation', async (t) => {
+/* kosmos#11389: a Gemini agent's turns under a stand-in account read. `now` is what the account looks like before each
+   turn: its key (null: none), the home turnEnv would pick, and whether turnEnv said the key home could not be made.
+   Each turn records the resume id it was asked for and the home it ran on. */
+function geminiTurns(t, now) {
   const asked = [];
   const homes = [];
-  const runTurn = async (o) => { asked.push(o.sessionId || null); homes.push(o.env.GEMINI_CLI_HOME); return OK; };
-  const now = { home: 'C:/keyhome' };
-  const rekey = () => ({ GEMINI_API_KEY: 'same', GEMINI_CLI_HOME: now.home });
   const events = [];
+  const runTurn = async (o) => { asked.push(o.sessionId || null); homes.push(o.env.GEMINI_CLI_HOME || null); return OK; };   // OK carries conv-1
+  const rekey = () => {
+    const env = {};
+    if (now.key) env.GEMINI_API_KEY = now.key;
+    if (now.home) env.GEMINI_CLI_HOME = now.home;
+    return { env, pinFailed: now.pinFailed === true };
+  };
   const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey, onEvent: (e) => events.push(e) });
   t.after(() => h.stop());
-  h.send('a', () => {});
-  await settle();
-  now.home = 'C:/accounthome';   // the key home could not be written this turn
-  h.send('b', () => {});
-  await settle();
-  assert.deepEqual(homes, ['C:/keyhome', 'C:/keyhome'], 'the second turn kept the home the first ran on');
-  assert.deepEqual(asked, [null, 'conv-1'], 'and resumed its conversation');
-  assert.equal(events.filter((e) => e.action === 'fresh-session').length, 0);
+  const turn = async (text) => { h.send(text, () => {}); await settle(); };
+  const said = (action) => events.filter((e) => e.action === action).length;
+  return { asked, homes, turn, said };
+}
+
+test('kosmos#11389: a key that appears moves the CLI home and starts a fresh conversation, said once; the same home resumes', async (t) => {
+  const now = { key: null, home: null };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  await g.turn('b');
+  Object.assign(now, { key: 'K', home: 'C:/keyhome' });   // the key came back; Gemini now runs in Kosmos's key home
+  await g.turn('c');
+  // CONTROL: turn b, on the same home, resumed the conversation turn a made; only turn c, after the move, did not.
+  assert.deepEqual(g.asked, [null, 'conv-1', null], 'resume ids asked for, per turn');
+  assert.deepEqual(g.homes, [null, null, 'C:/keyhome']);
+  assert.equal(g.said('fresh-session'), 1, 'the fresh start is said in the log once');
+});
+
+test('kosmos#11389: a key that goes away moves the CLI home back and starts a fresh conversation', async (t) => {
+  const now = { key: 'K', home: 'C:/keyhome' };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  Object.assign(now, { key: null, home: null });
+  await g.turn('b');
+  assert.deepEqual(g.homes, ['C:/keyhome', null]);
+  assert.deepEqual(g.asked, [null, null]);
+  assert.equal(g.said('fresh-session'), 1);
+});
+
+test('kosmos#11389: the person\'s own settings moving the home (same key, nothing failed) is taken, with a fresh conversation', async (t) => {
+  // The case a shape-only rule would get stuck on: the person chose a Google login in their own gemini, so turnEnv
+  // now pins the key home. Nothing failed, so the new env is taken, and the turn does not run on a login home.
+  const now = { key: 'K', home: null };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  now.home = 'C:/keyhome';
+  await g.turn('b');
+  await g.turn('c');
+  assert.deepEqual(g.homes, [null, 'C:/keyhome', 'C:/keyhome']);
+  assert.deepEqual(g.asked, [null, null, 'conv-1'], 'fresh once on the move, then resumed in the new home');
+  assert.equal(g.said('kept-env'), 0);
+});
+
+test('kosmos#11389: a key home that could not be made keeps the last env for those turns only, said once, then the next good build is taken', async (t) => {
+  const now = { key: 'K', home: 'C:/keyhome' };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  Object.assign(now, { home: null, pinFailed: true });   // turnEnv: the key home could not be written this time
+  await g.turn('b');
+  await g.turn('c');
+  Object.assign(now, { home: 'C:/keyhome', pinFailed: false });
+  await g.turn('d');
+  assert.deepEqual(g.homes, ['C:/keyhome', 'C:/keyhome', 'C:/keyhome', 'C:/keyhome'], 'no turn ran on the login home');
+  assert.deepEqual(g.asked, [null, 'conv-1', 'conv-1', 'conv-1'], 'and the conversation was kept throughout');
+  assert.equal(g.said('kept-env'), 1, 'said once for the spell, not once per turn');
+  assert.equal(g.said('fresh-session'), 0);
+});
+
+test('kosmos#11389: a key home that could not be made with a DIFFERENT key is not kept (the key change wins)', async (t) => {
+  const now = { key: 'K1', home: 'C:/keyhome' };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  Object.assign(now, { key: 'K2', home: null, pinFailed: true });
+  await g.turn('b');
+  assert.deepEqual(g.homes, ['C:/keyhome', null], 'the new key was taken, on the home turnEnv could give it');
+  assert.equal(g.said('kept-env'), 0);
 });
 
 test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with', async (t) => {
   const seen = [];
   const runTurn = async (o) => { seen.push((o.env && o.env.XAI_API_KEY) || null); return OK; };
   let calls = 0;
-  const rekey = () => { calls += 1; if (calls > 1) throw new Error('unreadable'); return { XAI_API_KEY: 'k1' }; };
+  const rekey = () => { calls += 1; if (calls > 1) throw new Error('unreadable'); return { env: { XAI_API_KEY: 'k1' }, pinFailed: false }; };
   const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey });
   t.after(() => h.stop());
   h.send('a', () => {});

@@ -365,6 +365,7 @@ function superviseCodexStreaming(spec, opts) {
   let instance = null;       // this run's token instance, retired on stop
   let turnEnv = null;
   let rekey = null;          // kosmos#11389: rebuilds turnEnv with the account's key as it is now (Gemini/Grok only)
+  let keptEnvSaid = false;   // kosmos#11389: the kept-env line was said for the current spell of key-home failures
   const queue = [];
   let turning = false;
   /* kosmos#5953 slice 4b (#4612 on Windows): a Muse agent that answers the person's DM in its own words, without running
@@ -439,13 +440,19 @@ function superviseCodexStreaming(spec, opts) {
          unchanged turn to turn. */
       const base = turnEnv;
       const dir = s.configDir || null;
-      rekey = () => win32keyed.turnEnv(runner, base, dir);
-      turnEnv = rekey();
+      /* { env, pinFailed }: pinFailed is turnEnv's own word that a Gemini key home was needed and could not be made
+         this time (pump() keeps the last env for that one turn), never a guess from the env's shape. */
+      rekey = () => {
+        let pinFailed = false;
+        const env = win32keyed.turnEnv(runner, base, dir, { onPinFailed: () => { pinFailed = true; } });
+        return { env, pinFailed };
+      };
+      turnEnv = rekey().env;
     }
     /* kosmos#11389: the tests' stand-in for the account read; when given it wins over the real one built above. In
        production only Gemini and Grok get a rekey (above); Codex, Antigravity and Muse run every turn on the env of the
        start, as before. */
-    if (typeof o.rekey === 'function') rekey = o.rekey;
+    if (typeof o.rekey === 'function' && win32keyed.isKeyedRunner(runner)) rekey = o.rekey;
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
        (pid + id), which is what makes `win32codexlive` see this agent as up. */
@@ -562,26 +569,33 @@ function superviseCodexStreaming(spec, opts) {
     if (turning || hookPending || !running || queue.length === 0) return;
     if (!keeper.mayRun()) return;   // #5948: held, only the retry runs a turn; or a recovery clear is on its way
     turning = true;
-    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. The env the last
-       turn ran with is kept when the rebuild throws (turnEnv never throws today; this guards a future one) or yields no
-       env (production never does; the tests' control uses it).
-       The CLI's home can move with the rebuild: for Gemini a key that came or went switches GEMINI_CLI_HOME between
-       Kosmos's key home and the account home. A move WITH a key change is the person's change: the kept conversation
-       lives in the other home, so it is dropped (said in the log) and the turn starts a fresh one, rather than relying
-       on the CLI's resume failure being recognised as a lost session. A move with the SAME key is not theirs (the key
-       home could not be written this turn, an antivirus or indexer holding its settings): the last env is kept, so a
-       passing write failure neither costs the conversation nor runs the turn on a home that chose a browser login. */
+    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. The rebuild
+       answers { env, pinFailed }. The env the last turn ran with is kept, for this turn only, when:
+         - the rebuild throws (turnEnv never throws today; this guards a future one) or yields no env (production never
+           does; the tests' control uses it);
+         - turnEnv says the Gemini key home could not be made this time (an antivirus or the indexer holding its
+           settings) while the last turn ran in that key home with the same key: a passing write failure then costs
+           neither the conversation nor a turn on a home that chose a browser login. Said in the log once per spell.
+       Otherwise the new env is taken. When it moves the CLI's home (for Gemini a key that came or went, or the person's
+       own settings changing, switches GEMINI_CLI_HOME between Kosmos's key home and the account home) the kept
+       conversation lives in the other home, so it is dropped (said in the log) and the turn starts a fresh one, rather
+       than relying on the CLI's resume failure being recognised as a lost session. */
     if (rekey) {
       try {
-        const next = rekey();
-        if (next && typeof next === 'object') {
-          if (cliHomeOf(next) === cliHomeOf(turnEnv)) turnEnv = next;
-          else if (keyOf(next) !== keyOf(turnEnv)) {
-            if (threadId) say('fresh-session', 'its key came or went, so its CLI keeps its sessions in another folder now');
-            threadId = null;
+        const got = rekey();
+        const next = got && got.env && typeof got.env === 'object' ? got.env : null;
+        if (next) {
+          const moved = cliHomeOf(next) !== cliHomeOf(turnEnv);
+          if (moved && got.pinFailed === true && keyOf(next) === keyOf(turnEnv) && turnEnv.GEMINI_CLI_HOME) {
+            if (!keptEnvSaid) { keptEnvSaid = true; say('kept-env', 'its key home could not be set up this turn, so it ran on the one the last turn used'); }
+          } else {
+            keptEnvSaid = false;
+            if (moved) {
+              if (threadId) say('fresh-session', 'its CLI keeps its sessions in another folder now (its key came or went, or its settings changed), so it starts a fresh conversation');
+              threadId = null;
+            }
             turnEnv = next;
           }
-          // else: the home moved with the key unchanged; keep the last env (see above)
         }
       } catch { /* keep the last env */ }
     }
