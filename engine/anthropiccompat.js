@@ -489,7 +489,7 @@ function removeAccount(dir, usedBy) {
 
 /* ---- launch ----------------------------------------------------------------- */
 
-/* Every variable the launch owns (ANTHROPIC_*, Claude Code's provider switches, and since #9760 the AWS ones). The supervisor UNSETS each before setting its own: the tmux server's
+/* Every variable the launch owns (ANTHROPIC_*, Claude Code's provider switches, and since #9760 the AWS ones). The supervisor UNSETS each it does not set (the AWS ones on a Bedrock launch only): the tmux server's
    global environment and Windows' whole-environment copy can carry one into every Claude pane (#7206 survey), and an
    inherited ANTHROPIC_API_KEY or base URL would send this agent, and its key, somewhere else. */
 const LAUNCH_VARS = Object.freeze([
@@ -575,7 +575,8 @@ function launchEnv(dir) {
 }
 
 /* The supervisor's entry: `node anthropiccompat.js launch-env <dir>` prints NAME=VALUE pairs NUL-separated (exit 0),
-   the names to unset first being LAUNCH_VARS; or the refusal sentence (exit 2). Any other failure prints a sentence
+   the names to unset first being LAUNCH_VARS less what the account sets (the supervisor keeps the AWS ones off a
+   key vendor's list); or the refusal sentence (exit 2). Any other failure prints a sentence
    too (exit 3), never a stack trace the supervisor would drop. */
 if (require.main === module) {
   try {
