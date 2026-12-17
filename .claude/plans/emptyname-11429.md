@@ -7,7 +7,8 @@ Card: #11429.
 fixed in claude-setup. In this repo, `tools/run-tests.sh ""` passed the empty name on to node beside the suite's files.
 
 ## Change
-`tools/run-tests.sh` refuses any empty argument, before anything else, with or without `--only`.
+`tools/run-tests.sh` refuses any empty argument, before the queue, the temp root or any test, with or without `--only`.
+An empty option value is refused too.
 
 ## Looked at and left
 - `--only` already refused an empty or missing file.

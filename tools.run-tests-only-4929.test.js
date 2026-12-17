@@ -244,7 +244,7 @@ test('#11429: an empty argument is refused before anything runs, with --only or 
   const called = path.join(bin, 'called');
   fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\necho x >> "' + called + '"\nexit 97\n', { mode: 0o755 });
   for (const args of [[''], ['--only', ''], ['--only', PROBE, ''], ['a.test.js', '']]) {
-    const r = spawnSync('bash', [RUNNER, ...args], { encoding: 'utf8', timeout: 20000, env: cleanEnv({ PATH: bin + path.delimiter + process.env.PATH }) });
+    const r = runRunner(args, cleanEnv({ PATH: bin + path.delimiter + process.env.PATH }), 20000);
     assert.equal(r.status, 2, JSON.stringify(args) + ': ' + r.stdout + r.stderr);
     assert.match(r.stderr, /one of the arguments is empty/, JSON.stringify(args));
   }
