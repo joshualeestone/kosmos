@@ -77,3 +77,6 @@ Second: the exact Bedrock model ids. They are read from the installed Claude Cod
 - Tests: 66 in the four vendor files, 352 in the eleven other files that name the touched code; all pass.
 - Round 5: Claude Code 2.1.351's other provider switches (Mantle, Anthropic-on-AWS, gateway, Google Cloud) and their
   addresses and keys are launch variables too, removed for every launch. Profile names may carry @ / : + = , (SSO).
+- Round 6: the card model line (engine/clilists.js) gets its Bedrock words in 1b, together with the page's own modelLine
+  and a row in engine/clilists.modelline-8665.test.js, so the two copies never differ. Removing an account names an
+  'AWS profile setting', not a key.

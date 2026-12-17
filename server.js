@@ -4731,7 +4731,7 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
       }
       /* #3391: a Grok subscription account holds a sign-in, not a key; say which. */
       let what = 'key';
-      try { const who = mod.identityOf(dir); if (who && who.authMode === 'subscription') what = 'sign-in'; if (who && who.authMode === 'endpoint') what = 'endpoint setting'; } catch { /* keep "key" */ }
+      try { const who = mod.identityOf(dir); if (who && who.authMode === 'subscription') what = 'sign-in'; if (who && who.authMode === 'endpoint') what = 'endpoint setting'; if (who && who.authMode === 'aws') what = 'AWS profile setting'; } catch { /* keep "key" */ }
       const result = remove ? mod.removeAccount(dir, usedBy) : mod.forgetAccount(dir, usedBy);
       if (!result.ok) {
         /* #3566: stopUnavailable -- this route has no disconnect-and-stop (see above), so
