@@ -24,12 +24,13 @@ while bash was inside the command substitution. The check polls through command 
 ## The call
 
 Change the test, not the check. `sigsend` sends the signal; if the check is still running 4 s later AND still catches
-that signal (the trap never ran; once it has, cleanup's `trap ''` sets it to ignored), it sends it once more and the
-passing case prints a note naming the reading. The case passes only on exit 2 with its agent removed, so a broken trap
+that signal (the trap never ran; once it has, cleanup's `trap ''` sets it to ignored), it sends it again, at most twice
+more, and the passing case prints a note naming each reading. The case passes only on exit 2 with its agent removed, so a broken trap
 still fails. Without /proc (the Mac) nothing can tell, so nothing is resent there.
 
 A control case runs a copy of the check whose trap swallows the first signal: it must exit 2, agent removed, with the
-resend seen. Linux only; it says SKIP elsewhere.
+resend seen, inside 30 s of the signal (the check's own window is 60 s, so the pass cannot come from its timeout).
+Linux only; it says SKIP elsewhere.
 
 ## Rejected
 

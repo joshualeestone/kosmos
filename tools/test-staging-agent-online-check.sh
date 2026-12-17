@@ -850,8 +850,9 @@ sigafter() {
 # ubuntu-24.04 runner (kosmos#10731), a tight $(...) loop lost 12 of 2000 HUPs and 9 of 2000 PIPEs, bash 5.3 lost none.
 # Lost means: still running 4 s later and the signal still CAUGHT, so the trap has not run within 4 s (lost, or put off
 # behind a foreground child; the check's longest one after its first agent is a sleep 1). Once the trap has run,
-# cleanup's trap '' sets it to ignored, so a check that is only slow to finish its cleanup is not sent another. Up to
-# two resends: the CONTROL below swallows its first signal on purpose, so its verdict would otherwise rest on one. Without /proc (the Mac) nothing
+# cleanup's trap '' (its first line) sets it to ignored, so a check that is only slow to finish its cleanup is not
+# sent another. Up to two resends: the CONTROL below swallows its first signal on purpose, so its verdict would
+# otherwise rest on one. Without /proc (the Mac) nothing
 # can tell, so nothing is sent again. The case still passes only on exit 2 with its agents removed, so a broken trap
 # still fails. Sets krc, lost (the reading before each resend, or empty) and after.
 sigsend() {
@@ -929,10 +930,11 @@ if [ -r /proc/self/status ]; then
       bash "$R/tools/check-once.sh" > "$R/check.out" 2>&1 &
     pid=$!; n=0
     while [ ! -s "$ST" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done
-    sleep 1; diag="$(sigdiag "$pid" HUP)"; sigsend "$pid" HUP; wait "$pid"; rc=$?
-    if [ "$rc" = 2 ] && [ -n "$lost" ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
+    # It must end well inside the check's 60 s window, so a pass can only come from a signal, never from the timeout.
+    sleep 1; diag="$(sigdiag "$pid" HUP)"; t0=$SECONDS; sigsend "$pid" HUP; wait "$pid"; rc=$?; took=$((SECONDS - t0))
+    if [ "$rc" = 2 ] && [ -n "$lost" ] && [ "$took" -lt 30 ] && [ -s "${ST}.removed" ] && ! grep -q '^verify2129-' "$ST"; then
       pass "kosmos#10731 control: a first HUP the check loses is sent again -> exit 2, its agent removed"
-    else bad "kosmos#10731 control: rc=$rc lost=[${lost:-not seen}] removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
+    else bad "kosmos#10731 control: rc=$rc after ${took}s lost=[${lost:-not seen}] removed=[$(tr '\n' ' ' < "${ST}.removed" 2>/dev/null)] left=[$(tr '\n' ' ' < "$ST")]"
       sigreport; fi
   fi
   rm -rf "$R" "$ST"*
