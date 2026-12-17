@@ -11475,7 +11475,7 @@ function claudeEmailOf(ccd) {
       const id = accounts.identityOf(path.join(accounts.homeDir(), '.claude'));
       return id && typeof id.email === 'string' && id.email ? id.email : null;
     }
-    const acct = JSON.parse(fs.readFileSync(path.join(set, '.claude.json'), 'utf8')).oauthAccount;
+    const acct = JSON.parse(fs.readFileSync(path.posix.join(set, '.claude.json'), 'utf8')).oauthAccount;
     const email = acct && (typeof acct.emailAddress === 'string' ? acct.emailAddress : acct.email);
     return typeof email === 'string' && email ? email : null;
   } catch { return null; }
@@ -11502,7 +11502,7 @@ function accountDriftLabel(ccd, home) {
   if (ccd == null) return null;   // the default account
   const ad = require('./accountdrift');
   const f = ad.folderOf(ccd, home);
-  return ad.sameAccount(f, home, home) ? '' : (path.basename(f) || f);   // '' = the home folder itself, never its name
+  return ad.sameAccount(f, home, home) ? '' : (path.posix.basename(f) || f);   // '' = the home folder itself, never its name
 }
 function computeAccountDrifts(panes, nowMs, opts = {}) {
   const seams = accountDriftSeams;
