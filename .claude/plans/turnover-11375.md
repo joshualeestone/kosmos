@@ -11,17 +11,20 @@ Gemini in a tall window, read `unknown` at rest, so the line waited as long as t
   the report. The `working` mark beside it already works that way.
 - `status.turnOverSince`: for those three agents only, the turn end is newer than the agent's own wait and newer than the
   last sign of work.
+- `status.promptIsClear`: for Grok and Gemini the prompt must be drawn on the screen, with no Gemini question above it.
 - The snapshot passes that on only for a fresh look at a screen that reads `unknown`. `reconcileReport` then treats it as
   at rest for `askingAtPrompt` and `blockedAtPrompt`, and for nothing else: no card changes its state or words.
 - The help for `kosmos remind` no longer lists exceptions.
 
 ## Why it does not type into a question
-An open Grok or Gemini question is read from the screen before `unknown` is reached. An automatic report (a prompt) never
-gets either field. Delivery looks at the screen again before typing. Muse has no prompts: Kosmos draws its screen.
+Grok and Gemini questions are read from the screen before `unknown` is reached, except Gemini's drawn with its prompt
+below (a recorded screen); `promptIsClear` catches that one. It also holds a menu, a sign-in page and an empty screen,
+which all read `unknown`. An automatic report (a permission prompt) never gets either field. Muse's screen is Kosmos's own.
 
 ## Left out
 - Antigravity: its resting screen is read, so `unknown` there can be a question in front of the person.
-- A failed turn (reported as blocked, not idle) is no turn end, so the agent stays held.
+- A failed Grok or Gemini turn reports blocked, not idle, so it is no turn end and the agent stays held. Muse reports idle
+  for its first failure and for a quota refusal, so a reminder can be spent there, as on an idle Muse agent today.
 
 ## Rejected
 - Teaching the screen reader each resting screen: one more parser per program and version. The agent's own report is
@@ -29,9 +32,9 @@ gets either field. Delivery looks at the screen again before typing. Muse has no
 - Using the `turn: 'end'` field on the report line: a refused report leaves no line.
 
 ## Weakest premise
-That both edges of a turn reach the board. If the start of a later turn is lost, the line can be typed while that turn
-runs, where it waits in the program's queue as any message to a busy agent does.
+That both edges of a turn reach the board, in order. If the start of a later turn is lost or late, the line can be typed
+while that turn runs, where it waits in the program's queue as any message to a busy agent does.
 
 ## Checked
-`engine/turnover-11375.test.js` uses real reports, real cards and recorded Grok and Gemini screens. Removing the rule, either time
-test or the agent list turns it red. Not seen on a live Grok, Muse or Gemini agent.
+`engine/turnover-11375.test.js` uses real reports, real cards and recorded Grok and Gemini screens. Removing the rule, either
+time test, the prompt test, the question-above test or the agent list turns it red. Not seen on a live Grok, Muse or Gemini agent.

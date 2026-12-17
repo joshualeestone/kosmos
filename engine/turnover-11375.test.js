@@ -76,10 +76,38 @@ for (const [runner, spec] of Object.entries(AT_REST)) {
 }
 
 test('#11375: an open question on the screen still holds, whatever the turn end says', () => {
-  for (const [runner, file] of [['grok', 'question-1.0.41.txt'], ['grok', 'question-multiselect-1.0.41.txt'], ['gemini', 'question-0.61.0.txt'], ['gemini', 'question-multiselect-0.61.0.txt']]) {
+  for (const [runner, file] of [['grok', 'question-1.0.41.txt'], ['grok', 'question-multiselect-1.0.41.txt'], ['gemini', 'question-0.61.0.txt'], ['gemini', 'question-multiselect-0.61.0.txt'], ['gemini', 'question-prompt-below-0.61.0.txt']]) {
     const card = cardWith({ ...AT_REST[runner], screen: screen(runner + '-screens', file) }, QUESTION, { worked: -5000, ended: 5000 });
     assert.equal(card.state, 'needs_you');
     assert.equal(rem.tellableCard(card), false, runner + ' ' + file);
+  }
+});
+
+test('#11375: a screen that does not show the prompt holds, and so does one that could not be read', () => {
+  const blank = '\n\n\n';
+  const other = {
+    grok: [blank, '  Select a model\n\n  grok-4\n  grok-code\n', null],
+    gemini: [blank, '  Settings\n\n  Theme\n  Vim mode\n', null],
+    muse: [null],
+  };
+  for (const [runner, screens] of Object.entries(other)) {
+    for (const shown of screens) {
+      const card = cardWith({ ...AT_REST[runner], screen: shown }, QUESTION, { worked: -5000, ended: 5000 });
+      assert.equal(card.state, 'needs_you');
+      assert.equal(rem.tellableCard(card), false, runner + ' ' + JSON.stringify(shown));
+    }
+  }
+});
+
+test('#11375: every recorded prompt of Grok\'s and Gemini\'s is seen as one', () => {
+  for (const runner of ['grok', 'gemini']) {
+    const dir = path.join(__dirname, '..', 'test-support', runner + '-screens');
+    const files = fs.readdirSync(dir).filter((f) => /^(prompt|after)-/.test(f));
+    assert.ok(files.length >= 10, 'CONTROL: the recordings are there');
+    for (const f of files) {
+      const card = cardWith({ ...AT_REST[runner], screen: screen(runner + '-screens', f) }, QUESTION, { worked: -5000, ended: 5000 });
+      assert.equal(rem.tellableCard(card), true, runner + ' ' + f);
+    }
   }
 });
 
