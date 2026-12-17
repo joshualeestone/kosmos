@@ -1044,7 +1044,7 @@ final class BoardClient: ObservableObject {
             sample.pinned = sampleDMPins[session]   // kosmos#11129: the sample's current decision, as a read carries it
             // Only the pin shots' sample takes pins: every other sample run keeps main's long-press sheet, which the
             // existing UI tests measure (PR #11160's first CI run).
-            sample.pinKnown = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1"
+            sample.pinKnown = ["1", "none"].contains(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] ?? "")
             return .thread(sample)
         }
         #endif
@@ -2319,7 +2319,7 @@ final class BoardClient: ObservableObject {
             : cleoFiles
         if let t = Board.parseThread(Data(cleoPhotos.utf8)) { sampleThreads["cleo"] = t }
         // kosmos#11129: KOSMOS_SAMPLE_DMPIN=1 pins Dana's newest reply as the current decision, pinned by the person, for the
-        // strip's design shots.
+        // strip's design shots; =none offers Pin with nothing pinned yet.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN"] == "1", let row = sampleThreads["dana"]?.rows.last(where: { $0.who == .agent }) {
             sampleDMPins["dana"] = Board.localDMPin(row, session: "dana")
         }

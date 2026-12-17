@@ -274,18 +274,22 @@ final class DesignShotsUITests: XCTestCase {
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the pin back")
         room.terminate()
 
-        // The sample starts with Dana's newest message pinned and opens the sheet on the first that takes reactions, so the
-        // strip's words must change.
         let dm = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_SHEET": "1",
-                         "KOSMOS_SAMPLE_DMPIN": "1"], dark: false)
+                         "KOSMOS_SAMPLE_DMPIN": "none"], dark: false)
         let decide = dm.buttons["Pin as the current decision"]
         XCTAssertTrue(decide.waitForExistence(timeout: 30), "the sheet did not open with Pin as the current decision")
+        let off = dm.buttons["Unpin the current decision"]
+        XCTAssertFalse(off.exists, "CONTROL: a decision was pinned before one was made")
         decide.tap()
-        let line = dm.buttons["dm-pin-line"]
-        XCTAssertTrue(line.waitForExistence(timeout: 10), "no current decision after the tap")
+        XCTAssertTrue(dm.buttons["dm-pin-line"].waitForExistence(timeout: 10), "no current decision after the tap")
         Thread.sleep(forTimeInterval: 1.0)   // the sheet has gone
-        XCTAssertFalse(line.label.contains("Pages 9 to 12 need"), "the strip still shows the decision before: \(line.label)")
         keep(dm, "11129-dm-pin-tapped", dark: false)
+        off.tap()
+        let back = dm.buttons["Undo unpin the current decision"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10), "Unpin offered no Undo in the chat")
+        XCTAssertFalse(off.exists, "Unpin left the decision up")
+        back.tap()
+        XCTAssertTrue(off.waitForExistence(timeout: 10), "Undo did not put the decision back")
         dm.terminate()
     }
 
@@ -311,12 +315,12 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
             XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the list's top is still on screen")
             keep(app, "11028-leave-\(mode)-before", dark: false)
+            Thread.sleep(forTimeInterval: 1.5)   // the list has stopped moving: a press on a moving list only stops it
             oldest.tap()
-            let line = app.staticTexts[words]
-            XCTAssertTrue(line.waitForExistence(timeout: 10), "Leave it said nothing (\(mode))")
-            Thread.sleep(forTimeInterval: 2.0)   // the scroll to it has ended and the list has been read again
-            XCTAssertTrue(line.isHittable, "Leave it's line is off screen (\(mode))")
+            Thread.sleep(forTimeInterval: 3.0)   // answered, scrolled, and the list read again
             keep(app, "11028-leave-\(mode)-after", dark: false)
+            let line = app.staticTexts[words]
+            XCTAssertTrue(line.exists && line.isHittable, "Leave it's line is not on screen (\(mode))")
             let count = mode == "refused" ? 9 : 8
             XCTAssertTrue(app.descendants(matching: .any)["Needs you, \(count)"].exists, "Needs you is not \(count) after Leave it (\(mode))")
             app.terminate()
