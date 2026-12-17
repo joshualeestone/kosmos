@@ -172,6 +172,94 @@ test('#5948 recovery writes a NON-auto idle over the standing blocked line', asy
   assert.equal(board.reports.filter((r) => r.state === 'idle').length, 1, 'cleared once');
 });
 
+/* kosmos#11389: the turn signs in only when the env it is handed carries the key, as grok and gemini do. The account
+   (`acct.key`) is read again by rekey before each turn; the env the supervisor was started with has no key. */
+function keyedTurns() {
+  const seen = [];
+  const acct = { key: null };
+  const runTurn = async (o) => { seen.push({ message: o.message, key: (o.env && o.env.XAI_API_KEY) || null }); return o.env && o.env.XAI_API_KEY === 'good' ? OK : OUT; };
+  const rekey = () => (acct.key ? { XAI_API_KEY: acct.key } : {});
+  return { seen, acct, runTurn, rekey };
+}
+
+test('kosmos#11389: a retry picks up a key put back after a signed-out turn, with no restart', async (t) => {
+  const g = keyedTurns();
+  const board = fakeBoard();
+  const kept = memKept();
+  const h = start(g.runTurn, { board, keptStore: kept, env: {}, rekey: g.rekey });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  assert.equal(g.seen.length, 1);
+  assert.equal(g.seen[0].key, null, 'precondition: the first turn ran with no key and was signed out');
+  assert.deepEqual(kept.files.get('grokker'), ['m1'], 'precondition: the batch is kept');
+  g.acct.key = 'good';   // the person puts the key back
+  await wait(120);
+  await settle();
+  assert.ok(g.seen.length >= 2, 'the retry ran');
+  assert.equal(g.seen[g.seen.length - 1].key, 'good', 'the retry ran with the key as the account holds it now');
+  assert.equal(kept.files.has('grokker'), false, 'delivered, so the kept file is cleared');
+  const last = board.reports[board.reports.length - 1];
+  assert.deepEqual([last.state, last.auto], ['idle', false], 'the board line is cleared');
+});
+
+test('kosmos#11389 CONTROL: without the per-turn read, the same retry keeps the stale env and stays signed out', async (t) => {
+  const g = keyedTurns();
+  const kept = memKept();
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: kept, env: {} });   // no rekey: the env of the start, as before
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  g.acct.key = 'good';
+  await wait(120);
+  await settle();
+  assert.ok(g.seen.length >= 2, 'the retry ran');
+  assert.ok(g.seen.every((s) => s.key === null), 'a retry saw a key it was never given');
+  assert.deepEqual(kept.files.get('grokker'), ['m1'], 'still kept, still signed out');
+});
+
+test('kosmos#11389: wired for real (no env given): the account\'s key file is read again before the retry', async (t) => {
+  const grokAccounts = require('./grokaccounts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-11389-'));
+  const seen = [];
+  const runTurn = async (o) => { const k = (o.env && o.env.XAI_API_KEY) || null; seen.push(k); return k === 'xai-test-key-11389' ? OK : OUT; };
+  const kept = memKept();
+  const h = superviseCodexStreaming({ name: 'grokwired', cwd: 'C:/w', runner: 'grok', configDir: dir }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 'sess-1', token: 'abc123', instance: 'i1' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    runTurn,
+    retryMs: 40,
+    lastReport: () => null,
+    board: fakeBoard(),
+    keptStore: kept,
+  });
+  t.after(() => { h.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  h.send('m1', () => {});
+  await settle();
+  assert.equal(seen[0], null, 'precondition: no key file, so the first turn had no key');
+  fs.writeFileSync(grokAccounts.keyFile(dir), 'xai-test-key-11389\n');
+  await wait(120);
+  await settle();
+  assert.equal(seen[seen.length - 1], 'xai-test-key-11389', 'the retry read the key file as it is now');
+  assert.equal(kept.files.has('grokwired'), false, 'delivered');
+});
+
+test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with', async (t) => {
+  const seen = [];
+  const runTurn = async (o) => { seen.push((o.env && o.env.XAI_API_KEY) || null); return OK; };
+  let calls = 0;
+  const rekey = () => { calls += 1; if (calls > 1) throw new Error('unreadable'); return { XAI_API_KEY: 'k1' }; };
+  const h = start(runTurn, { board: fakeBoard(), keptStore: memKept(), env: {}, rekey });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await settle();
+  h.send('b', () => {});
+  await settle();
+  assert.deepEqual(seen, ['k1', 'k1'], 'the second turn kept the first turn\'s env');
+});
+
 test('#5948 recovery leaves the agent\'s OWN newer report alone (it asked a question during the turn)', async (t) => {
   const g = switchTurns();
   const board = fakeBoard();

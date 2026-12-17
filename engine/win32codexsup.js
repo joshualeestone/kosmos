@@ -352,6 +352,7 @@ function superviseCodexStreaming(spec, opts) {
   let threadId = null;       // codex's own conversation id, in-memory continuity
   let instance = null;       // this run's token instance, retired on stop
   let turnEnv = null;
+  let rekey = null;          // kosmos#11389: rebuilds turnEnv with the account's key as it is now (Gemini/Grok only)
   const queue = [];
   let turning = false;
   /* kosmos#5953 slice 4b (#4612 on Windows): a Muse agent that answers the person's DM in its own words, without running
@@ -418,7 +419,18 @@ function superviseCodexStreaming(spec, opts) {
     /* gemini/grok: the account's key (or none, for a Grok subscription), see win32keyed. */
     if (!o.env && runner === 'antigravity') turnEnv = require('./win32agy').turnEnv(turnEnv);
     else if (!o.env && runner === 'muse') turnEnv = require('./win32muse').turnEnv(turnEnv);   // kosmos#5953
-    else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null);
+    else if (!o.env && runner !== 'codex') {
+      /* kosmos#11389: the account's key is read again before every turn, not only here. Built once, a key put back
+         after a signed-out turn never reached the retry (measured on 0.8.64: still signed out 4 minutes and 3 retries
+         after the key file came back; only a restart cured it). win32keyed.turnEnv builds from the same childEnv each
+         time and is idempotent (its hook and settings writes only write what differs), so the rest of the env is
+         unchanged turn to turn. */
+      const base = turnEnv;
+      const dir = s.configDir || null;
+      rekey = () => win32keyed.turnEnv(runner, base, dir);
+      turnEnv = rekey();
+    }
+    if (typeof o.rekey === 'function') rekey = o.rekey;   // kosmos#11389: the tests' stand-in for the account read
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
        (pid + id), which is what makes `win32codexlive` see this agent as up. */
@@ -535,6 +547,9 @@ function superviseCodexStreaming(spec, opts) {
     if (turning || hookPending || !running || queue.length === 0) return;
     if (!keeper.mayRun()) return;   // #5948: held, only the retry runs a turn; or a recovery clear is on its way
     turning = true;
+    /* kosmos#11389: the key as it is now, so a retry after the person put the key back gets through. A rebuild that
+       throws keeps the env the last turn ran with (turnEnv never throws today; this guards a future one). */
+    if (rekey) { try { const next = rekey(); if (next && typeof next === 'object') turnEnv = next; } catch { /* keep the last env */ } }
     const before = front ? queue.slice() : null;
     const batch = takeBatch(queue);   // everything pending, not just the oldest
     const turn = keeper.beginTurn(batch.parts);
