@@ -463,6 +463,9 @@ git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux
 git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: could not push the earlier run's pointers"
 printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ -z "$(cp_origin)" ] && has "$out" "committed by an earlier run" && has "$last" "PROMOTE-DONE $V" && pass "claude-passed when an earlier run pushed the pointers: file left, said why, DONE" || bad "cp later pushed: rc $rc, origin '$(cp_origin)': $out"
+# published in this run, but the deploy finds the pointer already live: the verdict says the file was NOT deployed
+newsite cplive; export STUB_MODE=pass STUB_DEPLOY=live; printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"; unset STUB_DEPLOY
+[ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V: already live" && has "$last" "naming 2.1.351 was pushed but NOT deployed by this run" && pass "claude-passed with the pointer already live: DONE says the file was not deployed" || bad "cp live: rc $rc, last '$last'"
 # usage: an empty --claude-passed (an unset variable in a launch script) is refused, not skipped in silence
 newsite cpempty; go --claude-passed "" --claude-passed-lower
 [ "$rc" = 2 ] && has "$out" "--claude-passed needs a file" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed \"\": usage error before anything runs" || bad "cp empty: rc $rc: $out"
