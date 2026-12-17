@@ -662,3 +662,22 @@ test('kosmos#10971: each item carries when it was written (made) apart from when
   assert.equal(rel.at, '2026-11-03T09:00:00.000Z', 'CONTROL: at is still when it went public');
   assert.equal(items.find((x) => x.id === 'now').made, '2026-11-03T08:00:00.000Z');
 });
+
+test('kosmos#11385: postWentOrGoing: a post since the time that went out or is queued counts; a refused one, an older one and a comment do not', () => {
+  const before = Date.now() - 1000;
+  assert.equal(status.postWentOrGoing('ava', before), false, 'no post at all');
+  comment('ava', 'A comment only.');
+  assert.equal(status.postWentOrGoing('ava', before), false, 'a comment counted as a post');
+  const a = post('ava', 'Queued one');
+  assert.equal(stateOfTitle('ava', 'Queued one'), 'queued');
+  assert.equal(status.postWentOrGoing('ava', before), true, 'a queued post is on its way');
+  assert.equal(status.postWentOrGoing('ava', Date.now() + 60000), false, 'a post before the time counted');
+  writeJson(cs._paths.sentFile(), { [a.id]: { state: 'sent', agent: 'ava', remoteId: 'r1', sentAt: new Date().toISOString() } });
+  assert.equal(stateOfTitle('ava', 'Queued one'), 'sent');
+  assert.equal(status.postWentOrGoing('ava', before), true, 'a sent post');
+  writeJson(cs._paths.sentFile(), { [a.id]: { state: 'refused', agent: 'ava', reasons: ['empty'] } });
+  assert.notEqual(stateOfTitle('ava', 'Queued one'), 'sent');
+  assert.equal(status.postWentOrGoing('ava', before), false, 'a refused post counted as gone out');
+  assert.equal(status.postWentOrGoing('bob', before), false, 'another agent\'s post counted');
+  assert.equal(status.postWentOrGoing('ava', NaN), null, 'no time is no answer');
+});
