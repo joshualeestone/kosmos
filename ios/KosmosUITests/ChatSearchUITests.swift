@@ -28,7 +28,7 @@ final class ChatSearchUITests: XCTestCase {
         return XCTWaiter().wait(for: [x], timeout: timeout) == .completed
     }
 
-    // kosmos#11405: iOS takes the keyboard from an app that does not answer it for about 5 s, seen once on a slow runner.
+    // kosmos#11405: on a slow runner iOS took the keyboard about 5 s after the app stopped answering it (seen on one job).
     // Only after typing that slow is the cursor put back, and said so; lost any other way, the typing below fails, as it should.
     static func typeTimed(_ words: String, _ field: XCUIElement) -> TimeInterval {
         let began = Date()
