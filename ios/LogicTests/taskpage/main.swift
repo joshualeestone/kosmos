@@ -1528,10 +1528,24 @@ do {
           && Board.holdUntilTask("task #12 is opened") == nil && Board.holdUntilTask("card #12 is closed") == nil, "only the Mac's own words name a task")
     let why = #","onHoldBecause":"Prices come Friday""#
     check(lines(why) == ["Why: Prices come Friday"], "why")
-    check(lines(why + #","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""# + onTask5, others: open5) == ["Why: Prices come Friday", "Last confirmed today.", "Waiting for task 5 to close."], "why, how fresh, what for: in that order")
+    // kosmos#11386: today says the time, in the phone's own format; built here so the space it puts before AM is not guessed.
+    let clock = DateFormatter()
+    clock.calendar = cal
+    clock.timeZone = cal.timeZone
+    clock.setLocalizedDateFormatFromTemplate("jmm")
+    let today = "Last confirmed today at " + clock.string(from: Tasks.parseISO("2026-11-24T01:00:00.000Z")!) + "."
+    check(today.contains(":00") && !today.contains("24"), "premise: a time of day, and no date")
+    check(lines(why + #","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""# + onTask5, others: open5) == ["Why: Prices come Friday", today, "Waiting for task 5 to close."], "why, how fresh, what for: in that order")
     check(lines(why + #","onHoldConfirmedAt":"2026-11-23T23:00:00.000Z""#)?.last == "Last confirmed yesterday." && lines(why + #","onHoldConfirmedAt":"2026-11-20T23:00:00.000Z""#)?.last == "Last confirmed 4 days ago.", "in calendar days")
     check(lines(why + #","onHoldConfirmedAt":"2026-11-25T01:00:00.000Z""#) == ["Why: Prices come Friday"] && lines(why + #","onHoldConfirmedAt":"soon""#) == ["Why: Prices come Friday"], "a time ahead, or one it cannot read, says no age")
-    check(lines(#","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""#) == [], "with no reason there is no age (the board's)")
+    check(lines(#","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""#) == [], "with no reason and no wait there is no age (the board's)")
+    // kosmos#11384: with no reason, a wait still to come says it after itself; one that can come off hold does not.
+    let seen = #","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""#
+    let event = #","onHoldUntil":{"event":"the PR to merge"},"holdUntil":{"kind":"event","words":"the PR to merge","met":false}"#
+    check(lines(seen + onTask5, others: open5) == ["Waiting for task 5 to close.", today], "no reason: the wait, then how fresh")
+    check(lines(seen + event) == ["Waiting for: the PR to merge.", today], "and for an outside event")
+    check(lines(seen + at)?.count == 2 && lines(seen + at)?.last == today, "and for a time")
+    check(lines(seen + onTask5)?.count == 1 && lines(seen + onTask5.replacingOccurrences(of: "false", with: "true"), others: closed5)?.count == 1 && lines(seen + event.replacingOccurrences(of: "false", with: "true"))?.contains(today) == false, "not on a wait that is met, or whose task is gone")
     let forMe = #","onHoldForPerson":true,"onHoldSuggest":" Use the spring list ","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""#
     check(lines(why + forMe) == ["Why: Prices come Friday", "Suggested: Use the spring list."], "a hold on the person: the suggested answer, and no age")
     check(lines(#","onHoldForPerson":true,"onHoldSuggest":"Which?""#) == ["Suggested: Which?"], "its own full stop stands")
