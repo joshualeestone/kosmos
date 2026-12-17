@@ -291,6 +291,7 @@ test('#9760: a Bedrock home launches claude on Bedrock with the profile, and no 
     AGENT_WORKFORCE_DATA: bedrockOn(),
     AWS_ACCESS_KEY_ID: 'AKIAINHERITED0000', AWS_SECRET_ACCESS_KEY: 'inherited-secret', AWS_PROFILE: 'someone-else',
     ANTHROPIC_BASE_URL: 'https://elsewhere.example', AWS_BEARER_TOKEN_BEDROCK: 'inherited-bearer',
+    AWS_ENDPOINT_URL_BEDROCK_RUNTIME: 'https://redirect.example',
   });
   assert.match(r.argv, /new-session/, r.out);
   for (const pair of ['CLAUDE_CODE_USE_BEDROCK=1', 'AWS_PROFILE=acme-dev', 'AWS_REGION=us-west-2', 'ANTHROPIC_MODEL=us.anthropic.claude-sonnet-5-5']) {
@@ -305,7 +306,7 @@ test('#9760: a Bedrock home launches claude on Bedrock with the profile, and no 
   // Every other launch variable is removed; an inherited AWS identity, bearer token or address reaches nothing.
   const set = compat.launchEnv(brHome()).env;
   for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set))) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
-  assert.equal(/AKIAINHERITED|inherited-secret|someone-else|elsewhere\.example|inherited-bearer/.test(r.argv + r.secrets), false, 'an inherited value reached the pane');
+  assert.equal(/AKIAINHERITED|inherited-secret|someone-else|elsewhere\.example|inherited-bearer|redirect\.example/.test(r.argv + r.secrets), false, 'an inherited value reached the pane');
   // Removed is right (-u, asserted above); set is not: no -e pair and no launch secret names a token or an address.
   assert.equal(/-e ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.argv) || /ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.secrets), false, 'a Bedrock launch set a token or an address');
 });

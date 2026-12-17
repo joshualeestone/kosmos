@@ -407,6 +407,8 @@ test('#9760: the Bedrock row has no address and no key page; its models are Bedr
   // The exact ids, as Claude Code 2.1.351 names them for Bedrock (read from the installed program 2026-12-17). A change
   // here is a deliberate edit of the row; no live AWS account has confirmed them yet (#9760 piece 1c).
   assert.deepEqual([...v.models], ['us.anthropic.claude-sonnet-5-5', 'us.anthropic.claude-opus-5-5', 'us.anthropic.claude-haiku-5-5']);
+  // Each tier is named, and is one of the row's models.
+  for (const t of ['sonnet', 'opus', 'haiku']) { assert.ok(v.models.includes(v.tiers[t]), t); assert.match(v.tiers[t], new RegExp(t)); }
   assert.ok(v.regions.length > 0);
   for (const id of ['deepseek', 'glm', 'minimax', 'kimi']) assert.equal(compat.kindOf(compat.VENDORS[id]), 'key', id);
 });
@@ -436,6 +438,7 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   assert.deepEqual(compat.identityOf(dir), { authMode: 'aws' });
   const l = compat.launchEnv(dir);
   assert.equal(l.ok, true); assert.equal(l.model, 'us.anthropic.claude-opus-5-5');
+  assert.equal(l.env.ANTHROPIC_DEFAULT_OPUS_MODEL, 'us.anthropic.claude-opus-5-5'); assert.equal(l.env.ANTHROPIC_SMALL_FAST_MODEL, 'us.anthropic.claude-haiku-5-5');
   assert.equal(l.env.CLAUDE_CODE_USE_BEDROCK, '1'); assert.equal(l.env.AWS_PROFILE, 'acme'); assert.equal(l.env.AWS_REGION, 'us-east-2');
   assert.equal('ANTHROPIC_AUTH_TOKEN' in l.env, false); assert.equal('ANTHROPIC_BASE_URL' in l.env, false);
   for (const k of Object.keys(l.env)) assert.ok(compat.LAUNCH_VARS.includes(k), k + ' is set but not a launch variable, so nothing removes an inherited one');
@@ -451,7 +454,7 @@ test('#9760: the Bedrock check is local: it reads only AWS section names, sends 
     let r = await compat.validateLive(ep);
     assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no AWS settings yet/);
     fs.mkdirSync(nodePath.join(awsHome, '.aws'));
-    fs.writeFileSync(nodePath.join(awsHome, '.aws', 'config'), '[default]\nregion = us-east-1\n[profile other]\nsso_start_url = https://x\n');
+    fs.writeFileSync(nodePath.join(awsHome, '.aws', 'config'), '[default]\nregion = us-east-1\n[profile other]\nsso_start_url = https://x\n[profile noted] # team sso\n');
     r = await compat.validateLive(ep);
     assert.equal(r.state, compat.STATE.NONE); assert.match(r.because, /no profile called acme/);
     fs.appendFileSync(nodePath.join(awsHome, '.aws', 'config'), '[profile acme]\nsso_session = s\n');
@@ -461,6 +464,7 @@ test('#9760: the Bedrock check is local: it reads only AWS section names, sends 
     fs.writeFileSync(nodePath.join(awsHome, '.aws', 'credentials'), '[keyed]\naws_access_key_id = AKIAEXAMPLE\n');
     assert.equal((await compat.validateLive({ ...ep, profile: 'keyed' })).state, compat.STATE.UNKNOWN);
     assert.equal((await compat.validateLive({ ...ep, profile: 'default' })).state, compat.STATE.UNKNOWN);
+    assert.equal((await compat.validateLive({ ...ep, profile: 'noted' })).state, compat.STATE.UNKNOWN, 'a section line with a trailing comment');
     assert.deepEqual(sent, [], 'the Bedrock check sent a request');
     // The launch removes AWS_CONFIG_FILE, so the agent never reads a file it names: neither does the check.
     const elsewhere = nodePath.join(awsHome, 'elsewhere-config');

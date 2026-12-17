@@ -100,6 +100,7 @@ const VENDORS = Object.freeze({
     checkUrl: null,
     models: Object.freeze(['us.anthropic.claude-sonnet-5-5', 'us.anthropic.claude-opus-5-5', 'us.anthropic.claude-haiku-5-5']),
     regions: Object.freeze(['us-east-1', 'us-east-2', 'us-west-2']),
+    tiers: Object.freeze({ sonnet: 'us.anthropic.claude-sonnet-5-5', opus: 'us.anthropic.claude-opus-5-5', haiku: 'us.anthropic.claude-haiku-5-5' }),
     keyPage: null,
   }),
 });
@@ -351,13 +352,9 @@ async function validateLive(ep, opts) {
   return { state: STATE.NONE, because: `${v.name} accepted the key but does not offer ${ep.model}` };
 }
 
-/* #9760: a Bedrock account's check, LOCAL in this slice. It asks only whether the profile is one the person's AWS
-   files name (~/.aws/config "[profile x]" or "[default]", ~/.aws/credentials "[x]"); it reads section names and nothing
-   else, and never sends anything. So it can say NONE for a profile that does not exist and never CONNECTED: whether
-   AWS accepts the profile, and offers the model there, is a live check that needs a signed request and a real account
-   (#9760 piece 1c). */
 /* The default files only: the launch removes AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE (LAUNCH_VARS), so the
-   agent reads ~/.aws, and so does this, from the same home the account folders are read from. */
+   agent reads ~/.aws. Read from homeDir(), the person's home (AGENT_WORKFORCE_HOME overrides it, as it does for the
+   account folders); the agent's AWS SDK reads its own $HOME, which is the same folder when that override is unset. */
 function awsProfileNames() {
   const names = new Set();
   let readAny = false;
@@ -369,7 +366,7 @@ function awsProfileNames() {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); readAny = true; } catch { continue; }
     for (const line of text.split(/\r?\n/)) {
-      const m = /^\s*\[\s*([^\]]+?)\s*\]\s*$/.exec(line);
+      const m = /^\s*\[\s*([^\]]+?)\s*\]\s*(?:[#;].*)?$/.exec(line);   // a trailing # or ; comment is allowed
       if (!m) continue;
       const sec = m[1];
       if (isConfig) {
@@ -380,6 +377,11 @@ function awsProfileNames() {
   }
   return { names, readAny };
 }
+/* #9760: a Bedrock account's check, LOCAL in this slice. It asks only whether the profile is one the person's AWS
+   files name (~/.aws/config "[profile x]" or "[default]", ~/.aws/credentials "[x]"); it reads section names and nothing
+   else, and never sends anything. So it can say NONE for a profile that does not exist and never CONNECTED: whether
+   AWS accepts the profile, and offers the model there, is a live check that needs a signed request and a real account
+   (#9760 piece 1c). */
 function awsProfileCheck(ep) {
   const v = vendorOf(ep.vendor);
   const { names, readAny } = awsProfileNames();
@@ -501,6 +503,8 @@ const LAUNCH_VARS = Object.freeze([
   'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CODE_SKIP_BEDROCK_AUTH', 'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
   'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_ROLE_ARN', 'AWS_ROLE_SESSION_NAME', 'AWS_CONTAINER_CREDENTIALS_FULL_URI',
   'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI', 'AWS_CONTAINER_AUTHORIZATION_TOKEN', 'AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE',
+  'AWS_ENDPOINT_URL', 'AWS_ENDPOINT_URL_BEDROCK', 'AWS_ENDPOINT_URL_BEDROCK_RUNTIME', 'AWS_CA_BUNDLE',
+  'AWS_USE_FIPS_ENDPOINT', 'AWS_USE_DUALSTACK_ENDPOINT',
   /* Set, not removed: Claude Code's own background requests (updates, error reports) are not sent to Anthropic. */
   'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
 ]);
@@ -530,10 +534,10 @@ function launchEnv(dir) {
         AWS_PROFILE: a.profile,
         AWS_REGION: a.region,
         ANTHROPIC_MODEL: a.model,
-        ANTHROPIC_SMALL_FAST_MODEL: v.models[v.models.length - 1],   // the small, fast model: Haiku, last in the row
-        ANTHROPIC_DEFAULT_SONNET_MODEL: v.models[0],
-        ANTHROPIC_DEFAULT_OPUS_MODEL: v.models[1],
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: v.models[v.models.length - 1],
+        ANTHROPIC_SMALL_FAST_MODEL: v.tiers.haiku,
+        ANTHROPIC_DEFAULT_SONNET_MODEL: v.tiers.sonnet,
+        ANTHROPIC_DEFAULT_OPUS_MODEL: v.tiers.opus,
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: v.tiers.haiku,
         CLAUDE_CODE_SUBAGENT_MODEL: a.model,
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       },

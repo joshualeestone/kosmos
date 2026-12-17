@@ -19,15 +19,14 @@ of pointing ANTHROPIC_BASE_URL somewhere.
   (letters, digits, `-`, `_`, `.`, 1..64), region one of the list.
 - launchEnv for kind 'aws': CLAUDE_CODE_USE_BEDROCK=1, AWS_PROFILE, AWS_REGION, ANTHROPIC_MODEL and the small, fast,
   default and subagent model ids, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1. No ANTHROPIC_BASE_URL, no token.
-- LAUNCH_VARS (unset first) gains every AWS credential variable that would override the profile:
-  AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_BEARER_TOKEN_BEDROCK, AWS_PROFILE,
-  AWS_DEFAULT_PROFILE, AWS_REGION, AWS_DEFAULT_REGION. Unset for EVERY vendor launch, so a key vendor's agent cannot
+- LAUNCH_VARS (unset first) gains the AWS variables that pick an identity, a file, an address or a region (the
+  list in engine/anthropiccompat.js is the record; a test keeps the supervisor's copy equal to it). Unset for EVERY vendor launch, so a key vendor's agent cannot
   be pushed onto Bedrock by an inherited variable either.
 - bin/agent-supervisor.sh: the vendor case matches `.kosmos-bedrock-?*` too; for a Bedrock account nothing is a
   launch secret (there is none), the pairs go in as -e, and the AWS variables join the unset list.
 - The connection check (validateLive / checkLive) for kind 'aws' is LOCAL in this slice: the profile must be named in
   the person's ~/.aws/config or ~/.aws/credentials (read, never printed or copied). The live check
-  (GET /inference-profiles, no tokens) needs AWS SigV4 and a real account; it is slice 1c, after Josh names one.
+  (a signed read of what the account offers) needs AWS SigV4 and a real account; it is slice 1c, after Josh names one.
 - Switch: marker `compat-bedrock-on`, off. Mac only, as every vendor row.
 
 ## Slices
