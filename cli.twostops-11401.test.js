@@ -119,7 +119,7 @@ test('clause() gives what the Windows clause() gives', { skip: SKIP }, () => {
    can hide a missing clause for a later arm: give each thing read its own variable. */
 const NAMED = /(?:because|why)$/;
 const FIELD = /([A-Za-z_]\w*)=\$\(.*(?:"(?:error|because|refused|builtLeftWhy)":|\bj\.(?:error|because)\b)/;
-const INLINE = /\bj\.(?:error|because)\b[^;]*?\+ ?"\./g;   // in node: a reason, then + "." or + ". And more"
+const INLINE = /\bj\.(?:error|because)\b(?! ===)[^;{]*?\+ ?"\./g;   // in node: a reason, then + "." or + ". And more"
 function untrimmed(src) {
   const lines = src.split('\n').map((l) => (/^\s*#/.test(l) ? '' : l));
   const reasons = new Set(lines.map((l) => FIELD.exec(l)).filter(Boolean).map((m) => m[1]));
@@ -155,4 +155,5 @@ test('CONTROL: the sweep sees a read whose clause is gone, and a new join under 
   }
   const fresh = SRC + '\n_said=$(printf \'%s\' "$body" | sed -n \'s/.*"error":"\\([^"]*\\)".*/\\1/p\')\nsay "No: ${_said:-it did not say why}."\n';
   assert.deepEqual(untrimmed(fresh).bad.map((b) => b.split(' ')[1]), ['_said:']);
+  assert.deepEqual(untrimmed(SRC + '\nconsole.log("No: " + j.error + ". Try again."); process.exit(1);\n').bad.map((b) => b.split(' ')[1]), ['node:']);
 });
