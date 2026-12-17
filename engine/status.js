@@ -11126,6 +11126,15 @@ function signInLineOld(pane, dir, now, liveAuth) {
   const at = require('./oldsigninline').refusedAt(proc);
   return at !== null && at < after;
 }
+/* kosmos#11433: the same moment (a re-check of a HEALTHY account under way) for an agent that has answered since: the last
+   thing its Stop hook said is that a turn ended, and a refused turn ends in StopFailure instead (measured, 2.1.351). So the
+   refusal still on its screen is from before that answer. A turn now under way says nothing, and the line stands. */
+function answeredSinceRefusal(pane, dir, now, liveAuth) {
+  if (liveAuth !== require('./authprobe').UNCHECKED || String(pane.runner || 'claude') !== 'claude') return false;
+  if (!require('./authprobe').lastSettledHealthy(dir, now)) return false;
+  const last = selfreport.read(pane.name);
+  return last.found === true && last.state === 'idle' && last.by === 'auto' && last.because === selfreport.TURN_END_TEXT;
+}
 /* The Claude process in this pane and the login it uses, { pid, ccd }, or null until known. Asked once per run of the agent
    (the instance the supervisor stamps on its session; none: never), one ask at a time, and again after PANE_LOGIN_RETRY_MS
    when it could not be told. */
@@ -11560,7 +11569,7 @@ function snapshot() {
          evidence about the login now, so while a re-check of a HEALTHY account is under way (UNCHECKED) it stays cleared: no
          card flicker, no refusal recorded. A check that says signed out, or could not tell, is the last one settled then,
          and stands. */
-      try { if (probedDir !== undefined && signInLineOld(pane, probedDir, now, liveAuth)) liveAuth = LIVE_AUTH_HEALTHY; } catch { /* the check's own answer stands: never the tick */ }
+      try { if (probedDir !== undefined && (signInLineOld(pane, probedDir, now, liveAuth) || answeredSinceRefusal(pane, probedDir, now, liveAuth))) liveAuth = LIVE_AUTH_HEALTHY; } catch { /* the check's own answer stands: never the tick */ }
       /* #7369 review 3: a Windows refusal is remembered as cleared only by a HEALTHY check that BEGAN after it (a cached
          HEALTHY from before a new sign-out must not hide it for good); reconcileReport reads this. */
       if (typeof scrapedStatus.authSince === 'string' && probedDir !== undefined) {
