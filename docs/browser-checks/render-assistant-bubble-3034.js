@@ -164,8 +164,8 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     await boot();
     chk(await waitFor(page, () => { const b = document.getElementById('asb'); return b && !b.hidden; }, 8000), 'B2 with a guide, the bubble shows');
     const two = await bubble(page);
-    /* #3707: this guide has no picture (the fixture saves none), so the bubble shows its initial on its disc, as its
-       board card does, never a broken image. Both <img>s, and each one has really drawn. */
+    /* #3707: this guide has no picture (the fixture saves none), so its chat shows its initial on its disc, as its
+       board card does, never a broken image, and the picture has really drawn. */
     const face2 = await page.evaluate(() => [document.querySelector('#asp .asp-h img')].map((i) => ({
       src: (i.getAttribute('src') || '').slice(0, 40), svg: decodeURIComponent(i.getAttribute('src') || ''), drawn: i.complete && i.naturalWidth > 0 })));
     chk(face2.every((x) => x.src.startsWith('data:image/svg+xml') && x.drawn && />J<\/text>/.test(x.svg)), 'B2 with no picture, the guide shows its initial (J) on its disc, not a broken image (#3707)',
@@ -970,14 +970,23 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     chk(face33 && !face33.img && face33.words === '?', 'B33 the corner shows a question mark and no picture', JSON.stringify(face33));
     await page.evaluate(() => { document.body.style.paddingBottom = '3000px'; });
     const seen33 = () => page.evaluate(() => { const b = document.getElementById('asb'); return !b.hidden && getComputedStyle(b).visibility === 'visible'; });
+    // A scroll by the person, and what `read` says in the same turn as the scroll event, before a tick can repaint.
+    const inTurn33 = (by, read) => page.evaluate(([dy, src]) => new Promise((done) => {
+      window.addEventListener('scroll', () => done((0, eval)('(' + src + ')')()), { once: true });
+      window.dispatchEvent(new Event('touchmove')); window.scrollBy(0, dy);
+    }), [by, String(read)]);
     const go33 = async (y) => { await page.mouse.move(6, 420); await page.mouse.wheel(0, y - await page.evaluate(() => window.scrollY)); await page.waitForTimeout(350); return seen33(); };
     const at33 = async () => ({ top: await go33(0), down: await go33(600), more: await go33(900), up: await go33(840), downAgain: await go33(1000), end: await go33(0) });
     const wide33 = await at33();
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });
+    await go33(600);
+    await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });
+    chk(await inTurn33(-300, () => document.getElementById('asb').style.bottom) === '431px', 'B33 CONTROL: on a computer a scroll does not move it');
     chk(Object.values(wide33).every(Boolean), 'B33 CONTROL: on a computer it stays put however the page moves', JSON.stringify(wide33));
     await page.setViewportSize({ width: 390, height: 844 });
     const phone33 = await at33();
     chk(JSON.stringify(phone33) === JSON.stringify({ top: true, down: false, more: false, up: true, downAgain: false, end: true }), 'B33 on a phone: gone on the way down, back on the way up and at the top', JSON.stringify(phone33));
-    await go33(600);
+    chk(await go33(600) === false, 'B33 premise: away before the reply');
     await page.evaluate(() => { ASB.dot = true; asbPaint(); });
     await page.waitForTimeout(350);
     chk(await seen33() && await go33(900), 'B33 a reply waiting brings it back, and it stays while the page goes down');
@@ -991,7 +1000,24 @@ const waitFor = (page, fn, ms = 6000) => page.waitForFunction(fn, null, { timeou
     await page.waitForTimeout(250);
     chk(await page.evaluate(() => getComputedStyle(document.getElementById('asb-close')).visibility) === 'hidden', 'B33 and its X goes with it');
     await page.evaluate(() => { document.getElementById('asb').style.bottom = '431px'; });   // where the last page had put it
-    chk(await go33(900) && await page.evaluate(() => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
+    chk(await inTurn33(-100, () => document.getElementById('asb').style.bottom) !== '431px', 'B33 coming back, it finds its place again');
+    await inTurn33(200, () => true);
+    await page.waitForTimeout(250);
+    chk(!(await seen33()), 'B33 a finger sends it away as a wheel does');
+    // The end of the page: an iPhone goes past it and springs back. Chromium cannot, so the page is told it did.
+    chk(await go33(99999) === false, 'B33 premise: away at the end of the page');
+    chk(await page.evaluate(() => {
+      const end = window.scrollY, b = document.getElementById('asb'), real = Object.getOwnPropertyDescriptor(window, 'scrollY');
+      for (const y of [end + 70, end + 30, end]) { Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y }); window.dispatchEvent(new Event('wheel')); window.dispatchEvent(new Event('scroll')); }
+      Object.defineProperty(window, 'scrollY', real);
+      return b.classList.contains('away') && window.scrollY === end;
+    }), 'B33 springing back from the end of the page does not bring it back');
+    // Off, the page scrolled down, and on again (its switch is far down Settings): there at once.
+    await go33(0);
+    await page.evaluate(() => { window.b33Shows = asbShows; asbShows = () => false; asbPaint(); });
+    await go33(900);
+    await page.evaluate(() => { asbShows = window.b33Shows; asbPaint(); });
+    chk(await seen33(), 'B33 switched on far down a page, it shows at once');
     chk(await go33(1200) === false, 'B33 premise: away as the chat opens');
     await page.evaluate(() => { document.getElementById('asb-close').classList.remove('on'); asbOpen(); });
     await page.click('#asp-fold');

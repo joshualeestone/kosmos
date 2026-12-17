@@ -2270,7 +2270,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
   .tipcard .tip-arrow { display: none; }
 }
 /* #3034 (Josh, 2026-09-24: 16:05 "bottom-right app-wide", 18:02 "I love it" on the mock): the setup
-   assistant. A bubble with the guide's picture in the corner of every screen, and a small chat that opens
+   assistant. A bubble in the corner of every screen, and a small chat with the guide's picture that opens
    in place so the page stays usable beside it. Design: chaoskosmos-site design/setup-assistant.html.
    Built at runtime into #asblayer (as the tips layer is). Stacked below the tip card and halo (45/46)
    and every dialog backdrop (50/60), so the tour, a tip or a dialog always sits over it. */
@@ -105593,7 +105593,7 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
 });
 
 /* ---- #3034: the setup assistant (the Mac UI; the guide itself is Renet's, #3666) -------------
-   A bubble with the guide's picture in the corner of every screen and a small chat that opens in
+   A bubble in the corner of every screen and a small chat with the guide's picture that opens in
    place. The guide is an ordinary agent, so the chat IS its direct-message thread
    (/api/agent/<session>/thread); only the frame is new. Nothing shows unless the board names a
    guide (GET /api/setup-guide; until #3660 creates guides, no install has one) AND the person has
@@ -105893,7 +105893,7 @@ function asbPaint() {
     /* Whatever hid it (a guide gone, the hosted assistant no longer offered, first run), the keyboard goes back
        to the page rather than falling to nowhere. */
     const hadFocus = !!document.activeElement && !!document.activeElement.closest('#asblayer');
-    bub.hidden = true; panel.hidden = true; document.getElementById('asb-nudge').hidden = true;
+    bub.hidden = true; bub.classList.remove('away'); panel.hidden = true; document.getElementById('asb-nudge').hidden = true;
     asbCloseShow(false); asbCloseMsgClear();   // #4496: never an X, or its words, without its bubble
     ASB.open = false; ASB.wasWorking = false; ASB.saidSignIn = '';   // so a chat that comes back is announced afresh
     if (hadFocus) setTimeout(asbFocusPage, 0);
@@ -106489,22 +106489,25 @@ function asbCloseShow(on) {
 }
 /* kosmos#11315: on a phone the bubble leaves while the person scrolls the page down. It is back on the first scroll up,
    at the top of the page, when a reply is waiting and when the chat opens. Only a finger or a wheel sends it away: the page
-   scrolls itself too (to a new line, above the keyboard), and so does a screen reader, whose user would lose the button.
-   The stylesheet makes .away mean something only at a phone's width. */
+   scrolls itself too (to a new line, above the keyboard), and a keyboard scrolls it, whose user would lose the button. */
 function asbAwayWatch() {
+  const phone = window.matchMedia('(max-width: 40rem)');   // the stylesheet's width for .away
   let last = window.scrollY, hand = 0;
   const byHand = () => Date.now() - hand < 400;   // Chrome on Android reports a moving finger only every 200 ms
   for (const kind of ['touchmove', 'wheel']) window.addEventListener(kind, () => { hand = Date.now(); }, { passive: true });
   window.addEventListener('scroll', () => {
     if (byHand()) hand = Date.now();   // the glide after the finger lifts is the person's scroll still
-    const y = Math.max(0, window.scrollY), by = y - last;
+    // Held to the page's own ends: an iPhone goes past them and springs back, and springing back is not a scroll up.
+    const y = Math.max(0, Math.min(window.scrollY, document.documentElement.scrollHeight - window.innerHeight)), by = y - last;
     if (Math.abs(by) < 8 && y > 8) return;   // a finger resting, not a direction
     last = y;
-    const bub = document.getElementById('asb'), down = by > 0 && y > 8;
-    if (down && !byHand()) return;
-    const was = bub.classList.contains('away');
-    bub.classList.toggle('away', down && !ASB.dot && !ASB.open);
-    if (was && !down) asbLift(bub);   // its place was measured before the page moved
+    const bub = document.getElementById('asb');
+    if (by > 0 && y > 8) {
+      if (phone.matches && byHand() && !bub.hidden && !ASB.dot) bub.classList.add('away');
+    } else if (bub.classList.contains('away')) {
+      bub.classList.remove('away');
+      asbPaint();   // its place was measured before the page moved
+    }
   }, { passive: true });
 }
 function asbCloseWire() {

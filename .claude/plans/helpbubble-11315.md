@@ -27,4 +27,9 @@ waits for his answer, the phone half does not. If he keeps the photo, only the p
 ## Review round 1 (sonnet, blind)
 No fault in the question mark. Fixed, each with a B33 check: the bubble stayed away after the chat was opened and closed, and
 lost the keyboard with it; the page's own scrolls hid it; the X could stay without it. It now finds its place again as it
-comes back. Left: a bounce at the end of the page shows it for a moment.
+comes back.
+
+## Review round 2 (opus, blind)
+No blocker. Fixed, each with a B33 check: switched on far down a page it did not show; springing back from the end of the page
+brought it back over the list; on a computer a scroll moved it without its "Need help?". Three comments still said the picture
+is in the bubble. Left: TalkBack's two-finger scroll may count as a finger, untested; one scroll up brings the button back.

@@ -34252,7 +34252,7 @@ const server = http.createServer(async (req, res) => {
     });
     return;
   }
-  /* The bundled picture of Josh (#3660): the hosted setup assistant's face in the bubble while no guide agent
+  /* The bundled picture of Josh (#3660): the hosted setup assistant's face in its chat while no guide agent
      exists to carry it (a guide's own picture comes from /api/agent/<name>/avatar). */
   if (pathname === '/icons/setup-guide-avatar.jpg' && (req.method === 'GET' || req.method === 'HEAD')) {
     fs.readFile(path.join(__dirname, 'web', 'icons', 'setup-guide-avatar.jpg'), (err, buf) => {
