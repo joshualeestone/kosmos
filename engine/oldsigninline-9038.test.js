@@ -193,6 +193,10 @@ test('kosmos#11433: an agent that has answered since the old line stays calm thr
     report({ state: 'blocked', on: 'provider api (authentication_failed)', owner: 'provider' });
     assert.ok(failed(await ticks(5 * MIN)) > 0, 'a new refusal was hidden');
     report({ state: 'idle', because: 'finished responding' });
+    say(S1, asked(), refused());   // and this one's report never reached the board
+    assert.ok(failed(await ticks(5 * MIN)) > 0, 'a new refusal was hidden by an older answer');
+    say(S1, asked(), answered());
+    assert.equal(failed(await ticks(5 * MIN)), 0, 'CONTROL: answered again');
     live = NONE;
     assert.ok(failed(await ticks(5 * MIN)) > 0, 'a check that says signed out was overruled');
   } finally { fs.rmSync(selfreport.fileFor('worker'), { force: true }); }

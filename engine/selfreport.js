@@ -193,7 +193,7 @@ function isAutoProviderBlock(standing) {
     && standing.state === 'blocked'
     && standing.by === 'auto'
     /* Reviews 7 and 10: only the kinds a later successful turn really ends (a server error, an overload, a timeout, a
-       network failure). Everything else (a usage limit or a sign-in, held by #5805 and #5948; billing; a bad request)
+       network failure). Everything else (a usage limit, or another runner's sign-in, held by #5805 and #5948; billing; a bad request)
        needs someone to act, and whether a turn ending on it fires Stop is not measured, so it keeps its block. A Claude
        agent's sign-in is measured: isClaudeSignInBlock. */
     && TRANSIENT_PROVIDER_BLOCK.test(String(standing.on || ''));
