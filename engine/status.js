@@ -1938,7 +1938,11 @@ async function snapshotUnheld({ after = false } = {}) {
 const COMPOSER_RULE = /^─{10,}/;
 /* #6256 item 6: `dimIn` is the dim state the row starts in. tmux's capture writes an escape only where the style
    changes, carried across row ends, so a dim run that wraps onto a second row has no escape of its own there. */
+/* kosmos#11430: where Claude Code draws its own cursor, the first letter of its dim suggestion is drawn inverse, with the
+   rest dim right after it. That letter is the suggestion's. A typed letter under the cursor is followed by a plain reset. */
+const CURSOR_ON_SUGGESTION = /(\x1b\[(?:0;)?7m(?:\x1b\[[0-9;:]*m)*)[^\x1b](?=\x1b\[(?:0;)?2m)/gu;
 function visibleWithoutDim(line, dimIn = false, state = null) {
+  line = line.replace(CURSOR_ON_SUGGESTION, '$1');
   let out = '';
   let dim = dimIn;
   const re = /\x1b\[([0-9;:]*)m/g;   // the colon form (38:5:246) too

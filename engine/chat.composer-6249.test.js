@@ -349,6 +349,24 @@ test('#6249 round 1: dim in a combined code, and the other reset forms', () => {
   for (const [row, want] of cases) assert.equal(chat.composerText(row + RULE80).text, want, JSON.stringify(row));
 });
 
+/* The rows below are Claude Code 2.1.351's, captured by tmux in an 80x24 window with its own cursor (no native cursor). */
+test('#11430: a suggestion under the cursor Claude Code draws is not typed text, and typed text under it still is', () => {
+  const RULE80 = '\n' + RULE + '\n';
+  const M = '\x1b[39m\u276f\u00a0';
+  const cases = [
+    [M + '\x1b[7mO\x1b[0;2mnce fixed, resend your message\x1b[0m', ''],
+    [M + '\x1b[2mOnce fixed, resend your message\x1b[0m', ''],   // the native cursor
+    [M + '\x1b[7m \x1b[0m', ''],
+    [M + 'O\x1b[7m \x1b[0m', 'O'],
+    [M + '\x1b[7mO\x1b[0m', 'O'],   // one typed letter, the cursor moved back onto it
+    [M + '\x1b[7my\x1b[0mes', 'yes'],
+    [M + '/com\x1b[7mp\x1b[0m', '/comp'],
+  ];
+  for (const [row, want] of cases) assert.deepEqual(chat.composerText(row + RULE80), { ok: true, text: want }, JSON.stringify(row));
+  // Not captured: a completion after typed words, drawn the same way.
+  assert.equal(chat.composerText(M + 'look at @READ\x1b[7mM\x1b[0;2mE.md\x1b[0m' + RULE80).text, 'look at @READ');
+});
+
 test('#6249 round 1: no retry Enter once the pane is no longer an agent\'s (async, where the retry lives)', async () => {
   const board = fleet.install([fleet.agent('al', { state: 'idle' })]);
   try {
