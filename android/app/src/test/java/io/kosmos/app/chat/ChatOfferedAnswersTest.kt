@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -107,6 +108,18 @@ class ChatOfferedAnswersTest {
         assertFalse("no word is cut", layouts.single().hasVisualOverflow)
         button(longest).performClick()
         assertEquals(listOf(longest), pressed.map { it.second })
+    }
+
+    /** The chat opens on what it had, without buttons, and the read then brings them onto the newest message (seen on an emulator). */
+    @Test fun buttonsThatArriveOnTheNewestMessageAreScrolledIntoView() {
+        val talk = (10..40).map { said("Note number $it.", "2026-12-05T09:$it:00.000Z") }.toTypedArray()
+        val full = thread(*talk, ask(longest, "Hold it", "Neither"))
+        state = ChatPoller.State(thread = Chat.withoutChoices(full))
+        show(scale = 2f)
+        rule.onNodeWithText("Shall I send it?", substring = true).assertIsDisplayed()
+        button("Neither").assertDoesNotExist()
+        rule.runOnIdle { state = state.copy(thread = full) }
+        button("Neither").assertIsDisplayed()
     }
 
     @Test fun theWakeHelloIsKosmossLineAndATypedHelloIsThePersons() {
