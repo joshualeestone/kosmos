@@ -43,14 +43,21 @@ async function arm(browser, cloud) {
     settingsGo('plus');
     document.getElementById('plus-data-lives').click();
     const opened = !document.getElementById('s-sec-mac').hidden && document.activeElement === box;
-    const toggles = {};
-    for (const [row, id] of [['feedback-row', 'feedback-toggle'], ['community-row', 'community-toggle']]) {
-      document.getElementById(id).hidden = false;   // the board shows it once it has read the setting
-      settingsGo('mac');
-      box.querySelector('a[href="#' + row + '"]').click();
-      toggles[row] = !document.getElementById('s-sec-automation').hidden && document.activeElement.id === id;
+    const groups = {};
+    for (const h of box.querySelectorAll('h5')) {
+      const list = box.querySelector('ul[aria-labelledby="' + h.id + '"]');
+      groups[h.textContent] = [...list.children].map((li) => {
+        const a = li.querySelector('a[href^="#"]');
+        if (!a) return { line: li.querySelector('b').textContent, opens: null };
+        const sw = document.querySelector(a.getAttribute('href') + ' button');
+        for (let n = sw; n; n = n.parentElement) if (!n.matches('.dsec')) n.hidden = false;   // the board shows it once it has read the setting
+        sw.disabled = false;
+        settingsGo('mac');
+        a.click();
+        return { line: li.querySelector('b').textContent, opens: document.activeElement === sw };
+      });
     }
-    return { text, closed, names, toggles, drawn, plus, opened };
+    return { text, closed, names, groups, drawn, plus, opened };
   }, cloud);
   await page.close();
   return Object.assign(got, { errors });
@@ -70,12 +77,14 @@ async function arm(browser, cloud) {
   check('cloud: never says we do not store the data, or cannot read it', !STORE.test(cloud.text) && !SEALED.test(cloud.text), cloud.text);
   for (const [n, t] of [['own computer', own.text], ['cloud', cloud.text]]) {
     check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
-    check(`${n}: the list is shown, all eleven lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.', 'Your internet address.'].every((w) => t.includes(w)), t);
+    check(`${n}: the list is shown, all twelve lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Phone notifications.', 'Invites to a project.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.', 'Your internet address.'].every((w) => t.includes(w)), t);
   }
   check('cloud: no line calls the machine "this computer"', /this computer/.test(own.text) && !/this computer/.test(cloud.text), cloud.text);
   check('closed: the hard part of a line shows without More, and the rest does not', /it can mention your work/.test(own.closed) && /community is public/.test(own.closed) && /It can't be turned off/.test(own.closed) && !/kind of business/.test(own.closed) && /kind of business/.test(own.text), own.closed);
   check('each More says what it is about, and no two read the same', own.names.length > 4 && new Set(own.names).size === own.names.length && own.names.every((n) => /^More about /.test(n)), own.names.join(' | '));
-  check('"Automation" opens the switch the line is about', own.toggles['feedback-row'] && own.toggles['community-row'], JSON.stringify(own.toggles));
+  const ON = own.groups['On until you turn it off'], USE = own.groups['Only if you use it'], ALWAYS = own.groups.Always;
+  check('every line under "On until you turn it off" has a link that opens its switch', ON.length === 3 && ON.every((l) => l.opens === true), JSON.stringify(ON));
+  check('no line in the other groups claims a switch', USE.length === 6 && ALWAYS.length === 3 && USE.concat(ALWAYS).every((l) => l.opens === null), JSON.stringify([USE, ALWAYS]));
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
   check('no page errors', own.errors.length + cloud.errors.length === 0, own.errors.concat(cloud.errors).join(' | '));

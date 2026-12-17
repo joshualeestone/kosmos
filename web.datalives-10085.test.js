@@ -35,7 +35,7 @@ const COVERS = {
   'engine/companycommunity.js': 'Community posts.',
   'engine/createdbeacon.js': 'A start signal.',
   'engine/enrolsign.js': NOTHING + 'the public key of a device an admin adds, and their signature',
-  'engine/federation.js': 'Names.',
+  'engine/federation.js': 'Invites to a project.',
   'engine/fedmembers.js': SEALED + 'asks who is on a shared project and removes one, by id',
   'engine/fedseats.js': SEALED + 'asks which computers share a project',
   'engine/feedbacksend.js': 'Daily report.',
@@ -55,7 +55,7 @@ const COVERS = {
   'engine/personalbackupkey.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
   'engine/personalrestore.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
   'engine/personalrestorejob.js': OFF + 'KOSMOS_PERSONAL_BACKUP',
-  'engine/phonenotify.js': 'Names.',
+  'engine/phonenotify.js': 'Phone notifications.',
   'engine/remote.js': 'Your Kosmos+ account.',
   'engine/roles.js': NOTHING + 'an address shown to the person',
   'engine/stepup.js': 'Your Kosmos+ account.',
@@ -87,7 +87,7 @@ test('every line of the box has a sender, and every sender a line', () => {
 test('the start signal and the count of agents: what is sent is what the box says', () => {
   const { payload } = require('./engine/createdbeacon');
   assert.deepEqual(Object.keys(payload(3)).filter((k) => k !== 'internal').sort(), ['count', 'guide', 'installId', 'os', 'version']);
-  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'The total, sent when', 'carries the same random ID', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'The total so far, sent when', 'carries the same random ID', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('the status report a connected computer sends holds no field the box has not been read against', () => {

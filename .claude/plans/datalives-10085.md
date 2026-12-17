@@ -29,9 +29,11 @@ The facts table on the card (2026-12-17), measured from the code. A line with no
 - The list is in three groups, by what a person can do: on until you turn it off, only if you use it, always (Mona Lisa's
   design look on #11359). The hard part of each line stays in view ("it can mention your work", "public", "can't be turned
   off"); the rest is under More at the end of the line. Not one "show more" over the whole list: on this subject that
-  would read as hiding it. "Automation" opens the switch itself.
-- More sits inside its sentence, not on a row of its own. On a phone the box went from 3,418 to 2,932 pixels (at 2x). A row
-  each gave 3,284. Cutting further would put the hard part behind a click.
+  would read as hiding it. "Automation" and "Notifications" open the switch itself.
+- A line goes under "On until you turn it off" only if it links to its switch; the browser check opens each one. So the
+  agent count sits under Always: its box skips one send, and the next one counts every agent.
+- More sits inside its sentence, not on a row of its own: a row each saved almost nothing on a phone. Cutting further
+  would put the hard part behind a click.
 
 ## Weakest part
 The list is words, not a reading of the switches. web.datalives-10085.test.js fails when a new file names one of our

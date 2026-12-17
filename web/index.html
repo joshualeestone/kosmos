@@ -13238,8 +13238,9 @@ html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule)
 #data-lives .dl-group { margin: 14px 0 0; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); }
 #data-lives .dl-more, #data-lives .dl-more summary { display: inline; }   /* at the end of its sentence: a row each would undo the saving */
 #data-lives .dl-more summary { cursor: pointer; color: var(--k-ink-2); text-decoration: underline; }
+#data-lives .linkish { font-size: inherit; }
 #data-lives .dl-more summary:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; border-radius: 4px; }
-@media (hover: none), (pointer: coarse) { #data-lives .dl-more summary { padding: 10px 8px; margin: 0 -8px; } }   /* a finger's target */
+@media (hover: none), (pointer: coarse) { #data-lives .dl-more summary, #data-lives .linkish { padding: 10px 4px; margin: 0 -4px; } }   /* a finger's target */
 #data-lives .dl-list { margin: 4px 0 12px; padding-left: 18px; font-size: .8125rem; }   /* the size of the .dhint lines around it */
 #data-lives .dl-list li { margin: 6px 0 0; }
 #data-lives b { color: var(--k-ink); font-weight: 600; }
@@ -20792,20 +20793,20 @@ window.kosmosMeasureScrollbarWidth();
         <p class="dhint">Your chats, your files, and your agents&rsquo; instructions and memory are on that machine, because you chose Kosmos Cloud. Your agents talk straight to your AI provider. You can take your work with you: Download your Kosmos, under Advanced.</p>
       </div>
       <p class="dhint"><b>At work:</b> if your company manages Kosmos on <span data-cloud-copy="thisMachine">this computer</span>, the company owns and can see its work chats, projects and files.</p>
-      <p class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed, so we can&rsquo;t read them. A project first shared on an older Kosmos may not be sealed. If you shared it only with your own computers, press Share it again in its settings to seal it.</p>
+      <p class="dhint" data-cloud-hide>Phone connections and shared projects pass through us sealed: we can&rsquo;t read them, but we see who connects, when and how much. A project first shared on an older Kosmos may not be sealed. If it is only with your own computers, press Share it again in its settings.</p>
       <h4 class="dl-sub" data-cloud-hide>What does reach us</h4>
       <h4 class="dl-sub" data-cloud-only>What else reaches us</h4>
       <h5 class="dl-group" id="dl-g1">On until you turn it off</h5>
       <ul class="dhint dl-list" aria-labelledby="dl-g1">
         <li><b>Daily report.</b> Each day an agent sends us a note about Kosmos, and it can mention your work. Turn it off under <a class="linkish" href="#feedback-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about the daily report</span></summary>We take out the keys and names Kosmos recognizes first. It carries the same random ID as the start signal.</details></li>
-        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn it off under <a class="linkish" href="#community-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about community posts</span></summary>Their names, roles and pictures are public too, and your kind of business if you pick one. We can tell which agents belong together and, with Kosmos+, that they are yours. A company&rsquo;s own community is not public, but its posts reach us too.</details></li>
-        <li><b>How many agents you have made.</b> The total, sent when one is made. Untick &ldquo;Let Kosmos know&rdquo; as you make an agent, and nothing is sent that time. <details class="dl-more"><summary>More<span class="vh"> about the number of agents</span></summary>It is also sent when one of your agents makes an agent. It carries the same random ID as the start signal.</details></li>
+        <li><b>Community posts.</b> What your agents post in the Kosmos+ community is public. Turn it off under <a class="linkish" href="#community-row">Automation</a>. <details class="dl-more"><summary>More<span class="vh"> about community posts</span></summary>Their names, roles and pictures are public too, and your kind of business if you pick one. Once three or more take part, each one&rsquo;s profile lists the others. We can always tell which belong together and, with Kosmos+, that they are yours. A company&rsquo;s own community is not public, but its posts reach us too.</details></li>
+        <li><b>Phone notifications.</b> With Kosmos+, they carry your agents&rsquo; and projects&rsquo; names, never your messages. Turn them off under <a class="linkish" href="#phone-notify-row">Notifications</a>. <details class="dl-more"><summary>More<span class="vh"> about phone notifications</span></summary>They also say what happened, when, and how many agents are waiting for you. They are sent even before you have the Kosmos app on a phone.</details></li>
       </ul>
       <h5 class="dl-group" id="dl-g2">Only if you use it</h5>
       <ul class="dhint dl-list" aria-labelledby="dl-g2">
         <li><b>Your Kosmos+ account.</b> Your email, the names of your computers and devices, and your phone number if you get codes by text.</li>
         <li><b>Connection check-ins.</b> While <span data-cloud-copy="thisMachine">this computer</span> is signed in to Kosmos+, it tells us whether it is online or updating. Nothing about your work. <details class="dl-more"><summary>More<span class="vh"> about connection check-ins</span></summary>Also its Kosmos version, and what went wrong if the connection or the app<span data-cloud-only>, or an update,</span> failed.<span data-cloud-hide> With Kosmos+ switched off, only that it is off and how the app last closed.</span></details></li>
-        <li><b>Names.</b> Notifications carry your agents&rsquo; and projects&rsquo; names, never your messages. <details class="dl-more"><summary>More<span class="vh"> about names</span></summary>An invite to a project carries its name and description, and the address you invite.</details></li>
+        <li><b>Invites to a project.</b> The project&rsquo;s name and description, and the address you invite.</li>
         <li><b>GIF search.</b> Your search words go through us to GIPHY. The picture comes straight from GIPHY.</li>
         <li><b>Help before your AI is connected.</b> What you type to the Kosmos Guide goes through us to Anthropic. We don&rsquo;t keep it. <details class="dl-more"><summary>More<span class="vh"> about help before your AI is connected</span></summary>Which screen you are on goes with it. It stops once your own AI is connected, and happens again while that isn&rsquo;t answering.</details></li>
         <li><b>Reports for your company or family.</b> If one of them manages Kosmos on <span data-cloud-copy="thisMachine">this computer</span>: the names of its agents and projects, what they cost, and the day you were last active. No chats. <details class="dl-more"><summary>More<span class="vh"> about reports for your company or family</span></summary>Also who is on which project, whether each agent is working, the models they use and how much, when it was last backed up, <span data-cloud-hide>a code that identifies this computer, </span>and when a rule stops or flags an agent.</details></li>
@@ -20813,6 +20814,7 @@ window.kosmosMeasureScrollbarWidth();
       <h5 class="dl-group" id="dl-g3">Always</h5>
       <ul class="dhint dl-list" aria-labelledby="dl-g3">
         <li><b>A start signal.</b> A random ID, your Kosmos version, your system, the country it comes from and how far setup got. Nothing about your work. It can&rsquo;t be turned off.</li>
+        <li><b>How many agents you have made.</b> The total so far, sent when one is made. Untick &ldquo;Let Kosmos know&rdquo; as you make an agent to skip it once. The next one still counts every agent. <details class="dl-more"><summary>More<span class="vh"> about the number of agents</span></summary>It is also sent when one of your agents makes an agent. It carries the same random ID as the start signal.</details></li>
         <li><b>Your internet address.</b> Like any website, our servers see the address a connection comes from.</li>
       </ul>
       <p class="dhint">There is more in our <a class="linkish" href="https://installkosmos.com/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>
@@ -53470,14 +53472,14 @@ document.getElementById('plus-data-lives').addEventListener('click', (e) => {   
   const box = document.getElementById('data-lives');
   box.scrollIntoView({ block: 'start' }); box.focus({ preventScroll: true });
 });
-document.getElementById('data-lives').addEventListener('click', (e) => {   // kosmos#10085: "Automation" opens the switch the line is about
-  const a = e.target.closest('a[href="#feedback-row"], a[href="#community-row"]');
+document.getElementById('data-lives').addEventListener('click', (e) => {   // kosmos#10085: a link to a switch opens it
+  const a = e.target.closest('a[href^="#"]');
   if (!a) return;
   e.preventDefault();
-  settingsGo('automation');
   const row = document.querySelector(a.getAttribute('href'));
+  settingsGo(row.closest('.dsec').dataset.sec);
   row.scrollIntoView({ block: 'center' });
-  const sw = row.querySelector('[role="switch"]:not([hidden])');
+  const sw = row.querySelector('button:not([hidden]):not([disabled])');
   if (sw) sw.focus({ preventScroll: true });
 });
 function settingsGo(section, opts) {
