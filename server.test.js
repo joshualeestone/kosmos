@@ -10756,6 +10756,34 @@ test('#3723 no link preview is fetched for Kosmos\'s account line (it quotes scr
   }
 });
 
+test('#11353 an agent that asks about a refused step shows its own question, with the refusal still on its screen', async () => {
+  const chatEngine = require('./engine/chat');
+  const selfreportEngine = require('./engine/selfreport');
+  const path = require('node:path');
+  const screen = fs.readFileSync(path.join(__dirname, 'test-support', 'claude-screens', 'call-refused-by-rule-short-80x50-2.1.351.txt'), 'utf8');
+  const ASK = 'A rule refused one step: posting the bakery note. May I post it?';
+  const board = fleet.install([fleet.agent('zeta', { state: 'needs_you' })]);
+  let shown = screen;
+  chatEngine.setRunner((args) => ({ ran: true, spawnFailed: false, status: 0, out: args[0] === 'capture-pane' ? shown : '', err: '' }));
+  chatEngine.setDryRun(false);
+  try {
+    assert.equal(selfreportEngine.record('zeta', { state: 'needs_you', because: ASK }).recorded, true, 'CONTROL: the report is kept');
+    const body = JSON.parse((await req('/api/agent/zeta/thread')).body);
+    const q = body.messages.find((m) => m.kind === 'question');
+    assert.ok(q, 'the question is in the conversation');
+    assert.equal(q.text, ASK, 'in the agent\'s own words, not its raw screen');
+    // CONTROL: a real prompt on the screen still comes before the reported words.
+    shown = fs.readFileSync(path.join(__dirname, 'test-support', 'claude-screens', 'permission-prompt-bash-2.1.296.txt'), 'utf8');
+    const live = JSON.parse((await req('/api/agent/zeta/thread')).body).messages.find((m) => m.kind === 'question');
+    assert.ok(live && /Do you want to proceed\?/.test(live.text), 'the live prompt is what the person is shown');
+  } finally {
+    chatEngine.setRunner(null);
+    fs.rmSync(selfreportEngine.fileFor('zeta'), { force: true });
+    fleet.restore();
+    void board;
+  }
+});
+
 test('#3419 a needs_you agent’s thread payload carries its question as a message row', async () => {
   // The engine half of #3419: the agent's question shows AS A MESSAGE in the
   // dialog, not only via the interruptive "waiting on an answer" banner. Read back
