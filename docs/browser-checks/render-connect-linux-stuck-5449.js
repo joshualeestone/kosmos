@@ -391,6 +391,135 @@ function check(name, pass, detail) {
       await ctx8.close();
     }
 
+    // 8. #11324: what Claude's own sign-in does while another provider's form is open with a key half typed: it fails, its code
+    //    step comes, its link comes after that, Connect is answered late, and a Cancel is refused. The form stays where it is.
+    //    Once the form closes (or the step is left and met again) the box is brought into view, once. CONTROL: with the guard
+    //    and the holding off, the page leaves the field.
+    const CODE = { phase: 'signin-awaiting-code', platform: 'darwin' }, LINK = { ...CODE, url: 'https://claude.ai/oauth/authorize?x=1' };
+    const FAILED = { phase: 'stuck', platform: 'darwin', canRunClaude: true, because: 'The sign-in page closed before it finished.' };
+    const OPENED = { phase: 'signin-browser-open', platform: 'darwin' };
+    const EVENTS = {
+      'a failed sign-in': { poll: [FAILED] }, 'the code step': { poll: [LINK] }, 'its link, after the code step': { poll: [CODE, LINK] },
+      "Connect's late answer": { start: LINK }, "Connect's late answer, a download first": { start: { needsInstallConfirm: true }, owes: false },
+      'a refused Cancel': { cancel: OPENED, owes: false },
+    };
+    for (const [width, height, which, pre] of [[390, 844, 'google', 'gemini'], [1024, 640, 'xai', 'grok']]) {
+      for (const [name, ev] of Object.entries(EVENTS)) {
+        for (const on of [true, false]) {
+          const ctx9 = await browser.newContext({ viewport: { width, height } });
+          const wiz = await ctx9.newPage();
+          await wiz.goto('file://' + PAGE);
+          await wiz.evaluate(async ([provider, e, guarded]) => {
+            const css = document.createElement('style');
+            css.textContent = '#firstrun .fr-body, #firstrun .fr-body * { overflow-anchor: none !important; }';
+            document.head.append(css);
+            window.FRAMES = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+            window.NOW = { phase: 'idle' };
+            const ok = (body) => ({ ok: true, json: async () => body }), late = new Promise((r) => { window.ANSWER = r; });
+            window.fetch = async (u) => {
+              if (String(u) === '/api/connect') return ok(window.NOW);
+              if (/connect\/(start|cancel)$/.test(String(u))) { await late; return ok(/start$/.test(String(u)) ? e.start : e.cancel); }
+              throw new Error('no board');
+            };
+            // The poll is driven by hand, one look at a time.
+            const every = window.setInterval;
+            window.setInterval = (f, ms, ...a) => { if (ms === 1000 && /FR_CONN_SEQ/.test(String(f))) { window.LOOK = f; return every(() => {}, 1e6); } return every(f, ms, ...a); };
+            if (!guarded) { frMayMoveToClaude = () => true; frHoldOpenForm = (paint) => paint(); }
+            const real = frConnRevealCode; window.MOVES = 0;
+            frConnRevealCode = () => { window.MOVES += 1; real(); };
+            frOpen(); frGo(1); frGo(5); await window.FRAMES();
+            if (e.poll) frConnWatch();
+            if (e.start) frConnectStartConfirmed(false);
+            if (e.cancel) { frPaintConnect(e.cancel); frConnCancel(); }
+            await window.FRAMES();
+            frKeyedChoose(provider, 'key');
+          }, [which, ev, on]);
+          await wiz.locator(`#fr-${pre}-key`).click();
+          await wiz.keyboard.type('half-a-k');
+          const got = await wiz.evaluate(async ([id, e]) => {
+            const body = document.querySelector('#firstrun .fr-body'), el = document.getElementById(id), sub = document.getElementById('fr-sub');
+            const sees = (x) => { const b = body.getBoundingClientRect(), r = x.getBoundingClientRect(); return r.height > 0 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; };
+            const place = () => el.getBoundingClientRect().top - body.getBoundingClientRect().top;
+            await window.FRAMES();
+            body.scrollTop += el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1; await window.FRAMES();
+            const before = sees(el), from = place(), was = sub.innerHTML; window.MOVES = 0;
+            if (e.poll) for (const st of e.poll) { window.NOW = st; await window.LOOK(); await window.FRAMES(); } else { window.ANSWER(); await window.FRAMES(); }
+            const out = { before, drawn: sub.innerHTML !== was, after: sees(el), slid: Math.round(place() - from), moves: window.MOVES,
+              open: !document.getElementById(id.replace('-key', '-flow')).hidden, typed: el.value === 'half-a-k', focus: document.activeElement === el,
+              boxBeside: sees(sub) };
+            frCollapseProviders(); await window.FRAMES();
+            out.closed = window.MOVES; out.box = sees(document.getElementById('fr-conn-code') || sub);
+            frGo(1); frGo(5); await window.FRAMES();
+            out.again = window.MOVES;
+            return out;
+          }, [`fr-${pre}-key`, ev]);
+          const at = `${engine} ${width}x${height} ${pre} a key half typed, ${name}`;
+          if (on) {
+            check(`${at}: the form stays where it is`, got.before && got.drawn && got.after && Math.abs(got.slid) <= 1 && got.moves === 0 && got.open && got.typed && got.focus, JSON.stringify(got));
+            const want = ev.owes === false || got.boxBeside ? 0 : 1;
+            check(`${at}: ${want ? "Claude's box is brought into view once the form closes, and only once" : 'nothing is owed afterwards'}`, got.closed === want && got.again === want && (!want || got.box), JSON.stringify(got));
+          } else check(`${at}: CONTROL: without the guard the form does not stay`, got.before && got.drawn && (!got.after || Math.abs(got.slid) > 1 || !got.open), JSON.stringify(got));
+          await ctx9.close();
+        }
+      }
+    }
+
+    // 8b. #11324: coming back to the step. A failure held back, then the step left with the form still open: brought into view once on
+    //     coming back. One already seen (no form open): never again. And a press of Claude's Connect closes the other form.
+    // 8c. A slow answer about a key added before must not take the page off Claude's code field, nor off another provider's form.
+    const ctx10 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const back = await ctx10.newPage();
+    for (const held of [true, false]) {
+      await back.goto('file://' + PAGE);
+      const got = await back.evaluate(async ([failed, formOpen]) => {
+        const frames = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+        let now = { phase: 'idle' };
+        window.fetch = async (u) => { if (/connect(\/start)?$/.test(String(u))) return { ok: true, json: async () => now }; throw new Error('no board'); };
+        const real = frConnRevealCode; let moves = 0; frConnRevealCode = () => { moves += 1; real(); };
+        frOpen(); frGo(1); frGo(5); await frames();
+        if (formOpen) frKeyedChoose('google', 'key');
+        await frames(); now = failed; FR_CONN_LAST = null; frHoldOpenForm(() => frPaintConnect(failed)); await frames();
+        const out = { first: moves };
+        frGo(1); await frames(); out.left = moves; frGo(5); await frames(); out.back = moves;
+        frGo(1); frGo(5); await frames(); out.twice = moves;
+        frKeyedChoose('google', 'key'); await frames(); frClaudeInstallNeeded = () => false;
+        frConnectStart(); out.others = Boolean(frOtherOpenForm());
+        return out;
+      }, [FAILED, held]);
+      const want = held ? [0, 0, 1, 1] : [1, 1, 1, 1];
+      check(`${engine}: a failure ${held ? 'held back is brought into view once on coming back to the step' : 'already seen never moves the page again'}`,
+        [got.first, got.left, got.back, got.twice].join() === want.join(), JSON.stringify(got));
+      check(`${engine}: a press of Claude's Connect closes another provider's form (${held ? 'held' : 'seen'})`, got.others === false, JSON.stringify(got));
+    }
+    for (const where of ['code', 'code, no guard', 'other form']) {
+      await back.goto('file://' + PAGE);
+      const got = await back.evaluate(async ([link, spot]) => {
+        const frames = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+        let refuse; const late = new Promise((r) => { refuse = r; });
+        window.fetch = async (u) => {
+          if (/\/apikey$/.test(String(u))) { await late; return { ok: false, json: async () => ({ error: 'That key was refused. Check it and try again.' }) }; }
+          throw new Error('no board');
+        };
+        frOpen(); frGo(1); frGo(5); frPaintConnect(link); await frames();
+        frKeyedChoose('xai', 'key'); await frames();
+        document.getElementById('fr-grok-key').value = 'a-whole-key'; document.getElementById('fr-grok-go').click(); await frames();
+        if (spot === 'other form') frKeyedConnect('google').catch(() => {});
+        await frames(); if (spot === 'other form') { frCollapseProviders('google'); frKeyedChoose('google', 'key'); await frames(); }
+        const el = document.getElementById(spot === 'other form' ? 'fr-gemini-key' : 'fr-conn-code');
+        el.focus(); el.value = 'half'; await frames();
+        // Where the two cannot both be on screen: Claude's field at the bottom edge.
+        const body = document.querySelector('#firstrun .fr-body'), edge = () => body.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+        if (spot !== 'other form') { body.style.maxHeight = '260px'; await frames(); body.scrollTop -= edge() - 1; await frames(); }
+        if (spot === 'code, no guard') el.blur();
+        const from = body.scrollTop, msg = document.getElementById('fr-grok-msg'); refuse(); await frames(); await frames();
+        return { from, to: body.scrollTop, said: /refused/.test(msg.textContent), shown: msg.getBoundingClientRect().height > 0 };
+      }, [LINK, where]);
+      if (where === 'code') check(`${engine}: a key refused late does not take the page off Claude's code field`, got.said && got.shown && got.from === got.to, JSON.stringify(got));
+      else if (where === 'other form') check(`${engine}: a key refused late does not take the page off another provider's form`, got.from === got.to, JSON.stringify(got));
+      else check(`${engine}: CONTROL: with the cursor nowhere, that late answer does move the page`, got.said && got.from !== got.to, JSON.stringify(got));
+    }
+    await ctx10.close();
+
     await browser.close();
   }
 

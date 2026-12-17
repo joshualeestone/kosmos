@@ -41983,6 +41983,8 @@ const keyedSubReady = (which) => typeof KEYED_SUB_START[which] === 'function'
    it once, when the failure appears, never on a repeat of the same status read. In Settings it does nothing: the
    sign-in drivers are shared with it. Claude's own box has frConnRevealCode. */
 function frRevealReason(line) {
+  // kosmos#11324: not away from Claude's code field while the person is in it (a slow answer about a key added before).
+  if (typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'fr-conn-code') return;
   if (!line || typeof line.closest !== 'function' || !line.closest('#firstrun .fr-body')
     || typeof line.scrollIntoView !== 'function' || typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() => {   // after the press's own focus moves and the rows that just closed
@@ -102034,6 +102036,9 @@ async function frConnectStart(opts) {
   const confirmed = (opts && opts.confirmed === true) || FR_CONN_CONFIRMED;
   if (!confirmed && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
   if (confirmed) FR_CONN_CONFIRMED = true;
+  /* kosmos#11324: a press of Claude's Connect is the person coming to Claude, so another provider's form closes here too, as it
+     does when the download question opens. A form that is open when the answer lands was opened after this press. */
+  if (typeof frCollapseProviders === 'function') frCollapseProviders('claude');
   return frConnectStartConfirmed(confirmed, opts && opts.opener);
 }
 
@@ -102082,8 +102087,17 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
        ⇒ Ask now, with the placeholder cleared and the button live again, and the
        Confirm press re-enters the same path with the flag set. */
     if (st && st.needsInstallConfirm) {
-      if (sub) sub.innerHTML = '';
       next.disabled = false;
+      /* kosmos#11324: the question closes every other form. One opened since the press keeps its place (a key may be half
+         typed in it), and the next press of Connect asks. */
+      if (!frMayMoveToClaude()) {
+        frHoldOpenForm(() => {
+          if (sub) sub.innerHTML = '';
+          msg.textContent = 'Claude needs a download first. Press Connect to see what it is.';
+        });
+        return;
+      }
+      if (sub) sub.innerHTML = '';
       frClaudeConfirmOpen(opener);
       return;
     }
@@ -102095,7 +102109,7 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
          as connected by itself, so a 'connected' here was not a login this click ran: it stays
          unverified (the shallow-file case #3326 guarded). FR_SUB_LOGIN_VERIFIED is set only by
          frConnWatch on a login it watched complete. */
-      if (sub) sub.innerHTML = ''; frConnSettle(); return;
+      frHoldOpenForm(() => { if (sub) sub.innerHTML = ''; }); frConnSettle(); return;
     }
     FR_CONN_LAST = null;
     frHoldOpenForm(() => frPaintConnect(st));   // kosmos#11324: another provider's form may have been opened since the press
