@@ -168,7 +168,8 @@ test('#11414 another Claude account skips a signed-out folder an agent names', a
 });
 
 test('#11414 when an agent\'s launch file cannot be read, a nameless add takes a new folder, never an existing one', { skip: SKIP_FAKE_RUNNER }, async () => {
-  const f = { codex: signedOut('codex', 1), claude: signedOut('claude', 1) };
+  // Folder 2 is the one that counts: no agent of this provider names it, so only the unread agent can hold it.
+  const f = { codex: [1, 2].map((n) => signedOut('codex', n)), claude: [1, 2].map((n) => signedOut('claude', n)) };
   const made = [];
   const realRead = create.readJob;
   create.readJob = (n, ...rest) => { if (n === 'unread-11414') throw new Error('EACCES'); return realRead(n, ...rest); };
@@ -176,17 +177,18 @@ test('#11414 when an agent\'s launch file cannot be read, a nameless add takes a
   try {
     const key = await post('/api/accounts/openai', { key: 'sk-madeup-11414-2222222222222222' });
     assert.equal(key.status, 200, JSON.stringify(key.body));
-    assert.notEqual(key.body.account.dir, f.codex);
+    made.push(key.body.account.dir);
+    assert.ok(!f.codex.includes(key.body.account.dir), key.body.account.dir);
     const claude = await post('/api/connect/start', { another: true });
     assert.equal(claude.status, 200, JSON.stringify(claude.body));
-    assert.notEqual(claude.body.configDir, f.claude);
-    made.push(key.body.account.dir, claude.body.configDir);
+    made.push(claude.body.configDir);
+    assert.ok(!f.claude.includes(claude.body.configDir), claude.body.configDir);
   } finally {
     create.readJob = realRead;
     fs.rmSync(path.join(store.PROFILES, store.profileFileName('unread-11414')), { force: true });
     await post('/api/connect/cancel', {});
     connect.resetForTests();
-    for (const d of [...Object.values(f), ...made]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [...f.codex, ...f.claude, ...made]) fs.rmSync(d, { recursive: true, force: true });
   }
 });
 
