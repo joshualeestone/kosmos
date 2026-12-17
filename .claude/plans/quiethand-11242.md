@@ -5,9 +5,9 @@ Card: kosmos#11242 (comments of 2026-12-17, 12:05 and 12:07 UTC). Two of its tes
 
 ## Cause
 
-The tests set quiet hours to start one real second ahead (`START = 1000`) and sent two to four answers over HTTP before
-that. On a busy machine the answers took longer, so quiet hours had already begun. The same shape was in four tests, not
-only the two that failed. The gathering window (3 s) was also real, so the next limit was close behind.
+The tests set quiet hours to start one real second ahead (`START = 1000`) and sent one to four answers over HTTP before
+that. On a busy machine the answers took longer, so quiet hours had already begun. The same shape was in five tests, not
+only the two that failed; four of them fail with the delay used under Proof, and the fifth sends only one answer. The gathering window (3 s) was also real, so the next limit was close behind.
 
 ## Change (test file only; no product code)
 
