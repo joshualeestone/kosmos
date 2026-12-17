@@ -84999,7 +84999,10 @@ function tkPaintHoldUntil(p, t) {
     : m ? (gone ? 'Task ' + n + ' is no longer on this project, so this can come off hold.'
       : u.met === true ? 'Task ' + n + ' is closed, so this can come off hold.' : 'Waiting for task ' + n + ' to close.')
     : Number.isFinite(at) ? (u.met === true ? 'That time has passed, so this can come off hold.' : 'Waiting until ' + esc(tkHoldWhen(at)) + '.')
-    : '');
+    : '')
+    // kosmos#11384: with no reason, the line above carries no confirmed time, so a wait it names says it here (not one
+    // already met, which says it can come off hold).
+    + (u && u.met !== true && !gone && !why && tskHoldConfirmedWords(t) ? ' <span class="tk-hold-why">' + esc(tskHoldConfirmedWords(t)) + '</span>' : '');
   if (line.tkPainted !== html) { line.innerHTML = html; line.tkPainted = html; }
   line.hidden = !html;
   if (!held) { document.getElementById('tk-hold-for-when').hidden = true; delete document.getElementById('tk-hold-for').dataset.task; return; }   // round 3: a new hold starts from what is stored
