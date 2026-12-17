@@ -25,10 +25,9 @@ Stacked on bedrock-9760 (piece 1a, PR #11355). Rebase onto main once 1a merges.
     hard-coded vendor lists (the `which === 'deepseek' || ...` chains, the keyed-provider regexes, the
     claudeSide/vendor helpers) gain bedrock; where the line is long, turn the chain into one `COMPAT_IDS` lookup.
   - The form: when the picked vendor's kind is aws, the key field and its Show button are hidden. In their place go
-    two fields: "AWS profile name" (text, the same characters accountProblem allows) and "Region" (a select of the
-    row's regions, from GET). Help line: Kosmos never sees an AWS key. Agents use the named profile from this Mac's
-    AWS files. Use a profile limited to Bedrock, because the agent can use anything the profile allows. For an SSO
-    profile, sign in first with `aws sso login --profile <name>` in Terminal.
+    two fields: "AWS profile name" (text, up to 64 characters; the server's accountProblem is the check) and
+    "Region" (a select of the row's regions, from GET), each with a short help line under it. The help wording was
+    changed in Mona's design reviews; the page is the source for it, not this plan.
   - Menus: a `bedrock` option ("AWS Bedrock · coming soon" while off) in the same four menus Kimi has, the
     provider tile, PROVIDER_ORDER, the provider name maps, runsOnWord, RUNNER '' (Claude Code), the setup guide map.
   - modelLine: `AWS Bedrock` plus the model's name, never the raw inference profile id. Built: status.js
