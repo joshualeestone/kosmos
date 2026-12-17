@@ -403,7 +403,7 @@ newsite cpnone; export STUB_MODE=pass; go
 newsite cpok; printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && has "$out" "claude-passed: publishing 2.1.351 (was none)" \
   && has "$(git -C "$O" show --name-only --format= main)" "dist/claude-passed.json" && has "$(git -C "$O" show --name-only --format= main)" "dist/latest.json" \
-  && pass "claude-passed: published in the pointer commit, exactly as given" || bad "cp publish: rc $rc, origin '$(cp_origin)': $out"
+  && has "$last" "dist/claude-passed.json names 2.1.351" && pass "claude-passed: published in the pointer commit, exactly as given, and the verdict says to check it" || bad "cp publish: rc $rc, origin '$(cp_origin)': $out"
 for bad_body in '{"version":"2.1.351"}x' '{"version":"2.1"}' '{"version":"02.1.351"}' '{"version": "2.1.351"}' '{"version":"2.1.351","sha":"x"}' ''; do
   newsite cpbad; printf '%s\n' "$bad_body" > "$CPF"; go --claude-passed "$CPF"
   [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && [ -z "$(cp_origin)" ] && has "$out" "not exactly" \
@@ -412,9 +412,11 @@ done
 newsite cptwo; printf '{"version":"2.1.351"}\n\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && pass "claude-passed with two trailing newlines: not exact, not published" || bad "cp two newlines: rc $rc, origin '$(cp_origin)'"
 newsite cplong; { printf '{"version":"2.1.351"}'; head -c 100 /dev/zero | tr '\0' ' '; } > "$CPF"; go --claude-passed "$CPF"
-[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && pass "claude-passed longer than 64 bytes: not published" || bad "cp long: rc $rc, origin '$(cp_origin)'"
+[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && pass "claude-passed with bytes after the object: not published" || bad "cp trailing bytes: rc $rc, origin '$(cp_origin)'"
 newsite cpmissing; go --claude-passed "$T/no-such-file.json"
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && [ -z "$(cp_origin)" ] && has "$out" "missing, unreadable" && pass "claude-passed missing: promote DONE, nothing published" || bad "cp missing: rc $rc: $out"
+newsite cpnul; { printf '{"version":"2.1.351"}'; printf '\0\0'; } > "$CPF"; go --claude-passed "$CPF"
+[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && ! has "$last" "claude-passed.json names" && pass "claude-passed with NUL bytes after the object: not published" || bad "cp nul: rc $rc, origin '$(cp_origin)': $out"
 # a published version on origin: equal says so, lower is refused unless --claude-passed-lower, higher moves it
 cp_published() { newsite "$1"; printf '{"version":"%s"}\n' "$2" > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
   git -C "$S" commit -qm "publish claude $2"; git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: could not push $2 to origin"
@@ -446,13 +448,21 @@ cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux
 cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"; printf '{"version":"2.1.351"}\n' > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256 dist/claude-passed.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"
 printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
-[ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && pass "an unpushed promote commit carrying dist/claude-passed.json: pushed" || bad "cp recover: rc $rc, last '$last'"
+[ "$rc" = 0 ] && [ ! -s "$STUB_ARGS" ] && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && has "$out" "with dist/claude-passed.json naming 2.1.351" && has "$out" "the file given now is not used" && has "$last" "claude-passed.json names 2.1.351" && pass "an unpushed promote commit carrying dist/claude-passed.json: pushed, and the version it carries is named" || bad "cp recover: rc $rc, last '$last'"
 # the same shape whose carried file no longer reads as a version: stopped, nothing pushed
 newsite cprecoverbad; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
 cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"; printf '{"version":"2.1.351","x":1}\n' > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
 git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256 dist/claude-passed.json)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"; go
 [ "$rc" = 22 ] && has "$last" "not on origin" && prod_untouched && [ -z "$(cp_origin)" ] && pass "an unpushed promote commit carrying a malformed claude-passed.json: stopped, nothing pushed" || bad "cp recover bad: rc $rc, last '$last'"
+# pointers an earlier run committed AND pushed: the file is not added either
+newsite cplaterpushed; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"
+git -C "$S" push -q origin HEAD:main 2>/dev/null || bad "cp setup: could not push the earlier run's pointers"
+printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
+[ -z "$(cp_origin)" ] && has "$out" "committed by an earlier run" && pass "claude-passed when an earlier run pushed the pointers: file left, said why (rc $rc)" || bad "cp later pushed: rc $rc, origin '$(cp_origin)': $out"
 # usage: --claude-passed-lower alone is refused before anything runs
 newsite cpusage; go --claude-passed-lower
 [ "$rc" = 2 ] && has "$out" "--claude-passed-lower goes with --claude-passed" && [ ! -s "$STUB_ARGS" ] && pass "--claude-passed-lower alone: usage error" || bad "cp usage: rc $rc: $out"
