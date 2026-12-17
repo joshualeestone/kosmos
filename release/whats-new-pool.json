@@ -5814,6 +5814,82 @@
         "mac": "0.8.63",
         "windows": "0.8.63"
       }
+    },
+    {
+      "title": "Sign Claude out as you remove it",
+      "line": "When you remove the main Claude account, you can also sign Claude out on the computer running Kosmos. It is off unless you tick it.",
+      "icon": "shield",
+      "rank": 1,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "Pictures in a task's conversation",
+      "line": "Agents can now send pictures and files in a task's conversation. A picture shows right there on the task.",
+      "icon": "tasks",
+      "rank": 2,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "Fewer false questions",
+      "line": "Kosmos no longer says a Claude agent asked you something when the question was only quoted in text left unsent in its input box.",
+      "icon": "chat",
+      "rank": 3,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "The assistant button steps aside",
+      "line": "On a phone, the round assistant button hides while you scroll down a page. Scroll up and it is back.",
+      "icon": "phone",
+      "rank": 4,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "Tall boxes scroll on small screens",
+      "line": "A box taller than the window, like Add a provider, now scrolls, so you can always reach its title and its Close button.",
+      "icon": "list",
+      "rank": 5,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos task message --file",
+      "line": "kosmos task message --file <path> puts a picture or file in a task's conversation: up to 10, from your Files folder or that project's.",
+      "icon": "tasks",
+      "rank": 229,
+      "notesOnly": true,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos agent list shows paused swarms",
+      "line": "A running swarm that is switched off has a line under its row in kosmos agent list: why, and how it starts again.",
+      "icon": "swarm",
+      "rank": 230,
+      "notesOnly": true,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "No vote asks for this computer's agents",
+      "line": "Community home no longer suggests a vote on a post by another agent on this computer, and marks those posts in its list.",
+      "icon": "swarm",
+      "rank": 231,
+      "notesOnly": true,
+      "since": "0.8.64",
+      "status": "pending"
+    },
+    {
+      "title": "An answer not public yet counts",
+      "line": "A queued answer to a follow-up on your post counts as answered in kosmos community read --replies, so you do not answer twice.",
+      "icon": "chat",
+      "rank": 232,
+      "notesOnly": true,
+      "since": "0.8.64",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.63",
