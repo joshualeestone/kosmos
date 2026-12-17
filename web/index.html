@@ -34290,6 +34290,33 @@ function acctAgentsLines(here, named, agentsLine) {
   const short = here.complete !== true || (Number.isInteger(here.outsideUnread) && here.outsideUnread > 0);
   return line + (short ? '<p class="acct-agents-line">There may be more on it that Kosmos could not check.</p>' : '');
 }
+/* kosmos#11422: a Claude account its agents still use after it was signed out. No list holds it (its details went with
+   the sign-out), so it comes in unlistedAccounts and is drawn as a row of its own: without it, the agent's "Sign in
+   again" led to a screen with nothing to press. It is never in ACCOUNTS, so no picker offers it to an agent. */
+function acctSignedOutClaude(body) {
+  return (body && Array.isArray(body.unlistedAccounts) ? body.unlistedAccounts : [])
+    .filter((a) => a && a.provider === 'anthropic' && a.signedOut === true && typeof a.dir === 'string' && a.dir)
+    .map((a) => ({ ...a, providerName: 'Anthropic / Claude', signedOutRow: true,
+      agentsHere: { names: Array.isArray(a.sessions) ? a.sessions : [], complete: body.unlistedComplete !== false } }));
+}
+/* "Ada", or "Ada and 2 other agents". */
+function acctUsersWords(a) {
+  const n = (a && Array.isArray(a.usedBy) ? a.usedBy : []).filter(Boolean);
+  if (!n.length) return 'Its agent';
+  return n[0] + (n.length === 1 ? '' : ' and ' + (n.length - 1) + ' other agent' + (n.length === 2 ? '' : 's'));
+}
+function acctSignedOutHtml(a, list) {
+  const who = esc(acctPrimaryName(a));
+  const id = 'acct-gone-' + Array.from(String(a.dir)).map((c) => c.charCodeAt(0).toString(16)).join('');
+  return '<div class="acct-box acct-expiring acct-ended" tabindex="-1" data-acct-dir="' + esc(a.dir) + '">'
+    + '<div class="acct-box-top"><div class="acct-who"><b>' + who + '</b></div>'
+    + '<span class="acct-none"><span class="dot" aria-hidden="true"></span>Signed out</span></div>'
+    + '<p class="acct-expiring-line" id="' + id + '">' + esc(acctUsersWords(a) + (a.usedBy && a.usedBy.length > 1 ? ' use' : ' uses')
+      + ' this account and cannot work until you sign in again.') + '</p>'
+    + '<div class="acct-actions"><button class="acct-reauth uprime acct-reauth-main" type="button" data-reauth="' + esc(a.dir) + '" aria-describedby="' + id + '" '
+    + 'aria-label="Sign in again to ' + who + '">Sign in again</button></div>'
+    + acctUsageHtml(a, list) + '</div>';   // the move only
+}
 function acctUsageHtml(a, list) {
   if (a && a.provider === 'openai') return acctCodexUsageHtml(a);
   if (a && a.provider === 'xai') return acctGrokUsageHtml(a);   // #6176 slice 3: a subscription carries limits; a key does not
@@ -34445,7 +34472,7 @@ function acctUsageHtml(a, list) {
   /* The row shows the sentence; the panel's own status line (#set-accounts-msg, never replaced by a repaint) speaks
      it, because a live region drawn new by each paint may not be announced at all. */
   const said = st && st.said ? esc(st.said) : '';
-  return '<div class="acct-usage">' + usage + agentsLineSaid + move
+  return '<div class="acct-usage">' + (a.signedOutRow ? move : usage + agentsLineSaid + move)   // #11422: a signed-out row says its agents itself, and has no usage
     + '<p class="acct-move-msg" data-acct-move-msg="' + esc(a.dir) + '">' + said + '</p></div>';
 }
 /* #6108: what a move does to these agents, before the click. The route restarts a running agent on the new account; a
@@ -34911,6 +34938,7 @@ async function paintAccounts(opts) {
   // real, multi-second one and had no announcement for that span at all.
   if (msg && !followUp) msg.textContent = 'Checking your accounts…';
   let list = [];
+  let goneClaude = [];   // kosmos#11422: signed-out Claude accounts agents still use, from this read
   let abRead = null;   // kosmos#7152 slice 2: what auto-balance would do, from this read
   let hiddenDef = null;   // kosmos#10943: a removed default Claude account the list is hiding, from this read
   let lapsed = [];   // kosmos#11389 slice 2b: Gemini/Grok accounts whose key is gone, drawn only (never joins `list`)
@@ -34921,6 +34949,7 @@ async function paintAccounts(opts) {
     if (!res.ok) throw new Error('no');
     const body = (await res.json()) || {};
     list = body.accounts || [];
+    goneClaude = acctSignedOutClaude(body);
     abRead = body.autobalance || null;   // kosmos#7152 slice 2 (review 9: this read's own, not a page-wide global)
     hiddenDef = body.claudeDefaultHidden && typeof body.claudeDefaultHidden === 'object' ? body.claudeDefaultHidden : null;
     lapsed = acctLapsedRows(body.unlistedAccounts);
@@ -34954,7 +34983,7 @@ async function paintAccounts(opts) {
     acctFiveHourRetry();
     acctFollowUp(followUp, 1); return;
   }
-  accountsRead(list);
+  accountsRead(list, goneClaude);
   paintAutobalance(abRead, list);   // kosmos#7152 slice 2
   /* #3997: a sign-in (ChatGPT or Grok) whose free check, or an Antigravity row whose usage reading (#6176), is still under way is read again a few seconds on, so it turns green
      (or says what is wrong) without the person doing anything; bounded by ACCT_FOLLOWUP.max, never a loop. */
@@ -34984,6 +35013,7 @@ async function paintAccounts(opts) {
   const acctQual = accountQualifiers(list);
   const acctRowHtml = (a) => {
     if (a && a.lapsed) return acctLapsedRowHtml(a);   // kosmos#11389 slice 2b
+    if (a && a.signedOutRow) return acctSignedOutHtml(a, list);   // kosmos#11422
     /* #3998 (Josh, 11:34): Gemini on the Google subscription is its own row. agy keeps its own
        sign-in, so the row has no folder and none of a key row's actions: Sign in again (the hidden
        sign-in) and Remove (Kosmos stops listing it; Antigravity stays signed in on this computer). */
@@ -35585,7 +35615,10 @@ async function paintAccounts(opts) {
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
   acctReplacePrune(lapsed);   // kosmos#11389: this read paints, so its rows are the truth now
-  box.innerHTML = accountGroupsHtml(list.concat(lapsed), acctRowHtml)
+  /* kosmos#11422: signed-out Claude rows join too. They never meet `lapsed` (that is Gemini and Grok only), and neither
+     joins `list`, which counts and balances the accounts that work. */
+  const drawnRows = [...list, ...lapsed, ...goneClaude];
+  box.innerHTML = accountGroupsHtml(drawnRows, acctRowHtml)
     + acctHiddenDefaultHtml(hiddenDef);
   acctWireLapsedRows(box);   // kosmos#11389 slice 2b
   const showHid = box.querySelector('[data-show-hidden-default]');
@@ -35656,7 +35689,7 @@ async function paintAccounts(opts) {
       const from = btn.dataset.acctMove;
       const sel = box.querySelector('[data-acct-move-to="' + CSS.escape(from) + '"]');
       const moveMsg = box.querySelector('[data-acct-move-msg="' + CSS.escape(from) + '"]');
-      const row = list.find((x) => String(x.dir) === from);
+      const row = drawnRows.find((x) => String(x.dir) === from);
       const to = sel && sel.value;
       if (!row || !row.agentsHere || !to) return;
       const drawnRisk = ACCT_DRAWN_RISK.get(from + '\n' + to);   // kosmos#8882 review 3: what the menu drew, read at the press (a repaint mid-click must not replace it)
@@ -35680,7 +35713,7 @@ async function paintAccounts(opts) {
           const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60e3);
           let r; try { r = await fetch('/api/accounts?agents=1', { cache: 'no-store', signal: ac.signal }); } finally { clearTimeout(tm); }
           const j = r && r.ok ? await r.json() : null;
-          const fr = j && Array.isArray(j.accounts) ? j.accounts.find((x) => x && String(x.dir) === from) : null;
+          const fr = j && Array.isArray(j.accounts) ? [...j.accounts, ...acctSignedOutClaude(j)].find((x) => x && String(x.dir) === from) : null;
           fr0 = fr;
           fresh = fr && fr.agentsHere && Array.isArray(fr.agentsHere.names) ? new Set(fr.agentsHere.names) : null;
           ft = fresh ? j.accounts.find((x) => x && String(x.dir) === to) || null : null;   // and the account they go to, as it is now
@@ -35765,8 +35798,8 @@ async function paintAccounts(opts) {
   }
   for (const btn of box.querySelectorAll('[data-reauth]')) {
     btn.addEventListener('click', () => {
-      const row = list.find((x) => String(x.dir) === btn.dataset.reauth);
-      openAcctReauth(btn.dataset.reauth, (row && row.email) || '');
+      const row = drawnRows.find((x) => String(x.dir) === btn.dataset.reauth);
+      openAcctReauth(btn.dataset.reauth, (row && row.email) || '', row && row.signedOutRow ? acctUsersWords(row) : '');
     });
   }
   /* #2568/#2584: the OpenAI ChatGPT reauth opens the SUBSCRIPTION sign-in aimed at this
@@ -37414,7 +37447,7 @@ const ACCT_ADD_TITLE = 'Add a provider';
    versions) went with it. The line stays, empty and hidden, for Sign in again's own sentence. */
 /* The stock warning says to sign in to the Claude account you WANT, which is the
    correct instruction when adding one and too loose here: it must be this one. */
-function acctReauthChrome(on, email) {
+function acctReauthChrome(on, email, users) {
   const t = document.getElementById('acct-add-t');
   const intro = document.getElementById('acct-add-in');
   const warn = document.getElementById('acct-claude-warn');
@@ -37432,6 +37465,10 @@ function acctReauthChrome(on, email) {
        against a future change to where email comes from. */
     warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in as ' + esc(email || 'this account') + ' in your browser.</b> Kosmos never sees your password.';
     add.textContent = 'Sign in again';
+    if (users) {   // kosmos#11422: signing out took the account's address with it, so there is none to name or to check
+      intro.textContent = 'Sign in with the same account as before. Kosmos cannot check this for you: ' + users + ' will run on whichever account you sign in with.';
+      warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to that account in your browser.</b> Kosmos never sees your password.';
+    }
   } else {
     t.textContent = ACCT_ADD_TITLE;
     intro.textContent = '';
@@ -37458,9 +37495,9 @@ function loginAdvInert(on) {
   if (on && !advSlot.inert) { advSlot.inert = true; ACCT_ADD_INERTED_ADV = true; }
   else if (!on && ACCT_ADD_INERTED_ADV) { advSlot.inert = false; ACCT_ADD_INERTED_ADV = false; }
 }
-function openAcctReauth(dir, email) {
+function openAcctReauth(dir, email, users) {
   ACCT_REAUTH_DIR = dir;
-  acctReauthChrome(true, email);
+  acctReauthChrome(true, email, users);
   acctFlowReset();   // kosmos#11265: each account's sign-in starts with an empty code field
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
@@ -69377,6 +69414,7 @@ function acctOfferableTarget(a) {
   return c.state !== 'none';
 }
 let ACCOUNTS = [];
+let ACCOUNTS_GONE = [];   // kosmos#11422: signed-out Claude accounts agents still use; never offered, only named
 /* 🛑 A FAILED READ AND AN EMPTY LIST ARE DIFFERENT FACTS AND THE FETCH USED TO
    COLLAPSE THEM. `res.ok ? res.json() : null` then `|| []` made a 500 arrive as "you
    have no accounts", which hides the switch picker and silently reverts the switch to
@@ -69407,8 +69445,9 @@ let ACCOUNTS_LOADED = false;
      read        we asked and got an answer. Only this licenses a claim about what exists.
      unreadable  we asked and failed. An empty list here is OUR fault, not the person's.
      dropped     we threw it away on purpose and have not re-asked yet. Claim nothing. */
-function accountsRead(list) {
+function accountsRead(list, gone) {
   ACCOUNTS = Array.isArray(list) ? list : [];
+  ACCOUNTS_GONE = Array.isArray(gone) ? gone : [];
   ACCOUNTS_LOADED = true;
   ACCOUNTS_UNREADABLE = false;
 }
@@ -69567,7 +69606,7 @@ async function paintAccountPicker(a) {
            two writes a concurrent caller could interleave. */
         ACCT_PICKER_FETCH = fetch('/api/accounts', { cache: 'no-store' })
           .then((res) => (res.ok
-            ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [] }))
+            ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutClaude(body) }))
             : { ok: false, accounts: [] }))
           .catch(() => ({ ok: false, accounts: [] }))
           .finally(() => { ACCT_PICKER_FETCH = null; });
@@ -69594,7 +69633,7 @@ async function paintAccountPicker(a) {
          sequencer across both callers would close it and is a wider change than
          this card. */
       const got = await ACCT_PICKER_FETCH;
-      if (got && got.ok) accountsRead(got.accounts);
+      if (got && got.ok) accountsRead(got.accounts, got.gone);
       else if (mine === ACCT_PICKER_EPOCH) accountsUnreadable();
     } catch { if (mine === ACCT_PICKER_EPOCH) accountsUnreadable(); /* the control stays empty and disabled, which is honest */ }
     if (!CURRENT || CURRENT.sessionName !== forAgent) return;
@@ -69644,6 +69683,7 @@ async function paintAccountPicker(a) {
         + MOVE_HINT_STOCK.slice(MOVE_HINT_STOCK.indexOf(' Moving is how'))
       : MOVE_HINT_STOCK;
     if (hint && hint.textContent !== words) hint.textContent = words; }
+  const goneRow = !acctLive && currentDir ? ACCOUNTS_GONE.find((x) => x.dir === currentDir) || null : null;   // kosmos#11422
   /* #1959: decide from the OBSERVED-liveness badge (acctUsableLogin), not raw
      state === 'connected'. signedOut is now true for a `rejected` current account
      too -- a credential that exists but was rejected on a real call is not usable,
@@ -69654,7 +69694,7 @@ async function paintAccountPicker(a) {
      "not signed out" (no false move prompt), as before. signedInTarget offers any
      other movable account with a usable login (working or will-verify) as a
      destination -- requiring a verified `working` target would refuse a valid one. */
-  const signedOut = !!(acctLive && acctLive.connection && !acctUsableLogin(acctLive) && !acctUnknownLive(acctLive));
+  const signedOut = !!goneRow || !!(acctLive && acctLive.connection && !acctUsableLogin(acctLive) && !acctUnknownLive(acctLive));
   /* #1959 NIT: an UNKNOWN live check (unchecked badge / state 'unknown') is not
      "signed out". acctUsableLogin is false for it too, so without excluding it the
      picker rendered a definite "signed out, so it cannot run" about an account it
@@ -69678,7 +69718,7 @@ async function paintAccountPicker(a) {
   /* When `currentDir` is set it came from `acct.dir` (so `acct` is truthy) or from a
      default row IN `movable` ⊆ `rows` (so `acctLive`/`currentRow` is truthy), so one of
      the two operands below always resolves; no third fallback is reachable. */
-  const here = currentDir ? '<option value="">' + esc(acctPrimaryName(acctLive || acct)) + '</option>'
+  const here = currentDir ? '<option value="">' + (goneRow ? esc(acctPrimaryName(goneRow) + ' (signed out)') : esc(acctPrimaryName(acctLive || acct))) + '</option>'
     : '<option value="">Move to&hellip;</option>';
   const html = [here].concat(
     movable.filter((x) => x.dir !== currentDir)
@@ -70274,13 +70314,13 @@ function switchAccountsEnsure(forAgent) {
   if (!ACCT_PICKER_FETCH) {
     ACCT_PICKER_FETCH = fetch('/api/accounts', { cache: 'no-store' })
       .then((res) => (res.ok
-        ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [] }))
+        ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutClaude(body) }))
         : { ok: false, accounts: [] }))
       .catch(() => ({ ok: false, accounts: [] }))
       .finally(() => { ACCT_PICKER_FETCH = null; });
   }
   ACCT_PICKER_FETCH
-    .then((got) => { if (got && got.ok) accountsRead(got.accounts); else if (mine === ACCT_PICKER_EPOCH) accountsUnreadable(); })
+    .then((got) => { if (got && got.ok) accountsRead(got.accounts, got.gone); else if (mine === ACCT_PICKER_EPOCH) accountsUnreadable(); })
     .catch(() => { if (mine === ACCT_PICKER_EPOCH) accountsUnreadable(); })
     .finally(() => {
       if (SWITCH_ACCT_ENSURING === forAgent) SWITCH_ACCT_ENSURING = null;

@@ -254,7 +254,7 @@ test('#1373: the four fail-quiet fixes are pinned, because each one reverts gree
      supersession guard split the else onto its own line. The guard was right to
      fire and the axis was wrong again: what matters is that a FAILED read calls
      `accountsUnreadable`, not that the two calls share a line. */
-  assert.match(PAGE, /if \(got && got\.ok\) accountsRead\(got\.accounts\);/,
+  assert.match(PAGE, /if \(got && got\.ok\) accountsRead\(got\.accounts, got\.gone\);/,
     'a successful read no longer fills the cache');
   /* 🛑 THE `else` IS THE SUBJECT, and a looser form of this matched the CATCH
      block's identical call instead -- so a mutation collapsing the else to
@@ -379,7 +379,7 @@ test('#1373: the four fail-quiet fixes are pinned, because each one reverts gree
 test('#1373: the zero-account claim requires a list we actually read, and the move refills it', () => {
   assert.match(PAGE, /ACCOUNTS_LOADED && !ACCOUNTS\.some\(\(x\) => x\.provider === 'openai'\)/,
     'the zero-account sentence fires off a bare empty cache, so an emptied-but-unrefilled list claims this computer has no OpenAI sign-in');
-  assert.match(PAGE, /function accountsRead\(list\)[\s\S]{0,220}?ACCOUNTS_LOADED = true;[\s\S]{0,120}?ACCOUNTS_UNREADABLE = false;/,
+  assert.match(PAGE, /function accountsRead\(list, gone\)[\s\S]{0,220}?ACCOUNTS_LOADED = true;[\s\S]{0,120}?ACCOUNTS_UNREADABLE = false;/,
     'a successful read no longer marks the list authoritative, so the zero-account arm can never fire');
   assert.match(PAGE, /accountsDropped\(\);[\s\S]{0,900}?await paintAccountPicker\(CURRENT\);/,
     'the move empties the account cache without marking it unread and refilling it, so the switch picker silently vanishes for the life of the open panel');
