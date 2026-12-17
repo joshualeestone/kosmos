@@ -151,8 +151,15 @@ function accountProblemOf(card) {
       const qtext = `${who} cannot get answers from its Qwen endpoint, so it cannot do anything. Check that the endpoint is running (for Qwen on this computer, that Ollama is open), then restart it.`;
       return { kind: 'signin', provider, notify: true, text: qtext, summary: qtext };
     }
+    /* #9760 piece 1b: a Bedrock account is an AWS profile on this Mac, not a key, and the local check cannot say whether
+       AWS accepts it; what usually fails is an expired AWS sign-in. */
+    const compatRow = Object.values(require('./anthropiccompat').VENDORS).find((v) => v.name === provider);
+    if (compatRow && compatRow.kind === 'aws') {
+      const atext = `${who} cannot reach ${provider} with its AWS profile, so it cannot do anything. Sign in to AWS again on this computer (for an SSO profile, run aws sso login with that profile in Terminal), then restart it.`;
+      return { kind: 'signin', provider, notify: true, text: atext, summary: atext };
+    }
     // #7206: a vendor account is a key, with no sign-in to renew: what fails is the vendor refusing it.
-    if (Object.values(require('./anthropiccompat').VENDORS).some((v) => v.name === provider)) {
+    if (compatRow) {
       const vtext = `${who}'s ${provider} key is no longer accepted, so it cannot do anything. Check the ${provider} account in Settings, AI Models (Check now says what ${provider} answers), then restart it.`;
       return { kind: 'signin', provider, notify: true, text: vtext, summary: vtext };
     }

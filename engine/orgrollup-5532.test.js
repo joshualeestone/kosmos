@@ -68,6 +68,21 @@ test('#5532: the body has the contract shape, the three status words, and names 
   assert.equal(r.statusWord('something new'), 'waiting');
 });
 
+test('#9760 piece 1b: a Bedrock agent rolls up with its Claude model id, the inference-profile prefix dropped; anything else after the prefix is still refused', () => {
+  const b = r.build({
+    world: 'a'.repeat(32), at: '2026-10-07T12:00:00Z', reason: 'daily', lastActive: '2026-10-07T11:00:00Z',
+    agents: [
+      { name: 'Bea', provider: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', state: 'working' },
+      { name: 'Eve', provider: 'bedrock', model: 'eu.anthropic.claude-opus-5-5', state: 'working' },
+      { name: 'Mal', provider: 'bedrock', model: 'us.anthropic.acme-secret-project', state: 'working' },
+      { name: 'Odd', provider: 'bedrock', model: 'xx.anthropic.claude-sonnet-5-5', state: 'working' },
+    ],
+    projects: [], usageByDay: {},
+  });
+  assert.deepEqual(b.agents.map((a) => [a.name, a.provider, a.model]),
+    [['Bea', 'bedrock', 'claude-sonnet-5-5'], ['Eve', 'bedrock', 'claude-opus-5-5'], ['Mal', 'bedrock', null], ['Odd', 'bedrock', null]]);
+});
+
 test('#5532 done-when: a planted secret in every free field never reaches the body as more than a cleaned, bounded name', () => {
   const hostile = SECRET + '‮<script>x</script>' + 'y'.repeat(500);
   const b = r.build({

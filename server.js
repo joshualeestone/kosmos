@@ -4859,17 +4859,23 @@ function handleCompatAccountStore(req, res) {
       if (process.platform === 'win32') { sendJson(res, 400, { error: `${v.name} agents run on a Mac for now; this computer cannot run them yet` }); return; }
       /* Slice 1b: off by default (engine/anthropiccompat.js enabled): nothing unproven reaches a person. */
       if (!compatAccounts.enabled(process.platform, v.id)) { sendJson(res, 400, { error: compatAccounts.notYet(v.id), notYet: true }); return; }
-      /* #9760: an AWS-kind row (Bedrock) is added from its own form, which piece 1b brings; this route takes keys only. */
-      if (compatAccounts.kindOf(v) !== 'key') { sendJson(res, 400, { error: compatAccounts.notYet(v.id), notYet: true }); return; }
       if (!runners.resolveBin('claude').present || runners.installing('claude')) {   // filed under 'claude' (engine/runners.js)
         sendJson(res, 400, { error: `we could not find Claude Code, the runner ${v.name} agents use, on this computer`, needsRunner: true, provider: 'claude' });
         return;
       }
-      const acct = {
-        vendor: v.id,
-        model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : v.models[0],
-        key: typeof body.key === 'string' ? body.key.trim() : '',
-      };
+      /* #9760 piece 1b: a Bedrock account is a profile name and a region; no key is read from the body at all. */
+      const acct = compatAccounts.kindOf(v) === 'aws'
+        ? {
+          vendor: v.id,
+          model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : v.tiers.sonnet,
+          profile: typeof body.profile === 'string' ? body.profile.trim() : '',
+          region: typeof body.region === 'string' ? body.region.trim() : '',
+        }
+        : {
+          vendor: v.id,
+          model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : v.models[0],
+          key: typeof body.key === 'string' ? body.key.trim() : '',
+        };
       const problem = compatAccounts.accountProblem(acct);
       if (problem) { sendJson(res, 400, { error: problem }); return; }
       const named = compatAccounts.dirForLabel(v.id, typeof body.label === 'string' && body.label.trim() ? body.label : 'main');
@@ -18770,9 +18776,8 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/accounts/compat' && req.method === 'GET') {
     const on = compatAccounts.anyEnabled();
     /* 2a review 1: only the vendors whose own switch is on. */
-    /* #9760: an AWS-kind row (Bedrock) is not offered to the page until the page has its profile form (piece 1b): the
-       page's form today asks for a key, which a Bedrock account refuses. */
-    sendJson(res, 200, { enabled: on, vendors: on ? Object.values(compatAccounts.VENDORS).filter((v) => compatAccounts.enabled(process.platform, v.id) && compatAccounts.kindOf(v) === 'key').map((v) => ({ id: v.id, name: v.name, models: v.models.slice(), keyPage: v.keyPage })) : [] });
+    /* #9760 piece 1b: each vendor says its kind, so the page shows a key form or (Bedrock) a profile and region form. */
+    sendJson(res, 200, { enabled: on, vendors: on ? Object.values(compatAccounts.VENDORS).filter((v) => compatAccounts.enabled(process.platform, v.id)).map((v) => ({ id: v.id, name: v.name, kind: compatAccounts.kindOf(v), models: v.models.slice(), keyPage: v.keyPage, ...(compatAccounts.kindOf(v) === 'aws' ? { regions: v.regions.slice() } : {}) })) : [] });
     return;
   }
   if (pathname === '/api/accounts/compat' && req.method === 'POST') {

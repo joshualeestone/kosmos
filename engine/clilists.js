@@ -34,6 +34,8 @@ function cardModelLine(a) {
   if (prov === 'glm') return name ? (/glm/i.test(name) ? name : 'Z.ai GLM ' + name) : 'Z.ai GLM';
   if (prov === 'minimax') return name ? (/minimax/i.test(name) ? name : 'MiniMax ' + name) : 'MiniMax';
   if (prov === 'kimi') return name ? (/kimi/i.test(name) ? name : 'Kimi ' + name) : 'Kimi';   // #9793
+  // #9760 piece 1b: a Bedrock inference-profile id is shown without its geography and 'anthropic.' prefix.
+  if (prov === 'bedrock') return name ? (/bedrock/i.test(name) ? name : 'AWS Bedrock ' + name.replace(/^(?:us|eu|apac|global)\.anthropic\./, '')) : 'AWS Bedrock';
   if (a.runner === 'gemini' && name && !notRunning && a.settingModelName) return name + ' (set to ' + a.settingModelName + ')';
   if (a.runner === 'gemini' || a.runner === 'grok') return name || (a.runner === 'gemini' ? 'Gemini' : 'Grok');
   if (a.runner === 'antigravity') return name || 'Gemini (Google subscription)';

@@ -417,8 +417,7 @@ function resetLiveCacheForTest() { liveCache.clear(); }
 async function listLiveNow(vendor) {
   /* #7206 2a review 2: only accounts whose vendor's own switch is on are checked. Filtering after the check hid the row
      but had already sent its key to the vendor. */
-  /* #9760: an AWS-kind row (Bedrock) is not listed to the page until it knows one (piece 1b). */
-  return Promise.all(list(vendor).filter((row) => enabled(process.platform, row.provider) && kindOf(vendorOf(row.provider)) === 'key').map(async (row) => {
+  return Promise.all(list(vendor).filter((row) => enabled(process.platform, row.provider)).map(async (row) => {
     try {
       return { ...row, connection: await module.exports.checkLive(row.dir, { cached: true, timeoutMs: LIST_TIMEOUT_MS }) };
     } catch {

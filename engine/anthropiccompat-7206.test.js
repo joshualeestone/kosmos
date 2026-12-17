@@ -449,7 +449,7 @@ test('#9760: a stored Bedrock account round-trips with no key field, lists as an
   sw.setVendor('bedrock', true);
   try {
     assert.equal(compat.enabled('darwin', 'bedrock'), true, 'CONTROL: the switch is on');
-    assert.equal((await compat.listLive()).some((r) => r.provider === 'bedrock'), false, 'a Bedrock row was listed to the page');
+    assert.equal((await compat.listLive()).some((r) => r.provider === 'bedrock'), true, 'piece 1b: a Bedrock row under its own switch is listed to the page');
   } finally { sw.setVendor('bedrock', false); }
 });
 

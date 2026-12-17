@@ -15,7 +15,7 @@ const path = require('node:path');
 const orgpolicy = require('./orgpolicy');
 
 // Every provider id a policy can name, with the name the screen's provider menus show for it.
-const NOT_ON_PAGE_YET = Object.freeze({ bedrock: 'kosmos#9760 piece 1b' });
+const NOT_ON_PAGE_YET = Object.freeze({});   // empty since kosmos#9760 piece 1b put Bedrock on the page
 const SCREEN = {
   anthropic: 'Anthropic Claude',
   openai: 'OpenAI (ChatGPT)',   // #10831
