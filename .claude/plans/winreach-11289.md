@@ -40,6 +40,9 @@ meant the script, the rejected option above is the route.
 
 Review round 1: stdin is now ended for each child (a verb that looks for text there is not left waiting), and the first
 request must be the CLI's own (the board check, or task hold's POST).
+Review round 2: that check is exact per arm: the board check first for every verb that sends a token, task hold's own
+POST first for task hold alone, so a token sent before the check would go red (perturbed: swapping which verb is
+expected to skip the check turned both arms red).
 
 - Mac: 23 of 23 pass in about 2 s.
 - Perturbation: KOSMOS_PORT at a dead port, 22 controls fail and the refusal arm passes.

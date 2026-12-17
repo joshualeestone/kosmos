@@ -76,11 +76,12 @@ for (const args of REACHES) {
   const shown = args.map((a) => (a.startsWith(DATA) ? '<a temp folder>' : a)).join(' ');   // a stable name, with no runner path in it
   test(`#11289 Windows CLI CONTROL: \`kosmos ${shown}\` passes the option check and goes to the network`, async () => {
     const r = await run(args);
-    assert.doesNotMatch(r.out, /is not an option of kosmos|so nothing was done/, `refused something it must not: ${r.out}`);
+    assert.doesNotMatch(r.out, /is not an option of kosmos|is an option|so nothing was done/, `refused something it must not: ${r.out}`);
     assert.ok(r.requests.length >= 1, `sent nothing to the network: ${r.out}`);
-    // The board check (GET /api/board-proof) comes first when a token is sent; task hold sends no agent token, and this
-    // data folder holds no board token, so it sends its POST straight away.
-    assert.match(r.requests[0], /^(GET \/api\/board-proof\?|POST \/api\/)/, `the first request was not the CLI's: ${r.requests.join(' | ')}`);
+    // A verb that sends a token asks for the board check (GET /api/board-proof) before anything else. task hold sends no
+    // agent token and this data folder holds no board token, so it alone sends its POST straight away.
+    const first = args[0] === 'task' && args[1] === 'hold' ? /^POST \/api\/project\/zzq-project\/task\/3\/hold$/ : /^GET \/api\/board-proof\?/;
+    assert.match(r.requests[0], first, `the first request was not the one this verb starts with: ${r.requests.join(' | ')}`);
   });
 }
 
