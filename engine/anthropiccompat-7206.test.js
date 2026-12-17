@@ -461,6 +461,12 @@ test('#9760: awsLabel names an unnamed Bedrock account by profile and region, fi
   assert.match(upper, /^acme-us-east-1-[0-9a-f]{8}$/);
   assert.notEqual(upper, compat.awsLabel('acme', 'us-east-1'), 'Acme and acme share a folder');
   assert.notEqual(compat.awsLabel('a/b', 'us-east-1'), compat.awsLabel('a-b', 'us-east-1'), 'a/b and a-b share a folder');
+  // Every region Bedrock is offered in has one shape (xx-word-N), so the label always ends in the region and two
+  // spellable profiles never meet: acme-us in us-east-1 and acme in us-east-1 differ. A region of another shape
+  // added to the list would break that, so it fails here first.
+  for (const r of compat.vendorOf('bedrock').regions) assert.match(r, /^[a-z]{2}-[a-z]+-[0-9]$/, 'a Bedrock region of a new shape: check awsLabel still keeps profiles apart');
+  assert.notEqual(compat.awsLabel('acme-us', 'us-east-1'), compat.awsLabel('acme', 'us-east-1'));
+  assert.match(compat.accountProblem({ vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'acme-us', region: 'east-1' }) || '', /not offered here/);
   const ep = { vendor: 'bedrock', model: 'us.anthropic.claude-opus-5-5', profile: 'Acme', region: 'us-east-1' };
   const byAws = nodePath.join(SANDBOX, '.kosmos-bedrock-' + upper);
   const given = nodePath.join(SANDBOX, '.kosmos-bedrock-work');
