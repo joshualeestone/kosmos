@@ -77,7 +77,7 @@ class ShellLoadLogicTest {
             "", "a".repeat(64) + ".kosmosplus.com",
         )
         for (h in refused) assertFalse("should refuse: $h", ShellLoad.isMacHost(h, coordinator))
-        assertFalse("an empty label in the coordinator", ShellLoad.isMacHost("hers.kosmosplus.com", "login..kosmosplus.com"))
+        assertFalse("an empty label in the coordinator", ShellLoad.isMacHost("hers.kosmosplus..com", "login.kosmosplus..com"))
     }
 
     @Test fun otherComputerOffer() {

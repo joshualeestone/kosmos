@@ -46,10 +46,12 @@ on:
     branches: ["main"]
     paths:
       - "android/**"
+      - "web/sw.js"   # AgentSessionRuleTest reads it
       - ".github/workflows/android.yml"
   pull_request:
     paths:
       - "android/**"
+      - "web/sw.js"   # AgentSessionRuleTest reads it
       - ".github/workflows/android.yml"
 
 # Least privilege: this job only reads the repo and builds. It needs no write scope.

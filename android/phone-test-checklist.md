@@ -6,7 +6,7 @@ screenshot is always enough: press the power and volume-down buttons together.
 
 > **Written for the app before #8046**, when it opened Kosmos in Chrome. Since then the app opens
 > natively, and the old Chrome launcher was removed in #11304. Your board now opens inside the app,
-> so steps 3, 4 and 11 no longer wait for an update (#11310). So far only the tap on **Open my Kosmos** was
+> so steps 3, 4 and 11 no longer wait for an update (#11310); they need version 0.2.1 or later, see step 1. So far only the tap on **Open my Kosmos** was
 > seen, in a small test screen on an emulator, not with a signed-in account. The rest of this list still
 > describes the older app.
 
@@ -14,8 +14,7 @@ Some steps depend on updates that are not switched on yet, so they are marked:
 
 - **Wait for the server update**: one Kosmos+ server update, ready now, which you switch on when
   you choose.
-- **Wait for the Mac update**: a Kosmos release for your Mac. Three separate Mac-side pieces are
-  involved, listed in the table at the end; one of them may already be on your Mac.
+- **Wait for the Mac update**: a Kosmos release for your Mac, listed in the table at the end.
 
 Until then those steps behave the old way on purpose, as each step says. That is not the app being
 broken. The table at the end lists them in one place.
@@ -26,8 +25,9 @@ The card number after each step, like (#4151), is only for us, so we can trace y
 
 ## 1. Install the app
 
-Use the file **Kosmos-android-test.apk** (version 0.1.3) that Liu Kang puts in your Files, with its
-own install note. (#4165, #4090)
+Use the file that Liu Kang puts in your Files, with its own install note. It must be version **0.2.1 or
+later**. The earlier **Kosmos-android-test.apk** (version 0.1.3) is the older app: there your board opens with an
+address bar or in Chrome, and steps 3, 4 and 11 do not match it. (#4165, #4090, #11310)
 
 1. Get the file onto the phone (email, Google Drive, or a message to yourself) and tap it.
 2. Android will say your phone is not allowed to install unknown apps from this source. Tap
