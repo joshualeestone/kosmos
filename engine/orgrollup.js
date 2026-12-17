@@ -156,8 +156,10 @@ function statusWord(state) {
    a person could have named after a client or a project (review 7). */
 const MODEL_PART = '(\\d+(\\.\\d+)*[a-z]?|opus|sonnet|haiku|fable|mini|nano|flash|pro|lite|codex|turbo|preview|latest|exp|\\d{8})';
 const MODEL_ID = new RegExp('^(claude|gpt|o[134]|codex|gemini|grok|llama)(-' + MODEL_PART + '){0,6}$');
-const PROVIDERS = new Set(['anthropic', 'openai', 'google', 'xai', 'meta', 'antigravity', 'alibaba', 'deepseek', 'glm', 'minimax', 'kimi', 'bedrock']);   // #7206: the coordinator stores any name. #9760: MODEL_ID does not match a Bedrock id
-// (us.anthropic.claude-...), so a Bedrock agent rolls up with no model until piece 1b gives it its words.
+const PROVIDERS = new Set(['anthropic', 'openai', 'google', 'xai', 'meta', 'antigravity', 'alibaba', 'deepseek', 'glm', 'minimax', 'kimi', 'bedrock']);   // #7206: the coordinator stores any name
+/* #9760: a Bedrock inference-profile id is a Claude id behind a geography and 'anthropic.' (us.anthropic.claude-sonnet-5-5):
+   the rollup sends the Claude id. */
+const bedrockModel = (m) => String(m || '').replace(/^(us|eu|apac|global)\.anthropic\./, '');
 /* The whole tag block too (rollup review 24): the coordinator refuses U+E0000 to U+E007F, and externalName leaves the
    unassigned ones; one such name would lose the whole rollup. */
 const clean = (v) => externalName(typeof v === 'string' ? v.replace(/[\u{E0000}-\u{E007F}]/gu, '') : v, NAME_MAX) || null;
@@ -234,7 +236,8 @@ function build(input) {
     const provider = PROVIDERS.has(a.provider) ? a.provider : null;
     /* A model is sent only when it names a known provider's family: the running model is read off a pane, so any
        other string is not a model id we can vouch for (rollup review 2). */
-    const model = MODEL_ID.test(String(a.model || '')) && providerOfModel(a.model) ? a.model : null;
+    const bare = bedrockModel(a.model);
+    const model = MODEL_ID.test(bare) && providerOfModel(bare) ? bare : null;
     /* A change send carries no status and no model (rollup review 10, as the contract says): those ride on the daily
        send only, so a change is not a record of when this person's agents run. */
     /* The provider goes on every send (rollup review 16: the company keeps only model and status across sends, so a

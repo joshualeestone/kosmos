@@ -49,6 +49,9 @@ compat.storeAccount(DS_HOME, { vendor: 'deepseek', model: 'deepseek-chat', key: 
 const CLAUDE_HOME = nodePath.join(HOME, '.claude-work');
 fs.mkdirSync(CLAUDE_HOME, { recursive: true });
 const DS = claudeAgent('c7206-ds', DS_HOME);
+const BR_HOME = nodePath.join(HOME, '.kosmos-bedrock-work');   // #9760 piece 1b
+compat.storeAccount(BR_HOME, { vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme', region: 'us-east-1' });
+const BR = claudeAgent('c7206-br', BR_HOME);
 const CL = claudeAgent('c7206-claude', CLAUDE_HOME);
 
 test('the provider map: a vendor runs on claude and is named by the vendor', () => {
@@ -258,6 +261,19 @@ function cardsFor(states) {
     return Object.fromEntries(Object.keys(states).map((sn) => [sn, agents.find((c) => c && c.sessionName === sn)]));
   } finally { board.restore(); }
 }
+
+test('#9760 piece 1b: an AWS Bedrock agent\'s refused sign-in names AWS and the profile on this computer, never a key or a Kosmos sign-in', () => {
+  const { accountProblemOf } = require('./accountproblem');
+  const failing = cardsFor({ [BR]: ['auth_failed', 'Bea'], [DS]: ['auth_failed', 'Dee'] });
+  assert.ok(failing[BR] && failing[DS], 'PRE-CONTROL: the board gave no card for the agents');
+  const auth = accountProblemOf(failing[BR]);
+  assert.equal(auth.provider, 'AWS Bedrock');
+  assert.match(auth.text, /Bea cannot reach AWS Bedrock with its AWS profile/);
+  assert.match(auth.text, /aws sso login/);
+  assert.doesNotMatch(auth.text, /key|Sign in again|Claude/, auth.text);
+  // CONTROL: DeepSeek on the same arm still names its key.
+  assert.match(accountProblemOf(failing[DS]).text, /Dee's DeepSeek key is no longer accepted/);
+});
 
 test('a DeepSeek agent\'s problems name DeepSeek and its key, never a Claude sign-in; a Claude agent is unchanged', () => {
   const { accountProblemOf } = require('./accountproblem');

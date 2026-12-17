@@ -27,6 +27,16 @@ test('#7206: a DeepSeek guide whose key is refused is told to check the key, nev
   assert.match(words({ problem: 'auth_failed', runner: 'claude', providerName: 'Claude' }), /Its Claude sign-in has stopped working/);
 });
 
+test('#9760 piece 1b: an AWS Bedrock guide is told to sign in to AWS on this computer, never to sign in again on the page or to add credits', () => {
+  const auth = words({ problem: 'auth_failed', runner: 'claude', providerName: 'AWS Bedrock' });
+  assert.match(auth, /^Your AWS Bedrock account isn't answering/);
+  assert.match(auth, /Its AWS sign-in on this computer has run out: sign in to AWS again/);
+  assert.doesNotMatch(auth, /Sign in again|key is no longer accepted|guide's page/, auth);
+  const limit = words({ problem: 'rate_limited', runner: 'claude', providerName: 'AWS Bedrock' });
+  assert.match(limit, /AWS is limiting it/);
+  assert.doesNotMatch(limit, /credits/, limit);
+});
+
 test('#7206: a DeepSeek guide at its limit is told to add credits with DeepSeek (its account has a balance)', () => {
   assert.match(words({ problem: 'rate_limited', runner: 'claude', providerName: 'DeepSeek' }), /Add credits with DeepSeek, or wait/);
 });

@@ -360,20 +360,48 @@ test('#9793: Kimi is refused, stored nowhere and sent no key while only DeepSeek
   } finally { sw.setVendorAt(SANDBOX, 'kimi', false); }
 });
 
-test('#9760: with Bedrock\'s switch on, the add route still refuses it (its form is piece 1b) and GET does not offer it', { skip: SKIP_COMPAT_MAC }, async () => {
+test('#9760 piece 1b: with Bedrock\'s switch on, GET offers it as an aws vendor with its regions, and the add route stores a profile that exists here, with no key, refusing one that does not', { skip: SKIP_COMPAT_MAC }, async () => {
   const sw = require('./test-support/compat-switch');
+  const awsDir = nodePath.join(SANDBOX, '.aws');
   sw.setVendorAt(SANDBOX, 'bedrock', true);
   try {
     const urls = vendorAnswers(hasModels);
-    for (const body of [{ vendor: 'bedrock', profile: 'acme', region: 'us-east-1' }, { vendor: 'bedrock', key: KEY }]) {
-      const r = await post('/api/accounts/compat', { ...body, label: 'br' });
-      assert.equal(r.status, 400);
-      assert.match((await r.json()).error, /AWS Bedrock is not available in Kosmos yet/);
-    }
-    assert.equal(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br')), false, 'a Bedrock folder was made');
-    assert.deepEqual(urls, []);
     const status = await (await fetch(base + '/api/accounts/compat')).json();
-    assert.equal(status.vendors.some((v) => v.id === 'bedrock'), false, 'the page was offered Bedrock');
-    assert.equal(status.vendors.some((v) => v.id === 'deepseek'), true, 'CONTROL: the list itself is not empty');
-  } finally { sw.setVendorAt(SANDBOX, 'bedrock', false); }
+    const row = status.vendors.find((v) => v.id === 'bedrock');
+    assert.ok(row, 'the page was not offered Bedrock under its own switch');
+    assert.equal(row.kind, 'aws');
+    assert.deepEqual(row.regions, compat.VENDORS.bedrock.regions.slice());
+    assert.equal(status.vendors.find((v) => v.id === 'deepseek').kind, 'key', 'a key vendor is listed as aws');
+    assert.equal('regions' in status.vendors.find((v) => v.id === 'deepseek'), false);
+    // No AWS settings on this computer: refused, nothing stored.
+    let r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1', label: 'br' });
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).error, /no AWS settings yet/);
+    assert.equal(fs.existsSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br')), false, 'a refused Bedrock add left a folder');
+    // A profile the settings do not name: refused.
+    fs.mkdirSync(awsDir, { recursive: true });
+    fs.writeFileSync(nodePath.join(awsDir, 'config'), '[profile acme]\nregion = us-east-1\n');
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'other', region: 'us-east-1', label: 'br' });
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).error, /no profile called other/);
+    // A region Bedrock's row does not offer: refused.
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'eu-west-9', label: 'br' });
+    assert.equal(r.status, 400);
+    // CONTROL: the profile that exists is stored, and a key sent beside it is never written.
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-2', key: KEY, label: 'br' });
+    const out = await r.json();
+    assert.equal(r.status, 200, 'CONTROL: a profile set up here was refused: ' + JSON.stringify(out));
+    assert.equal(out.connection.state, 'unknown', 'the local check claimed AWS accepted the profile');
+    const stored = JSON.parse(fs.readFileSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br', 'kosmos-vendor.json'), 'utf8'));
+    assert.deepEqual(stored, { vendor: 'bedrock', model: compat.VENDORS.bedrock.tiers.sonnet, profile: 'acme', region: 'us-east-2' });
+    assert.equal(fs.readFileSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br', 'kosmos-vendor.json'), 'utf8').includes(KEY), false, 'a key was written into a Bedrock account');
+    assert.deepEqual(urls, [], 'the Bedrock add sent something to a vendor address');
+    // A second account with the same name is refused, as for every vendor.
+    r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-1', label: 'br' });
+    assert.equal(r.status, 409);
+  } finally {
+    sw.setVendorAt(SANDBOX, 'bedrock', false);
+    fs.rmSync(awsDir, { recursive: true, force: true });
+    fs.rmSync(nodePath.join(SANDBOX, '.kosmos-bedrock-br'), { recursive: true, force: true });
+  }
 });
