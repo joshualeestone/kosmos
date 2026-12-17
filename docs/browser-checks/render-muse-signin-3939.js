@@ -410,10 +410,10 @@ const chk = (ok, label, extra) => {
   const openRow = await q(() => { const li = [...document.querySelectorAll('.pcombo li')].find((l) => l.dataset.value === 'meta' && l.offsetParent !== null); return li ? { dis: li.getAttribute('aria-disabled'), pill: !!li.querySelector('.pcombo-soon') } : null; });
   chk(openRow && openRow.dis === null && !openRow.pill, 'a list already open drops Meta\'s disabled state and pill when the answer lands', JSON.stringify(openRow));
   await q(() => { const t = document.querySelector('#acct-provider-pick').parentElement.querySelector('.pcombo-trigger'); if (t && t.getAttribute('aria-expanded') === 'true') t.click(); });
-  // The intro swap never touches a sign-in again's sentence.
+  // A late Muse read leaves a sign-in again's sentence alone (#9760 removed the intro swap; the read must still not write here).
   await q(() => { closeAcctAdd(); window.__museOn = true; window.__holdMuse = new Promise((r) => { window.__releaseMuse = r; }); openAcctAdd(); document.getElementById('acct-add-in').textContent = 'Sign in again as her@example.com.'; });
   await q(() => { window.__releaseMuse(); }); await settle();
-  chk((await G('acct-add-in')).text === 'Sign in again as her@example.com.', 'the intro swap leaves a sign-in again\'s sentence alone', (await G('acct-add-in')).text);
+  chk((await G('acct-add-in')).text === 'Sign in again as her@example.com.', 'a late Muse read leaves a sign-in again\'s sentence alone', (await G('acct-add-in')).text);
   // #6004 round 5: a read landing after the step was painted from the previous visit's answer repaints it, while nothing runs.
   await q(() => { closeAcctAdd(); window.__museOn = true; window.__museInstalled = true; openAcctAdd(); }); await settle();
   await q(() => { window.__holdMuse = new Promise((r) => { window.__releaseMuse = r; }); closeAcctAdd(); openAcctAdd(); });

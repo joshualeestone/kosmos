@@ -104,7 +104,6 @@ test('pressing sign-in-again on a row aims the ONE flow at that account', () => 
   assert.match(dom.els.get('acct-add-t').textContent, /Sign in again/);
   assert.match(dom.els.get('acct-add-in').textContent, /her@example\.com/, 'the dialog does not say which account this is for');
   assert.match(dom.els.get('acct-add-in').textContent, /does not make a second one/, 'the dialog does not promise the thing the card is about');
-  assert.equal(dom.els.get('acct-add-in').hidden, false, '#9760: the sign-in-again sentence is written to a hidden line');
   assert.match(dom.els.get('acct-claude-warn').innerHTML, /sign in as her@example\.com/,
     'the warning still tells her to sign in to the OTHER account, which is the wrong instruction here');
 });
@@ -141,6 +140,10 @@ test('🛑 the stock door CLEARS the aim, so + Add a provider can never quietly 
   // #9760: Add a provider has no intro, so the sign-in-again sentence is cleared and its line hidden.
   assert.equal(dom.els.get('acct-add-in').textContent, '', 'the sign-in-again sentence stayed on Add a provider');
   assert.equal(dom.els.get('acct-add-in').hidden, true, 'the empty intro line is still shown');
+  // And back: Sign in again after Add (the line now hidden, as the page ships it) shows its sentence again.
+  api.openAcctReauth('/Users/x/.claude-account-b', 'her@example.com');
+  assert.equal(dom.els.get('acct-add-in').hidden, false, 'Sign in again wrote its sentence into a hidden line');
+  assert.match(dom.els.get('acct-add-in').textContent, /her@example\.com/);
 });
 
 test('one button, two requests, and never a plain start', () => {
