@@ -845,30 +845,33 @@ sigafter() {
   one="$(sigpend "$pid" "$sig")"
   case "$one" in exited*) printf '%s' "$one" ;; *) sleep 3; printf '%s; 3 s later: %s' "$one" "$(sigpend "$pid" "$sig")" ;; esac
 }
-# sigsend <pid> <signal name>: sends it, and sends it ONCE more when it was lost. bash 5.2 (ubuntu-latest's) can drop a
+# sigsend <pid> <signal name>: sends it, and again (at most twice more) while it is lost. bash 5.2 (ubuntu-latest's) can drop a
 # trapped signal that lands while it runs a command substitution, which the check does every poll: measured on a hosted
 # ubuntu-24.04 runner (kosmos#10731), a tight $(...) loop lost 12 of 2000 HUPs and 9 of 2000 PIPEs, bash 5.3 lost none.
-# Lost means: still running 4 s later and the signal still CAUGHT. Once the trap has run, cleanup's trap '' sets it to
-# ignored, so a check that is only slow to finish its cleanup is not sent a second one. Without /proc (the Mac) nothing
+# Lost means: still running 4 s later and the signal still CAUGHT, so the trap has not run within 4 s (lost, or put off
+# behind a foreground child; the check's longest one after its first agent is a sleep 1). Once the trap has run,
+# cleanup's trap '' sets it to ignored, so a check that is only slow to finish its cleanup is not sent another. Up to
+# two resends: the CONTROL below swallows its first signal on purpose, so its verdict would otherwise rest on one. Without /proc (the Mac) nothing
 # can tell, so nothing is sent again. The case still passes only on exit 2 with its agents removed, so a broken trap
-# still fails. Sets krc, lost (the reading before the second send, or empty) and after.
+# still fails. Sets krc, lost (the reading before each resend, or empty) and after.
 sigsend() {
-  local pid="$1" sig="$2" num cgt i=0
-  kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; lost=""
-  while [ "$i" -lt 40 ]; do case "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" in ''|Z*) break ;; esac; sleep 0.1; i=$((i+1)); done
+  local pid="$1" sig="$2" num cgt i tries=0
   num="$(kill -l "$sig" 2>/dev/null)"
-  if [ "$i" -ge 40 ] && [ -n "$num" ] && [ -r "/proc/$pid/status" ]; then
+  kill -"$sig" "$pid" 2>"$R/kill.err"; krc=$?; lost=""
+  while :; do
+    i=0
+    while [ "$i" -lt 40 ]; do case "$(ps -o stat= -p "$pid" 2>/dev/null | tr -d ' ')" in ''|Z*) break ;; esac; sleep 0.1; i=$((i+1)); done
+    [ "$i" -ge 40 ] && [ "$tries" -lt 2 ] && [ -n "$num" ] && [ -r "/proc/$pid/status" ] || break
     cgt="$(sed -n 's/^SigCgt:[[:space:]]*//p' "/proc/$pid/status" 2>/dev/null)"
-    if [ "$(( (0x${cgt:-0} & (1 << (num - 1))) != 0 ))" = 1 ]; then
-      lost="$(sigpend "$pid" "$sig")"
-      kill -"$sig" "$pid" 2>>"$R/kill.err"
-    fi
-  fi
+    [ "$(( (0x${cgt:-0} & (1 << (num - 1))) != 0 ))" = 1 ] || break
+    tries=$((tries + 1)); lost="${lost:+$lost; then }$(sigpend "$pid" "$sig")"
+    kill -"$sig" "$pid" 2>>"$R/kill.err"
+  done
   after="$(sigafter "$pid" "$sig")"
 }
 # signote <signal name>: the line a passing case prints when its first signal was lost, so a resend is never silent.
 signote() {
-  [ -z "${lost:-}" ] || printf '      note (kosmos#10731): %s was lost once (bash %s) and sent again; when it was lost: %s\n' "$1" "$BASH_VERSION" "${lost:-}"
+  [ -z "${lost:-}" ] || printf '      note (kosmos#10731): %s was lost (bash %s) and sent again; each time it was lost: %s\n' "$1" "$BASH_VERSION" "$lost"
 }
 # sigreport: the lines a failing signal case prints, from the values its case recorded.
 sigreport() {
