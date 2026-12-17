@@ -91,7 +91,8 @@ test('one-line places flatten a kept line break at their own edge', () => {
   assert.equal(chat.acknowledgementOnly('thanks\n'), true);
   assert.equal(chat.acknowledgementOnly('ok\nthanks'), true);
   assert.equal(chat.acknowledgementOnly('thanks\nwhy is it 3?'), false);
-  // delivery into a session
+  // the function the task-message route's delivery folds with (the route types the request's own text, never the
+  // stored row; this pins the edge, not the route)
   assert.equal(chat.cleanMessage('one\ntwo'), 'one two');
   // a row as the store keeps it (a real 'said' row carries `by`), read back from the transcript
   assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'one\ntwo', by: 'mona' }), true);
@@ -110,6 +111,9 @@ test('a run of empty lines keeps at most one blank line', () => {
   // review 2: a line of only spaces or tabs is blank too
   assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a' + '\n\t '.repeat(50) + '\nb  \nc' }), true);
   assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\n\nb\nc');
+  // review 3: the Unicode line breaks are line breaks, and a line of only no-break spaces is blank
+  assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a\u2028b\u2029c\u0085d' + '\n\u00a0'.repeat(5) + '\ne' }), true);
+  assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\nb\nc\nd\n\ne');
 });
 
 test('the board draws a message line break as a line break (the activity line keeps white-space: pre-line)', () => {
