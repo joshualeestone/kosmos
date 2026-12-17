@@ -102554,6 +102554,7 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
           if (sub) sub.innerHTML = '';
           msg.textContent = 'Claude needs a download first. Press Connect to see what it is.';
         });
+        frRevealClaudeLine();
         return;
       }
       if (sub) sub.innerHTML = '';
@@ -102579,6 +102580,7 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
       if (sub) sub.innerHTML = '';   // #1550: drop the placeholder; the error line speaks
       msg.textContent = 'We could not start connecting (' + err.message + ').';
     });
+    frRevealClaudeLine();
   }
 }
 
@@ -102627,6 +102629,7 @@ async function frConnCancel() {
       frPaintConnect(refused);   // it clears the line below, so the reason is written after it
       if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
     });
+    frRevealClaudeLine();
     frConnWatch();
     return;
   }
@@ -103121,11 +103124,26 @@ function frMayMoveToClaude() {
 let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
 let FR_CLAUDE_OWED_LINES = [];    // what the providers' own lines said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
+let FR_PROVIDER_OPENING = false;  // another provider's Connect was pressed and its form is not there yet
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
   if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
-  frOwesClaude(FR_CONN_LAST);
+  frHoldClaude(FR_CONN_LAST);
+}
+/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open. */
+function frRevealClaudeLine() {
+  const msg = document.getElementById('fr-sub-msg');
+  if (msg && msg.textContent && !frMayMoveToClaude()) frHoldClaude('line|' + msg.textContent);
+}
+function frHoldClaude(what) {
+  frOwesClaude(what);
   requestAnimationFrame(() => { if (frClaudeInView()) frOwesClaude(null); });
+}
+const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
+function frClaudeStillSays() {
+  if (!frClaudeOwedLine()) return FR_CLAUDE_OWED === FR_CONN_LAST;
+  const msg = document.getElementById('fr-sub-msg');
+  return Boolean(msg) && FR_CLAUDE_OWED === 'line|' + msg.textContent;
 }
 const frProviderLines = () => ['openai', 'gemini', 'grok', 'muse'].map((p) => {
   const el = document.getElementById('fr-' + p + '-msg'); return el ? el.textContent.trim() : '';
@@ -103134,6 +103152,7 @@ function frOwesClaude(what) {
   if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINES = frProviderLines();
   FR_CLAUDE_OWED = what;
   FR_CLAUDE_OWED_LEFT = false;
+  FR_PROVIDER_OPENING = false;
   const step = document.getElementById('fr-pane-5'), body = document.querySelector('#firstrun .fr-body');
   if (body) body[what === null ? 'removeEventListener' : 'addEventListener']('scroll', frSawClaude, { passive: true });
   if (what === null) {
@@ -103146,23 +103165,28 @@ function frOwesClaude(what) {
 }
 /* The person scrolled to Claude's box by themselves: seen, so nothing is owed. */
 function frSawClaude() {
-  if (FR_CLAUDE_OWED !== null && !FR_CLAUDE_OWED_LEFT && FR_CLAUDE_OWED === FR_CONN_LAST && frClaudeInView()) frOwesClaude(null);
+  if (FR_CLAUDE_OWED !== null && !FR_CLAUDE_OWED_LEFT && frClaudeStillSays() && frClaudeInView()) frOwesClaude(null);
 }
 function frPayClaude() {
-  if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5 || !frMayMoveToClaude()) return;
-  const same = FR_CLAUDE_OWED === FR_CONN_LAST;
+  if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5) return;
+  if (frOtherOpenForm()) { FR_PROVIDER_OPENING = false; FR_CLAUDE_OWED_LINES = frProviderLines(); return; }
+  if (FR_PROVIDER_OPENING || !frMayMoveToClaude()) return;
+  const same = frClaudeStillSays(), line = frClaudeOwedLine();
   /* The form closed because it is done ("Grok is connected"): that line is what the person is reading, so the page stays with
      it and Claude's box waits for the next visit to the step. */
   if (same && frProviderLines().some((t, i) => t && t !== FR_CLAUDE_OWED_LINES[i])) return;
   frOwesClaude(null);
-  if (same) frConnRevealCode();
+  if (same && line) frRevealReason(document.getElementById('fr-sub-msg'));
+  else if (same) frConnRevealCode();
 }
 function frClaudeInView() {
-  const box = document.getElementById('fr-sub'), body = document.querySelector('#firstrun .fr-body');
+  const box = document.getElementById(frClaudeOwedLine() ? 'fr-sub-msg' : 'fr-sub'), body = document.querySelector('#firstrun .fr-body');
   if (!box || !body) return false;
   const b = box.getBoundingClientRect(), v = body.getBoundingClientRect();
   const fade = body.scrollHeight - body.clientHeight - body.scrollTop > 2 ? 32 : 0;
-  return b.height > 0 && b.top >= v.top - 1 && b.bottom <= v.bottom - fade + 1;
+  // All of it, or, for a box taller than the step's window, as much as the window holds.
+  const seen = Math.min(b.bottom, v.bottom - fade) - Math.max(b.top, v.top);
+  return b.height > 0 && seen >= Math.min(b.height, v.height - fade) - 1;
 }
 function frOtherOpenForm() {
   const step = document.getElementById('fr-pane-5');
@@ -103414,6 +103438,9 @@ let FR_CONFIRM_OPENER = null;
  * unconditionally before showing its own.
  */
 function frCollapseProviders(keep) {
+  if (keep !== 'openai') FR_OPENAI_GEN += 1;   // kosmos#11324: ChatGPT's Connect, still asking whether its tool is here, opens nothing now
+  if (keep) FR_PROVIDER_OPENING = keep !== 'claude';
+  if (keep === 'claude' && typeof frMuseCollapse === 'function') frMuseCollapse();   // a press of Claude's Connect closes Meta's form too
   // #3731: Gemini's and Grok's panels are part of the one-open-panel rule too.
   for (const which of ['google', 'xai']) if (keep !== which && typeof frKeyedCollapse === 'function') frKeyedCollapse(which);
   if (keep !== 'claude') {
@@ -103438,6 +103465,7 @@ function frCollapseProviders(keep) {
     }
   }
 }
+let FR_OPENAI_GEN = 0;
 
 function frClaudeConfirmOpen(opener) {
   const box = document.getElementById('fr-claude-confirm');
@@ -103787,7 +103815,10 @@ document.getElementById('fr-openai-connect').addEventListener('click', async (e)
   const btn = e.currentTarget;
   frCollapseProviders('openai');
   btn.setAttribute('aria-expanded', 'true');
-  if (await frOpenaiRunnerPresent()) { frOpenaiShowPick(); return; }
+  const mine = FR_OPENAI_GEN += 1;
+  const present = await frOpenaiRunnerPresent();
+  if (mine !== FR_OPENAI_GEN) return;
+  if (present) { frOpenaiShowPick(); return; }
   document.getElementById('fr-openai-flow').hidden = true;
   const box = document.getElementById('fr-openai-confirm');
   box.hidden = false;
@@ -103827,6 +103858,8 @@ document.getElementById('fr-openai-confirm-go').addEventListener('click', async 
     const tick = setInterval(async () => {
       let o = null;
       try { o = ((await (await fetch('/api/runners', { cache: 'no-store' })).json()).runners || {}).openai || null; } catch { o = null; }
+      // kosmos#11324: the box was closed meanwhile (Claude's Connect, another provider's): the download goes on, nothing opens by itself.
+      if (document.getElementById('fr-openai-confirm').hidden) { clearInterval(tick); showBar(false); go.disabled = false; if (msg) msg.textContent = ''; return; }
       if (o && o.present) { clearInterval(tick); showBar(false); if (msg) msg.textContent = ''; frOpenaiShowPick(); return; }
       if (o && o.job && o.job.phase === 'failed') {
         clearInterval(tick); showBar(false); go.disabled = false;
