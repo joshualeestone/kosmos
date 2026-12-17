@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldfetch-10781
-diff_hash: 06a50f9ff834c01c55462964f05604e8f1a4b0bf1ae4b8dd02e8851ff43baf1a
+diff_hash: 31777f4bfcb49ee73fa2a609e60ba4c0b3082391bdfe5ce207e1cd77fb6e9ad0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T04:05:20Z
-iterations: 8
-converged: false
+timestamp: 2026-12-17T04:58:22Z
+iterations: 9
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the fleet's standing 8-round cap (operator rule: only an open BLOCKER earns a ninth round). Round 8 raised two WARNINGs, both fixed in 82bf53c583; those fixes were not blind-reviewed again.
+**Iterations:** 9
+**Converged:** Yes, at iteration 9. The first 8 rounds stopped at the fleet's 8-round cap with round 8's two WARNINGs fixed in 82bf53c583 but not re-reviewed. After CI, commit 2480293850 moved the 3-line heldfetch start() hook about 30 lines down inside start() (server.orgenroll-5531 reads only start()'s first 4000 characters). Baron's pool rule asked for one blind round on that move (m15962); round 9 reviewed the whole diff with the move in focus and raised no BLOCKER, WARNING or CONVENTION.
 **Total findings:** 1 BLOCKER, 28 WARNINGs, 0 CONVENTIONs, plus NITs
 **Fixed:** all BLOCKERs and WARNINGs | **Deferred:** 0 | **Asked (awaiting user):** 0
 **Stacked:** this branch sits on heldclaude-10781 (PR #10811, converged separately). Its diff against origin/main includes slice 1, so the hash covers both; the reviewers were told to review heldclaude-10781...HEAD and read slice 1 as context.
@@ -103,3 +103,14 @@ None.
 - With the hold off a refresh reads only the switch, proven by a test that lists the folder before and after (iterations 7, 8)
 - Every URL is built from a constant host, a digits-and-dots version and a fixed platform list; checksum and size come from Anthropic's manifest (iterations 7, 8)
 - Download, check, rename, then current written atomically; repairs replace only the program file (iteration 8)
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] server.js:34971 / server.orgenroll-5531.test.js:395: the 4000-character window is tight (the pinned line ends about 60 characters before the cut); a future addition above it in start() will break that test again. Not this change's defect.
+- [NIT] server.js:34972: the comment says "now and every 6 hours"; the first run is deferred with setImmediate (intended).
+- [NIT] scope: engine/heldclaude.js and the slice 1 supervisor tests were not reviewed in depth this round (slice 1 is PR #10811, reviewed on its own).
+- [STRENGTH] the move keeps behaviour: heldfetch.start() only schedules setImmediate and an unref'd interval, nothing it depends on is set up between the two positions, and both positions are before any top-level return in start().
+- [STRENGTH] every test that reads start()'s source was found and run: server.orgenroll-5531 43/43, engine/heldfetch-10781 16/16.
+**Converged** - no new actionable findings.
+
