@@ -4853,8 +4853,10 @@ function handleApikeyAccountDelete(req, res, { mod, runner }) {
    await (an add, a sign-in or a sign-in file may have arrived while the provider answered), and only then is a key the
    provider did not refuse stored (storeKey: atomic, mode 600, refuses a symlinked folder itself too). */
 function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
+  let parsed = false;
   readBody(req)
     .then(async (raw) => {
+      parsed = true;
       let body = null;
       try { body = JSON.parse(raw || 'null'); } catch { body = null; }
       if (presentedAgentToken(req, body)) {
@@ -4929,7 +4931,9 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
           ? 'The new key is saved. Agents on this account use it from their next turn.'
           : 'The new key is saved. Agents already running on this account use it once they are restarted (Restart on each one\'s page, or kosmos agent restart with its name).' });
     })
-    .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
+    /* A throw before the body was read is a request we could not read; one after it is ours, and nothing was written
+       (storeKey has its own catch), so it is said as that, not as a malformed request. */
+    .catch(() => { if (!res.headersSent) sendJson(res, parsed ? 500 : 400, { error: parsed ? 'something went wrong on this computer while checking that account, so nothing was changed' : 'we could not read that request' }); });
 }
 
 /* #5977: add a Qwen account (an OpenAI-compatible endpoint the codex runner is pointed at). Body:

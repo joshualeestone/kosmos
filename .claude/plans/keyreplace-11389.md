@@ -90,6 +90,18 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
   rejection never badges a key row; (c) one shared isOwnAccountDir for both modules: the two modules already mirror
   each other function by function, and the rule is three lines.
 
+## Review round 6
+- Merge order is now enforced by sequence, not only by the pool: this branch is rebased onto origin/main AFTER #11407
+  merges, and the PR is opened only then, so the Windows "from their next turn" sentence never lands without the
+  per-turn rebuild it describes.
+- Fixed: isOwnAccountDir in grokaccounts.js moved above forgetAccount's doc comment; an unexpected throw after the body
+  was read answers 500 "nothing was changed", not 400 "could not read that request".
+- Not changed: (a) the CLIs read the full, live-checked GET /api/accounts to find the folder. That route's own rule is
+  "every caller is a person pressing something, never a timer", which a key replace is; it is the read kosmos accounts
+  makes, and the only place the lapsed (unlisted) rows are built, so a cheaper second listing would be a second account
+  list that could drift. (b) No Windows test for the timeout and cut "maybe" exits: faking a timeout through the CLI's
+  request layer would guess at its internals, and the branch is verbConnect's own (tested there).
+
 ## Left for later, on purpose
 - One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests

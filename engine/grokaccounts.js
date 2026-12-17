@@ -532,15 +532,6 @@ function forgetKey(dir) {
     is what makes the directory invisible to the only definition of "an account". */
 const FORGOTTEN_PREFIX = '.removed-grok-';
 
-/**
- * Forget a Grok account WITHOUT deleting the credential: rename its dir aside so it
- * stops being listed, but the key or sign-in stays on the person's own computer
- * (reversible). Mirrors openaiaccounts.forgetAccount, including its refusal of a dir
- * a live sign-in holds (#3391), other than the account's own Sign in again, which it cancels (#6000).
- *
- * `usedBy` is supplied by the caller (the route knows which agents run on the dir;
- * this module cannot ask without a cycle through create.js).
- */
 /* kosmos#11389: the one rule for "a folder Kosmos made for a Grok account": directly inside this computer's home,
    named DIR_PREFIX + a label (an empty label is never one dirForLabel makes). forgetAccount, removeAccount and the
    replace-key route (server.js handleApikeyAccountReplace) all ask this, so the three cannot disagree about a folder. */
@@ -550,6 +541,15 @@ function isOwnAccountDir(dir) {
   return path.dirname(clean) === path.resolve(homeDir()) && base.startsWith(DIR_PREFIX) && base.length > DIR_PREFIX.length;
 }
 
+/**
+ * Forget a Grok account WITHOUT deleting the credential: rename its dir aside so it
+ * stops being listed, but the key or sign-in stays on the person's own computer
+ * (reversible). Mirrors openaiaccounts.forgetAccount, including its refusal of a dir
+ * a live sign-in holds (#3391), other than the account's own Sign in again, which it cancels (#6000).
+ *
+ * `usedBy` is supplied by the caller (the route knows which agents run on the dir;
+ * this module cannot ask without a cycle through create.js).
+ */
 function forgetAccount(dir, usedBy) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
