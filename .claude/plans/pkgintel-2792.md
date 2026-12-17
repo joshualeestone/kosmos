@@ -22,6 +22,9 @@ package will run a program to determine if the software can be installed"), on e
 photos show it, this branch is dropped: one extra screen for every person is a worse trade than a vague refusal for
 the few on Intel (Josh, 12-17: no extra things on a screen). #2792 then closes with Apple's own sentence.
 **Measured 12-17 (run 50177094597):** no alert on Apple silicon, macOS 15 or 26: straight to the Welcome page. Intel on
-macOS 15 shows our sentence. Intel on macOS 26 drew a blank window in 16 s of photos; its log says the check refused it.
+macOS 15 shows our sentence. Re-run after review round 2 (run 50181212893): the same on both.
+**Not seen: Intel on macOS 26.** That hosted Mac drew a blank Installer window for a whole minute, without even Apple's
+Welcome text, which this branch does not touch, so it cannot show what a person sees. Its log says the check ran and
+refused the Mac ("Installation checks failed"). A person on Intel with macOS 26 is the one case left unseen.
 
 **Not in 0.8.65.**
