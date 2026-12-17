@@ -215,9 +215,12 @@ test('a request without a dir or a key is refused', async () => {
   }
 });
 
-test('the route needs a remote step-up, as the add route does (a key left on this computer)', () => {
-  const src = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
-  for (const route of ['POST /api/accounts/gemini/key', 'POST /api/accounts/grok/key']) {
-    assert.ok(src.includes(`'${route}'`), route + ' is not in the step-up list');
+test('the route needs a remote step-up, as the add route does (a key left on this computer): asked of the gate itself', () => {
+  const { needsRemoteStepUp } = require('./server');
+  for (const p of ['/api/accounts/gemini/key', '/api/accounts/grok/key']) {
+    assert.equal(needsRemoteStepUp(p, 'POST'), true, 'POST ' + p + ' is not behind the remote step-up');
   }
+  // CONTROL: the gate answers false for a read, so a true above is the route's own entry.
+  assert.equal(needsRemoteStepUp('/api/accounts', 'GET'), false);
+  assert.equal(needsRemoteStepUp('/api/accounts/grok/apikey', 'POST'), true, 'CONTROL: the add route is gated the same way');
 });

@@ -60,7 +60,10 @@ function cli(port, args, { stdin = KEY, env: extraEnv = {} } = {}) {
     if (!('KOSMOS_AGENT_SESSION' in extraEnv)) delete env.KOSMOS_AGENT_SESSION;
     delete env.TMUX_PANE;   // an agent pane's claim would mark the run as an agent's
     const child = spawn(CLI, args, { env, stdio: [stdin === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-    if (stdin !== null) { child.stdin.end(stdin); }
+    if (stdin !== null) {
+      child.stdin.on('error', () => {});   // the CLI may stop reading early (a key too long), which is an EPIPE here
+      child.stdin.end(stdin);
+    }
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
@@ -97,10 +100,9 @@ test('kosmos#11389: an agent is refused before anything is sent (a key is the pe
     assert.equal(seen.filter((x) => x.url.startsWith('/api/accounts')).length, 0, 'an agent\'s request reached the board');
   }));
 
-test('kosmos#11389: no key on stdin, no --stdin, a key as an argument, an unknown option: the usage, nothing sent', { skip: SKIP_POSIX_SHELL }, () => withStub(
+test('kosmos#11389: no --stdin, a key as an argument, an unknown option: the usage, nothing sent at all', { skip: SKIP_POSIX_SHELL }, () => withStub(
   { 'GET /api/accounts': { json: BOARD } }, async (port, seen) => {
     const cases = [
-      [['accounts', 'key', 'grok', 'Work key', '--stdin'], { stdin: '  \n' }, /No key came on standard input/],
       [['accounts', 'key', 'grok', 'Work key'], {}, /Usage: kosmos accounts key/],
       [['accounts', 'key', 'grok', 'Work key', KEY, '--stdin'], {}, /Usage: kosmos accounts key/],
       [['accounts', 'key', 'grok', '--key', 'x', '--stdin'], {}, /Usage: kosmos accounts key/],
@@ -112,6 +114,28 @@ test('kosmos#11389: no key on stdin, no --stdin, a key as an argument, an unknow
       assert.ok(!r.out.includes('secret-key'), 'the key was printed: ' + argv.join(' '));
     }
     assert.equal(seen.filter((x) => x.url.startsWith('/api/accounts')).length, 0, 'a refused command reached the accounts routes');
+  }));
+
+/* The account is looked up first (both CLIs), so an empty or over-long key is found after one GET, and no POST goes. */
+test('kosmos#11389: an empty key, or one too long to be a key: refused after the lookup, no key sent, no key file left', { skip: SKIP_POSIX_SHELL }, () => withStub(
+  { 'GET /api/accounts': { json: BOARD } }, async (port, seen) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-tmp-11389-'));
+    for (const [stdin, want] of [['  \n', /No key came on standard input/], ['x'.repeat(5000), /too long to be a key/]]) {
+      const r = await cli(port, ['accounts', 'key', 'grok', 'Work key', '--stdin'], { stdin, env: { TMPDIR: tmp } });
+      assert.equal(r.code, 2, r.out);
+      assert.match(r.out, want);
+    }
+    assert.equal(seen.filter((x) => x.method === 'POST').length, 0, 'a refused key was sent');
+    assert.deepEqual(fs.readdirSync(tmp).filter((f) => f.startsWith('kosmos-accountkey')), [], 'a key file was left in the temp folder');
+  }));
+
+test('kosmos#11389: after a key is sent, no file holding it is left in the temp folder', { skip: SKIP_POSIX_SHELL }, () => withStub(
+  { 'GET /api/accounts': { json: BOARD }, 'POST /api/accounts/grok/key': { json: SAVED } }, async (port, seen) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-tmp-11389-'));
+    const r = await cli(port, ['accounts', 'key', 'grok', 'Work key', '--stdin'], { env: { TMPDIR: tmp } });
+    assert.equal(r.code, 0, r.out);
+    assert.ok(seen.some((x) => x.method === 'POST'), 'CONTROL: the key was sent');
+    assert.deepEqual(fs.readdirSync(tmp).filter((f) => f.startsWith('kosmos-accountkey')), [], 'the key\'s file was left behind');
   }));
 
 test('kosmos#11389: a name the board does not have, and a key the provider refuses, change nothing and say why', { skip: SKIP_POSIX_SHELL }, async () => {

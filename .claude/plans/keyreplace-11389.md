@@ -53,6 +53,20 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
 - The Windows CLI looks the account up before reading the key, in install/kosmos's order, and a missing engine module
   says the install looks incomplete.
 
+## Guards added after review round 3
+- "Agents use it from their next turn" is said only on Windows (the supervisor rebuilds a Gemini/Grok turn's env every
+  turn, #11407 slice 1, so **this PR merges after #11407**). On a Mac or Linux a pane reads the key once at launch, so
+  the board says running agents use it once they restart; the usage line makes no claim either way.
+- A board whose walk of the agents' accounts was incomplete (`unlistedComplete: false`) does not get "there is no such
+  account" for a name it cannot find: it may be missing, try again (as accountline says).
+- The step-up test asks the gate itself (`needsRemoteStepUp`), with controls.
+- Bash tests: the empty-key case expects the lookup's GET and no POST; a key over 4096 bytes is "too long"; no
+  `kosmos-accountkey*` file is left in TMPDIR after a refusal or a send. Not covered by a test: the bash
+  no-board-token refusal, which needs an installed-layout harness (kosmos_proof_runnable); `cmd_connect`'s identical
+  refusal has none either. Left with kosmos#11413.
+- The route's agent refusal is described as cooperative (an agent sending only the board token is not told apart), as
+  /api/marketplace-setting is; the missing-runner sentence fits a key replace.
+
 ## Left for later, on purpose
 - One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests
