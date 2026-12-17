@@ -203,28 +203,20 @@ test('kosmos#11389: a retry picks up a key put back after a signed-out turn, wit
   assert.deepEqual([last.state, last.auto], ['idle', false], 'the board line is cleared');
 });
 
-test('kosmos#11389 CONTROL: without the per-turn read, the same retry keeps the stale env and stays signed out', async (t) => {
-  const g = keyedTurns();
-  const kept = memKept();
-  const h = start(g.runTurn, { board: fakeBoard(), keptStore: kept, env: {} });   // no rekey: the env of the start, as before
-  t.after(() => h.stop());
-  h.send('m1', () => {});
-  await settle();
-  g.acct.key = 'good';
-  await wait(120);
-  await settle();
-  assert.ok(g.seen.length >= 2, 'the retry ran');
-  assert.ok(g.seen.every((s) => s.key === null), 'a retry saw a key it was never given');
-  assert.deepEqual(kept.files.get('grokker'), ['m1'], 'still kept, still signed out');
-});
-
-test('kosmos#11389: wired for real (no env given): the account\'s key file is read again before the retry', async (t) => {
+/* The real wiring (no env, no stand-in for the account read): a temp Grok key account whose key file appears after the
+   first, signed-out turn. `over` lets the control below switch only the per-turn read off. */
+async function wiredRun(t, name, over) {
   const grokAccounts = require('./grokaccounts');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grok-11389-'));
+  // An XAI_API_KEY in this process's own env would ride into the turn env (childEnv passes it through) and sign the
+  // first turn in; take it out for the test and put it back after.
+  const hadKey = Object.prototype.hasOwnProperty.call(process.env, 'XAI_API_KEY');
+  const oldKey = process.env.XAI_API_KEY;
+  delete process.env.XAI_API_KEY;
   const seen = [];
   const runTurn = async (o) => { const k = (o.env && o.env.XAI_API_KEY) || null; seen.push(k); return k === 'xai-test-key-11389' ? OK : OUT; };
   const kept = memKept();
-  const h = superviseCodexStreaming({ name: 'grokwired', cwd: 'C:/w', runner: 'grok', configDir: dir }, {
+  const h = superviseCodexStreaming({ name, cwd: 'C:/w', runner: 'grok', configDir: dir }, Object.assign({
     stream: NO_STREAM,
     prepare: () => ({ ok: true, sessionId: 'sess-1', token: 'abc123', instance: 'i1' }),
     retireRun: () => ({ ok: true }),
@@ -234,16 +226,33 @@ test('kosmos#11389: wired for real (no env given): the account\'s key file is re
     lastReport: () => null,
     board: fakeBoard(),
     keptStore: kept,
+  }, over || {}));
+  t.after(() => {
+    h.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (hadKey) process.env.XAI_API_KEY = oldKey;
   });
-  t.after(() => { h.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
   h.send('m1', () => {});
   await settle();
   assert.equal(seen[0], null, 'precondition: no key file, so the first turn had no key');
   fs.writeFileSync(grokAccounts.keyFile(dir), 'xai-test-key-11389\n');
   await wait(120);
   await settle();
+  assert.ok(seen.length >= 2, 'the retry ran');
+  return { seen, kept };
+}
+
+test('kosmos#11389: wired for real (no env given): the account\'s key file is read again before the retry', async (t) => {
+  const { seen, kept } = await wiredRun(t, 'grokwired');
   assert.equal(seen[seen.length - 1], 'xai-test-key-11389', 'the retry read the key file as it is now');
   assert.equal(kept.files.has('grokwired'), false, 'delivered');
+});
+
+test('kosmos#11389 CONTROL: the same wiring with only the per-turn read switched off stays signed out', async (t) => {
+  // A rebuild that yields nothing keeps the env of the start, which is what every turn ran with before this change.
+  const { seen, kept } = await wiredRun(t, 'grokstale', { rekey: () => null });
+  assert.ok(seen.every((k) => k === null), 'a retry saw the key without the per-turn read: ' + JSON.stringify(seen));
+  assert.deepEqual(kept.files.get('grokstale'), ['m1'], 'still kept, still signed out');
 });
 
 test('kosmos#11389: a rebuild that throws keeps the env the last turn ran with', async (t) => {

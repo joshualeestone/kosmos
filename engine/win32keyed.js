@@ -289,6 +289,9 @@ const SAID_LEFT_OUT = new Set();
 /* kosmos#9933: the Claude-plugin lines already written to stderr by this process, per work folder (a Map from the work
    folder to its Set of lines), so two agents served by one process never hide each other's lines. */
 const SAID_PLUGINS = new Map();
+/* kosmos#11389: the Grok hook-file lines already written to stderr by this process, as "<home>\n<reason>". turnEnv now
+   runs before every turn, and a home whose hook can never be written would otherwise repeat the same line each time. */
+const SAID_HOOKS = new Set();
 /* engine/grokplugins.js's NOT_NAMED and UNREAD, for the lines grokPluginsStep and claudeHomesOf say before that
    module is loaded (it is loaded lazily, so one that will not load is said in the log and never stops a turn).
    win32keyed.grokplugins-shared-9933.test.js pins both copies equal to grokplugins.js's, so they cannot drift apart. */
@@ -685,19 +688,26 @@ function turnEnv(runner, base, configDir, deps) {
     /* The Mac exports the default account's dir as GROK_HOME too, so the dir judged here is
        the dir grok reads. */
     envSet(env, 'GROK_HOME', String(dir));
-    /* kosmos#8348: put Kosmos's own hook file back in that home. turnEnv is called when a Windows agent's
-       supervisor starts (win32codexsup), the Windows half of what the Mac supervisor does before every launch
-       (#7976). create.js writes it once, at birth, so a grok agent born before the edit hook existed on Windows
-       never got it, and a wiped home lost every report. ensurePrepared owns that one file and is idempotent by
-       content, so an unchanged file is not rewritten. Best effort: a hook that cannot be written costs a report,
-       never the turn, and its reason goes to stderr (the agent's log), as the left-out folders above do. Inside a
-       test run the default writes nothing (the bridge seam is null). For the default account the home is
-       grokaccounts.defaultDir(), the person's own ~/.grok, as for the birth write. */
+    /* kosmos#8348: put Kosmos's own hook file back in that home. win32codexsup calls turnEnv when a Windows agent's
+       supervisor starts and again before every turn (kosmos#11389, so a key put back is read), the Windows half of
+       what the Mac supervisor does before every launch (#7976). create.js writes it once, at birth, so a grok agent
+       born before the edit hook existed on Windows never got it, and a wiped home lost every report. ensurePrepared
+       owns that one file and is idempotent by content, so an unchanged file is not rewritten. Best effort: a hook
+       that cannot be written costs a report, never the turn, and its reason goes to stderr (the agent's log) once
+       per home and reason in this process, not once per turn (kosmos#11389). Inside a test run the default writes
+       nothing (the bridge seam is null). For the default account the home is grokaccounts.defaultDir(), the
+       person's own ~/.grok, as for the birth write. */
     const grokBridge = d.grokBridge !== undefined ? d.grokBridge : defaultGrokBridge();
     if (grokBridge) {
       let r = null;
       try { r = require('./groksettings').ensurePrepared(path.join(String(dir), 'hooks', 'kosmos-report-bridge.json'), grokBridge); } catch { r = { prepared: false, because: 'the hook file could not be written' }; }
-      if (r && r.prepared === false && r.because) process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
+      if (r && r.prepared === false && r.because) {
+        const said = String(dir) + '\n' + r.because;
+        if (!SAID_HOOKS.has(said)) {
+          SAID_HOOKS.add(said);
+          process.stderr.write('kosmos#8348: the Grok report and edit hooks were not set up: ' + r.because + '\n');
+        }
+      }
     }
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,
        #4446, agent-supervisor.sh). kosmos#10222: and every other cell grok's binary names, plus no subagents (a file in

@@ -23,6 +23,16 @@ a per-turn call costs a few small file reads. Rejected: rebuilding only on a ret
 working would still be ignored until a failure), and restarting the agent on a key change (no event tells the
 supervisor the file changed, and a restart loses the in-memory conversation id).
 
+Consequences named so they are not surprises:
+- For Gemini a key that appears or disappears between turns can move `GEMINI_CLI_HOME` (Kosmos's key home versus the
+  account home), so a kept conversation id may name a session in the other home. That turn then fails to resume and
+  the existing reset path (`parseTurn` `resetSession`) starts a fresh session, as it does for any lost conversation;
+  the key change is the reason, and it is the change the person made.
+- The start still builds the env once (the board reporter and the first report use it before any turn); the first
+  turn builds it again. The extra build is a few small reads.
+- The Grok hook-file refusal line is logged once per home and reason per process (it would otherwise repeat each
+  turn).
+
 ## Not in this slice (slice 2, same card)
 A way to put a new key on an EXISTING key account (Settings and CLI). Today `POST /api/accounts/<p>/apikey` refuses an
 existing account, while `kosmos accounts` tells the person to "add the key ... in Settings". Separate PR.
@@ -30,7 +40,10 @@ existing account, while `kosmos accounts` tells the person to "add the key ... i
 ## Tests
 `engine/win32codexsup.signedout-5948.test.js`:
 - a retry after the key is back runs with the key and delivers the kept batch, clearing the board line;
-- CONTROL: without the per-turn read the retry keeps the stale env and stays signed out;
-- wired for real (no env, no seam): a temp Grok account whose key file appears after the first turn; the retry reads it;
+- wired for real (no env, no stand-in for the account read): a temp Grok account whose key file appears after the
+  first turn; the retry reads it;
+- CONTROL: the same wiring with only the per-turn read switched off (a rebuild yielding nothing) stays signed out;
 - a rebuild that throws keeps the last env.
+`engine/win32keyed.test.js`: a hook file that cannot be written is logged once for three turns on one home, and
+again for a second home.
 Control run: with the `pump()` rebuild line removed, the first, wired and throw tests fail.

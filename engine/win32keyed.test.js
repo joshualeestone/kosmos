@@ -259,6 +259,26 @@ test('kosmos#8348: the grok turn env puts Kosmos\'s hook file, edit hook include
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'a refused bridge does not rewrite the hook file');
 });
 
+test('kosmos#11389: a hook file that cannot be written is said in the log once, not once per turn', () => {
+  const root = path.join(fs.realpathSync.native(SANDBOX), 'xhook11389');
+  const acct = path.join(root, 'acct1');
+  const other = path.join(root, 'acct2');
+  fs.mkdirSync(acct, { recursive: true });
+  fs.mkdirSync(other, { recursive: true });
+  const mod = fakeAccounts(root, { [acct]: 'apikey', [other]: 'apikey' });
+  const bad = path.join(SANDBOX, 'a"b', 'x.js');   // a bridge path ensurePrepared refuses
+  const said = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk) => { said.push(String(chunk)); return true; };
+  try {
+    for (let turn = 0; turn < 3; turn++) keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bad });
+    keyed.turnEnv('grok', {}, other, { grokAccounts: mod, doorDir: null, grokBridge: bad });
+  } finally { process.stderr.write = write; }
+  const lines = said.filter((l) => l.includes('Grok report and edit hooks were not set up'));
+  // CONTROL: the line is said at all (the first turn), and a second home still gets its own line.
+  assert.equal(lines.length, 2, 'three turns on one home and one on another said: ' + JSON.stringify(lines));
+});
+
 test('kosmos#8348: outside a test run the grok turn env names the bridge create.js births the hook with', () => {
   // A swallowed TypeError here (a missing export) would make the heal dead code that every injected test hides.
   const want = require('./create').grokBridgePath();
