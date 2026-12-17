@@ -117,6 +117,15 @@ test('the diagnostics file masks a run over several lines, from the file and fro
   }
 });
 
+test('a line that was cut when it was stored still says so when a run in it is masked', () => {
+  const { MAX_LINE_CHARS } = require('./logring');
+  const start = ('read [' + LIST + '] then ').repeat(4);   // enough that the masked line is shorter than the file's own cut
+  const line = start + 'word '.repeat(1000).slice(0, MAX_LINE_CHARS - start.length - 12) + ' halfofakey1';
+  assert.equal(line.length, MAX_LINE_CHARS);
+  const file = build({ fileLines: [line], redactor: same });
+  assert.ok(file.includes('[cut]') && !file.includes('halfofakey1') && !leaks(file), file.slice(-200));
+});
+
 test('in the diagnostics file a labelled run leaves none of its numbers', () => {
   const file = build({ fileLines: ['secret: [' + run(MIN_RUN) + ']'] });   // the real redactor
   assert.ok(file.includes('secret') && !/100/.test(file), file);

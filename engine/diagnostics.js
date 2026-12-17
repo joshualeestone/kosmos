@@ -50,11 +50,12 @@ const MAX_BLOCK_LINES = 100;   // an RSA-4096 body is about 50 lines of 64; a bl
 const KEY_BODY_LINE = /^\s*(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?=[A-Za-z0-9+\/]*[g-zG-Z+\/])(?=[A-Za-z+\/]*[0-9])(?=[a-z0-9+\/]*[A-Z])[A-Za-z0-9+\/]{40,}={0,2}\s*$/;
 
 /* The log's lines, where a run can go on from one line to the next: Node prints a longer list over several. */
+const wasCut = (e) => e.wasCut || e.line.length >= MAX_LINE_CHARS;   // when it was stored, so asked of the line as it was
 const LINE_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s/;   // engine/logstamp puts it in front of every board.log line
 function maskRunsAcrossLines(entries) {
   const lines = entries.map((e) => e.line);
   const masked = maskByteRunLines(lines, MASK, LINE_TIME);
-  return entries.map((e, n) => (masked[n] === lines[n] ? e : { ...e, line: masked[n] }));
+  return entries.map((e, n) => (masked[n] === lines[n] ? e : { ...e, line: masked[n], wasCut: wasCut(e) }));
 }
 
 /* A private key logged across lines is taken out whole: the line that begins it, every line after, and the line that
@@ -194,7 +195,7 @@ function build(inputs) {
       /* A line the ring or board.log cut when it was stored ends in a piece of whatever was there. Redaction can shorten
          a line (a home path becomes ~), so that piece can come inside the shown length, and a piece of a key matches
          no key. The trailing run of key characters is dropped and the cut said, whatever the shrinkage. */
-      if (e.line.length >= MAX_LINE_CHARS) text = text.replace(/[A-Za-z0-9_+\/=.-]+$/, '') + CUT_MARK;
+      if (wasCut(e)) text = text.replace(/[A-Za-z0-9_+\/=.-]+$/, '') + CUT_MARK;
       redacted.set(e, text);
     }
     // Any line cut on its way out says so, at the end, within its length.
