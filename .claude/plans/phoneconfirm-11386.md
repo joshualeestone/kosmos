@@ -12,4 +12,4 @@ wait, and only while that wait is still to come, which is #11384's rule on the b
 
 **Weakest premise:** #11365 was parsed, never run here; the hosted iPhone run is its test.
 
-**Shown:** the task page's logic tests pass, 1370 of 1370, and fail on main's code.
+**Shown:** the task page's logic tests pass, 1372 of 1372, and fail on main's code.

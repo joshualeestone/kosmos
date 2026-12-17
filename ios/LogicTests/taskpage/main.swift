@@ -1545,6 +1545,8 @@ do {
     check(lines(seen + onTask5, others: open5) == ["Waiting for task 5 to close.", today], "no reason: the wait, then how fresh")
     check(lines(seen + event) == ["Waiting for: the PR to merge.", today], "and for an outside event")
     check(lines(seen + at)?.count == 2 && lines(seen + at)?.last == today, "and for a time")
+    check(lines(seen + pair)?.count == 2 && lines(seen + pair)?.last == today && lines(seen + pair.replacingOccurrences(of: "false", with: "true"))?.count == 1, "an event with a date to ask again: after both, and not once the date has passed")
+    check(lines(seen + #","holdUntil":{"words":"something else","met":false}"#) == [today], "a wait it cannot read: how fresh alone, as the board says it")
     check(lines(seen + onTask5)?.count == 1 && lines(seen + onTask5.replacingOccurrences(of: "false", with: "true"), others: closed5)?.count == 1 && lines(seen + event.replacingOccurrences(of: "false", with: "true"))?.contains(today) == false, "not on a wait that is met, or whose task is gone")
     let forMe = #","onHoldForPerson":true,"onHoldSuggest":" Use the spring list ","onHoldConfirmedAt":"2026-11-24T01:00:00.000Z""#
     check(lines(why + forMe) == ["Why: Prices come Friday", "Suggested: Use the spring list."], "a hold on the person: the suggested answer, and no age")
