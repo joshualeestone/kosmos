@@ -6,6 +6,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-unsenttext-11311-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch-jobs');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const status = require('./status');
 const chat = require('./chat');
 
@@ -166,6 +173,71 @@ test('#11311: the reminder sweep does not call a quoted prompt an open one', () 
   } finally { chat.viewport = real; }
 });
 
+test('#11311: the footers of the manual and plan modes are the prompt\'s too', () => {
+  for (const foot of ['  ⏸ manual mode on', '  ⏸ plan mode on (shift+tab to cycle)']) {
+    const screen = (...text) => ['⏺ Done.', '', RULE, '❯\u00a0look:', ...text, RULE, foot].join('\n');
+    const quoted = screen('  Do you want to proceed?', '  ❯ 1. Yes', '    2. No', '  Esc to cancel');
+    assert.notEqual(stateOf(quoted), 'needs_you', foot);
+    assert.equal(stateOf(quoted), stateOf(screen('  ordinary words')), foot + ': it reads as ordinary text there does');
+    assert.equal(chat.questionIn(quoted, 'claude'), null, foot);
+  }
+});
+
+test('#11311: a box whose first row is the first row captured', () => {
+  const rows = ['❯\u00a0look:', '  Do you want to proceed?', '  ❯ 1. Yes', '    2. No', '  Esc to cancel', RULE, ...FOOTER];
+  assert.equal(stateOf(rows.join('\n')), 'idle');
+  assert.equal(stateOf(rows.slice(0, 6).join('\n')), 'needs_you', 'CONTROL: without the prompt footer it reads as asking');
+});
+
+test('#11311: a background job is counted under a box taller than it shows', () => {
+  const foot = '  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage';
+  for (const [top, low] of [['─── ↑ 20 more ' + '─'.repeat(66), RULE], [RULE, '─── ↓ 5 more ' + '─'.repeat(67)]]) {
+    assert.equal(status.backgroundShellsIn(['⏺ Done.', '', top, ...(top === RULE ? ['❯\u00a0a'] : []), '  text', low, foot].join('\n')), 1, top);
+  }
+});
+
+test('#11311: no key is pressed at a menu that is only quoted in unsent text', async () => {
+  const fleet = require('../test-support/fleet');
+  const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out: out || '', err: '' });
+  const menu = fs.readFileSync(path.join(SCREENS, 'question-menu-2.1.29x.txt'), 'utf8').trimEnd();
+  const keysAt = async (screen, act) => {   // the card is asking; `screen` is what the pane shows at the press
+    const calls = [];
+    const board = fleet.install([fleet.agent('casey', { state: 'needs_you', runner: 'claude', command: 'claude', screen: menu })]);
+    try {
+      chat.resetForTests();
+      chat.setRunner((args) => {
+        calls.push(args);
+        if (args[0] === 'display-message') return ok('2.1.349\t\t0\n');
+        return ok(args[0] === 'capture-pane' ? screen : '');
+      });
+      chat.setDryRun(false);
+      chat.setPauser(() => {});
+      await act(board);
+    } finally { board.restore(); chat.resetForTests(); }
+    return calls.filter((a) => a[0] === 'send-keys').map((a) => a[a.length - 1]);
+  };
+  const menus = fs.readdirSync(SCREENS).filter((f) => f.endsWith('.txt') && status.claudeAnswerableMenu(fs.readFileSync(path.join(SCREENS, f), 'utf8')));
+  assert.ok(menus.length >= 20, 'CONTROL: recorded menus were read, ' + menus.length);
+  // One footer row: the menu readers look at the last three rows, so a taller footer would hide the quote from them.
+  const quote = (shown, foot = FOOTER[1]) => ['⏺ Done.', '', RULE, '❯\u00a0look at this:', ...shown.trimEnd().split('\n').map((r) => (r ? '  ' + r : '')), RULE, foot].join('\n');
+  let fooled = 0;
+  for (const f of menus) {
+    const shown = fs.readFileSync(path.join(SCREENS, f), 'utf8');
+    if (status.claudeAnswerableMenu(quote(shown, '  no prompt footer'))) fooled += 1;
+    const quoted = quote(shown);
+    assert.equal(status.claudeAnswerableMenu(quoted), null, f);
+    assert.equal(status.claudeQuestionMenuUp(quoted), false, f);
+  }
+  assert.ok(fooled >= 10, 'CONTROL: the same rows with another footer do read as a menu, ' + fooled);
+  const question = status.claudeQuestionMenu(menu);
+  const answer = (board) => chat.answerQuestionMenu('casey', 1, board.agents, { question: question.question, label: question.options[0].label });
+  const close = (board) => chat.closeQuestionMenu('casey', board.agents, {});
+  assert.deepEqual(await keysAt(quote(menu), answer), []);
+  assert.deepEqual(await keysAt(quote(menu), close), []);
+  assert.deepEqual(await keysAt(menu, answer), ['1'], 'CONTROL: the menu itself is answered');
+  assert.deepEqual(await keysAt(menu, close), ['Escape'], 'CONTROL: and closed');
+});
+
 test('#11311: no other provider\'s recorded screen is changed', () => {
   const root = path.join(__dirname, '..', 'test-support');
   let marked = 0;
@@ -185,7 +257,7 @@ test('#11311: no recorded dialog is taken for the box', () => {
   const asking = fs.readdirSync(SCREENS).filter((f) => f.endsWith('.txt')
     && stateOf(fs.readFileSync(path.join(SCREENS, f), 'utf8')) === 'needs_you');
   assert.ok(asking.length >= 50, 'CONTROL: the recorded dialogs were read, ' + asking.length);
-  const withFooter = asking.filter((f) => /⏵⏵|\? for shortcuts/.test(fs.readFileSync(path.join(SCREENS, f), 'utf8')));
+  const withFooter = asking.filter((f) => /⏵⏵|⏸ (manual|plan) mode on|\? for shortcuts/.test(fs.readFileSync(path.join(SCREENS, f), 'utf8')));
   assert.deepEqual(withFooter, [], 'a dialog was recorded with the prompt\'s footer still drawn: the rule rests on there being none');
   for (const f of asking) {
     const screen = fs.readFileSync(path.join(SCREENS, f), 'utf8');

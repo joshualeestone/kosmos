@@ -1997,7 +1997,7 @@ function composerText(ansi, opts) {
    the prompt's footer under it, which a dialog replaces. `cut`: text taller than the box or the pane has an end out of sight.
    Claude Code's full-screen display then says so on that edge ("─── ↑ 20 more ───", "─── ↓ 5 more ───"); in its other
    display the top edge is off the pane, and every row down to the rule is the box's. `rows` carry no escapes. */
-const PROMPT_FOOTER = /⏵⏵|\? for shortcuts/;
+const PROMPT_FOOTER = /⏵⏵|⏸ (manual|plan) mode on|\? for shortcuts/;
 const BOX_FOOTER_ROWS = 8;   // the rows looked through under the box; a taller footer means no box is found
 const BOX_TOP = /^─{10,}|^.* ─\s*$/;   // a named session's name stands at its end; a long one leaves no rule before it
 const BOX_TOP_MORE = /^─+ ↑ \d+ more ─*( .* ─)?\s*$/;
@@ -2012,7 +2012,8 @@ function claudeBox(rows) {
   while (first >= 0 && (!rows[first].trim() || rows[first].startsWith('  '))) first -= 1;
   if (first < 0) return rows.slice(0, low).some((r) => r.trim()) ? { first: 0, low, cut: true } : null;
   if (BOX_TOP_MORE.test(rows[first])) return first + 1 < low ? { first: first + 1, low, cut: true } : null;
-  return first > 0 && /^❯(\s|$)/.test(rows[first]) && BOX_TOP.test(rows[first - 1]) ? { first, low, cut: BOX_LOW_MORE.test(rows[low]) } : null;
+  // The box's own first row can be the first row captured, its top edge just out of reach.
+  return /^❯(\s|$)/.test(rows[first]) && (first === 0 || BOX_TOP.test(rows[first - 1])) ? { first, low, cut: BOX_LOW_MORE.test(rows[low]) } : null;
 }
 /* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked: that text is not the agent's
    screen state. Rows are blanked, never removed, so no older row moves into a reader's bottom rows. With no box found, or
@@ -2240,12 +2241,13 @@ const BG_SHELLS_CUT = /(?:^|·)\s*(\d+)\s+(?:s|sh|she|shel|shell|b|ba|bac|back\w
 const shellsSeen = new Map();   // pane name -> the last count read
 function backgroundShellsIn(text) {
   const rows = String(text == null ? '' : text).split('\n');
+  const box = claudeBox(rows);   // kosmos#11311: a box taller than it shows has its own edges
   let at = -1;
   /* Review 1 (nit): an older Claude Code draws its prompt as `> `, as test-support/fleet.js's idle screen does. */
   for (let i = 0; i < rows.length; i += 1) if (/^(?:\u276f|>)(?:[\u00a0 ]|$)/.test(rows[i])) at = i;
-  if (at < 0) return 0;
-  let rule = -1;
-  for (let i = at + 1; i < rows.length; i += 1) if (COMPOSER_RULE.test(rows[i])) { rule = i; break; }
+  if (at < 0 && !box) return 0;
+  let rule = box ? box.low : -1;
+  for (let i = at + 1; !box && i < rows.length; i += 1) if (COMPOSER_RULE.test(rows[i])) { rule = i; break; }
   if (rule < 0) return 0;
   let n = 0;
   for (let i = rule + 1; i < rows.length; i += 1) {
@@ -3771,6 +3773,7 @@ function claudeAskCut(text) {
 const CLAUDE_QMENU_OPTION = /^\s*(?:([❯›])\s*)?(\d{1,2})\.\s+(\S(?:.*\S)?)\s*$/;   // kosmos#10775: as CLAUDE_ASK_OPTION
 /* `given`: the window's width, for a caller that holds only the question's own rows (chat.questionIn's `cols`, #10771). */
 function claudeQuestionMenu(text, given) {
+  text = withoutUnsentText(text);   // kosmos#11311: this and the two readers below decide which key is pressed
   // Never the safeguards model-switch menu (#5051): it has its own reading and is never answered by a press.
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;
   const lines = claudeRows(text);
@@ -3867,7 +3870,7 @@ const CLAUDE_QMENU_FREE_ROW = /^\s*(?:[❯›]\s*)?\d{1,2}\.\s+(?:\[[ x✓✔]\]
 const CLAUDE_LOWER_FOOTER = /(?:^|·)\s*[Ee]sc to cancel\s*$/;   // kosmos#11183: 2.1.339 writes "Esc"
 const CLAUDE_ASK_SUBMIT_ROW = /^\s*(?:❯\s*)?\d{1,2}\.\s+Submit answers\s*$/;
 function claudeQuestionMenuUp(text) {
-  const t = String(text == null ? '' : text);
+  const t = withoutUnsentText(String(text == null ? '' : text));   // kosmos#11311
   if (safeguardsMenuAt(t)) return false;
   const lines = claudeRows(t);
   let seen = 0;
@@ -4021,6 +4024,7 @@ function claudeSensitiveFileBox(lines, q) {
    2 or more than 9 options (every answer is ONE key), or a control character in a label. A label wrapped onto
    indented next lines is joined into one whole option (the page shows and the key path checks the whole label). */
 function claudePermissionPrompt(text) {
+  text = withoutUnsentText(text);   // kosmos#11311
   if (safeguardsMenuAt(String(text == null ? '' : text))) return null;   // never the safeguards menu (#5051), as claudeQuestionMenu
   if (claudePermissionPromptKind(text) !== 'wording') return null;
   const lines = claudeRows(text);
