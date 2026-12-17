@@ -361,8 +361,8 @@ function writeState(s) {
 }
 
 /* kosmos#10781 slice 2b: the version boards may hold their own Claude Code at, {"version":"x.y.z"} and nothing else
-   (a board takes the checksum from Anthropic's manifest): the newest version Claude Code's installer has served whose
-   full run read every screen (never an npm-only build that may be withdrawn), taken
+   (a board takes the checksum from Anthropic's manifest): the newest version that was once the installer's current one
+   (seen by this watch, so not before it ran) and whose full run read every screen, never an npm-only build, taken
    from this watch's own record on every turn. The release promote publishes it (kosmos#11337) and refuses a lower one. */
 const passedFile = () => path.join(stateDir(), 'claude-passed.json');
 function passedVersion(state) {
@@ -382,7 +382,7 @@ function writePassed(state) {
     log(`claude-passed.json said ${JSON.stringify(had.slice(0, 80))}; written again as ${v}${isVersion(was) && cmp(v, was) < 0 ? ' (OLDER than it said: the promote refuses a lower one)' : ''}`);
   }
   fs.mkdirSync(stateDir(), { recursive: true });
-  const tmp = `${passedFile()}.${process.pid}`;
+  const tmp = `${passedFile()}.tmp`;   // one name: the job's lock makes this the only writer, so a leftover is simply overwritten
   try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true }); }
   return v;
 }
@@ -591,7 +591,7 @@ async function tick({ now = Date.now(), lookFn = look, runFn = runVersion, sayFn
     log('could not write claude-passed.json:', e.message);
     code = code || 2;
     state.passedFails = (state.passedFails || 0) + 1;
-    if (state.passedFails >= TRIES && now - (state.passedSaid || 0) >= AGAIN) { state.passedSaid = now; tell(`could not write ${passedFile()} for ${state.passedFails} turns in a row (${e.message}), so the release keeps publishing an older passed Claude Code version until it is fixed.`); }
+    if (state.passedFails >= TRIES && now - (state.passedSaid || 0) >= AGAIN) { state.passedSaid = now; tell(`could not write ${passedFile()} for ${state.passedFails} turns in a row (${e.message}), so the release cannot publish a newer passed Claude Code version until it is fixed.`); }
   }
   if (!send()) code = 2;
   state.lastDone = now + (Date.now() - began);             // what --check-alive goes by: a turn that began and died is not a living watch

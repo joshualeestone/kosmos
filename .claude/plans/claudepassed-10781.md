@@ -8,7 +8,9 @@ line; with no such version yet, the file is left alone). Boards (PR #11335) read
 that fails 3 turns in a row is said through the watch's own messages in that turn, then every 6 hours.
 
 Only installer-served versions (review 4): a build seen only on npm's next tag can be withdrawn, and boards
-never move back, so passing one could hold every board on a build nobody else gets.
+never move back, so passing one could hold every board on a build nobody else gets. "Served" means this
+watch once saw it as the installer's current version (review 5): versions from before this change are not
+flagged, so the file appears with the next installer version that reads; a later withdrawal is not undone.
 
 Never older is the promote's job, not this file's (review 2): if the watch's record loses newer versions, this
 file names an older one and the promote refuses it with a line (kosmos#11337).
