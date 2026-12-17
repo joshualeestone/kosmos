@@ -25,6 +25,8 @@ which all read `unknown`. An automatic report (a permission prompt) never gets e
 - Antigravity: its resting screen is read, so `unknown` there can be a question in front of the person.
 - A failed Grok or Gemini turn reports blocked, not idle, so it is no turn end and the agent stays held. Muse reports idle
   for its first failure and for a quota refusal, so a reminder can be spent there, as on an idle Muse agent today.
+- Words somebody left unsent in the prompt: the line joins them, as it does today for an idle Grok or Gemini agent. Grok
+  puts a suggested next message there after a turn, which looks the same in the plain text Kosmos reads.
 
 ## Rejected
 - Teaching the screen reader each resting screen: one more parser per program and version. The agent's own report is

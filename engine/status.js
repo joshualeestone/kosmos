@@ -10149,7 +10149,7 @@ const TURN_END_RUNNERS = new Set(['grok', 'muse', 'gemini']);
  * question (asked during a turn), and newer than the last sign of work (a later turn). No record is no.
  */
 function turnOverSince(name, runner, reported) {
-  if (!TURN_END_RUNNERS.has(runner) || !reported || reported.found !== true) return false;
+  if (!TURN_END_RUNNERS.has(runner) || !reported || (reported.state !== 'needs_you' && reported.state !== 'blocked')) return false;
   const end = activityStore.read(name, 'turnend');
   const ended = end && end.found ? Date.parse(end.at) : NaN;
   if (!(ended > Date.parse(reported.at))) return false;
