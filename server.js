@@ -23993,6 +23993,11 @@ const server = http.createServer(async (req, res) => {
            idle refused over a standing needs_you still means the turn is over. After the answer, so the
            hook never waits on a pane. */
         if (body.state === 'idle') {
+          /* kosmos#11375: when the turn ended, kept even where a standing wait refused the idle, as the 'working' marker above
+             is: for a Grok, Muse or Gemini agent it is the only sign that it is at rest (status.turnOverSince). */
+          if (body.auto === true) {
+            try { activity.record(who, 'turnend', 1, kept.recorded === true ? kept.at : undefined); } catch { /* best-effort, as above */ }
+          }
           setImmediate(async () => {
             // kosmos#10782: the person's first; a slow pane does not hold up the colleagues' below for longer than this.
             await Promise.race([tellPersonHeld(who, roster), new Promise((r) => { setTimeout(r, 10 * 1000).unref(); })]);

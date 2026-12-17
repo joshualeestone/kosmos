@@ -1,0 +1,92 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11375: a Grok, Muse or Gemini agent whose resting screen reads `unknown` is known to be between turns from its
+ * own turn-end report, so a reminder or task wake reaches it while it waits. Real reports, real cards, real screens.
+ *
+ *   node --test engine/turnover-11375.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'turnover-11375-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const fleet = require('../test-support/fleet');
+const selfreport = require('./selfreport');
+const activity = require('./activity');
+const rem = require('./reminders');
+const taskwake = require('./taskwake');
+
+const screen = (dir, file) => fs.readFileSync(path.join(__dirname, '..', 'test-support', dir, file), 'utf8');
+const AT_REST = {
+  grok: { runner: 'grok', command: 'grok-native', screen: screen('grok-screens', 'after-answer-1.0.41.txt') },
+  gemini: { runner: 'gemini', command: 'node', screen: screen('gemini-screens', 'prompt-80x40-empty-0.61.0.ansi') },
+  muse: { runner: 'muse', command: 'node', screen: 'Kosmos is running Muse Code for this agent.\n> \n' },
+};
+const QUESTION = { state: 'needs_you', because: 'which plan should I use?' };
+const BLOCKED = { state: 'blocked', on: 'a PR merging', owner: 'a colleague' };
+
+/* The card after `report`, with the marks at these offsets from the report's own time (ms; undefined = no mark). */
+function cardWith(spec, report, { worked, ended } = {}) {
+  fs.rmSync(selfreport.DIR, { recursive: true, force: true });
+  fs.rmSync(activity.DIR, { recursive: true, force: true });
+  const kept = selfreport.record('ann', report);
+  assert.equal(kept.recorded, true);
+  const at = (ms) => new Date(Date.parse(kept.at) + ms).toISOString();
+  if (worked !== undefined) assert.equal(activity.record('ann', 'working', 1, at(worked)).ok, true);
+  if (ended !== undefined) assert.equal(activity.record('ann', 'turnend', 1, at(ended)).ok, true);
+  const b = fleet.install([fleet.agent('ann', { state: null, ...spec })], { strict: false });
+  try { return { ...b.card('ann') }; } finally { b.restore(); }
+}
+
+for (const [runner, spec] of Object.entries(AT_REST)) {
+  test('#11375: ' + runner + ', its turn over after it asked, can be told a reminder', () => {
+    const card = cardWith(spec, QUESTION, { worked: -5000, ended: 5000 });
+    assert.equal(card.state, 'needs_you', 'CONTROL: the question still decides the card');
+    assert.equal(card.askingAtPrompt, true);
+    assert.equal(rem.tellableCard(card), true);
+  });
+
+  test('#11375: ' + runner + ', its turn over after its own blocked report, can be told a reminder and a task wake', () => {
+    const card = cardWith(spec, BLOCKED, { worked: -5000, ended: 5000 });
+    assert.equal(card.state, 'blocked');
+    assert.equal(card.blockedAtPrompt, true);
+    assert.equal(rem.tellableCard(card), true);
+    assert.equal(taskwake.tellableCard(card), true);
+  });
+
+  test('#11375 CONTROLS: ' + runner + ' is held when the turn is not known to be over', () => {
+    const held = (report, marks, why) => assert.equal(rem.tellableCard(cardWith(spec, report, marks)), false, why);
+    held(QUESTION, {}, 'no turn end was ever reported');
+    held(QUESTION, { worked: -5000 }, 'the turn it asked in is still running');
+    held(QUESTION, { worked: -5000, ended: -1000 }, 'the last turn end is older than the question');
+    held(QUESTION, { worked: 9000, ended: 5000 }, 'a later turn has started');
+    held(BLOCKED, { worked: 9000, ended: 5000 }, 'blocked, and a later turn has started');
+    held({ ...QUESTION, auto: true }, { worked: -5000, ended: 5000 }, 'an automatic report is a prompt on its screen');
+  });
+}
+
+test('#11375: an open question on the screen still holds, whatever the turn end says', () => {
+  for (const [runner, file] of [['grok', 'question-1.0.41.txt'], ['grok', 'question-multiselect-1.0.41.txt'], ['gemini', 'question-0.61.0.txt'], ['gemini', 'question-multiselect-0.61.0.txt']]) {
+    const card = cardWith({ ...AT_REST[runner], screen: screen(runner + '-screens', file) }, QUESTION, { worked: -5000, ended: 5000 });
+    assert.equal(card.state, 'needs_you');
+    assert.equal(rem.tellableCard(card), false, runner + ' ' + file);
+  }
+});
+
+test('#11375: only those three: another agent with an unreadable screen is held', () => {
+  for (const spec of [{ runner: 'antigravity', command: 'agy' }, { runner: 'codex', command: 'codex' }, {}]) {
+    const card = cardWith({ ...spec, screen: 'something nobody here can read\n' }, QUESTION, { worked: -5000, ended: 5000 });
+    assert.equal(card.state, 'needs_you');
+    assert.equal(rem.tellableCard(card), false, spec.runner || 'claude');
+  }
+});
