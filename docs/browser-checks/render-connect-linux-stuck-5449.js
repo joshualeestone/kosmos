@@ -478,8 +478,10 @@ function check(name, pass, detail) {
       const got = await back.evaluate(async ([failed, formOpen]) => {
         const frames = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
         let now = { phase: 'idle' };
-        // The board answers after a while, as it does: until then the box is empty, and that must not count as having shown it.
-        window.fetch = async (u) => { if (/connect(\/start)?$/.test(String(u))) { const st = now; await new Promise((r) => setTimeout(r, 150)); return { ok: true, json: async () => st }; } throw new Error('no board'); };
+        // The board answers after a while, as it does: until then the box is empty, and that must not count as having shown it. `hold`
+        // keeps its answer back until the early look is taken, however slow the machine is.
+        let hold = null;
+        window.fetch = async (u) => { if (/connect(\/start)?$/.test(String(u))) { const st = now; await (hold || new Promise((r) => setTimeout(r, 150))); return { ok: true, json: async () => st }; } throw new Error('no board'); };
         const drawn = async () => { const t = Date.now(); while (!/page closed before/.test(document.getElementById('fr-sub').textContent) && Date.now() - t < 5000) await frames(); await frames(); };
         const real = frConnRevealCode; let moves = 0; frConnRevealCode = () => { moves += 1; real(); };
         frOpen(); frGo(1); frGo(5); await frames();
@@ -488,7 +490,7 @@ function check(name, pass, detail) {
         const body = document.querySelector('#firstrun .fr-body'); body.scrollTop = body.scrollHeight; await frames();   // Claude's box is out of view
         frHoldOpenForm(() => frPaintConnect(failed)); await frames();
         const out = { first: moves, owed: FR_CLAUDE_OWED };
-        frGo(1); await frames(); out.left = moves; frGo(5); await frames(); out.early = moves; await drawn(); out.back = moves;
+        frGo(1); await frames(); out.left = moves; let answer; hold = new Promise((r) => { answer = r; }); frGo(5); await frames(); out.early = moves; hold = null; answer(); await drawn(); out.back = moves;
         frGo(1); await frames(); frGo(5); await frames(); await drawn(); out.twice = moves;
         frKeyedChoose('google', 'key'); await frames(); frClaudeInstallNeeded = () => false;
         frConnectStart(); out.others = Boolean(frOtherOpenForm());
@@ -540,16 +542,17 @@ function check(name, pass, detail) {
       const got = await back.evaluate(async ([failed, link, kind]) => {
         const frames = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
         const wait = (ms) => new Promise((r) => setTimeout(r, ms)), hid = (id) => document.getElementById(id).hidden;
-        let present = kind !== 'chatgpt download', cancels = 0;
+        let present = kind !== 'chatgpt download', cancels = 0, hold = null, answer = () => {};   // `hold`: a provider's read waits until it is let go
+        const keep = () => { hold = new Promise((r) => { answer = () => { hold = null; r(); }; }); };
         window.fetch = async (u) => { u = String(u);
           const ok = (j) => ({ ok: true, json: async () => j });
           if (/subscription\/start$/.test(u)) { await wait(250); return kind === 'chatgpt sign-in refused' ? { ok: false, json: async () => ({ error: 'No.' }) } : ok({ sessionId: 's1', mode: 'browser' }); }
           if (/subscription\/cancel$/.test(u)) { cancels += 1; return ok({}); }
           if (/connect\/start$/.test(u)) { if (/later$/.test(kind)) { await wait(100); return ok({ needsInstallConfirm: true }); } return ok(link); }
           if (/^\/api\/connect$/.test(u)) return ok(link);
-          if (/^\/api\/runners$/.test(u)) { const p = present; await wait(250); return ok({ runners: { openai: { present: p }, google: { present: true }, gemini: { present: true }, xai: { present: true }, grok: { present: true } } }); }
+          if (/^\/api\/runners$/.test(u)) { const p = present; await (hold || wait(250)); return ok({ runners: { openai: { present: p }, google: { present: true }, gemini: { present: true }, xai: { present: true }, grok: { present: true } } }); }
           if (/runners\/openai\/install$/.test(u)) return ok({});
-          if (/api\/muse/.test(u)) { await wait(250); return ok({ enabled: true, installed: true, signedIn: false }); }
+          if (/api\/muse/.test(u)) { await (hold || wait(250)); return ok({ enabled: true, installed: true, signedIn: false }); }
           if (/accounts\/openai$/.test(u)) { await wait(250); return { ok: false, json: async () => ({ error: 'That key was refused.' }) }; }
           throw new Error('no board');
         };
@@ -564,7 +567,7 @@ function check(name, pass, detail) {
         } else if (kind === 'switch') {
           frKeyedChoose('xai', 'key'); await frames(); body.scrollTop = body.scrollHeight; await frames();
           FR_CONN_LAST = null; frHoldOpenForm(() => frPaintConnect(failed)); await frames();
-          const opening = frKeyedConnect('google'); await frames(); out.between = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null];
+          keep(); const opening = frKeyedConnect('google'); await frames(); out.between = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null]; answer();
           await opening; await frames(); out.came = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null];
           frCollapseProviders(); await frames(); out.moves = moves;
         } else if (kind === 'meta asked') {
@@ -579,9 +582,12 @@ function check(name, pass, detail) {
           await wait(400); await frames(); out.told = told; out.still = body.scrollTop === top; out.said = line.textContent; out.moves = moves; out.open = Boolean(frOtherOpenForm());
         } else if (/later$/.test(kind)) {
           const id = kind === 'meta later' ? 'fr-meta-connect' : 'fr-openai-connect', form = kind === 'meta later' ? 'fr-muse-flow' : 'fr-openai-pick';
-          const started = frConnectStart(); document.getElementById(id).click(); await started; await frames(3);
-          out.between = [Boolean(frOtherOpenForm()), hid('fr-claude-confirm'), FR_CLAUDE_OWED !== null]; await wait(400); await frames();
-          out.form = !hid(form); out.expanded = document.getElementById(id).getAttribute('aria-expanded'); out.question = !hid('fr-claude-confirm'); out.said = document.getElementById('fr-sub-msg').textContent;
+          const line = document.getElementById('fr-sub-msg'), sees = () => { const b = line.getBoundingClientRect(), v = body.getBoundingClientRect(); return b.height > 0 && b.top >= v.top - 1 && b.bottom <= v.bottom + 1; };
+          await wait(400); body.scrollTop = body.scrollHeight; await frames();   // the page's own first reads are over; Claude's line is out of view
+          keep(); const started = frConnectStart(); document.getElementById(id).click(); await started; await frames(3); out.unseen = !sees();
+          out.between = [Boolean(frOtherOpenForm()), hid('fr-claude-confirm'), FR_CLAUDE_OWED !== null]; answer(); await wait(400); await frames();
+          out.form = !hid(form); out.expanded = document.getElementById(id).getAttribute('aria-expanded'); out.question = !hid('fr-claude-confirm'); out.said = line.textContent;
+          body.scrollTop = body.scrollHeight; await frames(); if (kind === 'meta later') frMuseCollapse(); else frCollapseProviders(); await frames(); out.seen = sees();
         } else if (/sign-in/.test(kind)) {
           const line = document.getElementById('fr-openai-msg');
           document.getElementById('fr-openai-sub-step').hidden = false; frOpenaiSubStart(); out.starting = line.textContent; await frConnectStart(); await frames(); const top = body.scrollTop;
@@ -603,7 +609,7 @@ function check(name, pass, detail) {
       if (how === 'meta') check(`${engine}: a press of Claude's Connect closes Meta's form, and the code step is brought into view`, got.open && got.closed && got.moves > 0 && got.owed === null, say);
       else if (how === 'switch') check(`${engine}: switching from one provider to another does not move the page; closing the second form does, once`, String(got.between) === 'false,0,true' && String(got.came) === 'true,0,true' && got.moves === 1, say);
       else if (how === 'chatgpt key') check(`${engine}: a ChatGPT key refused after a press of Claude's Connect closed its form is said, and does not move the page (CONTROL: with the form open it is brought into view)`, got.control === 1 && got.told === 1 && got.still && got.said === 'That key was refused.' && !got.open && got.moves > 0, say);
-      else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question waits under its button`, String(got.between) === 'false,true,true' && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
+      else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question is a line, in view once the form closes`, got.unseen && String(got.between) === 'false,true,true' && got.seen && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
       else if (/sign-in/.test(how)) check(`${engine}: ${how} after a press of Claude's Connect closed its form: nothing moves, nothing is left running`, /Starting/.test(got.starting) && got.still && got.said === '' && got.session === null && got.cancels === (how === 'chatgpt sign-in started' ? 1 : 0) && got.moves > 0, say);
       else if (how === 'other line') check(`${engine}: another provider's line changing meanwhile is not this form being done: Claude's failure is still shown once it closes`, got.owed && got.moves === 1, say);
       else if (how === 'meta asked') check(`${engine}: meta asked before a press of Claude's Connect: its form does not open by itself afterwards (CONTROL: without that press it opens)`, got.control && !got.open && got.moves > 0, say);
