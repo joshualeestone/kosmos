@@ -179,6 +179,13 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
   assert.equal(gone, OWN + '|--settings|' + perm + '|--|', 'a held copy started although its settings file was gone');
   assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the fallback left no reason on the board');
+  // Review 2026-12-16: the merge reads PERM_ARGS[1] as its one file, so a PERM_ARGS of any other shape is never replaced:
+  // the own copy starts with every one of its arguments, and the board says why. CONTROL above: (--settings <file>) is held.
+  const odd = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4" --extra x)\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(odd, OWN + '|--settings|' + perm + '|--extra|x|--|', 'a held start dropped an argument PERM_ARGS carried: ' + odd);
+  assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the odd-shape fallback left no reason on the board');
+  assert.deepEqual(fs.readdirSync(path.join(app, 'agents')).filter((n) => n.startsWith('.')), [], 'the fallback record left a temp file');
   // Removing the agent removes its merged file too.
   held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
   assert.equal(held.forget('ann', { root: app }), true);
