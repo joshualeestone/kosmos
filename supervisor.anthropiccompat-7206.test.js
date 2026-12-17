@@ -188,12 +188,10 @@ test('the supervisor\'s lists match the module: every vendor is recognised, ever
   for (const id of Object.keys(compat.VENDORS)) {
     assert.ok(new RegExp(`\\.kosmos-${id}-\\?\\*[)|]`).test(block), `vendor ${id} has no case in the supervisor`);   // alone or in an alternation
   }
-  // Every launch variable is either set by the account (a -e pair beats tmux's global value) or removed outright with
-  // env -u: the removed ones are exactly the launch variables the account does not set.
-  const set = Object.keys(compat.launchEnv(home({ 'kosmos-vendor.json': JSON.stringify(ACCT) })).env);
-  const unset = compat.LAUNCH_VARS.filter((v) => !set.includes(v));
-  const declared = (block.match(/_cx_unset=\(([^)]*)\)/) || [])[1];
-  assert.deepEqual(String(declared).trim().split(/\s+/).sort(), unset.slice().sort());
+  // #9760: the supervisor declares EVERY launch variable and drops, per launch, the ones the account sets (a -e pair
+  // beats tmux's global value; env -u removes the rest). The runtime half is the Bedrock and DeepSeek launches below.
+  const declared = (block.match(/_cx_unset=\(([A-Z][^)]*)\)/) || [])[1];
+  assert.deepEqual(String(declared).trim().split(/\s+/).sort(), compat.LAUNCH_VARS.slice().sort());
 });
 
 test('#7206 slice 3: a MiniMax home launches claude against MiniMax, only under its own switch', { skip: SKIP_POSIX_SUPERVISOR }, () => {
@@ -270,4 +268,60 @@ test('#9793: a Kimi home launches claude against Moonshot, only under its own sw
       assert.ok(r.argv.includes(`-e ${k}=${val}`), `${k} is not set as a -e pair for a Kimi home`);
     }
   } finally { sw.setVendorAt(kmOnly, 'kimi', false); }
+});
+
+/* #9760 piece 1: an AWS Bedrock home. Its account holds a profile name and a region, no key, so nothing is a launch
+   secret; Claude Code selects Bedrock itself. */
+const BR = { vendor: 'bedrock', model: 'us.anthropic.claude-sonnet-5-5', profile: 'acme-dev', region: 'us-west-2' };
+const brHome = () => home({ 'kosmos-vendor.json': JSON.stringify(BR) }, '.kosmos-bedrock-h');
+function bedrockOn() {
+  const dir = nodePath.join(SANDBOX, 'data-bedrock-only');
+  require('./test-support/compat-switch').setVendorAt(dir, 'bedrock', true);
+  return dir;
+}
+
+test('#9760: a Bedrock home starts nothing under another vendor\'s switch', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const off = run(brHome(), 'claude-sonnet-5');   // DATA_ON holds DeepSeek's switch only
+  assert.equal(/new-session/.test(off.argv), false, 'a Bedrock agent started without its own switch: ' + off.out);
+  assert.match(off.out, /AWS Bedrock is not available in Kosmos yet/);
+});
+
+test('#9760: a Bedrock home launches claude on Bedrock with the profile, and no address, token or inherited AWS identity', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const r = run(brHome(), 'claude-sonnet-5', {
+    AGENT_WORKFORCE_DATA: bedrockOn(),
+    AWS_ACCESS_KEY_ID: 'AKIAINHERITED0000', AWS_SECRET_ACCESS_KEY: 'inherited-secret', AWS_PROFILE: 'someone-else',
+    ANTHROPIC_BASE_URL: 'https://elsewhere.example', AWS_BEARER_TOKEN_BEDROCK: 'inherited-bearer',
+  });
+  assert.match(r.argv, /new-session/, r.out);
+  for (const pair of ['CLAUDE_CODE_USE_BEDROCK=1', 'AWS_PROFILE=acme-dev', 'AWS_REGION=us-west-2', 'ANTHROPIC_MODEL=us.anthropic.claude-sonnet-5-5']) {
+    assert.ok(r.argv.includes(`-e ${pair}`), `${pair} is not a -e pair: ${r.argv}`);
+  }
+  assert.match(r.argv, /--model us\.anthropic\.claude-sonnet-5-5/);
+  assert.equal(/claude-sonnet-5( |$)/m.test(r.argv), false, 'the agent\'s own Claude model id went to Bedrock');
+  // What the account sets is NOT removed again inside the pane (env -u runs after tmux's -e pairs).
+  for (const v of ['CLAUDE_CODE_USE_BEDROCK', 'AWS_PROFILE', 'AWS_REGION', 'ANTHROPIC_MODEL']) {
+    assert.equal(r.argv.includes(`-u ${v} `), false, `${v} is set and then removed by env -u`);
+  }
+  // Every other launch variable is removed; an inherited AWS identity, bearer token or address reaches nothing.
+  const set = compat.launchEnv(brHome()).env;
+  for (const v of compat.LAUNCH_VARS.filter((x) => !(x in set))) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
+  assert.equal(/AKIAINHERITED|inherited-secret|someone-else|elsewhere\.example|inherited-bearer/.test(r.argv + r.secrets), false, 'an inherited value reached the pane');
+  // Removed is right (-u, asserted above); set is not: no -e pair and no launch secret names a token or an address.
+  assert.equal(/-e ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.argv) || /ANTHROPIC_(AUTH_TOKEN|BASE_URL|API_KEY)=/.test(r.secrets), false, 'a Bedrock launch set a token or an address');
+});
+
+test('#9760 control: a DeepSeek launch now also removes every AWS variable, and keeps what it sets', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  const r = run(home({ 'kosmos-vendor.json': JSON.stringify(ACCT) }), '', { AWS_PROFILE: 'someone-else', CLAUDE_CODE_USE_BEDROCK: '1' });
+  assert.match(r.argv, /new-session/, r.out);
+  for (const v of ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_BEARER_TOKEN_BEDROCK', 'CLAUDE_CODE_USE_BEDROCK']) assert.ok(r.argv.includes(`-u ${v}`), `${v} is not removed`);
+  for (const v of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL']) assert.equal(r.argv.includes(`-u ${v} `), false, `${v} is set and then removed`);
+  assert.equal(/someone-else/.test(r.argv), false);
+});
+
+test('#9760: a Bedrock account that holds a key, or names a bad profile or region, stops the launch', { skip: SKIP_POSIX_SUPERVISOR }, () => {
+  for (const bad of [{ ...BR, key: 'sk-x-0123456789abcdef' }, { ...BR, profile: 'a b' }, { ...BR, profile: '' }, { ...BR, region: 'eu-west-1' }]) {
+    const r = run(home({ 'kosmos-vendor.json': JSON.stringify(bad) }, '.kosmos-bedrock-h'), '', { AGENT_WORKFORCE_DATA: bedrockOn() });
+    assert.equal(/new-session/.test(r.argv), false, JSON.stringify(bad) + ' started: ' + r.out);
+    assert.match(r.out, /AWS Bedrock account cannot be used/, r.out);
+  }
 });

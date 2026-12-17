@@ -15,6 +15,7 @@ const path = require('node:path');
 const orgpolicy = require('./orgpolicy');
 
 // Every provider id a policy can name, with the name the screen's provider menus show for it.
+const NOT_ON_PAGE_YET = Object.freeze({ bedrock: 'kosmos#9760 piece 1b' });
 const SCREEN = {
   anthropic: 'Anthropic Claude',
   openai: 'OpenAI (ChatGPT)',   // #10831
@@ -27,6 +28,7 @@ const SCREEN = {
   glm: 'Z.ai GLM',   // #7206 slice 2a: the menus' coming-soon row
   minimax: 'MiniMax',   // #7206 slice 3
   kimi: 'Kimi',   // #9793
+  bedrock: 'AWS Bedrock',   // #9760
 };
 
 /* A policy that allows another provider than `id` (the provider-not-allowed sentence). */
@@ -68,6 +70,9 @@ test('#6233: the names are the provider menus\' own words (a rename on either si
   const soon = (t, name) => t.startsWith(name + ' &middot; ') || t.startsWith(name + ' \u00b7 ');
   for (const [id, name] of Object.entries(SCREEN)) {
     const texts = optionText(menuValue[id] || id);
+    /* #9760: AWS Bedrock is built dark in the engine first; its menu rows come with its page slice (piece 1b). This
+       exemption reds the moment a row appears, so it cannot outlive that slice. */
+    if (NOT_ON_PAGE_YET[id]) { assert.equal(texts.length, 0, id + ' now has a menu row: remove it from NOT_ON_PAGE_YET (' + NOT_ON_PAGE_YET[id] + ')'); continue; }
     assert.ok(texts.length > 0, 'CONTROL: no <option value="' + (menuValue[id] || id) + '"> in web/index.html');
     assert.ok(texts.some((t) => t === name || soon(t, name)), id + ': no provider menu row reads ' + JSON.stringify(name) + ' (it has ' + JSON.stringify(texts) + ')');
   }

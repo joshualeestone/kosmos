@@ -1953,7 +1953,7 @@ if [ -z "$adopt" ]; then
     # in words about Claude.
     COMPAT_PREFIX=()
     case "$(basename "${EFFECTIVE_CCD:-}")" in
-      .kosmos-deepseek-?*|.kosmos-glm-?*|.kosmos-minimax-?*|.kosmos-kimi-?*)   # #7206 slice 2a: GLM, a second row of the same table; slice 3: MiniMax; #9793: Kimi
+      .kosmos-deepseek-?*|.kosmos-glm-?*|.kosmos-minimax-?*|.kosmos-kimi-?*|.kosmos-bedrock-?*)   # #7206 slice 2a: GLM, a second row of the same table; slice 3: MiniMax; #9793: Kimi; #9760: AWS Bedrock (no key: a profile and a region)
         if [ -z "${_eng:-}" ] || [ -z "${NODE_BIN:-}" ] || [ ! -f "$_eng/anthropiccompat.js" ]; then
           say "$SESSION: Kosmos could not load its provider helper; the agent was not started"
           exit 1
@@ -1978,7 +1978,9 @@ if [ -z "$adopt" ]; then
         fi
         # Set what the account names: the key as a launch secret, the rest as -e pairs (a -e pair beats tmux's global
         # environment). The model also goes to --model, since $MODEL would otherwise send a claude-* id to the vendor.
-        _cx_unset=(ANTHROPIC_API_KEY ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_BETAS CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_OAUTH_TOKEN)
+        # #9760: every launch variable (engine/anthropiccompat.js LAUNCH_VARS); the ones this account sets are taken out
+        # of the list below, since `env -u` runs inside the pane, after tmux's -e pairs, and would remove them again.
+        _cx_unset=(ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_MODEL ANTHROPIC_SMALL_FAST_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_CUSTOM_HEADERS ANTHROPIC_BETAS CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_OAUTH_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE AWS_REGION AWS_DEFAULT_REGION AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_BEARER_TOKEN_BEDROCK AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE ANTHROPIC_BEDROCK_BASE_URL CLAUDE_CODE_SKIP_BEDROCK_AUTH CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
         for _cx_pair in "${_cx_set[@]}"; do
           case "$_cx_pair" in
             ANTHROPIC_AUTH_TOKEN=*)
@@ -1990,13 +1992,22 @@ if [ -z "$adopt" ]; then
               esac
               COMPAT_KEYED=1 ;;
             ANTHROPIC_MODEL=*) MODEL="${_cx_pair#ANTHROPIC_MODEL=}"; PANE_ENV+=(-e "$_cx_pair") ;;
-            ANTHROPIC_*=*|CLAUDE_CODE_*=*) PANE_ENV+=(-e "$_cx_pair") ;;
+            ANTHROPIC_*=*|CLAUDE_CODE_*=*|AWS_PROFILE=*|AWS_REGION=*) PANE_ENV+=(-e "$_cx_pair") ;;   # #9760: the two AWS names a Bedrock account sets
+            *) say "$SESSION: its provider account gave a setting Kosmos does not pass on; the agent was not started"; exit 1 ;;
           esac
         done
+        # Keep in the unset list only what this account did not set.
+        _cx_keep=()
+        for _cx_var in "${_cx_unset[@]}"; do
+          _cx_isset=0
+          for _cx_pair in "${_cx_set[@]}"; do case "$_cx_pair" in "$_cx_var="*) _cx_isset=1 ;; esac; done
+          [ "$_cx_isset" = 1 ] || _cx_keep+=("$_cx_var")
+        done
+        _cx_unset=("${_cx_keep[@]}")
         # The variables the account does not set are removed outright, so a server-global value cannot reach the pane.
         COMPAT_PREFIX=(/usr/bin/env)
         for _cx_var in "${_cx_unset[@]}"; do COMPAT_PREFIX+=(-u "$_cx_var"); done
-        unset _cx_file _cx_rc _cx_why _cx_set _cx_pair _cx_var _cx_unset
+        unset _cx_file _cx_rc _cx_why _cx_set _cx_pair _cx_var _cx_unset _cx_keep _cx_isset
         ;;
     esac
     # #2808 class-1 / #2129: re-apply the folder-trust write + bypass pre-accept BEFORE
