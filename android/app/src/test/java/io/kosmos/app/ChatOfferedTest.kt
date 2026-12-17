@@ -8,6 +8,7 @@ import io.kosmos.app.board.ChatPoller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,7 +98,7 @@ class ChatOfferedTest {
         return BoardReply(200, mapOf("delivery" to mapOf("state" to "placed", "at" to "2026-12-05T10:00:02.000Z")), contentType = "application/json")
     }
 
-    @Test fun twoPressesSendOneAnswer() = runBlocking {
+    @Test fun twoPressesSendOneAnswer() = runBlocking { withTimeout(10_000) {   // a second press that went would wait for good
         val gate = CompletableDeferred<Unit>()
         val p = poller { gate.await(); kept() }
         p.readOnce()
@@ -112,7 +113,7 @@ class ChatOfferedTest {
         assertEquals("the person's own words, answering no message", listOf(mapOf<String, Any?>("text" to "Yes")), posts())
         assertEquals(2, p.state.value.thread!!.rows.size)
         assertTrue(p.state.value.pending.isEmpty())
-    }
+    } }
 
     @Test fun aRefusedAnswerCanBePressedAgainAndOneWithNoAnswerCannot() = runBlocking {
         var reply = BoardReply(409, mapOf("error" to "it is busy"), contentType = "application/json")
