@@ -20,17 +20,14 @@ const LOG_TAIL_LINES = 300;
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-/* The same redactor, which also masks long runs of byte numbers (engine/byteruns) in every string. Those first: the rule
-   for a labelled value (`secret: 1, 2, ...`) takes only the first number, and what it leaves may be too short a run. */
-function withByteRuns(base) {
-  const redactText = (text) => base.redactText(maskByteRuns(text, MASK));
-  const redactDeep = (value) => {
-    if (typeof value === 'string') return maskByteRuns(value, MASK);
-    if (Array.isArray(value)) return value.map(redactDeep);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v)]));
-    return value;
-  };
-  return { redactText, redactDeep: (value) => base.redactDeep(redactDeep(value)) };
+/* Long runs of byte numbers (engine/byteruns) are masked here and not in diagredact, whose other users read a person's
+   own files. Before the redactor: its rule for a labelled value (`secret: 1, 2, ...`) takes only the first number, and
+   what it leaves may be too short a run. */
+function maskRunsDeep(value) {
+  if (typeof value === 'string') return maskByteRuns(value, MASK);
+  if (Array.isArray(value)) return value.map(maskRunsDeep);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskRunsDeep(v)]));
+  return value;
 }
 
 /* A name matched whole (not inside a longer name), compiled once per agent. */
@@ -52,7 +49,7 @@ const MAX_BLOCK_LINES = 100;   // an RSA-4096 body is about 50 lines of 64; a bl
 // A board.log line starts with logstamp's time (engine/logstamp.js), so that is allowed in front.
 const KEY_BODY_LINE = /^\s*(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?=[A-Za-z0-9+\/]*[g-zG-Z+\/])(?=[A-Za-z+\/]*[0-9])(?=[a-z0-9+\/]*[A-Z])[A-Za-z0-9+\/]{40,}={0,2}\s*$/;
 
-/* A long run of byte numbers printed over several lines (a list of more than a few items is) is masked line by line. */
+/* The log's lines, where a run can go on from one line to the next: Node prints a longer list over several. */
 const LINE_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s/;   // engine/logstamp puts it in front of every board.log line
 function maskRunsAcrossLines(entries) {
   const lines = entries.map((e) => e.line);
@@ -174,9 +171,7 @@ function stallTraceOf(read, sessionName, now, budget) {
                                                    no held values (only a caller that passes `secrets` gets those) */
 function build(inputs) {
   const i = inputs || {};
-  const base = i.redactor && typeof i.redactor.redactDeep === 'function' ? i.redactor : require('./diagredact').makeRedactor();
-  // Long runs of byte numbers go too. Here and not in diagredact, whose other users read a person's own files.
-  const redactor = withByteRuns(base);
+  const redactor = i.redactor && typeof i.redactor.redactDeep === 'function' ? i.redactor : require('./diagredact').makeRedactor();
   // A roster that could not be read (safeRoster's null) is said so, never shown as a board with no agents.
   const cardsRead = Array.isArray(i.cards);
   const cards = cardsRead ? i.cards : [];
@@ -233,7 +228,7 @@ function build(inputs) {
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.
-  const out = redactor.redactDeep({
+  const out = redactor.redactDeep(maskRunsDeep({
     kosmosDiagnostics: FILE_VERSION,
     made: (i.now instanceof Date ? i.now : new Date()).toISOString(),
     board: { version: i.version || null, platform: i.platform || null },
@@ -245,7 +240,7 @@ function build(inputs) {
       // Why board.log was not used, when it was not: missing, not this board's output, or unreadable.
       boardLog: fileLines ? 'read' : (i.fileWhy || 'missing'),
     },
-  });
+  }));
   out.agents.forEach((a, n) => { a.logLines = agentLines[n]; });
   out.log.tail = all.slice(-LOG_TAIL_LINES).map((e) => shown(e, TAIL_LINE_CHARS));
   return out;
