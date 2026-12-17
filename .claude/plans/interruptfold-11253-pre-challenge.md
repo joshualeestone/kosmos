@@ -22,6 +22,8 @@ converged: true
 - **On 11c606f0c3:** `server.connect.test.js` and `web.ruling-guards.test.js`, 81 of 81; `render-connect-linux-stuck-5449.js`, Chromium and WebKit, 96 of 96.
 - **On 11c606f0c3 merged with main 756c5da5f0 and #11320 (468e164227):** the same page check 96 of 96, `render-firstrun-reasons-11254.js` 202 of 202, four test files 102 of 102.
 
+- **CI on c7b9eefd00 was red for one reason:** the browser-check surface gate (#2518). `frMayMoveToClaude` reads `firstrun` and `fr-pane-5`, which four other page checks name. No markup changed, the function is called only when an interrupted connection is drawn, and none of the four draws one (read, 2026-12-16). Each has its named reason in the commit that adds this line. They have not been run locally, because of the release hold; they are part of the run that follows it.
+
 ### Per-Iteration Breakdown
 
 #### Iteration 1
