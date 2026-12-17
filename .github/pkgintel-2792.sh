@@ -9,7 +9,7 @@ bash "$B/emit.sh" > "$B/distribution.xml"
 pkgbuild --nopayload --identifier com.stonesyndicate.kosmos.installer --version 0.0.1 --scripts "$B/scripts" "$B/component.pkg" > /dev/null || exit 1
 productbuild --distribution "$B/distribution.xml" --package-path "$B" --resources "$R/install/pkg-resources" "$B/Kosmos.pkg" > /dev/null || exit 1
 echo "mac: $(sw_vers -productVersion) $(uname -m); hw.machine=$(sysctl -n hw.machine) hw.optional.arm64=$(sysctl -n hw.optional.arm64 2>/dev/null || echo none)"
-open "$B/Kosmos.pkg"; for i in 1 2 3 4 5 6 7 8; do sleep 2; screencapture -x -t jpg "$OUT/first-$i.jpg"; done
+open "$B/Kosmos.pkg"; for i in $(seq 1 20); do sleep 3; screencapture -x -t jpg "$OUT/first-$i.jpg"; done
 osascript -e 'tell application "System Events" to tell process "Installer" to get {name, entire contents} of every window' 2>&1 | tr ',' '\n' | grep -iE "program|determine|welcome|apple silicon|can.t be installed|continue" | head -20 | tee "$OUT/seen.txt"
 osascript -e 'tell application "System Events" to tell process "Installer"' -e 'set frontmost to true' -e 'key code 36' -e 'end tell' 2>&1
 sleep 5; screencapture -x -t jpg "$OUT/after-return.jpg"
