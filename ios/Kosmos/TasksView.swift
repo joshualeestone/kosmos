@@ -213,9 +213,8 @@ struct TasksView: View {
             .background(Palette.ground.ignoresSafeArea())
             .onAppear { completedOpen = Self.sampleCompletedOpen; layOut(listInput) }
             .onChange(of: listInput) { now in
-                if now.pulls != laidOutPulls { layOut(now) } else { update(now) }
+                if now.pulls != laidOutPulls { layOut(now) } else { update(now) }   // update lays a newly picked project out
             }
-            .onChange(of: project) { _ in layOut(listInput) }
     }
 
     @ViewBuilder private var content: some View {
@@ -533,9 +532,10 @@ struct TasksView: View {
         let read: Board.TasksRead?
         let leftIds: Set<String>
         let leaving: Bool
+        let project: String?
         let pulls: Int
     }
-    private var listInput: ListInput { ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, pulls: pulls) }
+    private var listInput: ListInput { ListInput(read: read, leftIds: leftIds, leaving: leavingMissed, project: project, pulls: pulls) }
 
     // Laid out afresh (appearing, a pull, another project): each row in its own group.
     private func layOut(_ now: ListInput) {
