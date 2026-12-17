@@ -129,11 +129,11 @@ test('a provider setting that is dropped is named in the log, without its value,
   const script = ['set -u', FNS, 'PANE_ENV=()', 'SESSION=ada', 'TMUX_BIN=/usr/bin/true', 'tmux_new_session x'].join('\n');
   const run = (vars) => spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...vars } });
   const r = run({ ANTHROPIC_API_KEY: 'canary-1', AWS_PROFILE: 'canary-2', CLAUDE_CODE_USE_BEDROCK: 'canary-3', GEMINI_API_KEY: 'canary-4',
-    CLAUDE_CODE_OAUTH_TOKEN: 'canary-5', GOOGLE_APPLICATION_CREDENTIALS: 'canary-6', CLOUD_ML_REGION: 'canary-7', OPENAI_BASE_URL: 'canary-8', KOSMOS_PORT: '4999', ...SHARED });
+    CLAUDE_CODE_OAUTH_TOKEN: 'canary-5', GOOGLE_APPLICATION_CREDENTIALS: 'canary-6', CLOUD_ML_REGION: 'canary-7', OPENAI_BASE_URL: 'canary-8', GH_TOKEN: 'canary-9', SESSION: 'exported', KOSMOS_PORT: '4999', ...SHARED });
   assert.equal(r.status, 0, r.stderr);
   const names = (/ada: set in this job's own environment, so not handed to the agent:(.*)\n$/.exec(r.stderr) || [])[1] || '';
   assert.deepEqual(names.trim().split(' ').sort(), ['ANTHROPIC_API_KEY', 'AWS_PROFILE', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK',
-    'CLOUD_ML_REGION', 'GEMINI_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_BASE_URL'], r.stderr);
+    'CLOUD_ML_REGION', 'GEMINI_API_KEY', 'GH_TOKEN', 'GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_BASE_URL'], r.stderr);
   assert.doesNotMatch(r.stdout + r.stderr, /canary/, 'a value reached the log');
   assert.equal(r.stdout, '', 'stdout is the pane id a caller reads');
   assert.equal(run({ KOSMOS_PORT: '4999', ...SHARED }).stderr, '');
@@ -143,5 +143,5 @@ test('the supervisor\'s own variables are unchanged after the call, and tmux\'s 
   const seven = path.join(SANDBOX, 'exits-7');
   fs.writeFileSync(seven, '#!/bin/sh\nexit 7\n', { mode: 0o755 });
   const script = ['set -eu', FNS, 'PANE_ENV=()', `TMUX_BIN='${seven}'`, 'rc=0; tmux_new_session x || rc=$?', 'printf "%s %s" "$rc" "$KOSMOS_PORT"'].join('\n');
-  assert.equal(execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...OWN, _tmux: 'x', _pp: 'x', _v: 'x', _lost: 'x' } }), '7 4999');
+  assert.equal(execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { ...CLEAN, ...OWN, _tmux: 'x', _name: 'x', _pp: 'x', _v: 'x', _lost: 'x' } }), '7 4999');
 });
