@@ -59,7 +59,8 @@ test('the list names every card\'s model in the card\'s own words', () => {
   }
   // The matrix reaches the branches it is meant to: the job's model for a stopped agent and the live one otherwise.
   for (const w of ['Claude Haiku 4.5', 'Claude Opus 5', 'Made before Kosmos recorded this', 'No model recorded: set it in AI Settings', 'No model recorded', 'Claude Opus 4.8',
-    'OpenAI o3', 'Qwen', 'Qwen coder-30b', 'DeepSeek v4', 'Z.ai GLM 4.6', 'Gemini 3.8 Flash (set to Gemini 3.8 Pro)', 'Meta Muse']) {
+    'OpenAI o3', 'Qwen', 'Qwen coder-30b', 'DeepSeek v4', 'Z.ai GLM 4.6', 'Gemini 3.8 Flash (set to Gemini 3.8 Pro)', 'Meta Muse',
+    'AWS Bedrock', 'AWS Bedrock claude-sonnet-5-5']) {   // #9760
     assert.ok(seen.has(w), 'no card in the matrix reads ' + w);
   }
   assert.ok(STATES.length >= 11 && n > 10000, 'the matrix shrank to ' + n + ' cards over ' + STATES.length + ' states');

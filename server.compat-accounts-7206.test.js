@@ -387,6 +387,7 @@ test('#9760 piece 1b: with Bedrock\'s switch on, GET offers it as an aws vendor 
     // A region Bedrock's row does not offer: refused.
     r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'eu-west-9', label: 'br' });
     assert.equal(r.status, 400);
+    assert.match((await r.json()).error, /not offered here in eu-west-9/);
     // CONTROL: the profile that exists is stored, and a key sent beside it is never written.
     r = await post('/api/accounts/compat', { vendor: 'bedrock', profile: 'acme', region: 'us-east-2', key: KEY, label: 'br' });
     const out = await r.json();
