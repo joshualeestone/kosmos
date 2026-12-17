@@ -41,6 +41,7 @@ const WHY = {
   DOWNLOAD: 'download-failed',
   CHECKSUM: 'checksum-mismatch',
   UNSIGNED: 'not-signed-by-anthropic',
+  WONT_RUN: 'does-not-start-here',      // checked, but `claude --version` did not answer on this computer
   WRITE: 'could-not-write',
 };
 
@@ -51,14 +52,18 @@ function cmp(a, b) {
   return 0;
 }
 
-/* Whether this Linux has glibc, asked once per process. A diagnostic report is built synchronously, so its slowest part
-   (the network interfaces) is left out. */
+/* This Linux's glibc version, false when its diagnostic report positively has none (musl), or null when there is no
+   report to ask. Asked once per process; the report is built synchronously, so its network part is left out. */
 let glibcSeen;
 function glibcHere() {
   if (glibcSeen !== undefined) return glibcSeen;
   const r = process.report;
   const was = r ? r.excludeNetwork : undefined;
-  try { if (r) r.excludeNetwork = true; glibcSeen = (r && r.getReport().header.glibcVersionRuntime) || null; } catch { glibcSeen = null; } finally { try { if (r) r.excludeNetwork = was; } catch { /* left as it was */ } }
+  try {
+    if (r) r.excludeNetwork = true;
+    const header = r ? r.getReport().header : null;
+    glibcSeen = header && typeof header === 'object' ? (header.glibcVersionRuntime || false) : null;
+  } catch { glibcSeen = null; } finally { try { if (r) r.excludeNetwork = was; } catch { /* left as it was */ } }
   return glibcSeen;
 }
 
@@ -68,6 +73,7 @@ function platformKey(platform = process.platform, arch = process.arch, glibc) {
   let key = `${platform}-${arch}`;
   if (platform === 'linux') {
     const g = glibc !== undefined ? glibc : glibcHere();
+    if (g === null) return null;   // cannot tell glibc from musl: fetch nothing rather than a program that may not start
     if (!g) key += '-musl';
   }
   return PLATFORMS.has(key) ? key : null;
@@ -101,10 +107,17 @@ async function smallText(res, max = SMALL) {
 
 async function getSmall(get, url) {
   try {
-    const res = await get(url, { signal: AbortSignal.timeout(20000) });
+    const res = await get(url, { signal: AbortSignal.timeout(20000), redirect: 'error' });
     if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
+}
+
+/* The program answers `--version` on this computer (the right build: libc, architecture). */
+function startsHere(file) {
+  return new Promise((resolve) => {
+    require('node:child_process').execFile(file, ['--version'], { timeout: 60000, env: { ...process.env, DISABLE_AUTOUPDATER: '1' } }, (err) => resolve(!err));
+  });
 }
 
 /* On a Mac, the program must be signed by Anthropic's team. Asynchronous, so the board keeps answering meanwhile. */
@@ -169,7 +182,7 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   let res = null; let fh = null; let it = null;
   try {
     quiet();
-    res = await get(url, { signal: ac.signal });
+    res = await get(url, { signal: ac.signal, redirect: 'error' });
     if (!res || !res.ok || !res.body) { cancel(res); return { fail: true, status: res ? res.status : null }; }
     const hash = crypto.createHash('sha256');
     fh = await fs.promises.open(file, 'wx', 0o700);
@@ -198,7 +211,8 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   }
 }
 
-/* One refresh. opts: { root, get (fetch), key (platform), verify (file -> bool or Promise), now, url, idleMs }. Never throws. */
+/* One refresh. opts: { root, get (fetch), key (platform), verify and starts (file -> bool or Promise), now, url, idleMs }.
+   Never throws. */
 async function refresh(opts = {}) {
   try { return await refreshOnce(opts); } catch { return { done: false, why: WHY.WRITE }; }
 }
@@ -244,6 +258,7 @@ async function refreshOnce(opts) {
     let signed = false;
     try { signed = await verify(file); } catch { signed = false; }
     if (!signed) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
+    if (!(await (opts.starts || startsHere)(file))) return note(r, { done: false, why: WHY.WONT_RUN, version: want.version }, now);
     if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // turned off while it downloaded: change nothing
     const dest = path.join(r, want.version);
     let isDir = false;
@@ -252,7 +267,7 @@ async function refreshOnce(opts) {
     else { fs.renameSync(tmp, dest); tmp = null; }
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
     prune(r, [want.version, ...(cur ? [cur] : [])]);
-    return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null }, now);
+    return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null, repaired: want.version === cur }, now);
   } catch {
     return note(r, { done: false, why: WHY.WRITE, version: want.version }, now);
   } finally {
