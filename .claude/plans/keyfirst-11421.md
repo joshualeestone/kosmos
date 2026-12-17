@@ -24,7 +24,8 @@ that agent pointing at a deleted folder.
 - The ChatGPT sign-in, and signing in again (#11417).
 
 ## Weakest part
-Two adds of the same key at once both reach OpenAI and can both be added in different folders, as before this change.
+Two adds of the same key at once both reach OpenAI and can both be added in different folders, as before this change. And if Kosmos
+starts replacing its Codex program during the wait, the add can fail with a plain error; adding again works.
 
 ## Done when
 - No agent can be moved to a new OpenAI account before its key is accepted (route test, fails on the old order).
