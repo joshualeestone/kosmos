@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskstdin-11294
-diff_hash: 0d78aee93636773b617e151ffde1a983677e78db6c73616c2a27c4ab101704e6
+diff_hash: 6ed116d7859226a07544dfe81e00b52245f97e9a7db8799f4e9d6a5b59f8942a
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T23:01:53Z
-iterations: 3
+timestamp: 2026-12-17T09:12:03Z
+iterations: 4
 converged: true
 ---
 
@@ -49,3 +49,11 @@ converged: true
 **Reviewer model:** opus
 - [NIT] the order check proves only that something comes before the copy line --> ACCEPTED: exit 1 already rules out the maybe lines; the reason sentences differ by CLI and would pin wording twice
 - [NIT] port 1 on Windows reads as a timeout --> no change, the test uses a freshly closed port
+
+### Iteration 4 (opus): the rebase onto main past taskmsgfile-11297 (#11297's --file on the same verb)
+The rebase merged --file and --stdin by hand in both CLIs: --stdin is taken out first, then --file; files may come with piped words; typed words beside --stdin are refused; the two --stdin hints the merge had dropped are restored. New tests in cli.task-message-file-11297.test.js cover the pair from both CLIs (a mutation turned both red).
+- [WARNING] `--file --stdin hello` attached `hello`: the stdin pass broke the --file/path pair that _take_to and takeTo keep. FIXED in both CLIs; a test, red under a mutation of the Mac fix.
+- [NIT] the Windows help line lacked [--file <path> ...]. FIXED.
+- [NIT] `task message p 3 "" --stdin`: the Mac gives the usage error, Windows reads stdin. From before this merge. Left.
+- [NIT] piped words with --file and no --stdin are dropped silently, as on main before this branch. Left.
+No BLOCKER. 224 of 224 focused tests pass on the final tree, including engine/limits-10148.test.js, which had been red in CI.
