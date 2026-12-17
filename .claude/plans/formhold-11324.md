@@ -35,6 +35,8 @@ All three are from reading the code. The page check tries each one.
 ## Review
 Round 1 (Sonnet): a failure held back was never forgotten when the board said something else on coming back, so the same failure could move the page later; and one the person had scrolled to by themselves was still moved to after the form closed. Both fixed, each with a check. A key half typed survives its form being closed by a press of Claude's Connect (the form is hidden, not emptied); now checked too.
 
+Round 2 (Opus): a press of Claude's Connect left Meta's form open, so the code step the person had just asked for was held back; it closes now. Switching from one provider to another counted as a closed form for the moment before the next one opened, and moved the page; it waits for that form now. ChatGPT's form could open by itself after the press (its tool check or its download finishing later); it does not now. The lines written under Claude's box (a download is needed, the start failed, Cancel refused) are owed like a failure. A box taller than the window counts as seen when it fills the window.
+
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 

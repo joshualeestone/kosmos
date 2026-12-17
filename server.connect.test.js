@@ -1034,6 +1034,9 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
     const frProviderLines = () => [];
     function frSawClaude() {}
+    let FR_PROVIDER_OPENING = false;
+    function frClaudeInView() { return false; }
+    const frHoldClaude = ${pageFunction('frHoldClaude').toString()};
     const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
     const frRevealClaude = ${pageFunction('frRevealClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
@@ -2095,23 +2098,26 @@ test('kosmos#8783: frConnRevealCode scrolls the whole sign-in box, then the fiel
 
 test('kosmos#11324: what Claude\'s box could not show while another form was open is shown once, after it closes, if it still says the same', () => {
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-  const fns = ['frRevealClaude', 'frOwesClaude', 'frSawClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
+  const fns = ['frRevealClaude', 'frHoldClaude', 'frRevealClaudeLine', 'frClaudeStillSays', 'frOwesClaude', 'frSawClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
     const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const w = new Function(`
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
-    const w = { scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
+    const w = { msg: { textContent: '' }, lineMoves: 0, scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
     const pane = { querySelector: () => (w.open ? {} : null) };
     const body = { addEventListener: (_, f) => w.scrolls.add(f), removeEventListener: (_, f) => w.scrolls.delete(f) };
-    const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
+    const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-sub-msg' ? w.msg : id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
     class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
     const requestAnimationFrame = (f) => { w.frames.push(f); };
+    let FR_PROVIDER_OPENING = false;
+    const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
+    const frRevealReason = (el) => { if (el === w.msg) w.lineMoves += 1; };
     const frClaudeInView = () => w.box;
     const frProviderLines = () => w.lines;
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
-    w.reveal = frRevealClaude; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
+    w.reveal = frRevealClaude; w.line = frRevealClaudeLine; w.pressed = () => { FR_PROVIDER_OPENING = true; }; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
     w.frame = () => { for (const f of w.frames.splice(0)) f(); };
     w.close = () => { w.open = false; if (w.changed) w.changed(); w.frame(); };
     return w;`);
@@ -2145,6 +2151,20 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
   x = held(); x.box = true; for (const f of [...x.scrolls]) f(); x.box = false; x.close();
   assert.deepEqual([x.moves, x.owed(), x.watching, x.scrolls.size], [0, null, 0, 0], 'the person scrolled to it by themselves: seen, so never moved to, and nothing is watched any more');
   assert.match(raw.slice(raw.indexOf('function frGo(step)'), raw.indexOf('function frGo(step)') + 4000), /if \(step !== 5\) FR_CLAUDE_OWED_LEFT = true;/, 'frGo no longer notes that the step was left');
+
+  x = held(); x.pressed(); x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'another provider was pressed and its form is still on its way: not closed, so nothing moves');
+  x.open = true; x.changed(); x.frame(); x.close();
+  assert.deepEqual([x.moves, x.owed()], [1, null], 'that form came and was closed: shown once');
+
+  x = w(); x.msg.textContent = 'Claude needs a download first.'; x.line(); x.frame();
+  assert.equal(x.owed(), 'line|Claude needs a download first.', 'a line written while a form is open is owed too');
+  x.close();
+  assert.deepEqual([x.lineMoves, x.moves, x.owed()], [1, 0, null], 'and the line itself is shown once');
+  x = w(); x.msg.textContent = 'a'; x.line(); x.frame(); x.msg.textContent = ''; x.close();
+  assert.deepEqual([x.lineMoves, x.owed()], [0, null], 'a line that is gone is not shown');
+  x = w(); x.open = false; x.msg.textContent = 'a'; x.line(); x.frame();
+  assert.deepEqual([x.lineMoves, x.owed()], [0, null], 'CONTROL: no other form open: as before');
 
   x = w(); x.box = true; x.reveal(); x.frame(); x.close();
   assert.equal(x.moves, 0, 'it was in view beside the form: seen, so never moved to');

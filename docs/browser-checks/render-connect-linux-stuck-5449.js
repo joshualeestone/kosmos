@@ -402,8 +402,8 @@ function check(name, pass, detail) {
     const OPENED = { phase: 'signin-browser-open', platform: 'darwin' };
     const EVENTS = {
       'a failed sign-in': { poll: [FAILED] }, 'the code step': { poll: [LINK], live: true }, 'its link, after the code step': { poll: [CODE, LINK], live: true },
-      "Connect's late answer": { start: LINK }, "Connect's late answer, a download first": { start: { needsInstallConfirm: true }, owes: false },
-      'a refused Cancel': { cancel: OPENED, owes: false },
+      "Connect's late answer": { start: LINK }, "Connect's late answer, a download first": { start: { needsInstallConfirm: true }, line: true },
+      'a refused Cancel': { cancel: OPENED, line: true },
     };
     for (const [width, height, which, pre] of [[390, 844, 'google', 'gemini'], [1024, 640, 'xai', 'grok']]) {
       for (const [name, ev] of Object.entries(EVENTS)) {
@@ -429,6 +429,7 @@ function check(name, pass, detail) {
             if (!guarded) { frMayMoveToClaude = () => true; frHoldOpenForm = (paint) => paint(); }
             const real = frConnRevealCode; window.MOVES = 0;
             frConnRevealCode = () => { window.MOVES += 1; real(); };
+            const line = frRevealReason; frRevealReason = (el) => { if (el && el.id === 'fr-sub-msg') window.MOVES += 1; line(el); };
             frOpen(); frGo(1); frGo(5); await window.FRAMES();
             if (e.poll) frConnWatch();
             if (e.start) frConnectStartConfirmed(false);
@@ -449,9 +450,9 @@ function check(name, pass, detail) {
             if (e.poll) for (const st of e.poll) { window.NOW = st; await window.LOOK(); await window.FRAMES(); } else { window.ANSWER(); await window.FRAMES(); }
             const out = { before, drawn: said() !== was, after: sees(el), slid: Math.round(place() - from), lost: Math.round(room - body.clientHeight), moves: window.MOVES,
               open: !document.getElementById(id.replace('-key', '-flow')).hidden, typed: el.value === 'half-a-k', focus: document.activeElement === el,
-              boxBeside: sees(sub) };
+              boxBeside: sees(e.line ? document.getElementById('fr-sub-msg') : sub) };
             frCollapseProviders(); await window.FRAMES();
-            out.closed = window.MOVES; out.box = sees(document.getElementById('fr-conn-code') || sub);
+            out.closed = window.MOVES; out.box = sees(e.line ? document.getElementById('fr-sub-msg') : document.getElementById('fr-conn-code') || sub);
             frGo(1); frGo(5); await window.FRAMES();
             out.again = window.MOVES;
             return out;
@@ -459,8 +460,8 @@ function check(name, pass, detail) {
           const at = `${engine} ${width}x${height} ${pre} a key half typed, ${name}`;
           if (on) {
             check(`${at}: the form stays where it is`, got.before && got.drawn && got.after && got.slid <= 1 && got.slid >= -(Math.max(0, got.lost) + 1) && got.moves === 0 && got.open && got.typed && got.focus, JSON.stringify(got));
-            const want = ev.owes === false || got.boxBeside ? 0 : 1;
-            check(`${at}: ${want ? `Claude's box is brought into view once the form closes${ev.live ? '' : ', and only once'}` : 'nothing is owed afterwards'}`, got.closed === want && (ev.live || got.again === want) && (!want || got.box), JSON.stringify(got));
+            const want = got.boxBeside ? 0 : 1;
+            check(`${at}: ${want ? `${ev.line ? "Claude's line" : "Claude's box"} is brought into view once the form closes${ev.live ? '' : ', and only once'}` : 'nothing is owed afterwards'}`, got.closed === want && (ev.live || got.again === want) && (!want || got.box), JSON.stringify(got));
           } else check(`${at}: CONTROL: without the guard the form does not stay`, got.before && got.drawn && (!got.after || Math.abs(got.slid) > 1 || !got.open), JSON.stringify(got));
           await ctx9.close();
         }
@@ -530,6 +531,50 @@ function check(name, pass, detail) {
         check(`${engine}: a failure held back that the person scrolled to is seen: closing the form does not move the page`, got.owed && got.forgotten && got.moves === 0, JSON.stringify(got));
         check(`${engine}: a key half typed is still there when its form is opened again after Claude's Connect closed it`, got.shut && got.key === 'half-a-k', JSON.stringify(got));
       } else check(`${engine}: a failure held back is forgotten when the board says something else on coming back`, got.owed && got.forgotten && got.moves === 0, JSON.stringify(got));
+    }
+    // 8f. Every other form counts. Meta's closes on a press of Claude's Connect, so the code step just asked for is shown. Switching
+    //     from one provider to another is not a closed form while the next one is on its way. ChatGPT's form, asked for or waiting for
+    //     its download before that press, does not open by itself afterwards.
+    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download']) {
+      await back.goto('file://' + PAGE);
+      const got = await back.evaluate(async ([failed, link, kind]) => {
+        const frames = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), hid = (id) => document.getElementById(id).hidden;
+        let present = kind !== 'chatgpt download';
+        window.fetch = async (u) => { u = String(u);
+          const ok = (j) => ({ ok: true, json: async () => j });
+          if (/connect\/start$/.test(u)) return ok(link);
+          if (/^\/api\/connect$/.test(u)) return ok(link);
+          if (/^\/api\/runners$/.test(u)) { const p = present; await wait(250); return ok({ runners: { openai: { present: p }, google: { present: true }, gemini: { present: true }, xai: { present: true }, grok: { present: true } } }); }
+          if (/runners\/openai\/install$/.test(u)) return ok({});
+          throw new Error('no board');
+        };
+        const real = frConnRevealCode; let moves = 0; frConnRevealCode = () => { moves += 1; real(); };
+        frClaudeInstallNeeded = () => false; frConnResume = async () => {};
+        frOpen(); frGo(1); frGo(5); await frames(); moves = 0;
+        const body = document.querySelector('#firstrun .fr-body'), out = {};
+        if (kind === 'meta') {
+          document.getElementById('fr-muse-flow').hidden = false; await frames();
+          out.open = Boolean(frOtherOpenForm()); await frConnectStart(); await frames();
+          out.closed = hid('fr-muse-flow'); out.moves = moves; out.owed = FR_CLAUDE_OWED;
+        } else if (kind === 'switch') {
+          frKeyedChoose('xai', 'key'); await frames(); body.scrollTop = body.scrollHeight; await frames();
+          FR_CONN_LAST = null; frHoldOpenForm(() => frPaintConnect(failed)); await frames();
+          const opening = frKeyedConnect('google'); await frames(); out.between = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null];
+          await opening; await frames(); out.came = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null];
+          frCollapseProviders(); await frames(); out.moves = moves;
+        } else {
+          document.getElementById('fr-openai-connect').click();
+          if (kind === 'chatgpt download') { await wait(400); out.confirm = !hid('fr-openai-confirm'); document.getElementById('fr-openai-confirm-go').click(); await wait(50); }
+          await frConnectStart(); await frames(); present = true; await wait(kind === 'chatgpt download' ? 2700 : 500); await frames();
+          out.open = Boolean(frOtherOpenForm()); out.moves = moves;
+        }
+        frConnStopWatch(); return out;
+      }, [FAILED, LINK, how]);
+      const say = JSON.stringify(got);
+      if (how === 'meta') check(`${engine}: a press of Claude's Connect closes Meta's form, and the code step is brought into view`, got.open && got.closed && got.moves > 0 && got.owed === null, say);
+      else if (how === 'switch') check(`${engine}: switching from one provider to another does not move the page; closing the second form does, once`, String(got.between) === 'false,0,true' && String(got.came) === 'true,0,true' && got.moves === 1, say);
+      else check(`${engine}: ${how} before a press of Claude's Connect: its form does not open by itself afterwards`, (how === 'chatgpt asked' || got.confirm) && !got.open && got.moves > 0, say);
     }
     // 8d. The other form closes because its key was accepted: the page stays with "Grok is connected", and Claude's failure is shown on
     //     the next visit. And an OpenAI form, which stays open when the step is left, holds it on every visit until it closes.
