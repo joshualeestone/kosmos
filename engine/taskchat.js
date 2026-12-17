@@ -69,7 +69,7 @@ const DIRNAME = 'task-chats';
    transcript (the follow-up reveal surface) still owns escaping for its display
    layer. Do not read stored text as render-safe. */
 const FIELD_MAX = 4000;
-/* kosmos#11358: `lines` keeps a line break (\n; \r\n and a lone \r become \n) and still flattens every other control
+/* kosmos#11358: `lines` keeps a line break (\n; \r\n, a lone \r, U+0085, U+2028 and U+2029 become \n) and still flattens every other control
    character, and keeps at most one blank line in a row (a run of empty lines would draw a row pages tall; spaces before a break go first, so a
    line of only spaces or tabs counts as blank). The number of lines is not capped: the 2000-character limit bounds it. Only a
    message's own words ask for it (a 'said' row's text): JSON.stringify writes the break as the two
@@ -82,7 +82,8 @@ function clean(v, lines = false) {
   // them safely, so preserve their type -- a partId stays a number, not "1".
   if (typeof v === 'number' || typeof v === 'boolean') return v;
   const s = lines
-    ? String(v).replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ').replace(/ +\n/g, '\n').replace(/\n{3,}/g, '\n\n')   // review 2: a line of only spaces or tabs is blank too
+    ? String(v).replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' ')
+      .replace(/[^\S\n]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')   // reviews 2 and 3: a line of only spaces, tabs or no-break spaces is blank too
     : String(v).replace(/[\x00-\x1F\x7F]/g, ' ');
   return s.length > FIELD_MAX ? s.slice(0, FIELD_MAX) : s;
 }
