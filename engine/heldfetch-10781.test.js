@@ -78,7 +78,7 @@ test('#10781 2a: the checked version is fetched from Claude Code\'s own host, ch
   assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.DONE, version: '2.1.351', was: '2.1.341' });
 });
 
-test('#10781 2a: at most two versions are kept, and only version folders are ever removed', { skip: HOLD_OFFERED }, async () => {
+test('#10781 2a: only the new and the replaced version are kept when no agent uses another, and only version folders are ever removed', { skip: HOLD_OFFERED }, async () => {
   const r = board({ current: '2.1.349', versions: ['2.1.347', '2.1.348', '2.1.349'] });
   fs.mkdirSync(path.join(r, 'agents')); fs.writeFileSync(path.join(r, 'agents', 'ann.json'), '{}');
   assert.equal((await refresh(r, stand())).done, true);
@@ -107,6 +107,12 @@ test('#10781 2a: never older, and the same version only when its program is gone
   const gone = board({ current: '2.1.351' });   // `current` names it, its program is not there
   assert.equal((await refresh(gone, stand())).done, true, 'a held version whose program is gone was not fetched again');
   assert.deepEqual(fs.readFileSync(path.join(gone, '2.1.351', 'claude')), PROGRAM);
+  // ...and when the passed version is older than a held one whose program is gone, the held one is fetched again.
+  const lost = board({ current: '2.1.352' });
+  const sl = stand({ manifest: MANIFEST('2.1.352') });
+  assert.equal((await refresh(lost, sl)).done, true, 'a held version whose program is gone was left broken because the passed one is older');
+  assert.equal(held.currentVersion(lost), '2.1.352', 'the repair moved the hold to an older version');
+  assert.deepEqual(sl.asked.slice(1), [`${hf.HOST}/2.1.352/manifest.json`, `${hf.HOST}/2.1.352/${KEY}/claude`]);
 });
 
 test('#10781 2a: a wrong checksum, a failed download or a missing signature changes nothing and leaves nothing', { skip: HOLD_OFFERED }, async () => {
@@ -125,6 +131,7 @@ test('#10781 2a: a wrong checksum, a failed download or a missing signature chan
     ['stalls after the first bytes', stand({ stall: true }), { idleMs: 50 }, hf.WHY.DOWNLOAD],
     ['unsigned', stand(), { verify: () => false }, hf.WHY.UNSIGNED],
     ['unsigned, asynchronously', stand(), { verify: async () => false }, hf.WHY.UNSIGNED],
+    ['the signature check fails outright', stand(), { verify: async () => { throw new Error('codesign gone'); } }, hf.WHY.UNSIGNED],
   ];
   for (const [label, s, extra, why] of cases) {
     const r = board({ current: '2.1.341', versions: ['2.1.341'] });

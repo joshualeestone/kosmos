@@ -8,8 +8,8 @@
    size for this computer, and the program is downloaded beside it. The URLs are a constant host, a digits-and-dots
    version and a platform from a fixed list. On a Mac the program must also be signed by Anthropic's team.
 
-   A refresh never moves `current` to an older version, keeps at most two versions, and puts a program in place only
-   by renaming a whole, checked download into it. Each refresh writes refresh.json (when, which version, done or why
+   A refresh never moves `current` to an older version, keeps the new version, the one it replaced and any an agent
+   started on, and puts a program in place only by renaming a whole, checked download into it. Each refresh writes refresh.json (when, which version, done or why
    not). */
 
 const fs = require('node:fs');
@@ -20,7 +20,6 @@ const heldclaude = require('./heldclaude');
 const HOST = 'https://downloads.claude.ai/claude-code-releases';
 const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // published by slice 2b; 404 until then
 const EVERY_MS = 6 * 60 * 60 * 1000;
-const KEEP = 2;
 const SMALL = 256 * 1024;                   // the passed file and the manifest are a few hundred bytes
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
 const IDLE_MS = 60 * 1000;                  // a download that receives nothing for this long is given up
@@ -92,7 +91,7 @@ async function smallText(res, max = SMALL) {
 async function getSmall(get, url) {
   try {
     const res = await get(url, { signal: AbortSignal.timeout(20000) });
-    if (!res.ok) return { status: res.status };
+    if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
 }
@@ -156,7 +155,7 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   const quiet = () => { clearTimeout(idle); idle = setTimeout(() => ac.abort(), idleMs); };
   const longest = setTimeout(() => ac.abort(), LONGEST_MS);
   const cancel = (res) => { try { if (res && res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } };
-  let res = null; let fh = null;
+  let res = null; let fh = null; let it = null;
   try {
     quiet();
     res = await get(url, { signal: ac.signal });
@@ -166,7 +165,7 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
     let n = 0;
     const abandoned = new Promise((_, reject) => ac.signal.addEventListener('abort', () => reject(new Error('stalled')), { once: true }));
     abandoned.catch(() => {});
-    const it = res.body[Symbol.asyncIterator]();
+    it = res.body[Symbol.asyncIterator]();
     for (;;) {
       quiet();
       const step = await Promise.race([it.next(), abandoned]);
@@ -182,6 +181,8 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
     return { sha: hash.digest('hex') };
   } catch { cancel(res); return { fail: true }; } finally {
     clearTimeout(idle); clearTimeout(longest);
+    ac.abort();   // ends the transfer on every early return (a no-op once the body was read to the end)
+    if (it && typeof it.return === 'function') { try { it.return().catch(() => {}); } catch { /* already ended */ } }
     if (fh) { try { await fh.close(); } catch { /* the size check above already read it */ } }
   }
 }
@@ -209,7 +210,10 @@ async function refreshOnce(opts) {
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
-  if (cur && (cmp(want.version, cur) < 0 || (cmp(want.version, cur) === 0 && curWhole))) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+  if (cur && (cmp(want.version, cur) < 0 || (cmp(want.version, cur) === 0 && curWhole))) {
+    if (curWhole || cmp(want.version, cur) > 0) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+    want.version = cur;   // the held version's program is gone and the passed one is older: fetch the held one again
+  }
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
@@ -226,14 +230,16 @@ async function refreshOnce(opts) {
     if (got.fail) return note(r, { done: false, why: WHY.DOWNLOAD, version: want.version, status: got.status || null }, now);
     if (got.sha !== build.sha) return note(r, { done: false, why: WHY.CHECKSUM, version: want.version }, now);
     fs.chmodSync(file, 0o755);
-    if (!(await verify(file))) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
+    let signed = false;
+    try { signed = await verify(file); } catch { signed = false; }
+    if (!signed) return note(r, { done: false, why: WHY.UNSIGNED, version: want.version }, now);
     if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // turned off while it downloaded: change nothing
     const dest = path.join(r, want.version);
     fs.rmSync(dest, { recursive: true, force: true });   // a newer version than the held one, or the held one not whole
     fs.renameSync(tmp, dest);
     tmp = null;
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
-    prune(r, [...new Set([want.version, ...(cur ? [cur] : [])])].slice(0, KEEP));
+    prune(r, [want.version, ...(cur ? [cur] : [])]);
     return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null }, now);
   } catch {
     return note(r, { done: false, why: WHY.WRITE, version: want.version }, now);
@@ -255,4 +261,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { WHY, HOST, PASSED_URL, KEEP, STALE_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { WHY, HOST, PASSED_URL, STALE_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };

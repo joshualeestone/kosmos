@@ -10,8 +10,9 @@ Stacked on slice 1 (heldclaude-10781, PR #10811). Card: https://github.com/joshu
   host (downloads.claude.ai, the host the watch and the installer use) for this computer's sha256 and size, downloads
   the program from the same host, checks both, on a Mac checks it is signed by Anthropic's team, puts it in
   `claude-held/<version>/claude` and moves `current` to it.
-- It keeps at most 2 versions: the new one and the one it replaced. Never older: a passed version at or below the held
-  one changes nothing. A download that fails, a wrong size or checksum, or a missing signature changes nothing. A
+- It keeps the new version, the one it replaced, and any version an agent's record says it started on. Never older: a
+  passed version below the held one changes nothing, except that a held version whose program is gone is fetched
+  again. A download that fails, a wrong size or checksum, or a missing signature changes nothing. A
   temp folder a stopped refresh leaves is removed by a later refresh once it is 30 minutes old.
 - Each refresh writes `claude-held/refresh.json` (when, which version, done or why not), so slice 3 can show it.
 - While the hold is OFF (everyone today) the board never reads the passed file and never downloads anything.
