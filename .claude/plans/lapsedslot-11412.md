@@ -25,6 +25,11 @@ which may be another person's.
 - Out of scope, left as is: an explicit-label add already refuses a folder holding credentials, and naming a lapsed
   folder on purpose is the person's choice; a folder deleted by hand while agents name it is the existing
   `afterAccountGone` path (create.js), not this card.
+- OpenAI and Claude are out of scope: their `nextWorkDir`s reuse a credential-less folder the same way, but whether any
+  real path leaves one in that shape with agents still on it is unmeasured. Filed as kosmos#11414 (unclaimed).
+- Cost of failing closed: while the agent walk is incomplete, every existing keyless folder counts as used, so each
+  label-less add takes a fresh `workN` and cancelled-add folders are not reused until the walk reads complete again.
+  That is the safe side (bounded at 500 slots); a growing set of `workN` folders on such a board is this, not a new bug.
 - Weakest premise: that a launch file's configDir is the only way an agent names an account folder. It is what
   `enumerateAgentsOnAccount` already relies on for disconnect and remove, so this card does not widen that trust.
 

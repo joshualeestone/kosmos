@@ -127,6 +127,7 @@ test('#11412 CONTROL: a keyless folder no agent names is still reused, and an ag
 
 test('#11412 grok sign-in: a label-less subscription sign-in skips a lapsed account folder its agent still names', { skip: SKIP_FAKE_RUNNER }, async () => {
   grokAccounts.setGrokTimers({ forceKill: 200 });
+  const GROK_WORK_ROOT = path.dirname(grokAccounts.nextWorkDir().dir);   // where the work folders live
   const old = lapsed(grokAccounts);
   agentOn('grok-signin-lapsed-11412', 'grok', old.dir);
   const r = await post('/api/accounts/grok/subscription/start', {});
@@ -134,9 +135,15 @@ test('#11412 grok sign-in: a label-less subscription sign-in skips a lapsed acco
   const { sessionId } = await r.json();
   try {
     assert.equal(grokAccounts.isSignInPending(old.dir), false, 'the sign-in took the folder the lapsed account\'s agent still uses');
+    const taken = grokAccounts.nextWorkDir(undefined, () => true);   // the first folder that does not exist yet
+    const pendingOn = fs.readdirSync(GROK_WORK_ROOT).filter((n) => /^\.grok-work\d+$/.test(n)).map((n) => path.join(GROK_WORK_ROOT, n)).filter((d) => grokAccounts.isSignInPending(d));
+    assert.equal(pendingOn.length, 1, 'exactly one work folder should hold the pending sign-in: ' + pendingOn.join(', '));
+    assert.notEqual(pendingOn[0], taken.dir, 'CONTROL: the probe of the next free folder must not name the one the sign-in holds');
     assert.equal(fs.readFileSync(path.join(old.dir, '.kosmos-name'), 'utf8'), 'Old account', 'the lapsed account lost its name');
   } finally {
     await post('/api/accounts/grok/subscription/cancel', { sessionId });
   }
-  await eventually(() => grokAccounts.isSignInPending(old.dir), (pending) => !pending, { timeoutMs: 5000, stepMs: 50 }).catch(() => {});
+  // The cancel must end the stand-in grok, or it would outlive the test: wait until no work folder holds a sign-in.
+  const anyPending = () => fs.readdirSync(GROK_WORK_ROOT).some((n) => /^\.grok-work\d+$/.test(n) && grokAccounts.isSignInPending(path.join(GROK_WORK_ROOT, n)));
+  await eventually(anyPending, (pending) => !pending, { timeoutMs: 5000, stepMs: 50 });
 });
