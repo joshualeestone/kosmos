@@ -4889,8 +4889,8 @@ cmd_reply_channel() {
 }
 
 # ---- kosmos remind      (kosmos#11037)
-# An agent's own reminder: Kosmos types it into this agent's session once its time comes (when the agent is between turns, waiting on someone included), so a
-# task made only to be held --until is not needed. Kept by the board, so a board restart or the agent's own loses nothing.
+# An agent's own reminder: Kosmos types it into this agent's session once its time comes (when the agent is between
+# turns, waiting on someone included), so a task made only to be held --until is not needed. Kept by the board, so a board restart or the agent's own loses nothing.
 #   kosmos remind in 20m "<text>"                 (m, h or d; at most 30 days)
 #   kosmos remind 2026-12-14T15:00-06:00 "<text>"  (a time of day says its zone)
 #   kosmos remind list                             what is waiting, soonest first, and what fired or was missed today

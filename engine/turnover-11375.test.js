@@ -68,6 +68,7 @@ for (const [runner, spec] of Object.entries(AT_REST)) {
   test('#11375 CONTROLS: ' + runner + ' is held when the turn is not known to be over', () => {
     const held = (report, marks, why) => assert.equal(rem.tellableCard(cardWith(spec, report, marks)), false, why);
     held(QUESTION, {}, 'no turn end was ever reported');
+    held(QUESTION, { ended: 5000 }, 'no sign of work was ever kept, so a later turn cannot be ruled out');
     held(QUESTION, { worked: -5000 }, 'the turn it asked in is still running');
     held(QUESTION, { worked: -5000, ended: -1000 }, 'the last turn end is older than the question');
     held(QUESTION, { worked: 9000, ended: 5000 }, 'a later turn has started');
@@ -103,6 +104,17 @@ test('#11375: a screen that does not show the prompt holds, and so does one that
       assert.equal(rem.tellableCard(card), false, runner + ' ' + JSON.stringify(shown));
     }
   }
+});
+
+test('#11375: Gemini\'s running turn on the screen holds, even if the report of its start was lost', () => {
+  const rows = AT_REST.gemini.screen.split('\n');
+  const at = rows.findIndex((r) => /^\u2584{10,}/.test(r) && !/^\s*$/.test(r));
+  assert.ok(at > 0, 'CONTROL: the prompt is found');
+  // Made up from the row geminiAskEnded reads; there is no recording of one.
+  const busy = [...rows.slice(0, at), ' \u280f Thinking... (esc to cancel, 12s)', ...rows.slice(at)].join('\n');
+  const marks = { worked: -5000, ended: 5000 };
+  assert.equal(rem.tellableCard(cardWith({ ...AT_REST.gemini, screen: busy }, QUESTION, marks)), false);
+  assert.equal(rem.tellableCard(cardWith(AT_REST.gemini, QUESTION, marks)), true, 'CONTROL: the same screen without that row');
 });
 
 test('#11375: every recorded prompt of Grok\'s and Gemini\'s is seen as one', () => {

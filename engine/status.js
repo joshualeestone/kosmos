@@ -10146,7 +10146,7 @@ const TURN_END_RUNNERS = new Set(['grok', 'muse', 'gemini']);
  * kosmos#11375: did this agent's last turn end after it said it was waiting, with no work reported since? Its program
  * reports both edges of a turn by itself, and the report route keeps the two times even where the wait stands and the
  * report is refused (engine/activity.js, 'working' and 'turnend'). Both tests are needed: the end must be newer than the
- * question (asked during a turn), and newer than the last sign of work (a later turn). No record is no.
+ * question (asked during a turn), and newer than the last sign of work (a later turn). Either time missing is no.
  */
 function turnOverSince(name, runner, reported) {
   if (!TURN_END_RUNNERS.has(runner) || !reported || (reported.state !== 'needs_you' && reported.state !== 'blocked')) return false;
@@ -10154,16 +10154,18 @@ function turnOverSince(name, runner, reported) {
   const ended = end && end.found ? Date.parse(end.at) : NaN;
   if (!(ended > Date.parse(reported.at))) return false;
   const work = activityStore.read(name, 'working');
-  return !(work && work.found) || ended > Date.parse(work.at);
+  return Boolean(work && work.found) && ended > Date.parse(work.at);
 }
 
 /* kosmos#11375: nothing but its prompt is in front of a typed line. A menu, a sign-in page or an empty screen also reads
-   `unknown`, so Grok's and Gemini's prompt must be drawn, with no question of Gemini's above it (it can draw both).
+   `unknown`, so Grok's and Gemini's prompt must be drawn, with no question or running turn of Gemini's above it (it can
+   draw both; geminiAskEnded's reading).
    Muse's screen is Kosmos's own and has nothing else to show. */
 function promptIsClear(runner, text) {
   if (typeof text !== 'string') return false;
   if (runner === 'muse') return true;
-  return promptText(runner, text).ok === true && !(runner === 'gemini' && geminiAskReading(text, true));
+  if (runner === 'gemini' && (geminiAskReading(text, true) || /\(esc to cancel\b/.test(text.split('\n').filter((r) => r.trim()).slice(-GEMINI_LIMIT_ROWS).join('\n')))) return false;
+  return promptText(runner, text).ok === true;
 }
 
 // #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
