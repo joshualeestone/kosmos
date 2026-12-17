@@ -6,7 +6,7 @@ import android.content.Context
  * kosmos#8046 native push: the value that ties a start of MainActivity to a notification this app posted. MainActivity
  * is exported (it is the launcher), so any installed app can start it with a push's extras and a real Mac's address. A
  * notice's tap carries this value, which lives only in the app's private preferences, and a start without it opens
- * nothing. The same idea, and the same random value and comparison, as HandoffNonce for OpenAddressActivity (#2854).
+ * nothing. HandoffNonce makes the value and compares it.
  */
 object PushTapProof {
     private const val PREFS = "kosmos_push"

@@ -154,8 +154,8 @@ android {
 }
 
 dependencies {
-    // Trusted Web Activity support. Provides the LauncherActivity referenced in
-    // AndroidManifest.xml and the TwaLauncher that OpenAddressActivity uses (#2854).
+    // Notification delegation: DelegationService and NotificationPermissionRequestActivity in AndroidManifest.xml.
+    // It also brings androidx.browser, whose Custom Tabs NativeSignInScreen opens.
     implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
 
     // kosmos#8046 hybrid shell: the board WebView host. androidx.webkit gives the document-start script
@@ -176,7 +176,7 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging'
 
-    // Plain JVM tests for the address rule (AddressChoice has no Android types).
+    // JVM unit tests.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'androidx.test:core:1.6.1'
     // Robolectric 4.16 was the first release with API 36 support; 4.17 is the current stable. The unit

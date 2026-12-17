@@ -5,9 +5,9 @@ things. Each step says what you should see, and what to send us if you see somet
 screenshot is always enough: press the power and volume-down buttons together.
 
 > **Written for the app before #8046**, when it opened Kosmos in Chrome. Since then the app opens
-> natively, and the old Chrome launcher was removed in #11304. Steps that expect your board to open
-> full screen with no address bar describe that older app; what the current app shows there has
-> not been checked on a phone.
+> natively, and the old Chrome launcher was removed in #11304. Your board now opens inside the app,
+> so steps 3, 4 and 11 no longer wait for an update (#11310). Step 4 was seen on an emulator, not yet on
+> a phone; the rest of this list still describes the older app.
 
 Some steps depend on updates that are not switched on yet, so they are marked:
 
@@ -58,8 +58,8 @@ second sign-in step, the same one you use on the web.
 
 The first time, Kosmos on your Mac shows a card asking whether to allow this phone, with a short
 code. **Allow it only if the code matches the one on the phone** (it looks like FK-4H). The phone
-then says "Your Mac allowed this device. Opening your Kosmos..." and, for now, opens your board by
-itself, with an address bar across the top. That is expected. (#718, #2854)
+then says "Your Mac allowed this device. Opening your Kosmos..." and opens your board by itself,
+inside the app. (#718, #11310)
 
 **If it looks different:** a screenshot of the phone's page, and whether the Mac showed the card.
 
@@ -68,25 +68,13 @@ itself, with an address bar across the top. That is expected. (#718, #2854)
 Close Kosmos completely (swipe it away from the recent apps), open it from its icon, and tap
 **Open my Kosmos**.
 
-- **For now:** your board opens with a browser address bar across the top. That is expected.
-  (#4090, #2854)
-- **Wait for the server update and the Mac update:** your board opens full screen, with no address
-  bar. Both are needed: the server hands your address to the app, and your Mac proves to the phone
-  that the app may show it. A copy installed from Google Play has opened full screen (2026-10-13,
-  #4761). For this test copy that is still an open question: an upload-key-signed copy showed the
-  address bar on an emulator on 2026-10-10 with both updates in place (#2854), and the cause was
-  not isolated. Your Mac may already have its part (Kosmos 0.6.97 or later probably does); if the
-  board still shows an address bar after the server update, tell us which Kosmos version your Mac
-  runs. (#2854; relay #171 and relay #161)
-  - If instead nothing happens for a couple of seconds and then the page says **"Your Kosmos did not
-    open in the app. Tap Open my Kosmos again to open it here."**, tap it again: your board opens
-    with an address bar, and nothing is stuck. Please screenshot that sentence for us. (#4090)
-  - If the board opens straight away but with an address bar, screenshot its top edge. (#4090)
+- **You should see:** your board opens inside the app, with no address bar, and Chrome does not
+  open. (#11310)
+  - If an address bar shows, or Chrome opens, screenshot the top edge of the screen.
 - **If the phone ever shows a security or certificate warning, stop there** and send us a
   screenshot. Do not tap through it. The real Kosmos addresses should never show one.
 
-**What to tell us after both updates:** which of these happened: full screen; an address bar with
-no message; or the "did not open in the app" sentence.
+**What to tell us:** whether your board opened inside the app, and a screenshot if it did not.
 
 ## 5. Your Mac asleep
 
@@ -181,10 +169,9 @@ android/evidence/vc3-4165)
 
 **If it looks different:** a screenshot.
 
-## 11. After both updates, three quick extras
+## 11. Three quick extras
 
-Once your board opens full screen (step 4), try these and tell us if any surprises you (#2854,
-android README):
+Once your board opens (step 4), try these and tell us if any surprises you (#2854, #11310):
 
 - From your board, press **Back**. Tell us where it goes.
 - Open Kosmos from its icon, tap **Open my Kosmos**, go home, and do it again twice. Then look at
@@ -198,7 +185,6 @@ android README):
 
 | What you will notice | Step | Needs |
 |---|---|---|
-| Your board opens full screen, not with an address bar | 4 | the server update, and a Mac piece probably already in Kosmos 0.6.97 or later (relay #171, #161) |
 | Notifications reach the phone at all | 7 | the Mac release that turns phone notifications on (not made yet), then switching them on in the Mac's Settings (#718) |
 | A notification tap opens the agent inside the app | 8 | the server update, and the Mac release carrying the part that keeps the agent (relay #174, #4140) |
 | The sign-in page loads a little faster than it already does | 9 | the server update (relay #169) |
@@ -223,9 +209,3 @@ options and USB debugging, and connect it with a cable.
 - **When the sign-in page actually appears:** the measuring script in
   `android/evidence/cct-warmup-4109/` was written for the old Chrome launcher, which #11304 removed,
   so it no longer runs against a current build. (#4109)
-- **If step 4 shows an address bar with no message after both updates:** first check that the Mac
-  runs the update carrying relay #161. Then, with the phone connected, open `chrome://inspect` in
-  Chrome on the Mac and look at the sign-in page's console. (#4090, #2854)
-- **Two checks that need the cable, after both updates** (android README, #4113): an open without
-  the app's own code shows a URL bar; a refused open does nothing. The exact commands are in
-  `android/README.md`, "Not yet seen on a device".

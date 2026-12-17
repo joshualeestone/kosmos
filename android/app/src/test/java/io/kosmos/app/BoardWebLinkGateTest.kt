@@ -17,12 +17,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * kosmos#8046 (shell-to-main review, iteration 1): the WebView's link gate itself, driven through the client (not only
- * the pure ShellLink rules): an intent:// hand-off opens this app's OpenAddressActivity and nothing else, only on a tap,
- * and keeps none of what the page put in the intent besides its address.
+ * kosmos#8046: the WebView's link gate itself, driven through the client (not only the pure ShellLink rules). An
+ * intent:// link, which the old hand-off used (kosmos#11310), opens nothing, however it is reached.
  */
 @RunWith(RobolectricTestRunner::class)
-class BoardWebHandOffTest {
+class BoardWebLinkGateTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val web = WebView(app)
     private val client = BoardWebViewClient(app, "https://login.kosmosplus.com", isOnline = { true }, onLoadFailure = { _, _ -> })
@@ -42,27 +41,22 @@ class BoardWebHandOffTest {
     private val ours get() = "intent://open?address=x#Intent;scheme=kosmos-open;package=${app.packageName};" +
         "component=com.example.other/.Steal;launchFlags=0x43;S.address=x;SEL;action=android.intent.action.VIEW;end"
 
-    @Test fun aTappedHandOffOpensOnlyOurOpenAddressActivity() {
-        assertTrue("taken", client.shouldOverrideUrlLoading(web, request(ours)))
-        val started = next()!!
-        assertEquals("the component is forced, never the page's", app.packageName, started.component?.packageName)
-        assertEquals(BoardWebViewClient.OPEN_ADDRESS_ACTIVITY, started.component?.className)
-        assertEquals("only NEW_TASK is kept", Intent.FLAG_ACTIVITY_NEW_TASK, started.flags)
-        assertNull("no selector from the page", started.selector)
-        assertEquals("the address goes through", "x", started.getStringExtra("address"))
-    }
-
-    @Test fun anotherPackagesHandOffOpensNothing() {
+    @Test fun anIntentLinkOpensNothingTappedOrNot() {
         val theirs = "intent://open#Intent;scheme=kosmos-open;package=com.example.other;end"
-        assertTrue("swallowed", client.shouldOverrideUrlLoading(web, request(theirs)))
-        assertNull(next())
+        for (url in listOf(ours, theirs)) {
+            assertTrue("tapped: swallowed", client.shouldOverrideUrlLoading(web, request(url)))
+            assertTrue("no tap: swallowed", client.shouldOverrideUrlLoading(web, request(url, gesture = false)))
+            assertTrue("a redirect: swallowed", client.shouldOverrideUrlLoading(web, request(url, redirect = true)))
+            assertNull("and nothing is started", next())
+        }
     }
 
-    @Test fun aHandOffWithoutATapOrByRedirectIsNotHandedOff() {
-        client.shouldOverrideUrlLoading(web, request(ours, gesture = false))
-        client.shouldOverrideUrlLoading(web, request(ours, redirect = true))
-        val started = next()
-        assertFalse("never our activity without a tap", started?.component?.className == BoardWebViewClient.OPEN_ADDRESS_ACTIVITY)
+    /** The control for the test above: the gate does start something for a tapped link it allows. */
+    @Test fun aTappedOutsideSiteOpensInTheBrowser() {
+        assertTrue(client.shouldOverrideUrlLoading(web, request("https://example.com/x")))
+        val started = next()!!
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals("https://example.com/x", started.dataString)
     }
 
     @Test fun aFrameLoadsOnlyHttpsOrBlank() {

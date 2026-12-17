@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
+            OldHandoffNonce.forget(this)
             tap(intent)
         } else {
             // Recreated (rotation, theme change, restore after the process was killed): the tap was applied when it
