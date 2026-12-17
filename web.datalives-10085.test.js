@@ -18,6 +18,7 @@ const LINES = [...BOX.matchAll(/<li><b>([^<]+)<\/b>/g)].map((m) => m[1]);
 
 const NOTHING = 'nothing: ';   // followed by why no line is needed
 const OFF = 'off: ';           // followed by what turns it on; its line is due when it is on for people
+const SEALED = 'sealed: ';     // followed by what it asks; its messages are the "pass through us sealed" sentence
 const COVERS = {
   'engine/account-computers.js': 'Your Kosmos+ account.',
   'engine/agentevents.js': 'Reports for your company or family.',
@@ -33,8 +34,8 @@ const COVERS = {
   'engine/createdbeacon.js': 'A start signal.',
   'engine/enrolsign.js': 'Reports for your company or family.',
   'engine/federation.js': 'Names.',
-  'engine/fedmembers.js': 'Names.',
-  'engine/fedseats.js': 'Names.',
+  'engine/fedmembers.js': SEALED + 'asks who is on a shared project and removes one, by id',
+  'engine/fedseats.js': SEALED + 'asks which computers share a project',
   'engine/feedbacksend.js': 'Daily report.',
   'engine/feedpublish.js': 'Community posts.',
   'engine/gifs.js': 'GIF search.',
@@ -74,15 +75,16 @@ test('every file that names one of our addresses is tied to a line of the box, o
 });
 
 test('every line of the box has a sender, and every sender a line', () => {
-  const used = [...new Set(Object.values(COVERS).filter((v) => !v.startsWith(NOTHING) && !v.startsWith(OFF)))];
+  const used = [...new Set(Object.values(COVERS).filter((v) => ![NOTHING, OFF, SEALED].some((p) => v.startsWith(p))))];
   // The count of agents is sent by createdbeacon.js too, under its own switch, so it has a line of its own.
   assert.deepEqual([...LINES].sort(), used.concat('How many agents you have made.').sort());
+  assert.ok(Object.values(COVERS).some((v) => v.startsWith(SEALED)) && BOX.includes('pass through us sealed'));
 });
 
 test('the start signal and the count of agents: what is sent is what the box says', () => {
   const { payload } = require('./engine/createdbeacon');
   assert.deepEqual(Object.keys(payload(3)).filter((k) => k !== 'internal').sort(), ['count', 'guide', 'installId', 'os', 'version']);
-  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'Only the total', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  for (const w of ['random ID', 'Kosmos version', 'your system', 'country', 'how far setup got', 'The total, sent when', 'carry the same ID', 'internet address', 'or updating']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('the status report a connected computer sends holds no field the box has not been read against', () => {
@@ -94,11 +96,13 @@ test('the status report a connected computer sends holds no field the box has no
 
 test('a company or family report: what build() sends is what the line was read against', () => {
   const day = new Date().toISOString().slice(0, 10);
-  const r = require('./engine/orgrollup').build({ agents: [{ name: 'A', provider: 'anthropic', model: 'claude-opus-5', state: 'working' }], projects: [{ name: 'P', agents: ['A'] }], usageByDay: { [day]: { 'claude-opus-5': { input_tokens: 1, output_tokens: 1 } } }, lastActive: day });
+  const r = require('./engine/orgrollup').build({ agents: [{ name: 'A', provider: 'anthropic', model: 'claude-opus-5', state: 'working' }], projects: [{ name: 'P', agents: ['A'] }], usageByDay: { [day]: { 'claude-opus-5': { input_tokens: 1, output_tokens: 1 } } }, lastActive: day,
+    policyVersion: 1, policyUsage: { used: 1, cap: 2, warn: false, over: false, month: day.slice(0, 7) }, projectUsage: { P: { [day]: { 'claude-opus-5': { input_tokens: 1, output_tokens: 1 } } } } });
   const body = r.body || r;
   assert.deepEqual(Object.keys(body.agents[0]).sort(), ['model', 'name', 'provider', 'status'], 'an agent in the report changed');
   assert.deepEqual(Object.keys(body.projects[0]).sort(), ['agents', 'name'], 'a project in the report changed');
-  for (const w of ['whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
+  assert.deepEqual(Object.keys(body).sort(), ['agents', 'at', 'backup', 'lastActive', 'policyRefused', 'policyUsage', 'policyVersion', 'projectUsage', 'projects', 'reason', 'truncated', 'usage', 'usageWithheld', 'v', 'world'], 'the report itself changed');
+  for (const w of ['last backed up', 'whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {
