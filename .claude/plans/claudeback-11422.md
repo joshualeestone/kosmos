@@ -1,0 +1,32 @@
+# claudeback-11422: a signed-out Claude account its agents use can be signed in to again
+
+Card: #11422 (wording agreed there). Built on keyfirst-11421 (#11421), slotinuse-11414 (#11414) and #11419.
+
+## Problem
+Signing out removes a Claude account's details, so it left every list. Its agent's page still says "choose Sign in
+again", which opened AI Models with nothing there for that account, and the board refused a sign-in to its folder.
+
+## Change
+- `engine/signedoutaccounts.js` covers Claude: a `.claude-*` folder an agent names, with no account in `.claude.json` and
+  no stored key. A file it cannot read, or a folder Kosmos does not look in, is "could not be checked", never signed out.
+  Vendor accounts run through Claude Code are left out.
+- `unlistedAccountsNow` (server.js): the walk, moved out of `GET /api/accounts` so the sign-in route asks the same
+  question. `POST /api/connect/start` accepts such a folder; any other unknown folder is refused as before.
+- The page draws the row (Signed out, who needs it, Sign in again, Move), the box's own words, and "(signed out)" in the
+  agent's account menu. The account is never offered as a place to move an agent to.
+
+## Also changes
+- `kosmos accounts` lists the account too, and says when a Claude agent's account could not be checked.
+
+## Not in this card
+- OpenAI, Gemini and Grok rows in Settings: one follow-up card after #11414.
+- The main account (`~/.claude`): it has its own rules (#10943).
+
+## Weakest part
+Not seen with a real Claude sign-in: the tests stop at "the sign-in starts in the account's own folder". Whether an agent
+that is already running picks the new sign-in up without a restart is the same question as for Sign in again today.
+
+## Done when
+- The agent's Sign in again leads to a row with a working Sign in again (docs/browser-checks/render-claudeback-11422.js).
+- The sign-in starts in the same folder (server.claudeback-11422.test.js).
+- The row is gone when the account is signed in or no agent uses it.
