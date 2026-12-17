@@ -304,15 +304,17 @@ permanent Play identity at the first upload and cannot change afterwards.
 
 ## Opening your own Kosmos (#2854, #11310)
 
-The app starts at the front door, `login.kosmosplus.com`, and nothing per-user is
-built into it. Each person's board lives on their own address, `<name>.kosmosplus.com`.
+With no saved session the app shows its own sign-in; with one it opens on its Agents tab, with
+the front door, `login.kosmosplus.com`, loaded in the WebView behind it. Nothing per-user
+is built into it. Each person's board lives on their own address, `<name>.kosmosplus.com`.
 Tapping "Open my Kosmos" on the sign-in page opens that address **inside the app**, in
 the same WebView: `ShellLink.isOurs` keeps the coordinator and the person's own Macs in
 the app, and sends any other site to the browser.
 
 The host rule is `ShellLoad.isMacHost`, the same one-label rule as the iOS app and the
 board's `sw.js`: exactly one RFC 1123 label directly under the coordinator's domain,
-ASCII only, no punycode, never the coordinator itself.
+ASCII only, no punycode. The two apps also refuse the coordinator itself; `sw.js` cannot,
+because the board does not know it.
 
 **Removed in #11310.** The browser-based app could not show the board without an address
 bar unless the page handed the address back to it, so the page sent an `intent://` link

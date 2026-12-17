@@ -19,7 +19,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class OldHandoffNonceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val prefs = app.getSharedPreferences(OldHandoffNonce.PREFS, Context.MODE_PRIVATE)
+    private val prefs = app.getSharedPreferences("kosmos", Context.MODE_PRIVATE)   // the old app's file, spelled out
 
     private fun saveAnOldCode() =
         prefs.edit().putString("handoffNonce", "0123456789abcdef0123456789abcdef").putString("other", "kept").commit()

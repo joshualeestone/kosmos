@@ -59,15 +59,14 @@ second sign-in step, the same one you use on the web.
 
 The first time, Kosmos on your Mac shows a card asking whether to allow this phone, with a short
 code. **Allow it only if the code matches the one on the phone** (it looks like FK-4H). The phone
-then says "Your Mac allowed this device. Opening your Kosmos..." and opens your board by itself,
-inside the app. (#718, #11310)
+then opens your Kosmos by itself, inside the app. (#718, #11310)
 
 **If it looks different:** a screenshot of the phone's page, and whether the Mac showed the card.
 
 ## 4. Open your board
 
-Close Kosmos completely (swipe it away from the recent apps), open it from its icon, and tap
-**Open my Kosmos**.
+Close Kosmos completely (swipe it away from the recent apps) and open it from its icon. Signed in, it
+opens on **Agents**. Tap **Projects**. If that shows a page with **Open my Kosmos**, tap that too.
 
 - **You should see:** your board opens inside the app, with no address bar, and Chrome does not
   open. (#11310)
@@ -125,7 +124,7 @@ agent or wait five minutes. (#718)
 
 ## 8. Tap the notification
 
-**Skip this step for now.** It describes the older app. No update brings its second half back: the part that
+**On Android, skip this step for now.** It describes the older app. No update brings its second half back: the part that
 opened the agent from a browser notification was removed (#11310), so such a notification opens in Chrome.
 The new app has its own notifications, which no build receives yet (android README, "Native push").
 
