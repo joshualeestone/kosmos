@@ -155,6 +155,8 @@ final class WebFileUITests: XCTestCase {
         XCTAssertTrue(place("3 of 5").waitForExistence(timeout: 10), "a drag left did not go to the next file (3 of 5)")
         Thread.sleep(forTimeInterval: 2.5)   // its file comes 1.5 s late: the page is drawn again when it does
         shot(app, "11267-swiped-3-of-5")
+        // Review 1: the control for the check below: a neighbour's place is not shown, so "2 of 5" can only mean the page turned back.
+        XCTAssertFalse(place("2 of 5").exists, "2 of 5 is still shown on the third file")
         QuickLookPage.previous(app)
         XCTAssertTrue(place("2 of 5").waitForExistence(timeout: 10), "a drag right from 3 of 5 did not go back to 2 of 5")
         QuickLookPage.previous(app)
