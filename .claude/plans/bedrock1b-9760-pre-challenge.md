@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: bedrock1b-9760
-diff_hash: 3d5f2df11b29658cb220ff115c7baa3e9a1864d5e57e6ead771cda6df73d7d84
+diff_hash: 3e53d8fcfb1bbf4f940bce904e280e582843b78f2d7cc5ab679c758d1ab70855
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T14:32:40Z
-iterations: 8
+timestamp: 2026-12-17T17:29:41Z
+iterations: 10
 converged: true
 ---
 
@@ -108,3 +108,36 @@ PR #11380 CI went red twice, and the same commit took Mona Lisa's design review 
 - [BLOCKER] engine/anthropiccompat-7206.test.js:452 (Windows shard 4): listLive was expected to offer the Bedrock row on every platform, but compat vendors are offered on macOS only --> FIXED, the expectation follows process.platform
 - Design: hints at fhint, the profile sentence under AWS profile name, only the sign-in line under Region, placeholder "For example, bedrock" (Mona's words)
 One blind review of that commit (sonnet), no actionable findings: [WARNING] fhint vs sibling dhint, DEFERRED as Mona's explicit ask on the card; [NIT] three code comments still say "this Mac" (not spoken, guard strips comments); [NIT] the hint no longer names the .aws files (Mona's wording). Validation re-run on this diff: PASSED, 715 test files, hash 3d5f2df11b29. Browser checks render-glm-add-7206 and render-deepseek-add-7206 all passed. This is a ninth review pass beyond the 8-round cap, on a fix commit only, with no BLOCKER found.
+
+
+### Second loop after the PR's fixes (head 7fb26c0085, re-stamped 2026-12-17T17:29:41Z)
+The browser-check fixes pushed after d840a38f18 (head d0001c141e) changed the branch, so the loop ran again on it.
+
+#### Iteration 9 (second loop, round 1)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] web.made-before.test.js:257 - the #8672 signed-out cases named every early provider return in modelLine but Bedrock's --> FIXED (823653557d): the Bedrock case added
+- [WARNING] engine/clilists.modelline-8665.test.js:61 - the reached-branch list did not include either Bedrock line, so the matrix was not shown to reach them --> FIXED (823653557d): 'AWS Bedrock' and 'AWS Bedrock claude-sonnet-5-5' added. Control: removing the Bedrock line from modelLine turns both tests red (measured, restored).
+- [NIT] server.compat-accounts-7206.test.js:212 - the wrong-region arm asserted only 400 --> FIXED (823653557d): it matches /not offered here in eu-west-9/
+- [NIT] .claude/plans/bedrock1b-9760.md:28 - the form's fields as planned, not as built --> FIXED (7fb26c0085)
+- [NIT] web/index.html acct-compat-go - the success sentence keys on the server's words "is set up here" (no test pins the two together)
+- [NIT] engine/accountproblem.js:134 - "AWS" three times in the limit sentence; it says "send it a message", the page says "it picks up again"
+
+#### Iteration 10 (second loop, round 2)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [NIT] engine/accountproblem.js and web/index.html asbFallbackWords - the limit words differ (duplicate of iteration 9's NIT)
+- [NIT] web.firstrun-model.test.js - a failure message says "has no inline mark" where the test pins one
+- [NIT] web.firstrun-model.test.js - the slice bound rose from 54000 to 60000 (measured 55430)
+- [NIT] engine/orgrollup.js bedrockModel - a trailing comment fragment
+- [NIT] web/index.html acctCompatShow - an empty region list would leave an empty select (the engine always sends regions)
+**Converged** - no new actionable findings.
+
+Validation (6j) on 7fb26c0085: pre-pr passed, VALIDATE_RC=0, AUDIT_RC=0 (11:28 CST).
+
+| # | Iter | Category | Origin | Description | Status | Resolution |
+|---|------|----------|--------|-------------|--------|------------|
+| 10 | 9 | WARNING | BRANCH | #8672 signed-out cases missing Bedrock | FIXED | 823653557d |
+| 11 | 9 | WARNING | BRANCH | reached-branch list missing the Bedrock lines | FIXED | 823653557d |
