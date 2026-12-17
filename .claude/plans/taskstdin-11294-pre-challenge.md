@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskstdin-11294
-diff_hash: 6ed116d7859226a07544dfe81e00b52245f97e9a7db8799f4e9d6a5b59f8942a
+diff_hash: 159cc7943607ae69f0af9809a6b233f26fcf86e4058763a1b7644c9dd2a2b661
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T09:12:03Z
+timestamp: 2026-12-17T09:29:54Z
 iterations: 4
 converged: true
 ---
@@ -57,3 +57,6 @@ The rebase merged --file and --stdin by hand in both CLIs: --stdin is taken out 
 - [NIT] `task message p 3 "" --stdin`: the Mac gives the usage error, Windows reads stdin. From before this merge. Left.
 - [NIT] piped words with --file and no --stdin are dropped silently, as on main before this branch. Left.
 No BLOCKER. 224 of 224 focused tests pass on the final tree, including engine/limits-10148.test.js, which had been red in CI.
+
+### 12-17 03:4x: the Windows test time table rebuilt (no review round: generated data)
+engine/windows-tests-1777.test.js went red in CI: the table knew 879 of 1099 selected files, under its 80% floor, once this branch added one Windows test file (main sat at 879 of 1098, 80.05%). Rebuilt with tools/windows-test-times.js from three green windows runs; 879 keys become 1098, none dropped (checked by script). windows-tests-1777 and tools.windows-test-times-9562: 34 of 34.
