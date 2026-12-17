@@ -16,9 +16,13 @@
 - In the diagnostics file the runs are masked before the other rules, which would otherwise take a labelled run's first
   number and leave the rest.
 - Weakest point: a list of 16 or more plain values between 32 and 255 (percentages, say) is masked too. In a log or a
-  report that costs one list. In a community post it refuses the post, and its writer has to shorten the list.
-- Not covered: fewer than 16 numbers, so also the last few of a run at the point where a very long log line is cut;
-  numbers with something else between them; numbers written in hex.
+  report that costs one list. A community post is refused whole, and as with the other refusals its writer is not told
+  which rule it was.
+- Also accepted: when a log line ends in a comma after a run, a number at the very start of the next line is taken for
+  part of it.
+- Not covered: fewer than 16 numbers left together. That can happen at the point where a very long line is cut, at the
+  start of the log's window, and where another process writes into the middle of a printed list. Nor numbers with
+  something else between them (colour codes, the names in `{"0":109}`), more than 64 characters apart, or in hex.
 
 ## Tests
 `engine/byteruns.test.js`: a made-up key as numbers in each of the three places, on one line and as Node prints it over

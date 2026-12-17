@@ -50,7 +50,7 @@ const MAX_BLOCK_LINES = 100;   // an RSA-4096 body is about 50 lines of 64; a bl
 const KEY_BODY_LINE = /^\s*(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?=[A-Za-z0-9+\/]*[g-zG-Z+\/])(?=[A-Za-z+\/]*[0-9])(?=[a-z0-9+\/]*[A-Z])[A-Za-z0-9+\/]{40,}={0,2}\s*$/;
 
 /* The log's lines, where a run can go on from one line to the next: Node prints a longer list over several. */
-const wasCut = (e) => e.wasCut || e.line.length >= MAX_LINE_CHARS;   // when it was stored, so asked of the line as it was
+const wasCut = (e) => e.wasCut ?? (e.line.length >= MAX_LINE_CHARS);   // when it was stored, so asked of the line as it was
 const LINE_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s/;   // engine/logstamp puts it in front of every board.log line
 function maskRunsAcrossLines(entries) {
   const lines = entries.map((e) => e.line);

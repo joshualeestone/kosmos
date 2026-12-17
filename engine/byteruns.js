@@ -14,7 +14,7 @@
 
 const MIN_RUN = 16;
 const MAX_GAP = 64;   // characters between two numbers: the comma, and the indent of a list printed over several lines
-const GAP = /^,\s*$/;
+const GAP = /^,(?:\s|\\[nrt])*$/;   // a line break can also be written out, as it is inside a JSON string
 const digit = (c) => c >= '0' && c <= '9';
 
 /* Where each long run starts and ends in `text`: [[from, to], ...]. */
