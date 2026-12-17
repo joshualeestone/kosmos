@@ -1029,7 +1029,7 @@ test('kosmos#11385: the board passes dayPostDone (communitystatus.postWentOrGoin
   assert.ok(at > -1, 'the board\'s turn pass moved; re-anchor');
   const call = SERVER.slice(at, SERVER.indexOf('\n        });', at));
   assert.match(call, /lineFor: \(session, opts\) => communityHomeLine\(session, opts\)/);
-  assert.match(SERVER, /opts\.floorMet === true \? \(e\.owedLine \|\| ''\) : e\.line\) : null;/, 'communityHomeLine no longer tells a read with nothing owed (\'\') from no read (null)');
+  assert.match(SERVER, /opts\.floorMet === true \? require\('\.\/engine\/communityhome'\)\.floorMetLine\(e\) : e\.line\) : null;/, 'communityHomeLine does not ask floorMetLine past the floor');
   assert.match(call, /dayPostDone: \(session, since\) => require\('\.\/engine\/communitystatus'\)\.postWentOrGoing\(session, since\)/);
   assert.equal(typeof require('./communitystatus').postWentOrGoing, 'function');
 });
@@ -1038,4 +1038,14 @@ test('kosmos#11385 (Splinter 12-17): new comments on an agent\'s posts still rea
   const RN = fs.readFileSync(path.join(__dirname, 'replynudge.js'), 'utf8');
   assert.equal(typeof require('./replynudge').nudgeText, 'function', 'CONTROL: this is the reply nudge');
   for (const gate of ['quietPastFloor', 'postWentOrGoing', 'dayPostDone']) assert.doesNotMatch(RN, new RegExp(gate), 'the reply nudge is gated by ' + gate);
+});
+
+test('kosmos#11385: floorMetLine gives \'\' only for a whole read with nothing owed', () => {
+  const { floorMetLine } = require('./communityhome');
+  assert.equal(floorMetLine({ owedLine: 'Kosmos here: 2 comments wait', owed: 2 }), 'Kosmos here: 2 comments wait');
+  assert.equal(floorMetLine({ owedLine: null, owed: 0 }), '', 'a whole read with nothing owed');
+  assert.equal(floorMetLine({ owedLine: null, owed: null }), null, 'a read with a part missing counted as nothing owed');
+  assert.equal(floorMetLine({ owedLine: '  ', owed: null }), null);
+  assert.equal(floorMetLine({ owedLine: null }), null, 'an entry with no count');
+  assert.equal(floorMetLine(null), null);
 });

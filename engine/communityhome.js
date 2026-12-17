@@ -479,10 +479,19 @@ function nudgeLine(h, opts) {
 }
 
 /** Comments on your recent posts with no answer from you, or null when any part could not be read (never a guessed 0). */
+/* kosmos#11385: the waiting line for an agent past the floor, from one HOME_LINES entry ({ owedLine, owed }): the owed
+   line when there is one; '' only when the read was whole and nothing is owed (owed === 0); null when part of the read
+   is missing (owed null: an unreadable thread, a cut-short read, no posts read), which the turn pass treats as no read. */
+function floorMetLine(entry) {
+  if (!entry) return null;
+  if (typeof entry.owedLine === 'string' && entry.owedLine.trim()) return entry.owedLine;
+  return entry.owed === 0 ? '' : null;
+}
+
 function owedCount(h) {
   if (!h || !Array.isArray(h.posts) || h.posts.some((p) => !Array.isArray(p.unanswered))) return null;
   return h.posts.reduce((n, p) => n + p.unanswered.length, 0);
 }
 
-module.exports = { POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
+module.exports = { POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
   shownText, publicFlag };   // kosmos#7391: the Following read lists held-back posts as home does
