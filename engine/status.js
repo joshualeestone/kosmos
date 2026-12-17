@@ -10131,7 +10131,6 @@ function codexFailedTurnOf(pane, reported, codexSess, now) {
   return codexFailedTurnReport(reported, codexSess, { runStartedMs, jobIsNewer });
 }
 
-// #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
 /* kosmos#11375: no turn is running. The screen says so (idle), or, for an agent whose resting screen nothing here can
    read, its own turn-end report does (`turnOver`, set by the snapshot from turnOverSince). */
 function atRest(scraped) {
@@ -10158,6 +10157,16 @@ function turnOverSince(name, runner, reported) {
   return !(work && work.found) || ended > Date.parse(work.at);
 }
 
+/* kosmos#11375: nothing but its prompt is in front of a typed line. A menu, a sign-in page or an empty screen also reads
+   `unknown`, so Grok's and Gemini's prompt must be drawn, with no question of Gemini's above it (it can draw both).
+   Muse's screen is Kosmos's own and has nothing else to show. */
+function promptIsClear(runner, text) {
+  if (typeof text !== 'string') return false;
+  if (runner === 'muse') return true;
+  return promptText(runner, text).ok === true && !(runner === 'gemini' && geminiAskReading(text, true));
+}
+
+// #4588 part 3: not pure for an Antigravity quota report: it also reads agyquota's pool memory (see the quota block).
 function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, codexLiveAuth, activity, runner) {
   /* #1930: a live-HEALTHY account means a scraped auth_failed is STALE, whether or not the
      agent has reported. Handle it HERE, above the no-report early return below, so a
@@ -11693,7 +11702,7 @@ function snapshot() {
     const askEnded = scrapedNow ? geminiAskEnded(cardRunnerOf(pane), reportNow, text) : null;   // kosmos#10792
     if (askEnded && scrapedStatus.state === STATE.UNKNOWN) scrapedStatus = askEnded;
     // kosmos#11375: a screen looked at now that says nothing either way; the agent's own turn end can say it is at rest.
-    if (scrapedNow && typeof text === 'string' && scrapedStatus.state === STATE.UNKNOWN && turnOverSince(pane.name, cardRunnerOf(pane), reportNow)) {
+    if (scrapedNow && scrapedStatus.state === STATE.UNKNOWN && turnOverSince(pane.name, cardRunnerOf(pane), reportNow) && promptIsClear(cardRunnerOf(pane), text)) {
       scrapedStatus = { ...scrapedStatus, turnOver: true };
     }
     const reportForCard = askEnded ? { found: false } : codexFailedTurnOf(pane, reportNow, codexSess, now);
