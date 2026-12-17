@@ -1,0 +1,24 @@
+
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/example
+
+⚠ Remote managed settings failed to load (authentication rejected (401)) · no
+  remote policy applied · /status for details
+
+
+
+
+
+
+                                                         ctrl+g to edit in Vim
+─── ↑ 30 more ──────────────────────────────────────────────────────────────────
+  quoted line 30 of the report
+      Do you want to proceed?
+      ❯ 1. Yes
+        2. No
+
+      Esc to cancel
+  closing words of the long message 11311
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

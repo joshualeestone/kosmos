@@ -11,21 +11,24 @@ been left unsent in that agent's input box, and the board read the quoted menu a
 reminder sweep's `screenOpen`. All five were fooled by a quoted dialog. Every rule after
 that step in `classify` is covered, so unsent words about a usage limit or a failed sign-in no longer count either.
 
-**A long text scrolls.** On the real screen the box's first row was out of sight and its top edge read "─── ↑ N more ───". A first
-version that only knew the unscrolled box passed its own test and still got the real screen wrong.
+**A long text has an end out of sight, and Claude Code has two displays.** Captured from a real 2.1.349 pane with a made-up report:
+- full screen: the box scrolls and its edge says so, "─── ↑ 30 more ───" above, "─── ↓ 22 more ───" below when the cursor has moved up,
+  and a named session's name at the end of the top edge;
+- the other display: the box grows past the top of the pane, so no top edge is on the screen at all.
+Both are in use on the fleet, so `claudeBox` reads every one of them, and the five screens are recorded in `test-support/claude-screens`.
 
 **Why the box only, and not a menu above it.** Existing tests hold that a menu above a live box still reads as asking ("blocked beats
 busy"), and showing a blocked agent as fine is worse than a false alarm. So a dialog quoted in the conversation itself still reads as
 asking, as before. The message that caused this no longer quotes dialogs.
 
-**What keeps a real dialog safe:** the box needs its top rule, its mark or the "more" edge, rows indented by two, a bottom rule, and the
-prompt's own footer below. A dialog replaces that footer. Every recorded dialog in `test-support/claude-screens` comes back unchanged,
+**What keeps a real dialog safe:** the box needs its top rule and mark, or the "more" edge, or nothing but its own rows up to the top of
+the pane; rows indented by two; a bottom rule; and the prompt's own footer below. A dialog replaces that footer. Every recorded dialog in `test-support/claude-screens` comes back unchanged,
 and a test holds that.
 
 **Weakest premise:** that a dialog always replaces the prompt's footer. The code already rests on it (the idle rule in `classify`).
 
 **What the false reading was hiding:** with the card no longer asking, a message could be typed behind the unsent text and one Enter send
-both. The guard that reads the box first (`composerText`) looks for the box's ❯, and a box scrolled under a "more" edge draws none, so it
+both. The guard that reads the box first (`composerText`) looks for the box's ❯, and a box whose first row is out of sight draws none, so it
 could not read it, or read an older box further up as empty. The existing design already says what to do with a box that shows only its
 end, so `composerText` now returns those visible rows with `cut`, and the rest follows unchanged: other text is never typed behind, the
 board's own long line is recognised by its end and pressed, the card says text is waiting, and the sweep leaves it as "too long to read
@@ -34,8 +37,7 @@ whole". `claudeBox` is the one finder behind this and the blanking.
 **Still read as asking, as before (each errs toward asking, never toward calm):**
 - a prompt whose footer has neither ⏵⏵ nor "? for shortcuts" under it, which may be so in the default and plan modes while the box holds
   text. No such screen has been recorded, so the rule is not widened on a guess. Agents Kosmos starts run in a mode that draws ⏵⏵.
-- unsent text whose first row is a numbered item;
-- a box whose top edge is out of the captured rows, carries a label as well as "more", or whose bottom edge says "more".
+- unsent text whose first row is a numbered item, while that row is in sight.
 
 Other providers' prompts are not touched.
 
