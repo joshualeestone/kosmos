@@ -342,7 +342,10 @@ cut's sha before it starts waiting:
   #10779 watch writes on the fleet Mac (`~/.local/state/claude-redraw/claude-passed.json`, copied to the machine that
   runs the promote). It is published only at a promote, never at a staging cut, because boards on every channel read
   the one file. A missing or malformed file, or a version lower than the published one, never stops the promote: the
-  published copy stays and one `claude-passed:` line says why (`--claude-passed-lower` publishes a lower one on purpose). Run it from a current checkout of main: it uses the tools beside it
+  published copy stays and one `claude-passed:` line says why (`--claude-passed-lower` publishes a lower one on purpose).
+  A re-run whose pointers an earlier run already committed leaves it as it is, so it never reaches origin apart from
+  them; publish it at the next promote. The deploy's served checks do not read this file: after DONE, fetch
+  `https://installkosmos.com/dist/claude-passed.json` and check its version. Run it from a current checkout of main: it uses the tools beside it
   and does not update itself. On 0.8.51 the copied phase A exited 0 on a hold and phase B waited for a file; the
   hold was found 16 minutes later by reading the log.
 

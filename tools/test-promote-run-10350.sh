@@ -410,22 +410,35 @@ for bad_body in '{"version":"2.1.351"}x' '{"version":"2.1"}' '{"version":"02.1.3
     && pass "claude-passed malformed ($bad_body): promote DONE, nothing published, said why" || bad "cp malformed '$bad_body': rc $rc, origin '$(cp_origin)': $out"
 done
 newsite cptwo; printf '{"version":"2.1.351"}\n\n' > "$CPF"; go --claude-passed "$CPF"
-[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && pass "claude-passed with two trailing newlines: not exact, not published" || bad "cp two newlines: rc $rc, origin '$(cp_origin)'"
+[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && pass "claude-passed with two trailing newlines: not exact, not published" || bad "cp two newlines: rc $rc, origin '$(cp_origin)'"
 newsite cplong; { printf '{"version":"2.1.351"}'; head -c 100 /dev/zero | tr '\0' ' '; } > "$CPF"; go --claude-passed "$CPF"
-[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && pass "claude-passed longer than 64 bytes: not published" || bad "cp long: rc $rc, origin '$(cp_origin)'"
+[ "$rc" = 0 ] && [ -z "$(cp_origin)" ] && has "$out" "not exactly" && pass "claude-passed longer than 64 bytes: not published" || bad "cp long: rc $rc, origin '$(cp_origin)'"
 newsite cpmissing; go --claude-passed "$T/no-such-file.json"
 [ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && [ -z "$(cp_origin)" ] && has "$out" "missing, unreadable" && pass "claude-passed missing: promote DONE, nothing published" || bad "cp missing: rc $rc: $out"
 # a published version on origin: equal says so, lower is refused unless --claude-passed-lower, higher moves it
 cp_published() { newsite "$1"; printf '{"version":"%s"}\n' "$2" > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
   git -C "$S" commit -qm "publish claude $2"; git -C "$S" push -q origin HEAD:main 2>/dev/null; }
 cp_published cpeq 2.1.351; printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
-[ "$rc" = 0 ] && has "$out" "2.1.351 is already the published version" && ! has "$(git -C "$O" show --name-only --format= main)" "claude-passed" && pass "claude-passed equal: not committed again" || bad "cp equal: rc $rc: $out"
+[ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && has "$out" "2.1.351 is already the published version" && ! has "$(git -C "$O" show --name-only --format= main)" "claude-passed" && pass "claude-passed equal: not committed again" || bad "cp equal: rc $rc: $out"
 cp_published cplow 2.1.351; printf '{"version":"2.1.99"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && has "$out" "2.1.99 is lower than the published 2.1.351" && [ "$(cp_origin)" = '{"version":"2.1.351"}' ] && pass "claude-passed lower (2.1.99 < 2.1.351, compared as numbers): left as it is" || bad "cp lower: rc $rc, origin '$(cp_origin)': $out"
 cp_published cplowok 2.1.351; printf '{"version":"2.1.99"}\n' > "$CPF"; go --claude-passed "$CPF" --claude-passed-lower
 [ "$rc" = 0 ] && [ "$(cp_origin)" = '{"version":"2.1.99"}' ] && pass "claude-passed lower with --claude-passed-lower: published" || bad "cp lower ok: rc $rc, origin '$(cp_origin)': $out"
 cp_published cphigh 2.1.351; printf '{"version":"2.1.400"}\n' > "$CPF"; go --claude-passed "$CPF"
 [ "$rc" = 0 ] && [ "$(cp_origin)" = '{"version":"2.1.400"}' ] && has "$out" "publishing 2.1.400 (was 2.1.351)" && pass "claude-passed higher: published" || bad "cp higher: rc $rc, origin '$(cp_origin)': $out"
+# a published copy that cannot be read is replaced, and the line says it was unreadable (not "none")
+newsite cpunread; printf '{"version": "2.1.351"}\r\n' > "$S/dist/claude-passed.json"; git -C "$S" add dist/claude-passed.json
+git -C "$S" commit -qm "publish claude by hand"; git -C "$S" push -q origin HEAD:main 2>/dev/null
+printf '{"version":"2.1.400"}\n' > "$CPF"; go --claude-passed "$CPF"
+[ "$rc" = 0 ] && [ "$(cp_origin)" = '{"version":"2.1.400"}' ] && has "$out" "publishing 2.1.400 (was an unreadable copy)" && pass "claude-passed over an unreadable published copy: published, said so" || bad "cp unreadable: rc $rc, origin '$(cp_origin)': $out"
+# pointers an earlier run committed: the file is not added to a commit that could reach origin apart from them
+newsite cplater; export STUB_MODE=pass
+cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"
+cp "$S/setup-staging" "$S/setup"; cp "$S/setup-staging.sha256" "$S/setup.sha256"
+git -C "$S" commit -qam "$V: promote to prod (dist/latest.json dist/latest-linux.json setup setup.sha256)" -m "Approval: test GO naming $V" -m "Promote-Run: $V ${MS:0:8}"
+printf '{"version":"2.1.351"}\n' > "$CPF"; go --claude-passed "$CPF"
+[ "$rc" = 0 ] && has "$last" "PROMOTE-DONE $V" && [ -z "$(cp_origin)" ] && has "$out" "committed by an earlier run" \
+  && has "$(git -C "$O" show main:dist/latest.json)" "\"version\":\"$V\"" && pass "claude-passed when an earlier run committed the pointers: pointers pushed, file left, said why" || bad "cp later: rc $rc, origin '$(cp_origin)': $out"
 # an unpushed promote commit from an earlier run that also carries dist/claude-passed.json is pushed, not refused
 newsite cprecover; export STUB_MODE=pass
 cp "$S/dist/latest-staging.json" "$S/dist/latest.json"; cp "$S/dist/latest-linux-staging.json" "$S/dist/latest-linux.json"

@@ -47,7 +47,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND="" CP="" CPLOWER=0
-usage() { echo "promote-run: $*" >&2; echo "usage: promote-run.sh --site <dir> --version <V> --sha <8+> --linux-sha <8+> --setup-sha <8+> --commit <site commit> --approval \"<words>\" [--port N] [--force --hand-check \"<text>\"]" >&2; exit 2; }
+usage() { echo "promote-run: $*" >&2; echo "usage: promote-run.sh --site <dir> --version <V> --sha <8+> --linux-sha <8+> --setup-sha <8+> --commit <site commit> --approval \"<words>\" [--port N] [--force --hand-check \"<text>\"] [--claude-passed <file> [--claude-passed-lower]]" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   a="$1"; shift
   case "$a" in
@@ -152,8 +152,8 @@ starts() { case "$1" in "$2"*) return 0 ;; *) return 1 ;; esac; }
 tree_names_v() { [ "$(ptr_field version < "$SITE/dist/$1" 2>/dev/null)" = "$V" ]; }
 promote_subject="$V: promote to prod"
 # kosmos#11337: the Claude Code version a board may move to. Echoes "x.y.z" for an exact {"version":"x.y.z"} with at
-# most one trailing newline, nothing otherwise. Never more than 64 bytes are read.
-cp_version() { local raw; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"; raw="${raw%$'\n'}"
+# most one trailing newline, nothing otherwise. Only a regular file is read, and only its first 65 bytes.
+cp_version() { local raw; [ -f "$1" ] || return 1; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"; raw="${raw%$'\n'}"
   [[ "$raw" =~ ^\{\"version\":\"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\"\}$ ]] || return 1
   printf '%s' "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"; }
 cp_lower() { local a b i; IFS=. read -r -a a <<< "$1"; IFS=. read -r -a b <<< "$2"   # is $1 lower than $2?
@@ -164,13 +164,15 @@ claude_passed() {
   local want have t
   [ -n "$CP" ] || return 1
   want="$(cp_version "$CP")" || { echo "claude-passed: $CP is missing, unreadable or not exactly {\"version\":\"x.y.z\"}; the published dist/claude-passed.json is left as it is"; return 1; }
-  if have="$(cp_version "$SITE/dist/claude-passed.json")"; then
+  if [ -e "$SITE/dist/claude-passed.json" ] && ! have="$(cp_version "$SITE/dist/claude-passed.json")"; then
+    have="an unreadable copy"
+  elif [ -n "${have:-}" ]; then
     [ "$want" = "$have" ] && { echo "claude-passed: $want is already the published version"; return 1; }
     if cp_lower "$want" "$have" && [ "$CPLOWER" = 0 ]; then
       echo "claude-passed: $want is lower than the published $have; left as it is (--claude-passed-lower publishes a lower one)"; return 1
     fi
   fi
-  t="$(mktemp "$SITE/dist/.claude-passed.XXXXXX")" || { echo "claude-passed: could not make a temp file in $SITE/dist; left as it is"; return 1; }
+  t="$(mktemp "$(git -C "$SITE" rev-parse --absolute-git-dir)/claude-passed.XXXXXX")" || { echo "claude-passed: could not make a temp file; left as it is"; return 1; }
   printf '{"version":"%s"}\n' "$want" > "$t" && mv -f "$t" "$SITE/dist/claude-passed.json" && git -C "$SITE" add -- dist/claude-passed.json \
     || { rm -f "$t"; git -C "$SITE" checkout -q HEAD -- dist/claude-passed.json 2>/dev/null || rm -f "$SITE/dist/claude-passed.json"
          echo "claude-passed: could not write dist/claude-passed.json; left as it is"; return 1; }
@@ -353,10 +355,13 @@ for pair in dist/latest-staging.json:dist/latest.json dist/latest-linux-staging.
 done
 F=(dist/latest.json dist/latest-linux.json)
 git -C "$SITE" diff --quiet -- setup setup.sha256 || F+=(setup setup.sha256)
-claude_passed && F+=(dist/claude-passed.json)
 if git -C "$SITE" diff --quiet HEAD -- "${F[@]}"; then
+  # An earlier run committed the pointers (and may have pushed and deployed them), so a file committed now could reach
+  # origin without being deployed with them. It goes out only with the pointers.
+  [ -z "$CP" ] || echo "claude-passed: the pointers were committed by an earlier run, so dist/claude-passed.json is left as it is"
   echo "pointers already committed"
 else
+  claude_passed && F+=(dist/claude-passed.json)
   git -C "$SITE" add -- "${F[@]}" && git -C "$SITE" commit -q -m "$promote_subject (${F[*]})" -m "Approval: $APPROVAL" -m "$promote_trailer" -- "${F[@]}" \
     || unfinished "could not commit the pointers"
 fi
