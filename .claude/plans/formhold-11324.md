@@ -42,6 +42,8 @@ Round 3 (Sonnet): the README row's last sentence read as cut off; removed. Two o
 Round 4 (Opus): a new global broke `web.provider-collapse.test.js`; the count of presses sits on `frCollapseProviders` itself now, and that test covers it. Meta's form, asked for before a press of Claude's Connect, could still open after it; it looks at the same count now. A ChatGPT key refused after its form was closed moved the page; the reason is still said, without moving it. Any provider's line changing read as "this form is done"; only the open form's own line does now.
 Not changed: a failure that lands in the moment between one provider's form closing and the next one opening moves the page, as with no form open.
 
+Round 5 (Sonnet): this plan's table of checks named an older commit; updated. Three warnings are not faults: closing Gemini's or Grok's form clears its line unless it succeeded, none of the reads a press waits for can fail without an answer, and the server joins a download already under way.
+
 ## Decisions on the rest of the card
 - **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
 
@@ -50,12 +52,12 @@ Not changed: a failure that lands in the moment between one provider's form clos
 - **Off Claude's code field:** yes, without the guard (the control moved the page 696 px in Chromium, 729 in WebKit). Fixed here.
 
 ## Checks
-Run on 2026-12-17 on the code of 48ec926e53, Chromium and WebKit.
+Run on 2026-12-17 on the code of 142ae45212 (after review round 2), Chromium and WebKit. The run on the final code is in the proof file beside this plan.
 
 | What | Where | Result |
 |---|---|---|
-| `render-connect-linux-stuck-5449.js` (sections 8, 8b to 8d are new) | Mac | 280 of 280 |
-| the same | Linux container | 280 of 280 |
+| `render-connect-linux-stuck-5449.js` (sections 8, 8b to 8f are new) | Mac | 294 of 294 |
+| the same | Linux container | 294 of 294 |
 | `render-firstrun-reasons-11254.js` | Mac | 202 of 202 |
 | "Connected" stays in view after a held-back failure, Gemini and Grok, both sizes | Mac | in view in all 8 |
 
