@@ -1,0 +1,39 @@
+# kosmos#10781 slice 2a: a board fetches the checked Claude Code into its held folder (switched off)
+
+Stacked on slice 1 (heldclaude-10781, PR #10811). Card: https://github.com/joshualeestone/kosmos/issues/10781
+
+## Finished looks like
+
+- While the hold is ON for a board, the board reads one small file naming the Claude Code version the #10779 watch has
+  checked (`claude-passed.json`: the version and a sha256 per platform), at start and every 6 hours.
+- If that version is newer than the one held, the board downloads it from Claude Code's own download host
+  (downloads.claude.ai, the host the watch and the installer use), checks the sha256 against the passed file, on a Mac
+  checks it is signed by Anthropic's team, puts it in `claude-held/<version>/claude` and moves `current` to it.
+- It keeps at most 2 versions: the new one and the one it replaced. Never older: a passed version at or below the held
+  one changes nothing. A download that fails, a wrong checksum or a missing signature changes nothing, and leaves no
+  temp file.
+- Each refresh writes `claude-held/refresh.json` (when, which version, done or why not), so slice 3 can show it.
+- While the hold is OFF (everyone today) the board never reads the passed file and never downloads anything.
+
+## Not in this slice
+
+- Publishing `claude-passed.json` (slice 2b: the watch writes it after a pass; where it is served from is agreed with
+  the release owners before anything is published). Until then the URL answers 404 and a refresh says so.
+- Windows (the hold is not offered there, slice 1).
+- Saying repeated refresh failures on the Machine page, the 3-day limit and the required-update move (slice 3).
+
+## Decisions
+
+- The program comes from downloads.claude.ai, not from our release host: we never re-host Anthropic's program, and the
+  passed file carries only a version and checksums, so it cannot point a board anywhere else. The URL is built from a
+  constant host plus a version that must match digits-and-dots, and a platform from a fixed list.
+- The checksum comes from the passed file (which the watch copies from Anthropic's own manifest for that version); on a
+  Mac the codesign check is the second, independent proof of whose program it is (the watch does the same).
+- The download goes to a temp folder inside `claude-held` and is renamed into place, so a half-written program is never
+  at `<version>/claude`; `current` is written atomically after the rename.
+- A new module (engine/heldfetch.js) rather than growing heldclaude.js, which the supervisor runs at every start.
+
+## Weakest premise
+
+That Claude Code's download host keeps serving `<version>/<platform>/claude` for older versions. The watch has relied
+on it since 12-12. If a version is pulled, the download 404s and the board keeps what it holds.
