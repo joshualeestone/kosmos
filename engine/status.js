@@ -1998,7 +1998,8 @@ function composerText(ansi, opts) {
    display the top edge is off the pane, and every row down to the rule is the box's. `rows` carry no escapes. */
 const PROMPT_FOOTER = /⏵⏵|\? for shortcuts/;
 const BOX_FOOTER_ROWS = 8;   // the rows looked through under the box; a taller footer means no box is found
-const BOX_TOP_MORE = /^─+ ↑ \d+ more ─+( .* ─)?\s*$/;   // a named session's name stands at its end
+const BOX_TOP = /^─{10,}|^.* ─\s*$/;   // a named session's name stands at its end; a long one leaves no rule before it
+const BOX_TOP_MORE = /^─+ ↑ \d+ more ─*( .* ─)?\s*$/;
 const BOX_LOW_MORE = /^─+ ↓ \d+ more ─+\s*$/;
 function claudeBox(rows) {
   let end = rows.length - 1;
@@ -2010,7 +2011,7 @@ function claudeBox(rows) {
   while (first >= 0 && (!rows[first].trim() || rows[first].startsWith('  '))) first -= 1;
   if (first < 0) return rows.slice(0, low).some((r) => r.trim()) ? { first: 0, low, cut: true } : null;
   if (BOX_TOP_MORE.test(rows[first])) return first + 1 < low ? { first: first + 1, low, cut: true } : null;
-  return first > 0 && /^❯(\s|$)/.test(rows[first]) && COMPOSER_RULE.test(rows[first - 1]) ? { first, low, cut: BOX_LOW_MORE.test(rows[low]) } : null;
+  return first > 0 && /^❯(\s|$)/.test(rows[first]) && BOX_TOP.test(rows[first - 1]) ? { first, low, cut: BOX_LOW_MORE.test(rows[low]) } : null;
 }
 /* kosmos#11311: the screen with the text left unsent in Claude Code's input box blanked: that text is not the agent's
    screen state. Rows are blanked, never removed, so no older row moves into a reader's bottom rows. With no box found, or
