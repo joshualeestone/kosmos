@@ -399,6 +399,58 @@ function chk(ok, label, extra) {
       '#4008: a hello superseded by a newer restart settles the line ("Started Nyx."), with no loader left spinning', JSON.stringify(settled));
     await page.unroute('**/api/status');
 
+    /* ── Parts 10 and 11 (kosmos#11373): a start that finishes INSIDE ONE POLL. Measured on served 0.8.63: a stopped
+       Codex agent went stopped -> idle within 2 s of the restart, so every readiness poll saw it ready, the wait (which
+       needed to SEE it not ready) timed out, no hello went, and the panel said it "has not come back yet" while it
+       was running. Here /api/status reports nyx ready from the moment /restart is asked (mode 'fast'), so no poll
+       after the ask can see it unready; only the look Start takes BEFORE the ask can. Part 11 is the guard the gap
+       rule exists for: an agent that reads ready BEFORE the ask too (mode 'always', a stale card) must still get no
+       hello, because a ready look then may be the old window about to close. Window and poll are still Part 4's
+       800 ms / 60 ms. */
+    let mode = 'fast', asked = false, hellos = 0;
+    await page.unroute('**/api/agent/*/restart');
+    await page.route('**/api/agent/*/restart', (r) => { asked = true; return r.fulfill({
+      status: 200, contentType: 'application/json', body: JSON.stringify({ outcome: 'restarted' }) }); });
+    await page.unroute('**/api/agent/*/thread');
+    await page.route('**/api/agent/*/thread', (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();   // opening the panel READS the thread; only a send counts
+      hellos++;
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recorded: true, delivery: { state: 'placed' } }) });
+    });
+    await page.route('**/api/status', async (route) => {
+      try {
+        const resp = await route.fetch();
+        let json;
+        try { json = await resp.json(); } catch { return await route.fulfill({ response: resp }); }
+        if ((mode === 'always' || asked) && Array.isArray(json.agents)) {
+          const a = json.agents.find((x) => x.sessionName === 'nyx');
+          if (a) { a.state = 'idle'; a.running = true; a.isAgentSession = true; a.isNamedOurs = true; }
+        }
+        return await route.fulfill({ response: resp, body: JSON.stringify(json), contentType: 'application/json' });
+      } catch { await route.abort().catch(() => {}); }
+    });
+    const startOnce = async () => {
+      asked = false;
+      await page.evaluate(() => openDetail('nyx'));
+      await page.waitForSelector('#panel-detail:not([hidden])');
+      await page.evaluate(() => { const b = document.getElementById('d-start-agent'); b.hidden = false; b.disabled = false;
+        document.getElementById('d-start-msg').textContent = ''; });
+      await page.click('#d-start-agent');
+      await page.waitForFunction(() => { const m = document.getElementById('d-start-msg');
+        return m && /said hello to wake them|has not come back yet/.test(m.textContent); }, { timeout: 5000 }).catch(() => {});
+      return page.evaluate(() => { const m = document.getElementById('d-start-msg'); return m ? m.textContent.trim() : null; });
+    };
+    const fast = await startOnce();
+    chk(asked && /^Started Nyx, and said hello to wake them\.$/.test(fast || '') && hellos === 1,
+      'kosmos#11373: a start that is ready by the first poll still says hello (it read not ready before the ask)',
+      JSON.stringify({ asked, fast, hellos }));
+    mode = 'always'; hellos = 0;
+    const stale = await startOnce();
+    chk(asked && /has not come back yet/.test(stale || '') && hellos === 0,
+      'kosmos#11373: an agent that read ready BEFORE the ask too gets no hello (a ready look may be the old window)',
+      JSON.stringify({ asked, stale, hellos }));
+    await page.unroute('**/api/status');
+
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
     await page.screenshot({ path: path.join(OUT, 'start-agent.png'), clip: { x: 0, y: 0, width: 480, height: 700 } }).catch(() => {});
   } finally {
