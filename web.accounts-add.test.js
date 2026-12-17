@@ -217,7 +217,10 @@ test('#1492: a signed-out account the agent runs on surfaces the move (or reauth
   const CODE = codeOnly(PAGE);
   const at = CODE.indexOf('async function paintAccountPicker');
   assert.ok(at > -1, 'paintAccountPicker moved or was renamed');
-  const fn = CODE.slice(at, at + 5000);
+  // #9760: to the function's end, not a fixed 5000 characters: the Bedrock words pushed these past that.
+  const end = CODE.indexOf('\n}\n', at);
+  assert.ok(end > at, 'paintAccountPicker has no end');
+  const fn = CODE.slice(at, end);
   // #2338: the live-list cross-reference moved into the pure `acctMoveWorld`
   // helper (its `currentRow`), which paintAccountPicker consumes as `acctLive`.
   // Same intent -- the agent's account is matched against the live list so
