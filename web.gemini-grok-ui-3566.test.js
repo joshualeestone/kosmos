@@ -188,6 +188,20 @@ test('#3566: moving a Gemini/Grok agent between its accounts does not promise it
     'CONTROL: a Claude move must keep the shared-history sentence');
 });
 
+test('#9760: the fixed move sentence under AI Settings names the same per-account providers as the move itself', () => {
+  /* The page's PER_HOME list and the server's moveChatWord must agree, or the line under AI Settings and the move's
+     result say different things about where the earlier chat goes. */
+  const MOVE = fs.readFileSync(nodePath.join(__dirname, 'engine', 'accountmove.js'), 'utf8');
+  const m = MOVE.match(/const moveChatWord = \((\{[^}]*\})\)/);
+  const p = PAGE.match(/const PER_HOME = (\{[^}]*\});/);
+  assert.ok(m && p, 'the server\'s moveChatWord or the page\'s PER_HOME moved; re-anchor');
+  // eslint-disable-next-line no-new-func
+  const read = (src) => new Function('return ' + src + ';')();
+  assert.deepEqual(read(p[1]), read(m[1]));
+  assert.ok(Object.hasOwn(read(p[1]), 'bedrock'), 'CONTROL: the list read is the one with Bedrock in it');
+  assert.match(PAGE, /id="d-move-hint"/, 'the sentence the painter rewrites lost its id');
+});
+
 test('#3566: a DEFAULT Gemini/Grok agent joins its own provider\'s default row, never OpenAI\'s', () => {
   const SERVER = fs.readFileSync(nodePath.join(__dirname, 'server.js'), 'utf8');
   const a = SERVER.indexOf('  const foreign = !!(job.runner && job.runner !== \'claude\');');

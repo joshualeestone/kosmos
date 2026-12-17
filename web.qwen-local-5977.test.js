@@ -249,6 +249,24 @@ test('UI review 3: no intro says Qwen works (#9760 took the intro out), and the 
   assert.match(PAGE, /data-pmark="qwen"(?:(?!class="llm )[\s\S])*<span class="soon" data-win-hide>Add in Settings<\/span><span class="soon" data-win-only hidden>Coming to Windows<\/span>/);
 });
 
+test('#9760: the Add screen names a vendor whose own switch is on among what works today, and nothing when none is', () => {
+  const src = [slice('const ACCT_ADD_INTRO =', '\n'), slice('const ACCT_ADD_INTRO_MUSE =', '\n'), slice('function acctAddIntroCompat(text)', '\n}'),
+    'return { ACCT_ADD_INTRO, ACCT_ADD_INTRO_MUSE, acctAddIntroCompat };'].join('\n');
+  const PAGE_IDS = { deepseek: { name: 'DeepSeek' }, bedrock: { name: 'AWS Bedrock' } };
+  // eslint-disable-next-line no-new-func
+  const make = (on) => new Function('COMPAT_PAGE', 'COMPAT_ON_FOR', src)(PAGE_IDS, on);
+  const off = make({ deepseek: false, bedrock: false });
+  assert.equal(off.acctAddIntroCompat(off.ACCT_ADD_INTRO), off.ACCT_ADD_INTRO, 'CONTROL: no switch on, the sentence is unchanged');
+  const br = make({ deepseek: false, bedrock: true });
+  assert.match(br.acctAddIntroCompat(br.ACCT_ADD_INTRO), /xAI Grok, Alibaba Qwen and AWS Bedrock work today; the rest/);
+  assert.match(br.acctAddIntroCompat(br.ACCT_ADD_INTRO_MUSE), /Alibaba Qwen, Meta Muse and AWS Bedrock work today; the rest/);
+  const both = make({ deepseek: true, bedrock: true });
+  assert.match(both.acctAddIntroCompat(both.ACCT_ADD_INTRO), /Alibaba Qwen, DeepSeek and AWS Bedrock work today;/);
+  // eslint-disable-next-line no-new-func
+  const bare = new Function(src)();
+  assert.equal(bare.acctAddIntroCompat(bare.ACCT_ADD_INTRO), bare.ACCT_ADD_INTRO, 'with no switch state present it changes nothing');
+});
+
 test("Mona Lisa's review: Add waits while Qwen is still to be set up or downloading, and opens when it is set up (or Ollama is not there)", async () => {
   let state = { state: 'needs_model' };
   const h = harness({ '/api/accounts/qwen/local': () => ({ status: 200, body: state }) });
