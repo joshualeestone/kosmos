@@ -35,9 +35,9 @@ function tailOf(file, bytes = TAIL_BYTES) {
   } catch { return null; } finally { if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* closed */ } } }
 }
 
-/* The time (epoch ms) of the refusal that is the last conversation row of this transcript, or null when the last one is
-   anything else, or cannot be read. A last line still being written cannot be read, so it is a doubt. */
-function refusalAtEnd(file) {
+/* The last conversation row of this transcript, or null when it cannot be read. A last line still being written cannot be
+   read, so it is a doubt. */
+function rowAtEnd(file) {
   const tail = tailOf(file);
   if (tail === null) return null;
   const lines = tail.split('\n');
@@ -48,17 +48,27 @@ function refusalAtEnd(file) {
     try { row = JSON.parse(lines[i]); } catch { return null; }
     if (row && row.type === 'system' && row.subtype === 'local_command') return null;   // a command since: what it did is not known here
     if (!row || (row.type !== 'user' && row.type !== 'assistant')) continue;   // bookkeeping rows follow every turn
-    if (row.type !== 'assistant' || row.isApiErrorMessage !== true || row.error !== 'authentication_failed') return null;
-    const at = Date.parse(row.timestamp);
-    return Number.isFinite(at) ? at : null;
+    return row;
   }
   return null;
 }
+/* The time (epoch ms) of the refusal that is the last conversation row, or null when the last one is anything else. */
+function refusalAtEnd(file) {
+  const row = rowAtEnd(file);
+  if (!row || row.type !== 'assistant' || row.isApiErrorMessage !== true || row.error !== 'authentication_failed') return null;
+  const at = Date.parse(row.timestamp);
+  return Number.isFinite(at) ? at : null;
+}
+/* kosmos#11433: true only when the last conversation row is the model's own answer. Every doubt is false. */
+function answerAtEnd(file) {
+  const row = rowAtEnd(file);
+  return !!row && row.type === 'assistant' && row.isApiErrorMessage !== true && !row.error;
+}
 
-/* When the agent whose process is `pid`, on the config folder `ccd` (undefined: the default), was last refused; null when the last thing said in
-   its session is not a refusal, or the session cannot be told. */
+/* The transcript of the agent whose process is `pid`, on the config folder `ccd` (undefined: the default), or null when the
+   session cannot be told. */
 const SESSION_ID = /^[0-9a-f-]{8,64}$/i;
-function refusedAt({ pid, ccd }) {
+function transcriptOf({ pid, ccd }) {
   const root = ccd || path.join(os.homedir(), '.claude');
   let id;
   try {
@@ -71,8 +81,12 @@ function refusedAt({ pid, ccd }) {
   let dirs;
   try { dirs = fs.readdirSync(projects); } catch { return null; }
   const files = dirs.map((d) => path.join(projects, d, `${id}.jsonl`)).filter((f) => fs.existsSync(f));
-  return files.length === 1 ? refusalAtEnd(files[0]) : null;   // one session in two folders: which is live cannot be told
+  return files.length === 1 ? files[0] : null;   // one session in two folders: which is live cannot be told
 }
+/* When that agent was last refused; null when the last thing said in its session is not a refusal, or cannot be told. */
+function refusedAt(proc) { const file = transcriptOf(proc); return file === null ? null : refusalAtEnd(file); }
+/* kosmos#11433: whether the last thing said in its session is an answer; false when that cannot be told. */
+function answeredLast(proc) { const file = transcriptOf(proc); return file !== null && answerAtEnd(file); }
 
 /* The login a Claude process uses, from `ps`: { ccd } (undefined: CLAUDE_CONFIG_DIR not set), or null when it cannot be
    told. `command` is its arguments alone and `withEnv` the arguments then the environment, so nothing an argument says is
@@ -91,4 +105,4 @@ function loginOfPs(command, withEnv) {
   return ccd === '' ? null : { ccd };
 }
 
-module.exports = { refusedAt, refusalAtEnd, loginOfPs, TAIL_BYTES, OTHER_CREDENTIAL /* kosmos#8048 */ };
+module.exports = { refusedAt, answeredLast /* kosmos#11433 */, refusalAtEnd, loginOfPs, TAIL_BYTES, OTHER_CREDENTIAL /* kosmos#8048 */ };

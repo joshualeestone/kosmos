@@ -11134,14 +11134,15 @@ function signInLineOld(pane, dir, now, liveAuth) {
 /* kosmos#11433: the same moment (a re-check of a HEALTHY account under way) for an agent that has answered since: the last
    thing its Stop hook said is that a turn ended, and a refused turn ends in StopFailure instead (measured, 2.1.351). So the
    refusal still on its screen is from before that answer. A turn now under way says nothing, and the line stands. Nor does
-   an older Stop count when its transcript ends in a refusal: that one's report was lost. */
+   a Stop count unless its transcript still ends in an answer: the report of a later refusal may have been lost. Which login
+   the process reads does not matter here: it has answered with it. */
 function answeredSinceRefusal(pane, dir, now, liveAuth) {
   if (liveAuth !== require('./authprobe').UNCHECKED || String(pane.runner || 'claude') !== 'claude') return false;
   if (!require('./authprobe').lastSettledHealthy(dir, now)) return false;
   const last = selfreport.read(pane.name);
   if (!(last.found === true && last.state === 'idle' && last.by === 'auto' && last.because === selfreport.TURN_END_TEXT)) return false;
   const proc = paneLogin(pane, now);
-  return !!proc && require('./oldsigninline').refusedAt(proc) === null;
+  return !!proc && require('./oldsigninline').answeredLast(proc);
 }
 /* The Claude process in this pane and the login it uses, { pid, ccd }, or null until known. Asked once per run of the agent
    (the instance the supervisor stamps on its session; none: never), one ask at a time, and again after PANE_LOGIN_RETRY_MS

@@ -465,7 +465,7 @@ function record(sessionName, entry) {
        read): then the block stays, as before #6209. */
     const endsHere = isAutoProviderBlock(standing) || isClaudeSignInBlock(standing, entry.runner);   // kosmos#11433
     const fromGoneRun = state === 'idle' && !isAutoProviderBlock(standing)
-      && isAutoProviderBlockFromAGoneRun(sessionName, standing, entry);   // kosmos#8782: no token read for a transient kind
+      && isAutoProviderBlockFromAGoneRun(sessionName, standing, entry);   // kosmos#8782: no token read for a transient kind; a sign-in block (kosmos#11433) still needs its wider walk
     const providerBlockEnds = state === 'idle' && (endsHere || fromGoneRun);
     if (providerBlockEnds) {
       /* kosmos#8782: the gone run's walk only for a kind #6209 keeps; a transient block keeps #6209's walk, so a gone

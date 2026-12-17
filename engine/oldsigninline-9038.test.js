@@ -202,6 +202,23 @@ test('kosmos#11433: an agent that has answered since the old line stays calm thr
   } finally { fs.rmSync(selfreport.fileFor('worker'), { force: true }); }
 });
 
+test('kosmos#11433: a transcript that does not end in an answer clears nothing, whatever the last report says', async () => {
+  const selfreport = require('./selfreport');
+  const doubts = [() => say(S1, asked(), refused()), () => say(S1, asked()), () => say(S1, { type: 'system', subtype: 'local_command', timestamp: stamp() }),
+    () => fs.appendFileSync(transcript(S1), 'not json\n'), () => fs.appendFileSync(transcript(S1), '{"type":"user","mess'), () => fs.rmSync(transcript(S1)), () => { proc = null; }];
+  try {
+    for (const doubt of doubts) {
+      fs.rmSync(transcript(S1), { force: true }); say(S1, asked(), answered()); proc = { pid: PID, ccd: ROOT };
+      status.setPaneLoginReaderForTests(async () => proc); authprobe.resetForTest();
+      assert.equal(selfreport.record('worker', { state: 'idle', because: 'finished responding', auto: true }).recorded, true);
+      await ticks(MIN);
+      assert.equal(refusals(await ticks(5 * MIN)), 0, 'CONTROL: an answer last clears');
+      doubt(); status.setPaneLoginReaderForTests(async () => proc);
+      assert.ok(refusals(await ticks(5 * MIN)) > 0, 'cleared over: ' + doubt);
+    }
+  } finally { fs.rmSync(selfreport.fileFor('worker'), { force: true }); }
+});
+
 test('#9038: a /clear or a restart (another session, another process) is asked about itself', async () => {
   await repaired();
   session(S2);   // /clear: the same process, a new session with nothing in it yet
