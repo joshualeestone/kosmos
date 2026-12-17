@@ -116,6 +116,14 @@ for (const [label, run] of CLIS) {
     assert.match(r.text, /Give the message on stdin OR as arguments, not both/, r.text);
     assert.equal(said(n).length, 0);
   });
+  test(`${label}: review 4, --stdin right after --file is the missing path, not the flag, so the next word is not attached`, async () => {
+    const n = make(label + ' pathless');
+    put('hello');
+    const r = await piped(label, run, ['task', 'message', projectId, String(n), '--file', '--stdin', 'hello'], 'piped');
+    assert.equal(r.code, 2, r.text);
+    assert.match(r.text, /--file needs the path of the file to attach, so nothing was sent/, r.text);
+    assert.equal(said(n).length, 0);
+  });
 }
 
 for (const [label, run] of CLIS) {

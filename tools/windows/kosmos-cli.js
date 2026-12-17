@@ -163,7 +163,7 @@ const USAGE = {
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
-    '  kosmos task message <project-id> <task-number> [--to <agent> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
+    '  kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
@@ -2741,9 +2741,12 @@ function takeStdinFlag(args) {
   const rest = [];
   let past = false;
   let fromStdin = false;
+  let path = false;   // Review 4: the word after --file is its path (as takeTo keeps the pair), never read as --stdin
   for (const a of args) {
+    if (path) { path = false; rest.push(a); continue; }
     if (!past && a === '--') past = true;
     else if (!past && a === '--stdin') { fromStdin = true; continue; }
+    else if (!past && a === '--file') path = true;
     rest.push(a);
   }
   return { fromStdin, rest };
