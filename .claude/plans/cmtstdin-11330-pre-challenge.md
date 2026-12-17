@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: cmtstdin-11330
-diff_hash: dd7ddd31d1a9461c6dca410db13eacc5acdb53ae7024c4d192c81bdee73ea860
+diff_hash: 9802703d6571223c4966a1d1af26b7ba7ffdc7d89fd43fbf77013c38cac559b8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T01:41:51Z
-iterations: 2
+timestamp: 2026-12-17T09:27:19Z
+iterations: 3
 converged: true
 ---
 
@@ -66,3 +66,7 @@ CONTROL tests passed.
 - Tests assert the request body that reached the board, zero requests on every refusal, and that the old misleading sentence is gone (iterations 1 and 2)
 - `--` still escapes a literal `--stdin` word in a comment; `--body-file` with `--stdin` is refused in either order (iteration 1)
 - The plan records the rejected alternative, the weakest premise and the unrefused `--corrects m12 leo words` case (iteration 2)
+
+### Iteration 3 (Sonnet, 12-17, blind, at 9d2785918a: the CI fix after the proof, one line in tools/windows-tests.js): No issues found
+- Checked: cli.cmtstdin-11330.test.js skips all 9 tests on Windows (SKIP_POSIX_SHELL); its Windows arms are tools.windows-kosmos-cli-cmtstdin-11330.test.js, which the Windows job selects; the ALL_SKIP_OK entry matches its neighbours. engine/windows-tests-1777.test.js 31/31; the two new test files 18/18.
+- [NIT] the plan says 16 tests; the two files hold 18. Not taken (the plan's count is of the first measurement).
