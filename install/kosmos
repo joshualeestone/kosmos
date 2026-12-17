@@ -7677,7 +7677,7 @@ cmd_records() {
              *) say "This Kosmos does not keep records yet. Update Kosmos to use kosmos records." ;;
            esac
            exit 1 ;;
-      *) local _why; _why="$(_records_field error "$body")"; say "Kosmos could not read its records: ${_why:-it did not say why}"; exit 1 ;;
+      *) local _why; _why="$(_records_field error "$body")"; clause _why; say "Kosmos could not read its records: ${_why:-it did not say why}."; exit 1 ;;
     esac
     return
   fi

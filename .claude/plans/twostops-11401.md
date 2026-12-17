@@ -13,14 +13,15 @@ first, with the same loop pasted 15 times; four places took off one; the rest, `
   `replace`), and `builtLeftWhy`. Windows trims in `refusedBy`; the places it reads a reason directly now use
   `clause` too.
 - `kosmos room pin` held the id it replaces in the variable that also held the reason; the id has its own now.
-- `cli.twostops-11401.test.js`: seven commands against a stub board; the same and six more from the Windows command
+- `cli.twostops-11401.test.js`: eight commands against a stub board; the same and six more from the Windows command
   through its injected fetch; the helper against the Windows one; and a sweep of each script that goes red when a reason
   it recognises reaches a joined stop untrimmed.
 
 **Decided**
 - Trim in the variable, not inside `say`: `say` also prints paths and people's own words, where two dots can be meant.
 - A reason ending in `?` or `!` still gets a stop where it did before. Windows does the same; not this card.
-- Messages that print a reason with no stop added are left as they are.
+- `kosmos records` had the opposite fault: Windows took the reason's stop off and added none. Both now end in one.
+- "We could not reopen that room" prints the reason as it came, the same on both, so it is left as it is.
 
 **Weakest part.** The sweep reads the script as text. It cannot follow a reason passed on through another variable, and
 a second read of the same variable in another arm of a `case` can hide a missing trim. It knows a reason by the name of
