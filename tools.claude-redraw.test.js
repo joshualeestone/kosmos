@@ -828,6 +828,8 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and a write
   for (let i = 0; i < 4; i++) {
     const r = await turn({ now: T0 + i * HOUR, sayFn: (t) => { said.push(t); return true; } });
     assert.equal(r.code, 2, 'a turn whose passed file could not be written exited ' + r.code);
+    const n = said.filter((t) => /could not write .*claude-passed\.json/.test(t)).length;
+    assert.equal(n, i < 2 ? 0 : 1, `after failed turn ${i + 1} it had been said ${n} times (it is said in the third failed turn itself)`);
   }
   assert.equal(said.filter((t) => /could not write .*claude-passed\.json/.test(t)).length, 1, 'repeated failures were said ' + said.length + ' times');
   const later = await turn({ now: T0 + 9 * HOUR, sayFn: (t) => { said.push(t); return true; } });
@@ -836,4 +838,5 @@ test('kosmos#10781: claude-passed.json is rewritten from the record, and a write
   const ok = await turn({ now: T0 + 10 * HOUR });
   assert.equal(ok.code, 0, 'CONTROL: the same turn with the file writable');
   assert.equal(ok.state.passedFails, undefined);
+  assert.equal(ok.state.passedSaid, undefined);
 });

@@ -383,7 +383,7 @@ function writePassed(state) {
   }
   fs.mkdirSync(stateDir(), { recursive: true });
   const tmp = `${passedFile()}.tmp`;   // one name: the job's lock makes this the only writer, so a leftover is simply overwritten
-  try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true }); }
+  try { fs.writeFileSync(tmp, want); fs.renameSync(tmp, passedFile()); } finally { fs.rmSync(tmp, { force: true, recursive: true }); }
   return v;
 }
 
