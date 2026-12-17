@@ -219,10 +219,18 @@ pane_path_of_env() {
   done
   printf '%s' "$_p"
 }
+# kosmos#11382: when this new-session is what starts the tmux server (right after a reboot launchd starts every agent at
+# once, so an agent, not the board, usually does), tmux copies this client's environment into the server's global one.
+# A per-account agent's CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_CLI_HOME or GROK_HOME would then become that global, and the
+# #3417 pin below puts every later default-account pane on that account. So new-session runs without them: this agent's
+# own account reaches its pane by -e (the forwarding loop), and on a running server the client's environment is not used.
 tmux_new_session() {
   local _pp
   _pp="$(pane_path_of_env)"
-  if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
+  (
+    unset CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME
+    if [ -n "$_pp" ]; then PATH="$_pp" "$TMUX_BIN" new-session "$@"; else "$TMUX_BIN" new-session "$@"; fi
+  )
 }
 LOG="${5:-}"
 # The model this agent runs on, optional and NEW as of the create-agent
