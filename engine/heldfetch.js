@@ -1,7 +1,7 @@
 'use strict';
 /* kosmos#10781 slice 2a: while the hold is on, a board fetches the Claude Code version the #10779 watch has checked
    into its held folder (engine/heldclaude.js), and points `current` at it. While the hold is off (everyone, until a
-   later slice gives a person the setting) nothing here reads, downloads or writes anything.
+   later slice gives a person the setting) a refresh reads only that switch: it downloads and writes nothing.
 
    The passed file only CHOOSES a version: {"version":"2.1.351"}. Everything about the program itself comes from Claude
    Code's own download host, the one the watch and the installer use: that version's manifest gives the sha256 and the
@@ -105,18 +105,26 @@ async function smallText(res, max = SMALL) {
   return Buffer.concat(got).toString('utf8');
 }
 
-async function getSmall(get, url) {
+async function getSmall(get, url, redirect = 'error') {
   try {
-    const res = await get(url, { signal: AbortSignal.timeout(20000), redirect: 'error' });
+    const res = await get(url, { signal: AbortSignal.timeout(20000), redirect });
     if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
 }
 
-/* The program answers `--version` on this computer (the right build: libc, architecture). */
+/* The program answers `--version` on this computer (the right build: libc, architecture). It runs in an empty home and
+   working folder of its own, so no settings file of the person's or a project's is read and none can turn the updater
+   back on, with the updater off in its environment as well. */
 function startsHere(file) {
+  const home = path.join(path.dirname(file), 'home');
+  try { fs.mkdirSync(home, { mode: 0o700 }); } catch { return Promise.resolve(false); }
+  const env = { PATH: process.env.PATH || '/usr/bin:/bin', HOME: home, CLAUDE_CONFIG_DIR: home, DISABLE_AUTOUPDATER: '1' };
   return new Promise((resolve) => {
-    require('node:child_process').execFile(file, ['--version'], { timeout: 60000, env: { ...process.env, DISABLE_AUTOUPDATER: '1' } }, (err) => resolve(!err));
+    require('node:child_process').execFile(file, ['--version'], { timeout: 60000, cwd: home, env }, (err) => {
+      try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* swept with its temp folder */ }
+      resolve(!err);
+    });
   });
 }
 
@@ -228,7 +236,7 @@ async function refreshOnce(opts) {
   const key = opts.key !== undefined ? opts.key : platformKey();
   const verify = opts.verify || defaultVerify();
 
-  const passed = await getSmall(get, opts.url || PASSED_URL);
+  const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
   if (passed.text === undefined) return note(r, { done: false, why: WHY.NO_PASSED, status: passed.status || null }, now);
   const want = understand(passed.text);
   if (want.why) return note(r, { done: false, why: want.why }, now);
@@ -236,7 +244,7 @@ async function refreshOnce(opts) {
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
   if (cur && cmp(want.version, cur) <= 0) {
-    if (curWhole) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+    if (curWhole || !VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
   }
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
@@ -281,7 +289,7 @@ let timer = null;
 function start(opts = {}) {
   const once = () => { if (!running) running = refresh(opts).finally(() => { running = null; }); return running; };
   if (!timer) {
-    once();
+    setImmediate(once);   // after the board's start has finished
     timer = setInterval(once, opts.every || EVERY_MS);
     if (timer.unref) timer.unref();
   }

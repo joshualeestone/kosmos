@@ -48,7 +48,7 @@ function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest =
   };
   return { get, asked };
 }
-const refresh = (r, s, extra = {}) => hf.refresh({ root: r, get: s.get, key: KEY, verify: () => true, now: 1765000000000, ...extra });
+const refresh = (r, s, extra = {}) => hf.refresh({ root: r, get: s.get, key: KEY, verify: () => true, starts: () => true, now: 1765000000000, ...extra });
 const leftovers = (r) => fs.readdirSync(r).filter((x) => x.startsWith('.fetch-'));
 const noted = (r) => JSON.parse(fs.readFileSync(path.join(r, 'refresh.json'), 'utf8'));
 
@@ -66,8 +66,9 @@ test('#10781 2a: with the hold off a refresh asks for nothing and writes nothing
 test('#10781 2a: the checked version is fetched from Claude Code\'s own host, checked, put in place and made current', { skip: HOLD_OFFERED }, async () => {
   const r = board({ current: '2.1.341', versions: ['2.1.341'] });
   const s = stand();
-  const out = await refresh(r, s);
+  const out = await refresh(r, s, { starts: undefined });   // the real --version check, on the fixture program
   assert.equal(out.done, true, JSON.stringify(out));
+  assert.deepEqual(fs.readdirSync(path.join(r, '2.1.351')), ['claude'], 'the --version check left its empty home behind');
   assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/2.1.351/manifest.json`, `${hf.HOST}/2.1.351/${KEY}/claude`], 'a refresh asked for something other than the passed file, that version\'s manifest and its program');
   assert.ok(hf.HOST.startsWith('https://downloads.claude.ai/'), 'the program does not come from Claude Code\'s own host');
   assert.deepEqual(fs.readFileSync(path.join(r, '2.1.351', 'claude')), PROGRAM);
@@ -123,6 +124,7 @@ test('#10781 2a: never older, and the same version only when its program is gone
   assert.equal((await refresh(lost, sl)).done, true, 'a held version whose program is gone was left broken because the passed one is older');
   assert.equal(held.currentVersion(lost), '2.1.352', 'the repair moved the hold to an older version');
   assert.deepEqual(sl.asked.slice(1), [`${hf.HOST}/2.1.352/manifest.json`, `${hf.HOST}/2.1.352/${KEY}/claude`]);
+  assert.equal(noted(lost).repaired, true, 'refresh.json does not say it was a repair');
 });
 
 test('#10781 2a: a wrong checksum, a failed download or a missing signature changes nothing and leaves nothing', { skip: HOLD_OFFERED }, async () => {
@@ -142,6 +144,7 @@ test('#10781 2a: a wrong checksum, a failed download or a missing signature chan
     ['unsigned', stand(), { verify: () => false }, hf.WHY.UNSIGNED],
     ['unsigned, asynchronously', stand(), { verify: async () => false }, hf.WHY.UNSIGNED],
     ['checked, but it does not start here', stand(), { starts: async () => false }, hf.WHY.WONT_RUN],
+    ['checked, but the real --version check fails', stand({ program: Buffer.from('#!/bin/sh\nexit 3\n'), manifest: MANIFEST('2.1.351', { checksum: require('crypto').createHash('sha256').update('#!/bin/sh\nexit 3\n').digest('hex'), size: 17 }) }), { starts: undefined }, hf.WHY.WONT_RUN],
     ['the signature check fails outright', stand(), { verify: async () => { throw new Error('codesign gone'); } }, hf.WHY.UNSIGNED],
   ];
   for (const [label, s, extra, why] of cases) {
