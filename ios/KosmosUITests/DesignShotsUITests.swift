@@ -293,11 +293,12 @@ final class DesignShotsUITests: XCTestCase {
         dm.terminate()
     }
 
-    private func missedRuns(_ mode: String) -> XCUIApplication {
+    private func missedRuns(_ mode: String, largest: Bool = false) -> XCUIApplication {
         let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
-                         chat: false, arguments: ["-kosmos.app.tasksTab", "YES"])
-        XCTAssertTrue(leaveIt(app, 28).waitForExistence(timeout: 30), "the Tasks list is not showing its missed runs")
-        XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].exists, "CONTROL: nine tasks do not need the person at first")
+                         chat: false, arguments: ["-kosmos.app.tasksTab", "YES"]
+                             + (largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : []))
+        XCTAssertTrue(app.descendants(matching: .any)["Needs you, 9"].waitForExistence(timeout: 30), "CONTROL: nine tasks do not need the person at first")
+        if !largest { XCTAssertTrue(leaveIt(app, 28).exists, "the Tasks list is not showing its missed runs") }   // below the screen at the largest text
         return app
     }
     private func leaveIt(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.buttons["Leave it: task \(n) of Website, for its next run"] }
@@ -327,6 +328,23 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11028: the same at the largest text, where one row is taller than the phone.
+    func testLeaveItsAnswerAtTheLargestText() throws {
+        try gate()
+        let app = missedRuns("refused", largest: true)
+        let oldest = leaveIt(app, 21)
+        for _ in 0..<40 where !(oldest.exists && oldest.isHittable) { app.swipeUp() }
+        XCTAssertTrue(oldest.exists && oldest.isHittable, "the oldest missed run could not be scrolled to")
+        keep(app, "11028-leave-largest-before", dark: false)
+        Thread.sleep(forTimeInterval: 1.5)
+        oldest.tap()
+        Thread.sleep(forTimeInterval: 4.0)
+        keep(app, "11028-leave-largest-after", dark: false)
+        let line = app.staticTexts["We could not reach Kosmos, so nothing was changed."]
+        XCTAssertTrue(line.exists && line.isHittable, "Leave it's line is not on screen at the largest text")
+        app.terminate()
+    }
+
     // kosmos#10161: a pull to refresh lays the list out from the read it just made, so a task left on another screen leaves
     // Needs Your Decision.
     func testAPullLaysOutTheNewRead() throws {
@@ -352,10 +370,7 @@ final class DesignShotsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 4.0)   // Apple's sheet comes up in its own time
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = "design-shot-10691-rating-ask-light"; a.lifetime = .keepAlways; add(a)
-        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for (name, its) in [("the app", app), ("the Home Screen", home)] {
-            let labels = its.buttons.allElementsBoundByIndex.prefix(12).map { $0.label }
-            print("UI-NOTE 10691 buttons in \(name): \(labels)")
-        }
+        XCTAssertTrue(app.buttons["Not Now"].exists, "Apple's sheet is not up")
+        app.terminate()
     }
 }

@@ -2243,6 +2243,7 @@ let infoPageAt = infoSource.range(of: "private var page: some View {")
 let infoPage = infoPageAt.map { String(infoSource[$0.upperBound...]) }.flatMap { p in p.range(of: "private var editSheet").map { String(p[..<$0.lowerBound]) } } ?? ""
 check(!infoPage.isEmpty, "the project page's body is where this check reads it")
 check(!infoSource.contains("Picker(\"Section\"") && !infoSource.contains("ProjectPart"), "no About, Settings and Files segments")
+check(infoSource.contains(".onChange(of: project) { now in refillIfUntouched(now) }"), "a rename on the computer refills an untouched name or purpose box from the new row, not the one before (kosmos#10161)")
 // Each section by its first row (a section's header closure comes after its rows in the source).
 let infoSeq = ["Board.projectAbout(project)", "\"project-edit-text\"", "\"project-files\"", "project.members.isEmpty", "memberRow(m)", "\"project-add-member\"",
                "outsideMembersRow", "tasksSection", "Picker(\"Notifications from this project\"", "\"Resume it\" : \"Pause it\"", "ArchiveProjectRow("]
