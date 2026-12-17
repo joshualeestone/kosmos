@@ -11482,14 +11482,17 @@ function claudeEmailOf(ccd) {
 }
 
 /* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
-   values and why). The running account is the login notice's own pane read (paneCcdReadWarm: the same warm map, so it
-   adds no ps read of its own and never waits; until a read lands, nothing is said), and only while the process it read is
-   alive. The launch file is read once per process (again when the read's pid changes; a failed read is tried again
-   after a login TTL). A difference counts only when that process started after the launch file last changed: one
-   started before was launched from an earlier version (a move writes the new file, then restarts the agent), so its
-   difference is a restart still to come, not a wrong account. Unknown start or change time: nothing is said.
+   values and why). The running account is the login notice's pane read (paneCcdReadWarm, the same warm map; it never
+   waits, and until a read lands nothing is said), and only while the process it read is alive. The launch file is
+   read once per process (again when the read's pid changes; a failed read is tried again after a login TTL). A
+   difference counts only when that process started after the launch file last changed: one started before was
+   launched from an earlier version, so its difference may be a restart still to come (a move writes the new file,
+   then restarts the agent). The file changes on any rewrite (a model change too), so a real difference can also wait
+   for the next restart to show: the error is toward silence. Unknown start or change time: nothing is said. Two
+   folders signed in to the same email are one account to a person, so that pair is not shown. The start times of
+   all the processes that differ are read in one ps, only when they differ, once per process.
    Claude agents only; never on Windows, where no pane environment can be read. */
-let accountDriftSeams = null;   // tests: { platform, read(target), launch(name), alive(pid), startedAt(pid), home, displayName(n), emailOf(ccd) }
+let accountDriftSeams = null;   // tests: { platform, read(target), launch(name), alive(pid), startsOf(pids), home, displayName(n), emailOf(ccd) }
 const accountDriftLaunch = new Map();   // name -> { pid, got, at, start }
 const accountDriftLook = new Map();     // 'e:' + ccd or 'n:' + name -> { at, v }: emails and names, once a login TTL
 function accountDriftLabel(ccd, home) {
@@ -11508,39 +11511,41 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   const read = seams && seams.read ? seams.read : (target) => paneCcdReadWarm(target, nowMs);
   const alive = seams && seams.alive ? seams.alive : (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
   const launchOf = seams && seams.launch ? seams.launch : (name) => ad.launchCcd(name, { platform });
-  const startedAt = seams && seams.startedAt ? seams.startedAt : (pid) => {
-    const d = shDetail('/bin/ps', ['-o', 'pid=,lstart=', '-p', pid], 2000);
-    const at = d && d.ran && d.status === 0 ? Date.parse(require('./clientupdate').parseStarts(d.out).get(pid) || '') : NaN;
-    return Number.isFinite(at) ? at : null;
-  };
+  const startsOf = seams && seams.startsOf ? seams.startsOf : (pids) => ad.startsOf(pids);
   const entry = (name, pid) => {
     const e = accountDriftLaunch.get(name);
     if (e && e.pid === pid && (e.got || nowMs - e.at < LOGIN_ADV_TTL_MS)) return e;
-    const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined };
+    const fresh = { pid, got: launchOf(name), at: nowMs, start: undefined, startAt: 0 };
     accountDriftLaunch.set(name, fresh);
     return fresh;
   };
-  const judge = (r, name) => {
-    const pid = String(r.pid);
-    const e = entry(name, pid);
-    const d = ad.driftOf(r, e.got, home);
-    if (!d) return null;
-    if (e.start === undefined) e.start = startedAt(pid);   // a pid's start never changes: read once, only on a difference
-    // ps gives the start to the whole second, rounded down; a restart right after the file is written (#11382: it is
-    // that restart that comes up on the wrong account) can share the file's second, so that second counts as after.
-    return e.start != null && e.got.mtimeMs != null && e.start + 1000 > e.got.mtimeMs ? d : null;
-  };
+  /* ps gives the start to the whole second, rounded down, and on Linux works it out from the boot time, which can move
+     by a second (tmuxsignin's START_SLACK_MS). A restart right after the file is written (#11382: it is that restart
+     that comes up on the wrong account) can share the file's second, so that slack counts as after. */
+  const START_SLACK_MS = 2000;
+  const afterFile = (e) => e.start != null && e.got.mtimeMs != null && e.start + START_SLACK_MS > e.got.mtimeMs;
   const nonClaude = require('./create').isNonClaudeRunner;
   const ours = (Array.isArray(panes) ? panes : []).filter((p) => isNamedOurs(p) && !nonClaude(p.runner)
     && !isAntigravityCommand(p.command) && !isCodexCommand(p.command) && !isGrokCommand(p.command) && p.target);
   const seen = new Set(ours.map((p) => p.name));
   for (const n of [...accountDriftLaunch.keys()]) if (!seen.has(n)) accountDriftLaunch.delete(n);
-  const groups = ad.groupDrifts(ours.map((p) => {
+  const found = [];
+  for (const p of ours) {
     const r = read(p.target);
     // Not read yet, no environment seen, or the process read is gone: nothing to judge, and no launch file read.
-    if (!r || r.envSeen !== true || r.ccd === undefined || !/^\d+$/.test(String(r.pid || '')) || !alive(String(r.pid))) return [p.name, null];
-    return [p.name, judge(r, p.name)];
-  }));
+    if (!r || r.envSeen !== true || r.ccd === undefined || !/^\d+$/.test(String(r.pid || '')) || !alive(String(r.pid))) continue;
+    const e = entry(p.name, String(r.pid));
+    const d = ad.driftOf(r, e.got, home);
+    if (d) found.push([p.name, d, e]);
+  }
+  // A pid's start never changes: read once (a failed read again after a login TTL), all of them in one ps.
+  const ask = found.filter(([, , e]) => e.start === undefined || (e.start === null && nowMs - e.startAt >= LOGIN_ADV_TTL_MS)).map(([, , e]) => e);
+  if (ask.length) {
+    let got = null;
+    try { got = startsOf(ask.map((e) => e.pid)); } catch { got = null; }
+    for (const e of ask) { e.start = got && got.has(e.pid) ? got.get(e.pid) : null; e.startAt = nowMs; }
+  }
+  const groups = ad.groupDrifts(found.map(([n, d, e]) => [n, afterFile(e) ? d : null]));
   if (!groups.length) return groups;
   /* The names the person gave them, and each account's email (null when unreadable: the page then names the folder),
      as the login notice does; both kept a login TTL, so a notice that stands is not a file read per poll. */
@@ -11556,7 +11561,8 @@ function computeAccountDrifts(panes, nowMs, opts = {}) {
   // The page gets each account's email and folder name, never a full path (it holds the home folder's name).
   return groups.map((g) => ({ agents: g.agents, names: g.agents.map((n) => look('n:' + n, () => nameOf(n))),
     running: accountDriftLabel(g.running, home), launched: accountDriftLabel(g.launched, home),
-    runningEmail: look('e:' + JSON.stringify(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + JSON.stringify(g.launched), () => emailOf(g.launched)) }));
+    runningEmail: look('e:' + JSON.stringify(g.running), () => emailOf(g.running)), launchedEmail: look('e:' + JSON.stringify(g.launched), () => emailOf(g.launched)) }))
+    .filter((g) => !(g.runningEmail && g.runningEmail === g.launchedEmail));
 }
 
 function computeLoginAdvisories(panes, nowMs, opts = {}) {

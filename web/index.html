@@ -27362,10 +27362,11 @@ function paintAccountDrifts(drifts) {
   slot.innerHTML = list.map((d) => {
     const n = d.agents.length;
     const names = (Array.isArray(d.names) && d.names.length === n) ? d.names : d.agents;
-    const head = n === 1 ? 'An agent is on a different AI account than Kosmos started it on' : n + ' agents are on a different AI account than Kosmos started them on';
-    const words = names.join(', ') + ': Kosmos started ' + (n === 1 ? 'it' : 'them') + ' on ' + acctDriftAccount(d.launchedEmail, d.launched)
-      + ', and ' + (n === 1 ? 'it is' : 'they are') + ' running on ' + acctDriftAccount(d.runningEmail, d.running) + '.';
-    return '<div class="utoast acct-drift notice"><span class="udot" aria-hidden="true"></span>'
+    // kosmos#11388 (Josh 12-17, simplification): who, and the two accounts; nothing more.
+    const head = n === 1 ? names[0] + ' is on a different AI account' : n + ' agents are on a different AI account';
+    const pair = ' on ' + acctDriftAccount(d.runningEmail, d.running) + ', started on ' + acctDriftAccount(d.launchedEmail, d.launched) + '.';
+    const words = n === 1 ? 'Running' + pair : names.join(', ') + ': running' + pair;
+    return '<div class="utoast acct-drift"><span class="udot" aria-hidden="true"></span>'
       + '<div class="utxt" role="status"><b>' + esc(head) + '</b><small>' + esc(words) + '</small></div></div>';
   }).join('');
 }

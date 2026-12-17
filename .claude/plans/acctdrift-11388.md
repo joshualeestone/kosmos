@@ -39,12 +39,24 @@ is silent.
    board.
 3. web/index.html: one notice in its own slot beside the sign-in notice (not a line on the agent card: the sign-in
    notice is where a person already looks for an account problem, and one notice covers several agents on the same
-   pair). Words: "An agent is on a different AI account than Kosmos started it on. <Name>: Kosmos started it on
-   <account>, and it is running on <account>." An account is its email, else "the account in <folder>", "the account
-   in your home folder", or "the default account". A phone keeps the second line.
+   pair). Words (cut to the minimum after Josh's 12-17 simplification ruling): "<Name> is on a different AI account" /
+   "Running on <account>, started on <account>." (several agents: "N agents are on a different AI account" / "<names>:
+   running on ..."). An account is its email, else "the account in <folder>", "the account in your home folder", or
+   "the default account". Two folders signed in to the same email are not shown (one account to a person). No button,
+   no option. A phone keeps the second line.
 4. Tests: engine/accountdrift-11388.test.js (parse, compare, the pane-read parse, the snapshot field, a move, the
    caches, the page notice lifted from the page); render-login-expiry-3532 draws it at desktop and phone with an
    empty control.
+
+## Decided: a default-account agent on the tmux server's account is shown (review round 3)
+The supervisor's #3417 block gives a default-account Claude pane the tmux server's global CLAUDE_CONFIG_DIR when one is
+set. That leak is #11382's cause (a second-account supervisor starting the server after a reboot), so comparing with
+the launch file's own entry is what catches it, and the notice is shown. Rejected: treating the server global as the
+default agent's "launched" account, which would silence the very case the card asks for. Weakest premise: a computer
+where the board was deliberately started under an account, so every default-account agent runs there; the notice then
+says something true (Kosmos started it as default, it runs elsewhere), but on every agent. Measured 12-17 on the fleet
+computer: the server global is unset and all five Kosmos-made agents match their launch files, so it shows nothing.
+What would change it: a report of that notice on a computer set up that way on purpose.
 
 ## Not here (follow-ups on the card)
 - Putting it back automatically: a restart may inherit the same server environment (#11382), so the line states the
