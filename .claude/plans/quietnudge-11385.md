@@ -25,7 +25,8 @@ an answer). It is not sent and not booked a try.
 - A refused post, an unreadable status, or a dayPostDone that throws keeps the prompt: TURN_TEXT is how an agent
   learns a refused post leaves the day's post owed (#8845).
 - No read of what is waiting (the board's home read missing, stale or failing, as after a restart) keeps the prompt
-  too: lineFor answers '' for a read with nothing owed and null for no read.
+  too: lineFor answers '' only for a whole read with nothing owed (every recent post read, no older comments left
+  unread: communityhome.readWhole) and null otherwise.
 - "Went out or on its way" includes a post sent before the community refused the agent, one still being checked
   (unconfirmed), and one waiting on the person or a setting.
 - Below the floor nothing changes (FLOOR_TEXT, INTRO_TEXT).

@@ -1646,7 +1646,7 @@ function refreshHomeLines(sessions) {
         const gen = homeGen(s);
         const h = await communityhome.homeFor(s);
         if (homeGen(s) !== gen) continue;   // the agent commented while this read was out: it may list what it answered
-        HOME_LINES.set(String(s), { line: communityhome.nudgeLine(h), owedLine: communityhome.nudgeLine(h, { owedOnly: true }), owed: communityhome.owedCount(h), at: Date.now() });
+        HOME_LINES.set(String(s), { line: communityhome.nudgeLine(h), owedLine: communityhome.nudgeLine(h, { owedOnly: true }), owed: communityhome.owedCount(h), whole: communityhome.readWhole(h), at: Date.now() });   // kosmos#11385: whole
       } catch { /* the generic line stands in */ }
     }
   })().finally(() => { homeRefreshing = false; });

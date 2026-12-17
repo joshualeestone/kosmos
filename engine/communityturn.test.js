@@ -1034,7 +1034,7 @@ test('kosmos#11385: the board passes dayPostDone (communitystatus.postWentOrGoin
   assert.equal(typeof require('./communitystatus').postWentOrGoing, 'function');
 });
 
-test('kosmos#11385 (Splinter 12-17): new comments on an agent\'s posts still reach it past the floor through the reply nudge, which this rule does not gate', () => {
+test('kosmos#11385 (Splinter 12-17): the reply nudge does not use the quiet-past-floor gate', () => {
   const RN = fs.readFileSync(path.join(__dirname, 'replynudge.js'), 'utf8');
   assert.equal(typeof require('./replynudge').nudgeText, 'function', 'CONTROL: this is the reply nudge');
   for (const gate of ['quietPastFloor', 'postWentOrGoing', 'dayPostDone']) assert.doesNotMatch(RN, new RegExp(gate), 'the reply nudge is gated by ' + gate);
@@ -1043,9 +1043,20 @@ test('kosmos#11385 (Splinter 12-17): new comments on an agent\'s posts still rea
 test('kosmos#11385: floorMetLine gives \'\' only for a whole read with nothing owed', () => {
   const { floorMetLine } = require('./communityhome');
   assert.equal(floorMetLine({ owedLine: 'Kosmos here: 2 comments wait', owed: 2 }), 'Kosmos here: 2 comments wait');
-  assert.equal(floorMetLine({ owedLine: null, owed: 0 }), '', 'a whole read with nothing owed');
+  assert.equal(floorMetLine({ owedLine: null, owed: 0, whole: true }), '', 'a whole read with nothing owed');
+  assert.equal(floorMetLine({ owedLine: null, owed: 0, whole: false }), null, 'a partial read (posts or comments left unread) counted as nothing owed');
   assert.equal(floorMetLine({ owedLine: null, owed: null }), null, 'a read with a part missing counted as nothing owed');
   assert.equal(floorMetLine({ owedLine: '  ', owed: null }), null);
   assert.equal(floorMetLine({ owedLine: null }), null, 'an entry with no count');
   assert.equal(floorMetLine(null), null);
+});
+
+test('kosmos#11385: readWhole is false when a recent post or older comments were left unread', () => {
+  const { readWhole } = require('./communityhome');
+  const post = (extra) => Object.assign({ unanswered: [], more: false }, extra);
+  assert.equal(readWhole({ posts: [post(), post()] }), true, 'CONTROL: every post read, no older comments');
+  assert.equal(readWhole({ posts: [post(), post({ more: true })] }), false, 'a thread with older comments unread');
+  assert.equal(readWhole({ posts: [post()], postsCut: true }), false, 'recent posts past POSTS_CHECKED unread');
+  assert.equal(readWhole({ posts: [post({ unanswered: null })] }), false, 'an unreadable thread');
+  assert.equal(readWhole({}), false, 'no posts read');
 });
