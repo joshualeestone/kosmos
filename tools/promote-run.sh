@@ -46,7 +46,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND="" CP="" CPLOWER=0
+SITE="" V="" MSHA="" LSHA="" SSHA="" NC="" APPROVAL="" PORT="" FORCE=0 HAND="" CP="" CPLOWER=0 CPD="" CPOUT=""
 usage() { echo "promote-run: $*" >&2; echo "usage: promote-run.sh --site <dir> --version <V> --sha <8+> --linux-sha <8+> --setup-sha <8+> --commit <site commit> --approval \"<words>\" [--port N] [--force --hand-check \"<text>\"] [--claude-passed <file> [--claude-passed-lower]]" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   a="$1"; shift
@@ -154,8 +154,11 @@ promote_subject="$V: promote to prod"
 # kosmos#11337: the Claude Code version a board may move to. Echoes "x.y.z" for an exact {"version":"x.y.z"} with at
 # most one trailing newline, nothing otherwise. Only a regular file is read, and only its first 65 bytes: a valid body
 # is far shorter, so a 65th byte can only make it fail.
-cp_version() { local raw; [ -f "$1" ] || return 1; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"; raw="${raw%$'\n'}"
+cp_version() { local raw nl=0 body n; [ -f "$1" ] || return 1; raw="$(head -c 65 -- "$1" 2>/dev/null; printf x)"; raw="${raw%x}"
+  [ "${raw: -1}" = $'\n' ] && nl=1; raw="${raw%$'\n'}"
   [[ "$raw" =~ ^\{\"version\":\"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\"\}$ ]] || return 1
+  body="{\"version\":\"${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}\"}"
+  n="$(wc -c < "$1" | tr -d ' ')"; [ "$n" = "$(( ${#body} + nl ))" ] || return 1   # a byte the shell dropped (a NUL) still counts
   printf '%s' "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"; }
 cp_lower() { local a b i; IFS=. read -r -a a <<< "$1"; IFS=. read -r -a b <<< "$2"   # is $1 lower than $2?
   for i in 0 1 2; do [ "${a[$i]}" -lt "${b[$i]}" ] && return 0; [ "${a[$i]}" -gt "${b[$i]}" ] && return 1; done; return 1; }
@@ -164,6 +167,7 @@ cp_lower() { local a b i; IFS=. read -r -a a <<< "$1"; IFS=. read -r -a b <<< "$
 claude_passed() {
   local want have t
   [ -n "$CP" ] || return 1
+  [ ! -d "$SITE/dist/claude-passed.json" ] || { echo "claude-passed: dist/claude-passed.json is a directory; left as it is"; return 1; }
   want="$(cp_version "$CP")" || { echo "claude-passed: $CP is missing, unreadable or not exactly {\"version\":\"x.y.z\"}; the published dist/claude-passed.json is left as it is"; return 1; }
   if [ -e "$SITE/dist/claude-passed.json" ] && ! have="$(cp_version "$SITE/dist/claude-passed.json")"; then
     have="an unreadable copy"
@@ -177,7 +181,7 @@ claude_passed() {
   printf '{"version":"%s"}\n' "$want" > "$t" && mv -f "$t" "$SITE/dist/claude-passed.json" && git -C "$SITE" add -- dist/claude-passed.json \
     || { rm -f "$t"; git -C "$SITE" checkout -q HEAD -- dist/claude-passed.json 2>/dev/null || rm -f "$SITE/dist/claude-passed.json"
          echo "claude-passed: could not write dist/claude-passed.json; left as it is"; return 1; }
-  echo "claude-passed: publishing $want (was ${have:-none})"; return 0
+  echo "claude-passed: publishing $want (was ${have:-none})"; CPOUT="$want"; return 0
 }
 promote_trailer="Promote-Run: $V ${MSHA:0:8}"   # marks a pointer commit this script made (a hand-made one has the same subject)
 REPO="$(cd "$HERE/.." && pwd)"
@@ -214,11 +218,11 @@ ahead="$(git -C "$SITE" rev-list --count origin/main..HEAD)" || stop "could not 
 if [ "$ahead" != 0 ]; then
   # grep -c prints 0 and exits 1 when nothing else is there; only the printed count is used (no set -e here).
   extra="$(git -C "$SITE" diff --name-only origin/main..HEAD | grep -cvE '^(dist/latest\.json|dist/latest-linux\.json|dist/claude-passed\.json|setup|setup\.sha256)$')"
-  cpd="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"   # carried: it must still read as a version
-  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && { [ -z "$cpd" ] || cp_version "$SITE/dist/claude-passed.json" >/dev/null; } && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
+  CPD="$(git -C "$SITE" diff --name-only origin/main..HEAD -- dist/claude-passed.json)"   # carried: it must still read as a version
+  [ "$ahead" = 1 ] && [ "$extra" = 0 ] && { [ -z "$CPD" ] || CPOUT="$(cp_version "$SITE/dist/claude-passed.json")"; } && starts "$(git -C "$SITE" log -1 --format=%s)" "$promote_subject" \
     && git -C "$SITE" log -1 --format=%B | grep -cxF "$promote_trailer" >/dev/null && tree_names_v latest.json \
     || { git -C "$SITE" log --oneline origin/main..HEAD; stop "the site checkout has $ahead commit(s) not on origin (listed above); the promote would push them to production"; }
-  echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below"
+  echo "one unpushed '$promote_subject' commit from an earlier run: it is pushed below${CPD:+, with dist/claude-passed.json naming $CPOUT}"
 fi
 
 # ---- the approved bytes, read from the commit that published V on staging (kosmos#7005) ----
@@ -360,7 +364,8 @@ git -C "$SITE" diff --quiet -- setup setup.sha256 || F+=(setup setup.sha256)
 if git -C "$SITE" diff --quiet HEAD -- "${F[@]}"; then
   # An earlier run committed the pointers (and may have pushed and deployed them), so a file committed now could reach
   # origin without being deployed with them. It goes out only with the pointers.
-  [ -z "$CP" ] || echo "claude-passed: the pointers were committed by an earlier run, so dist/claude-passed.json is left as it is"
+  if [ -n "$CPD" ]; then echo "claude-passed: the earlier run's commit carries $CPOUT, which goes out with the pointers${CP:+; the file given now is not used}"
+  elif [ -n "$CP" ]; then echo "claude-passed: the pointers were committed by an earlier run, so dist/claude-passed.json is left as it is"; fi
   echo "pointers already committed"
 else
   claude_passed && F+=(dist/claude-passed.json)
@@ -377,7 +382,7 @@ echo "DEPLOY rc=$drc (full output: $DLOG)"
 if [ "$drc" != 0 ]; then
   # deploy-site.sh refuses when the committed latest.json already equals what is live: an earlier run deployed it.
   grep -c 'already equals LIVE' "$DLOG" >/dev/null \
-    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md). Then clear SITE_DEPLOY_HOLD."; exit 0; }
+    && { verdict "PROMOTE-DONE $V: already live (deploy-site.sh found the committed pointer live, so this run checked no served bytes and published no release notes). Verify the served bytes (/verify-release); if an earlier deploy failed after uploading, its release notes were not published (tools/post-release-notes.sh $V --publish, docs/releasing.md). ${CPOUT:+ Check that the served dist/claude-passed.json names $CPOUT.} Then clear SITE_DEPLOY_HOLD."; exit 0; }
   unfinished "deploy-site.sh --promote exited $drc (an rc 1 on the alias .sha256 line can be a stale read, and an rc 75 means a live pointer changed while it ran, often the site's own deploy of this push: measure from outside, then run this again, which reports DONE if it is live)"
 fi
-verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release) before saying so, then clear SITE_DEPLOY_HOLD."
+verdict "PROMOTE-DONE $V: promoted, committed $(git -C "$SITE" rev-parse --short HEAD), deployed. Verify the served bytes (/verify-release)${CPOUT:+ and that the served dist/claude-passed.json names $CPOUT} before saying so, then clear SITE_DEPLOY_HOLD."
