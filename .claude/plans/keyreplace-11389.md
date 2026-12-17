@@ -102,6 +102,16 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
   list that could drift. (b) No Windows test for the timeout and cut "maybe" exits: faking a timeout through the CLI's
   request layer would guess at its internals, and the branch is verbConnect's own (tested there).
 
+## Review round 7
+- A test pins the success sentence by platform (Windows: next turn; Mac and Linux: once restarted), so a later edit
+  cannot drop the restart advice.
+- A folder that is gone answers "its folder is gone ... add the account again", not "not a Kosmos account".
+- Process, not code: before merge, read the macOS and Linux CI logs for cli.accountkey-11389.test.js and confirm 7
+  tests RAN (not skipped); open the PR only after #11407 is merged and this branch is rebased onto origin/main.
+- Notes not taken: no test of the in-progress sign-in refusal (it needs a live Grok sign-in started in the test; the
+  check is one line shared with the add route); a smaller body limit (the add route uses the same default); mapping a
+  404 from an old board (both CLIs ship with the board).
+
 ## Left for later, on purpose
 - One bash helper shared by `cmd_connect` and `cmd_accounts_key` for "send a secret body to a proven board" (kosmos#11413). Not done
   here: this change was built on a Windows box where the install/kosmos happy path cannot run (the existing CLI tests

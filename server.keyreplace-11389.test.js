@@ -65,6 +65,19 @@ test('grok: a lapsed key account (its key file gone) takes a new key, and the re
   assert.equal(keyOf(grokAccounts, dir), 'xai-newkey-shouldnotappear-11389');
 });
 
+test('the success sentence says when agents use the key, by platform (Windows: next turn; elsewhere: once restarted)', async () => {
+  const dir = account(grokAccounts, 'sentence', null);
+  grokAccounts.setFetcher(async () => ({ status: 200, body: {} }));
+  const b = await (await post('/api/accounts/grok/key', { dir, key: 'xai-sentence-key-11389abcd' })).json();
+  if (process.platform === 'win32') {
+    assert.match(b.because, /use it from their next turn/);
+    assert.doesNotMatch(b.because, /restart/);
+  } else {
+    assert.match(b.because, /once they are restarted/, 'a Mac or Linux pane reads the key once at launch, so the person must be told to restart');
+    assert.doesNotMatch(b.because, /next turn/);
+  }
+});
+
 test('gemini: an account with an old key gets the new one in its place', async () => {
   const dir = account(geminiAccounts, 'rotate', 'AIzaSy-oldkey-11389-abcdefghijklmnop');
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
@@ -91,7 +104,7 @@ test('refused before the key is checked: the default account, a folder Kosmos di
   const cases = [
     [grokAccounts.defaultDir(), /own Grok home/],
     [other, /not a Grok key account Kosmos made/],
-    [nodePath.join(SANDBOX, grokAccounts.DIR_PREFIX + 'nosuch'), /not a Grok key account Kosmos made/],
+    [nodePath.join(SANDBOX, grokAccounts.DIR_PREFIX + 'nosuch'), /folder is gone from this computer; add the account again/],
   ];
   for (const [dir, want] of cases) {
     const r = await post('/api/accounts/grok/key', { dir, key: 'xai-anykey-11389abcd' });

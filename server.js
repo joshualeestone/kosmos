@@ -4884,7 +4884,9 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       const refusal = () => {
         let st = null;
         try { st = fs.lstatSync(clean); } catch { st = null; }
-        if (!st || st.isSymbolicLink() || !st.isDirectory()) return notOurs;
+        // A folder that is gone is said as that (an unlisted row can name one), so the person knows the next step.
+        if (!st) return `that ${providerLabel} account's folder is gone from this computer; add the account again in Settings > AI Models`;
+        if (st.isSymbolicLink() || !st.isDirectory()) return notOurs;
         let who = null;
         try { who = mod.identityOf(clean); } catch { who = null; }
         let signInFile = false;
