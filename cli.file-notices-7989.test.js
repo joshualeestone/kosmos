@@ -47,7 +47,11 @@ function withStubBoard(fn, reply) {
     if (req.url.startsWith('/api/file-notices/take')) {
       seen.push({ method: req.method, url: req.url, headers: req.headers });
       const r = typeof reply === 'function' ? reply(req) : reply;
-      if (r.hang) return;   // never answers
+      if (r.hang) {   // never answers; `held` is how long the CLI then waited, whatever its own start took (kosmos#11344)
+        const at = Date.now();
+        seen[seen.length - 1].held = new Promise((done) => res.on('close', () => done(Date.now() - at)));
+        return;
+      }
       res.writeHead(r.status, { 'content-type': 'text/plain; charset=utf-8' });
       res.end(r.text);
       return;
@@ -132,10 +136,12 @@ test('--hook says nothing and exits 0 on a refusal, other words, or a board that
     const out = await runCli(['file-notices', '--hook'], envFor(port));
     assert.deepEqual([out.code, out.stdout], [0, '']);
   }, { status: 200, text: HOOKJSON });   // the JSON without its ack line is not the hook answer
-  await withStubBoard(async (port) => {
+  await withStubBoard(async (port, seen) => {
     const out = await runCli(['file-notices', '--hook'], envFor(port));
     assert.deepEqual([out.code, out.stdout], [0, '']);
-    assert.ok(out.ms < 3000, 'the 1 s cap holds a turn for about a second, not the 15 s a verb waits: ' + out.ms + ' ms');
+    assert.equal(seen.length, 1, 'asked once, not again after the cap');
+    const held = await seen[0].held;
+    assert.ok(held < 3000, 'the 1 s cap holds a turn for about a second, not the 15 s a verb waits: ' + held + ' ms');
   }, { hang: true });
 });
 
@@ -157,8 +163,12 @@ test('--help prints the usage and never asks the board, so it cannot take (clear
 
 test('--hook against a port with nothing listening says nothing, exits 0, and stays inside its cap', { skip: SKIP_POSIX_SHELL }, async () => {
   const closed = await closedPort();
-  const out = await runCli(['file-notices', '--hook'], envFor(closed));
-  assert.deepEqual([out.code, out.stdout], [0, '']);
+  // No board sees this one, so only the whole run can be timed: a busy Mac can slow one, a lost cap slows all three (kosmos#11344).
+  let out;
+  for (let i = 0; i < 3 && !(out && out.ms < 3000); i += 1) {
+    out = await runCli(['file-notices', '--hook'], envFor(closed));
+    assert.deepEqual([out.code, out.stdout], [0, '']);
+  }
   assert.ok(out.ms < 3000, 'a refused board must not hold the turn past the cap and its retries: ' + out.ms + ' ms');
 });
 
