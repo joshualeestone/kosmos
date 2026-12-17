@@ -803,8 +803,10 @@ function read(sessionName) {
 /* kosmos#11392: a deleted agent's reports go with it (engine/delete-leftover.js), so a new agent made later under the
    name does not start out reading the old one's last report. Measured on Windows: an old agent's automatic "blocked,
    not signed in" line made a new Grok agent of the same name read Sign-in Issue from birth, and every message to it
-   was held on that card state, so no turn could ever run to replace the line. Only Delete calls this; a removal keeps
-   the file for a Restore. True when the file is gone (or was never there). */
+   was held on that card state, so no turn could ever run to replace the line. Delete calls this, and create calls it
+   again before a new agent takes the name (for a file a Delete before this fix left); a removal keeps the file for a
+   Restore. True when the file is gone (or was never there); false when it would not go, or the name has no key
+   (store.safeKey throws on a name with no letters or digits left). */
 function forget(sessionName) {
   let file;
   try { file = fileFor(sessionName); } catch { return false; }
