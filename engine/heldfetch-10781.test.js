@@ -37,8 +37,9 @@ const MANIFEST = (v = '2.1.351', extra = {}) => ({ version: v, platforms: { [KEY
 function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null, stall = false } = {}) {
   const asked = [];
   const body = (text) => (async function* () { yield Buffer.from(text); })();
-  const get = async (url) => {
+  const get = async (url, o = {}) => {
     asked.push(url);
+    if (url !== hf.PASSED_URL && o.redirect !== 'error') throw new Error('a request to Claude Code\'s host would follow a redirect: ' + url);
     if (throws) throw new Error('offline');
     if (url === hf.PASSED_URL) return { ok: passedStatus === 200, status: passedStatus, body: body(typeof passed === 'string' ? passed : JSON.stringify(passed)) };
     if (url.endsWith('/manifest.json')) return { ok: manifestStatus === 200, status: manifestStatus, body: body(JSON.stringify(manifest)) };
@@ -75,7 +76,7 @@ test('#10781 2a: the checked version is fetched from Claude Code\'s own host, ch
   assert.equal(held.pick('/own/claude', { root: r }).bin, path.join(r, '2.1.351', 'claude'), 'the next start would not run the fetched copy');
   assert.ok(fs.existsSync(path.join(r, '2.1.341', 'claude')), 'the version it replaced was not kept');
   assert.deepEqual(leftovers(r), []);
-  assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.DONE, version: '2.1.351', was: '2.1.341' });
+  assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.DONE, version: '2.1.351', was: '2.1.341', repaired: false });
 });
 
 test('#10781 2a: only the new and the replaced version are kept when no agent uses another, and only version folders are ever removed', { skip: HOLD_OFFERED }, async () => {
@@ -140,6 +141,7 @@ test('#10781 2a: a wrong checksum, a failed download or a missing signature chan
     ['stalls after the first bytes', stand({ stall: true }), { idleMs: 50 }, hf.WHY.DOWNLOAD],
     ['unsigned', stand(), { verify: () => false }, hf.WHY.UNSIGNED],
     ['unsigned, asynchronously', stand(), { verify: async () => false }, hf.WHY.UNSIGNED],
+    ['checked, but it does not start here', stand(), { starts: async () => false }, hf.WHY.WONT_RUN],
     ['the signature check fails outright', stand(), { verify: async () => { throw new Error('codesign gone'); } }, hf.WHY.UNSIGNED],
   ];
   for (const [label, s, extra, why] of cases) {
@@ -206,8 +208,10 @@ test('#10781 2a: on a Mac the signature check is the default, elsewhere none', (
 test('#10781 2a: this computer\'s build name, from a fixed list', () => {
   assert.equal(hf.platformKey('darwin', 'arm64'), 'darwin-arm64');
   assert.equal(hf.platformKey('linux', 'x64', '2.39'), 'linux-x64');
-  assert.equal(hf.platformKey('linux', 'x64', null), 'linux-x64-musl', 'a Linux without glibc would get a program it cannot run');
+  assert.equal(hf.platformKey('linux', 'x64', null), null, 'a Linux that cannot say whether it has glibc would get a program that may not start');
   assert.equal(hf.platformKey('win32', 'x64'), null, 'the hold is not offered on Windows');
+  assert.equal(hf.platformKey('linux', 'x64', false), 'linux-x64-musl', 'a report that positively has no glibc');
+
   assert.equal(hf.platformKey('linux', 'ia32', '2.39'), null);
 });
 
