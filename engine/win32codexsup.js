@@ -279,6 +279,9 @@ function cliHomeOf(env) {
   const e = env || {};
   return String(e.GEMINI_CLI_HOME || '') + '\n' + String(e.GROK_HOME || '');
 }
+/* kosmos#11389: how many turns in a row may run on the last env while the Gemini key home cannot be made. A passing
+   lock clears within a turn or two; a home that stays broken must not hold the agent for good. */
+const KEPT_ENV_TURNS = 3;
 /* kosmos#11389: the account key a Gemini or Grok turn env carries ('' when none). Compared, never logged. */
 function keyOf(env) {
   const e = env || {};
@@ -366,6 +369,7 @@ function superviseCodexStreaming(spec, opts) {
   let turnEnv = null;
   let rekey = null;          // kosmos#11389: rebuilds turnEnv with the account's key as it is now (Gemini/Grok only)
   let keptEnvSaid = false;   // kosmos#11389: the kept-env line was said for the current spell of key-home failures
+  let keptTurns = 0;         // kosmos#11389: turns kept on the last env in the current spell (capped at KEPT_ENV_TURNS)
   let rekeyFailSaid = false; // kosmos#11389: the rebuild-failed line was said for the current spell of failed rebuilds
   const queue = [];
   let turning = false;
@@ -452,6 +456,7 @@ function superviseCodexStreaming(spec, opts) {
         return { env, pinFailed };
       };
       keptEnvSaid = false;
+      keptTurns = 0;
       rekeyFailSaid = false;
       turnEnv = rekey().env;   // a pinFailed here is not kept: at the start there is no earlier env to fall back on
     }
@@ -597,9 +602,14 @@ function superviseCodexStreaming(spec, opts) {
         const next = got && got.env && typeof got.env === 'object' ? got.env : null;
         if (next) {
           const moved = cliHomeOf(next) !== cliHomeOf(turnEnv);
-          if (moved && got.pinFailed === true && keyOf(next) === keyOf(turnEnv)) {
+          /* A spell is capped at KEPT_ENV_TURNS kept turns: a key home that stays broken (its settings deleted and not
+             writable) would otherwise hold the agent on it for good, so after that the new build is taken. */
+          if (moved && got.pinFailed === true && keyOf(next) === keyOf(turnEnv) && keptTurns < KEPT_ENV_TURNS) {
+            keptTurns += 1;
             if (!keptEnvSaid) { keptEnvSaid = true; say('kept-env', 'its key home could not be set up this turn, so it ran on the one the last turn used'); }
           } else {
+            if (keptTurns >= KEPT_ENV_TURNS && got.pinFailed === true) say('kept-env-ended', 'its key home still could not be set up after ' + KEPT_ENV_TURNS + ' turns, so it moves to the home it can use');
+            keptTurns = 0;
             keptEnvSaid = false;
             if (moved) {
               if (threadId) say('fresh-session', 'its CLI keeps its sessions in another folder now (its key came or went, or its settings changed), so it starts a fresh conversation');

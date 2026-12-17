@@ -33,7 +33,9 @@ Consequences named so they are not surprises:
 - The one exception is reported, never guessed: `win32keyed.turnEnv` calls `onPinFailed` when a Gemini key home was
   needed and could not be made (an antivirus or indexer holding its settings). Then, if the key is the same and the last
   turn ran in a key home, that turn keeps the last env (said once per spell as `kept-env`), and the next good build is
-  taken. An earlier version kept the last env whenever the home moved with the same key; that inferred a write failure
+  taken. A spell is capped at 3 kept turns (`KEPT_ENV_TURNS`): a key home that stays broken (its settings deleted and
+  not writable) would otherwise hold the agent on it for good, so the 4th takes the new build, says `kept-env-ended`
+  and starts a fresh conversation. An earlier version kept the last env whenever the home moved with the same key; that inferred a write failure
   from the env's shape and stuck an agent on a login home after the person chose a Google login in their own gemini.
 - The hook file in the Grok home (for a default-account agent, the person's own ~/.grok) is checked every turn
   instead of every start, so if something else keeps changing it Kosmos puts its own back each turn. That is what the

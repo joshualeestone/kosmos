@@ -329,6 +329,20 @@ test('kosmos#11389: a key home that could not be made keeps the last env for tho
   assert.equal(g.said('fresh-session'), 0);
 });
 
+test('kosmos#11389: a key home that stays broken is kept for 3 turns at most, then the home it can use is taken and said', async (t) => {
+  const now = { key: 'K', home: 'C:/keyhome' };
+  const g = geminiTurns(t, now);
+  await g.turn('a');
+  Object.assign(now, { home: null, pinFailed: true });   // the key home stays broken
+  await g.turn('b');
+  await g.turn('c');
+  await g.turn('d');
+  await g.turn('e');
+  assert.deepEqual(g.homes, ['C:/keyhome', 'C:/keyhome', 'C:/keyhome', 'C:/keyhome', null], 'three kept turns, then the move');
+  assert.equal(g.said('kept-env-ended'), 1, 'the end of the spell is said');
+  assert.equal(g.said('fresh-session'), 1, 'and the move starts a fresh conversation');
+});
+
 test('kosmos#11389: a key home that could not be made with a DIFFERENT key is not kept (the key change wins)', async (t) => {
   const now = { key: 'K1', home: 'C:/keyhome' };
   const g = geminiTurns(t, now);
