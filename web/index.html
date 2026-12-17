@@ -16400,12 +16400,11 @@ window.kosmosMeasureScrollbarWidth();
         <div class="frow">
           <input type="text" id="acct-compat-profile" autocomplete="off" spellcheck="false" maxlength="64" aria-label="AWS profile name" placeholder="For example, bedrock">
         </div>
-        <p class="fhint" style="margin:6px 0 0;">A profile from the AWS settings on the computer running Kosmos. Pick one that can reach Bedrock and nothing else, because your agents can do whatever it allows.</p>
+        <p class="fhint" style="margin:6px 0 0;">Use one that can only reach Bedrock. Your agents can do whatever it allows.</p>
         <label class="flabel" for="acct-compat-region" style="margin-top:8px;">Region</label>
         <div class="frow">
           <select id="acct-compat-region" aria-label="AWS region"></select>
         </div>
-        <p class="fhint" style="margin:6px 0 0;">If your company uses single sign-on, sign in first on that computer: <code style="white-space:nowrap;">aws sso login --profile</code> and the profile's name.</p>
       </div>
       <label class="flabel" for="acct-compat-name" style="margin-top:8px;">Name (optional)</label>
       <div class="frow">
@@ -40272,9 +40271,16 @@ function acctCompatShow(which) {
     const aws = w.kind === 'aws';
     const kb = document.getElementById('acct-compat-keybox'); if (kb) kb.hidden = aws;
     const ab = document.getElementById('acct-compat-awsbox'); if (ab) ab.hidden = !aws;
+    /* #9760 (Mona's pass on Josh's 12-17 10:21 ruling, only what a person needs to use it): a Bedrock form is the
+       profile, the region and Add. No intro (they just chose AWS Bedrock) and no name (the row shows the profile and
+       region, which tell two accounts apart); the key vendors keep both. */
+    const runsEl = document.getElementById('acct-compat-runs');
+    const intro = runsEl && runsEl.closest('p'); if (intro) intro.hidden = aws;
+    const nameEl = document.getElementById('acct-compat-name');
+    const nameRow = nameEl && nameEl.closest('.frow'); if (nameRow) nameRow.hidden = aws;
+    const nameLabel = document.querySelector('label[for="acct-compat-name"]'); if (nameLabel) nameLabel.hidden = aws;
+    if (aws && nameEl) nameEl.value = '';   // a name typed for another provider is not sent with a Bedrock account
     if (aws) {
-      set('acct-compat-runs', w.name + ' agents run on Claude Code, through your own AWS account.');
-      set('acct-compat-bills', 'Kosmos keeps only the profile name and the region, never an AWS key, and AWS bills your account for what your agents use.');
       const sel = document.getElementById('acct-compat-region');
       if (sel) {
         const keep = sel.value;
@@ -40545,13 +40551,13 @@ document.getElementById('acct-compat-go').addEventListener('click', async () => 
     nameField.value = '';
     if (profileField) profileField.value = '';
     const unknown = !!(out && out.connection && out.connection.state === 'unknown');
-    const goldBox = frCheckRow({ state: unknown ? 'unknown' : 'ok', title: unknown ? vName + ' account saved' : vName + ' is connected',
+    /* #9760: decided by the check's own profileFound flag, not its words. A found profile is the normal case: a check mark
+       and "account saved", nothing more (Mona's pass, 12-17). Any other answer (a check that could not run, say) keeps
+       the question mark and says its own reason. */
+    const awsFound = aws && !!(out && out.connection && out.connection.profileFound === true);
+    const goldBox = frCheckRow({ state: unknown && !awsFound ? 'unknown' : 'ok', title: unknown || aws ? vName + ' account saved' : vName + ' is connected',
       detail: aws
-        /* #9760: decided by the check's own profileFound flag, not its words: only a found profile gets the sentence
-           below; any other answer (a check that could not run, say) says its own reason. */
-        ? (!(out && out.connection && out.connection.profileFound === true) && out && out.connection && out.connection.because
-          ? 'It is saved. ' + asSentence(out.connection.because)
-          : 'The profile is on this computer. AWS itself is asked when an agent first uses it, so if its sign-in has run out, that agent says so.')
+        ? (!awsFound && out && out.connection && out.connection.because ? 'It is saved. ' + asSentence(out.connection.because) : '')
         : unknown
           ? 'It is saved, but ' + vName + ' did not answer just now. It is checked again when an agent uses it.'
           : vName + ' accepted the key.' });
@@ -68770,8 +68776,11 @@ async function paintModelPicker(a) {
      provider's path, so the next agent's block comes back. */
   const modelStep = document.getElementById('d-model-row') && document.getElementById('d-model-row').closest('.mstep');
   const neverRec = !!(a && a.neverRecorded === true);
-  if (modelStep) modelStep.hidden = neverRec;
-  if (neverRec) {
+  /* #9760 (Mona's pass, 12-17): a Bedrock agent's menu has one choice and the model is in bold on the Runs on card, so
+     the block could only repeat it. Hidden the same way. */
+  const bedrockOne = !!(a && a.account && a.account.provider === 'bedrock');
+  if (modelStep) modelStep.hidden = neverRec || bedrockOne;
+  if (neverRec || bedrockOne) {
     OPENAI_DETAIL_GEN += 1;   // an OpenAI models fetch for the previous agent must not land in the hidden block
     sel.disabled = true;
     go.disabled = true;
@@ -69372,9 +69381,9 @@ async function paintAccountPicker(a) {
        the same cache without re-checking -- promising a retry that does not happen is
        the very not-true claim this branch exists to avoid. Same no-promise phrasing
        as the board-summary "We could not check your accounts just now." */
-    // #9760: a Bedrock account's check is local and never confirms AWS's sign-in, so this is its normal state, not a fault.
+    // #9760: a Bedrock account's check is local and never confirms AWS's sign-in, so this is its normal state and says nothing.
     msg.textContent = acctLive && acctLive.authMode === 'aws'
-      ? 'AWS checks the sign-in when this agent runs.'
+      ? ''
       : 'We could not check just now whether the account this agent runs on is signed in.';
   } else if (msg && !msg.textContent && world.isKeyed && !currentDir) {
     /* #2338/#1492: the picker is LIVE (there are movable OpenAI accounts, so `ours` is
@@ -69748,7 +69757,7 @@ function paintProviderPicker(a) {
   SWITCH_MODEL_GEN += 1;   // review 2: an OpenAI list still loading for the agent before never lands on this one
   /* #5091: the menu is about to show this agent's own provider, so its own rows show: synchronously, for every runner
      (an Antigravity or Muse agent's account picker returns early, before the refill that would also do this). */
-  { const cur0 = document.getElementById('d-current-rows'); if (cur0) cur0.hidden = false; for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = h.id === 'd-model-restart-hint' && !!a && a.neverRecorded === true; }   // #5491: no model control, so no line about changing it
+  { const cur0 = document.getElementById('d-current-rows'); if (cur0) cur0.hidden = false; for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = h.id === 'd-model-restart-hint' && !!a && (a.neverRecorded === true || !!(a.account && a.account.provider === 'bedrock')); }   // #5491: no model; #9760: nor for Bedrock's one model control, so no line about changing it
   const current = providerOf(a);
   /* kosmos#990: the row states what the agent IS on. The two real providers
      are both selectable -- the current one has to be, or it could not be
@@ -70038,7 +70047,7 @@ function fillSwitchAccounts() {
     const other = !!CURRENT && !!prov.value && prov.value !== providerOf(CURRENT);
     const cur = document.getElementById('d-current-rows'); if (cur) cur.hidden = other;
     // Round 2: the two lines under the block describe ITS controls (model change, account move); they go with it.
-    for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = other || (h.id === 'd-model-restart-hint' && !!CURRENT && CURRENT.neverRecorded === true);   // #5491
+    for (const h of document.querySelectorAll('.d-current-hint')) h.hidden = other || (h.id === 'd-model-restart-hint' && !!CURRENT && (CURRENT.neverRecorded === true || !!(CURRENT.account && CURRENT.account.provider === 'bedrock')));   // #5491; #9760
   }
 
   /* Hidden for THREE reasons, and the condition below names all of them because a

@@ -125,7 +125,7 @@ test('the explainer names the way in, once, and only for the never-recorded stat
   /* #5491: the model block said the state and the way in a second time, under the explainer that already does. For a
      never-recorded agent it is now hidden whole, and its repeat of the sentence is gone (an absence pin, so it cannot
      quietly come back). */
-  assert.match(PAGE, /if \(modelStep\) modelStep\.hidden = neverRec;/,
+  assert.match(PAGE, /if \(modelStep\) modelStep\.hidden = neverRec \|\| bedrockOne;/,   // #9760: Bedrock's one model too
     'the model block is no longer hidden for a never-recorded agent, so the card says the state twice again');
   assert.doesNotMatch(PAGE, /so its model cannot change here/,
     'the model block repeats the explainer again (#5491)');
