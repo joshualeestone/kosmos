@@ -15,14 +15,14 @@
       "line": "When a Claude agent asks you about a step that was refused, you now see its question instead of its raw screen."
     },
     {
-      "icon": "tasks",
-      "title": "Task messages keep their line breaks",
-      "line": "A message in a task's conversation keeps its line breaks, so a list still reads as a list."
+      "icon": "list",
+      "title": "Reminders reach an agent that is waiting",
+      "line": "A reminder an agent set for itself now arrives even while it waits for your answer, whichever AI it runs on."
     },
     {
       "icon": "tasks",
-      "title": "See when a wait was last checked",
-      "line": "When an agent has checked today that a task should keep waiting, the task now says at what time."
+      "title": "Task messages keep their line breaks",
+      "line": "A message in a task's conversation keeps its line breaks, so a list still reads as a list."
     },
     {
       "icon": "swarm",
