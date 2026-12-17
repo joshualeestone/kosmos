@@ -77,9 +77,11 @@ const useAccount = (name, dir) => {
       /* The accounts as the board gives them, with the one thing it cannot know here: that the main account can take a
          move (its live sign-in check needs a real Claude). */
       await p.route('**/api/accounts*', async (r) => {
-        const got = await r.fetch(); const body = await got.json();
-        for (const a of body.accounts || []) if (a.isDefault) a.bulkTargetable = true;
-        return r.fulfill({ response: got, json: body });
+        try {
+          const got = await r.fetch(); const body = await got.json();
+          for (const a of body.accounts || []) if (a.isDefault) a.bulkTargetable = true;
+          await r.fulfill({ response: got, json: body });
+        } catch { /* the page closed with the request still out (kosmos#6022) */ }
       });
       await p.goto(URL);
       await p.waitForSelector('#grid .acard', { state: 'attached' });
