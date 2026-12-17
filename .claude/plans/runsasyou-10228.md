@@ -1,0 +1,12 @@
+# runsasyou-10228: the Add a provider dialog drops the line about what an agent can read
+
+**Finished looks like:** the dialog goes from its intro straight to the Provider menu, and the privacy policy carries the sentence.
+
+**Why:** Josh, 2026-12-17 10:21: nothing in the app a person does not need in order to use it. Splinter ruled the same morning (#10228) that this sentence
+moves to the privacy policy. It is in chaoskosmos-site PR #270, which waits on Josh's yes.
+
+**The call:** this does not wait for that PR. Nothing in the app depends on it, and the ruling is made.
+
+**Weakest premise** (Splinter's): that nobody needs this at the moment of connecting. If someone is surprised by it, it comes back as one short line.
+
+**Not here:** the intro above it, which goes with the Bedrock branch (#9760), because that branch rewrites it.

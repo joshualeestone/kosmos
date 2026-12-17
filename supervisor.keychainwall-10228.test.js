@@ -644,17 +644,12 @@ test('behind the wall launchd refuses its job list; outside the wall, in the sam
     'CONTROL: the same profile without its first process-information rule is answered, so the refusal is that rule\'s');
 });
 
-/* The ruling's step 4: one plain sentence in the place a person sets up a provider tool. Pinned from the shipped page. */
-test('the Add a provider dialog says, once and plainly, that an agent runs as the person', () => {
+/* The ruling's step 4 put one sentence about this in the Add a provider dialog. Taken out 2026-12-17 (Splinter, on Josh's ruling
+   that the app shows only what a person needs to use it): the privacy policy says it instead. */
+test('the Add a provider dialog does not explain what an agent can read', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
   const start = page.indexOf('id="acct-add-modal"');
   const dialog = page.slice(start, page.indexOf('id="acct-provider-field"', start));
-  assert.ok(start > 0 && dialog.length > 0 && dialog.length < 4000, 'the dialog\'s opening lines were found');
-  const m = /<p class="rm-small" id="acct-runs-as-you">([^<]+)<\/p>/.exec(dialog);
-  assert.ok(m, 'the sentence is in the dialog, above the provider picker');
-  assert.equal(m[1], 'An agent runs as you on this computer: it can read the files and the saved passwords that you can.');
-  assert.equal(page.split('id="acct-runs-as-you"').length - 1, 1, 'one such element on the page');
-  assert.ok(dialog.indexOf('id="acct-add-in"') < dialog.indexOf('id="acct-runs-as-you"'), 'after the intro');
-  // It leaves with the form on Success and returns on close; nothing else (Sign in again included) hides it.
-  assert.equal(page.split("'acct-runs-as-you'").length - 1, 2, 'named by the Success hide list and the close restore list only');
+  assert.ok(start > 0 && dialog.includes('id="acct-add-in"') && dialog.length < 4000, 'the dialog\'s opening lines were found');
+  assert.doesNotMatch(dialog, /runs as you|saved passwords/);
 });
