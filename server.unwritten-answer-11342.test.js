@@ -3,7 +3,7 @@ require('./test-support/tmpscope');   // #4273: this file's temp dirs are remove
 
 /**
  * kosmos#11342, through the REAL thread routes: an answer that went to the agent but could not be written into the
- * conversation closes the question's buttons all the same. The page and both apps draw them from a row's `options` and
+ * conversation closes the question's buttons all the same. The page and the apps draw them from a row's `options` and
  * close them on the person's next row; with no row written, the board serves the question without its `options`.
  *
  *   node --test server.unwritten-answer-11342.test.js
@@ -53,11 +53,11 @@ async function withAgent(name, fn) {
     chat.accountHeldVerdict = () => null;
     await fn({
       ask: (at, options) => assert.equal(real.a(chat.DIRECT, name, { from: name, text: 'Which?', wire: null, at, options }).recorded, true),
-      answer: async (state, { written = false, body = {} } = {}) => {
-        chat.deliverAsync = chat.deliverAutomaticAsync = async () => ({ state, at: new Date().toISOString(), because: state === PLACED ? null : 'a reason', paneState: null, paneNote: null });
+      answer: async (state, { written = false, body = {}, at = new Date().toISOString(), to = url } = {}) => {
+        chat.deliverAsync = chat.deliverAutomaticAsync = async () => ({ state, at, because: state === PLACED ? null : 'a reason', paneState: null, paneNote: null });
         if (!written) chat.appendMessage = () => ({ recorded: false, because: 'we could not write this conversation down on this computer' });
         try {
-          const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Yes', ...body }) });
+          const r = await fetch(to, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Yes', ...body }) });
           const out = await r.json();
           assert.equal(r.status, 200, JSON.stringify(out));
           assert.deepEqual([out.delivery.state, out.recorded], [state, written]);
@@ -72,6 +72,24 @@ async function withAgent(name, fn) {
   }
 }
 const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+
+test('#11342: it is the time the words went that counts, and the name in any case', async () => {
+  await withAgent('four11342', async (a) => {
+    const [first, sent, next] = [ago(60), ago(30), ago(20)];
+    a.ask(first, ['Yes', 'No']);
+    a.ask(next, ['A', 'B']);   // asked after the words went, and before the send was over
+    await a.answer(PLACED, { at: sent, to: `${base}/api/agent/Four11342/thread` });
+    assert.equal(await a.open(), next, 'a question asked after the answer went lost its buttons');
+    await a.answer(PLACED, { at: next });
+    assert.equal(await a.open(), null, 'the same millisecond is the question it answers');
+  });
+  await withAgent('five11342', async (a) => {
+    const first = ago(60);
+    a.ask(first, ['Yes', 'No']);
+    await a.answer(PLACED, { to: `${base}/api/agent/Five11342/thread` });
+    assert.equal(await a.open(), null, 'sent under another spelling of the name');
+  });
+});
 
 for (const [state, name] of [[PLACED, 'one11342'], [UNCONFIRMED, 'two11342']]) {
   test(`#11342: an answer that is ${state} but not written closes its question, and a newer question opens`, async () => {

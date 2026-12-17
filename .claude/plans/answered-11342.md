@@ -19,3 +19,10 @@
 - server.unwritten-answer-11342.test.js: the real routes and the page's own rule. Red on main's code, and red for each part of the
   rule taken out in turn (automatic, refused, written, unconfirmed, another agent's, for ever).
 - Not seen on a phone: the apps' rules are unchanged and read the same `options`.
+
+## Review round 1 (blind, opus): no blocker, no warning, five nits
+- Fixed: the time is kept under the name in any letter case. A test pins that the time the words went is what counts.
+- So: Android has no answer buttons until PR #11341 merges; its code was read, and it draws them from the same `options`.
+- Left: a question the board files late with an older time than the answer loses its buttons; it can be answered by typing.
+- Left: a page that already holds the question among its loaded earlier messages keeps it until it reads them again. That needs 200
+  newer messages with none from the person.
