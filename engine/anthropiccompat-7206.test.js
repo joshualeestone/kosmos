@@ -472,7 +472,7 @@ test('#9760: the Bedrock check is local: it reads only AWS section names, sends 
     assert.equal(r.profileMissing, true);
     fs.appendFileSync(nodePath.join(awsHome, '.aws', 'config'), '[profile acme]\nsso_session = s\n');
     r = await compat.validateLive(ep);
-    assert.equal(r.state, compat.STATE.UNKNOWN, 'a profile that exists is not proof AWS accepts it'); assert.equal(r.because, 'Set up here. AWS checks it when an agent starts.');
+    assert.equal(r.state, compat.STATE.UNKNOWN, 'a profile that exists is not proof AWS accepts it'); assert.equal(r.because, 'Set up');
     assert.equal(r.profileFound, true, '#9760: the saved message reads this flag'); assert.equal(r.profileMissing, undefined);
     // A credentials-file profile counts too; the default profile is named "default" in both files.
     fs.writeFileSync(nodePath.join(awsHome, '.aws', 'credentials'), '[keyed]\naws_access_key_id = AKIAEXAMPLE\n');

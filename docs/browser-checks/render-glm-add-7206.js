@@ -265,12 +265,14 @@ const chk = (ok, label, extra) => {
   const aws = await q(() => ({
     keyHidden: document.getElementById('acct-compat-keybox').hidden,
     awsShown: !document.getElementById('acct-compat-awsbox').hidden,
+    // #9760 (Mona 12-17): what a person sees, not the flow's textContent, which still holds hidden text.
+    seen: document.getElementById('acct-compat-flow').innerText.replace(/\s+/g, ' ').trim(),
     regions: [...document.getElementById('acct-compat-region').options].map((o) => o.value),
   }));
   chk(fbr.shown && aws.keyHidden && aws.awsShown && fbr.focus === 'acct-compat-profile', 'AWS Bedrock: the key field is hidden, profile and region shown, profile focused', JSON.stringify({ aws, focus: fbr.focus }));
   chk(JSON.stringify(aws.regions) === JSON.stringify(['us-east-1', 'us-east-2', 'us-west-2']), 'AWS Bedrock: the regions are the board\'s', JSON.stringify(aws.regions));
-  chk(/through your own AWS account/.test(fbr.words) && /never an AWS key/.test(fbr.words) && !/Kimi|pointed at/.test(fbr.words.replace(/Kimi API key[^.]*/g, '')),
-    'AWS Bedrock: the form is in AWS Bedrock\'s words', fbr.words);
+  chk(/can only reach Bedrock/.test(aws.seen) && !/agents run on|never an AWS key|single sign-on|computer running Kosmos|Name \(optional\)/.test(aws.seen) && !/Kimi|pointed at/.test(aws.seen),
+    'AWS Bedrock: the form shows the profile with its one line, the region and Add, nothing else', aws.seen);
   await q(() => { window.__posts.length = 0; document.getElementById('acct-compat-go').click(); });
   await settle();
   const brEmpty = await q(() => ({ posts: window.__posts.length, msg: document.getElementById('acct-compat-msg').textContent }));
@@ -280,7 +282,7 @@ const chk = (ok, label, extra) => {
     document.getElementById('acct-compat-key').value = 'sk-left-behind-0000';   // a key left in the hidden field must not travel
     document.getElementById('acct-compat-profile').value = 'bedrock-only';
     document.getElementById('acct-compat-region').value = 'us-west-2';
-    window.__addAnswer = { status: 200, body: { ok: true, connection: { state: 'unknown' } } };
+    window.__addAnswer = { status: 200, body: { ok: true, connection: { state: 'unknown', profileFound: true, because: 'Set up' } } };   // the server's answer for a found profile (anthropiccompat validateLive)
     document.getElementById('acct-compat-go').click();
   });
   await settle();
@@ -288,7 +290,7 @@ const chk = (ok, label, extra) => {
   chk(pbr.length === 1 && pbr[0].vendor === 'bedrock' && pbr[0].profile === 'bedrock-only' && pbr[0].region === 'us-west-2' && !('key' in pbr[0]),
     'AWS Bedrock: the post carries vendor, profile and region, and no key', JSON.stringify(pbr));
   const fbr2 = await form();
-  chk(fbr2.success && /AWS Bedrock account saved/.test(fbr2.successText) && /asked when an agent first uses it/.test(fbr2.successText), 'AWS Bedrock: the success view says it is saved and AWS is asked later', fbr2.successText);
+  chk(fbr2.success && /AWS Bedrock account saved/.test(fbr2.successText) && !/\?|asked when|profile is on this computer/.test(fbr2.successText), 'AWS Bedrock: the success view says it is saved, with a check mark and nothing more (#9760, Mona 12-17)', fbr2.successText);
   await q(() => { window.__addAnswer = null; frPaintCompat(); }); await settle();
   const tb = await tiles();
   chk(tb.bedrock && tb.bedrock.soon === 'Add in Settings' && tb.kimi && tb.kimi.soon === 'Coming soon', 'AWS Bedrock only: its setup row reads Add in Settings, Kimi\'s Coming soon', JSON.stringify(tb));
@@ -323,8 +325,11 @@ const chk = (ok, label, extra) => {
     awsShown: !document.getElementById('acct-compat-awsbox').hidden,
     profile: document.getElementById('acct-compat-profile').value,
     focus: document.activeElement && document.activeElement.id,
+    introShown: !document.getElementById('acct-compat-runs').closest('p').hidden,
+    nameShown: !document.getElementById('acct-compat-name').closest('.frow').hidden && !document.querySelector('label[for="acct-compat-name"]').hidden,
   }));
   chk(!back.keyHidden && !back.awsShown && back.profile === '' && back.focus === 'acct-compat-key', 'AWS Bedrock then Kimi: the key field is back, the profile cleared', JSON.stringify(back));
+  chk(back.introShown && back.nameShown, 'AWS Bedrock then Kimi: Kimi keeps its intro and its name field (#9760 hides them for Bedrock only)', JSON.stringify(back));
 
   chk(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();

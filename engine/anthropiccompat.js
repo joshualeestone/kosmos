@@ -391,7 +391,7 @@ function awsProfileCheck(ep) {
   if (!names.has(ep.profile)) return { state: STATE.NONE, profileMissing: true, because: `this computer's AWS settings have no profile called ${ep.profile}` };
   /* #9760: shown whole as the account's line in Settings, under the line that already names the profile and region,
      so it is short and says only who checks (Mona's design review, card 14:44 UTC 12-17). */
-  return { state: STATE.UNKNOWN, profileFound: true, because: 'Set up here. AWS checks it when an agent starts.' };
+  return { state: STATE.UNKNOWN, profileFound: true, because: 'Set up' };   // #9760: Mona's pass 12-17, it does not claim AWS said yes
 }
 
 const CACHE_MS = 20000;
