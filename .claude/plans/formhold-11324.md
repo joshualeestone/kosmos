@@ -1,6 +1,6 @@
 # formhold-11324: Claude's part does not move the page while another provider's form is open
 
-Addresses #11324. Built on interruptfold-11253 (PR #11322); rebased onto main and opened only once that is in.
+Addresses #11324. Built on interruptfold-11253 (PR #11322), which is in main.
 
 **Finished looks like:** with another provider's form open in first-run setup, nothing Claude's box does takes that form out of view: not a failed sign-in, not the code step, not its link, not the answer to Connect or a refused Cancel. What was held back is brought into view once, later. With no other form open everything is as it was.
 
@@ -15,7 +15,7 @@ Addresses #11324. Built on interruptfold-11253 (PR #11322); rebased onto main an
 - **An interruption keeps #11322's own rule** (shown the first time the step is met).
 
 ## Weakest part
-Closing the other form can be its success ("Grok is connected"), and the page then moves to Claude's box. Whether that takes the success line out of view is not measured yet. If it does, the success case should wait for the next visit to the step.
+"The other form closed because it is done" is read from the providers' own lines: one of them says something new. A provider that succeeds without a new line would let the page move to Claude's box. None does today.
 
 What is owed lives in the page: after a reload an old failure is met on arriving and does not move the page, as on main.
 
@@ -26,9 +26,17 @@ What is owed lives in the page: after a reload an old failure is met on arriving
 
 All three are from reading the code. The page check tries each one.
 
+## Found by the first browser run (2026-12-17, before the rebase: Mac 244 of 276, Linux 243)
+- **"Grok is connected" was pushed out of view** when a held-back failure was shown on closing. The page now stays with that line, and the failure is shown on the next visit.
+- **A refused Cancel never said why.** The reason was written and then cleared by the paint after it. This is on main too. It is now written after the paint.
+- **Back on the step before the board has answered**, the box is still empty, and that counted as having shown the failure. After the step was left, only the board's answer shows it. The check answered at once and could not see this; it now answers after 150 ms.
+- Two of the new cases were too strict: the page takes the form up by what the footer grew (that keeps the field in view), and the code step is brought into view on every visit, as on main.
+
+## Decisions on the rest of the card
+- **An OpenAI form stays open after the step is left** (Gemini's, Grok's and Meta's close). It keeps holding Claude's box back on every visit until it closes: it is still the form the person was in.
+
 ## Still to do
-- Run the page check (sections 8, 8b, 8c of `render-connect-linux-stuck-5449.js`), each control included, Mac and Linux.
-- The weakest part above, and an OpenAI form that stays open after leaving the step.
+- The second run, Mac and Linux.
 
 ## Checks so far
-`server.connect.test.js` (76) and four more connect and guard test files (41) pass. Nothing run in a browser yet.
+`server.connect.test.js` (76) and eleven more test files that touch these functions pass.

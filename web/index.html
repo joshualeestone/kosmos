@@ -101626,6 +101626,7 @@ function frGo(step) {
   // person left. AFTER the clamps, so the bump and the paint branch agree about
   // what `step` is, against the named constant rather than a bare number.
   if (step !== FR_STEP_YOU) FR_YOU_GEN += 1;
+  if (step !== 5) FR_CLAUDE_OWED_LEFT = true;   // kosmos#11324
   // install-flow-9screen: leaving a gated screen (S2 Access, S3 Automation)
   // stops the permission-gate poll and invalidates any in-flight one (frGateStop
   // bumps FR_GATE_GEN), the same generation contract as above.
@@ -102621,8 +102622,8 @@ async function frConnCancel() {
     // Say WHY the button did nothing, or it just reads as broken.
     const msg = document.getElementById('fr-sub-msg');
     frHoldOpenForm(() => {
+      frPaintConnect(refused);   // it clears the line below, so the reason is written after it
       if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
-      frPaintConnect(refused);
     });
     frConnWatch();
     return;
@@ -103116,14 +103117,21 @@ function frMayMoveToClaude() {
    frMayMoveToClaude says no, hold that back. What was held back is owed: it is brought into view once, when the other form
    has closed or on coming back to the step, if the box still says the same then. A box that was in view anyway owes nothing. */
 let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
+let FR_CLAUDE_OWED_LINES = [];    // what the providers' own lines said then
+let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
   if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
   frOwesClaude(FR_CONN_LAST);
   requestAnimationFrame(() => { if (frClaudeInView()) frOwesClaude(null); });
 }
+const frProviderLines = () => ['openai', 'gemini', 'grok', 'muse'].map((p) => {
+  const el = document.getElementById('fr-' + p + '-msg'); return el ? el.textContent.trim() : '';
+});
 function frOwesClaude(what) {
+  if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINES = frProviderLines();
   FR_CLAUDE_OWED = what;
+  FR_CLAUDE_OWED_LEFT = false;
   const step = document.getElementById('fr-pane-5');
   if (what === null) {
     if (FR_CLAUDE_OWED_WATCH) { FR_CLAUDE_OWED_WATCH.disconnect(); FR_CLAUDE_OWED_WATCH = null; }
@@ -103134,8 +103142,11 @@ function frOwesClaude(what) {
   }
 }
 function frPayClaude() {
-  if (FR_CLAUDE_OWED === null || FR_STEP !== 5 || !frMayMoveToClaude()) return;
+  if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5 || !frMayMoveToClaude()) return;
   const same = FR_CLAUDE_OWED === FR_CONN_LAST;
+  /* The form closed because it is done ("Grok is connected"): that line is what the person is reading, so the page stays with
+     it and Claude's box waits for the next visit to the step. */
+  if (same && frProviderLines().some((t, i) => t && t !== FR_CLAUDE_OWED_LINES[i])) return;
   frOwesClaude(null);
   if (same) frConnRevealCode();
 }
