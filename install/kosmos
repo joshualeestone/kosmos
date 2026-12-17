@@ -1853,6 +1853,10 @@ _busy_person_hint() {
   _invoked_by_agent && return 0
   say "If it stays like this for several minutes it may be stuck rather than busy: 'kosmos restart' frees it."
 }
+_session_desktop() {   # prints "desktop" or "none"; nothing when macOS does not say (0x10 is sessionHasGraphicAccess)
+  local _osa="${KOSMOS_OSASCRIPT_BIN:-/usr/bin/osascript}"
+  { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_osa" -l JavaScript -e 'ObjC.bindFunction("SessionGetInfo", ["int", ["unsigned int", "unsigned int *", "unsigned int *"]]); var id = Ref(), at = Ref(); $.SessionGetInfo(0xffffffff, id, at) !== 0 ? "" : (at[0] & 0x10) ? "desktop" : "none"' 2>/dev/null; } 2>/dev/null
+}
 # kosmos#2600: a board launched DIRECTLY (the nohup path below) runs in the security session of whatever started it,
 # and a remote (SSH) session normally cannot use the login Keychain. `claude auth status` there answers
 # loggedIn:false, so the board shows Claude accounts that keep their sign-in in the Keychain as not signed in while
@@ -1876,10 +1880,6 @@ _busy_person_hint() {
 # wrong beats one that is down. KOSMOS_NO_KEYCHAIN_NOTE=1 silences it (the installer: the board it starts on the
 # direct path is handed to launchd a few steps later, so the note would be wrong). KOSMOS_UNAME,
 # KOSMOS_SECURITY_BIN and KOSMOS_OSASCRIPT_BIN let a test stand in for macOS, `security` and `osascript`.
-_session_desktop() {   # prints "desktop" or "none"; nothing when macOS does not say (0x10 is sessionHasGraphicAccess)
-  local _osa="${KOSMOS_OSASCRIPT_BIN:-/usr/bin/osascript}"
-  { /usr/bin/perl -e 'alarm 3; exec @ARGV' "$_osa" -l JavaScript -e 'ObjC.bindFunction("SessionGetInfo", ["int", ["unsigned int", "unsigned int *", "unsigned int *"]]); var id = Ref(), at = Ref(); $.SessionGetInfo(0xffffffff, id, at) !== 0 ? "" : (at[0] & 0x10) ? "desktop" : "none"' 2>/dev/null; } 2>/dev/null
-}
 keychain_note() {
   [ -n "${KOSMOS_NO_KEYCHAIN_NOTE:-}" ] && return 0
   [ "${KOSMOS_UNAME:-$(uname -s 2>/dev/null)}" = Darwin ] || return 0
