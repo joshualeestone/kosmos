@@ -112,11 +112,12 @@ const inView = (id) => {
   }), top: Math.round(body.scrollTop), line: rects.map((r) => Math.round(r.bottom)).join('/'), limit: Math.round(b.bottom - fade) };
 };
 
-/* Waits until the page has had its chance to move: where the step is scrolled to and where the line is stay the same over four
- * of the page's own frames. The page asks for its frame before this does, so its move comes first. A page that never comes to
+const STILL_FRAMES = 4;
+/* Waits until the page has had its chance to move: where the step is scrolled to and where the line is stay the same over
+ * STILL_FRAMES of the page's own frames. The page asks for its frame before this does, so its move comes first. A page that never comes to
  * rest, or draws no frame, is an error after 8 seconds, not a reading. */
 async function settled(page, id) {
-  const still = await page.evaluate((x) => new Promise((done) => {
+  const rested = await page.evaluate(([x, still]) => new Promise((done) => {
     const line = document.getElementById(x); const body = document.querySelector('#firstrun .fr-body');
     let last = null; let same = 0; let over = false;
     const limit = setTimeout(() => { over = true; done(false); }, 8000);
@@ -124,11 +125,11 @@ async function settled(page, id) {
       if (over) return;
       const now = `${body.scrollTop}/${line.getBoundingClientRect().top}`;
       same = now === last ? same + 1 : 0; last = now;
-      if (same >= 4) { clearTimeout(limit); done(true); } else requestAnimationFrame(look);
+      if (same >= still) { clearTimeout(limit); done(true); } else requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
-  }), id);
-  if (!still) throw new Error(`#${id} did not come to rest in 8 seconds`);
+  }), [id, STILL_FRAMES]);
+  if (!rested) throw new Error(`#${id} did not come to rest in 8 seconds`);
 }
 
 /* Opens the providers step afresh and presses the way to one failure. reveal=false is the control. */
@@ -214,8 +215,8 @@ async function chatgptTwoReads(page) {
   const first = await page.evaluate(inView, 'fr-openai-msg');
   await scrollTo(page, 0);
   const away = await page.evaluate(inView, 'fr-openai-msg');
-  const late = await page.evaluate(() => { const n = window.__held.length; window.__held.splice(0).forEach((go) => go()); return n; });
-  await page.waitForTimeout(120);   // for the late answers to be read; the frames come after
+  const late = await page.evaluate(() => { window.__handed = 0; const n = window.__held.length; window.__held.splice(0).forEach((go) => go()); return n; });
+  await page.waitForFunction((n) => window.__handed >= n, late, { timeout: 5000 });   // the page has them: it sets no timer after that
   await settled(page, 'fr-openai-msg');
   return { first: first.seen, hidden: !away.seen, late, top: (await page.evaluate(inView, 'fr-openai-msg')).top };
 }
@@ -308,11 +309,11 @@ function answering() {
     if (window.__frames) return window.__frames.push(f);
     return window.__late ? st(() => raf(f), window.__late) : raf(f);
   };
-  window.__a = {}; window.__asked = 0; window.__hold = null; window.__held = [];
+  window.__a = {}; window.__asked = 0; window.__hold = null; window.__held = []; window.__handed = 0;
   window.fetch = async (u, o) => {
     const path = String(u).split('?')[0]; const method = (o && o.method) || 'GET';
     if (method === 'GET' && /\/signin$/.test(path)) window.__asked += 1;
-    if (method === 'GET' && path === window.__hold) await new Promise((go) => window.__held.push(go));
+    if (method === 'GET' && path === window.__hold) { await new Promise((go) => window.__held.push(go)); window.__handed += 1; }
     const hit = window.__a[`${method} ${path}`] || window.__a[path];
     if (!hit) throw new TypeError('not answered: ' + path);
     return { ok: hit.status === 200, status: hit.status, json: async () => JSON.parse(JSON.stringify(hit.body)) };

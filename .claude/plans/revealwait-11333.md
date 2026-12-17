@@ -25,6 +25,14 @@ A page that moved more than four frames after the words would be read too early.
 The Muse case in CI was not reproduced. That a late frame caused it too is likely, not measured.
 
 ## Checks
-The check itself, three ways: as it is, with `FRAME_DELAY=150`, and against a copy of the page whose `frRevealReason` does not scroll (it must fail).
+Run on 2026-12-17, Chromium and WebKit, 206 arms. "Late" is `FRAME_DELAY=150`.
 
-Run on a Mac on 2026-12-17, Chromium and WebKit: 206 of 206 as it is, 206 of 206 with `FRAME_DELAY=150`, and 95 failures without the scrolling. Not yet run on Linux.
+| Page | Where | Frames | Result |
+|---|---|---|---|
+| as it is | Mac | normal, late | 206 of 206, both |
+| as it is | Linux container | normal, late | 206 of 206, both |
+| `frRevealReason` does not scroll | Mac | normal | 95 failures (run before the review fix below) |
+| #11320's "one answer only" guard taken out | Mac | normal, late | 6 failures in each, all "two slow reads" |
+
+## Review
+Round 1: the "two slow reads" arm still had a fixed 120 ms wait, and a machine slower than that would have passed it wrongly. It now waits until the page has been handed every late answer. The guard-removed runs above were made after that fix.
