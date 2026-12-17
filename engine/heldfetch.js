@@ -24,6 +24,7 @@ const SMALL = 256 * 1024;                   // the passed file and the manifest 
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
 const IDLE_MS = 60 * 1000;                  // a download that receives nothing for this long is given up
 const LONGEST_MS = 3 * 60 * 60 * 1000;     // and any download, however slow, after this long
+const RETRY_MS = 24 * 60 * 60 * 1000;      // a version that failed for a reason that will not pass by itself: tried again after
 const STALE_MS = 30 * 60 * 1000;            // a temp folder untouched this long: its download was given up (IDLE_MS)
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;
 const SHA = /^[0-9a-f]{64}$/;
@@ -108,6 +109,7 @@ async function smallText(res, max = SMALL) {
 async function getSmall(get, url, redirect = 'error') {
   try {
     const res = await get(url, { signal: AbortSignal.timeout(20000), redirect });
+    if (typeof res.url === 'string' && res.url && !res.url.startsWith('https://')) return {};   // a redirect off https
     if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
@@ -175,7 +177,15 @@ function sweep(r, now) {
   }
 }
 
+function lastNote(r) {
+  try { const j = JSON.parse(fs.readFileSync(path.join(r, 'refresh.json'), 'utf8')); return j && typeof j === 'object' ? j : null; } catch { return null; }
+}
+const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFORM]);
+
+/* Writes refresh.json; a failure that repeats the last one counts its attempts. */
 function note(r, out, now) {
+  const last = lastNote(r);
+  if (!out.done) out = { ...out, attempts: last && !last.done && last.why === out.why && last.version === (out.version || null) ? (Number(last.attempts) || 1) + 1 : 1 };
   try { heldclaude.saveText(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(now).toISOString(), ...out }) + '\n', 0o600); } catch { /* best effort */ }
   return out;
 }
@@ -190,13 +200,13 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   let res = null; let fh = null; let it = null;
   try {
     quiet();
+    const abandoned = new Promise((_, reject) => { const no = () => reject(new Error('stalled')); if (ac.signal.aborted) no(); else ac.signal.addEventListener('abort', no, { once: true }); });
+    abandoned.catch(() => {});
     res = await get(url, { signal: ac.signal, redirect: 'error' });
     if (!res || !res.ok || !res.body) { cancel(res); return { fail: true, status: res ? res.status : null }; }
     const hash = crypto.createHash('sha256');
-    fh = await fs.promises.open(file, 'wx', 0o700);
+    fh = await Promise.race([fs.promises.open(file, 'wx', 0o700), abandoned]);
     let n = 0;
-    const abandoned = new Promise((_, reject) => ac.signal.addEventListener('abort', () => reject(new Error('stalled')), { once: true }));
-    abandoned.catch(() => {});
     it = res.body[Symbol.asyncIterator]();
     for (;;) {
       quiet();
@@ -233,7 +243,6 @@ async function refreshOnce(opts) {
   if (!heldclaude.isOn(r)) return { done: false, why: WHY.OFF };   // only the switch was read; nothing fetched or written
   sweep(r, now);
   const get = opts.get || fetch;
-  const key = opts.key !== undefined ? opts.key : platformKey();
   const verify = opts.verify || defaultVerify();
 
   const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
@@ -247,6 +256,11 @@ async function refreshOnce(opts) {
     if (curWhole || !VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
   }
+  // A version that failed for a lasting reason (wrong bytes, unsigned, will not start, no build here) is not downloaded
+  // again for a day; refresh.json keeps that attempt, so the day counts from it.
+  const last = lastNote(r);
+  if (last && !last.done && last.version === want.version && LASTING.has(last.why) && now - Date.parse(last.at) < RETRY_MS) return { done: false, why: last.why, version: want.version, waiting: true };
+  const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
@@ -296,4 +310,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { WHY, HOST, PASSED_URL, STALE_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
