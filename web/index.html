@@ -29277,7 +29277,9 @@ function tskHoldConfirmedWords(t) {
   const then = new Date(t.onHoldConfirmedAt); const now = new Date();
   // Calendar days on this computer's clock, so "today" is true. Math.round absorbs a daylight-saving day.
   const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
-  return 'Last confirmed ' + (days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago') + '.';
+  /* kosmos#11384: a wait checked through the day (CI, a pull request) reads the same at 9:00 and 17:00 as "today", so today
+     says the time, on this computer's clock, as the board's other times of day do. */
+  return 'Last confirmed ' + (days === 0 ? 'today at ' + then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'yesterday' : days + ' days ago') + '.';
 }
 
 /* #1921: the bare "N ago" phrase for the account badge (no "Refreshed" prefix),

@@ -1,0 +1,86 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
+
+/**
+ * kosmos#11384 (feedback, two installs): an agent waiting on something outside Kosmos had no way it knew of to show it
+ * was still checking. Holding again with the same condition already records the hold as confirmed (kosmos#8271); this
+ * teaches it in the agents' instructions, and a hold confirmed today says the time, so "today" does not read the same
+ * all day (engine/projects.js, engine/tasklist.js confirmedWords, web/index.html tskHoldConfirmedWords).
+ *
+ * ⚠️ SANDBOX BOTH ROOTS BEFORE REQUIRING anything that reads them.
+ *
+ *   node --test engine/lastchecked-11384.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-lc-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-lc-proj-'));
+const FLEET_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-lc-fleet-'));
+process.env.AGENT_WORKFORCE_WORKERS = path.join(FLEET_ROOT, 'workers');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(FLEET_ROOT, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(FLEET_ROOT, 'launch');
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const projects = require('../engine/projects');
+const tasks = require('../engine/tasks');
+const tasklist = require('../engine/tasklist');
+const fleet = require('../test-support/fleet');
+test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(FLEET_ROOT, { recursive: true, force: true }); });
+const BASE = fleet.install(['rex'].map((n) => fleet.agent(n, { state: 'idle' }))).agents;
+const REX = (BASE.find((c) => (c.sessionName || '').startsWith('rex')) || {}).sessionName;
+
+const stored = (id, n) => tasks.byNumber(projects.readAll().find((x) => x.id === id), n);
+const state = (id, n) => tasklist.showLines({ tasks: [stored(id, n)] }, n, id).lines.find((l) => /^State:/.test(l));
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const backdate = (id, n, ms) => projects.mutate(id, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === n ? { ...x, onHoldConfirmedAt: new Date(Date.now() - ms).toISOString() } : x)) }));
+
+function fixture() {
+  const p = projects.create({ name: 'Watcher ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Merge when CI is green' }).number;
+  projects.mutate(p.id, (x) => ({ ...x, agents: [REX], tasks: x.tasks.map((t) => ({ ...t, who: REX })) }));
+  return { id: p.id, n };
+}
+
+test('kosmos#11384: the same hold command again keeps the wait and moves the confirmed time; a bare one drops the wait', () => {
+  const f = fixture();
+  const until = { event: 'CI on the pull request is green', at: new Date(Date.now() + 3 * 86400000).toISOString() };
+  tasks.setOnHold(f.id, f.n, true, { until });
+  const first = stored(f.id, f.n);
+  backdate(f.id, f.n, 2 * 3600000);
+  const old = stored(f.id, f.n).onHoldConfirmedAt;
+  // What the instructions teach: the same command, same event and date.
+  tasks.setOnHold(f.id, f.n, true, { until });
+  const again = stored(f.id, f.n);
+  assert.deepEqual(again.onHoldUntil, first.onHoldUntil, 'the same command again changed what the hold waits for');
+  assert.ok(Date.parse(again.onHoldConfirmedAt) > Date.parse(old), 'the same command again did not move the confirmed time');
+  // CONTROL, and why the words say "the same command": a hold call with no condition replaces the condition.
+  tasks.setOnHold(f.id, f.n, true);
+  assert.equal(stored(f.id, f.n).onHoldUntil, undefined, 'a bare hold kept the event: the instructions warn of something that does not happen');
+});
+
+test('kosmos#11384: a hold confirmed today says the time; yesterday and older say only the day, as before', () => {
+  const f = fixture();
+  tasks.setOnHold(f.id, f.n, true, { until: { event: 'the review' } });
+  // Backdated to a time that is still today on this clock (midnight-safe: one minute after midnight at the latest).
+  const now = new Date();
+  const sinceMidnight = now - new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  backdate(f.id, f.n, Math.min(90 * 60000, Math.max(0, sinceMidnight - 60000)));
+  const at = stored(f.id, f.n).onHoldConfirmedAt;
+  const line = state(f.id, f.n);
+  assert.ok(line.endsWith(', last confirmed today at ' + clock(at)), line);
+  backdate(f.id, f.n, 3 * 86400000);
+  assert.match(state(f.id, f.n), /, last confirmed [234] days ago$/, 'an older hold should keep the day count');
+  assert.doesNotMatch(state(f.id, f.n), / at \d/, 'an older hold gained a time of day');
+});
+
+test('kosmos#11384: the agents\' instructions say to run the same hold command again when they check', () => {
+  const f = fixture();
+  tasks.setOnHold(f.id, f.n, true, { until: { event: 'the PR merges' } });
+  const text = String(projects.blockBody(projects.readAll().filter((x) => x.id === f.id), REX));
+  assert.match(text, /Each time you check on such a wait and it should go on, run the same hold command again, with the same `--until-event`\s+and `--until`: the board then shows when you last confirmed it/);
+  // It follows the --until-event line it refers to ("such a wait").
+  assert.ok(text.indexOf('Each time you check on such a wait') > text.indexOf('`--until-event "<what it waits for>"`'), 'the line came before the one it refers to');
+});

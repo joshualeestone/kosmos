@@ -418,7 +418,8 @@ function confirmedWords(x) {
   const then = new Date(x.onHoldConfirmedAt); const now = new Date();
   // Calendar days on this computer's clock, so "today" is true. Math.round absorbs a daylight-saving day.
   const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(then.getFullYear(), then.getMonth(), then.getDate())) / 86400000);
-  return ', last confirmed ' + (days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago');
+  // kosmos#11384: today says the time too, as the page does, so a wait checked through the day is not "today" all day.
+  return ', last confirmed ' + (days === 0 ? 'today at ' + then.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'yesterday' : days + ' days ago');
 }
 /* kosmos#8552: how a done task closed, from the board's closedHow (derived there, never here). Nothing for an older board. */
 function closedHowWords(x) {

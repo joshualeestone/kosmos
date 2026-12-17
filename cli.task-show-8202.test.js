@@ -180,7 +180,7 @@ test('#8202 Windows (review 1): a hold says what it waits for and who put it on;
   // kosmos#8271: a hold says how fresh it is, when that was recorded (no line above: this one had none, the control).
   const real = tasks.create(projectId, { sentence: 'Held the real way' }).number;
   tasks.setOnHold(projectId, real, true);
-  assert.match((await win(['task', 'show', projectId, String(real)])).out, /^State: on hold, last confirmed today$/m, 'through the real setOnHold');
+  assert.match((await win(['task', 'show', projectId, String(real)])).out, /^State: on hold, last confirmed today at \d{1,2}:\d{2}\b[^\n]*$/m, 'through the real setOnHold');
   projects.mutate(projectId, (p) => ({ ...p, tasks: p.tasks.map((x) => (x.number === real ? { ...x, onHoldConfirmedAt: new Date(Date.now() - 3 * 86400000).toISOString() } : x)) }));
   assert.match((await win(['task', 'show', projectId, String(real)])).out, /^State: on hold, last confirmed [234] days ago$/m);
   // Review 5: why, as written words under their own heading (a forged field line in it stays indented).
