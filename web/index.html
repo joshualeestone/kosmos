@@ -60863,6 +60863,12 @@ document.getElementById('d-start-agent').addEventListener('click', async () => {
   try {
     if (sb) sb.disabled = true;
     say('Starting ' + shown + '…');
+    /* kosmos#11373: how the agent reads BEFORE the start is asked for. Start is offered for an agent that is off, so
+       this is almost always "not ready", and that is the gap the readiness wait below needs to have seen. Without it,
+       an agent that came back within one poll (2 s) was never seen not ready: the wait timed out, no hello went, and
+       this panel said it "has not come back yet" while it was running. Read here, not from the panel's last poll,
+       which can be seconds old. */
+    const wasReady = await agentReadyNow(name);
     let rr, rout;
     try {
       rr = await fetch('/api/agent/' + encodeURIComponent(name) + '/restart', { method: 'POST' });
@@ -60896,7 +60902,7 @@ document.getElementById('d-start-agent').addEventListener('click', async () => {
        PER-AGENT token so a newer start/restart of the same agent supersedes this
        wait (the same RESTART_HELLO_SEQ contract autoHelloAfterRestart uses). */
     const token = RESTART_HELLO_SEQ[name] = (RESTART_HELLO_SEQ[name] || 0) + 1;
-    const ready = await restartReadyWait(name, token);
+    const ready = await restartReadyWait(name, token, { seenUnready: wasReady === false });
     if (token !== RESTART_HELLO_SEQ[name]) return;   // superseded by a newer start/restart of this agent
     if (!ready) {
       say('We asked ' + shown + ' to start, but it has not come back yet. Try Start again, or open Advanced to see what happened.');
@@ -78204,10 +78210,15 @@ const RESTART_HELLO_SEQ = {};
    we have seen the agent NOT-ready at least once. The cost is that an agent that
    comes back faster than one poll falls to the manual line, which is the current
    behavior anyway; the card states a mistimed send is worse than manual, so the
-   bias is deliberate. */
-async function restartReadyWait(name, mine) {
+   bias is deliberate.
+
+   kosmos#11373: `seenUnready` is a look the CALLER took before it asked for the start (agentReadyNow). When that
+   look was not ready, the gap is already seen, so the first ready poll is accepted. That is safe for the reason
+   above: a stale snapshot can only show the agent as it was BEFORE the start, and it was not ready then. Start this
+   agent passes it; a restart of a running agent does not (its look before would be ready, which proves nothing). */
+async function restartReadyWait(name, mine, { seenUnready = false } = {}) {
   const until = Date.now() + RESTART_READY_WINDOW_MS;
-  let sawUnready = false;
+  let sawUnready = seenUnready === true;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, RESTART_READY_POLL_MS));
     if (mine !== RESTART_HELLO_SEQ[name]) return false;   // a newer restart of this agent took over
@@ -78227,6 +78238,17 @@ async function restartReadyWait(name, mine) {
     }
   }
   return false;
+}
+
+/* kosmos#11373: one look at whether the agent is ready right now: true or false, or null when the board could not be
+   read (the caller then knows nothing, and the readiness wait keeps its own rule). */
+async function agentReadyNow(name) {
+  try {
+    const res = await fetch('/api/status', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const agents = (await res.json()).agents || [];
+    return restartedAndReady(agents.find((a) => a.sessionName === name));
+  } catch { return null; }
 }
 
 /* #4959: the wake (or the handoff pickup) was HELD because this computer's shared Google quota is out, so nothing was
