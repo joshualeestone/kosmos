@@ -47,7 +47,7 @@ ways back were delete-and-re-add (the agents must be moved, the account's name i
   worse than the duplication. A Mac lane should do it, with the CLI tests.
 - `grokaccounts/geminiaccounts.nextWorkDir` hands out an existing keyless `.<provider>-workN` folder as a free slot for a
   label-less add, and a lapsed account an agent still uses is exactly such a folder. The claim check here keeps the
-  two routes from racing; whether nextWorkDir should skip a keyless folder that agents use is a separate change (filed).
+  two routes from racing; whether nextWorkDir should skip a keyless folder that agents use is a separate change: kosmos#11412.
 
 ## Design choices
 - A new route, not a `replace` flag on the add route: the add route's whole design is "never write into an existing
