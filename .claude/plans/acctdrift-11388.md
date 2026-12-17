@@ -71,6 +71,12 @@ What would change it: a report of that notice on a computer set up that way on p
 - Groups are keyed on the values as written, so one pair spelled two ways is two notices with the same words. The
   same setup is needed; the cost is a repeated line, never a missed one.
 
+## Round 9 (after the proof: Windows CI fix)
+
+- Windows CI failed three of the new tests: on a Windows host path.resolve turned /Users/x into D:\Users\x. folderOf and the folder label now use path.posix, since these folders only come from a launchd or tmux environment (launchCcd answers null on win32). Checked with a stand-in that hands path.win32 to accountdrift.js and status.js: three reds on the old commit, 21 of 21 on the fix.
+- The .claude.json read stays on path.join: the login notice shares that reader and passes Windows folders to it.
+- Accepted: the notice shows only for agents the login notice reads, and a reading can be up to one login TTL old, plus the background start read. So after a wrong-account restart it can take up to about two login TTLs to appear. If the login notice ever stops reading some agents, the drift notice goes quiet for them. That errs toward silence, as the rest of the design does; the existing test "no entry created for an unread pane" pins the silent side.
+
 ## Not here (follow-ups on the card)
 - Putting it back automatically: a restart may inherit the same server environment (#11382), so the line states the
   fact and does not promise a fix.
