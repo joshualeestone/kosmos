@@ -46,6 +46,8 @@ complete. So:
   or /var against /private/var must not make it look like no Kosmos, which reads no others. A data folder that is
   truly none of the registry's Kosmoses (a sandbox, a hand-set AGENT_WORKFORCE_DATA) still reads none, as
   `orgrollup.otherWorlds` does: failing closed there would refuse every Disconnect on such a board.
+- Account folders are compared by `sameAccountFolder` (case-blind on Windows), in both the add's walk and the other
+  Kosmos refusal, since another Kosmos's launch file may spell a folder in another case there.
 - The registry is read once; its list comes from that read (the default Kosmos added, as `readRegistry` does).
 - The refusal names agents by the profile's display name, and names this Kosmos's own agents on the account too, so
   one refusal tells the person everything. `usedBy` stays empty, so the page offers no "Disconnect and stop".
@@ -66,7 +68,7 @@ roster cannot be read without loading that store. That gap fails OPEN (the agent
 watch. Not measured: which paths, if any, leave an agent of a Kosmos with a launch file and no profile there.
 
 ## Tests
-`server.otherkosmos-11426.test.js` (12): the reader; a profile or removed agent with no launch file is absent, not
+`server.otherkosmos-11426.test.js` (13): seen from a non-default Kosmos, the default Kosmos's agent is read; the reader; a profile or removed agent with no launch file is absent, not
 "cannot tell"; another Kosmos's removed entry must match exactly (Cai does not drop cai, cai does); a corrupt removed
 list or unreadable profiles folder there is "cannot tell"; a symlinked spelling of this Kosmos's folder still finds
 the others; the Disconnect refusal uses the display name and names this Kosmos's own agent too; the reader (and a sandbox folder outside the registry reads none; another
@@ -75,6 +77,7 @@ agent of another Kosmos does not block; OpenAI and Claude Remove refuse with `st
 corrupt registry is "cannot tell" for both Disconnect and the add.
 Mutants, each red: add without others (fail 1), add without removed here (fail 1), no key-route gate (fail 2), no
 OpenAI gate (fail 1), no Claude gate (fail 1), removed counted in Disconnect (fail 1), no jobPresence fallback (fail 5), case-blind removed match (fail 1), no realpath (fail 1), machine name in
-the refusal (fail 1), this Kosmos's agents left out of the words (fail 1),
+the refusal (fail 1), this Kosmos's agents left out of the words (fail 1), default Kosmos skipped
+(fail 1),
 corrupt registry read as none
 (fail 1).
