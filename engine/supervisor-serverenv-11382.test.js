@@ -52,7 +52,9 @@ fs.writeFileSync(TMUX, `#!/bin/sh\nunset TMUX TMUX_PANE\nexec ${realTmux} -S '${
 const ACCOUNT = { CLAUDE_CONFIG_DIR: '/acct-b/claude', CODEX_HOME: '/acct-b/codex', GEMINI_CLI_HOME: '/acct-b/gemini', GROK_HOME: '/acct-b/grok' };
 const VARS = Object.keys(ACCOUNT);
 
-/* Starts session <name> with <how> (a bash fragment that calls new-session with "$@") from an environment holding <env>,
+/* The panes report CLAUDE_CONFIG_DIR only, on purpose: the defect is the server's global environment, and serverGlobal()
+   checks all four variables there.
+   Starts session <name> with <how> (a bash fragment that calls new-session with "$@") from an environment holding <env>,
    with PANE_ENV <paneEnv>; the pane writes its own CLAUDE_CONFIG_DIR (or "unset") to a file, which is returned. */
 let n = 0;
 function start(how, env, paneEnv) {

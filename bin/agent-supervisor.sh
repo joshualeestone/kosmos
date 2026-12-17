@@ -223,7 +223,8 @@ pane_path_of_env() {
 # once, so an agent, not the board, usually does), tmux copies this client's environment into the server's global one.
 # A per-account agent's CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_CLI_HOME or GROK_HOME would then become that global, and the
 # #3417 pin below puts every later default-account pane on that account. So new-session runs without them: this agent's
-# own account reaches its pane by -e (the forwarding loop), and on a running server the client's environment is not used.
+# own account reaches its pane by -e (the forwarding loop), and on a running server the client's variables other than
+# PATH are not used (see pane_path_of_env above). Other variables that leak the same way: kosmos#11387.
 tmux_new_session() {
   local _pp
   _pp="$(pane_path_of_env)"
