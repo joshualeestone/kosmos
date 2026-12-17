@@ -33,6 +33,6 @@ test each). This replaces the sentence agreed in `signedoutacct-5948.md`; that p
 - The question sees the open Kosmos's agents only, and not removed ones: the limit of the shared walk #11412 and the
   disconnect guards use. Filed as kosmos#11426.
 
-## Also covered
-Sign in again for ChatGPT takes its temporary folder from the same place and deletes it afterwards. It now passes over a
-signed-out folder agents name. kosmos#11417 gives that sign-in a folder of its own.
+## Not changed
+Sign in again for ChatGPT takes its temporary folder from the same place, but uses only one it makes itself (#11417), so
+it never holds a signed-out account's folder.
