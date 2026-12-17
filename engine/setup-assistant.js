@@ -873,11 +873,12 @@ function agentJobConfigDirs(workersRoot, platform) {   // platform: the guard's 
         if (!(e && e.code === 'ENOENT') || v.because) (out.failed = out.failed || []).push(`${name} (${v.because || `its job file is there but could not be read: ${(e && e.code) || e}`})`);
       }
       if (text !== null) {
-        const m = linux ? /^Environment="?CLAUDE_CONFIG_DIR=([^"\n]*)"?$/m.exec(text) : /<key>CLAUDE_CONFIG_DIR<\/key>\s*<string>([\s\S]*?)<\/string>/.exec(text);
-        // Review 19: the plist's XML escapes decoded, as the reader does (&amp; last).
-        // Review 21: no runner filter here, as the parsed path has: only CLAUDE_CONFIG_DIR is read, which only a Claude job
-        // carries (codex, gemini and grok jobs carry their own keys). Widen the key and this must filter by runner.
-        if (m) out.push(linux ? m[1] : m[1].split('&lt;').join('<').split('&gt;').join('>').split('&apos;').join("'").split('&quot;').join('"').split('&amp;').join('&'));
+        // Review 19: the plist's XML escapes decoded, as the reader does (&amp; last): kosmos#11388 moved the parse to
+        // engine/accountdrift.js, which reads the same entry. Review 21: no runner filter here, as the parsed path has:
+        // only CLAUDE_CONFIG_DIR is read, which only a Claude job carries (codex, gemini and grok jobs carry their own
+        // keys). Widen the key and this must filter by runner.
+        const ccd = require('./accountdrift').launchCcdFromText(text, linux);
+        if (ccd !== null) out.push(ccd);
       }
     }
     if (job && job.configDir && (job.runner || 'claude') === 'claude') out.push(job.configDir);
