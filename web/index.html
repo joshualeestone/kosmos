@@ -103125,6 +103125,7 @@ let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it wa
 let FR_CLAUDE_OWED_LINES = [];    // what the providers' own lines said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_PROVIDER_OPENING = false;  // another provider's Connect was pressed and its form is not there yet
+let FR_OPENAI_GEN = 0;            // ChatGPT's Connect presses; one that was passed by opens nothing
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
   if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
@@ -103465,7 +103466,6 @@ function frCollapseProviders(keep) {
     }
   }
 }
-let FR_OPENAI_GEN = 0;
 
 function frClaudeConfirmOpen(opener) {
   const box = document.getElementById('fr-claude-confirm');
