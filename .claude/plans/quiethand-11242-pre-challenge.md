@@ -19,6 +19,10 @@ converged: true
 Validation: validation_log_run_or_skip passed on f201021949 (stack typescript, hash a8f4e58a3405), audit 0. It runs the
 pre-PR selection, which includes the changed file: 549 tests, 548 passed, 0 failed, 1 skipped. The whole suite is CI's.
 
+Rebased afterwards onto main a6f5ecda67 with no conflict and no line of this diff changed. The commit ids here are from
+before that: 492e27ff4e is now dabb0a0f55, f201021949 is now b500454c7b. On the new base only the changed file was run:
+24 of 24, three times.
+
 ### Per-Iteration Breakdown
 
 #### Iteration 1
