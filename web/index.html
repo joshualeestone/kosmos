@@ -41191,8 +41191,9 @@ document.getElementById('fr-meta-connect').addEventListener('click', async () =>
   const msg = document.getElementById('fr-muse-msg');
   if (!flow.hidden) { frMuseCollapse(); btn.focus(); return; }   // a second press closes it, as aria-expanded says
   // Asked again first: someone who installed Muse Code after the last read is not told it is missing.
-  const step = FR_STEP;
+  const step = FR_STEP, mine = frCollapseProviders.seq;
   await frPaintMeta();
+  if (mine !== frCollapseProviders.seq) return;   // kosmos#11324: another provider's Connect was pressed during the read
   if (FR_STEP !== step || document.getElementById('firstrun').hidden) return;   // first run moved on during the read
   if (!MUSE_CREATE || !MUSE_CREATE.on || MUSE_CREATE.ready || btn.hidden) return;
   // #6004: without Muse Code the same panel opens on its Install step (FR_MUSE's reset reads MUSE_CREATE). A line
@@ -102666,16 +102667,16 @@ function frMayMoveToClaude() {
    frMayMoveToClaude says no, hold that back. What was held back is owed: it is brought into view once, when the other form
    has closed or on coming back to the step, if the box still says the same then. A box that was in view anyway owes nothing. */
 let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
-let FR_CLAUDE_OWED_LINES = [];    // what the providers' own lines said then
+let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_PROVIDER_OPENING = false;  // another provider's Connect was pressed and its form is not there yet
-let FR_OPENAI_GEN = 0;            // ChatGPT's Connect presses; one that was passed by opens nothing
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
 function frRevealClaude() {
   if (frMayMoveToClaude()) { frOwesClaude(null); frConnRevealCode(); return; }
   frHoldClaude(FR_CONN_LAST);
 }
-/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open. */
+/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open,
+   and over once the step is left (the box is drawn again without it). */
 function frRevealClaudeLine() {
   const msg = document.getElementById('fr-sub-msg');
   if (msg && msg.textContent && !frMayMoveToClaude()) frHoldClaude('line|' + msg.textContent);
@@ -102690,11 +102691,13 @@ function frClaudeStillSays() {
   const msg = document.getElementById('fr-sub-msg');
   return Boolean(msg) && FR_CLAUDE_OWED === 'line|' + msg.textContent;
 }
-const frProviderLines = () => ['openai', 'gemini', 'grok', 'muse'].map((p) => {
-  const el = document.getElementById('fr-' + p + '-msg'); return el ? el.textContent.trim() : '';
-});
+function frOpenFormLine() {
+  const form = frOtherOpenForm();
+  const el = form && document.getElementById(String(form.id).split('-').slice(0, 2).join('-') + '-msg');   // fr-grok-flow: fr-grok-msg
+  return el ? { el, said: el.textContent.trim() } : null;
+}
 function frOwesClaude(what) {
-  if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINES = frProviderLines();
+  if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINE = frOpenFormLine();
   FR_CLAUDE_OWED = what;
   FR_CLAUDE_OWED_LEFT = false;
   FR_PROVIDER_OPENING = false;
@@ -102714,12 +102717,13 @@ function frSawClaude() {
 }
 function frPayClaude() {
   if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5) return;
-  if (frOtherOpenForm()) { FR_PROVIDER_OPENING = false; FR_CLAUDE_OWED_LINES = frProviderLines(); return; }
+  if (frOtherOpenForm()) { FR_PROVIDER_OPENING = false; FR_CLAUDE_OWED_LINE = frOpenFormLine(); return; }
   if (FR_PROVIDER_OPENING || !frMayMoveToClaude()) return;
   const same = frClaudeStillSays(), line = frClaudeOwedLine();
   /* The form closed because it is done ("Grok is connected"): that line is what the person is reading, so the page stays with
      it and Claude's box waits for the next visit to the step. */
-  if (same && frProviderLines().some((t, i) => t && t !== FR_CLAUDE_OWED_LINES[i])) return;
+  const now = FR_CLAUDE_OWED_LINE && FR_CLAUDE_OWED_LINE.el.textContent.trim();
+  if (same && now && now !== FR_CLAUDE_OWED_LINE.said) return;
   frOwesClaude(null);
   if (same && line) frRevealReason(document.getElementById('fr-sub-msg'));
   else if (same) frConnRevealCode();
@@ -102983,7 +102987,7 @@ let FR_CONFIRM_OPENER = null;
  * unconditionally before showing its own.
  */
 function frCollapseProviders(keep) {
-  if (keep !== 'openai') FR_OPENAI_GEN += 1;   // kosmos#11324: ChatGPT's Connect, still asking whether its tool is here, opens nothing now
+  frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;   // kosmos#11324: a Connect pressed before this one, its form still on the way, opens nothing now
   if (keep) FR_PROVIDER_OPENING = keep !== 'claude';
   if (keep === 'claude' && typeof frMuseCollapse === 'function') frMuseCollapse();   // a press of Claude's Connect closes Meta's form too
   // #3731: Gemini's and Grok's panels are part of the one-open-panel rule too.
@@ -103359,9 +103363,9 @@ document.getElementById('fr-openai-connect').addEventListener('click', async (e)
   const btn = e.currentTarget;
   frCollapseProviders('openai');
   btn.setAttribute('aria-expanded', 'true');
-  const mine = FR_OPENAI_GEN += 1;
+  const mine = frCollapseProviders.seq;
   const present = await frOpenaiRunnerPresent();
-  if (mine !== FR_OPENAI_GEN) return;
+  if (mine !== frCollapseProviders.seq) return;
   if (present) { frOpenaiShowPick(); return; }
   document.getElementById('fr-openai-flow').hidden = true;
   const box = document.getElementById('fr-openai-confirm');
@@ -103547,7 +103551,7 @@ document.getElementById('fr-openai-go').addEventListener('click', async () => {
     frPaintOpenai({ connected: true, authMode: 'apikey', keyTail: out && out.account && out.account.keyTail, justAdded: true });
   } catch (err) {
     msg.textContent = String((err && err.message) || 'We could not add that account.');
-    frRevealReason(msg);
+    if (!document.getElementById('fr-openai-flow').hidden) frRevealReason(msg);   // kosmos#11324: not once the form was closed
   } finally {
     // Same one-press guard as fr-llm-connect: harmless to re-enable on
     // success too, since frPaintOpenai has already hidden the whole form.

@@ -1031,8 +1031,8 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
-    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
-    const frProviderLines = () => [];
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
+    const frOpenFormLine = () => null;
     function frSawClaude() {}
     let FR_PROVIDER_OPENING = false;
     function frClaudeInView() { return false; }
@@ -2103,8 +2103,8 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const w = new Function(`
-    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINES = [], FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
-    const w = { msg: { textContent: '' }, lineMoves: 0, scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], lines: ['', ''] };
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
+    const w = { msg: { textContent: '' }, lineMoves: 0, scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], form: { textContent: '' } };
     const pane = { querySelector: () => (w.open ? {} : null) };
     const body = { addEventListener: (_, f) => w.scrolls.add(f), removeEventListener: (_, f) => w.scrolls.delete(f) };
     const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-sub-msg' ? w.msg : id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
@@ -2114,7 +2114,7 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
     const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
     const frRevealReason = (el) => { if (el === w.msg) w.lineMoves += 1; };
     const frClaudeInView = () => w.box;
-    const frProviderLines = () => w.lines;
+    const frOpenFormLine = () => (w.open ? { el: w.form, said: w.form.textContent } : null);
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
     w.reveal = frRevealClaude; w.line = frRevealClaudeLine; w.pressed = () => { FR_PROVIDER_OPENING = true; }; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
@@ -2143,9 +2143,9 @@ test('kosmos#11324: what Claude\'s box could not show while another form was ope
   x.reveal();
   assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'the answer drew the box: shown, once');
 
-  x = held(); x.lines = ['', 'Grok is connected']; x.close();
+  x = held(); x.form.textContent = 'Grok is connected'; x.close();
   assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'the form closed because it is done: the page stays with that line, and the box is still owed');
-  x = w(); x.lines = ['Gemini is connected', '']; x.reveal(); x.frame(); x.close();
+  x = w(); x.form.textContent = 'That key was refused'; x.reveal(); x.frame(); x.close();
   assert.equal(x.moves, 1, 'CONTROL: a line that was there before does not hold it back');
 
   x = held(); x.box = true; for (const f of [...x.scrolls]) f(); x.box = false; x.close();
