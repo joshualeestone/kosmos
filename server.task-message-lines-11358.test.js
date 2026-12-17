@@ -85,16 +85,28 @@ test('every other field, and the text of any other kind of row, stays one line',
 });
 
 test('one-line places flatten a kept line break at their own edge', () => {
-  // the ack check (engine/tasks.js onlyAck reads chat.acknowledgementOnly)
-  assert.equal(chat.acknowledgementOnly('thanks\n'), chat.acknowledgementOnly('thanks'));
-  assert.equal(chat.acknowledgementOnly('thanks\nlooks good'), chat.acknowledgementOnly('thanks looks good'));
+  // the ack check (engine/tasks.js onlyAck reads chat.acknowledgementOnly): an ack with a line break is still an ack,
+  // and the control shows the check can say no
+  assert.equal(chat.acknowledgementOnly('thanks'), true);
+  assert.equal(chat.acknowledgementOnly('thanks\n'), true);
+  assert.equal(chat.acknowledgementOnly('ok\nthanks'), true);
+  assert.equal(chat.acknowledgementOnly('thanks\nwhy is it 3?'), false);
   // delivery into a session
   assert.equal(chat.cleanMessage('one\ntwo'), 'one two');
+  // a row as the store keeps it (a real 'said' row carries `by`), read back from the transcript
+  assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'one\ntwo', by: 'mona' }), true);
+  const row = taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop();
+  assert.equal(row.text, 'one\ntwo', 'CONTROL: the stored row kept its line break');
   // the task list's last message, as both CLIs print it
-  assert.match(lastSaidWords({ lastSaid: { text: 'one\ntwo', by: 'mona' } }), /"one two"/);
-  // the words the CLIs print for `task activity` (an agent's words); the page's own words keep the break
-  assert.equal(phrase({ kind: 'said', text: 'one\ntwo', who: 'mona' }, (n) => n, { forAgent: true }), 'A message from mona: "one two"');
-  assert.equal(phrase({ kind: 'said', text: 'one\ntwo', who: 'mona' }, (n) => n), 'mona: one\ntwo');
+  assert.match(lastSaidWords({ lastSaid: { text: row.text, by: row.by } }), /last message from mona: "one two"/);
+  // the words the CLIs print for `task activity` (an agent's words) stay one line; the page's own words keep the break
+  assert.equal(phrase(row, (n) => n, { forAgent: true }), 'A message: "one two"');
+  assert.equal(phrase(row, (n) => n), 'one\ntwo');
+});
+
+test('a run of empty lines keeps at most one blank line', () => {
+  assert.equal(taskchat.record(projectId, taskNum, { kind: 'said', text: 'a' + '\n'.repeat(500) + 'b\n\nc' }), true);
+  assert.equal(taskchat.read(projectId, taskNum).filter((r) => r.kind === 'said').pop().text, 'a\n\nb\n\nc');
 });
 
 test('the board draws a message line break as a line break (the activity line keeps white-space: pre-line)', () => {

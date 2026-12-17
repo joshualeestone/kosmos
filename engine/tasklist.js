@@ -103,8 +103,8 @@ function titleDateWords(x, now = Date.now()) {
 
 /* kosmos#11181 item 1 (feedback: the quiet list counts quiet days but cannot tell a forgotten task from one waiting on
    purpose): the start of the task's last message, cut at SAID_CHARS, and who wrote it, from the board's lastSaid (sent
-   on the quiet list only). A transcript keeps a message on one line (engine/taskchat.js clean() turns line breaks into
-   spaces), so this is the start of the message. Folded with q() and printed inside double quotes, so its words can neither close the quotation (q()
+   on the quiet list only). A message can keep its line breaks in the transcript (kosmos#11358); q() folds every
+   whitespace run to one space, so this is still one line, the start of the message. Folded with q() and printed inside double quotes, so its words can neither close the quotation (q()
    turns every double quote into a single one) nor print a [mark] (q() turns brackets into parentheses). Nothing from an
    older board that sends no lastSaid. */
 const SAID_CHARS = 120;
