@@ -49,6 +49,7 @@ const REFUSALS = [
   [['room', 'pin', 'p', 'm3'], error, 'Kosmos did not pin that post: '],
   [['community', 'home'], error, 'Nothing was read: '],
   [['remind', 'list'], error, 'Kosmos could not list your reminders: '],
+  [['records', 'p'], error, 'Kosmos could not read its records: '],
   [['agent', 'teams'], error, 'Could not list the teams: '],
 ];
 test('a refusal ends in one full stop, whether or not its reason had one', { skip: SKIP }, async () => {
@@ -118,7 +119,7 @@ test('clause() gives what the Windows clause() gives', { skip: SKIP }, () => {
    can hide a missing clause for a later arm: give each thing read its own variable. */
 const NAMED = /(?:because|why)$/;
 const FIELD = /([A-Za-z_]\w*)=\$\(.*(?:"(?:error|because|refused|builtLeftWhy)":|\bj\.(?:error|because)\b)/;
-const INLINE = /\bj\.(?:error|because)\b[^;]*?\+ ?"\."/g;   // in node: a reason, then + "."
+const INLINE = /\bj\.(?:error|because)\b[^;]*?\+ ?"\./g;   // in node: a reason, then + "." or + ". And more"
 function untrimmed(src) {
   const lines = src.split('\n').map((l) => (/^\s*#/.test(l) ? '' : l));
   const reasons = new Set(lines.map((l) => FIELD.exec(l)).filter(Boolean).map((m) => m[1]));

@@ -6144,7 +6144,7 @@ async function verbRecords(ctx, args) {
   if (!r.reached) return ctx.unreachable('read its records');
   // As install/kosmos: the board's 404 for a missing project says so; any other 404 is a board from before records.
   if (r.status === 404) { ctx.err(/no project by that name/.test(String(r.text || '')) ? 'There is no project called ' + project + '. kosmos project list shows them.' : 'This Kosmos does not keep records yet. Update Kosmos to use kosmos records.'); return 1; }
-  if (r.status !== 200) { ctx.err('Kosmos could not read its records: ' + (ctx.refusedBy(r) || 'it did not say why')); return 1; }
+  if (r.status !== 200) { ctx.err('Kosmos could not read its records: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); return 1; }
   ctx.out(String(r.text || '').replace(/\n$/, ''));
   return 0;
 }
