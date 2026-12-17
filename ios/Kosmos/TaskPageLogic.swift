@@ -1236,9 +1236,10 @@ extension Board.TaskPage {
     func holdLines(now: Date, calendar: Calendar = .current) -> [String] {
         guard let h = hold else { return [] }
         var lines: [String] = []
+        let fresh = holdConfirmed(now: now, calendar: calendar)
         if let why = h.because {
             lines.append("Why: " + why)
-            if let fresh = holdConfirmed(now: now, calendar: calendar) { lines.append(fresh) }
+            if let fresh { lines.append(fresh) }
         }
         // tskHoldSuggestWords, for a hold that waits on the person.
         if onHoldForPerson, let s = h.suggest?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
@@ -1257,19 +1258,23 @@ extension Board.TaskPage {
                 lines.append(h.untilMet ? "That time has passed, so this can come off hold." : "Waiting until " + Self.holdWhen(at, calendar: calendar) + ".")
             }
         }
+        // kosmos#11384: with no reason to say it beside, a wait still to come says it here (not one that can come off hold).
+        if h.because == nil, h.untilEvent != nil || h.untilWords != nil, !h.untilMet, !h.untilGone, let fresh { lines.append(fresh) }
         return lines
     }
-    // tskHoldConfirmedWords: in whole days on this phone's clock; nothing for a hold that waits on the person, or a time ahead.
+    // tskHoldConfirmedWords: in whole days on this phone's clock, today with its time (kosmos#11386); nothing for a hold that waits on the person, or a time ahead.
     private func holdConfirmed(now: Date, calendar: Calendar) -> String? {
         guard !onHoldForPerson, let at = hold?.confirmedAt, at <= now else { return nil }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: at), to: calendar.startOfDay(for: now)).day ?? 0
-        return "Last confirmed " + (days == 0 ? "today" : days == 1 ? "yesterday" : "\(days) days ago") + "."
+        return "Last confirmed " + (days == 0 ? "today at " + Self.holdTime(at, calendar: calendar) : days == 1 ? "yesterday" : "\(days) days ago") + "."
     }
-    static func holdWhen(_ at: Date, calendar: Calendar = .current) -> String {
+    static func holdWhen(_ at: Date, calendar: Calendar = .current) -> String { holdFormat(at, "EEEdMMMjmm", calendar) }
+    static func holdTime(_ at: Date, calendar: Calendar = .current) -> String { holdFormat(at, "jmm", calendar) }
+    private static func holdFormat(_ at: Date, _ template: String, _ calendar: Calendar) -> String {
         let f = DateFormatter()
         f.calendar = calendar
         f.timeZone = calendar.timeZone
-        f.setLocalizedDateFormatFromTemplate("EEEdMMMjmm")
+        f.setLocalizedDateFormatFromTemplate(template)
         return f.string(from: at)
     }
 }
