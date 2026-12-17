@@ -58,8 +58,9 @@ async function arm(browser, cloud) {
   check('cloud: never says we do not store the data, or cannot read it', !STORE.test(cloud.text) && !SEALED.test(cloud.text), cloud.text);
   for (const [n, t] of [['own computer', own.text], ['cloud', cloud.text]]) {
     check(`${n}: a company's Kosmos is named`, /the company owns and can see its work chats, projects and files/.test(t), t);
-    check(`${n}: the list is shown, all ten lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'How this computer is doing.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.'].every((w) => t.includes(w)), t);
+    check(`${n}: the list is shown, all ten lines (web.datalives-10085.test.js holds it to the senders)`, ['Daily report.', 'Community posts.', 'Your Kosmos+ account.', 'Connection check-ins.', 'Names.', 'GIF search.', 'Help before your AI is connected.', 'A start signal.', 'How many agents you have made.', 'Reports for your company or family.'].every((w) => t.includes(w)), t);
   }
+  check('cloud: no line calls the machine "this computer"', /this computer/.test(own.text) && !/this computer/.test(cloud.text), cloud.text);
   check('Kosmos+ box: names this computer, or the cloud machine', /Your work stays on this computer\./.test(own.plus) && /Your work stays on your cloud machine\./.test(cloud.plus), own.plus.slice(0, 90) + ' | ' + cloud.plus.slice(0, 90));
   check('Kosmos+ box: its link opens the list and puts focus on it', own.opened && cloud.opened);
   check('no page errors', own.errors.length + cloud.errors.length === 0, own.errors.concat(cloud.errors).join(' | '));

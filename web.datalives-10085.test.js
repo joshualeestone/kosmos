@@ -43,7 +43,7 @@ const COVERS = {
   'engine/handoversign.js': OFF + 'a company backup',
   'engine/hostedguide.js': 'Help before your AI is connected.',
   'engine/invitestep.js': 'Your Kosmos+ account.',
-  'engine/mac-standing.js': 'How this computer is doing.',
+  'engine/mac-standing.js': 'Connection check-ins.',
   'engine/machine.js': NOTHING + 'an address shown to the person',
   'engine/manifest-verify.js': NOTHING + 'reads a signed file',
   'engine/orgenroll.js': 'Reports for your company or family.',
@@ -58,7 +58,7 @@ const COVERS = {
   'engine/stepup.js': 'Your Kosmos+ account.',
   'engine/tokendoors.js': NOTHING + 'names Kosmos to another service',
   'engine/update.js': NOTHING + 'downloads the new version',
-  'engine/updating.js': 'How this computer is doing.',
+  'engine/updating.js': 'Connection check-ins.',
   'engine/win32apply.js': NOTHING + 'downloads the new version',
   'engine/win32uninstall.js': NOTHING + 'an address shown to the person',
   'server.js': NOTHING + 'calls the files above',
@@ -89,7 +89,16 @@ test('the status report a connected computer sends holds no field the box has no
   // remote-report.js names no address of ours, so the first test cannot see it.
   const src = fs.readFileSync(path.join(__dirname, 'engine', 'remote-report.js'), 'utf8');
   const listed = [...src.slice(src.indexOf('What it carries'), src.indexOf('*/')).matchAll(/^ \*   ([a-zA-Z]+)  +/gm)].map((m) => m[1]);
-  assert.deepEqual(listed, ['on', 'tunnel', 'error', 'stateDir', 'macId', 'app', 'heal', 'appLast'], 'the report changed: read "How this computer is doing." against it');
+  assert.deepEqual(listed, ['on', 'tunnel', 'error', 'stateDir', 'macId', 'app', 'heal', 'appLast'], 'the report changed: read "Connection check-ins." against it');
+});
+
+test('a company or family report: what build() sends is what the line was read against', () => {
+  const day = new Date().toISOString().slice(0, 10);
+  const r = require('./engine/orgrollup').build({ agents: [{ name: 'A', provider: 'anthropic', model: 'claude-opus-5', state: 'working' }], projects: [{ name: 'P', agents: ['A'] }], usageByDay: { [day]: { 'claude-opus-5': { input_tokens: 1, output_tokens: 1 } } }, lastActive: day });
+  const body = r.body || r;
+  assert.deepEqual(Object.keys(body.agents[0]).sort(), ['model', 'name', 'provider', 'status'], 'an agent in the report changed');
+  assert.deepEqual(Object.keys(body.projects[0]).sort(), ['agents', 'name'], 'a project in the report changed');
+  for (const w of ['whether each agent is working', 'the models they use', 'how much they use', 'last active']) assert.ok(BOX.includes(w), 'the box no longer says: ' + w);
 });
 
 test('personal backup is off unless it is turned on for this computer, so it has no line', () => {
