@@ -297,7 +297,8 @@ const USAGE = {
   language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
   images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)\n'
     + '       kosmos images make --request-file <file> --to <new file>.png [--picture <file>] [--agreed]   (make or change one with the OpenAI account connected here; without --agreed it only checks and sends nothing. Exit 0 saved, 4 ask the person first, 2 a mistake in the command, 1 anything else)',   // kosmos#10695
-  accounts: 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)',
+  accounts: 'Usage: kosmos accounts   (the provider accounts this board has, and whether each is signed in, as Settings > AI Models shows it; most are checked when you ask, so not for a loop)\n'
+    + '       kosmos accounts key <gemini|grok> "<account>" --stdin   (a new key on a key account that exists, named as kosmos accounts shows it; the key on stdin only; the person\'s, never an agent\'s)',
   connect: 'Usage: kosmos connect <service>   (the token on stdin, never as an argument, e.g. printf \'%s\' "$TOKEN" | kosmos connect brave-search; kosmos connections lists the services)\n       (in PowerShell, text piped into kosmos does not reach it: run it from Git Bash)',
 };
 
@@ -5760,12 +5761,42 @@ async function verbConnections(ctx, args) {
    GET /api/accounts (most accounts checked live, so a moment that needs it, never a loop). Board token, as connections. */
 const ACCOUNTS_TIMEOUT_MS = 60000;
 /* The words live once, in engine/accountline.js, which install/kosmos cmd_accounts calls too (#5359). */
-async function verbAccounts(ctx) {
+async function verbAccounts(ctx, args) {
+  if (Array.isArray(args) && args[0] === 'key') return verbAccountsKey(ctx, args.slice(1));
   const r = await ctx.call('GET', '/api/accounts', undefined, { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
   if (!r.reached) return ctx.unreachable('read which accounts are set up');
   // No token hint (#5333) here: this verb sends the board token only, never an agent's, so it cannot be about one.
   let got;
   try { got = ctx.engine('accountline').answer(r.status, r.json); } catch { got = { fail: 'Kosmos gave an answer we could not read about its accounts.' }; }
+  if (got.fail) { ctx.err(got.fail); return 1; }
+  for (const l of got.lines) ctx.out(l);
+  return 0;
+}
+
+/* kosmos#11389 slice 2, as install/kosmos cmd_accounts_key: `kosmos accounts key <gemini|grok> "<account>" --stdin` puts
+   a new key on a key account that exists (POST /api/accounts/<route>/key), so an account whose key lapsed comes back
+   with its name and its agents. The decisions and words live once, in engine/accountkey.js. The key is read from
+   standard input only, never an argument (a command line is kept in shell history and shown in a process list), and a
+   key is the person's: an agent is refused, by the same marks verbMarketplace uses. */
+const ACCOUNT_KEY_MAX_BYTES = 4096;
+async function verbAccountsKey(ctx, args) {
+  const ak = ctx.engine('accountkey');
+  const words = (args || []).filter((a) => a !== '--stdin');
+  if (words.length !== 2 || !(args || []).includes('--stdin') || words.some((w) => /^--/.test(w))) { ctx.err(ak.USAGE); return 2; }
+  if (ctx.env.KOSMOS_AGENT_TOKEN || ctx.env.KOSMOS_AGENT_SESSION) {
+    ctx.out('A key is your person\'s to put on an account, not an agent\'s. Tell the person who runs this computer: kosmos accounts key ' + words[0] + ' "' + words[1] + '" --stdin');
+    return 1;
+  }
+  const piped = await ctx.readStdin(STDIN_QUIET_LIMIT_MS, ACCOUNT_KEY_MAX_BYTES);
+  const key = piped && typeof piped.text === 'string' ? piped.text.trim() : '';
+  if (!key) { ctx.err('No key came on standard input, so no key was changed. Pipe it in: ' + ak.USAGE.replace(/^Usage: /, '').split('   (')[0] + ' < key.txt'); return 2; }
+  const r = await ctx.call('GET', '/api/accounts', undefined, { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
+  if (!r.reached) return ctx.unreachable('read which accounts are set up');
+  const t = ak.target(r.status, r.json, words[0], words[1]);
+  if (t.fail) { ctx.err(t.fail); return 1; }
+  const put = await ctx.call('POST', '/api/accounts/' + t.route + '/key', JSON.parse(ak.body(t.dir, key)), { agent: false, timeoutMs: ACCOUNTS_TIMEOUT_MS });
+  if (!put.reached) return ctx.unreachable('put the new key on that account');
+  const got = ak.answer(put.status, put.json);
   if (got.fail) { ctx.err(got.fail); return 1; }
   for (const l of got.lines) ctx.out(l);
   return 0;
