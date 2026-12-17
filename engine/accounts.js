@@ -670,8 +670,11 @@ function wireDefaultHooks(opts) {
  * projects entry must be absent or already the shared-tree link, the
  * same thing prepare demands, so a spot is never offered that prepare
  * would then refuse forever.
+ * kosmos#11414: `inUse(dir)`, when given, is asked last, about an existing
+ * folder that is otherwise free: `claude auth logout` leaves exactly that,
+ * with agents still naming it.
  */
-function nextWorkDir() {
+function nextWorkDir(inUse) {
   /* #2420: the basename an api-key Claude account stores its key under. Resolved
      ONCE (require caches, but hoisting reads cleaner than a per-iteration call) and
      runtime, so claudeaccounts -> subscription -> (lazy) accounts never re-enters
@@ -734,7 +737,9 @@ function nextWorkDir() {
           && fs.realpathSync(projects) === fs.realpathSync(path.join(homeDir(), '.claude', 'projects'));
       } catch { projectsOk = false; }
     }
-    if (projectsOk) return { label, dir };
+    if (!projectsOk) continue;
+    if (typeof inUse === 'function' && inUse(dir)) continue;
+    return { label, dir };
   }
   /* 500 signed-in work accounts is not a real machine; say so rather than
      loop forever. */
