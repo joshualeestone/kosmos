@@ -4,8 +4,8 @@
 # Installer with a clear reason BEFORE any download -- instead of running
 # setup.sh, hitting its named refusal, and having that reason swallowed into
 # /var/log/install.log while the user sees only the generic "The installation
-# failed." A real user hit exactly this (an Intel or old-macOS Mac was let in
-# by the old hostArchitectures="arm64,x86_64", downloaded, then died generic).
+# failed." A real user hit exactly this (an Intel or old-macOS Mac was let in,
+# downloaded, then died generic).
 #
 # This is a SOURCE guard, and deliberately so: the pkg build signs + notarizes
 # (certs + a cut), so it cannot be run here. It asserts the Distribution the
@@ -48,14 +48,34 @@ fi
 ARCH_PAT='hostArchitectures="[^"]*"'
 OSMIN_PAT='os-version min="[^"]*"'
 
-# 1. arm64 ONLY. Kosmos ships no x86_64 bundle; declaring the extra arch lets an
-#    Intel Mac run the installer, which then dies generic. arm64 makes macOS
-#    refuse it up front. Read the attribute VALUE.
+# 1. An Intel Mac is refused by the package's own check, in our words (#2792). x86_64 must be listed, or macOS
+#    refuses first with a sentence that gives no reason. The check runs here against made-up Macs.
 ARCHVAL="$(xval "$DIST" "$ARCH_PAT")"
-if [ "$ARCHVAL" = "arm64" ]; then
-  pass "Distribution hostArchitectures is exactly arm64 (no x86_64)"
+if [ "$ARCHVAL" = "arm64,x86_64" ]; then
+  pass "Distribution lets the Installer run its own check on an Intel Mac (arm64,x86_64)"
 else
-  fail "Distribution hostArchitectures must be exactly \"arm64\", got \"$ARCHVAL\""
+  fail "Distribution hostArchitectures must be \"arm64,x86_64\", got \"$ARCHVAL\""
+fi
+if CHECK_OUT="$(printf '%s' "$DIST" | node -e '
+  const dist = require("node:fs").readFileSync(0, "utf8");
+  const call = (/<installation-check script="([^"]+)"/.exec(dist) || [])[1];
+  const body = (/<script><!\[CDATA\[([\s\S]*?)\]\]><\/script>/.exec(dist) || [])[1];
+  if (!call || !body) { console.log("the Distribution has no installation-check with a script"); process.exit(1); }
+  const words = /die "(Kosmos needs a Mac with Apple silicon \(M1 or newer\)\.)/.exec(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  const run = (macs) => { const my = { result: {} };
+    const ok = new Function("system", "my", body + "\nreturn " + call + ";")({ sysctl: (k) => macs[k] }, my); return { ok, ...my.result }; };
+  const bad = [];
+  const intel = run({ "hw.machine": "x86_64" });
+  if (intel.ok !== false || intel.type !== "Fatal") bad.push("an Intel Mac is not refused");
+  if (!words || intel.message !== words[1]) bad.push("an Intel Mac is not told what setup.sh tells it: " + intel.message);
+  for (const [name, mac] of [["Apple silicon", { "hw.optional.arm64": 1, "hw.machine": "arm64" }],
+    ["Apple silicon, read as text", { "hw.optional.arm64": "1", "hw.machine": "arm64" }],
+    ["Apple silicon under Rosetta", { "hw.optional.arm64": 1, "hw.machine": "x86_64" }],
+    ["a Mac that answers nothing", {}]]) if (run(mac).ok !== true) bad.push(name + " is refused");
+  if (bad.length) { console.log(bad.join("; ")); process.exit(1); }' "$SETUP_SH" 2>&1)"; then
+  pass "an Intel Mac is refused in setup.sh's words; Apple silicon, Rosetta and an unreadable Mac are not"
+else
+  fail "the Intel check: $CHECK_OUT"
 fi
 
 # 2 + 3. macOS floor gated up front, and the min MATCHES setup.sh's own
@@ -73,10 +93,10 @@ fi
 
 # CONTROLS: run the SAME xval extraction on the OLD / ungated shapes, so a green
 # run proves the extraction pipeline itself catches them, not a different helper.
-if [ "$(xval '<options hostArchitectures="arm64,x86_64"/>' "$ARCH_PAT")" != "arm64" ]; then
-  pass "CONTROL: the arch extraction rejects the old arm64,x86_64 value"
+if [ "$(xval '<options hostArchitectures="arm64"/>' "$ARCH_PAT")" != "arm64,x86_64" ]; then
+  pass "CONTROL: the arch extraction rejects an arm64-only value"
 else
-  fail "CONTROL broken: the arch extraction accepted the old shape as arm64"
+  fail "CONTROL broken: the arch extraction read arm64 as arm64,x86_64"
 fi
 if [ -z "$(xval '<options hostArchitectures="arm64"/>' "$OSMIN_PAT")" ]; then
   pass "CONTROL: the macOS-gate extraction yields empty on a Distribution with no gate"
