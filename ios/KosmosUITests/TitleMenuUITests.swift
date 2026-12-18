@@ -77,7 +77,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertTrue(cleo.waitForExistence(timeout: 5) && !cleo.label.contains("notifications muted"), "CONTROL: an unmuted agent's row says muted: \(cleo.label)")
         shot(app, "11485 muted list")
     }
-    // Before this computer's stars are known there is no star item (and the menu still has the other two).
+    // Before this computer's stars are known there is no star item (and the menu still has its other items).
     func testNoStarItemUntilTheStarsAreKnown() throws {
         let app = launch(["KOSMOS_SAMPLE_OPEN": "dana"])
         let more = BarMenu.chatMore(app)
