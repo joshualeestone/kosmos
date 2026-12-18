@@ -2246,7 +2246,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     w.key = (k) => { FR_CONN_LAST = k; FR_CONN_PAINTS += 1; };
     w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') { FR_CLAUDE_OWN_CODE = true; FR_CLAUDE_OWN_AT = FR_CONN_PAINTS; } };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
-    w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
+    w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.reopen = () => { setup.hidden = false; }; w.opening = () => { frCollapseProviders.opening = true; };
     return w;`);
 
   let x = w(); x.reveal();
@@ -2277,6 +2277,8 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 1, 'its own refusal is');
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
+  x.frame(); x.reopen(); x.reveal();
+  assert.equal(x.moves, 1, 'and a reveal refused there does not use the mark: shown again, the answer moves');
   x = w(); x.sending(); x.reveal();
   assert.equal(x.moves, 0, 'a reveal while the code is on its way does not move the page');
   x.received(); x.reveal();

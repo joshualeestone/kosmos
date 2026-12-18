@@ -103147,8 +103147,8 @@ let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while someth
 let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
    another form open too, once. `'sending'` while the code is on its way (a reveal then does not use it), `true` once the board
-   has it, `'used'` until the next frame the browser draws (the paint that used it). A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
-   that form when the answer comes. */
+   has it, `'used'` until the next frame the browser draws (the paint that used it). A click or a focus in another provider's
+   form, from the press of "Use code" on, ends it; so does the cursor being in that form when the answer comes. */
 let FR_CLAUDE_OWN_CODE = false;
 let FR_CLAUDE_OWN_AT = 0;   // FR_CONN_PAINTS when the board had the code
 function frClaudeOwnCode() {
@@ -103156,15 +103156,15 @@ function frClaudeOwnCode() {
   /* The answer is the code step with a reason (engine/connect.js writes the refusal so), painted after the board had the code: an
      earlier repaint does not use the mark, nor does the last refusal still on screen when a second code is sent. */
   if (FR_CLAUDE_OWN_CODE === true && (FR_CONN_PAINTS === FR_CLAUDE_OWN_AT || !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST)))) return false;
+  const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
+  // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way (kept for later).
+  if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
   /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
-     It ends on the next frame (in a tab the browser is drawing). */
+     It ends on the next frame (in a tab the browser is drawing; a hidden one keeps it until a paint past the code clears it). */
   if (FR_CLAUDE_OWN_CODE === true) {
     FR_CLAUDE_OWN_CODE = 'used';
     requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
   }
-  const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
-  // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way.
-  if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
   const form = frOtherOpenForm(), at = typeof document !== 'undefined' && document.activeElement;
   return !(form && at && typeof form.contains === 'function' && form.contains(at));
 }
@@ -103179,6 +103179,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 function frRevealClaude() {
   const left = typeof frLeftSignIn === 'function' && frLeftSignIn();   // left open by the press that asked for Claude: it holds nothing back
+  // Asked first, so the answer uses the mark even with no other form open: left unused, a later paint could take it.
   const own = typeof frClaudeOwnCode === 'function' && frClaudeOwnCode();
   if (frMayMoveToClaude() || left || own) { frOwesClaude(null); frConnRevealCode(); return; }
   frHoldClaude(FR_CONN_LAST);
