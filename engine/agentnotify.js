@@ -25,7 +25,7 @@ const file = () => path.join(store.ROOT, 'agent-notify.json');
 /** { muted: string[], ok }. No file is nobody muted; an unreadable or malformed one is nobody muted with ok false. */
 function read() {
   let raw;
-  try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return { muted: [], ok: !err || err.code === 'ENOENT' }; }
+  try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return { muted: [], ok: err.code === 'ENOENT' }; }
   try {
     const v = JSON.parse(raw);
     const muted = Array.isArray(v && v.muted) ? v.muted.filter((n) => typeof n === 'string' && NAME_RE.test(n)) : null;

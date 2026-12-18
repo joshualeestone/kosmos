@@ -41,6 +41,10 @@ the board decides whether a push is sent; slice 2 adds only the control and the 
 - **Backup and recovery:** agent-notify.json is on the same three lists as agent-stars.json (board backup settings,
   storecheck's described stores and its last-good copies), so a restore keeps the mutes and a damaged file can be
   put back.
+- **The hold covers sound and notices too:** ringNewAgentMessages and macNoticeRises read agentMutedNow, so a late row
+  cannot ring through a mute just pressed.
+- **A removed agent's mute is kept, like its star:** mutes are keyed by session name and nothing forgets them, so an
+  agent re-created under the same name starts muted. Deliberate, to match stars; the list is capped at 500.
 
 ## Weakest premise
 

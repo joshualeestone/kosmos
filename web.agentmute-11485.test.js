@@ -94,3 +94,25 @@ test('#11485 a late poll with the old level does not undo a press: the chosen le
   now.t += 8001;
   assert.equal(m.muted(late), false, 'the hold never ended, so the board could never correct the page');
 });
+
+test('#11485 just after a mute press, a late row without the flag still makes no pop and no Mac notice', () => {
+  const run = (held) => {
+    const pops = [];
+    const make = new Function('pops', 'held', [
+      'var CURRENT = null; var AGENT_DM_SEEN = null; var BUBBLE_LAST = 0;',
+      'var AGENT_MUTE_HELD = held; var AGENT_MUTE_HOLD_MS = 8000;',
+      'function soundMasterOn() { return true; } function soundIsQuietedByDnd() { return false; }',
+      'function playBubblePop() { pops.push(1); }',
+      page.lift(SCRIPT, 'agentMutedNow'),
+      page.lift(SCRIPT, 'ringNewAgentMessages'),
+      page.lift(SCRIPT, 'macNoticeRises'),
+      'return { ring: ringNewAgentMessages, rises: macNoticeRises };',
+    ].join('\n'));
+    const f = make(pops, held);
+    f.ring([row('bo', 0)]); f.ring([row('bo', 1)]);   // late rows: no notify on them
+    const first = f.rises(null, [row('bo', 0)]);
+    return { pops: pops.length, notices: f.rises(first.next, [row('bo', 1)]).rises.length };
+  };
+  assert.deepEqual(run(null), { pops: 1, notices: 1 }, 'CONTROL: with nothing held the late row rings');
+  assert.deepEqual(run({ name: CARDS.bo.sessionName, notify: 'muted', at: Date.now() }), { pops: 0, notices: 0 }, 'a late row rang through a mute just pressed');
+});
