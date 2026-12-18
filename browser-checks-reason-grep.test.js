@@ -515,6 +515,7 @@ const SITE_COUNTS = {
   'render-quiethours-11233.js': [3, 2],
   'render-railkeep-9608.js': [1, 0],
   'render-reactions-2255.js': [1, 0],
+  'render-reactpin-11480.js': [2, 0],
   'render-reassign-restart-2829.js': [1, 0],
   'render-reassign-update-3050.js': [1, 0],
   'render-reauth-reach-1918.js': [1, 1],

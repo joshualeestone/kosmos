@@ -49316,8 +49316,9 @@ function holdFloorOnResize(el) {
        count, a delivery line) changes no box size, so the observer below never ran and the newest row's new height went
        under the composer. A reader at the newest message follows it down; one reading back is held as before. */
     if (el.__wasOnFloor !== false && el.clientHeight) {
-      /* Written only when the floor moved away by a pixel or more: a write mid-scroll can stop a trackpad's momentum,
-         and a reader a few pixels into scrolling up still counts as at the floor (review 1). */
+      /* At the floor means within THREAD_BOTTOM_SLACK of it, as everywhere in this hold, so a reader that close is taken
+         to the newest row as it grows. Written only when the floor moved away by a pixel or more: a write mid-scroll
+         can stop a trackpad's momentum (review 1). */
       if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) el.scrollTop = el.scrollHeight;
       el.__wasOnFloor = true;
       return;
