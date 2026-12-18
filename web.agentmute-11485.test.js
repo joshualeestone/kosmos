@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#11485: on the page, a muted agent's direct message (its dmUnread rising) makes no Mac notice and no pop, while
  * its count is still recorded, so unmuting later does not ring what arrived meanwhile. The two page functions are
@@ -10,22 +11,32 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const nodePath = require('node:path');
+const os = require('node:os');
+const SANDBOX = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'agentmute-')));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'launch-jobs');   // kosmos#10167: never this computer's real launch jobs
 const page = require('./test-support/page');
+const fleet = require('./test-support/fleet');
 
 const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(PAGE);
 
 const rises = new Function(page.lift(SCRIPT, 'macNoticeRises') + '\nreturn macNoticeRises;')();
-const row = (session, n, extra = {}) => ({ sessionName: session, name: session, dmUnread: n, ...extra });
+// Real agent cards from the board (fleet), with the two fields under test set on a copy.
+const BOARD = fleet.install([fleet.agent('ada'), fleet.agent('bo')]);
+const CARDS = Object.fromEntries(['ada', 'bo'].map((n) => [n, BOARD.agents.find((c) => c.name === n)]));
+fleet.restore();
+const row = (who, n, extra = {}) => ({ ...CARDS[who], dmUnread: n, ...extra });
+const rise = (who) => ({ session: CARDS[who].sessionName, agent: CARDS[who].name });
 
 test('#11485 Mac notice: a muted agent\'s rise is recorded but is no notice; unmuted it is one', () => {
   const first = rises(null, [row('ada', 0), row('bo', 0, { notify: 'muted' })]);
   const r = rises(first.next, [row('ada', 1), row('bo', 1, { notify: 'muted' })]);
-  assert.deepEqual(r.rises, [{ session: 'ada', agent: 'ada' }], 'CONTROL (ada) or the mute (bo) is wrong');
-  assert.equal(r.next.get('bo'), 1, 'the muted agent\'s count was not recorded');
+  assert.deepEqual(r.rises, [rise('ada')], 'CONTROL (ada) or the mute (bo) is wrong');
+  assert.equal(r.next.get(CARDS.bo.sessionName), 1, 'the muted agent\'s count was not recorded');
   // Unmuted after that: the message that arrived while muted is not a rise; the next one is.
   assert.deepEqual(rises(r.next, [row('ada', 1), row('bo', 1)]).rises, [], 'unmuting rang what arrived while muted');
-  assert.deepEqual(rises(r.next, [row('ada', 1), row('bo', 2)]).rises, [{ session: 'bo', agent: 'bo' }], 'an unmuted agent\'s rise was no notice');
+  assert.deepEqual(rises(r.next, [row('ada', 1), row('bo', 2)]).rises, [rise('bo')], 'an unmuted agent\'s rise was no notice');
 });
 
 function ringer() {
