@@ -102,8 +102,8 @@ class AgentsPoller(
     /**
      * kosmos#11485: the bell. Shows the other level at once, saves it through the Mac's PUT /api/agent-notify, then
      * takes the level from the answer (Agents.muteAnswered). Ignored while a save for this agent is in the air. After
-     * the hold, the list's row decides again (each read also drops old holds, so a save whose caller went away still
-     * lets go).
+     * the hold, the list's row decides again (each read also drops old holds, so a save whose caller went away lets go
+     * at the next read). Call it on the thread [run] runs on, as every other state change here is.
      */
     suspend fun toggleMute(session: String) {
         var mac: String
@@ -120,8 +120,8 @@ class AgentsPoller(
         val reply = try {
             guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
         } catch (e: CancellationException) {
-            // The save's caller went away mid-save, so the outcome is unknown: the save ends, and its hold ages out as
-            // any other (Agents.pruneMuteHolds), after which the row decides.
+            // The save's caller went away mid-save, so the outcome is unknown: the save ends, and the next read drops its
+            // hold once it is old (Agents.pruneMuteHolds), after which the row decides.
             _state.update { if (it.muting[session] != id) it else it.copy(muting = it.muting - session) }
             throw e
         }
