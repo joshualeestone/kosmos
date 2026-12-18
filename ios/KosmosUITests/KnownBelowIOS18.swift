@@ -1,7 +1,7 @@
 import XCTest
 
 // kosmos#11440: one check still fails on the iOS 17.5 simulator after the drag fix (kosmos#11349, which excused 15), a room
-// jump whose tap never reaches its button there (run 50199266372). It calls this first. (The second end pull, the other one,
+// jump. It calls this first. (The second end pull, the other one,
 // was fixed: a list at rest under a point past its end now ends the settling.)
 // On iOS 18 and later it does nothing. Below 18 (iOS 16 and 17) the check still runs and its failures are recorded as
 // expected, naming #11440, so it reads as passed in ui-sample.sh's tally; its UI-NOTE line (which ui-sample.sh prints, cut
