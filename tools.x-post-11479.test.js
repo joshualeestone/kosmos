@@ -8,8 +8,12 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const x = require('./tools/x-post.js');
 
+const dirs = [];
+test.after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+
 function credsFile(extra = '') {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
+  dirs.push(d);
   const f = path.join(d, 'creds.env');
   fs.writeFileSync(f, '# secret-map: v1\n# purpose: test\nX_CLIENT_ID=cid\nX_CLIENT_SECRET=csecret\n' + extra, { mode: 0o600 });
   return f;
@@ -96,4 +100,50 @@ test('writeCred refuses a value that could break the file', () => {
   const f = credsFile();
   assert.throws(() => x.writeCred(f, 'X_REFRESH_TOKEN', 'a\nX_CLIENT_ID=evil'), /unexpected characters/);
   assert.equal(x.readCreds(f).X_CLIENT_ID, 'cid');
+});
+
+test('writeCred keeps a standard-base64 token as X sent it', () => {
+  const f = credsFile();
+  x.writeCred(f, 'X_REFRESH_TOKEN', 'ab+cd/ef==');
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'ab+cd/ef==');
+  assert.deepEqual(fs.readdirSync(path.dirname(f)), ['creds.env'], 'no temp file is left behind');
+});
+
+test('readCreds reads a CRLF file without a trailing carriage return', () => {
+  const f = credsFile();
+  fs.writeFileSync(f, 'X_CLIENT_ID=cid\r\nX_CLIENT_SECRET=s\r\n');
+  assert.equal(x.readCreds(f).X_CLIENT_ID, 'cid');
+});
+
+test('authorize: a 503 is waited out, an unexpected status stops at once', async () => {
+  const f = credsFile();
+  let n = 0;
+  const fetchFn = async (url) => {
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    n += 1; return n === 1 ? res(503, {}) : res(200, { code: 'c' });
+  };
+  assert.equal(await x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), true);
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(500, {}), say: () => {}, sleep: async () => {} }), /answered HTTP 500/);
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(502, { error: 'unreadable' }), say: () => {}, sleep: async () => {} }), /answered HTTP 502/);
+});
+
+test('authorize: a wait that runs out says why, network or nobody', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(404, { waiting: true }), say: () => {}, sleep: async () => {}, waitMs: 5 }), /nobody used the link/);
+  await assert.rejects(x.authorize(f, { fetchFn: async () => { throw new Error('offline'); }, say: () => {}, sleep: async () => {}, waitMs: 5 }), /could not be reached/);
+});
+
+test('authorize: a 200 without a code is refused, never sent to X', async () => {
+  const f = credsFile();
+  let tokenCalls = 0;
+  const fetchFn = async (url) => { if (url.endsWith('/oauth2/token')) { tokenCalls += 1; return res(200, {}); } return res(200, {}); };
+  await assert.rejects(x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), /without a code/);
+  assert.equal(tokenCalls, 0);
+});
+
+test('a refused token call names X\'s error only, never the body', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  const fetchFn = async () => res(400, { error: 'invalid_grant', error_description: 'token rt-1 is spent' });
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), (e) => /HTTP 400 invalid_grant$/.test(e.message) && !e.message.includes('rt-1'));
 });

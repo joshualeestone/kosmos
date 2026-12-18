@@ -14,8 +14,11 @@
  *
  * <creds.env> is passed BY PATH (`secrets-map.sh path kosmos-x-post`): KEY=value lines and # header
  * lines. It is rewritten in place, mode 600, header kept, through a temp file in the same folder.
- * Nothing here prints a code, a token, a secret or the state. Nothing is posted without --approved-by:
- * Josh sees the first drafts and says yes before any post (the card's rule).
+ * Nothing here prints a code, a token or a secret. The Authorize link it prints carries `state`, and
+ * whoever holds the link can take the parked code first; that code is useless without this process's
+ * verifier and the client secret, so the worst case is a failed sign-in and a fresh link.
+ * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
+ * Errors go to stderr.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,12 +31,14 @@ const CALLBACK = 'https://installkosmos.com/x-callback';
 const TAKE = 'https://installkosmos.com/api/x-callback';
 const SCOPES = 'tweet.read tweet.write users.read offline.access';
 const MAX_POST = 280;
+/** Every request gives up after this, so a hung connection cannot outlast the wait or hide a rotation. */
+const REQUEST_MS = 30 * 1000;
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 function readCreds(file) {
   const vals = {};
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
     if (m) vals[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
   }
@@ -42,14 +47,21 @@ function readCreds(file) {
 
 /** Sets one KEY in the file, keeping every other line as it was. Atomic: temp file, then rename. */
 function writeCred(file, key, value) {
-  if (!/^[A-Za-z0-9._~-]+$/.test(value)) throw new Error('refusing a value with unexpected characters');
-  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  // Only what could break the file or be stripped on read is refused; a token is otherwise kept as X sent it.
+  if (typeof value !== 'string' || !/^[^\s"'\0]+$/.test(value)) throw new Error('refusing a value with unexpected characters');
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
   let done = false;
   const out = lines.map((l) => { if (l.startsWith(key + '=')) { done = true; return key + '=' + value; } return l; });
   if (!done) { if (out.length && out[out.length - 1] === '') out.splice(out.length - 1, 0, key + '=' + value); else out.push(key + '=' + value); }
   const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.tmp');
-  fs.writeFileSync(tmp, out.join('\n'), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  try {
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, out.join('\n')); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+    throw e;
+  }
 }
 
 function authorizeLink(clientId, state, verifier) {
@@ -64,7 +76,7 @@ function authorizeLink(clientId, state, verifier) {
 async function tokenCall(fetchFn, creds, form) {
   const basic = Buffer.from(creds.X_CLIENT_ID + ':' + creds.X_CLIENT_SECRET).toString('base64');
   const r = await fetchFn(TOKEN, {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(REQUEST_MS),
     headers: { authorization: 'Basic ' + basic, 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(form).toString(),
   });
@@ -84,12 +96,16 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
   say(authorizeLink(creds.X_CLIENT_ID, state, verifier));
   say('waiting up to ' + Math.round(waitMs / 60000) + ' min for the callback');
   const end = Date.now() + waitMs;
+  let tries = 0; let failed = 0;
   while (Date.now() < end) {
     let r = null;
-    try { r = await fetchFn(TAKE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }) }); } catch { r = null; }
+    tries += 1;
+    try { r = await fetchFn(TAKE, { method: 'POST', signal: AbortSignal.timeout(REQUEST_MS), headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }) }); } catch { r = null; failed += 1; }
     if (r && r.status === 200) {
-      const j = await r.json();
-      if (typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + j.error);
+      let j = null;
+      try { j = await r.json(); } catch { j = null; }
+      if (j && typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + j.error);
+      if (!j || typeof j.code !== 'string') throw new Error('the callback answered 200 without a code');
       const t = await tokenCall(fetchFn, creds, { grant_type: 'authorization_code', code: j.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: creds.X_CLIENT_ID });
       if (typeof t.refresh_token !== 'string') throw new Error('X gave no refresh token: is offline.access in the app\'s scopes?');
       writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
@@ -100,6 +116,7 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     await sleep(pollMs);
   }
+  if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
   throw new Error('nobody used the link within the wait: start again for a new one');
 }
 
@@ -107,13 +124,15 @@ async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console
   if (typeof approvedBy !== 'string' || !approvedBy.trim()) throw new Error('refusing to post without --approved-by <name>: Josh approves drafts first');
   const text = fs.readFileSync(textFile, 'utf8').replace(/\s+$/, '');
   if (!text) throw new Error('the post file is empty');
-  if ([...text].length > MAX_POST) throw new Error('the post is ' + [...text].length + ' characters; X allows ' + MAX_POST);
+  // A plain character count, stricter than X's for links and looser for emoji; a post X still refuses
+  // costs nothing but a retry, since the rotated token is saved before the post is sent.
+  if ([...text].length > MAX_POST) throw new Error('the post is ' + [...text].length + ' characters; this tool sends at most ' + MAX_POST);
   const creds = readCreds(file);
   if (!creds.X_REFRESH_TOKEN) throw new Error('no X_REFRESH_TOKEN yet: run authorize first');
   const t = await tokenCall(fetchFn, creds, { grant_type: 'refresh_token', refresh_token: creds.X_REFRESH_TOKEN, client_id: creds.X_CLIENT_ID });
   // The old refresh token is spent the moment X answers: save the new one before anything else can fail.
   if (typeof t.refresh_token === 'string') writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
-  const r = await fetchFn(TWEETS, { method: 'POST', headers: { authorization: 'Bearer ' + t.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const r = await fetchFn(TWEETS, { method: 'POST', signal: AbortSignal.timeout(REQUEST_MS), headers: { authorization: 'Bearer ' + t.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
   let j = {};
   try { j = await r.json(); } catch { j = {}; }
   const id = j && j.data && j.data.id;
@@ -130,6 +149,6 @@ if (require.main === module) {
   let run;
   if (verb === 'authorize' && file) run = authorize(file);
   else if (verb === 'post' && file && a && b === '--approved-by') run = post(file, a, c);
-  else { console.log(usage); process.exit(2); }
-  run.then(() => process.exit(0), (e) => { console.log('x-post: ' + (e && e.message)); process.exit(1); });
+  else { console.error(usage); process.exit(2); }
+  run.then(() => process.exit(0), (e) => { console.error('x-post: ' + (e && e.message)); process.exit(1); });
 }
