@@ -8,7 +8,7 @@ import XCTest
 // The job's other checks fail it as before. Not strict, since one of the two (a room jump) has passed once there, so nothing
 // says when #11440 is fixed: take every call out then.
 extension XCTestCase {
-    func knownToFailBelowIOS18(_ why: String = "fails below iOS 18, cause not yet known") {
+    func knownToFailBelowIOS18(_ why: String) {
         if #unavailable(iOS 18) {
             print("UI-NOTE kosmos#11440 excused below iOS 18: \(name.split(separator: " ").last.map { String($0.dropLast()) } ?? name): \(why)")
             XCTExpectFailure("kosmos#11440: \(why)", strict: false)
