@@ -142,6 +142,7 @@ struct ChatView: View {
     @State private var composerNote: String?
     @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
     @State private var giphyReply: Board.ChatRow?   // the Reply open when it was, so the GIF goes as that reply
+    @State private var giphySession = UUID()   // which /giphy the preview is: a later one replaces it, and the earlier one's Send is dropped
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
     @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
@@ -356,9 +357,14 @@ struct ChatView: View {
                             .onChange(of: line) { now in UIAccessibility.post(notification: .announcement, argument: now) }
                     }
                     if let words = giphyWords {
+                        let session = giphySession, reply = giphyReply
                         GiphyPreview(words: words, scope: .agent, owner: agent.session, client: client,
-                                     send: { copied in await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: giphyReply?.atRaw, to: agent) },
-                                     close: { giphyWords = nil; giphyReply = nil })
+                                     send: { copied in
+                                         guard giphySession == session else { return false }
+                                         return await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: reply?.atRaw, to: agent)
+                                     },
+                                     close: { if giphySession == session { giphyWords = nil; giphyReply = nil } })
+                            .id(session)
                     }
                     composer
                     photoTray
@@ -2235,6 +2241,7 @@ struct ChatView: View {
             client.drafts[agent.session] = nil
             giphyReply = replying
             replying = nil
+            giphySession = UUID()
             giphyWords = words
             return
         }

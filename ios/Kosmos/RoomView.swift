@@ -25,6 +25,7 @@ struct RoomView: View {
     @State private var draft = ""
     @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
     @State private var giphyReply: (to: Board.RoomRow?, lead: String)?   // the Reply open when it was: the GIF goes as that reply
+    @State private var giphySession = UUID()   // which /giphy the preview is: a later one replaces it, and the earlier one's Send is dropped
     // kosmos#7348: the box's text at the last post and when, so the box filling back with it is cleared again (as the chat).
     @State private var lastSent: (text: String, at: Date)?
     // kosmos#7346 review: the reason a Send could not post, and the box text it was about; any other text clears it.
@@ -2439,14 +2440,17 @@ struct RoomView: View {
     private var composer: some View {
         VStack(spacing: 0) {
             if let words = giphyWords {
+                let session = giphySession, reply = giphyReply
                 GiphyPreview(words: words, scope: .project, owner: project.id, client: client,
                              send: { copied in
+                                 guard giphySession == session else { return false }
                                  // A room post goes on its way and says what became of it in the room, as any post does.
-                                 await store.post((giphyReply?.lead ?? "") + copied.text, to: project.id, replyTo: giphyReply?.to,
+                                 await store.post((reply?.lead ?? "") + copied.text, to: project.id, replyTo: reply?.to,
                                                   files: [Board.Attached(id: copied.id, name: copied.name)])
                                  return true
                              },
-                             close: { giphyWords = nil; giphyReply = nil })
+                             close: { if giphySession == session { giphyWords = nil; giphyReply = nil } })
+                    .id(session)
                     .padding(.bottom, 6)
             }
             if let r = replying {
@@ -2686,6 +2690,7 @@ struct RoomView: View {
             client.attachLine[attachKey] = nil
             giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
             draft = ""; replying = nil; replyMention = nil
+            giphySession = UUID()
             giphyWords = words
             return
         }
