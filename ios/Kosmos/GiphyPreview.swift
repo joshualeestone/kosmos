@@ -14,7 +14,8 @@ struct GiphyPreview: View {
     @ObservedObject var client: BoardClient
     /// Sends the copied GIF as a message; true when it went.
     let send: (Giphy.Copied) async -> Bool
-    let close: () -> Void
+    /// Closes the preview; true when its GIF was sent (a Cancel is false, so an open Reply comes back).
+    let close: (_ sent: Bool) -> Void
 
     @State private var offset = 0
     @State private var gif: Giphy.Gif?
@@ -47,7 +48,7 @@ struct GiphyPreview: View {
                     .buttonStyle(.bordered)
                     .disabled(busy || sending || empty)
                 // Not while a Send is on its way: the copy would still post after the preview had gone.
-                Button("Cancel") { if sending { line = Giphy.stillSending } else { close() } }
+                Button("Cancel") { if sending { line = Giphy.stillSending } else { close(false) } }
                     .buttonStyle(.bordered)
             }
             if let line {
@@ -113,19 +114,19 @@ struct GiphyPreview: View {
         #if DEBUG
         if Self.sample {
             let copied = Giphy.Copied(id: "00000000000000000000000d", name: "giphy-high-five.gif", text: "GIF: \(words) (\(Giphy.attribution))")
-            if await send(copied) { close(); return }
+            if await send(copied) { close(true); return }
             sending = false; line = Giphy.couldNotSend(nil); return
         }
         #endif
         if let copied {   // copied already by a Send that did not go: sent again, not copied again
-            if await send(copied) { close(); return }
+            if await send(copied) { close(true); return }
             line = Giphy.couldNotSend(nil); sending = false; return
         }
         let got = await client.throughMac { Giphy.attachRequest(mac: $0, scope: scope, owner: owner, gif: gif, words: words) }
         switch Giphy.attached(status: got?.1.statusCode, data: got?.0) {
         case .copied(let made):
             copied = made
-            if await send(made) { close(); return }
+            if await send(made) { close(true); return }
             line = Giphy.couldNotSend(nil)
         case .refused(let why): line = Giphy.couldNotSend(why)
         case .unanswered: line = Giphy.couldNotSend(nil)

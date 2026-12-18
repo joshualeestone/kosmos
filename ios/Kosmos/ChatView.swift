@@ -363,7 +363,11 @@ struct ChatView: View {
                                          guard giphySession == session else { return false }
                                          return await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: reply?.atRaw, to: agent)
                                      },
-                                     close: { if giphySession == session { giphyWords = nil; giphyReply = nil } })
+                                     close: { sent in
+                                         guard giphySession == session else { return }
+                                         if !sent, replying == nil { replying = reply }   // a Cancel gives back the Reply it took
+                                         giphyWords = nil; giphyReply = nil
+                                     })
                             .id(session)
                     }
                     composer
@@ -476,7 +480,10 @@ struct ChatView: View {
             failedSeen = now; failedSeenFor = agent.session
         }
         // A chat that changes agent in place starts from the new agent's failures (either order with the watch is safe).
-        .onChange(of: agent.session) { s in failedSeen = Board.failedPendingIDs(pending); failedSeenFor = s; resetPin() }   // kosmos#11129
+        .onChange(of: agent.session) { s in
+            failedSeen = Board.failedPendingIDs(pending); failedSeenFor = s; resetPin()   // kosmos#11129
+            giphyWords = nil; giphyReply = nil; giphySession = UUID()   // kosmos#11478: a preview belongs to the agent it was opened for
+        }
         #if DEBUG
         // KOSMOS_SAMPLE_INFO=profile|ai|files with KOSMOS_SAMPLE_OPEN: the sample agent's page, open, for the design shots.
         .onAppear {

@@ -508,7 +508,9 @@ final class RoomStore: ObservableObject {
         if let last = now.last { rows[project, default: []].append(last) }
     }
     #endif
-    func post(_ text: String, to project: String, replyTo: Board.RoomRow?, files: [Board.Attached] = []) async {
+    /// `gif`: the post is /giphy's (kosmos#11478). Not posted, neither its line nor its file comes back to the box, as on the
+    /// computer: the line is not the person's words, and /giphy typed again makes another.
+    func post(_ text: String, to project: String, replyTo: Board.RoomRow?, files: [Board.Attached] = [], gif: Bool = false) async {
         let mine = Set((rows[project] ?? []).filter { $0.byPerson }.map { $0.id })
         let newest = (rows[project] ?? []).compactMap { $0.at }.max()
         let item = Pending(id: UUID().uuidString, text: text.trimmingCharacters(in: .whitespacesAndNewlines), line: nil, before: mine,
@@ -571,7 +573,7 @@ final class RoomStore: ObservableObject {
             if await loadRoom(project) { pending[project]?.removeAll { $0.id == item.id } }
         case .refused, .unsure:
             let settledByRead = pending[project]?.contains(where: { $0.id == item.id }) != true
-            if Board.roomFilesAfter(result, settledByRead: settledByRead) == .comeBack {
+            if !gif, Board.roomFilesAfter(result, settledByRead: settledByRead) == .comeBack {
                 cameBack[project] = Set(files.map(\.id))
                 client.reattach(files, for: Board.roomAttachKey(project))
             }
@@ -583,7 +585,8 @@ final class RoomStore: ObservableObject {
             }
             guard let i = pending[project]?.firstIndex(where: { $0.id == item.id }) else { return }
             pending[project]?[i].line = Board.roomPostLine(result)
-            if case let .refused(because) = result { notes[project] = because } else { notes[project] = Board.roomUnsureLine }
+            if case let .refused(because) = result { notes[project] = gif ? Giphy.notSentAgain(because) : because } else { notes[project] = Board.roomUnsureLine }
+            if gif { return }
             var back = Returned(text: item.text, replyTo: replyTo, pendingId: item.id)
             if case .refused = result { back.refused = true }
             returned[project] = back

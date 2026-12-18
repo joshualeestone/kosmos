@@ -225,6 +225,9 @@ do {
           "the board's own words on a failure, as the computer shows them")
     check(Giphy.attachRequest(mac: mac, scope: .agent, owner: "café", gif: g, words: "x")?.url?.path == "/api/agent/café/gif",
           "a name with a letter outside ASCII is encoded, never a crash")
+    check(Giphy.notSentAgain("Not posted: the room is archived") == "Not posted: the room is archived. To send a GIF again, type /giphy again."
+          && Giphy.notSentAgain("Not posted. ") == "Not posted. To send a GIF again, type /giphy again."
+          && boardPage.contains("' To send a GIF again, type /giphy again.'"), "a refused room GIF: the computer's line, and no words back in the box")
     check(Giphy.couldNotSearch("x") == "Could not search: x." && Giphy.couldNotSend(nil) == "Could not send that GIF. Try again.", "the lines around the board's reason")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
