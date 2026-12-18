@@ -29,6 +29,24 @@ onto main.
 - `acctListBusy` counts an open Replace key panel as busy, so a background follow-up read cannot wipe a half-typed key.
 - CSS: `.acct-replace` (the page's global `[hidden]` rule keeps it hidden until pressed).
 
+## Review round 1 (0 BLOCKER, 6 WARNING, 1 CONVENTION, 6 NIT; all acted on)
+- A refusal is shown as a sentence (`acctReplaceSentence`: #1199's asSentence, except a clause opening on a brand
+  like "xAI" keeps its spelling); a refusal that lands after the row was repainted goes to the list's status line.
+- After a save or a moved-away refusal the status line is scrolled to and the list focused (the #2264-era rule);
+  after an in-row refusal focus returns to the field. Every write to #set-accounts-msg cancels the pending write first.
+- A lapsed Grok row may have been a sign-in: it says "Grok account" and "Sign-in or key missing", and the button is
+  "Add a new key" (the route lets a key take over a folder with nothing left in it, decided in slice 2a). A Gemini row
+  can only have been a key, so it keeps "API key account" and "Key missing".
+- `acctListBusy` holds the list only for a typed key or a save in flight, not for an open empty panel (which would
+  hold up the follow-up reads and five-hour lines). It stays ONE line: web.agy-row-3998 lifts its first line.
+- NITs: Enter during a save sends nothing more; aria-expanded/aria-controls from the start; field and panel ids by
+  index (two folders can share a basename); the agent is named once (the board's ", and X uses it" tail is cut);
+  a disabled Save looks disabled; autocomplete="new-password".
+- The browser check now uses the route's real lowercase refusals, has a replaceable Gemini row (Enter, the Gemini
+  route, the unconfirmed sentence), checks the field it typed in is emptied by the save itself, and checks a typed key
+  survives a background follow-up read. Mutations confirmed: removing the field clear fails it; removing the busy
+  rule fails it; bypassing the sentence helper fails it.
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).
