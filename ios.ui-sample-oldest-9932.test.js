@@ -85,12 +85,13 @@ test('kosmos#9932: the ios-oldest job fails unless every test passed, and runs o
   assert.ok(/schedule:/.test(WF) && /workflow_dispatch:/.test(WF), 'not nightly and by hand');
 });
 
-// kosmos#11349 (review 7): the checks excused below iOS 18 are exactly the 15 drag checks of the job's classes. A call added
-// to any other test would silently excuse it on the oldest runtime. Text only, so it runs on Windows too.
-test('kosmos#11349: knownToFailBelowIOS18 excuses exactly the 15 listed checks, not strictly', () => {
+// kosmos#11349 (review 7), kosmos#11440: the checks excused below iOS 18 are exactly the 2 the drag fix did not cure (a second
+// end pull, a room jump). A call added to any other test would silently excuse it on the oldest runtime. Text only, so it
+// runs on Windows too.
+test('kosmos#11440: knownToFailBelowIOS18 excuses exactly the 2 listed checks, not strictly', () => {
   const dir = path.join(__dirname, 'ios', 'KosmosUITests');
   const want = {
-    EarlierPagesUITests: 2, EndPullUITests: 6, LongPressKeyboardUITests: 1, RoomListUITests: 6,
+    EndPullUITests: 1, RoomListUITests: 1,
   };
   const got = {};
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.swift') && n !== 'KnownBelowIOS18.swift')) {
@@ -101,5 +102,5 @@ test('kosmos#11349: knownToFailBelowIOS18 excuses exactly the 15 listed checks, 
   const helper = fs.readFileSync(path.join(dir, 'KnownBelowIOS18.swift'), 'utf8');
   assert.match(helper, /#unavailable\(iOS 18\)/, 'the excuse must apply only below iOS 18');
   assert.match(helper, /XCTExpectFailure\(.*, strict: false\)/, 'not strict: one of them has passed once');
-  assert.match(helper, /UI-NOTE kosmos#11349/, 'every excused run must say so');
+  assert.match(helper, /UI-NOTE kosmos#11440/, 'every excused run must say so');
 });

@@ -133,6 +133,16 @@ struct ChatList: UIViewRepresentable {
         // the coordinator (Coordinator.personScrollStarted), so the scroll it starts decides where the reader is. VoiceOver's
         // one-finger swipe to the element above scrolls it into view by another path, followed by Coordinator.focusFollow.
         var personScrolls: (() -> Void)?
+        // kosmos#11349: below iOS 18 a drag never scrolled this list. The list's pan received the touch but failed at once,
+        // because a recognizer SwiftUI puts on each row's hosting view (the row's tap and press) did not let it begin
+        // (hosted run 50158143364). Letting the pan run alongside any recognizer inside a row fixes it: in run 50179011560
+        // the drag checks pass on iOS 17.5, and the press checks still open the menu. iOS 18 and later already
+        // scroll, so they keep UIKit's own answer.
+        @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
+            if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, v.isDescendant(of: self) { return true }
+            return false
+        }
         override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
             personScrolls?()
             return super.accessibilityScroll(direction)
