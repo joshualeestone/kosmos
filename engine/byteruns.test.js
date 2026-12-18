@@ -10,11 +10,16 @@ const util = require('node:util');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-byteruns-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');   // the feedback report reads the agents' names there
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 const { cpuMillisecondsOf } = require('../test-support/cpu-time');
 const { maskByteRuns, maskByteRunLines, hasByteRun, MIN_RUN } = require('./byteruns');
 const diagnostics = require('./diagnostics');
 const feedbacksend = require('./feedbacksend');
 const feedguard = require('./feedguard');
+const fleet = require('../test-support/fleet');
+const status = require('./status');
 
 // Plainly made up, and opens nothing.
 const MADE_UP = 'made-up-key-for-this-test-only-0000';
@@ -115,6 +120,15 @@ test('a very long text is read in little time and does not overflow', () => {
 
 const same = { redactText: (t) => t, redactDeep: (v) => v };
 const build = (inputs) => JSON.stringify(diagnostics.build({ cards: [], ...inputs }));
+// A real card from the real producer (fixture-discipline.test.js: no hand-built cards); a case changes only its name.
+const REAL_CARD = (() => {
+  const board = fleet.install([fleet.agent('made-up-agent', { runner: 'claude' })]);
+  try {
+    const card = status.snapshot().agents.find((x) => x.sessionName === 'made-up-agent');
+    assert.ok(card, 'fixture: no real card for made-up-agent');
+    return { ...card };
+  } finally { board.restore(); }
+})();
 const leaks = (file) => file.includes(NUMBERS.slice(0, 5).join(', ')) || /(?:\d{1,3},\s*){5}/.test(file);
 
 test('the diagnostics file masks long runs of byte numbers as well', () => {
@@ -149,12 +163,12 @@ test('in the diagnostics file a labelled run leaves none of its numbers', () => 
 });
 
 test('in a card a labelled run leaves none of its numbers either', () => {
-  const file = build({ cards: [{ sessionName: 'made-up-agent', name: 'secret: [' + run(MIN_RUN) + ']', runner: 'claude', state: 'idle' }] });   // the real redactor
+  const file = build({ cards: [{ ...REAL_CARD, name: 'secret: [' + run(MIN_RUN) + ']' }] });   // the real redactor
   assert.ok(file.includes('made-up-agent') && !/100/.test(file), file);
 });
 
 test('the diagnostics file masks a run in a card as well as in the log', () => {
-  const card = { sessionName: 'made-up-agent', name: 'Made up ' + LIST, runner: 'claude', state: 'idle' };
+  const card = { ...REAL_CARD, name: 'Made up ' + LIST };
   const file = build({ cards: [card], redactor: same });
   assert.ok(file.includes('made-up-agent') && !leaks(file), file);
 });
