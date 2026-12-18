@@ -102306,6 +102306,7 @@ async function frRecheck() {
 
 let FR_CONN_TIMER = null;
 let FR_CONN_LAST = null;   // the last phase+reason painted, so repaints are on change
+let FR_CONN_PAINTS = 0;   // kosmos#11424: how many of those changes have painted, so an answer can be told from what was already shown
 let FR_CONN_SEQ = 0;       // drops out-of-order poll answers (slow response, newer already painted)
 
 function frConnActive(phase) {
@@ -102661,7 +102662,8 @@ async function frConnSubmitCode() {
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
-    if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true;   // kosmos#11424: nothing shown while it was on its way used it
+    // kosmos#11424: nothing shown while it was on its way used it, and the answer is a paint after this one.
+    if (FR_CLAUDE_OWN_CODE === 'sending') { FR_CLAUDE_OWN_CODE = true; FR_CLAUDE_OWN_AT = FR_CONN_PAINTS; }
   } catch (err) {
     FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
@@ -102784,6 +102786,7 @@ function frPaintConnect(st) {
     return;
   }
   FR_CONN_LAST = paintKey;
+  FR_CONN_PAINTS += 1;
   // ⚠️ Announced in the HIDDEN live region, not fr-sub-msg: the visible panel
   // already says this in its title, and a visible copy said it twice.
   msg.textContent = '';
@@ -103144,13 +103147,15 @@ let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while someth
 let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
    another form open too, once. `'sending'` while the code is on its way (a reveal then does not use it), `true` once the board
-   has it, `'used'` for the rest of the paint that used it. A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
+   has it, `'used'` until the next frame the browser draws (the paint that used it). A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
    that form when the answer comes. */
 let FR_CLAUDE_OWN_CODE = false;
+let FR_CLAUDE_OWN_AT = 0;   // FR_CONN_PAINTS when the board had the code
 function frClaudeOwnCode() {
   if (FR_CLAUDE_OWN_CODE !== true && FR_CLAUDE_OWN_CODE !== 'used') return false;   // none, or the code still on its way
-  // The answer is the code step with a reason (engine/connect.js writes the refusal so); an earlier repaint of it does not use the mark.
-  if (FR_CLAUDE_OWN_CODE === true && !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST))) return false;
+  /* The answer is the code step with a reason (engine/connect.js writes the refusal so), painted after the board had the code: an
+     earlier repaint does not use the mark, nor does the last refusal still on screen when a second code is sent. */
+  if (FR_CLAUDE_OWN_CODE === true && (FR_CONN_PAINTS === FR_CLAUDE_OWN_AT || !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST)))) return false;
   /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
      It ends on the next frame (in a tab the browser is drawing). */
   if (FR_CLAUDE_OWN_CODE === true) {
@@ -103168,7 +103173,8 @@ function frClaudeOwnCodeEnd(e) {
   if (form && e && e.target && typeof form.contains === 'function' && form.contains(e.target)) FR_CLAUDE_OWN_CODE = false;
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-  document.addEventListener('pointerdown', frClaudeOwnCodeEnd, true);
+  // click, not pointerdown: on a phone a scroll that starts on the other form is a pointerdown too, and it is not going back to it.
+  document.addEventListener('click', frClaudeOwnCodeEnd, true);
   document.addEventListener('focusin', frClaudeOwnCodeEnd, true);
 }
 function frRevealClaude() {
