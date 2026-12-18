@@ -33695,7 +33695,7 @@ function acctLapsedRowHtml(a) {
   const canReplace = !a.unreadable && !a.folderUnsure;
   /* The board's own sentence, without its "To fix it ... in Settings > AI Models" tail: this IS that place. */
   const why = String((a.connection && a.connection.because) || '').replace(/\s*To fix it,[^.]*\.\s*$/, '');
-  const because = why.charAt(0).toUpperCase() + why.slice(1);   // the board's clause, shown as a sentence
+  const because = why ? asSentence(why) : '';   // the board's clause, shown as a sentence (#1199's one helper)
   /* A row that can be replaced carries its why in the pill (the screen reader's copy in .vh); one that cannot shows it
      as a visible line instead, so the pill there says no more than its word (read once, not twice). */
   const pill = canReplace && a.connection && a.connection.badge === 'signed_out'
