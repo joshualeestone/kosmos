@@ -42,7 +42,10 @@ function fileThere(file) {
    (unsure: never reported as gone). A folder that is gone cannot take a new key (the key route refuses it), so Settings
    offers no button for it. */
 function folderThere(dir) {
-  try { return fs.statSync(dir).isDirectory(); } catch (e) {
+  try {
+    const st = fs.lstatSync(dir);
+    return st.isSymbolicLink() ? null : st.isDirectory();
+  } catch (e) {
     if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return false;
     return null;
   }
@@ -121,9 +124,10 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
         try { row.sharedKey = hasSharedKey(p.sharedKey) === true; } catch { row.sharedKey = true; row.sharedKeyUnsure = true; }
       }
       row.signedOut = !row.unreadable && !row.sharedKey && !row.defaultUnsure;
-      // Only a signed-out row is asked: a folder with a file seen in it, or one that could not be looked in, is there.
+      // Every row Kosmos could look in is asked (a shared key may stand in for a folder that is gone): a folder with a
+      // file seen in it, or one that could not be looked in, is there.
       let there = null;
-      if (row.signedOut) { try { there = folderIsThere(dir); } catch { there = null; } }
+      if (!row.unreadable) { try { there = folderIsThere(dir); } catch { there = null; } }
       row.folderGone = there === false;
     }
     byDir.get(key).usedBy.push(c.name || c.sessionName);
@@ -145,9 +149,10 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
 /* kosmos#11389 slice 2b: `reason` is the bare clause, without who uses it or where to fix it, so Settings (which names
    the agents itself and IS where it is fixed) draws it as given instead of taking `because` apart. */
 function connectionOf(r, who, fix) {
-  const unlisted = (because) => ({ state: 'unknown', badge: 'unlisted', reason: because, because: because + ', and ' + who + '.' });
+  const unlisted = (because, plain) => ({ state: 'unknown', badge: 'unlisted', reason: plain || because, because: because + ', and ' + who + '.' });
   if (r.defaultUnsure && !r.unreadable && !r.sharedKey) {
-    return unlisted('its sign-in or key is not in its folder, Kosmos could not tell whether that folder is the default account\'s (which can run on this computer\'s own key)');
+    return unlisted('its sign-in or key is not in its folder, Kosmos could not tell whether that folder is the default account\'s (which can run on this computer\'s own key)',
+      'its sign-in or key is not in its folder. It may be this computer\'s main account, which can use the computer\'s own key, but Kosmos could not tell');
   }
   if (r.folderUnsure) return unlisted('Kosmos could not look in its folder');
   if (r.unreadable) return unlisted('a sign-in or key file is in its folder, but Kosmos could not read it or does not look in that folder');
