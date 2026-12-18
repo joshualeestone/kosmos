@@ -172,4 +172,49 @@ class AgentsMuteTest {
         assertTrue(Agents.isMuted(p.state.value, "dana"))
         job.cancel(); job.join()
     }
+
+    /** A poller with one list read, dana unmuted, whose save is answered by [save]. */
+    private fun pollerWithSave(save: suspend (BoardRequest) -> BoardReply): AgentsPoller {
+        var first = true
+        return AgentsPoller(
+            "login.kosmosplus.com",
+            status = { r -> if (first) { first = false; list(row("dana", "all")) } else save(r) },
+            picture = { BoardBytes(404, null, null) },
+            cookie = { "tok" },
+            now = { 1_000L },
+            sleep = { ms -> if (ms == Agents.muteHoldMs) Unit else awaitCancellation() },
+        )
+    }
+
+    @Test fun aFailedSaveThroughThePollerGoesBackAndSaysWhy() = runBlocking {
+        val p = pollerWithSave { BoardReply(500, null, contentType = json) }
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (p.state.value.listMac == null) yield() }
+        p.toggleMute("dana")
+        assertFalse("back to unmuted", Agents.isMuted(p.state.value, "dana"))
+        assertFalse(p.state.value.feed.agents.single().muted)
+        assertEquals("dana", p.state.value.muteNote?.session)
+        assertTrue(p.state.value.muting.isEmpty())
+        p.dismissMuteNote()
+        assertNull(p.state.value.muteNote)
+        job.cancel(); job.join()
+    }
+
+    // The caller went away while the save was in the air: nothing is left held or saving, so the next read decides.
+    @Test fun aCancelledSaveLeavesNothingHeld() = runBlocking {
+        val inAir = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val p = pollerWithSave { inAir.complete(Unit); awaitCancellation() }
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (p.state.value.listMac == null) yield() }
+        val save = launch { p.toggleMute("dana") }
+        inAir.await()
+        assertTrue("premise: it shows muted while saving", Agents.isMuted(p.state.value, "dana"))
+        save.cancel(); save.join()
+        assertTrue(p.state.value.muting.isEmpty())
+        assertTrue(p.state.value.muteHeld.isEmpty())
+        assertFalse(Agents.isMuted(p.state.value, "dana"))
+        job.cancel(); job.join()
+    }
 }

@@ -40,6 +40,7 @@ at the next read (up to 5 s), which matches the iPhone.
 
 ## Verify
 
-- `AgentsLogicTest` / `AgentsPollerTest` cases for the parse, request, words, hold, failure and self-clearing note.
+- `AgentsMuteTest` (new) for the parse, request, words, hold, failure and self-clearing note, and the poller's save,
+  failure and cancelled-save paths; `AgentsLogicTest` and `AgentsPollerTest` still pass unchanged.
 - android.yml on the PR builds and runs the unit tests; the bell's look goes to Splinter for Josh as a screenshot
   from a hosted run or the debug fixture, before any merge.

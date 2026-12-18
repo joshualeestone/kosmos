@@ -57,8 +57,10 @@ internal fun MuteButton(p: ChatPalette, mute: ChatMute) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = action, onClick = mute.onToggle)
             .semantics {
-                contentDescription = action
-                if (mute.saving) stateDescription = "Saving"
+                // The thing and its state, so TalkBack does not say the action twice ("Mute notifications, double tap
+                // to Mute notifications"); the action is the click label.
+                contentDescription = "Notifications"
+                stateDescription = (if (mute.muted) "Muted" else "On") + (if (mute.saving) ", saving" else "")
             },
         contentAlignment = Alignment.Center,
     ) {
