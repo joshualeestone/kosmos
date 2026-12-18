@@ -102680,6 +102680,7 @@ async function frConnSubmitCode() {
  * repainted verdict (or the person's next click) takes it from there.
  */
 async function frConnSettle() {
+  FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: connected, idle or cancelled; frPaintConnect never sees these
   /* #3326: frConnSettle is NOT where FR_SUB_LOGIN_VERIFIED is set -- it is reached on
      cancel (frConnCancel) and idle (a second window cancelled) as well as on a real
      login, so setting the flag here would let a CANCELLED sign-in read as a verified
@@ -102741,7 +102742,7 @@ function frPaintConnect(st) {
   const box = document.getElementById('fr-sub');
   const msg = document.getElementById('fr-sub-msg');
   const phase = st && st.phase;
-  /* kosmos#11424: the sign-in moved past the code (connected, stuck, over). Not on `signin-completing`: the board says that as soon
+  /* kosmos#11424: the sign-in moved past the code. Not on `signin-completing`: the board says that as soon
      as it has typed the code, and a refused code comes back after it, as `signin-awaiting-code` with a reason. */
   if (phase !== 'signin-awaiting-code' && phase !== 'signin-completing') FR_CLAUDE_OWN_CODE = false;
   /* kosmos#4903 S5 (review 3): the link this paint shows, decided ONCE for every path (the repeat-paint path below
@@ -103165,12 +103166,16 @@ function frClaudeOwnCode() {
     FR_CLAUDE_OWN_CODE = 'used';
     requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
   }
-  const form = frOtherOpenForm(), at = typeof document !== 'undefined' && document.activeElement;
-  return !(form && at && typeof form.contains === 'function' && form.contains(at));
+  return !frInOtherOpenForm(typeof document !== 'undefined' && document.activeElement);
 }
 function frClaudeOwnCodeEnd(e) {
-  const form = FR_CLAUDE_OWN_CODE && frOtherOpenForm();
-  if (form && e && e.target && typeof form.contains === 'function' && form.contains(e.target)) FR_CLAUDE_OWN_CODE = false;
+  if (FR_CLAUDE_OWN_CODE && e && frInOtherOpenForm(e.target)) FR_CLAUDE_OWN_CODE = false;
+}
+// Every open form other than Claude's, not only the first (frOtherOpenForm).
+function frInOtherOpenForm(el) {
+  const step = el && document.getElementById('fr-pane-5');
+  if (!step || typeof step.querySelectorAll !== 'function') return false;
+  return Array.from(step.querySelectorAll('.fr-confirm:not([hidden]):not(#fr-claude-confirm)')).some((f) => f.contains(el));
 }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   // click, not pointerdown: on a phone a scroll that starts on the other form is a pointerdown too, and it is not going back to it.
