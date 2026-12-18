@@ -29,6 +29,14 @@ not type it" (`onDropped`). So a message that never goes turns into an ordinary 
   changes on the board).
 - `sendTalk`: a send answered held takes the placed arm (box empties, nothing under it, nothing announced); the held
   arm, `DM_KEPT_HIDDEN` and its search-clear go.
+- The task say-box (`tkSayPost`, found by Renet Tilley): an assignee the message is held for is skipped as a placed one
+  is, so "Kosmos is keeping your message and will try to send it to X later" (and its out-of-usage and signed-out
+  forms) goes. A could_not assignee is still named. Tests: `web.task-say-outcome-5842.test.js` (each held form says
+  nothing; CONTROL a could_not beside it); the check that kept the page's "still has messages kept" match in step with
+  `heldReceipt` goes with the match.
+- Left as it is: the task activity's `kept-sent` line ("Your message to X, kept while X was out of usage, was sent once
+  X was back"). It is the task's record, after the fact, of where a message went, not a note under the message. If
+  Josh wants it gone too, it is one case in the activity's wording.
 - `dmHeldWords` and `dmHeldAgent` had no other caller, so they go; `pjVerdict`'s `session` argument (only for
   `dmHeldAgent`) goes from it, `pjMsg` and both callers.
 - Tests: `web.heldquiet-11466.test.js` (each kind of hold says nothing; CONTROL failed and not-confirmed keep theirs;
