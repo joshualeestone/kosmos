@@ -85513,7 +85513,8 @@ async function tkSayPost() {
            to the plain sentence, which stays true. Agents and the CLI still get the board's full reason. */
         const lines = [];
         for (const [sn, d] of byName) {
-          if (d.state === 'placed') continue;
+          // kosmos#11466 (Josh 12-18): one Kosmos holds and sends itself is said as a placed one: nothing.
+          if (d.state === 'placed' || d.state === 'held') continue;
           // The page's name for the agent (its card name), as the activity above uses; the board speaks in session names.
           const who = !sn ? 'an agent' : typeof tkMemberName === 'function' && p ? tkMemberName(p, sn) : sn;
           const lead = sn ? who : 'An agent';   // a sentence opening with the name; a real name is never re-cased
@@ -85529,15 +85530,6 @@ async function tkSayPost() {
             // Said every time: the message IS on the task, and a person who thinks it was lost sends it again,
             // which records it twice and re-tells everyone already told.
             lines[lines.length - 1] += ' Your message stays on the task.';
-          } else if (d.state === 'held') {
-            // Built from heldUntil, never from the reason: the board's reason carries the reset as a raw UTC time.
-            const at = Date.parse(d.heldUntil || '');
-            const until = at > Date.now() && typeof quotaResetWords === 'function' ? quotaResetWords(at, Date.now()) : '';
-            // "will try": a kept line can still be dropped a day after the reset (recording that is #5842's second slice).
-            lines.push(d.heldFor === 'signin' ? lead + ' is signed out. Kosmos will try to send your message to ' + who + ' once it is signed in again.'   // #5948
-              : until ? lead + ' is out of usage until ' + until + '. Kosmos will try to send your message to ' + who + ' after that.'
-              : /still has messages kept/.test(why) ? 'Kosmos will try to send your message to ' + who + ' after the ones already waiting for it.'
-              : 'Kosmos is keeping your message and will try to send it to ' + who + ' later.');   // no time known: claim nothing more
           } else lines.push('Kosmos could not confirm that ' + who + ' got it.');
         }
         msg.textContent = lines.join(' ');

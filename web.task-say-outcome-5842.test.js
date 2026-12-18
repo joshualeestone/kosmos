@@ -115,39 +115,21 @@ test('#5842: any other failure gets the page\'s own words: no resend advice, no 
   }
 });
 
-test('#5842: a message kept for an agent out of usage says when, in local time, never the board\'s UTC stamp', async () => {
-  // The route's real shape on limittask-5805: state 'held', heldUntil an ISO time, because carrying that same raw time.
+test('kosmos#11466: a message Kosmos keeps for an agent and sends itself says nothing more, whatever it waits for', async () => {
   const until = new Date(Date.now() + 3 * 3600 * 1000).toISOString();
-  const r = await send([{ agent: 'casey', state: 'held', heldUntil: until, because: 'held: casey is out of usage until ' + until + '; Kosmos types it after the reset' }]);
-  assert.match(r.said, /^casey is out of usage until .+\. Kosmos will try to send your message to casey after that\.$/);
-  assert.ok(!r.said.includes(until) && !/\dT\d/.test(r.said), 'the raw UTC time reached the screen: ' + r.said);
-  const behind = await send([{ agent: 'casey', state: 'held', heldUntil: null, because: 'held: casey still has messages kept from while it was out of usage; Kosmos types this one after them' }]);
-  assert.equal(behind.said, 'Kosmos will try to send your message to casey after the ones already waiting for it.');
-  // No time known, or a reworded reason: nothing more is claimed.
-  for (const because of ['held: casey is out of usage; Kosmos types it after the reset', 'held: casey has earlier lines queued']) {
-    const r2 = await send([{ agent: 'casey', state: 'held', heldUntil: null, because }]);
-    assert.equal(r2.said, 'Kosmos is keeping your message and will try to send it to casey later.', 'for: ' + because);
+  for (const d of [
+    { heldUntil: until, because: 'held: casey is out of usage until ' + until + '; Kosmos types it after the reset' },
+    { heldUntil: null, because: 'held: casey still has messages kept from while it was out of usage; Kosmos types this one after them' },
+    { heldUntil: null, because: 'held: casey is out of usage; Kosmos types it after the reset' },
+    { heldUntil: null, heldFor: 'signin', because: 'held: casey is signed out' },
+  ]) {
+    const r = await send([Object.assign({ agent: 'casey', state: 'held' }, d)]);
+    assert.equal(r.said, '', 'a held send said something: ' + JSON.stringify(d));
+    assert.equal(r.input.value, '', 'CONTROL: the send succeeded (the box cleared)');
   }
-  const past = await send([{ agent: 'casey', state: 'held', heldUntil: new Date(Date.now() - 60000).toISOString(), because: 'held: casey is out of usage' }]);
-  assert.equal(past.said, 'Kosmos is keeping your message and will try to send it to casey later.', 'a reset already past was given as a time');
-  assert.doesNotMatch(r.said + behind.said, /not told|Do not send/, 'a kept message reads as a failure or carries the agents\' instruction');
-});
-
-test('#5842: the board still words a line kept behind earlier ones as the page reads it', () => {
-  /* The page tells "kept behind earlier lines" from the board's wording, since the task route does not forward
-     `behind`. A reworded reason falls to a sentence that stays true, but this keeps the two in step. heldReceipt is on
-     main (#5822) and the task route's keepTaskLine builds its kept lines with it (#5848), so its absence is a failure. */
-  const src = fs.readFileSync(nodePath.join(__dirname, 'engine', 'messages.js'), 'utf8');
-  const start = src.indexOf('function heldReceipt(');
-  assert.ok(start > -1, 'heldReceipt is gone from engine/messages.js; point this check at whatever words a kept-behind line');
-  // Only heldReceipt's own body: the same phrase also sits in keepTaskLine's could_not reasons.
-  let depth = 0; let end = -1;
-  for (let k = src.indexOf('{', start); k < src.length; k += 1) {
-    if (src[k] === '{') depth += 1;
-    else if (src[k] === '}') { depth -= 1; if (depth === 0) { end = k + 1; break; } }
-  }
-  assert.ok(end > start, 'could not find the end of heldReceipt');
-  assert.match(src.slice(start, end), /still has messages kept/, 'heldReceipt reworded the kept-behind reason; update tkSayPost\'s match');
+  // CONTROL: beside a held one, an agent that could not be told is still named.
+  const mixed = await send([{ agent: 'mara', state: 'held', heldUntil: null, because: 'held: mara is out of usage' }, { agent: 'casey', state: 'could_not', because: 'casey is not on this project any more, so it was not told' }]);
+  assert.equal(mixed.said, 'casey is not on this project any more, so it was not told. Your message stays on the task.');
 });
 
 test('#5842: the board still words the reasons the page recognises as the page reads them', () => {
