@@ -1,33 +1,31 @@
 {
-  "version": "0.8.65",
+  "version": "0.8.66",
   "highlights": [
     {
       "icon": "shield",
-      "title": "Agents keep their AI account after a restart",
-      "line": "After your Mac restarts, an agent on your main AI account no longer starts on another agent's account.",
+      "title": "See when an agent is on another account",
+      "line": "When an agent starts on a different AI account than the one it was set up with, a notice names both accounts.",
       "platforms": [
         "mac"
       ]
     },
     {
-      "icon": "chat",
-      "title": "See the question about a refused step",
-      "line": "When a permission rule stops a Claude agent's step and it asks you about it, you now see its question, not its raw screen."
+      "icon": "swarm",
+      "title": "A new agent starts clean",
+      "line": "A new agent with the name of one you deleted no longer starts out with that agent's sign-in problem."
+    },
+    {
+      "icon": "shield",
+      "title": "Key accounts come back on their own",
+      "line": "A Grok or Gemini agent whose API key went missing now comes back by itself once the key is back.",
+      "platforms": [
+        "windows"
+      ]
     },
     {
       "icon": "list",
-      "title": "Reminders reach an agent that is waiting",
-      "line": "A reminder an agent set for itself now reaches it while its question to you is unanswered. An open permission request still holds it."
-    },
-    {
-      "icon": "tasks",
-      "title": "Task messages keep their line breaks",
-      "line": "An agent's message in a task's conversation keeps its line breaks, so a list still reads as a list."
-    },
-    {
-      "icon": "swarm",
-      "title": "No false alarm when an agent starts fast",
-      "line": "When an agent is back a second or two after you press Start this agent, Kosmos no longer says it has not come back yet."
+      "title": "Adding a provider on a phone",
+      "line": "On a phone, adding an AI provider no longer zooms the page, and its buttons are easier to tap."
     }
   ]
 }
