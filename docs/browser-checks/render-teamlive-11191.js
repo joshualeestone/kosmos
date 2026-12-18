@@ -123,7 +123,9 @@ function chk(ok, label, extra) {
         press(1);
 
         openProject('hand'); out.handAfter = now();
-        openProject('team'); out.back = now();   // no press: a project opened again starts on its messages
+        openProject('team'); press(1); document.getElementById('pj-back').click();   // left on Work, out to the list
+        const seenBefore = asked.filter((u) => /\/seen$/.test(u)).length;
+        openProject('team'); out.back = { ...now(), seen: asked.filter((u) => /\/seen$/.test(u)).length - seenBefore };   // no press: a project opened again starts on its messages, read
 
         // Nothing to do and nothing waiting says so.
         ask.needsYouHere = null; ask.state = 'idle';
@@ -169,7 +171,7 @@ function chk(ok, label, extra) {
       chk(j(r.after.tasks) === '[2,5,10,12]' && /Idle/.test(r.after.text) && !/Working/.test(r.after.text), `${t} it follows the board: a finished task leaves and the state changes`, j(r.after));
       chk(r.focus === '2', `${t} the keyboard stays where it was through that change`, String(r.focus));
       chk(!r.handAfter.sw && !r.handAfter.live && r.handAfter.room, `${t} a hand-made project opened after it shows its messages`, j(r.handAfter));
-      chk(!r.back.live && r.back.room, `${t} a team project left on Work opens again on its messages`, j(r.back));
+      chk(!r.back.live && r.back.room && r.back.seen >= 1, `${t} a team project left on Work opens again on its messages, and they are marked read`, j(r.back));
       chk(!r.speak.search && !r.speak.archive, `${t} with read-aloud on, Work hides the messages' search and archive too`, j(r.speak));
       chk(/Nothing is waiting on you here/.test(r.quiet[0].text) && !r.quiet.some((x) => x.who === 'LOOSE'), `${t} nothing waiting says so, with no empty extra row`, j(r.quiet));
       chk(r.opened.view && /Job 9/.test(r.opened.title), `${t} pressing a task opens that task`, j(r.opened));
