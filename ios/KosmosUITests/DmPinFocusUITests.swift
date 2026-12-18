@@ -50,7 +50,9 @@ final class DmPinFocusUITests: XCTestCase {
         unpin.tap()
         let undo = app.buttons["Undo unpin the current decision"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
-        let afterUnpin = read(app, within: 5) { self.steps($0).contains("set undo") }
+        _ = read(app, within: 5) { self.steps($0).contains("set undo") }
+        Thread.sleep(forTimeInterval: 1.5)
+        let afterUnpin = report(app).label
         print("UI-NOTE kosmos#11146 after Unpin: \(afterUnpin)")
         XCTAssertTrue(steps(afterUnpin).contains("set undo"), "after Unpin, no focus was set on Undo: \(afterUnpin)")
         XCTAssertFalse(steps(afterUnpin).contains("set unpin"), "after Unpin, a focus was set on the Unpin that went: \(afterUnpin)")
@@ -77,7 +79,7 @@ final class DmPinFocusUITests: XCTestCase {
         unpin.tap()
         let undo = app.buttons["Undo unpin the current decision"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
-        Thread.sleep(forTimeInterval: 1.5)   // past the 1 s a request stands for, well inside the Undo's 8 s
+        Thread.sleep(forTimeInterval: 1.5)
         undo.tap()
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the decision back")
         Thread.sleep(forTimeInterval: 2)
