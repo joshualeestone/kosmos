@@ -2,6 +2,11 @@
   "version": "0.8.67",
   "highlights": [
     {
+      "icon": "swarm",
+      "title": "See what your team is doing",
+      "line": "A team's project has Messages and Work. Work shows each agent and the task it is on, and what is waiting on you."
+    },
+    {
       "icon": "spark",
       "title": "Pictures stay where they are",
       "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it."

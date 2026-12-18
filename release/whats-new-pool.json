@@ -6137,6 +6137,14 @@
       "title": "Pictures stay where they are",
       "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it.",
       "icon": "spark",
+      "rank": 2,
+      "since": "0.8.67",
+      "status": "pending"
+    },
+    {
+      "title": "See what your team is doing",
+      "line": "A team's project has Messages and Work. Work shows each agent and the task it is on, and what is waiting on you.",
+      "icon": "swarm",
       "rank": 1,
       "since": "0.8.67",
       "status": "pending"
