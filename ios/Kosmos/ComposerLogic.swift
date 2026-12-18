@@ -143,3 +143,117 @@ enum PastedFile {
         return Plan(take: take, line: take.count < items.count ? partlyUnreadableLine : nil)
     }
 }
+
+// kosmos#11478: `/giphy <words>` in the iPhone's composers, as on the computer (kosmos#10648). Sending the command posts
+// nothing: a preview only this phone shows opens above the box, with Send, Shuffle and Cancel. The search, the pictures
+// and the copy into the conversation all go through the board (engine/gifs.js), so the phone never contacts GIPHY.
+enum Giphy {
+    static let attribution = "Powered by GIPHY"
+    static let onlyYou = "Only you can see this"
+    static let maxWords = 50      // engine/gifs.js MAX_QUERY_CHARS
+    static let maxOffset = 49     // engine/gifs.js MAX_OFFSET: Shuffle starts again from the first result past it
+
+    /// The words of `/giphy <words>`, folded as the board folds them ("" for none), or nil when the text is not the
+    /// command. Only the exact word, first in the text, any case: "/giphys" is ordinary text.
+    static func command(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = t.prefix(6)
+        guard head.lowercased() == "/giphy" else { return nil }
+        let rest = t.dropFirst(6)
+        if let first = rest.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(first) { return nil }
+        return fold(String(rest))
+    }
+    /// Control characters out, runs of space folded (engine/gifs.js foldWords).
+    static func fold(_ raw: String) -> String {
+        let plain = String(String.UnicodeScalarView(raw.unicodeScalars.map { $0.value < 0x20 || $0.value == 0x7f ? " " : $0 }))
+        return plain.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+    /// What stops the command before anything opens: nil when it can be searched.
+    static func refusal(words: String) -> String? {
+        if words.isEmpty { return "Type some words after /giphy, like /giphy high five." }
+        if words.utf16.count > maxWords { return "Keep the words after /giphy to \(maxWords) characters or fewer." }
+        return nil
+    }
+    /// The next place in the results for Shuffle: past the last one, back to the first.
+    static func next(after offset: Int) -> Int { offset + 1 > maxOffset ? 0 : offset + 1 }
+
+    struct Gif: Equatable {
+        let id: String
+        let title: String
+        let preview: String       // the board's own address for the picture, "/api/gifs/image?url=..."
+        let width: Int
+        let height: Int
+        let sendURL: String       // goes back to the board on Send, where it is checked again
+    }
+    enum Found: Equatable {
+        case gif(Gif)
+        case none                 // nothing (more) for these words
+        case refused(String)      // the board's reason, as a sentence
+        case unanswered           // no answer, or one we could not read
+    }
+
+    static func searchRequest(mac: URL, words: String, offset: Int) -> URLRequest? {
+        guard !words.isEmpty, words.utf16.count <= maxWords, (0...maxOffset).contains(offset),
+              let body = try? JSONSerialization.data(withJSONObject: ["q": words, "offset": offset]) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/gifs/search", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        return r
+    }
+    static func found(status: Int?, data: Data?) -> Found {
+        guard let status, let data, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .unanswered }
+        if status == 409, obj["ok"] as? Bool == false, let why = obj["because"] as? String, !why.isEmpty { return .refused(why) }
+        guard status == 200, obj["ok"] as? Bool == true else { return .unanswered }
+        if obj["gif"] is NSNull || obj["gif"] == nil { return .none }
+        guard let g = obj["gif"] as? [String: Any], let id = g["id"] as? String, !id.isEmpty,
+              let p = g["preview"] as? [String: Any], let src = p["src"] as? String, src.hasPrefix("/api/gifs/image?url="),
+              let w = p["width"] as? Int, let h = p["height"] as? Int, w > 0, h > 0,
+              let s = g["send"] as? [String: Any], let url = s["url"] as? String, url.hasPrefix("https://") else { return .unanswered }
+        return .gif(Gif(id: id, title: g["title"] as? String ?? "", preview: src, width: w, height: h, sendURL: url))
+    }
+    static func imageRequest(mac: URL, gif: Gif) -> URLRequest? {
+        guard gif.preview.hasPrefix("/api/gifs/image?url="), let u = URL(string: gif.preview, relativeTo: mac) else { return nil }
+        return URLRequest(url: u.absoluteURL)
+    }
+    /// A GIF's bytes start GIF87a or GIF89a; anything else (an older board's page, say) is not shown.
+    static func isGif(_ data: Data) -> Bool {
+        let head = String(decoding: data.prefix(6), as: UTF8.self)
+        return head == "GIF87a" || head == "GIF89a"
+    }
+
+    enum Scope: String { case agent, project }
+    struct Copied: Equatable { let id: String; let name: String; let text: String }
+    enum Attach: Equatable { case copied(Copied), refused(String), unanswered }
+
+    /// Send copies the GIF into the conversation's files (POST /api/<agent|project>/<name>/gif); the message then goes
+    /// as any message with a file does, carrying the text the board gives it.
+    static func attachRequest(mac: URL, scope: Scope, owner: String, gif: Gif, words: String) -> URLRequest? {
+        guard !owner.isEmpty, owner.count <= 200,
+              let name = owner.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))),
+              let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words]) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        return r
+    }
+    static func attached(status: Int?, data: Data?) -> Attach {
+        guard let status, let data, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .unanswered }
+        if status == 409, let why = obj["because"] as? String, !why.isEmpty { return .refused(why) }
+        guard status == 200, obj["ok"] as? Bool == true, let a = obj["attachment"] as? [String: Any],
+              let id = a["id"] as? String, !id.isEmpty, let text = obj["text"] as? String, !text.isEmpty else { return .unanswered }
+        return .copied(Copied(id: id, name: a["name"] as? String ?? "giphy.gif", text: text))
+    }
+
+    // The preview's lines, the computer's own words.
+    static func looking() -> String { "Looking for a GIF…" }
+    static func showing(_ words: String) -> String { "Showing a GIF for \"\(words)\"." }
+    static func nothing(_ words: String) -> String { "No GIF found for \"\(words)\". Cancel and try other words." }
+    static func noMore(_ words: String, holding: Bool) -> String {
+        "No more GIFs for \"\(words)\"." + (holding ? " You can still send this one, or Shuffle to start again from the first." : " Shuffle starts again from the first.")
+    }
+    static func couldNotSearch(_ why: String?) -> String { why.map { "Could not search: \($0)." } ?? "Could not search for a GIF. Try again in a moment." }
+    static func couldNotSend(_ why: String?) -> String { why.map { "Could not send: \($0)." } ?? "Could not send that GIF. Try again." }
+    static let didNotLoad = "That GIF did not load. Shuffle for another, or Cancel."
+}
