@@ -165,6 +165,10 @@ test('kosmos#11488 review 1: sending a file the sweep moved says why, and asks f
   assert.deepEqual(got, { ok: false, because: attachments.SWEPT_UNSENT });
   const mine = attachments.resolveForMessage({ attachment: f.id }, 'agent', 'Bea', 'not this conversation');
   assert.equal(mine.because, 'not this conversation', 'another conversation is not told about it');
+  const room = stored('project', 'p1');   // review 2: a project's file, keyed by its id
+  assert.equal(attachments.sweepUnnamed(), 1);
+  assert.equal(attachments.resolveForMessage({ attachment: room.id }, 'project', 'p1', 'no').because, attachments.SWEPT_UNSENT);
+  assert.equal(attachments.resolveForMessage({ attachment: room.id }, 'project', 'p2', 'no').because, 'no', 'another project is not told');
   const never = attachments.resolveForMessage({ attachment: 'a'.repeat(24) }, 'agent', 'Ada', 'not this conversation');
   assert.equal(never.because, 'not this conversation', 'control: an id never stored gets the usual refusal');
 });
@@ -173,7 +177,10 @@ test('kosmos#11488 review 1: the places that build a message\'s file fields are 
   // A new caller of rowField or rowFields keeps a message's files somewhere: check that place is in NAME_HOLDERS (or
   // add it), then update this count. server.js: agent replies, agent room posts, direct messages (held, duplicate and
   // sent), the upload answer, room posts, task messages; gifs.js: the /giphy answer; tasks.js: a comment.
-  const files = ['server.js', ...fs.readdirSync(path.join(__dirname, 'engine')).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js')).map((n) => 'engine/' + n)];
+  // Review 2: every folder under engine/, and a comment that names one counts too (tasks.js), so the count is a tripwire,
+  // not proof: a caller moved between files with the total unchanged passes.
+  const walk = (rel) => fs.readdirSync(path.join(__dirname, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(rel + '/' + e.name)) : (e.name.endsWith('.js') && !e.name.endsWith('.test.js') ? [rel + '/' + e.name] : []));
+  const files = ['server.js', ...walk('engine')];
   const got = {};
   for (const f of files) {
     if (f === 'engine/attachments.js') continue;

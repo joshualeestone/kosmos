@@ -916,8 +916,10 @@ function resolveForMessage(body, scope, owner, refusal) {
     if (!rec && wasSweptUnsent(id, scope, owner)) return { ok: false, because: SWEPT_UNSENT };   // kosmos#11488
     if (!rec || rec.scope !== scope || rec.owner !== owner) return { ok: false, because: refusal };
     /* kosmos#11488 review 1: a send waits for delivery before its row names the file, so the folder's time is set to now
-       here: the unsent sweep (one pass, never paused) then keeps it a week longer, whenever it runs in that wait. */
-    try { const t = new Date(); fs.utimesSync(rec.dir, t, t); } catch { /* best effort */ }
+       here: the unsent sweep (one pass, never paused) then keeps it a week longer, whenever it runs in that wait. Review 2:
+       record.json too, a plain file, since a folder's time cannot always be set (Windows); if neither can, it is not kept. */
+    const now = new Date();
+    for (const p of [rec.dir, path.join(rec.dir, 'record.json')]) { try { fs.utimesSync(p, now, now); } catch { /* best effort */ } }
     const said = captions && Object.prototype.hasOwnProperty.call(captions, String(id)) ? cleanCaption(captions[String(id)]) : '';
     recs.push(said ? { ...rec, caption: said } : rec);
   }
