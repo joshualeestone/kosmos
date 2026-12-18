@@ -451,6 +451,7 @@ struct RoomView: View {
         // Signed out, another account or another Mac: the files this room showed belong to the one before (the chat's
         // reset, review 1).
         .onChange(of: client.chatEpoch) { _ in
+            giphyWords = nil; giphyReply = nil; giphySession = UUID()   // kosmos#11478: a /giphy preview belongs to the computer it was opened on
             // kosmos#9644: what one computer's room showed is never counted on another's board.
             countEpoch = client.chatEpoch; countedThroughInfo = false
             if visible { ChatView.trace(Self.ringMark) }   // review 5: a report made after this carries only this computer's events

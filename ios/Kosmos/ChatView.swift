@@ -369,8 +369,8 @@ struct ChatView: View {
                                              if await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: answering?.atRaw, to: agent) {
                                                  if searching { sentWhileSearching = true }   // as a typed send: it may not match the search
                                              } else {
-                                                 // Kept back after all (a press began meanwhile): the preview has gone, so the box's line
-                                                 // says so, with the computer's way to send one again.
+                                                 // Kept back after all: the preview has gone, so the box's line says so, with the
+                                                 // computer's way to send one again.
                                                  Haptics.failed()
                                                  composerNote = Giphy.notSentAgain(client.pressing.contains(agent.session) ? Board.choiceWaitLine : "That GIF was not sent")
                                              }
@@ -598,6 +598,7 @@ struct ChatView: View {
         .onChange(of: earlier) { _ in recomputeHiddenHeads() }
         // Signed out, another account or another Mac: what this chat shows belongs to the one before, so it goes.
         .onChange(of: client.chatEpoch) { now in
+            giphyWords = nil; giphySession = UUID()   // kosmos#11478: a /giphy preview belongs to the computer it was opened on
             diagDone = false; diagReport = nil   // kosmos#7420 review 1: another account or computer is a new chat
             diagThreadAt = nil; diagEverDrew = false   // review 4
             diagSendKey = nil; diagSendState = .ready   // kosmos#9634: a send for the chat before is not this one's
