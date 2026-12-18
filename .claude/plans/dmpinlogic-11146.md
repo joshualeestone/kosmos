@@ -15,6 +15,7 @@ runs, or never lands on its button, would pass.
   1. Unpin, then the report shows `set undo` and no `set unpin`; Undo, then it shows `set unpin` after the `set undo`.
      The report reads `nothing` before any step (control).
   2. Control: with the request off, the same steps set no focus.
+  Only the `set` steps are asserted. Which button each value is bound to stays with the LogicTests source checks.
 - `ios/tools/ui-sample.sh`: the class on its own line in the plain arm's list (2).
 - `ios/LogicTests/main.swift`: the source checks of `wantPinFocus` and `setPinFocusSoon` updated to their new bodies, and
   a check that the control flag is `false` outside Debug.
