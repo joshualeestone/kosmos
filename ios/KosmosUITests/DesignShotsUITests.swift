@@ -237,12 +237,13 @@ final class DesignShotsUITests: XCTestCase {
 
     // kosmos#11194: New Agent's list of ready-made teams with each team's icon. The pictures are the repo's own files,
     // handed to the sample as a computer would send them. Marketing, Household and Software have none, so they wear their heading's.
+    // Marketing is the picked row, and the button counts the sample's own three-member Marketing team, so its line here is that team's.
     func testTheTeamListWithIcons() throws {
         try gate()
         let rows: [(key: String, label: String, blurb: String, icon: String, colour: String, own: Bool)] = [
             ("month-end-close", "Month-End Close Team", "Closes your books each month and lists what needs you", "coins", "green", true),
             ("support-inbox", "Support Inbox Team", "Sorts and drafts replies to your customers", "people", "pink", true),
-            ("marketing", "Marketing Team", "A CMO and five specialists who plan and run your marketing", "megaphone", "orange", false),
+            ("marketing", "Marketing Team", "A lead who plans the campaigns, and two who make them", "megaphone", "orange", false),
             ("home", "Household Management Team", "A Household Manager with maintenance, meals, money and errands", "house", "gold", false),
             ("deal-desk", "Deal Desk Team", "Prepares quotes and checks terms", "megaphone", "orange", true),
             ("software", "Software Development Team", "A Product Director with product, engineering, testing, security and design", "chip", "blue", false),
