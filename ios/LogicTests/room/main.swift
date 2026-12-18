@@ -2930,7 +2930,10 @@ do {
         check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
         let given = Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm)
         check(given?.text == t.said && given?.track == nil, "given: nothing new is said, and the watching ends")
-        check(Board.roomHeldNext(t, rows: row([], [], []), names: nm) == nil, "off the record: nothing is said")
+        // Off the record (a board that keeps no delivery record for it): nothing will ever change, so the watching ends
+        // with the line as it is, as for a given post.
+        let offRecord = Board.roomHeldNext(t, rows: row([], [], []), names: nm)
+        check(offRecord?.text == t.said && offRecord?.track == nil, "off the record: nothing new is said, and the watching ends")
         check(Board.roomHeldNext(t, rows: row([], [], ["eli"], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
         let lost = Board.roomHeldNext(t, rows: row([], [], ["eli"]), names: nm)
         check(lost?.text == "Posted, not to everyone. This did not reach Eli within a day." && lost?.track == nil,
