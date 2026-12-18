@@ -13,8 +13,8 @@ added from the phone leaves its project plain (its agents still get the badge, s
 - `NewProject.Draft` gains `fromTeam: String?` (nil by default). `NewProject.body` sends it only when set and non-empty.
 - `NewTeam.projectDraft(_:name:)` builds a team's project draft: its goal, and the team's key.
 - The key is sent only when it fits the board's own team-key pattern (#11188's `TEAM_KEY`, no leading `-`). A board with
-  #11188 refuses the whole project for a team key it does not know, so a key the phone's looser `isKey` accepts must
-  not cost the person the team. Keys come from the board's catalogue, so this should never trigger.
+  #11188 refuses the whole project for a key that does not fit that pattern (`cleanFromTeam`; a well-formed key it
+  does not know is stored with no look), so a key the phone's looser `isKey` accepts must not cost the person the team. Keys come from the board's catalogue, so this should never trigger.
 - `NewAgentView`'s create step uses `NewTeam.projectDraft` instead of building the draft itself, so the screen and its
   test draft the project the same way.
 - LogicTests: a team's project carries the key; an ordinary project sends only name and description; the screen's
