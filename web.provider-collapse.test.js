@@ -145,3 +145,34 @@ test('both openers actually call it (source, and this is the weaker half)', () =
   assert.match(openai.slice(0, 400), /frCollapseProviders\('openai'\)/,
     'the OpenAI opener does not collapse the others');
 });
+
+test('kosmos#11424: Claude\'s Connect asks whether a ChatGPT sign-in is under way, and the reveal asks whether that press left it open', async () => {
+  const lift = (name, head = 'function ') => { const src = SCRIPT.slice(SCRIPT.indexOf(head + name + '(')); return src.slice(0, src.indexOf('\n}\n') + 3); };
+  const start = lift('frConnectStart', 'async function ');
+  assert.ok(start.startsWith('async function frConnectStart('), 'frConnectStart moved; re-anchor this test');
+  for (const running of [true, false]) {
+    const calls = [];
+    const ctx = {
+      FR_CONN_CONFIRMED: false, frClaudeInstallNeeded: () => false, frClaudeConfirmOpen() {},
+      frCollapseProviders: (...a) => calls.push(a), frOpenaiSubRunning: () => running, frConnectStartConfirmed: async () => 'started',
+    };
+    vm.runInNewContext(start + '\nthis.go = frConnectStart;', ctx);
+    assert.equal(await ctx.go({}), 'started');
+    assert.deepEqual(calls, [['claude', running]], running
+      ? 'a ChatGPT sign-in under way: Claude\'s Connect must tell the collapse to leave it alone'
+      : 'CONTROL: nothing under way, the collapse is told so');
+  }
+  const reveal = lift('frRevealClaude');
+  for (const left of [true, false]) {
+    const seen = { moves: 0, held: 0 };
+    const ctx = {
+      frLeftSignIn: () => left, frClaudeOwnCode: () => false, frMayMoveToClaude: () => false, FR_CONN_LAST: 'signin-awaiting-code|',
+      frOwesClaude() {}, frConnRevealCode: () => { seen.moves += 1; }, frHoldClaude: () => { seen.held += 1; },
+    };
+    vm.runInNewContext(reveal + '\nthis.go = frRevealClaude;', ctx);
+    ctx.go();
+    assert.deepEqual(seen, left ? { moves: 1, held: 0 } : { moves: 0, held: 1 }, left
+      ? 'the sign-in left open by Claude\'s own press holds nothing back: the code step comes into view'
+      : 'CONTROL: another form open and nothing left by that press, the box is held back');
+  }
+});
