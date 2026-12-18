@@ -396,19 +396,19 @@ final class BoardClient: ObservableObject {
         let epoch = chatEpoch
         muting.insert(session)
         defer { if epoch == chatEpoch { muting.remove(session) } }
-        muteNote = nil
-        muteNoteAgent = nil
+        clearMuteNote()
         holdMute(session, want)
         let answer = await throughMac { Board.muteWriteRequest(mac: $0, name: session, muted: want) }
         guard epoch == chatEpoch, shownMac?.address == mac.address else { return }   // another computer or account now
         if let answer, answer.1.statusCode == 200, let names = Board.parseMuted(answer.0) {
             let now = names.contains(session)
             holdMute(session, now)
-            // The row takes the saved level too, so the end of the hold shows the same thing until the next poll.
+            // The row takes the saved level too.
             agents = agents.map { a in var a = a; if a.session == session { a.muted = now }; return a }
             if now != want {   // the computer answered, but its list does not have what was pressed
                 muteNote = Board.muteFailure(muted: want, status: 200, data: nil)
                 muteNoteAgent = session
+                muteNoteWanted = want
             }
         } else {
             // No answer, or one that cannot be read: whether it saved is unknown. Show the level it had, and let the row
