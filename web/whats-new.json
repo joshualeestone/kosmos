@@ -1,36 +1,10 @@
 {
-  "version": "0.8.66",
+  "version": "0.8.67",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Fix an account whose key is gone",
-      "line": "Settings > AI Models now shows a Gemini or Grok account whose key is gone, with Add a new key, so its agents keep their account."
-    },
-    {
-      "icon": "shield",
-      "title": "See when an agent is on another account",
-      "line": "When an agent starts on a different AI account than the one it was set up with, a notice names both accounts.",
-      "platforms": [
-        "mac"
-      ]
-    },
-    {
-      "icon": "swarm",
-      "title": "A new agent starts clean",
-      "line": "A new agent with the name of one you deleted no longer starts out with that agent's sign-in problem."
-    },
-    {
-      "icon": "shield",
-      "title": "Grok and Gemini agents recover on their own",
-      "line": "A Grok or Gemini agent whose API key went missing now comes back by itself once the key is back.",
-      "platforms": [
-        "windows"
-      ]
-    },
-    {
-      "icon": "list",
-      "title": "Adding a provider on a phone",
-      "line": "On a phone, adding an AI provider no longer zooms the page, and its buttons are easier to tap."
+      "icon": "spark",
+      "title": "Pictures stay where they are",
+      "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it."
     }
   ]
 }
