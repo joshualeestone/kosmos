@@ -35407,12 +35407,6 @@ function start(port = PORT) {
   /* #6734: attachment folders a stopped upload left with no record, now and hourly (attachments.sweepOrphans). */
   try { attachments.sweepOrphans(); } catch { /* best effort */ }
   setInterval(() => { try { attachments.sweepOrphans(); } catch { /* best effort */ } }, 60 * 60 * 1000).unref();
-  /* kosmos#11488: finished files no message ever named, moved out a week on (attachments.sweepUnnamed). It reads the
-     chats and the room log, so ten minutes after start, not during it, and daily after that. */
-  setTimeout(() => {
-    try { attachments.sweepUnnamed(); } catch { /* best effort */ }
-    setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
-  }, 10 * 60 * 1000).unref();
   require('./engine/agentnames').setFleetSource(() => nameCheckFleet());   // #5957: one display name per agent
   /* #7232: the drive table a reply attach reads (which letters are network drives, and their shares), learned in the
      background now and every minute, so an attach rarely waits on it. Windows only; a no-op elsewhere. There is no
@@ -35444,6 +35438,13 @@ function start(port = PORT) {
   // Fast only for a day: a marker that stays unclear that long (Kosmos+ switched off, say) falls back to the hourly pass.
   // Each of these asks also restarts the hourly clock (orgEnrollRefresh records when it asked).
   setInterval(() => { try { const oe = require('./engine/orgenroll'); const age = oe.joinUnknownAge(); if (oe.joinUnknown() && age !== null && age < 24 * 60 * 60 * 1000) orgEnrollRefresh();   /* an unreadable time: the hourly pass */ } catch { /* best effort */ } }, ORG_UNSURE_MS).unref();
+  /* kosmos#11488: finished files no message ever named, moved out a week on (attachments.sweepUnnamed). Placed
+     after the org lines: server.orgenroll-5531.test.js reads the first 4000 characters of start(). It reads the
+     chats and the room log, so ten minutes after start, not during it, and daily after that. */
+  setTimeout(() => {
+    try { attachments.sweepUnnamed(); } catch { /* best effort */ }
+    setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
+  }, 10 * 60 * 1000).unref();
   // kosmos#9655 slice B: when Kosmos was not running, so a repeating task's missed run can say so (engine/boardup.js).
   try { const up = require('./engine/boardup'); up.atStart(); up.startBeating(); } catch { /* best effort */ }
   /* kosmos#7404: a personal backup's own tick, the same hour, idle unless personalbackup.mayBackUp says yes. */
