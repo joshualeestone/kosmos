@@ -268,7 +268,9 @@ final class EndPullDriver: NSObject, ObservableObject {
     private func moved() {
         guard let view = scrollView else { return }
         let pulled = amount(view)
+        let before = logic.phase
         if logic.moved(pulled: pulled, dragging: view.isDragging) { tap.impactOccurred() }
+        if before != logic.phase { ChatView.trace("end pull: DIAG11440 phase \(before) -> \(logic.phase), pulled \(Int(pulled)) dragging \(view.isDragging)", ring: false) }
         paint(view, pulled: pulled)
     }
 
@@ -281,7 +283,7 @@ final class EndPullDriver: NSObject, ObservableObject {
                 let mayCount = allowed()
                 let pastEnd = PullRefreshLogic.pastEnd(offsetY: Double(view.contentOffset.y), content: Double(view.contentSize.height), view: Double(view.bounds.height),
                                                        adjustedTop: Double(view.adjustedContentInset.top), adjustedBottom: Double(view.adjustedContentInset.bottom))
-                ChatView.trace("end pull: let go, not counted: allowed \(mayCount), past the end \(Int(pastEnd)) of \(Int(PullRefreshLogic.threshold))", ring: false)
+                ChatView.trace("end pull: let go, not counted: allowed \(mayCount), past the end \(Int(pastEnd)) of \(Int(PullRefreshLogic.threshold)) DIAG11440 phase \(logic.phase) gesture \(gesture.state.rawValue)", ring: false)
             }
             moved(); return   // a cancelled gesture may never move the list again
         }
@@ -315,6 +317,7 @@ final class EndPullDriver: NSObject, ObservableObject {
         ChatView.trace("end pull: done")
         removeDots()
         moved()   // the list may have come back already, and then no move would end the settling
+        if let v = scrollView { ChatView.trace("end pull: DIAG11440 after done, phase \(logic.phase), past the end \(Int(amount(v))), y \(Int(v.contentOffset.y)) size \(Int(v.contentSize.height)) height \(Int(v.bounds.height)) inset \(Int(v.adjustedContentInset.bottom))", ring: false) }
     }
 
     /// The chat left, or the app did: its read says nothing now, and the next pull starts clean.
