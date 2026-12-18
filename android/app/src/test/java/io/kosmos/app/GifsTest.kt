@@ -326,6 +326,24 @@ class GifsTest {
         assertTrue(g.cancel())
     }
 
+    @Test fun aSecondGiphyWhileCopyingIsRefusedSoTheCopyIsSent() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val replies = ArrayDeque(listOf(ok(found())))
+        val g = GifPreviewer(mac, Gifs.Scope.AGENT, "dana", { "tok" },
+            ask = { replies.removeFirstOrNull() ?: gate.await() },
+            fetch = { BoardBytes(200, "image/gif", gif89) }, decode = { "drawn" },
+            runIn = CoroutineScope(Job() + Dispatchers.Unconfined))
+        g.open("first")
+        val posted = mutableListOf<String>()
+        g.send({ false }) { id, _ -> posted += id; true }
+        assertFalse("refused while the copy is on its way", g.open("second"))
+        assertEquals("first", g.state.value!!.preview.words)
+        assertEquals("Sending, one moment.", g.state.value!!.preview.line)
+        gate.complete(ok(mapOf("ok" to true, "attachment" to mapOf("id" to "f00d"), "text" to "GIF: first (Powered by GIPHY)")))
+        assertEquals(listOf("f00d"), posted)
+        assertTrue("and opens once it has gone", g.open("second"))
+    }
+
     // MARK: the copy rides the composers' own sends
 
     @Test fun theChatSendsTheCopyAsAnAttachmentAndTryAgainKeepsIt() = runBlocking {
@@ -369,6 +387,7 @@ class GifsTest {
         val asked = mutableListOf<BoardRequest>()
         val p = RoomsPoller({ r -> asked += r; gate.await() }, { "tok" }, sleep = { yield() })
         p.macIs(mac)
+        p.setDraft("website", "typed while the preview was open")
         val job = launch { p.submit(mac, "website", "GIF: w (Powered by GIPHY)", listOf("f00d")) }
         withTimeout(5_000) { while (p.boxes.value["website"]?.sending != true) yield() }
         gate.complete(BoardReply(403, mapOf("error" to "it is quiet hours"), contentType = json))
@@ -376,6 +395,7 @@ class GifsTest {
         assertEquals(listOf("f00d"), asked.single().body!!["attachments"])
         assertNull("the GIF's line is not typed words: nothing handed back", p.returned.value["website"])
         assertTrue(p.boxes.value["website"]!!.line!!.endsWith("To send a GIF again, type /giphy again."))
+        assertEquals("what was typed is kept", "typed while the preview was open", p.drafts.value["website"])
         assertNull("a plain post carries no attachments key", Rooms.postRequest(mac, "p", "hi", "tok")!!.body!!["attachments"])
         assertNotNull(Rooms.postRequest(mac, "p", "hi", "tok", listOf("a"))!!.body!!["attachments"])
     }
