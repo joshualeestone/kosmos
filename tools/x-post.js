@@ -18,9 +18,11 @@
  * whoever holds the link can take the parked code first; that code is useless without this process's
  * verifier and the client secret, so the worst case is a failed sign-in and a fresh link.
  * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
- * Errors go to stderr. One run at a time, held by a lock file beside <creds.env>: two posts racing would
- * both spend the same refresh token. `authorize` refuses an X account other than the expected one
- * (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving anything.
+ * Errors go to stderr. A lock file beside <creds.env> holds a whole `post` (refresh, save, post) and
+ * `authorize`'s save: two posts racing would both spend the same refresh token. A lock left by a run
+ * that is no longer alive is taken over. `authorize` refuses an X account other than the expected one
+ * (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving anything; that account's token
+ * is dropped, not revoked, so it stays valid on X until it expires.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,14 +42,21 @@ const REQUEST_MS = 30 * 1000;
 
 /** A word from outside (X, the callback) is printed only if it looks like an error name. */
 const word = (v) => (typeof v === 'string' && /^[A-Za-z_][A-Za-z0-9_ .-]{0,63}$/.test(v) ? v : '(unrecognised)');
+const handle = (v) => (typeof v === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(v) ? v : '(unrecognised)');
 
 /** Runs fn holding <creds.env>.lock; a second run refuses rather than spend the same token. */
 async function withLock(file, fn) {
   const lock = fs.realpathSync(file) + '.lock';
   let fd;
-  try { fd = fs.openSync(lock, 'wx', 0o600); } catch (e) {
-    if (e && e.code === 'EEXIST') throw new Error('another x-post run holds ' + path.basename(lock) + ' (remove it only if no run is live)');
-    throw e;
+  for (let attempt = 0; fd === undefined; attempt += 1) {
+    try { fd = fs.openSync(lock, 'wx', 0o600); } catch (e) {
+      if (!e || e.code !== 'EEXIST') throw e;
+      const pid = Number(String(fs.readFileSync(lock, 'utf8')).trim());
+      let alive = true;
+      if (Number.isInteger(pid) && pid > 0) { try { process.kill(pid, 0); } catch (k) { alive = !(k && k.code === 'ESRCH'); } }
+      if (alive || attempt > 0) throw new Error('another x-post run (pid ' + (pid || '?') + ') holds ' + path.basename(lock));
+      try { fs.unlinkSync(lock); } catch { /* raced away */ }   // its run is gone: take it over once
+    }
   }
   try { fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return await fn(); } finally { try { fs.unlinkSync(lock); } catch { /* gone */ } }
 }
@@ -72,7 +81,7 @@ function writeCred(file, key, value) {
   let done = false;
   const out = lines.map((l) => { if (l.startsWith(key + '=')) { done = true; return key + '=' + value; } return l; });
   if (!done) { if (out.length && out[out.length - 1] === '') out.splice(out.length - 1, 0, key + '=' + value); else out.push(key + '=' + value); }
-  const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.tmp');
+  const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.' + crypto.randomBytes(4).toString('hex') + '.tmp');
   try {
     const fd = fs.openSync(tmp, 'wx', 0o600);
     try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, out.join('\n')); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
@@ -128,7 +137,13 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
       try { j = await r.json(); } catch { j = null; }
       if (j && typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + word(j.error));
       if (!j || typeof j.code !== 'string') throw new Error('the callback answered 200 without a code');
-      const t = await tokenCall(fetchFn, creds, { grant_type: 'authorization_code', code: j.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: creds.X_CLIENT_ID });
+      let t;
+      try {
+        t = await tokenCall(fetchFn, creds, { grant_type: 'authorization_code', code: j.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: creds.X_CLIENT_ID });
+      } catch (e) {
+        if (e && /^token call refused/.test(e.message)) throw e;
+        throw new Error('no answer from X to the code exchange; the code is spent, start again for a new link');
+      }
       if (typeof t.refresh_token !== 'string') throw new Error('X gave no refresh token: is offline.access in the app\'s scopes?');
       // Which account said yes: anyone can open the link signed in as anyone.
       let me = null;
@@ -139,9 +154,10 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
       } catch { me = null; }
       const want = creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME;
       if (!me) throw new Error('could not read which X account signed in, so nothing was saved: start again');
-      if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + word(me) + ', not @' + word(want) + ': nothing was saved; start again signed in as @' + word(want));
+      if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + handle(me) + ', not @' + handle(want) + ': nothing was saved; start again signed in as @' + handle(want));
       await withLock(file, async () => writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token));
-      say('Connected as @' + word(me) + ': X_REFRESH_TOKEN written to the creds file (scopes: ' + (typeof t.scope === 'string' ? word(t.scope) : 'not stated') + ')');
+      const scope = typeof t.scope === 'string' && /^[a-z.]+( [a-z.]+)*$/.test(t.scope) ? t.scope : 'not stated';
+      say('Connected as @' + handle(me) + ': X_REFRESH_TOKEN written to the creds file (scopes: ' + scope + ')');
       return true;
     }
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
