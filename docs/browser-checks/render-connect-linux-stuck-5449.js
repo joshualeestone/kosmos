@@ -468,6 +468,82 @@ function check(name, pass, detail) {
       }
     }
 
+    // 8a. #11424: "Use code" pressed in Claude's box while Gemini's form is open, and the code refused. The refusal is the answer to
+    //     the person's own press, so the field is in view afterwards, wherever it was in the window. With the cursor in Gemini's form
+    //     (they went back to it) that form stays where it is, as #11324 keeps it. CONTROL: with the press not counted, the field is lost at some heights.
+    //     Its own browser: WebKit's page load timed out twice here, after the many contexts the cases above leave open.
+    const browser8a = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
+    for (const [width, height] of [[390, 844], [390, 500]]) {
+      for (const mode of ['pressed', 'pressed, not counted', 'cursor in the other form']) {
+        const ctx8a = await browser8a.newContext({ viewport: { width, height } });
+        const wiz = await ctx8a.newPage();
+        await wiz.goto('file://' + PAGE);
+        await wiz.evaluate(async (counted) => {
+          const css = document.createElement('style');
+          css.textContent = '#firstrun .fr-body, #firstrun .fr-body * { overflow-anchor: none !important; }';
+          document.head.append(css);
+          window.FRAMES = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+          window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
+          const ok = (body) => ({ ok: true, json: async () => body });
+          window.fetch = async (u) => {
+            if (String(u) === '/api/connect') return ok(window.NOW);
+            if (/connect\/code$/.test(String(u))) return ok({ ok: true });
+            throw new Error('no board');
+          };
+          const every = window.setInterval;
+          window.setInterval = (f, ms, ...a) => { if (ms === 1000 && /FR_CONN_SEQ/.test(String(f))) { window.LOOK = f; return every(() => {}, 1e6); } return every(f, ms, ...a); };
+          if (!counted) frClaudeOwnCode = () => false;
+          frOpen(); frGo(1); frGo(5); await window.FRAMES();
+          frConnWatch(); await window.LOOK(); await window.FRAMES();
+          frKeyedChoose('google', 'key'); await window.FRAMES();
+        }, mode !== 'pressed, not counted');
+        // Every height the field can have in the window: the body scrolled a step at a time, the field seen at each one.
+        const tops = await wiz.evaluate(async () => {
+          const body = document.querySelector('#firstrun .fr-body');
+          const out = [];
+          for (let y = 0; y <= body.scrollHeight - body.clientHeight; y += 20) {
+            body.scrollTop = y; await window.FRAMES();
+            const f = document.getElementById('fr-conn-code').getBoundingClientRect(), b = body.getBoundingClientRect();
+            if (f.top >= b.top && f.bottom <= b.bottom - 32) out.push(y);
+          }
+          return out;
+        });
+        const got = [];
+        for (const y of tops) {
+          const one = await wiz.evaluate(async ([at, cursorAway]) => {
+            const body = document.querySelector('#firstrun .fr-body');
+            window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
+            FR_CONN_LAST = null; await window.LOOK(); await window.FRAMES();
+            body.scrollTop = at; await window.FRAMES();
+            document.getElementById('fr-conn-code').value = 'abc-123';
+            return { cursorAway };
+          }, [y, mode === 'cursor in the other form']);
+          await wiz.locator('#fr-conn-code-go').click();
+          if (one.cursorAway) await wiz.locator('#fr-gemini-key').click();
+          const r = await wiz.evaluate(async (n) => {
+            const body = document.querySelector('#firstrun .fr-body');
+            await window.FRAMES();
+            const key = document.getElementById('fr-gemini-key'), place = () => key.getBoundingClientRect().top - body.getBoundingClientRect().top;
+            const from = place();
+            window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1', because: 'That code did not work. Try again with a new one. (' + n + ')' };
+            await window.LOOK(); await window.FRAMES();
+            const f = document.getElementById('fr-conn-code').getBoundingClientRect(), b = body.getBoundingClientRect();
+            return { seen: f.height > 0 && f.top >= b.top - 1 && f.bottom <= b.bottom + 1, by: Math.round(Math.max(f.bottom - b.bottom, b.top - f.top, 0)),
+              slid: Math.round(place() - from), keySeen: (() => { const k = key.getBoundingClientRect(); return k.height > 0 && k.top >= b.top - 1 && k.bottom <= b.bottom + 1; })(),
+              open: !document.getElementById('fr-gemini-flow').hidden };
+          }, y);
+          got.push(r);
+        }
+        const lost = got.filter((r) => !r.seen), at = `${engine} ${width}x${height} a refused code with Gemini's form open, ${mode}`;
+        const detail = JSON.stringify({ heights: got.length, lost: lost.length, most: Math.max(0, ...lost.map((r) => r.by)), slid: got.filter((r) => Math.abs(r.slid) > 1).length, keyLost: got.filter((r) => !r.keySeen).length });
+        if (mode === 'pressed') check(`${at}: the code field is in view at every height`, got.length >= 5 && lost.length === 0 && got.every((r) => r.open), detail);
+        else if (mode === 'pressed, not counted') check(`${at}: CONTROL: not counted, the field is lost at some height`, got.length >= 5 && lost.length > 0, detail);
+        else check(`${at}: Gemini's form stays where it is`, got.length >= 5 && got.every((r) => Math.abs(r.slid) <= 1 && r.keySeen && r.open), detail);
+        await ctx8a.close();
+      }
+    }
+    await browser8a.close();
+
     // 8b. #11324: coming back to the step. A failure held back, then the step left with the form still open: brought into view once on
     //     coming back. One already seen (no form open): never again. And a press of Claude's Connect closes the other form.
     // 8c. A slow answer about a key added before must not take the page off Claude's code field, nor off another provider's form.
