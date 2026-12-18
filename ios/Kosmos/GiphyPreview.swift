@@ -5,7 +5,8 @@ import UIKit
 // kosmos#11478: the preview `/giphy <words>` opens above a composer, as on the computer (kosmos#10648). Nothing leaves
 // the phone until Send: the search and the picture come from the board, and Send has the board copy the GIF into the
 // conversation's files, then the message goes as any message with a file does. Shuffle asks for the next result for the
-// same words; Cancel throws the preview away. One per composer: a second /giphy replaces the first.
+// same words; Cancel throws the preview away. One per composer: each /giphy is a new preview (the composer gives it its own identity), so a second one
+// replaces the first, even for the same words.
 struct GiphyPreview: View {
     let words: String
     let scope: Giphy.Scope
@@ -23,13 +24,15 @@ struct GiphyPreview: View {
     @State private var sending = false
     @State private var empty = false        // nothing at all for these words: Shuffle would ask the same empty question
     @State private var copied: Giphy.Copied?   // the board's copy of the GIF shown, kept so a retried Send never copies twice
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var started = false
     @State private var asking = 0           // which look is current: an older one's answer is dropped
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
             if let picture {
-                AnimatedGif(image: picture)
+                AnimatedGif(image: picture, still: reduceMotion)
                     .frame(maxWidth: 240, maxHeight: 180, alignment: .leading)
                     .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -61,14 +64,15 @@ struct GiphyPreview: View {
         .padding(.horizontal, 16).padding(.top, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("GIF preview for \(words), only you can see this")
-        .task(id: words) { offset = 0; gif = nil; picture = nil; copied = nil; empty = false; await look(0) }
+        // Once per preview: coming back to the screen keeps the GIF shown, its place in the results and its copy.
+        .task { guard !started else { return }; started = true; await look(0) }
     }
 
     private func look(_ at: Int) async {
         asking += 1
         let mine = asking, asked = words
-        // After each wait: still the current look, for the same words, and not cancelled (a newer /giphy replaced it).
-        func current() -> Bool { !Task.isCancelled && mine == asking && asked == words }
+        // After each wait: still the newest look (a Shuffle since has replaced it).
+        func current() -> Bool { mine == asking }
         busy = true
         line = Giphy.looking()
         #if DEBUG
@@ -153,6 +157,7 @@ extension GiphyPreview {
 /// A GIF that moves: SwiftUI's Image shows only the first frame.
 struct AnimatedGif: UIViewRepresentable {
     let image: UIImage
+    var still = false   // Reduce Motion: the first frame
 
     static func image(from data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -180,8 +185,7 @@ struct AnimatedGif: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: UIImageView, context: Context) {
-        // Reduce Motion: the first frame, still.
-        let shown = UIAccessibility.isReduceMotionEnabled ? (image.images?.first ?? image) : image
+        let shown = still ? (image.images?.first ?? image) : image
         if v.image !== shown { v.image = shown }
     }
 }
