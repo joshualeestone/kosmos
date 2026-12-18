@@ -14,8 +14,8 @@ converged: true
 
 **Iterations:** 11
 **Converged:** Yes, at round 11 (NITs only). Rounds 1 to 8 stopped at the fleet's 8-round limit. CI then showed a BLOCKER this branch caused: the Debug-only `onChange(of: pinFocus)` made EndPullUITests time out reading the screen on three runs, while main and every other branch passed them. Removing it reopened the loop (a BLOCKER allows rounds past 8), and rounds 9 to 11 were whole-branch.
-**Total findings:** 18 actionable (1 BLOCKER, 16 WARNINGs, 1 CONVENTION) plus NITs
-**Fixed:** 13 | **Deferred:** 4 | **Open, carried to the PR:** 1 | **Asked (awaiting user):** 0
+**Total findings:** 19 actionable (1 BLOCKER, 17 WARNINGs, 1 CONVENTION) plus NITs
+**Fixed:** 13 | **Deferred:** 5 | **Open, carried to the PR:** 1 | **Asked (awaiting user):** 0
 
 No code was compiled on this Mac (no Swift compile or simulator on the fleet Mac); every Swift claim in the reviews is reasoned. iOS CI on the PR is the compile and the UI run.
 
