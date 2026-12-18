@@ -115,16 +115,15 @@ test('readCreds reads a CRLF file without a trailing carriage return', () => {
   assert.equal(x.readCreds(f).X_CLIENT_ID, 'cid');
 });
 
-test('authorize: a 503 is waited out, an unexpected status stops at once', async () => {
+test('authorize: a 503 is waited out, a 502 stops at once', async () => {
   const f = credsFile();
   let n = 0;
   const fetchFn = async (url) => {
-    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1', scope: x.SCOPES });
     if (url.endsWith('/users/me')) return res(200, { data: { username: 'InstallKosmos' } });
     n += 1; return n === 1 ? res(503, {}) : res(200, { code: 'c' });
   };
   assert.equal(await x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), true);
-  await assert.rejects(x.authorize(f, { fetchFn: async () => res(500, {}), say: () => {}, sleep: async () => {} }), /answered HTTP 500/);
   await assert.rejects(x.authorize(f, { fetchFn: async () => res(502, { error: 'unreadable' }), say: () => {}, sleep: async () => {} }), /answered HTTP 502/);
 });
 
@@ -194,7 +193,7 @@ test('writeCred replaces the file a link points at, and keeps the link', { skip:
 function signInFetch(username) {
   return async (url) => {
     if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' });
-    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1', scope: x.SCOPES });
     if (url.endsWith('/users/me')) return res(200, { data: { username } });
     throw new Error('unexpected ' + url);
   };
@@ -340,4 +339,57 @@ test('an outside error word is always behind the tool\'s own words, so it cannot
   const f = credsFile();
   await assert.rejects(x.authorize(f, { fetchFn: async () => res(200, { error: 'posted 999' }), say: () => {}, sleep: async () => {} }),
     (e) => e.message.startsWith('X said the sign-in did not go ahead: '));
+});
+
+// kosmos#11481: the five hardenings left after #11479's review cap.
+function okFetch(first) {
+  let n = 0;
+  return async (url) => {
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1', scope: x.SCOPES });
+    if (url.endsWith('/users/me')) return res(200, { data: { username: 'InstallKosmos' } });
+    n += 1; return n <= first.length ? res(first[n - 1], {}) : res(200, { code: 'c' });
+  };
+}
+
+test('#11481: a passing 429, 500 or 504 is waited out; too many in a row stop', async () => {
+  const f = credsFile();
+  assert.equal(await x.authorize(f, { fetchFn: okFetch([429, 500, 504, 404, 500]), say: () => {}, sleep: async () => {} }), true);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 500 6 times in a row/);
+});
+
+test('#11481: a token answer with no scope saves nothing', async () => {
+  const f = credsFile();
+  const fetchFn = async (url) => {
+    if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' });
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    if (url.endsWith('/users/me')) return res(200, { data: { username: 'InstallKosmos' } });
+    throw new Error('unexpected ' + url);
+  };
+  await assert.rejects(x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), /did not say which permissions/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
+});
+
+test('#11481: an expected name with a trailing space still matches', async () => {
+  const f = credsFile('X_EXPECTED_USERNAME=InstallKosmos \n');
+  assert.equal(await x.authorize(f, { fetchFn: okFetch([]), say: () => {}, sleep: async () => {} }), true);
+});
+
+test('#11481: an old empty lock is reported stale; a fresh empty one is still held', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt\n');
+  const t = path.join(path.dirname(f), 'post.txt'); fs.writeFileSync(t, 'hi');
+  const lock = fs.realpathSync(f) + '.lock';
+  const nofetch = async () => { throw new Error('no call'); };
+  fs.writeFileSync(lock, '');
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: nofetch, say: () => {} }), /another x-post run/);
+  const old = new Date(Date.now() - 60000); fs.utimesSync(lock, old, old);
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: nofetch, say: () => {} }), /stale .* stopped before writing its pid/);
+});
+
+test('#11481: a leading BOM is not sent', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt\n');
+  const t = path.join(path.dirname(f), 'post.txt'); fs.writeFileSync(t, '\uFEFFhello');
+  let sent = null;
+  const fetchFn = async (url, opts) => { if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-2' }); sent = JSON.parse(opts.body).text; return res(201, { data: { id: '7' } }); };
+  assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: () => {} }), '7');
+  assert.equal(sent, 'hello');
 });

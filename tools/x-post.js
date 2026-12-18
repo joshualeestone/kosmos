@@ -42,6 +42,10 @@ const REQUEST_MS = 30 * 1000;
 /** authorize waits this long, this many times, for a running post to let go of the lock before saving. */
 const LOCK_WAIT_MS = 1000;
 const LOCK_TRIES = 60;
+/** An empty lock older than this was left by a run killed before it wrote its pid. */
+const EMPTY_LOCK_MS = 5000;
+/** A passing 429, 500 or 504 from the callback is waited out, up to this many in a row. */
+const BLIP_LIMIT = 5;
 
 /** A word from outside (X, the callback) is printed only if it is plain words (letters, digits, spaces, dots,
  *  hyphens, at most 64), and always after this tool's own prefix, on stderr: never control bytes or a new line. */
@@ -61,9 +65,11 @@ async function withLock(file, fn) {
       try { held = String(fs.readFileSync(lock, 'utf8')).trim(); } catch (r) { if (r && r.code === 'ENOENT') continue; throw r; }   // released meanwhile: try again
       const pid = Number(held);
       let alive = true;
+      // An empty lock is a run between creating it and writing its pid (a moment), or one killed in that moment.
+      if (held === '') { let age = 0; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { /* gone */ } if (age > EMPTY_LOCK_MS) alive = false; }
       if (Number.isInteger(pid) && pid > 0) { try { process.kill(pid, 0); } catch (k) { alive = !(k && k.code === 'ESRCH'); } }
       if (alive) throw new Error('another x-post run (pid ' + (pid || '?') + ') holds ' + path.basename(lock) + '; if no x-post run is going, delete that file and run again');
-      throw new Error('a stale ' + path.basename(lock) + ' is left by pid ' + pid + ', which is no longer running: delete that file and run again');
+      throw new Error('a stale ' + path.basename(lock) + ' is left by ' + (held === '' ? 'a run that stopped before writing its pid' : 'pid ' + pid + ', which is no longer running') + ': delete that file and run again');
     }
   }
   try { fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return await fn(); } finally { try { fs.unlinkSync(lock); } catch { /* gone */ } }
@@ -135,7 +141,7 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
   say(authorizeLink(creds.X_CLIENT_ID, state, verifier));
   say('waiting up to ' + Math.round(waitMs / 60000) + ' min for the callback');
   const end = Date.now() + waitMs;
-  let tries = 0; let failed = 0;
+  let tries = 0; let failed = 0; let blips = 0;
   while (Date.now() < end) {
     let r = null;
     tries += 1;
@@ -160,10 +166,11 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
         const mj = await m.json();
         me = mj && mj.data && typeof mj.data.username === 'string' ? mj.data.username : null;
       } catch { me = null; }
-      const want = (creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME).replace(/^@/, '');
+      const want = (creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME).trim().replace(/^@/, '');
       if (!me) throw new Error('could not read which X account signed in, so nothing was saved: start again');
       if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + handle(me) + ', not @' + handle(want) + ': nothing was saved; start again signed in as @' + handle(want));
-      if (typeof t.scope === 'string') {
+      if (typeof t.scope !== 'string') throw new Error('X did not say which permissions it granted, so nothing was saved: start again');
+      {
         const got = t.scope.split(/\s+/);
         const missing = SCOPES.split(' ').filter((w) => !got.includes(w));
         if (missing.length) throw new Error('X granted no ' + missing.join(', ') + ': nothing was saved; check the app\'s permissions on X, then start again');
@@ -182,7 +189,11 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
       return true;
     }
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
-    if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
+    if (r && [429, 500, 504].includes(r.status)) {
+      blips += 1;
+      if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP ' + r.status + ' ' + blips + ' times in a row: start again later');
+    } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
+    else if (r) blips = 0;
     await sleep(pollMs);
   }
   if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
@@ -192,7 +203,7 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
 async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console.log } = {}) {
   if (typeof approvedBy !== 'string' || !approvedBy.trim()) throw new Error('refusing to post without --approved-by <name>: Josh approves drafts first');
   if (/[\x00-\x1f\x7f]/.test(approvedBy)) throw new Error('refusing an --approved-by name with control characters');
-  const text = fs.readFileSync(textFile, 'utf8').replace(/\s+$/, '');
+  const text = fs.readFileSync(textFile, 'utf8').replace(/^\uFEFF/, '').replace(/\s+$/, '');
   if (!text) throw new Error('the post file is empty');
   // A plain code-point count: stricter than X's for links and joined emoji, looser for CJK and single
   // emoji. A post X refuses can be sent again: the rotated token is saved before the post goes out.
