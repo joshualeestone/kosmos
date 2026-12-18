@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: reactpin-11480
-diff_hash: 2a300b278a16fbacb11233655bcf18de3bafd6e98b7b224082401ba38c84d053
+diff_hash: 1b2cdb5334c8e37e0cc4098a5a9842b544e42db3d75c3fc3098fced7d0b66b3f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T19:44:28Z
+timestamp: 2026-12-18T20:40:39Z
 iterations: 2
 converged: true
 ---
@@ -35,3 +35,4 @@ converged: true
 #### Full validation
 - On Mortals at 75e3f4782b: clean, hash 2a300b278a16fbacb11233655bcf18de3bafd6e98b7b224082401ba38c84d053.
 - Browser checks run here: render-reactpin-11480 (both engines; main fails 6 arms), dm-picture-hold-11094, dm-earlier-5841, room-msgbox-2806, unread-edge-3743, dm-sendjump-4639; refusedbody-6192, stepupask-6616, stepuphere-8728, fields. contrast and calmreload-4347 fail the same arms on main's page on this Mac's empty board (agent panel needs agents; reload needs first-run state), not this change.
+- After the proof: two commits add the reactpin-11480 screen to docs/browser-checks/mobile-shots.js for the design shots (react to the newest message; the route answers a count of one). The 10 test files that read mobile-shots.js pass, 122/122. Full validation rerun on Mortals at c3103029fc: clean, hash 1b2cdb5334c8.
