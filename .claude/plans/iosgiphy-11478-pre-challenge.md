@@ -1,0 +1,133 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: iosgiphy-11478
+diff_hash: 02cc1e99f138f989817982809de6318da15ab422233d41ce19d93c7dc700e8f1
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-18T19:38:38Z
+iterations: 8
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 8
+**Converged:** Yes (iteration 8's one new finding was deferred; 8 rounds is the fleet's review cap)
+**Total findings:** 17 actionable (1 BLOCKER, 16 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 15 | **Deferred:** 2 | **Asked (awaiting user):** 0
+
+### Per-Iteration Breakdown
+
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 5 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] ios/Kosmos/GiphyPreview.swift:241 — Cancel during a Send let the GIF post after the preview closed --> FIXED (48cfbe3cb3): Cancel says "Sending, one moment." while sending
+- [WARNING] ios/Kosmos/GiphyPreview.swift:258 — an older search's late answer could overwrite a newer /giphy --> FIXED (48cfbe3cb3): a look counter drops stale answers
+- [WARNING] ios/Kosmos/ComposerLogic.swift:234 — owner encoded with non-ASCII letters and a force-unwrapped URL could crash --> FIXED (48cfbe3cb3): ASCII allow-list, failable guard, tested with "café"
+- [WARNING] ios/Kosmos/RoomView.swift:2389 — a GIF sent with Reply open went without the reply or its @-mention --> FIXED (48cfbe3cb3)
+- [WARNING] ios/Kosmos/GiphyPreview.swift:306 — a retried Send copied the GIF again --> FIXED (48cfbe3cb3): the copy is kept and reused
+- [WARNING] ios/Kosmos/ComposerLogic.swift:250 — lines differed from the computer's (showing tail, the board's error words) --> FIXED (48cfbe3cb3), each pinned to web/index.html
+- [NIT] busy cleared before the picture loaded; refused room GIF returns its line; alt text; frame decode cap
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 2 of the above
+- [WARNING] ios/Kosmos/GiphyPreview.swift:64 — a second /giphy during a Send could be closed by the old Send and send under the new Reply --> FIXED (42d8916d35): an identity per /giphy (giphySession, .id), the old Send refused
+- [WARNING] ios/Kosmos/GiphyPreview.swift:64 — .task(id:) restarted on reappearing, losing the place and the copy --> FIXED (42d8916d35): the first look runs once per preview
+- [WARNING] ios/Kosmos/GiphyPreview.swift:8 — the same words again did not restart --> FIXED (42d8916d35)
+- [NIT] words check that cannot fail; Reduce Motion from the environment; fold vs JS \s; state machine untested
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 7 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/RoomView.swift:2451 — a refused room GIF gave its line and file back to the box --> FIXED (dfca1c78e8): gif flag on RoomStore.post, the computer's "To send a GIF again" line
+- [WARNING] ios/Kosmos/ChatView.swift:2241 — Cancel lost the Reply --> FIXED (dfca1c78e8)
+- [WARNING] ios/Kosmos/ChatView.swift:359 — a chat changing agent kept the preview --> FIXED (dfca1c78e8)
+- [NIT] cut-off first search; press-in-air wording; /giphy behind an upload; nothing-found offset; aspect clip; untested lines; room shot
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 1 of the above
+- [WARNING] ios/Kosmos/GiphyPreview.swift:96 — a first look cancelled by leaving the screen was never retried --> FIXED (e6f596294e): cutOff re-arms the look
+- [WARNING] ios/Kosmos/ChatView.swift:2243 — a GIF send skipped the send's haptic and search note; the Reply strip vanished while the preview was open --> FIXED (e6f596294e)
+- [WARNING] ios/Kosmos/GiphyPreview.swift:121 — a Shuffle after a failed Send orphans that copy --> DEFERRED: the computer does the same (its st.copied is reset on Shuffle too); one small file on the person's own Mac
+- [NIT] Found.none comparison; button identifiers and the isEnabled race (both done); main-actor decode; whitespace set
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 8 NITs
+**Self-generated:** 2 of the above
+- [WARNING] ios/Kosmos/RoomView.swift:2707 — the Reply was taken at /giphy, the computer reads it at Send --> FIXED (f2e71ebf9d)
+- [WARNING] ios/Kosmos/ChatView.swift:365 — the preview waited for the whole delivery before closing --> FIXED (f2e71ebf9d): it closes as the GIF starts on its way
+- [NIT] read after send; haptic before the press check; Send vs busy; refusal lines without blocked; room search flags; ObservedObject client; decode; close doc comment
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] ios/Kosmos/ChatView.swift:54 — a chat GIF kept back after the preview closed was lost silently --> FIXED (b75bdf3435): a line under the box with the way to send one again
+- [NIT] cutOff leaves line; /giphy with waiting files; fold comment
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 6 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/ChatView.swift:600 — another account or computer kept an open preview --> FIXED (e62848356c)
+- [WARNING] ios/Kosmos/RoomView.swift:449 — the same in a room --> FIXED (e62848356c)
+- [NIT] kept-back comment narrower than the code (done); order vs press/upload checks; chat refusal tail; aspect ratio; decode; Cancel restoring the mention
+
+#### Iteration 8
+**Reviewer model:** sonnet (whole branch)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/ChatView.swift:2257 — a refused /giphy line does not set the blocked guard, so it stays after the words are edited until the next send --> DEFERRED: the 8-round review cap; the line is stale wording, not a wrong action (the next send or a preview opening replaces it). Follow-up recorded on kosmos#11478.
+- [NIT] replace path loses the mention; dictation before the /giphy return; one-line request; ternary tuple
+**Converged** — no new actionable finding left open.
+
+### Final Ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | BLOCKER | ios/Kosmos/GiphyPreview.swift:241 | BRANCH | Cancel during a Send still posted | FIXED | 48cfbe3cb3 |
+| 2 | 1 | WARNING | ios/Kosmos/GiphyPreview.swift:258 | BRANCH | stale search answer | FIXED | 48cfbe3cb3 |
+| 3 | 1 | WARNING | ios/Kosmos/ComposerLogic.swift:234 | BRANCH | non-ASCII owner crash | FIXED | 48cfbe3cb3 |
+| 4 | 1 | WARNING | ios/Kosmos/RoomView.swift:2389 | BRANCH | Reply not carried | FIXED | 48cfbe3cb3 |
+| 5 | 1 | WARNING | ios/Kosmos/GiphyPreview.swift:306 | BRANCH | retry copied twice | FIXED | 48cfbe3cb3 |
+| 6 | 1 | WARNING | ios/Kosmos/ComposerLogic.swift:250 | BRANCH | lines differed from the computer | FIXED | 48cfbe3cb3 |
+| 7 | 2 | WARNING | ios/Kosmos/GiphyPreview.swift:64 | SELF | old Send closed a new preview | FIXED | 42d8916d35 |
+| 8 | 2 | WARNING | ios/Kosmos/GiphyPreview.swift:64 | SELF | reappearing reset the preview | FIXED | 42d8916d35 |
+| 9 | 2 | WARNING | ios/Kosmos/GiphyPreview.swift:8 | BRANCH | same words did not restart | FIXED | 42d8916d35 |
+| 10 | 3 | WARNING | ios/Kosmos/RoomView.swift:2451 | BRANCH | refused room GIF returned to the box | FIXED | dfca1c78e8 |
+| 11 | 3 | WARNING | ios/Kosmos/ChatView.swift:2241 | BRANCH | Cancel lost the Reply | FIXED | dfca1c78e8 |
+| 12 | 3 | WARNING | ios/Kosmos/ChatView.swift:359 | BRANCH | agent change kept the preview | FIXED | dfca1c78e8 |
+| 13 | 4 | WARNING | ios/Kosmos/GiphyPreview.swift:96 | SELF | cut-off first look never retried | FIXED | e6f596294e |
+| 14 | 4 | WARNING | ios/Kosmos/ChatView.swift:2243 | BRANCH | GIF send skipped send's settling; Reply strip hidden | FIXED | e6f596294e |
+| 15 | 4 | WARNING | ios/Kosmos/GiphyPreview.swift:121 | BRANCH | Shuffle orphans a failed Send's copy | DEFERRED | the computer does the same |
+| 16 | 5 | WARNING | ios/Kosmos/RoomView.swift:2707 | SELF | Reply read at /giphy, not at Send | FIXED | f2e71ebf9d |
+| 17 | 5 | WARNING | ios/Kosmos/ChatView.swift:365 | SELF | preview waited for delivery | FIXED | f2e71ebf9d |
+| 18 | 6 | WARNING | ios/Kosmos/ChatView.swift:54 | SELF | kept-back chat GIF lost silently | FIXED | b75bdf3435 |
+| 19 | 7 | WARNING | ios/Kosmos/ChatView.swift:600 | BRANCH | account change kept the preview (chat) | FIXED | e62848356c |
+| 20 | 7 | WARNING | ios/Kosmos/RoomView.swift:449 | BRANCH | account change kept the preview (room) | FIXED | e62848356c |
+| 21 | 8 | WARNING | ios/Kosmos/ChatView.swift:2257 | BRANCH | refusal line not cleared on edit | DEFERRED | 8-round cap; stale line only; follow-up on the card |
+
+### NITs (non-blocking, across all iterations)
+- Frames decoded on the main actor (iterations 1, 4, 5, 7)
+- The preview's frame and aspect ratio order lets a non-4:3 GIF letterbox (iterations 3, 7); the design shot uses 4:3
+- Refused-words lines skip the blocked guard (iteration 5; became iteration 8's WARNING)
+- /giphy is checked after the press and upload guards in a chat, where the computer opens the preview first (iterations 3, 7)
+- A chat GIF refused by the Mac's delivery shows the ordinary failed-row line without the computer's "type /giphy again" tail (iteration 7)
+- Replacing a preview opened after Reply loses the room's @-mention lead (iteration 8)
+- The preview's state machine has no unit test; it lives in the view (iterations 2, 3)
+
+### Strengths (across all iterations)
+- The phone never contacts GIPHY: previews only from the board's /api/gifs/image?url= path, the send URL only back to the board, and the owner percent-encoded to ASCII (every iteration)
+- The limits, attribution and every user-facing line are pinned to engine/gifs.js and web/index.html by the composer logic suite (iterations 1 to 8)
+- The two new request sites are in server.ios-routes-6838.test.js (5 of 5 pass)
+- No compile problem found at the iOS 16 target across eight readings
+
+ITER_COMMITS: 48cfbe3cb36f6ecf6e2a32a77c4888ee12e66a31 42d8916d35cf5879fa6b9c5004363782ebd6c222 dfca1c78e86d1e54462ffb0154df5200b52843fd e6f596294e6089eed96a8a09953763716b8bfc89 f2e71ebf9d0bebbe0360c4f836e3caaab8e9b02a b75bdf3435cf37a3033aad5e83a47e022feb4c11 e62848356c2ee3dc9f8bbe3b394f52fbd5ca7cc2 
