@@ -3639,7 +3639,8 @@ const SCREENS = [
     /* Grok's choice (and its "Use an API key") shows only where Grok's tool is on the computer; the answer is stubbed
        present, so the screen does not depend on the machine that runs it (review 2). */
     await page.route((u) => new URL(u).pathname === '/api/runners', async (route) => {
-      const real = await (await route.fetch()).json().catch(() => ({}));
+      const res = await fetchBoard(route).catch(() => null);
+      const real = (res && await res.json().catch(() => null)) || {};
       const runners = Object.assign({}, real.runners, { grok: Object.assign({}, (real.runners || {}).grok, { present: true }) });
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, real, { runners })) });
     });
