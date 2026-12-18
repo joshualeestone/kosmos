@@ -2942,6 +2942,14 @@ do {
     if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: nil, names: nm) {
         check(Board.roomHeldNext(two, rows: row(["eli"], ["gus"], []), names: nm) == nil, "one given, one still waiting: nothing is said")
     } else { check(false, "two held produced no watch") }
+    if let three = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held","dana":"could_not"}"#), note: nil, names: nm) {
+        let first = Board.roomHeldNext(three, rows: row([], ["gus"], ["eli"]), names: nm)
+        check(first?.text == "Posted, not to everyone. This did not reach Eli within a day. Placed with Gus. Dana could not be reached." && first?.track?.held == ["gus"],
+              "the first miss is said and the other is still watched: \(first?.text ?? "nil")")
+        let second = first?.track.flatMap { Board.roomHeldNext($0, rows: row([], [], ["eli", "gus"]), names: nm) }
+        check(second?.text == "Posted, not to everyone. This did not reach Eli and Gus within a day. Dana could not be reached." && second?.track == nil,
+              "kosmos#10858 review 4: a later miss still names the earlier one, never as placed: \(second?.text ?? "nil")")
+    } else { check(false, "three produced no watch") }
     let none = Board.roomHeldStep(nil, shown: "x", rows: [], names: nm)
     check(none.track == nil && none.line == "x" && !none.changed, "no tracker: nothing happens")
     func posted(_ json: String) -> Board.RoomPostResult { Board.roomPostResult(status: 200, body: Data(json.utf8)) }

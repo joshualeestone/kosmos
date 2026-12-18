@@ -1525,6 +1525,7 @@ extension Board {
         let outcomes: [String: String]
         let note: String
         var said: String
+        var lost: [String] = []   // held agents already said to be missed, so a later miss names them too
     }
 
     // The line and its tracker for a kept post's answer, or nil when it held nobody (the line stays as before then).
@@ -1569,8 +1570,9 @@ extension Board {
         if still.isEmpty, !track.held.contains(where: { row.missed.contains($0) }) { return (track.said, nil) }
         let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
         // kosmos#10858 (Josh 12-18, #11466): an agent that got it is not announced; only one it never reached is.
-        let lost = track.held.filter { !still.contains($0) && row.missed.contains($0) }
-        guard !lost.isEmpty else { return nil }
+        let newlyLost = track.held.filter { !still.contains($0) && row.missed.contains($0) }
+        guard !newlyLost.isEmpty else { return nil }
+        let lost = track.lost + newlyLost
         let rest = roomReceipt(track.outcomes.filter { !lost.contains($0.key) }, names: names)
         var bits = ["Posted, not to everyone.", "This did not reach " + shown(lost) + " within a day."]
         if !rest.isEmpty { bits.append(rest) }
@@ -1579,6 +1581,7 @@ extension Board {
         var next = track
         next.held = still
         next.said = text
+        next.lost = lost
         return (text, still.isEmpty ? nil : next)
     }
 

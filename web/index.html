@@ -90661,8 +90661,7 @@ function pjWakeNotice(wake, project) {
 function pjClosingTag(m) {
   return m && m.closing === true ? '<span class="msg-t msg-closing">Posted as this agent\'s one summary while the room was held</span>' : '';
 }
-/* kosmos#10782: under the person's own post, an agent that never got it within a day (the name is the old one, which
-   the browser-check surface lists). kosmos#10858 (Josh 12-18, #11466):
+/* kosmos#10782: under the person's own post, an agent that never got it within a day. kosmos#10858 (Josh 12-18, #11466):
    an agent it still waits for is not named; a wait goes by itself, or its agent's card shows what it waits for. */
 function pjWaitingTag(m, p) {
   const missed = m && Array.isArray(m.missed) ? m.missed : [];
