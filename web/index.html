@@ -30463,7 +30463,7 @@ function macNoticeRises(seen, agents) {
     }
     next.set(a.sessionName, n);
     // kosmos#11485: a muted agent's message is counted (its baseline moves) but makes no Mac notice.
-    if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName) && a.notify !== 'muted') rises.push({ session: a.sessionName, agent: a.name || '' });
+    if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName) && !(typeof agentMutedNow === 'function' ? agentMutedNow(a) : a.notify === 'muted')) rises.push({ session: a.sessionName, agent: a.name || '' });
   }
   // An agent missing from this poll (a roster blip, a ?limit= list) keeps its last count, as an unknown one does, so a
   // message arriving with its return is still a rise rather than a first sight.
@@ -80401,7 +80401,7 @@ function ringNewAgentMessages(agents) {
        (first load, or one that just appeared) seeds silently -- an agent appearing is not a
        message landing. */
     const prev = prevSeen ? prevSeen[a.sessionName] : undefined;
-    if (prev !== undefined && cur > Number(prev) && a.notify !== 'muted') burst = true;
+    if (prev !== undefined && cur > Number(prev) && !(typeof agentMutedNow === 'function' ? agentMutedNow(a) : a.notify === 'muted')) burst = true;
   }
   AGENT_DM_SEEN = next;
   /* The master gates the play, not the baseline (AGENT_DM_SEEN updates regardless), so
