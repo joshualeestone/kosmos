@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyreplaceui-11389
-diff_hash: 5c53a2894c98ef773d0baef3d405bfaa60c6b7ac70002367dfb5b3a17bdded87
-validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo's type-check/lint-fix/test/build sequence; validated instead with the runtime node, the no-schtasks preload and the CI token-off switch: every web*.test.js, browser-checks-*.test.js and tools.browser-checks-*.test.js file plus the signed-out, key-route, account and policy suites, 4855 run, whose one red from this diff (#6022, the abort without its own .catch) was fixed in the head commit 7860feaa0b and its four suites (teardown-guard-6022, reason-grep, wired, indexed) rerun 21/21 there (the other reds, 6 browser-checks-pr-select replay tests and 3 tools.browser-checks-skills-3801 tests, fail identically on unchanged origin/main in a clean worktree); the browser check docs/browser-checks/render-account-replacekey-11389.js ALL PASS through the box's Chromium stand-in, and FAILS under each of 9 deliberate mutations of the code it guards; both browser-check gates (kosmos_browser_check_gate, kosmos_browser_check_surface_gate) exit 0)
+diff_hash: 14dc6ad0086cc367920e7563a090e20c115a4b9a70f94974bf02b57cbd79b065
+validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo's type-check/lint-fix/test/build sequence; validated instead with the runtime node, the no-schtasks preload and the CI token-off switch at head 8e921a7225: every web*.test.js, browser-checks-*.test.js and tools.browser-checks-*.test.js file plus the signed-out, key-route, account and policy suites, 4855 run, 0 red from this diff (the only reds, 6 browser-checks-pr-select replay tests and 3 tools.browser-checks-skills-3801 tests, fail identically on unchanged origin/main in a clean worktree); the browser check docs/browser-checks/render-account-replacekey-11389.js ALL PASS through the box's Chromium stand-in, and FAILS under each of 9 deliberate mutations of the code it guards; both browser-check gates (kosmos_browser_check_gate, kosmos_browser_check_surface_gate) exit 0)
 subdir_audit: passed
-timestamp: 2026-12-18T09:01:34Z
-iterations: 7
-converged: true
+timestamp: 2026-12-18T09:48:50Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 7
-**Converged:** Yes. Iteration 7 returned 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs (5 NITs, recorded below and not acted on). No code changed after iteration 7's review.
-**Total findings:** 23 (1 BLOCKER, 17 WARNINGs, 5 CONVENTIONs, 43 NITs)
-**Fixed:** 23 | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 8
+**Converged:** No. Iteration 7 converged (0 BLOCKER / WARNING / CONVENTION). Then the design read (Mona, for Splinter, under Josh's 12-17 10:21 "absolute simplification" ruling) asked for five word and row changes, which were made, and Splinter asked for one review round on them: iteration 8, the fleet's 8-round cap (stop at 8 unless a BLOCKER is open; WARNINGs to the card; the proof says converged:false). Iteration 8 raised no BLOCKER. Three of its WARNINGs and its CONVENTION were fixed after the round (commit 8e921a7225, NOT reviewed by a further round); two WARNINGs are on #11389 as follow-ups.
+**Total findings:** 28 (1 BLOCKER, 21 WARNINGs, 6 CONVENTIONs, 51 NITs)
+**Fixed:** 26 | **Deferred:** 2 (to #11389) | **Asked (awaiting user):** 0
 Each round's findings, fixes and the NITs not taken (with reasons) are in .claude/plans/keyreplaceui-11389.md, one section per round.
 
 The branch was first built on slice 2a (keyreplace-11389) and rebased onto origin/main once #11462 merged (c268e368ef); commit subjects and the six Browser-check-surface trailers were compared before and after. The head commit repeats the trailers so a squash keeps them.
@@ -71,6 +71,17 @@ The branch was first built on slice 2a (keyreplace-11389) and rebased onto origi
 - [NIT] a person-started repaint during a save draws the row with Save enabled (the route's 409 limits it) --> not acted on (follow-up on #11389)
 - [NIT] a superseding repaint can clear "the new key is saved" line --> not acted on (accepted in round 2)
 - [NIT] the server's own signedOutRows call is not exercised end to end for reason/folderGone; Chromium only --> not acted on (follow-up on #11389)
+
+#### Design read (between iterations 7 and 8), not a challenge round
+Five changes from Mona's read of 801a5789a5, all made in cb3a721171: a working shared-key account is not "needs attention" and shows no line or button; a folder that is gone behind a shared key reads "Needs adding again" in one line; an unreadable folder says only that Kosmos could not check it; Save key is the primary button; the subtitle is who uses it ("Dee and Eli use it."). The red "Shared key in use" pill had been caught by my own design shots first.
+
+#### Iteration 8 (the cap)
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 1 CONVENTION, 8 NITs
+- [WARNING] web/index.html accountGroupsHtml: a folder Kosmos could not look in counted as "needs attention" with nothing to press --> FIXED after the round (8e921a7225, counted as an account; its doubled line dropped)
+- [WARNING] web/index.html acctLapsedRowHtml: a missing key Kosmos was unsure about drew a grey pill; a gone folder in those states had no "needs adding again" --> FIXED after the round (8e921a7225; the check has the unsure row and fails on the round-8 page)
+- [WARNING] web/index.html: two rows with the same name (lapsed and re-added) are not told apart now the subtitle has no kind --> DEFERRED (#11389)
+- [WARNING] docs/browser-checks/render-account-replacekey-11389.js: Chromium only --> DEFERRED (#11389; no WebKit on this box to prove an arm)
+- [CONVENTION] head commit cb3a721171 carried no Browser-check-surface trailers --> FIXED (repeated on 8e921a7225)
 
 ### Outstanding questions (ASKED)
 None.
