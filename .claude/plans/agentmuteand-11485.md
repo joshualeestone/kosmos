@@ -10,8 +10,8 @@ pin the parse, the request, the words, the hold against a late poll, and the not
 
 ## What it does
 
-- `Agents.Agent.muted` from the row's `notify == "muted"` (the server sends it since #11492; an older computer
-  sends no field, read as not muted).
+- `Agents.Agent.muted` from the row's `notify == "muted"` (the server sends the field only for a muted agent since
+  #11492; no field reads as not muted).
 - `PUT /api/agent-notify {name, notify: "muted"|"all"}` through the poller's own network and the Mac's cookie.
   A 200 with `ok` and a `muted` list decides the level; anything else counts as not saved.
 - An 8 second hold (the desktop's AGENT_MUTE_HOLD_MS, the iPhone's muteHoldSeconds) so a poll already in the air
