@@ -211,7 +211,7 @@ test('authorize: an approval from another X account saves nothing', async () => 
 test('a second run refuses while the lock is held, and the lock is gone after', async () => {
   const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
   const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
-  fs.writeFileSync(f + '.lock', '1');
+  fs.writeFileSync(f + '.lock', String(process.pid));   // a live holder on every platform
   await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => { throw new Error('no call'); }, say: () => {} }), /another x-post run/);
   fs.unlinkSync(f + '.lock');
   const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at', refresh_token: 'rt-2' }) : res(201, { data: { id: '5' } }));
@@ -257,15 +257,15 @@ test('authorize: an unreadable account saves nothing', async () => {
   assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
 });
 
-test('the lock is released after a failed post, and a dead holder\'s lock is taken over', async () => {
+test('the lock is released after a failed post, and a dead holder\'s lock is reported stale, not taken', async () => {
   const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
   const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
   await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => res(400, { error: 'invalid_grant' }), say: () => {} }), /invalid_grant/);
   assert.ok(!fs.existsSync(f + '.lock'));
   const dead = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim();
   fs.writeFileSync(f + '.lock', dead);
-  const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at', refresh_token: 'rt-2' }) : res(201, { data: { id: '6' } }));
-  assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: () => {} }), '6');
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => { throw new Error('no call'); }, say: () => {} }), /stale .* no longer running: delete that file/);
+  assert.ok(fs.existsSync(f + '.lock'), 'a stale lock is left for a person, never removed by the tool');
 });
 
 test('post: X giving no new refresh token keeps the old one; a 429 is a refusal', async () => {

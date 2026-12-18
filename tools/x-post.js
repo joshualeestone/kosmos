@@ -20,7 +20,7 @@
  * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
  * Errors go to stderr. A lock file beside <creds.env> holds a whole `post` (refresh, save, post) and
  * `authorize`'s save: two posts racing would both spend the same refresh token. A lock left by a run
- * that is no longer alive is taken over. `authorize` refuses an X account other than the expected one
+ * that is no longer alive is reported as stale for a person to delete. `authorize` refuses an X account other than the expected one
  * (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving anything; that account's token
  * is dropped, not revoked, so it stays valid on X until it expires.
  */
@@ -44,18 +44,22 @@ const REQUEST_MS = 30 * 1000;
 const word = (v) => (typeof v === 'string' && /^[A-Za-z_][A-Za-z0-9_ .-]{0,63}$/.test(v) ? v : '(unrecognised)');
 const handle = (v) => (typeof v === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(v) ? v : '(unrecognised)');
 
-/** Runs fn holding <creds.env>.lock; a second run refuses rather than spend the same token. */
+/** Runs fn holding <creds.env>.lock; a second run refuses rather than spend the same token. A lock left
+ *  by a run that has ended is reported as stale, never taken over: two runs taking it over at once could
+ *  both end up holding it. */
 async function withLock(file, fn) {
   const lock = fs.realpathSync(file) + '.lock';
   let fd;
-  for (let attempt = 0; fd === undefined; attempt += 1) {
+  for (let tries = 0; fd === undefined; tries += 1) {
     try { fd = fs.openSync(lock, 'wx', 0o600); } catch (e) {
-      if (!e || e.code !== 'EEXIST') throw e;
-      const pid = Number(String(fs.readFileSync(lock, 'utf8')).trim());
+      if (!e || e.code !== 'EEXIST' || tries >= 3) throw e;
+      let held;
+      try { held = String(fs.readFileSync(lock, 'utf8')).trim(); } catch (r) { if (r && r.code === 'ENOENT') continue; throw r; }   // released meanwhile: try again
+      const pid = Number(held);
       let alive = true;
       if (Number.isInteger(pid) && pid > 0) { try { process.kill(pid, 0); } catch (k) { alive = !(k && k.code === 'ESRCH'); } }
-      if (alive || attempt > 0) throw new Error('another x-post run (pid ' + (pid || '?') + ') holds ' + path.basename(lock));
-      try { fs.unlinkSync(lock); } catch { /* raced away */ }   // its run is gone: take it over once
+      if (alive) throw new Error('another x-post run (pid ' + (pid || '?') + ') holds ' + path.basename(lock) + '; if no x-post run is going, delete that file and run again');
+      throw new Error('a stale ' + path.basename(lock) + ' is left by pid ' + pid + ', which is no longer running: delete that file and run again');
     }
   }
   try { fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return await fn(); } finally { try { fs.unlinkSync(lock); } catch { /* gone */ } }
@@ -221,5 +225,6 @@ if (require.main === module) {
   if (verb === 'authorize' && file && args.length === 2) run = authorize(file);
   else if (verb === 'post' && file && a && b === '--approved-by' && args.length === 5) run = post(file, a, c);
   else { console.error(usage); process.exit(2); }
-  run.then(() => process.exit(0), (e) => { console.error('x-post: ' + (e && e.message)); process.exit(1); });
+  // exitCode, not exit(): stdout to a pipe is asynchronous, and the printed post id must not be dropped.
+  run.then(() => { process.exitCode = 0; }, (e) => { console.error('x-post: ' + (e && e.message)); process.exitCode = 1; });
 }
