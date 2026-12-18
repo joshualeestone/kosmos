@@ -130,7 +130,7 @@ final class EndPullUITests: XCTestCase {
 
     // The next pull counts, even when the first read ended after the list had come back.
     func testASecondPullCountsToo() {
-        knownToFailBelowIOS18()   // kosmos#11440
+        knownToFailBelowIOS18("the second end pull is not counted")   // kosmos#11440
         let app = launch(["KOSMOS_SAMPLE_LONG": "1", "KOSMOS_SAMPLE_PULL_SECONDS": "3"])
         let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "CONTROL: the long chat did not open at its newest message")

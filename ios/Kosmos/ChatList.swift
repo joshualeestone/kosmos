@@ -136,8 +136,7 @@ struct ChatList: UIViewRepresentable {
         // kosmos#11349: below iOS 18 a drag never scrolled this list. The list's pan received the touch but failed at once
         // (hosted run 50158143364), held back by a recognizer SwiftUI puts on each row's hosting view. Below 18 the pan may
         // now run alongside a recognizer on any view inside the list, except another scroll view (a wide table's own
-        // sideways scroll stays separate). The hosted run 50179011560 on iOS 17.5 shows the drag checks passing and the
-        // press checks still opening the menu. Every other case, and iOS 18 and later, gets UIKit's own answer.
+        // sideways scroll stays separate). Every other case, and iOS 18 and later, gets UIKit's own answer.
         @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
             if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, !(v is UIScrollView),
