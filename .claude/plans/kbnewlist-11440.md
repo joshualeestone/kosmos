@@ -11,6 +11,8 @@ returned false and the room drew on the OLD lazy list, which people reach only t
 old list". On iOS 17.5 that list fails the check in about 1 of 3 attempts, before any press ("the post's middle is
 behind the keyboard"), on unchanged main. The UIKit list passed it first try 3 of 3 (diagnostic branch
 diag-ios17kbbase-11440 at 23fee979f1: runs 50321145308, 50328064615, 50343400977, all 17 of 17).
+Those runs carried the launch variable only, not the room-list-uikit assertion added here, so they are evidence
+for the cause, not proof of this commit: the oldest-iOS run on this branch is.
 
 ## The change
 - Add `"KOSMOS_SAMPLE_ROOMLIST": "1"` to the check's launch dictionary.
@@ -21,8 +23,8 @@ diag-ios17kbbase-11440 at 23fee979f1: runs 50321145308, 50328064615, 50343400977
 - Excusing the check below iOS 18 (XCTExpectFailure): it would hide a check that passes on the list people get.
 - Keeping a second, excused copy on the old list: the old list is opt-in through Settings; its iOS 17 keyboard
   position is not what anyone sees by default. If it matters, it is its own card.
-- Adding `KOSMOS_SAMPLE_ROOM_KEEPPOST=1` (RoomListUITests sets it): the check posts nothing, and the diagnostic runs
-  passed without it.
+- Adding `KOSMOS_SAMPLE_ROOM_KEEPPOST=1` (RoomListUITests sets it): the app reads it only on the send path
+  (ios/Kosmos/ProjectsView.swift, dropping a pending post), and this check never sends.
 
 ## Weakest premise
 Three first-try passes is a small sample; the old list failed about 1 in 3. If the check fails again on the UIKit list,
