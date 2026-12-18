@@ -132,13 +132,24 @@ class AgentsMuteTest {
         assertTrue(Agents.isMuted(agrees, "dana"))
     }
 
-    @Test fun anAnswerForAListNoLongerShownOnlyEndsTheSave() {
+    // The list moved to another Mac, and the same name is saving there: the old answer must not end that save.
+    @Test fun anAnswerForAListNoLongerShownChangesNothing() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val other = pressed.copy(listMac = "https://other.kosmosplus.com/")
-        val s = Agents.muteAnswered(other, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
-        assertFalse("dana" in s.muting)
-        assertFalse("nothing held or written for another list", Agents.isMuted(s, "dana"))
-        assertNull(s.muteNote)
+        val s = Agents.muteAnswered(other, mac, "dana", want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        assertEquals(other, s)
+    }
+
+    // A save slower than the hold (a slow network; a request may take 15 s): the bell keeps the pressed level until it
+    // answers, and only then does the hold start to age.
+    @Test fun aSaveSlowerThanTheHoldKeepsItsLevel() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val late = list(row("dana", "all"), row("cleo", "all"))
+        val stillSaving = Agents.afterRead(pressed, mac, late, 2_000L + Agents.muteHoldMs + 1_000L).state
+        assertTrue("held while the save is in the air", Agents.isMuted(stillSaving, "dana"))
+        val answeredAt = 2_000L + 14_000L
+        val s = Agents.muteAnswered(stillSaving, mac, "dana", want = true, reply = saved("dana"), now = answeredAt)
+        assertTrue(Agents.isMuted(Agents.afterRead(s, mac, late, answeredAt + 1_000L).state, "dana"))
     }
 
     @Test fun theRowSaysMutedInWords() {
@@ -176,13 +187,14 @@ class AgentsMuteTest {
     /** A poller with one list read, dana unmuted, whose save is answered by [save]. */
     private fun pollerWithSave(save: suspend (BoardRequest) -> BoardReply): AgentsPoller {
         var first = true
+        var clock = 1_000L
         return AgentsPoller(
             "login.kosmosplus.com",
             status = { r -> if (first) { first = false; list(row("dana", "all")) } else save(r) },
             picture = { BoardBytes(404, null, null) },
             cookie = { "tok" },
-            now = { 1_000L },
-            sleep = { ms -> if (ms == Agents.muteHoldMs) Unit else awaitCancellation() },
+            now = { clock },
+            sleep = { ms -> if (ms == Agents.muteHoldMs) clock += ms else awaitCancellation() },
         )
     }
 
@@ -196,6 +208,7 @@ class AgentsMuteTest {
         assertFalse(p.state.value.feed.agents.single().muted)
         assertEquals("dana", p.state.value.muteNote?.session)
         assertTrue(p.state.value.muting.isEmpty())
+        assertTrue("the hold let go after its time", p.state.value.muteHeld.isEmpty())
         p.dismissMuteNote()
         assertNull(p.state.value.muteNote)
         job.cancel(); job.join()
