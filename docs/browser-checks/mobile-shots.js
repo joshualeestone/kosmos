@@ -900,6 +900,30 @@ async function pbPlansShot(page, refuse) {
 /* #5359: a restart note made seven minutes ago, on this page's own route (engine/restartnote.js makes the real one). */
 /* kosmos#8719: the status read with the shot agent's window untied (isNamedOurs false), and the label check its tile and
    list-row screens share. */
+/* kosmos#11395: the sample board's chat agent as `as.runner`, on an account of `as.provider` when given, running
+   `as.modelName`, on this page's own status route. The shot waits for the page to hide the model block. */
+async function oneModel11395(page, data, as) {
+  await page.route('**/api/status*', async (r) => {
+    try {
+      if (r.request().method() !== 'GET') { await r.continue(); return; }
+      const res = await r.fetch();
+      let body = null;
+      try { body = await res.json(); } catch { body = null; }
+      if (!body || !Array.isArray(body.agents)) { await r.fulfill({ response: res }); return; }
+      for (const c of body.agents) {
+        if (c.sessionName !== data.chatAgent) continue;
+        c.runner = as.runner;
+        c.modelName = as.modelName;
+        if (as.provider) c.account = { ...(c.account || {}), provider: as.provider };
+      }
+      await r.fulfill({ response: res, body: JSON.stringify(body) });
+    } catch { /* the page closed at teardown (#6022) */ }
+  });
+  await at(page, '?agent=' + data.chatAgent);
+  await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
+  await page.waitForFunction(() => { const row = document.getElementById('d-model-row'); const st = row && row.closest('.mstep');
+    return !!st && st.hidden === true; }, null, { timeout: 12000 });
+}
 /* kosmos#9817: the sample board's chat agent, shown as a Meta Muse agent whose conversation Meta will not continue
    (the card fields the Muse front's report gives it), and the screens that follow from it. Nothing is restarted: the
    confirm is only opened. `stage`: 'notice' (its page), 'confirm' (the dialog), 'signin' (the warning before a sign-in). */
@@ -2199,6 +2223,14 @@ const SCREENS = [
   { name: 'agent-page', owner: 'Raiden', go: async (page, data) => {
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
+  } },
+  /* kosmos#11395 (Ice Cream Kitty): the chat agent shown as an agent whose model the agent page cannot change, so its
+     page has no model block (oneModelAgent). `agent-page` above is the Claude control, which keeps the block. */
+  { name: 'agent-page-gemini-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    await oneModel11395(page, data, { runner: 'gemini', modelName: 'gemini-2.5-pro' });
+  } },
+  { name: 'agent-page-deepseek-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    await oneModel11395(page, data, { runner: 'claude', provider: 'deepseek', modelName: 'deepseek-chat' });
   } },
   /* kosmos#5820 (Angel): an agent that declared where it answers the person (`kosmos reply-channel`, #5805 part 2).
      Its page says so in the header, with Clear. Written to the board's store as the command would, and cleared in
