@@ -32,7 +32,7 @@ test('kosmos#11466: a held message says nothing on its row, whatever it waits fo
   for (const d of holds) {
     const v = verdict({ at: '2026-12-18T13:00:00.000Z', delivery: d }, 'casey');
     assert.equal(v.said, '', 'a held row says something: ' + JSON.stringify(d));
-    assert.equal(v.mark, '', 'a held row is marked apart from a sent one: ' + JSON.stringify(d));
+    assert.equal(v.mark, '', 'a held row still carries a mark a sent row does not: ' + JSON.stringify(d));
   }
 });
 
