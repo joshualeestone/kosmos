@@ -461,9 +461,9 @@ enum NewTeam {
     }
     // What the computer draws for a team with no icon: its heading's icon in its heading's colour (the page's MARKET_ICONS
     // and --mk-* colours), here as the phone's own symbol for the same name. A name this app does not know, or none,
-    // keeps the people symbol and the grey.
+    // gets a plain square and the grey (the page's MARKET_ICON_PLAIN and slate).
     struct Look: Equatable {
-        var symbol = "person.2"
+        var symbol = "square"
         var light: UInt32 = 0x4a5563
         var dark: UInt32 = 0xaab4c0
         init() {}

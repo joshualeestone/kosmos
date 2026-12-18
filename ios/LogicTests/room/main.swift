@@ -1975,6 +1975,8 @@ let lookTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"sales","label":"Sale
 check(lookTeams.count == 3 && lookTeams[0].look.symbol == "megaphone" && lookTeams[0].look.light == 0xa85600 && lookTeams[1].look == NewTeam.Look() && lookTeams[2].look == NewTeam.Look(), "a team's heading look is read from the list; none, or an unknown one, is the plain tile")
 let pageIcons = boardPage.components(separatedBy: "const MARKET_ICONS = {").last?.components(separatedBy: "\n};").first ?? ""
 let pageNames = Set(pageIcons.split(separator: "\n").compactMap { $0.contains(": '") ? $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } : nil })
+check(boardPage.contains("const MARKET_ICON_PLAIN = 'M5 5h14v14H5z';") && NewTeam.Look().symbol == "square" && NewTeam.Look().light == 0x4a5563,
+      "a team with no heading gets the page's plain square in slate")
 check(pageNames.count == 16 && pageNames == Set(NewTeam.Look.symbols.keys), "every heading icon the computer's page draws has its symbol here")
 let hex: (UInt32) -> String = { "#" + String(repeating: "0", count: 6 - String($0, radix: 16).count) + String($0, radix: 16) }
 check(NewTeam.Look.colours.count == 10 && NewTeam.Look.colours.allSatisfy { boardPage.contains("--mk-\($0.key): \(hex($0.value.0));") && boardPage.contains("--mk-\($0.key): \(hex($0.value.1));") }, "the heading colours are the page's, light and dark")

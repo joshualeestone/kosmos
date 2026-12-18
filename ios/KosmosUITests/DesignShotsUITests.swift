@@ -256,7 +256,7 @@ final class DesignShotsUITests: XCTestCase {
         for r in rows where r.own {
             icons[r.key] = try Data(contentsOf: art.appendingPathComponent(r.key + "-icon.webp")).base64EncodedString()
         }
-        let sample: [String: Any] = ["teams": rows.map { ["key": $0.key, "label": $0.label, "blurb": $0.blurb, "count": 4, "look": ["icon": $0.icon, "colour": $0.colour]] as [String: Any] }, "icons": icons]
+        let sample: [String: Any] = ["teams": rows.map { ["key": $0.key, "label": $0.label, "blurb": $0.blurb, "count": $0.key == "marketing" ? 3 : 4, "look": ["icon": $0.icon, "colour": $0.colour]] as [String: Any] }, "icons": icons]
         let words = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: sample), encoding: .utf8))
         for dark in [false, true] {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_NEWAGENT": "team", "KOSMOS_SAMPLE_TEAMS": words], dark: dark, chat: false)
