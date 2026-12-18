@@ -155,3 +155,20 @@ test('#11485 the muted list is capped: one past the cap is refused, an unmute st
   assert.ok(an.set('cap-' + (an.MAX_MUTED - 1), 'all').ok, 'at the cap, unmuting was refused');
   for (const n of an.read().muted.filter((x) => x.startsWith('cap-'))) an.set(n, 'all');
 });
+
+test('#11485 /api/status: a muted agent\'s row carries notify muted; another\'s carries none', async () => {
+  const board = fleet.install([fleet.agent('mutee'), fleet.agent('loud')]);
+  try {
+    const mutee = board.agents.find((c) => c.name === 'mutee').sessionName;
+    const loud = board.agents.find((c) => c.name === 'loud').sessionName;
+    assert.equal((await putMute({ name: mutee, notify: 'muted' })).status, 200);
+    const st = await (await fetch(base + '/api/status', { cache: 'no-store' })).json();
+    const row = (n) => (st.agents || []).find((a) => a && a.sessionName === n);
+    assert.ok(row(mutee) && row(loud), 'CONTROL: the fixture agents are not on the board: ' + JSON.stringify((st.agents || []).map((a) => a.sessionName)));
+    assert.equal(row(mutee).notify, 'muted', 'the muted agent\'s row does not say so');
+    assert.equal(row(loud).notify, undefined, 'an unmuted agent\'s row carries notify');
+    await putMute({ name: mutee, notify: 'all' });
+    const st2 = await (await fetch(base + '/api/status', { cache: 'no-store' })).json();
+    assert.equal((st2.agents || []).find((a) => a && a.sessionName === mutee).notify, undefined, 'unmuted, the row still says muted');
+  } finally { fleet.restore(); }
+});

@@ -15274,7 +15274,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   /* kosmos#11485: the agents the person muted. GET reads them; PUT { name, notify: 'all' | 'muted' } sets one agent by
-     its session name. The person's, as stars are: an agent's token is refused on PUT, so an agent cannot unmute itself.
+     its session name. The person's, as stars are: a PUT that presents an agent's token is refused, the same check /api/agent-stars makes.
      A file that could not be read answers ok false and is never overwritten from that. */
   if (pathname === '/api/agent-notify' && (req.method === 'GET' || req.method === 'HEAD')) {
     const r = require('./engine/agentnotify').read();
