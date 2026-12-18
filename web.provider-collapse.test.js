@@ -176,3 +176,16 @@ test('kosmos#11424: Claude\'s Connect asks whether a ChatGPT sign-in is under wa
       : 'CONTROL: another form open and nothing left by that press, the box is held back');
   }
 });
+
+test('kosmos#11424: a ChatGPT sign-in started again by its own button is not one Claude\'s press left alone', async () => {
+  const src = SCRIPT.slice(SCRIPT.indexOf('async function frOpenaiSubStart(')); const start = src.slice(0, src.indexOf('\n}\n') + 3);
+  assert.ok(start.startsWith('async function frOpenaiSubStart('), 'frOpenaiSubStart moved; re-anchor this test');
+  const ctx = {
+    document: { getElementById: () => null }, frOpenaiSubAbort: { seq: 1 }, frRevealReason() {}, frOpenaiSubShowStart() {}, frOpenaiSubWatch() {},
+    fetch: async () => ({ ok: true, json: async () => ({ sessionId: 's2', mode: 'browser' }) }), ACCT_OPENAI_SUB_SESSION: null, ACCT_OPENAI_SUB_MODE: null,
+  };
+  vm.runInNewContext(start + '\nfunction frCollapseProviders() {}\nfrCollapseProviders.left = true;\nthis.go = frOpenaiSubStart; this.mark = () => frCollapseProviders.left;', ctx);
+  assert.equal(ctx.mark(), true, 'CONTROL: the earlier press left its mark');
+  await ctx.go();
+  assert.equal(ctx.mark(), false, 'the new sign-in kept the mark of a press made before it, so Claude\'s box would move the page while the person is in ChatGPT\'s step');
+});

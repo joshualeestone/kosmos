@@ -103816,6 +103816,9 @@ async function frOpenaiSubStart() {
   const msg = document.getElementById('fr-openai-msg');
   const mine = frOpenaiSubAbort.seq;
   frOpenaiSubAbort.starting = true;
+  /* kosmos#11424: a sign-in started now is the person's own (its retry button passes no press), not one an earlier press of
+     Claude's Connect left alone, so that press's mark does not carry over to it. */
+  if (typeof frCollapseProviders === 'function') frCollapseProviders.left = false;
   // kosmos#11324: its form was closed, or another way chosen, while the start was on its way: nothing to show, and nothing left running.
   const over = (id) => {
     if (mine === frOpenaiSubAbort.seq) return false;
