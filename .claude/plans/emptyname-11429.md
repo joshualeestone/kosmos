@@ -17,8 +17,8 @@ An empty option value is refused too, only because every empty argument is: noth
 
 ## Weakest part
 A new script that calls `node --test "$x"` by itself is not covered here; the guard on agents' commands does not read scripts.
-Only an argument that is exactly empty is refused. One made of spaces still reaches node in a full-suite run; node does
-not read that as "/", so it is not this card's hazard. The refusal also comes after the part check and the clean-up of
+Only an argument that is exactly empty is refused. One made of spaces still reaches node in a full-suite run. Reasoned, not
+measured (and not to be tried): node takes it as a file name, not the whole disk. The refusal also comes after the part check and the clean-up of
 an old failures report, which touch no test.
 
 ## Done when
