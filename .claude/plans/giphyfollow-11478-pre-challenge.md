@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphyfollow-11478
-diff_hash: f494780479af608ae1d6b8938e6f932f4b0e2ff07c561cca4a0c9ace918d6564
+diff_hash: b897252cd9a85366c633d48e31cd90dde939a64a68b2bd5f1fee822ee495aaa3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T20:10:53Z
-iterations: 4
+timestamp: 2026-12-18T20:37:05Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5
 **Converged:** Yes
-**Total findings:** 5 actionable (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs) plus 9 NITs
+**Total findings:** 5 actionable (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs) plus 12 NITs
 **Fixed:** 5 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-This branch sits on iosgiphy-11478 (#11487). The reviewers read the whole branch against origin/main and its own commits closely.
+This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 after #11487's CI fix. After iteration 4 it also took #11487's round 9 WARNING (/giphy did not set `lastSent`), so iteration 5 reviewed that change on the rebased branch. The reviewers read the whole branch against origin/main and its own commits closely.
 
 ### Per-Iteration Breakdown
 
@@ -52,6 +52,18 @@ This branch sits on iosgiphy-11478 (#11487). The reviewers read the whole branch
 - [NIT] the delete-route claim checked by grep only; Self.say on a repeated refusal matches postOrSayWhy
 **Converged** — no new actionable findings.
 
+#### Change after iteration 4 (from #11487's round 9)
+- /giphy records `lastSent` before clearing the box in both views, as a send does (kosmos#7348) --> 48ede8706d
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] the plan's title says two follow-ups, it now has three
+- [NIT] a text check in the composer suite could pin the refusal's `blocked` and the `lastSent` order
+- [NIT] pasting the identical /giphy command within 5 seconds is cleared, as kosmos#7348 already does for any sent text
+**Converged** — no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -71,4 +83,4 @@ This branch sits on iosgiphy-11478 (#11487). The reviewers read the whole branch
 - The fix reuses the existing `blocked` guard and its onChange, which clears only the line it set (every iteration)
 - The plan records the deliberate difference from the computer and the Shuffle decision with what was rejected (iterations 1, 3, 4)
 
-ITER_COMMITS: af6c02a2bfb1c27e2a33647361baa5ab392972a2 5236d628b793325dc1fac42a7d349a0939694d4e 63b6079481f0651ec209bf194b255969c819796f
+ITER_COMMITS: 061cf81c7e7b8a485b1e917ed44a0e6bea9251a6 f535957bbb3ac5418f130ca259e943c9d388aac8 fbc9bbcd2d36a7b9b3f8e4f653d8a57032649a1e 48ede8706d6edc7c79453e71ec2f32fe703612ea 
