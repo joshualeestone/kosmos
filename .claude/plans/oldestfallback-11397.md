@@ -60,7 +60,7 @@ Converged: no blocker or major issue. What I changed:
 
 #11440 (the iOS 17 drag fix, #11349) changed the same two files after this branch was cut:
 - the header's "Below iOS 18" paragraph: 15 excused checks became 2;
-- the test beside mine: `knownToFailBelowIOS18` now excuses exactly 2, and the note says kosmos#11440.
+- the test beside mine: `knownToFailBelowIOS18` excused exactly 2 at that time (1 after #11440's follow-up, below), and the note says kosmos#11440.
 
 Neither contradicts this change. So I took main's versions of those lines, and kept this branch's header lines, workflow steps and new test as they were.
 - One commit on current main replaces the old five, since resolving the same lines five times served nothing.
@@ -79,3 +79,7 @@ Converged. The added and removed lines are byte-identical to the old branch's di
 #11440's follow-up commits (ios17pull-11440) changed the same header paragraph and the neighbouring test once more: 2 excused checks became 1, the room jump.
 - As before, I took main's three lines and main's test, and kept this branch's lines unaltered. The diff against main is the same 40 workflow lines.
 - Baron parked the PR at 03:08 for the conflict. Its oldest-iOS run on the previous head (50243731978) had already passed: 36 of 36 on iOS-17-5, with 2 excuses at that base.
+
+## Review 4 (Sonnet): the second resolution
+
+The added and removed lines are byte-identical to the old head's (63), and nothing of main's is lost. The test passes 7 of 7. Its one MINOR, a historical line in this plan that read as current, is fixed.
