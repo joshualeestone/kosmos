@@ -843,6 +843,19 @@ if [ "$rc" -eq 0 ] && [ "$ran" -eq "$want" ] && [ "$failed" -eq 0 ] && [ -z "$sh
   killed_once_report
   # kosmos#7348: name them and why, since the log is deleted with the run.
   sed -n 's/.*-\[KosmosUITests\.\([A-Za-z0-9_]* [A-Za-z0-9_]*\)\] : Test skipped - /SKIPPED \1: /p' "$log" | cut -c1-300
+  # DIAGNOSTIC ONLY kosmos#11440: a room keyboard check that failed once and passed on its retry is green, so the trace
+  # dump below never runs; dump it here too.
+  if grep -q -E "^Test Case '-\[KosmosUITests\.LongPressKeyboardUITests testRoomKeyboardStaysAndPanelOpens\]' failed" "$log"; then
+    app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
+    bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
+    data="$([ -n "$bid" ] && xcrun simctl get_app_container "$udid" "$bid" data 2>/dev/null)"
+    if [ -n "$data" ] && [ -s "$data/Documents/trace.txt" ]; then
+      echo "  DIAG11440 the app's whole scroll trace ($(wc -l < "$data/Documents/trace.txt" | tr -d ' ') lines), green run:"
+      sed 's/^/    /' "$data/Documents/trace.txt"
+    else
+      echo "  DIAG11440 (no scroll trace from the app)"
+    fi
+  fi
   exit 0
 fi
 # Only the words of tests that are still failing, once each: a test that passed on its retry is reported by flaky_report.
