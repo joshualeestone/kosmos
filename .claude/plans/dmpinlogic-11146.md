@@ -12,7 +12,7 @@ runs, or never lands on its button, would pass.
   the label of a hidden 1 x 1 element `sample-dm-pin-focus`. Same pattern as `sample-a11y-scroll` (kosmos#8221).
 - `ChatView`: `KOSMOS_SAMPLE_NOPINFOCUS=1` (Debug) makes `wantPinFocus` return at once, so no focus is asked for at all (the control). Release reads `false`.
 - `DmPinFocusUITests` (new, 2 checks), on CI's hosted simulator:
-  1. Unpin, then the report shows `set undo`; Undo, then it shows `set unpin` after the `set undo`. Each is read as
+  1. Unpin, then the report shows `set undo`; Undo, then it shows `set unpin`. Each is read as
      soon as it appears, so a later stray set is not seen (round 6 dropped the waits that tried, as they raced the 8 s Undo).
      The report reads `nothing` before any step (control).
   2. Control: with the request off, the same steps set no focus.

@@ -247,7 +247,7 @@ classes="$classes RoomQuickSendsUITests:4"
 classes="$classes AgentActionsUITests:1"
 # kosmos#11146: DmPinFocusUITests, a direct conversation's current decision: after Unpin the app asks focus for Undo, and
 #   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
-#   the request switched off (1). Its own line, as above; in no half list, so plain 2/2. Plain arm only: the strip is the same on both lists.
+#   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
 skip=""
 arm="plain"
@@ -333,7 +333,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests DmPinFocusUITests BlankRingUITests BoardGroundUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
