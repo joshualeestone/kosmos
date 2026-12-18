@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyreplace-11389
-diff_hash: 46355a8376c76c9fa5d8fffba35653c1a2d9e8ddf7fbb327269b57abdc5e339a
+diff_hash: 6c70c3d1f44ab7863cf779dfa47d010dcb98024d7b16cf57acd82e5793216f3c
 validation: failed (helper unavailable on this box: no npm/yarn on PATH; validated instead with the runtime node, the no-schtasks preload and the CI token-off switch: the slice, account, parity, step-up and policy suites 343 run / 329 pass / 0 fail / 14 skipped after the rebase onto #11407; tools/pre-pr.sh found one Node red in this diff, cli.exit-code-mapping-3628 flagging cli.accountkey-11389.test.js, fixed in 08b2c10a8b (test only) and rerun green; its other reds are only tools/test-connector-verbs.sh and tools/test-mktemp-template-4298.sh, box-known and in files this diff does not touch. The bash cli.accountkey-11389.test.js skips on Windows; its 7 tests must be read as RUN in the macOS and Linux CI logs before merge)
 subdir_audit: passed
-timestamp: 2026-12-18T06:37:37Z
+timestamp: 2026-12-18T07:27:00Z
 iterations: 8
 converged: false
 ---
@@ -18,7 +18,7 @@ converged: false
 **Total WARNINGs recorded:** 35 (0 BLOCKERs, 0 CONVENTIONs)
 **Fixed:** 25 | **Decided or deferred, not changed (reasons in the plan):** 10 | **Asked (awaiting user):** 0
 
-The branch was rebased onto origin/main after #11407 (slice 1, the per-turn env rebuild the Windows success sentence depends on) and #11419 (Baron's fix for #11412) merged. Commit subjects were compared before and after the rebase and are identical. Changed after round 8, not reviewed by a further round: the rebase itself, the plan's #11412 line, and 08b2c10a8b (one test-only line so the #3628 guard reads the existing exit-code check).
+The branch was rebased onto origin/main after #11407 (slice 1, the per-turn env rebuild the Windows success sentence depends on) and #11419 (Baron's fix for #11412) merged. Commit subjects were compared before and after the rebase and are identical. Changed after round 8, not reviewed by a further round: the rebase itself, the plan's #11412 line, 08b2c10a8b (one test-only line so the #3628 guard reads the existing exit-code check), and 8d622dfe86 after PR CI (the key send's background kosmos_curl joined onto one line so the #6968 scan can see its &, behaviour unchanged; cli.accountkey-11389.test.js listed in tools/windows-tests.js ALL_SKIP_OK with its own skip reason). On PR CI the 7 bash tests of cli.accountkey-11389.test.js RAN and passed on Linux; the macOS PR job runs only tools/node-macos-only.txt's share, and a push to main and the release cut run every node file on a Mac.
 
 ### Per-Iteration Breakdown
 
