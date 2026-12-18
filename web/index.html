@@ -30937,6 +30937,7 @@ async function tick() {
          could sit beside "Working" and restart a running agent (review, iteration 11). */
       if (fresh) refreshStartAffordance(fresh);
       followCard(fresh);   // #4423: the title line and Reports-to menu, drawn once at open, follow the card too
+      if (typeof agentMutePaint === 'function') agentMutePaint();   // kosmos#11485: a mute set on another device shows here
       /* kosmos#9672 review 1: the picture follows the card too. A save repaints it after its own poll, and if that poll
          failed (tick swallows the error; a remote board times out most) the page kept the old picture until reopened,
          which the old ?t= per open hid. Redrawn only when the picture itself changed (avatarKey), so this costs nothing
@@ -48565,7 +48566,7 @@ function refreshAvatar() {
   followRename(a);
   CURRENT = a;
   renderAvatar(a);
-  agentMutePaint();   // kosmos#11485: a change from another device shows on the next poll
+  agentMutePaint();   // kosmos#11485
 }
 
 /* #3410: a monotonic per-open generation. openDetail bumps it on every open,
@@ -53253,18 +53254,24 @@ function paintDetailState(card) {
    the button and the list's bell-slash read that, not the late row. The button is disabled only while its own agent's
    save is in flight. */
 let AGENT_MUTE_INFLIGHT = '';   // the session whose save is in flight, or ''
-let AGENT_MUTE_HELD = null;     // { name, notify, at } of the last press
+let AGENT_MUTE_HELD = new Map();   // session -> { notify, at } of its last press
 const AGENT_MUTE_HOLD_MS = 8000;
 function agentMutedNow(a) {
   if (!a) return false;
-  const h = AGENT_MUTE_HELD;
-  if (h && h.name === a.sessionName && Date.now() - h.at < AGENT_MUTE_HOLD_MS) return h.notify === 'muted';
+  const h = AGENT_MUTE_HELD instanceof Map ? AGENT_MUTE_HELD.get(a.sessionName) : null;
+  if (h && Date.now() - h.at < AGENT_MUTE_HOLD_MS) return h.notify === 'muted';
   return a.notify === 'muted';
+}
+/* The open agent's latest row from the poll (LAST), not CURRENT, which is the card as it was when the chat opened. */
+function agentMuteRow() {
+  if (!CURRENT) return null;
+  const live = Array.isArray(LAST) ? LAST.find((x) => x && x.sessionName === CURRENT.sessionName) : null;
+  return live || CURRENT;
 }
 function agentMutePaint() {
   const b = document.getElementById('d-mute');
   if (!b) return;
-  const on = agentMutedNow(CURRENT);
+  const on = agentMutedNow(agentMuteRow());
   b.disabled = !!AGENT_MUTE_INFLIGHT && !!CURRENT && CURRENT.sessionName === AGENT_MUTE_INFLIGHT;
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.setAttribute('aria-label', on ? "Unmute this agent's notifications" : "Mute this agent's notifications");
@@ -53272,12 +53279,12 @@ function agentMutePaint() {
 }
 async function agentMuteToggle() {
   const b = document.getElementById('d-mute');
-  const a = CURRENT;
+  const a = agentMuteRow();
   if (!b || !a || !a.sessionName || AGENT_MUTE_INFLIGHT) return;
   const name = a.sessionName;
   const want = agentMutedNow(a) ? 'all' : 'muted';
   AGENT_MUTE_INFLIGHT = name;
-  AGENT_MUTE_HELD = { name, notify: want, at: Date.now() };
+  AGENT_MUTE_HELD.set(name, { notify: want, at: Date.now() });
   agentMutePaint();
   let ok = false;
   try {
@@ -53286,12 +53293,12 @@ async function agentMuteToggle() {
   } catch { ok = false; }
   AGENT_MUTE_INFLIGHT = '';
   if (ok) {
-    AGENT_MUTE_HELD = { name, notify: want, at: Date.now() };
-    for (const row of [a, ...(Array.isArray(LAST) ? LAST.filter((x) => x && x.sessionName === name) : [])]) {
+    AGENT_MUTE_HELD.set(name, { notify: want, at: Date.now() });
+    for (const row of new Set([a, CURRENT, ...(Array.isArray(LAST) ? LAST : [])].filter((x) => x && x.sessionName === name))) {
       if (want === 'muted') row.notify = 'muted'; else delete row.notify;
     }
   } else {
-    AGENT_MUTE_HELD = null;
+    AGENT_MUTE_HELD.delete(name);
     msgToast('We could not save that. Try again.');
   }
   if (typeof repaintAgentOrder === 'function') repaintAgentOrder();   // the list's bell-slash follows now, not next poll
@@ -80368,8 +80375,6 @@ function ringNewMessages(projects) {
    agent (which zeroes its unread) is not heard as a message and its own messages while you
    read them do not pop. A muted agent (kosmos#11485, a.notify === 'muted') never pops: its baseline still updates, so
    unmuting it later does not ring what arrived meanwhile. The master toggle governs all other new-message sound. */
-/* kosmos#11485: whether the person muted this agent. The board sends notify only when it is 'muted' (absent = all). */
-function agentMuted(a) { return !!a && a.notify === 'muted'; }
 /* kosmos#11485 (Splinter's review): a muted agent carries a small bell-slash after its name in the agent list and on
    its card, so a person can see who is muted without opening each chat. No words on screen; the label is for screen
    readers. */

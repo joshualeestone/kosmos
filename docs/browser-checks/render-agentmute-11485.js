@@ -13,6 +13,7 @@
  *       for an agent that is not muted does both (the control).
  *   M5  pressing it again unmutes: the board stores nobody, the row carries no notify, the button is unpressed.
  *   M6  the agent list shows a bell-slash after a muted agent's name, at once, after a reload, and not once unmuted.
+ *   M7  a mute or unmute made from another device shows on the open chat's button at the next poll, with no reopen.
  *   no page errors.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-agentmute-11485.js
@@ -108,8 +109,9 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       // M4: the shipped page's own sound and Mac-notice rules, fed a rise in each agent's unread count.
       const rang = await p.evaluate(() => {
         const pops = [];
-        const real = playBubblePop;
+        const real = playBubblePop, realOn = soundMasterOn, realDnd = soundIsQuietedByDnd;
         playBubblePop = () => pops.push(1);   // eslint-disable-line no-global-assign
+        soundMasterOn = () => true; soundIsQuietedByDnd = () => false;   // sound on, so the control can only pass by popping
         const was = { seen: AGENT_DM_SEEN, last: BUBBLE_LAST, current: CURRENT };
         CURRENT = null;
         try {
@@ -120,10 +122,10 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
             const first = macNoticeRises(null, rowAt(0));
             return { pops: pops.length, notices: macNoticeRises(first.next, rowAt(1)).rises.length };
           };
-          return { muted: run('muted'), control: run(null), sound: soundMasterOn() && !soundIsQuietedByDnd() };
-        } finally { playBubblePop = real; AGENT_DM_SEEN = was.seen; BUBBLE_LAST = was.last; CURRENT = was.current; }   // eslint-disable-line no-global-assign
+          return { muted: run('muted'), control: run(null) };
+        } finally { playBubblePop = real; soundMasterOn = realOn; soundIsQuietedByDnd = realDnd; AGENT_DM_SEEN = was.seen; BUBBLE_LAST = was.last; CURRENT = was.current; }   // eslint-disable-line no-global-assign
       });
-      check(rang.control.pops === 1 || !rang.sound, t('M4 CONTROL: an unmuted agent\'s rise pops'), JSON.stringify(rang));
+      check(rang.control.pops === 1, t('M4 CONTROL: an unmuted agent\'s rise pops'), JSON.stringify(rang));
       check(rang.control.notices === 1, t('M4 CONTROL: an unmuted agent\'s rise is a Mac notice'), JSON.stringify(rang));
       check(rang.muted.pops === 0 && rang.muted.notices === 0, t('M4: a muted agent\'s rise plays no pop and makes no Mac notice'), JSON.stringify(rang));
 
@@ -133,6 +135,15 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       check(JSON.stringify(await marked()) === '[]', t('M6: unmuted, no row shows the bell-slash'), JSON.stringify(await marked()));
       check(JSON.stringify(await stored()) === '[]' && (await rowNotify()) === 'absent' && (await pressed()) === 'false',
         t('M5: pressing it again unmutes, on the board and on the row'), JSON.stringify({ stored: await stored(), row: await rowNotify(), pressed: await pressed() }));
+
+      // M7: muted from another device (a PUT this page did not make), the open chat's button follows on a poll.
+      const elsewhere = (notify) => p.evaluate((nf) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'ada', notify: nf }) }).then((r) => r.status), notify);
+      check((await elsewhere('muted')) === 200, t('M7 CONTROL: the board took the other device\'s mute'), 'refused');
+      await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'true', null, { timeout: 25000 }).catch(() => {});
+      check((await pressed()) === 'true', t('M7: a mute from another device shows on the open chat, no reopen'), String(await pressed()));
+      await elsewhere('all');
+      await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'false', null, { timeout: 25000 }).catch(() => {});
+      check((await pressed()) === 'false', t('M7: and an unmute from there too'), String(await pressed()));
 
       check(!errs.length, t('no page errors'), errs.join(' | '));
       await p.close();
@@ -144,7 +155,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
     srv.kill();
   }
   console.log('shots: ' + OUT);
-  if (ran < 28) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
+  if (ran < 34) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
   if (failures) { console.log('agentmute: ' + failures + ' FAILED'); process.exit(1); }
   console.log('all checks passed');
 })();
