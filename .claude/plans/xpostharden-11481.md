@@ -2,9 +2,9 @@
 
 Built on xpost-11479 (PR 11482); opened as a PR only after that merges, through Baron.
 
-1. authorize waits out a passing 429, 500 or 504 from the callback, up to 5 in a row (BLIP_LIMIT); a 502 (a parked record that cannot be read) and any other status still stop at once; a 404 resets the count.
+1. authorize waits out a passing 429, 500 or 504 from the callback, up to 5 in a row (BLIP_LIMIT); a 502 (a parked record that cannot be read) and any other status still stop at once; a 404 or a 503 (the normal "not yet" answers) resets the count; a failed request neither counts nor resets.
 2. A token answer with no scope string saves nothing (X always states the granted scopes; without it the tweet.write check cannot run).
-3. X_EXPECTED_USERNAME is trimmed before the leading @ is dropped.
+3. X_EXPECTED_USERNAME is trimmed before the leading @ is dropped; a blank one means the default account.
 4. An empty lock file older than 5 s (EMPTY_LOCK_MS) is reported stale, naming a run that stopped before writing its pid; a fresh empty one is a run in the moment between creating the lock and writing its pid, so it is still held.
 5. A leading BOM in the post file is dropped before counting and sending.
 

@@ -66,7 +66,11 @@ async function withLock(file, fn) {
       const pid = Number(held);
       let alive = true;
       // An empty lock is a run between creating it and writing its pid (a moment), or one killed in that moment.
-      if (held === '') { let age = 0; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { /* gone */ } if (age > EMPTY_LOCK_MS) alive = false; }
+      if (held === '') {
+        let age = 0;
+        try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch (r) { if (r && r.code === 'ENOENT') continue; throw r; }   // released meanwhile: try again
+        if (age > EMPTY_LOCK_MS) alive = false;
+      }
       if (Number.isInteger(pid) && pid > 0) { try { process.kill(pid, 0); } catch (k) { alive = !(k && k.code === 'ESRCH'); } }
       if (alive) throw new Error('another x-post run (pid ' + (pid || '?') + ') holds ' + path.basename(lock) + '; if no x-post run is going, delete that file and run again');
       throw new Error('a stale ' + path.basename(lock) + ' is left by ' + (held === '' ? 'a run that stopped before writing its pid' : 'pid ' + pid + ', which is no longer running') + ': delete that file and run again');
@@ -166,15 +170,13 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
         const mj = await m.json();
         me = mj && mj.data && typeof mj.data.username === 'string' ? mj.data.username : null;
       } catch { me = null; }
-      const want = (creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME).trim().replace(/^@/, '');
+      const want = (creds.X_EXPECTED_USERNAME || '').trim().replace(/^@/, '') || DEFAULT_USERNAME;
       if (!me) throw new Error('could not read which X account signed in, so nothing was saved: start again');
       if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + handle(me) + ', not @' + handle(want) + ': nothing was saved; start again signed in as @' + handle(want));
       if (typeof t.scope !== 'string') throw new Error('X did not say which permissions it granted, so nothing was saved: start again');
-      {
-        const got = t.scope.split(/\s+/);
-        const missing = SCOPES.split(' ').filter((w) => !got.includes(w));
-        if (missing.length) throw new Error('X granted no ' + missing.join(', ') + ': nothing was saved; check the app\'s permissions on X, then start again');
-      }
+      const got = t.scope.split(/\s+/);
+      const missing = SCOPES.split(' ').filter((w) => !got.includes(w));
+      if (missing.length) throw new Error('X granted no ' + missing.join(', ') + ': nothing was saved; check the app\'s permissions on X, then start again');
       // A post holds the lock for seconds; the code is already spent, so wait for it rather than lose the approval.
       for (let i = 0; ; i += 1) {
         try { await withLock(file, async () => writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token)); break; } catch (e) {
@@ -184,14 +186,14 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
           await sleep(LOCK_WAIT_MS);
         }
       }
-      const scope = typeof t.scope === 'string' && /^[a-z.]+( [a-z.]+)*$/.test(t.scope) ? t.scope : 'not stated';
+      const scope = /^[a-z.]+( [a-z.]+)*$/.test(t.scope) ? t.scope : '(unrecognised)';
       say('Connected as @' + handle(me) + ': X_REFRESH_TOKEN written to the creds file (scopes: ' + scope + ')');
       return true;
     }
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
     if (r && [429, 500, 504].includes(r.status)) {
       blips += 1;
-      if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP ' + r.status + ' ' + blips + ' times in a row: start again later');
+      if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times in a row (last: ' + r.status + '): start again later');
     } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     else if (r) blips = 0;
     await sleep(pollMs);

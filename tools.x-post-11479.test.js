@@ -353,8 +353,10 @@ function okFetch(first) {
 
 test('#11481: a passing 429, 500 or 504 is waited out; too many in a row stop', async () => {
   const f = credsFile();
-  assert.equal(await x.authorize(f, { fetchFn: okFetch([429, 500, 504, 404, 500]), say: () => {}, sleep: async () => {} }), true);
-  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 500 6 times in a row/);
+  const five = [500, 500, 500, 500, 500];
+  // Ten blips pass only because the 404 between them resets the count.
+  assert.equal(await x.authorize(f, { fetchFn: okFetch([429, 500, 504, 500, 500, 404, ...five]), say: () => {}, sleep: async () => {} }), true);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 429\/500\/504 6 times in a row \(last: 500\)/);
 });
 
 test('#11481: a token answer with no scope saves nothing', async () => {
@@ -392,4 +394,9 @@ test('#11481: a leading BOM is not sent', async () => {
   const fetchFn = async (url, opts) => { if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-2' }); sent = JSON.parse(opts.body).text; return res(201, { data: { id: '7' } }); };
   assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: () => {} }), '7');
   assert.equal(sent, 'hello');
+});
+
+test('#11481: a blank expected name falls back to the default account', async () => {
+  const f = credsFile('X_EXPECTED_USERNAME=   \n');
+  assert.equal(await x.authorize(f, { fetchFn: okFetch([]), say: () => {}, sleep: async () => {} }), true);
 });
