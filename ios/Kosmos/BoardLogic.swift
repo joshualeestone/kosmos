@@ -4327,8 +4327,8 @@ enum Board {
             // that row.
             case kept(at: String)
             // The Mac kept a row for it at this time but did not deliver it (the row will say Not sent, and is sent
-            // again from there). Shown faded with the same words the row will have, never
-            // as sent, and with nothing to tap (the row it becomes is the one place to send it again).
+            // again from there). Shown faded with the same words the row will have, never as sent, and with nothing to
+            // tap (the row it becomes is the one place to send it again).
             case keptUndelivered(at: String, note: String)
             // The Mac took it but kept no row (or did not say when): shown as sent until a read holds the same words.
             case taken
