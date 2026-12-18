@@ -207,15 +207,13 @@ private fun AgentList(
 ) {
     val stale = feed.stale
     val context = LocalContext.current
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-        // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
-        if (notifyAsk != null) item(key = Agents.notifyAskKey) { NotifyAskCard(notifyAsk, p) }
-        // kosmos#11485: a save that did not do what was asked, named by agent (a chat closed before it answered still
-        // says so here); a tap puts it away, and it clears itself once the list shows what was asked.
-        if (muteNote != null) item(key = Agents.muteNoteKey) {
+    Column(Modifier.fillMaxSize()) {
+        // kosmos#11485: a save that did not do what was asked, named by agent, pinned above the list so it is in sight
+        // wherever the list is scrolled; a tap puts it away, and it clears itself once the list shows what was asked.
+        if (muteNote != null) {
             Text(
                 muteNote, color = p.primary, fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)
                     .heightIn(min = 48.dp)
                     .background(p.banner, RoundedCornerShape(10.dp))
                     .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismissMuteNote)
@@ -223,31 +221,35 @@ private fun AgentList(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
-        if (stale) {
-            item(key = Agents.bannerKey) {
-                // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
-                val checked = feed.updatedAt?.let {
-                    " Last checked " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) + "."
-                } ?: ""
-                Text(
-                    Agents.notUpdatingWords(feed.unreachable) + checked,
-                    color = p.secondary, fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                        .background(p.banner, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
+            if (notifyAsk != null) item(key = Agents.notifyAskKey) { NotifyAskCard(notifyAsk, p) }
+            if (stale) {
+                item(key = Agents.bannerKey) {
+                    // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
+                    val checked = feed.updatedAt?.let {
+                        " Last checked " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) + "."
+                    } ?: ""
+                    Text(
+                        Agents.notUpdatingWords(feed.unreachable) + checked,
+                        color = p.secondary, fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                            .background(p.banner, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
             }
-        }
-        itemsIndexed(feed.agents, key = { _, a -> Agents.rowKey(a.session) }) { i, agent ->
-            val first = i == 0
-            val last = i == feed.agents.lastIndex
-            val shape = RoundedCornerShape(
-                topStart = if (first) 10.dp else 0.dp, topEnd = if (first) 10.dp else 0.dp,
-                bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
-            )
-            Column(modifier = Modifier.fillMaxWidth().clip(shape).background(p.card)) {
-                AgentRow(agent, images[agent.session], stale, p, muted = agent.session in muted) { onOpen(agent) }
-                // The separator starts at the text: 16 + picture + 12 from the card edge.
-                if (!last) HorizontalDivider(modifier = Modifier.padding(start = 68.dp), color = p.separator, thickness = 0.5.dp)
+            itemsIndexed(feed.agents, key = { _, a -> Agents.rowKey(a.session) }) { i, agent ->
+                val first = i == 0
+                val last = i == feed.agents.lastIndex
+                val shape = RoundedCornerShape(
+                    topStart = if (first) 10.dp else 0.dp, topEnd = if (first) 10.dp else 0.dp,
+                    bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
+                )
+                Column(modifier = Modifier.fillMaxWidth().clip(shape).background(p.card)) {
+                    AgentRow(agent, images[agent.session], stale, p, muted = agent.session in muted) { onOpen(agent) }
+                    // The separator starts at the text: 16 + picture + 12 from the card edge.
+                    if (!last) HorizontalDivider(modifier = Modifier.padding(start = 68.dp), color = p.separator, thickness = 0.5.dp)
+                }
             }
         }
     }
