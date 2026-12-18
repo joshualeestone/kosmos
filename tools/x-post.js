@@ -20,9 +20,9 @@
  * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
  * Errors go to stderr. A lock file beside <creds.env> holds a whole `post` (refresh, save, post) and
  * `authorize`'s save: two posts racing would both spend the same refresh token. A lock left by a run
- * that is no longer alive is reported as stale for a person to delete. `authorize` refuses an X account other than the expected one
- * (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving anything; that account's token
- * is dropped, not revoked, so it stays valid on X until it expires.
+ * that is no longer alive is reported as stale for a person to delete. `authorize` refuses an X account
+ * other than the expected one (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving
+ * anything; that account's token is dropped, not revoked, so it stays valid on X until it expires.
  */
 const fs = require('node:fs');
 const path = require('node:path');
