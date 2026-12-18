@@ -4335,6 +4335,9 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   #acct-add-dialog textarea, #acct-add-dialog select:not(.pcombo-src) { font-size: max(16px, 1rem); min-height: 44px; }
   #acct-add-dialog .btn, #acct-add-dialog .pcombo-trigger, #acct-add-dialog .pcombo-opt { min-height: 44px; }
   #acct-add-dialog .linkish { min-height: 44px; min-width: 44px; }   /* the key field's Show */
+  /* The sign-in links styled as buttons (Claude, Grok, Muse, Antigravity) are blocks in a flex row: centred, like the
+     buttons beside them, or their label sits at the top of the taller box. :not([hidden]) keeps a hidden one hidden. */
+  #acct-add-dialog a.btn:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
   #panel-settings .dsec button:not(.toggle), #panel-settings .dsec select,
   #panel-settings .dsec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) { min-height: 44px; }
   #panel-settings .skillrm { padding: 0 10px; }
