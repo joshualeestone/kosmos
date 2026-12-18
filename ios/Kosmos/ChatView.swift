@@ -2263,7 +2263,8 @@ struct ChatView: View {
         if client.pressing.contains(agent.session) { composerNote = Board.choiceWaitLine; return }
         // kosmos#11478: `/giphy <words>` posts nothing; it opens the preview. Words it would refuse stay in the box.
         if let words = Giphy.command(draftText) {
-            if let why = Giphy.refusal(words: words) { composerNote = why; return }
+            // As every refused Send here: an edit to the words takes the line away (the onChange on draftText).
+            if let why = Giphy.refusal(words: words) { composerNote = why; blocked = (draftText, why); return }
             composerNote = nil
             dictation.stop()   // kosmos#7268, as a send: before the box is cleared, so no late result brings the words back
             draftText = ""
