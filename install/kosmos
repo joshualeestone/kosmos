@@ -5358,8 +5358,8 @@ cmd_accounts_key() {
   local put="" prc2=0
   _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-accountkey-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so no key was sent."; exit 1; }
   _stopd="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-accountkey-stop.XXXXXX")" || _stopd=""
-  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" \
-    -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
+  # One line, as cmd_connect: the background & sits on the kosmos_curl line (#6968 reads each call by its own line).
+  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
   _cpid=$!
   wait "$_cpid" || prc2=$?
   _cpid=""
