@@ -2895,6 +2895,7 @@ struct RoomBubble: View {
                         .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .modifier(DiagQuoteTap11440(jump: jump))
                 // Read as the board's label (review 1), as words in the post; the jump is the post's double-tap (below).
                 .accessibilityRepresentation { Text(Board.replyJumpLabel(who: nameOf(replied), gist: gist)) }
             } else if row.replyTo != nil && roomComplete {
@@ -3240,4 +3241,16 @@ private struct ReplyJumpDefault: ViewModifier {
 extension Notification.Name {
     // kosmos#7096: the room on screen for this project id scrolls to its newest post.
     static let roomScrollToEnd = Notification.Name("kosmos.roomScrollToEnd")
+}
+
+// DIAGNOSTIC ONLY (kosmos#11440): below iOS 18 the quote's own tap is high priority, so the post's long press does not take it.
+private struct DiagQuoteTap11440: ViewModifier {
+    let jump: () -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+        } else {
+            content.highPriorityGesture(TapGesture().onEnded { ChatView.trace("DIAG11440 quote high-priority tap", ring: false); jump() })
+        }
+    }
 }

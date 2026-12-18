@@ -1047,7 +1047,7 @@ private struct DiagPress11440: ViewModifier {
         if #available(iOS 18, *) {
             content.highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
         } else {
-            content.gesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
+            content.highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
         }
     }
 }
