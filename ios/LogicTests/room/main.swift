@@ -2939,6 +2939,9 @@ do {
         check(half?.text == "Posted, not to everyone. This did not reach Gus within a day. Placed with Eli. Dana could not be reached.",
               "one got it, one missed, the failure kept: \(half?.text ?? "nil")")
     } else { check(false, "a mixed post produced no watch") }
+    if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: nil, names: nm) {
+        check(Board.roomHeldNext(two, rows: row(["eli"], ["gus"], []), names: nm) == nil, "one given, one still waiting: nothing is said")
+    } else { check(false, "two held produced no watch") }
     let none = Board.roomHeldStep(nil, shown: "x", rows: [], names: nm)
     check(none.track == nil && none.line == "x" && !none.changed, "no tracker: nothing happens")
     func posted(_ json: String) -> Board.RoomPostResult { Board.roomPostResult(status: 200, body: Data(json.utf8)) }
@@ -2964,7 +2967,10 @@ do {
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
     check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
     check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
-    check(store.contains("notes[project] = note\n            heldLine[project] = nil"), "kosmos#10858: a held post leaves only its note under the box, and nothing is spoken")
+    check(store.contains("guard !heldWriting else { return }") && store.contains("where oldValue[k] != notes[k] { heldSay[k] = nil }")
+          && store.contains("heldWriting = true; notes[project] = step.line; heldWriting = false"),
+          "kosmos#10858 review 3: any other write of the room's line ends the watch; the watch's own write does not")
+    check(store.contains("notes[project] = note\n            heldLine[project] = nil\n            heldSay[project] = Board.roomHeldSay("), "kosmos#10858: a held post leaves only its note under the box, and nothing is spoken")
     let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"#.utf8), names: nm)
     check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"] && parsed?.rows.first?.missed == ["dana"],
           "a post row's given, waiting and missed are read")

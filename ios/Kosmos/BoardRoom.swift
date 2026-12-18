@@ -59,6 +59,7 @@ extension Board {
         var unanswered: [String] = []
         // kosmos#10858 (the board's #10827): on the person's post, the agents Kosmos gave it to after holding it (`given`),
         // still holds it for (`waiting`), and could not give it within a day (`missed`). Session names, as the route sends.
+        // Since #11466 the phone acts on `waiting` and `missed` only.
         var given: [String] = []
         var waiting: [String] = []
         var missed: [String] = []
@@ -1516,8 +1517,7 @@ extension Board {
 
     // kosmos#10858: a post the computer kept but holds for an agent (delivery.outcomes `held`, the board's #10782). The
     // line under the box says nothing of the wait (Josh 12-18, #11466); each later read of the room looks for an agent
-    // the post never reached within a day and says so. `said` is the line as last written, so a newer line is never
-    // replaced.
+    // the post never reached within a day and says so. `said` is the line as last written.
     struct HeldSay: Equatable {
         // nil: the answer named no post, so nothing is followed.
         let id: String?
@@ -1598,8 +1598,8 @@ extension Board {
             return .refused(sentence(error ?? "we could not post that"))
         }
         if state == "could_not" { return .refused(sentence((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "we could not post that")) }
-        // kosmos#10858: as the board's pjPostSend: a note said under the post (noteIsHeld, #10782) is not said again here,
-        // and the page's own wording (pageNote) is preferred when the computer sends one.
+        // kosmos#10858: as the board's pjPostSend: an older Mac's held sentence (noteIsHeld, #10782) is not shown, and the
+        // page's own wording (pageNote) is preferred when the computer sends one.
         guard let ambiguous = d?["ambiguousNote"] as? String, d?["noteIsHeld"] as? Bool != true else { return .posted(note: nil) }
         let said = (d?["pageNote"] as? String) ?? ambiguous
         return .posted(note: said.isEmpty ? nil : said)
