@@ -400,3 +400,9 @@ test('#11481: a blank expected name falls back to the default account', async ()
   const f = credsFile('X_EXPECTED_USERNAME=   \n');
   assert.equal(await x.authorize(f, { fetchFn: okFetch([]), say: () => {}, sleep: async () => {} }), true);
 });
+
+test('#11481: the wait backs off while the callback errors, and returns to the poll after', async () => {
+  const waits = [];
+  assert.equal(await x.authorize(credsFile(), { fetchFn: okFetch([429, 500, 404]), say: () => {}, sleep: async (ms) => { waits.push(ms); }, pollMs: 2000 }), true);
+  assert.deepEqual(waits, [4000, 8000, 2000]);
+});
