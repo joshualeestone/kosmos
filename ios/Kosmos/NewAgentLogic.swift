@@ -484,8 +484,7 @@ enum NewTeam {
     }
 
     // The project a team is made into (kosmos#11189): its goal, and the team's key, which gives it the team's icon and colour.
-    // The key goes only when it also fits the board's team-key pattern (no leading "-"): a board that stores fromTeam
-    // refuses the whole project for a key it does not know, and the look is not worth losing the team for.
+    // The key goes only when it also fits the board's team-key pattern (no leading "-").
     static func projectDraft(_ d: Detail, name: String) -> NewProject.Draft {
         NewProject.Draft(name: name, description: d.projectGoal ?? "", fromTeam: isTeamLookKey(d.key) ? d.key : nil)
     }
