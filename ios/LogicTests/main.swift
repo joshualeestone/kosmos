@@ -2952,7 +2952,8 @@ section("muting an agent from the phone (kosmos#11485)")
         check(Board.muteFailure(muted: true, status: 400, data: Data(#"{"error":"too many muted agents"}"#.utf8)).contains("500 agents are muted already")
               && Board.muteFailure(muted: true, status: 500, data: nil).hasPrefix("Notifications cannot be changed right now")
               && Board.muteFailure(muted: false, status: 502, data: nil) == "That agent could not be unmuted. Try again in a moment."
-              && Board.muteFailure(muted: true, status: 404, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet"),
+              && Board.muteFailure(muted: true, status: 404, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet")
+              && Board.muteFailure(muted: true, status: 405, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet"),
               "a mute that did not save says why, and asks for a retry only where one can help")
         let (c, w, _, _) = make("kmu1")
         w.statusDefault = (200, #"{"agents":[{"sessionName":"dana","name":"Dana","state":"working"},{"sessionName":"wes","name":"Wes","state":"working"}]}"#)

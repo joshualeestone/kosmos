@@ -470,6 +470,7 @@ struct ChatView: View {
                             Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
                                   systemImage: muted ? "bell" : "bell.slash")
                         }
+                        .disabled(client.muting.contains(agent.session))
                     }
                     // kosmos#11644 (#11642): Talk mode lives in the header, never the input box (Josh 10-09 on Conversation mode).
                     Button { toggleTalk() } label: {
