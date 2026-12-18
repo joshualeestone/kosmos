@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: acctdrift-11388
-diff_hash: ea757491ce10b78653460f68f8c782e590d2da57844e88694b7401aecdcbc087
-validation: passed (39440 of 39442; the two reds explained and re-run below)
+diff_hash: b2da178f78e281a8bc37c5c4900cef21f2ada3289d8e3f08d9f0f2f473ac9eba
+validation: passed (pre-pr sequence on 25d1ffbef7; rounds 1 to 8 had the full suite, below)
 subdir_audit: passed
-timestamp: 2026-12-17T17:04:36Z
-iterations: 8
+timestamp: 2026-12-18T03:37:19Z
+iterations: 11
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the fleet's 8-round limit (Splinter, 10-22 and 10-26: stop at 8 rounds unless a BLOCKER is open). Round 8 raised no BLOCKER; its two WARNINGs are deferred below with reasons recorded in the plan.
+**Iterations:** 11 (rounds 9 to 11 after the first proof, which Baron's pool refused once two code commits followed it)
+**Converged:** No. Stopped under the fleet's round limit (Splinter, 10-22 and 10-26: stop at 8 rounds unless a BLOCKER is open), first at round 8 and again at round 11. Round 11 raised no BLOCKER; its two WARNINGs are deferred below. One commit follows round 11's review: 25d1ffbef7, the reachability-guard entry for round 10's new test seam (a test-file line, no product code), which no reviewer has read.
 **Total findings:** 6 BLOCKER-or-WARNING-class in round 1 to 3 (details below), and in rounds 4 to 8: 0 BLOCKERs, 13 WARNINGs, 1 CONVENTION, 19 NITs
 **Fixed:** all BLOCKERs and all WARNINGs of rounds 1 to 7 except those listed as deferred | **Deferred:** 6 | **Asked (awaiting user):** 0
 **Validation:** the full kosmos suite (tools/run-tests.sh) through the fleet's queued-heavy runner, on HEAD bc03979ca6: 39442 tests, 38743 pass, 697 skipped, 2 fail. (1) tools.shell-shard-4317.test.js: the browser-check surface gate wanted per-check trailers for seven checks whose slots share the :empty rule line; all seven were run green on this branch and the trailers are in commit 3e2c5f7e4f (empty); the gate then passes and the file runs 27 of 27. (2) engine/remote.test.js "a device verb hanging on a dead network cannot hang Forget": a timing bound (7063 ms against the suite's load average of about 15); it passes alone on this branch in 1210 ms, and this branch touches no remote or device code. Each round also ran the branch's test file, the neighbouring login and status tests, engine.reachable.test.js, and the browser checks render-login-expiry-3532.js and render-tophead-stable-2624.js on a sandboxed board.
@@ -110,6 +110,35 @@ converged: false
 - [NIT] launchCcd reads the file twice --> no change (once per process per TTL; the mtime is taken last, toward silence)
 - [NIT] startsOf depends on ps honouring TZ --> no change (the real-ps test parses this Mac's own pid)
 
+#### Iteration 9
+**Reviewer model:** not recorded in this file (the round is recorded in the plan, "Round 9 (after the proof)")
+**Head reviewed:** 840c4e55e6, the Windows CI fix (path.posix for launch-file folders)
+- [WARNING] engine/status.js - the shared .claude.json read must keep path.join, since the login notice passes Windows folders to it --> FIXED (ae1e54aebc)
+- [NIT] the warm map's gotAt written and never read --> FIXED (ae1e54aebc)
+
+#### Iteration 10
+**Reviewer model:** opus
+**Head reviewed:** ae1e54aebc (validation passed on it, hash 5e747f594700)
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 4 NITs
+**Self-generated:** not classified
+- [WARNING] engine/status.js:11258-11283 - no test drives the code that writes the whole reading (the only test put it in by hand) --> FIXED (20bc9284a7: notePaneRead driven with parsed ps readings; a shell-leader control; a failed read keeps the notice; dropping `whole` from the writer turns it red, 21 pass, 1 fail)
+- [WARNING] engine/status.js:11519 - the start is cached per pid, so a pid reused after that read is not caught, while the comment and the plan said a move is never judged across two processes --> FIXED (20bc9284a7: both now say only what the code does)
+- [NIT] emails cached a login TTL, not keyed on the login generation --> no change (at most one TTL; the notice names, it does not act)
+- [NIT] HOME= inside argv --> no change (as iteration 6)
+- [NIT] the test's unused gotAt --> FIXED (20bc9284a7)
+- [NIT] accountDriftLabel resolves the folder twice --> no change
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**Head reviewed:** 20bc9284a7 (its validation's only red was the reachability guard on the new seam, fixed in 25d1ffbef7; validation then passed)
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 3 NITs
+**Self-generated:** not classified
+- [WARNING] engine/status.js computeAccountDrifts - the launch-file read is synchronous though a comment says the board never waits --> DEFERRED: each "never waits" sentence is about the start-time ps (accountdrift.js:104 "never waits on it"; the plan's sentence sits in the start-read parenthesis); the launch file is a small read, once per process and again each login TTL, as the login notice's own launch reads are
+- [WARNING] engine/status.js afterFile/readHere - silence hides a real drift until the next restart; check no copy implies no notice means no drift --> DEFERRED: the page draws only drift lines and has no all-clear copy; the lean toward silence is recorded in the plan
+- [NIT] a relative CLAUDE_CONFIG_DIR resolves against the board's cwd --> no change (the plan records it as not modelled)
+- [NIT] a dot-folder name in copy when no email reads --> no change (accurate, and no path leaves the board)
+- [NIT] accountDriftLabel's sameAccount reads indirectly --> no change
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -126,6 +155,12 @@ converged: false
 | 10 | 7 | CONVENTION | git log | BRANCH | missing Agent trailer on 7066e3998d | DEFERRED | rewrite cost |
 | 11 | 8 | WARNING | engine/status.js:11475 | BRANCH | symlink or case | DEFERRED | plan, accepted limit |
 | 12 | 8 | WARNING | engine/accountdrift.js:92 | BRANCH | two spellings, two groups | DEFERRED | plan, accepted limit |
+| 13 | 9 | WARNING | engine/status.js | BRANCH | shared .claude.json read must keep path.join | FIXED | ae1e54aebc |
+| 14 | 10 | WARNING | engine/status.js:11258 | BRANCH | the reading's writer untested | FIXED | 20bc9284a7 |
+| 15 | 10 | WARNING | engine/status.js:11519 | BRANCH | comment claimed pid reuse always caught | FIXED | 20bc9284a7 |
+| 16 | 11 | WARNING | engine/status.js | BRANCH | sync launch read vs "never waits" | DEFERRED | the claim is about the ps |
+| 17 | 11 | WARNING | engine/status.js | BRANCH | silence hides a drift until restart | DEFERRED | no all-clear copy; plan |
+| 18 | 11v | BLOCKER | engine.reachable.test.js | BRANCH | final validation: new seam unexcused | FIXED | 25d1ffbef7 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - none
