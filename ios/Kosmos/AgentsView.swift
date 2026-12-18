@@ -598,7 +598,8 @@ struct AgentsView: View {
                     } label: {
                         // A picture the agent no longer has is not shown, whatever was fetched before.
                         AgentRow(agent: agent, picture: agent.hasAvatar ? client.pictures[agent.session].flatMap(UIImage.init(data:)) : nil, stale: stale,
-                                 starred: client.isStarred(agent.session), starBurst: client.burst(for: agent.session))
+                                 starred: client.isStarred(agent.session), starBurst: client.burst(for: agent.session),
+                                 muted: client.isMuted(agent.session))
                     }
                     .buttonStyle(.plain)
                     // kosmos#7034: star or unstar from the row: a swipe to the right (VoiceOver offers it as an action), or a long press.
@@ -836,6 +837,8 @@ struct AgentRow: View {
     var starred = false
     // kosmos#8706: the press that just starred this agent, so its star plays the burst as the row shows it.
     var starBurst: BoardClient.StarBurst? = nil
+    // kosmos#11485: the person muted its notifications, shown as a small bell-slash after the name (the desktop's mark).
+    var muted = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     // kosmos#7342: the pill's word (Issue on a red pill that would say Idle or Working); a list not updating keeps the plain
@@ -862,7 +865,7 @@ struct AgentRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         // A list shown as not current says so to VoiceOver too, not only by colour.
-        .accessibilityLabel(([agent.name, starred ? "starred" : nil, agent.role, quietBlocked ? nil : word, stale ? nil : Board.presenceWords(Board.presence(agent), word: word),
+        .accessibilityLabel(([agent.name, starred ? "starred" : nil, muted ? "notifications muted" : nil, agent.role, quietBlocked ? nil : word, stale ? nil : Board.presenceWords(Board.presence(agent), word: word),
                               stale ? nil : Board.noticeWords(Board.noticeCount(agent)),
                               Board.memoryWords(agent.contextPercent, full: agent.contextFull)]
                              + (stale ? ["not updating"] : [])).compactMap { $0 }.joined(separator: ", "))
@@ -882,6 +885,7 @@ struct AgentRow: View {
         HStack(spacing: 4) {
             Text(agent.name).font(.callout.weight(.semibold)).foregroundColor(Palette.primary).lineLimit(large ? nil : 1)
             if starred { StarredStar(burst: starBurst, reach: 0.6).font(.caption2).accessibilityHidden(true) }
+            if muted { Image(systemName: "bell.slash").font(.caption2).foregroundColor(Palette.secondary).accessibilityHidden(true) }
         }
     }
 
