@@ -158,6 +158,21 @@ class AgentsMuteTest {
         assertEquals("the first save's late answer changes nothing", again, late)
     }
 
+    // The board moves to another Mac and back while a save is in the air, and the same agent is pressed again: the
+    // first save's late answer is not taken for the new one.
+    @Test fun aMoveAwayAndBackKeepsSavesApart() {
+        val host = "login.kosmosplus.com"
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val firstId = pressed.muting.getValue("dana")
+        val away = Agents.pageSettled(pressed, "https://other.kosmosplus.com/", failed = false, coordinatorHost = host)
+        val home = Agents.pageSettled(away, mac, failed = false, coordinatorHost = host)
+        assertEquals("premise: back on the first Mac with its state rebuilt", mac, home.seenMac)
+        val relisted = Agents.afterRead(home, mac, list(row("dana", "all"), row("cleo", "all")), 3_000L).state
+        val again = Agents.muteStarted(relisted, "dana", want = true, now = 3_100L)!!
+        val late = Agents.muteAnswered(again, mac, "dana", firstId, want = true, reply = BoardReply(500, null, contentType = json), now = 3_200L)
+        assertEquals(again, late)
+    }
+
     // A save slower than the hold (a slow network; a request may take 15 s): the bell keeps the pressed level until it
     // answers, and only then does the hold start to age.
     @Test fun aSaveSlowerThanTheHoldKeepsItsLevel() {

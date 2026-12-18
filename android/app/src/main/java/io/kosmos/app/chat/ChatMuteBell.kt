@@ -50,7 +50,7 @@ internal fun muteAction(muted: Boolean): String = if (muted) "Unmute notificatio
 /**
  * The bell in the chat's top bar, before the magnifier: Android's chat header has no "..." menu (the iPhone's place for
  * it), and the desktop's control is a bell in the same header. Pressable while a save is in the air, as the iPhone's
- * item is: the press is then ignored (AgentsPoller.toggleMute), and TalkBack hears "Saving".
+ * item is: the press is then ignored (AgentsPoller.toggleMute).
  */
 @Composable
 internal fun MuteButton(p: ChatPalette, mute: ChatMute) {
@@ -91,7 +91,7 @@ internal fun MuteNoteLine(words: String, p: ChatPalette, onDismiss: () -> Unit) 
 internal fun DrawScope.drawBell(color: Color, slashed: Boolean) {
     val w = size.width
     val h = size.height
-    val stroke = (w / 10f).coerceAtLeast(1.5f)
+    val stroke = (w / 10f).coerceAtLeast(1.dp.toPx())
     val dome = Path().apply {
         moveTo(0.16f * w, 0.74f * h)
         lineTo(0.26f * w, 0.62f * h)
