@@ -210,6 +210,17 @@ function chk(ok, label, extra) {
     await p.emulateMedia({ colorScheme: 'light' });
     chk(dark.length === 3 && dark.every((r) => r >= 4.5), 'the preview\'s small text meets AA contrast (4.5:1) in dark', JSON.stringify(dark));
     chk(JSON.stringify(dark) !== JSON.stringify(contrast), 'CONTROL: dark mode really changed the colours measured', JSON.stringify(dark));
+    // The same text on Kosmos+'s navy surface (body.plus-active), where the dark-ground GIPHY mark shows, in both themes.
+    const navy = {};
+    for (const scheme of ['light', 'dark']) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await p.evaluate(() => document.body.classList.add('plus-active'));
+      navy[scheme] = await measure();
+      await p.evaluate(() => document.body.classList.remove('plus-active'));
+    }
+    await p.emulateMedia({ colorScheme: 'light' });
+    chk(['light', 'dark'].every((k) => navy[k].length === 3 && navy[k].every((r) => r >= 4.5)), 'the preview\'s small text meets AA contrast (4.5:1) on Kosmos+ navy, light and dark', JSON.stringify(navy));
+    chk(JSON.stringify(navy.light) !== JSON.stringify(contrast), 'CONTROL: the navy surface really changed the colours measured', JSON.stringify(navy.light));
     chk(open.send && open.shuffle && open.cancel, 'Send, Shuffle and Cancel are offered');
     chk((await rowsNow()) === rows0, 'opening the preview posted nothing to the room');
     await p.screenshot({ path: path.join(OUT, 'giphy-preview-room.png') });
