@@ -2241,6 +2241,12 @@ const SCREENS = [
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForFunction(() => { const b = document.getElementById('d-mute'); return b && b.getAttribute('aria-pressed') === 'true'; }, null, { timeout: 8000 });
   } },
+  { name: 'agents-muted-11485', owner: 'Angel', go: async (page, data) => {
+    await page.evaluate((name) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: 'muted' }) }), data.chatAgent);
+    await at(page, '');
+    await page.click('button.vt[data-layout="list"][aria-label="Show agents as a list"]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.amuted')].some((m) => m.offsetParent !== null), null, { timeout: 8000 });
+  } },
   { name: 'agent-unmuted-11485', owner: 'Angel', go: async (page, data) => {
     await at(page, '?agent=' + data.chatAgent);
     await page.evaluate((name) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: 'all' }) }), data.chatAgent);
