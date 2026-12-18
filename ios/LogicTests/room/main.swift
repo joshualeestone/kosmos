@@ -1962,6 +1962,33 @@ check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""name":"M
       "a seat's portrait flag is read from the team's detail")
 check(portReq?.url?.path == "/api/catalogue/portrait" && portReq?.url?.query == "team=marketing&slot=head"
       && NewAgent.portraitRequest(mac: npMac, team: "marketing", slot: "Head of x") == nil, "a portrait only for a team and seat the route's pattern allows")
+// kosmos#11194: a team's icon is the one the computer's page asks for.
+let iconTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"month-end-close","label":"A","picture":true},{"key":"marketing","label":"B"},{"key":"sales","label":"C","picture":"yes"}]}"#.utf8)) ?? []
+let iconReq = iconTeams.first.flatMap { NewTeam.iconRequest(mac: npMac, team: $0) }
+check(iconTeams.count == 3 && iconTeams.filter { NewTeam.iconRequest(mac: npMac, team: $0) != nil }.map(\.key) == ["month-end-close"], "only a team the computer marks is asked for, so an older computer is never asked")
+check(iconReq?.url?.path == "/market-art/month-end-close-icon.webp" && (iconReq?.httpMethod ?? "GET") == "GET" && iconReq?.url?.host == npMac.host
+      && boardPage.contains("'<img src=\"/market-art/' + esc(t.key) + '-icon.webp\""), "a team's icon is the picture the computer's page shows")
+let badKeys = ["../settings", ""].map { NewTeam.Team(key: $0, label: "X", blurb: "", count: 1, group: nil, picture: true) }
+check(badKeys.allSatisfy { NewTeam.iconRequest(mac: npMac, team: $0) == nil }, "an icon only for a key the route's pattern allows")
+// A team with no icon of its own wears its heading's, under the names and colours the computer's page draws.
+let lookTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"sales","label":"Sales","look":{"icon":"megaphone","colour":"orange"}},{"key":"a","label":"A"},{"key":"b","label":"B","look":{"icon":"zzz","colour":"nope"}}]}"#.utf8)) ?? []
+check(lookTeams.count == 3 && lookTeams[0].look.symbol == "megaphone" && lookTeams[0].look.light == 0xa85600 && lookTeams[1].look == NewTeam.Look() && lookTeams[2].look == NewTeam.Look(), "a team's heading look is read from the list; none, or an unknown one, is the plain tile")
+let pageIcons = boardPage.components(separatedBy: "const MARKET_ICONS = {").last?.components(separatedBy: "\n};").first ?? ""
+let pageNames = Set(pageIcons.split(separator: "\n").compactMap { $0.contains(": '") ? $0.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } : nil })
+check(boardPage.contains("const MARKET_ICON_PLAIN = 'M5 5h14v14H5z';") && NewTeam.Look().symbol == "square" && NewTeam.Look().light == 0x4a5563,
+      "a team with no heading gets the page's plain square in slate")
+check(pageNames.count == 16 && pageNames == Set(NewTeam.Look.symbols.keys), "every heading icon the computer's page draws has its symbol here")
+let hex: (UInt32) -> String = { "#" + String(repeating: "0", count: 6 - String($0, radix: 16).count) + String($0, radix: 16) }
+check(NewTeam.Look.colours.count == 10 && NewTeam.Look.colours.allSatisfy { boardPage.contains("--mk-\($0.key): \(hex($0.value.0));") && boardPage.contains("--mk-\($0.key): \(hex($0.value.1));") }, "the heading colours are the page's, light and dark")
+// The tile is not in this build, so its scale is pinned by its text: the page's 40px and 56px figures, by size.
+let newAgentSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/NewAgentView.swift"), encoding: .utf8)) ?? ""
+check(boardPage.contains(".mk-app img { width: 100%; height: 100%; display: block; transform: scale(1.07); }")
+      && boardPage.contains(".mk-under .mk-app img { transform: scale(1.09); }")
+      && newAgentSrc.contains("scaleEffect(size < 56 ? 1.09 : 1.07)"), "a team's picture is enlarged by the page's figure for its tile's size")
+let webp = Data("RIFF".utf8) + Data([1, 2, 3, 4]) + Data("WEBPVP8 ".utf8)
+check(NewTeam.icon(status: 200, data: webp) == .picture && NewTeam.icon(status: 404, data: Data("{}".utf8)) == .none
+      && NewTeam.icon(status: 200, data: Data("<!doctype html><p>".utf8)) == .none && NewTeam.icon(status: 200, data: Data()) == .none, "a team with no icon, or an older board's page, leaves the plain tile")
+check(NewTeam.icon(status: nil, data: Data()) == .askAgain && NewTeam.icon(status: 503, data: webp) == .askAgain, "no answer, or a computer that is busy, is asked again")
 check(boardPage.contains("PICTURE_MAX_BYTES = 60000") && NewAgent.pictureMaxBytes == 60000, "the picture limit is the desktop's")
 let pngHead = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 check(NewAgent.keepsPortrait(type: "image/png", bytes: pngHead, width: 256, height: 256, frames: 1), "a still PNG within the limits is kept as it came")

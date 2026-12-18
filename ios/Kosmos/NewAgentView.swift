@@ -51,6 +51,9 @@ struct NewAgentView: View {
     // The Team path (NewTeam).
     @State private var teams: [NewTeam.Team]?
     @State private var teamsFailed = false
+    @State private var teamIcons: [String: UIImage] = [:]   // kosmos#11194, by team
+    @State private var teamIconsAsked: Set<String> = []     // asked now, or answered
+    @ScaledMetric(relativeTo: .body) private var teamIconSize: CGFloat = 40
     @State private var teamKey: String?
     @State private var detail: NewTeam.Detail?
     @State private var detailFailed = false
@@ -181,6 +184,17 @@ struct NewAgentView: View {
             sampleModelTop = at == "teammodel"
             teams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"marketing","label":"Marketing","blurb":"Plans and runs your campaigns","count":3},{"key":"support","label":"Customer Support","blurb":"Answers your customers","count":3}]}"#.utf8))
             detail = NewTeam.parseDetail(Data(#"{"team":{"key":"marketing","label":"Marketing","purpose":"A lead who plans the campaigns, and two who make them.","project":{"name":"Marketing"},"lead":"head"},"members":[{"slot":"head","title":"Head of Marketing","name":"Maya","reportsTo":null},{"slot":"writer","title":"Copywriter","name":"Wes","reportsTo":"lead"},{"slot":"social","title":"Social Media Manager","name":"Sol","reportsTo":"lead"}]}"#.utf8))
+            // kosmos#11194 design shots: a longer list, and the icons a computer would send (there is none here to ask).
+            // {"teams":[as the board lists them],"icons":{"<team>":"<base64 WebP>"}}; both go through the app's own readers.
+            if let words = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TEAMS"], let list = NewTeam.parseTeams(Data(words.utf8)),
+               let obj = try? JSONSerialization.jsonObject(with: Data(words.utf8)) as? [String: Any] {
+                teams = list
+                for (key, b64) in obj["icons"] as? [String: String] ?? [:] {
+                    guard let data = Data(base64Encoded: b64), NewTeam.icon(status: 200, data: data) == .picture, let icon = UIImage(data: data)
+                    else { fatalError("KOSMOS_SAMPLE_TEAMS: the icon for \(key) is not a picture") }   // never a shot without it
+                    teamIcons[key] = icon
+                }
+            }
             teamKey = "marketing"
             names = ["head": "Maya", "writer": "Wes", "social": "Sol"]
             newProjectName = "Marketing"
@@ -346,11 +360,12 @@ struct NewAgentView: View {
                 if let teams {
                     if teams.isEmpty { Text(NewTeam.Words.none).foregroundColor(Palette.secondary) }
                     ForEach(teams) { t in
-                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key) {
+                        pickRow(title: t.label, line: t.blurb.isEmpty ? nil : t.blurb, picked: teamKey == t.key, icon: teamIcon(t)) {
                             guard !teamLocked, madeProject == nil, teamKey != t.key else { return }
                             teamKey = t.key
                             Task { await loadDetail(t.key) }
                         }
+                        .onAppear { Task { await loadTeamIcon(t) } }   // not .task: a row scrolled away would cancel it
                     }
                 } else if teamsFailed {
                     HStack { Text(NewTeam.Words.teamsUnread).foregroundColor(Palette.secondary); Spacer()
@@ -1263,14 +1278,48 @@ struct NewAgentView: View {
         }
     }
 
-    private func pickRow(title: String, line: String?, picked: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { pickLabel(title: title, line: line, picked: picked) }
+    // The team's own icon, or its heading's on a tile of the same size, so a row never moves when a picture arrives. Decoration:
+    // the row's words already name the team.
+    private func teamIcon(_ t: NewTeam.Team) -> AnyView {
+        let size = min(teamIconSize, 56), tone = Palette.pair(t.look.light, t.look.dark)
+        return AnyView(Group {
+            if let picture = teamIcons[t.key] {
+                // Most of the pictures have pale corners outside their own rounding; a touch larger keeps them past the clip.
+                // The page's figures (web/index.html .mk-app img): 1.09 on its 40px tile, 1.07 on its 56px one.
+                Image(uiImage: picture).resizable().scaledToFill().scaleEffect(size < 56 ? 1.09 : 1.07)
+            } else {
+                ZStack {
+                    tone.opacity(0.13)
+                    Image(systemName: t.look.symbol).font(.system(size: size * 0.45, weight: .medium)).foregroundColor(tone)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+        .accessibilityHidden(true))
+    }
+
+    // Asked as its row comes on screen, so a long list is not fetched at once.
+    private func loadTeamIcon(_ t: NewTeam.Team) async {
+        let key = t.key
+        guard t.picture, teamIconsAsked.insert(key).inserted else { return }
+        let got = await client.throughMac { NewTeam.iconRequest(mac: $0, team: t) }
+        switch NewTeam.icon(status: got?.1.statusCode, data: got?.0 ?? Data()) {
+        case .picture: teamIcons[key] = got.flatMap { UIImage(data: $0.0) }
+        case .none: break
+        case .askAgain: teamIconsAsked.remove(key)
+        }
+    }
+
+    private func pickRow(title: String, line: String?, picked: Bool, icon: AnyView? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { pickLabel(title: title, line: line, picked: picked, icon: icon) }
             .buttonStyle(.plain)
             .accessibilityAddTraits(picked ? [.isSelected] : [])
     }
 
-    private func pickLabel(title: String, line: String?, picked: Bool) -> some View {
+    private func pickLabel(title: String, line: String?, picked: Bool, icon: AnyView? = nil) -> some View {
         HStack(spacing: 12) {
+            if let icon { icon }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundColor(Palette.primary)
                 if let line { Text(line).font(.footnote).foregroundColor(Palette.secondary) }

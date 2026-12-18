@@ -197,6 +197,19 @@ test('#10432: ?modules=1 adds the modules after the teams; without it the list i
   } finally { teamseed.setCatalogue(CATALOGUE); }
 });
 
+test('#11194: the list marks a team whose icon this computer holds, and no other', async () => {
+  const held = { ...TEAM, key: 'month-end-close', label: 'Month-End Close Team' };
+  teamseed.setCatalogue({ ...CATALOGUE, teams: () => [held, TEAM] });
+  try {
+    const r = await fetch(base + '/api/teams/seeded');
+    const { teams } = await r.json();
+    assert.deepEqual(teams.map((t) => [t.key, t.picture]), [['marketing', undefined], ['month-end-close', true]]);
+    const icon = await fetch(base + '/market-art/month-end-close-icon.webp');
+    await icon.arrayBuffer();
+    assert.equal(icon.headers.get('content-type'), 'image/webp', 'and the marked one is served');
+  } finally { teamseed.setCatalogue(CATALOGUE); }
+});
+
 test('specs refuses a bad name with a 400 and creates nothing', async () => {
   teamseed.setCatalogue(CATALOGUE);
   const before = create.createdCount();

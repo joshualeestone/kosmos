@@ -235,6 +235,41 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11194: New Agent's list of ready-made teams with each team's icon. The pictures are the repo's own files,
+    // handed to the sample as a computer would send them. Marketing, Household and Software have none, so they wear their heading's.
+    // Marketing is the picked row, and the button counts the sample's own three-member Marketing team, so its line here is that team's.
+    func testTheTeamListWithIcons() throws {
+        try gate()
+        let rows: [(key: String, label: String, blurb: String, icon: String, colour: String, own: Bool)] = [
+            ("month-end-close", "Month-End Close Team", "Closes your books each month and lists what needs you", "coins", "green", true),
+            ("support-inbox", "Support Inbox Team", "Sorts and drafts replies to your customers", "people", "pink", true),
+            ("marketing", "Marketing Team", "A lead who plans the campaigns, and two who make them", "megaphone", "orange", false),
+            ("home", "Household Management Team", "A Household Manager with maintenance, meals, money and errands", "house", "gold", false),
+            ("deal-desk", "Deal Desk Team", "Prepares quotes and checks terms", "megaphone", "orange", true),
+            ("software", "Software Development Team", "A Product Director with product, engineering, testing, security and design", "chip", "blue", false),
+            ("trip-planner", "Trip Planner Team", "Plans a trip around what you like", "calendar", "purple", true),
+            ("job-search", "Job Search Team", "Finds openings and drafts applications", "heart", "red", true),
+        ]
+        let art = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("web/market-art")
+        var icons: [String: String] = [:]
+        for r in rows where r.own {
+            icons[r.key] = try Data(contentsOf: art.appendingPathComponent(r.key + "-icon.webp")).base64EncodedString()
+        }
+        let sample: [String: Any] = ["teams": rows.map { ["key": $0.key, "label": $0.label, "blurb": $0.blurb, "count": $0.key == "marketing" ? 3 : 4, "look": ["icon": $0.icon, "colour": $0.colour]] as [String: Any] }, "icons": icons]
+        let words = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: sample), encoding: .utf8))
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_NEWAGENT": "team", "KOSMOS_SAMPLE_TEAMS": words], dark: dark, chat: false)
+            let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Month-End Close Team'")).firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 30), "the list of teams is not showing")
+            let picked = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Marketing Team'")).firstMatch
+            XCTAssertTrue(picked.exists && picked.isSelected, "the picked team is not marked")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11194-team-list", dark: dark)
+            app.terminate()
+        }
+    }
+
     // kosmos#11129: a direct message's long-press sheet, whose Pin row says the direct chat's words.
     func testADirectMessageSheetWithPin() throws {
         try gate()
