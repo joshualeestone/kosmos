@@ -1358,12 +1358,12 @@ class RoomsPollerTest {
         second.cancelAndJoin()
     }
 
-    // MARK: kosmos#11317, a post held for an agent
+    // MARK: kosmos#11317, a post held for an agent (under Josh's #11466 ruling: nothing said unless it never reaches them)
 
     private fun mine(id: String, standing: Map<String, List<String>> = emptyMap()) =
         mapOf("kind" to "post", "id" to id, "operator" to true, "text" to "hello", "at" to "2026-10-22T15:09:00.000Z") + standing
     private val heldReply = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m9", "outcomes" to mapOf("eli" to "held"))))
-    private val heldSaid = "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."
+    private val lostSaid = "Posted, not to everyone. This did not reach Eli within a day."
 
     /** The room "spring" read once, then "hello" posted and held for Eli; [test] scripts the reads after it. */
     private fun withHeldPost(afterwards: BoardReply = heldReply, test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
@@ -1383,47 +1383,48 @@ class RoomsPollerTest {
     private suspend fun RoomsPoller.says(line: String?) {
         withTimeout(5_000) { while (boxes.value["spring"]?.line != line) yield() }
     }
-
-    @Test fun aHeldPostIsSaidAndTheNextReadsTakeItBack() = withHeldPost { p, read ->
-        assertEquals(RoomsPoller.Box(line = heldSaid, held = true), p.boxes.value["spring"])
-        withTimeout(5_000) { while (p.room.value?.rows?.size != 2) yield() }
+    /** Lets the read of [rows] rows land, then a few turns more, so a line it would write has been written. */
+    private suspend fun RoomsPoller.readIn(rows: Int) {
+        withTimeout(5_000) { while (room.value?.rows?.size != rows) yield() }
         repeat(20) { yield() }
-        assertEquals("a read while it still waits changes nothing", heldSaid, p.boxes.value["spring"]?.line)
-        p.setDraft("spring", "the next one")
-        assertEquals("typing does not hide it", heldSaid, p.boxes.value["spring"]?.line)
-        read(reply(null, 500))
-        withTimeout(5_000) { while (p.room.value?.failed != true) yield() }
-        assertEquals("a failed read says nothing new", heldSaid, p.boxes.value["spring"]?.line)
-        read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli")))))
-        p.says("Eli has it now.")
-        assertTrue("still spoken and kept while typing", p.boxes.value["spring"]!!.held)
     }
 
-    @Test fun aNewerPostsLineIsNeverReplacedByTheOlderPostsNews() =
+    @Test fun aHeldPostSaysNothingAndReachingThemSaysNothing() = withHeldPost { p, read ->
+        assertEquals("nothing under the box for the hold", RoomsPoller.Box(), p.boxes.value["spring"])
+        p.readIn(2)
+        assertNull("a read while it still waits says nothing", p.boxes.value["spring"]?.line)
+        read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli"))), mine("m10")))
+        p.readIn(3)
+        assertNull("reaching them says nothing", p.boxes.value["spring"]?.line)
+    }
+
+    @Test fun aHeldPostThatNeverReachesThemSaysSoAndTypingKeepsIt() = withHeldPost { p, read ->
+        p.readIn(2)
+        p.setDraft("spring", "the next one")
+        read(reply(null, 500))
+        withTimeout(5_000) { while (p.room.value?.failed != true) yield() }
+        assertNull("a failed read says nothing", p.boxes.value["spring"]?.line)
+        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli")))))
+        p.says(lostSaid)
+        assertTrue("spoken and kept while typing", p.boxes.value["spring"]!!.stays)
+        p.setDraft("spring", "the next one, again")
+        assertEquals(lostSaid, p.boxes.value["spring"]?.line)
+    }
+
+    @Test fun aNewerPostsLineIsNeverReplacedByTheOlderPostsFailure() =
         withHeldPost(afterwards = reply(mapOf("error" to "it is quiet hours"), 403)) { p, read ->
             p.submit(mac, "spring", "another")
             assertEquals(RoomsPoller.Box(line = "Not posted. It is quiet hours."), p.boxes.value["spring"])
-            read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli"))), mine("m10")))
-            withTimeout(5_000) { while (p.room.value?.rows?.size != 3) yield() }
-            repeat(20) { yield() }
+            read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
+            p.readIn(3)
             assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
         }
 
-    @Test fun anotherComputerForgetsAHeldPost() = withHeldPost { p, _ ->
+    @Test fun anotherComputerForgetsAHeldPost() = withHeldPost { p, read ->
         p.macIs("https://other.kosmosplus.com/")
         assertNull(p.boxes.value["spring"])
-    }
-
-    @Test fun theNamesAreOfTheRoomPostedInWhateverIsOpenWhenTheAnswerComes() = runBlocking {
-        val session = CompletableDeferred<String>()
-        val p = RoomsPoller({ heldReply }, { session.await() })
-        p.open("spring", mapOf("eli" to "Eli"))
-        val post = launch { p.submit(mac, "spring", "hello") }
-        repeat(5) { yield() }
-        p.open("autumn", mapOf("gus" to "Gus"))   // while the post still waits for its session
-        session.complete("tok")
-        post.join()
-        assertEquals(heldSaid, p.boxes.value["spring"]?.line)
-        assertNull("the other room says nothing", p.boxes.value["autumn"]?.line)
+        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli")))))
+        repeat(40) { yield() }
+        assertNull("nor is its failure said there", p.boxes.value["spring"]?.line)
     }
 }

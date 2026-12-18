@@ -883,7 +883,7 @@ object Rooms {
     // MARK: posting (the board's pjPostSend)
 
     sealed class PostResult {
-        /** Kept. [note]: the Mac's sentence when an @word named two agents. [held]: an agent has not got it yet (kosmos#11317). */
+        /** Kept. [note]: the Mac's sentence when an @word named two agents. [held]: the quiet follower when it is held for an agent (kosmos#11317). */
         data class Posted(val note: String?, val held: HeldSay? = null) : PostResult()
         /** Not kept: the Mac's own sentence. The words go back in the box. */
         data class Refused(val why: String) : PostResult()
@@ -967,80 +967,47 @@ object Rooms {
         if (list.size < 2) list.joinToString("") else list.dropLast(1).joinToString(", ") + " and " + list.last()
 
     /**
-     * The board's pjReceiptSentence: one clause per real state. "Placed with" only when it is not the whole story; a
-     * state this build does not know reads as not confirmed.
+     * kosmos#11317, under Josh's #11466 ruling (2026-12-18: "the user never needs to know" a message waits; Splinter 07:52:
+     * a held agent counts as placed): a post the Mac holds for an agent says nothing about it, then or as it reaches them.
+     * The post is followed quietly all the same, so that one that never reaches an agent says so once the Mac gives up
+     * (`missed`, after a day), as a failure. [said] is the line the room showed when this was last written (the post's
+     * own note, or null), so a newer line (another post, a refusal) is never replaced; [lost] the agents already said.
      */
-    fun receipt(outcomes: Map<String, String>, names: Map<String, String>): String {
-        fun of(want: (String) -> Boolean) = outcomes.filterValues(want).keys.map { names[it] ?: it }
-        val placed = of { it == "placed" }
-        val held = of { it == "held" }
-        val couldNot = of { it == "could_not" }
-        val unconfirmed = of { it != "placed" && it != "held" && it != "could_not" }
-        return listOfNotNull(
-            if (placed.isNotEmpty() && placed.size < outcomes.size) "Placed with " + joinNames(placed) + "." else null,
-            if (unconfirmed.isNotEmpty()) joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent." else null,
-            if (held.isNotEmpty()) joinNames(held) + (if (held.size == 1) " has" else " have") +
-                " not got it yet; Kosmos passes it on as soon as it can." else null,
-            if (couldNot.isNotEmpty()) joinNames(couldNot) + " could not be reached." else null,
-        ).joinToString(" ")
+    data class HeldSay(val id: String, val held: List<String>, val said: String?, val lost: List<String> = emptyList())
+
+    /** The quiet follower for a kept post's `delivery`, or null when it held nobody or named no post. */
+    fun heldSay(delivery: Map<*, *>?, note: String?): HeldSay? {
+        val outcomes = (delivery?.get("outcomes") as? Map<*, *>).orEmpty()
+        val held = outcomes.entries.filter { it.value == "held" }.mapNotNull { it.key as? String }
+        val id = text(delivery?.get("id"))
+        if (held.isEmpty() || id == null) return null
+        return HeldSay(id, held, note)
     }
 
-    /**
-     * kosmos#11317: a post the Mac kept but holds for an agent (delivery.outcomes `held`). The line under the box says so,
-     * and each later read of the room takes it back as the post reaches them (the board's pjHeldSayFrom/pjHeldSayNext,
-     * the iPhone's HeldSay). [said] is the line as last written, so a newer line is never replaced. [id] null: the answer
-     * named no post, so the line is said and not followed.
-     */
-    data class HeldSay(val id: String?, val held: List<String>, val outcomes: Map<String, String>, val note: String, val said: String)
-
-    /** The line and its tracker for a kept post's `delivery`, or null when it held nobody. */
-    fun heldSay(delivery: Map<*, *>?, note: String?, names: Map<String, String>): HeldSay? {
-        val outcomes = (delivery?.get("outcomes") as? Map<*, *>).orEmpty().entries
-            .mapNotNull { (k, v) -> (k as? String)?.let { it to (v as? String).orEmpty() } }.toMap()
-        val held = outcomes.filterValues { it == "held" }.keys.toList()
-        if (held.isEmpty()) return null
-        val whole = outcomes.values.all { it == "placed" || it == "held" }
-        val said = listOf(if (whole) "Posted." else "Posted, not to everyone.", receipt(outcomes, names), note.orEmpty())
-            .filter { it.isNotEmpty() }.joinToString(" ")
-        return HeldSay(text(delivery?.get("id")), held, outcomes, note.orEmpty(), said)
-    }
-
-    /** After a read: the tracker to keep, the line to show (null: none), and whether the line changed. */
+    /** After a read: the follower to keep, the line to show (null: none), and whether the line changed. */
     data class HeldStep(val track: HeldSay?, val line: String?, val changed: Boolean)
 
     /**
-     * One read of the room, for the line under the box ([shown]). A tracker whose line is no longer the one shown (a newer
-     * post, a refusal) is dropped, never replaces it. A read that does not hold the post changes nothing. An agent in the
-     * post's `given` has it now; one in `missed` never got it; one in neither (off the record) only loses its clause.
+     * One read of the room, for the line under the box ([shown]). A follower whose line is no longer the one shown (a newer
+     * post, a refusal) is dropped; an empty box (the person typed over the note) is not a newer line. A read that does not
+     * hold the post changes nothing. An agent that reaches `given`, or leaves the record, is dropped quietly; only one in
+     * `missed` is said, as the board says it (pjHeldSayNext): "This did not reach X within a day."
      */
     fun heldStep(track: HeldSay?, shown: String?, rows: List<Row>, names: Map<String, String>): HeldStep {
-        if (track?.id == null || shown != track.said) return HeldStep(null, shown, false)
+        if (track == null || (shown != null && shown != track.said)) return HeldStep(null, shown, false)
         val row = rows.firstOrNull { it.kind == Kind.POST && it.id == track.id } ?: return HeldStep(track, shown, false)
         val still = track.held.filter { it in row.waiting }
         if (still.size == track.held.size) return HeldStep(track, shown, false)
-        val settled = track.held - still.toSet()
-        val got = settled.filter { it in row.given }
-        val lost = settled.filter { it !in row.given && it in row.missed }
-        fun who(list: List<String>) = joinNames(list.map { names[it] ?: it })
-        // The rest of the post's own receipt stays (who could not be reached), without the agents this read settled.
-        val outcomes = track.outcomes - settled.toSet()
-        val whole = outcomes.values.all { it == "placed" || it == "held" }
-        val rest = receipt(outcomes, names)
-        val line = listOfNotNull(
-            if (!whole || lost.isNotEmpty()) "Posted, not to everyone." else null,
-            if (got.isNotEmpty()) who(got) + (if (got.size == 1) " has it now." else " have it now.") else null,
-            if (lost.isNotEmpty()) "This did not reach " + who(lost) + " within a day." else null,
-            rest, track.note,
-        ).filter { it.isNotEmpty() }.joinToString(" ")
-        val next = if (still.isEmpty()) null else track.copy(held = still, outcomes = outcomes, said = line)
-        return HeldStep(next, line.ifEmpty { null }, true)
+        val newlyLost = track.held.filter { it !in still && it !in row.given && it in row.missed }
+        val lost = track.lost + newlyLost
+        val line = if (newlyLost.isEmpty()) shown
+            else "Posted, not to everyone. This did not reach " + joinNames(lost.map { names[it] ?: it }) + " within a day."
+        val next = if (still.isEmpty()) null else track.copy(held = still, said = line, lost = lost)
+        return HeldStep(next, line, newlyLost.isNotEmpty())
     }
 
-    /**
-     * No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. [names]:
-     * session to shown name, for the line of a post held for an agent.
-     */
-    fun postResult(status: Int, body: Map<String, Any?>?, names: Map<String, String> = emptyMap()): PostResult {
+    /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
+    fun postResult(status: Int, body: Map<String, Any?>?): PostResult {
         if (status == 0) return PostResult.Unsure
         val error = text(body?.get("error"))
         val d = body?.get("delivery") as? Map<*, *>
@@ -1058,7 +1025,7 @@ object Rooms {
         // here, and its own wording for a page (pageNote) is preferred.
         val ambiguous = d["ambiguousNote"] as? String
         val note = if (ambiguous == null || d["noteIsHeld"] == true) null else text(d["pageNote"] as? String ?: ambiguous)
-        return PostResult.Posted(note, heldSay(d, note, names))
+        return PostResult.Posted(note, heldSay(d, note))
     }
 
     /** What a post that did not go says (the iPhone's roomPostLine); [unsureLine] is the longer one under the box. */
