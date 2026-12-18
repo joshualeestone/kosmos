@@ -22,7 +22,12 @@
   part of it.
 - Not covered: fewer than 16 numbers left together. That can happen at the point where a very long line is cut, at the
   start of the log's window, and where another process writes into the middle of a printed list. Nor numbers with
-  something else between them (colour codes, the names in `{"0":109}`), more than 64 characters apart, or in hex.
+  something else between them (colour codes, the names in `{"0":109}`), more than 64 characters apart, or in hex. Nor
+  lists with spaces only between the numbers (`[104 101 108]`, as Go and numpy print bytes), signed bytes from -128 to
+  127 (Java's `Arrays.toString`, an `Int8Array`), or a line break written out twice over (`\\n`, JSON inside JSON).
+  These stay out on purpose: the rule is kept narrow so ordinary lines are never masked, and space-only lists of numbers
+  are common in logs.
+- Once 16 numbers in a row qualify, the whole list they are in is masked, its small numbers around them included.
 
 ## Tests
 `engine/byteruns.test.js`: a made-up key as numbers in each of the three places, on one line and as Node prints it over

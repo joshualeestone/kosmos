@@ -119,7 +119,14 @@ test('a very long text is read in little time and does not overflow', () => {
 });
 
 const same = { redactText: (t) => t, redactDeep: (v) => v };
-const build = (inputs) => JSON.stringify(diagnostics.build({ cards: [], ...inputs }));
+const build = (inputs) => JSON.stringify(diagnostics.build({ cards: [], now: new Date('2026-01-01T00:00:00.000Z'), ...inputs }));
+// Every text in the file that holds `word`: a check on them alone cannot be met by a number elsewhere in the file.
+const textsWith = (file, word) => {
+  const found = [];
+  const walk = (v) => { if (typeof v === 'string') { if (v.includes(word)) found.push(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(JSON.parse(file));
+  return found;
+};
 // A real card from the real producer (fixture-discipline.test.js: no hand-built cards); a case changes only its name.
 const REAL_CARD = (() => {
   const board = fleet.install([fleet.agent('made-up-agent', { runner: 'claude' })]);
@@ -159,12 +166,14 @@ test('a line that was cut when it was stored still says so when a run in it is m
 
 test('in the diagnostics file a labelled run leaves none of its numbers', () => {
   const file = build({ fileLines: ['secret: [' + run(MIN_RUN) + ']'] });   // the real redactor
-  assert.ok(file.includes('secret') && !/100/.test(file), file);
+  const texts = textsWith(file, 'secret');
+  assert.ok(texts.length && texts.every((t) => !/100/.test(t)), file);
 });
 
 test('in a card a labelled run leaves none of its numbers either', () => {
   const file = build({ cards: [{ ...REAL_CARD, name: 'secret: [' + run(MIN_RUN) + ']' }] });   // the real redactor
-  assert.ok(file.includes('made-up-agent') && !/100/.test(file), file);
+  const texts = textsWith(file, 'secret');
+  assert.ok(file.includes('made-up-agent') && texts.length && texts.every((t) => !/100/.test(t)), file);
 });
 
 test('the diagnostics file masks a run in a card as well as in the log', () => {

@@ -49,7 +49,7 @@ function maskByteRuns(text, mark) {
    keeps its place, with `mark` for its part of the run. `lead` matches what a line may start with before its own text
    (a log line's time), which does not end a run. */
 function maskByteRunLines(lines, mark, lead) {
-  const parts = lines.map((line) => { const m = lead && lead.exec(line); return m ? [m[0], line.slice(m[0].length)] : ['', line]; });
+  const parts = lines.map((line) => { const m = lead && line.match(new RegExp(lead.source, lead.flags.replace(/[gy]/g, ''))); return m ? [m[0], line.slice(m[0].length)] : ['', line]; });
   const runs = byteRuns(parts.map((p) => p[1]).join('\n'));
   if (!runs.length) return lines;
   let start = 0, r = 0;
