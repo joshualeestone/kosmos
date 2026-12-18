@@ -78,6 +78,7 @@ const SETTINGS_FILES = Object.freeze([
   'settings.json',          // time zone, text size, hand-off, the waiting badge and similar (engine/store.js settingsPath)
   'you.json',               // "About you": the person's answers (engine/you.js)
   'agent-stars.json',       // starred agents (engine/stars.js)
+  'agent-notify.json',      // agents whose notifications are muted (engine/agentnotify.js, kosmos#11485)
   'agent-language.json',    // the language agents write in (engine/personlanguage.js)
   'styles.json',            // the chosen style (engine/styles.js)
   'policy.json',            // AI policies (engine/policy.js)

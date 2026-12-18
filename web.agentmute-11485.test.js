@@ -76,3 +76,21 @@ test('#11485 the chat header carries the mute button, off by default', () => {
   const mute = PAGE.indexOf('id="d-mute"');
   assert.ok(conv > -1 && mute > conv && mute - conv < 2000, 'the mute button is not beside read-aloud');
 });
+
+test('#11485 a late poll with the old level does not undo a press: the chosen level is held, then the row decides', () => {
+  const make = new Function('now', [
+    'var AGENT_MUTE_HELD = null; var AGENT_MUTE_HOLD_MS = 8000;',
+    'var Date = { now: () => now.t };',
+    page.lift(SCRIPT, 'agentMutedNow'),
+    'return { muted: agentMutedNow, hold: (h) => { AGENT_MUTE_HELD = h; } };',
+  ].join('\n'));
+  const now = { t: 1000000 };
+  const m = make(now);
+  const late = row('ada', 0);   // a status answer written before the save: no notify on it
+  assert.equal(m.muted(late), false, 'CONTROL: with nothing held, the row decides');
+  m.hold({ name: CARDS.ada.sessionName, notify: 'muted', at: now.t });
+  assert.equal(m.muted(late), true, 'a late row undid the press');
+  assert.equal(m.muted(row('bo', 0)), false, 'the hold leaked onto another agent');
+  now.t += 8001;
+  assert.equal(m.muted(late), false, 'the hold never ended, so the board could never correct the page');
+});

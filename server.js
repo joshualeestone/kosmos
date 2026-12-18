@@ -8012,6 +8012,7 @@ function withAgentSortFields(list, supplied) {
       }
     }
   }
+  const mutedAgents = new Set(require('./engine/agentnotify').read().muted);   // kosmos#11485: one read per poll, not per agent
   return (list || []).map((a) => {
     const key = a && (a.sessionName || a.name);
     const dm = (direct === null || direct === undefined) ? null
@@ -8048,7 +8049,7 @@ function withAgentSortFields(list, supplied) {
       ...a,
       dmUnread: dm === null ? null : dm.unread,
       openAckDue: require('./engine/needsyouack').due(a.sessionName),   // kosmos#8024: opening this chat has a needs-you to acknowledge
-      ...(require('./engine/agentnotify').level(a.sessionName) === 'muted' ? { notify: 'muted' } : {}),   // kosmos#11485: absent = all
+      ...(a && mutedAgents.has(a.sessionName) ? { notify: 'muted' } : {}),   // kosmos#11485: absent = all
       lastTalkedAt: readableTalk ? latest([at(dm.lastAt), mentionAt]) : null,
       lastActiveAt: readableActive ? latest([at(dm.lastAgentAt), postAt, workAt]) : null,
       createdAt,
