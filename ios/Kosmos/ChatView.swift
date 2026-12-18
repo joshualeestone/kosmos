@@ -1232,7 +1232,10 @@ struct ChatView: View {
             if diagRing.count > 80 { diagRing.removeFirst(diagRing.count - 80) }
         }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TRACE"] == "1" {
+        let traceMode = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_TRACE"]
+        // DIAGNOSTIC ONLY kosmos#11440: mode 2 writes only the list's layouts at a new height (the keyboard catch-up), so the
+        // trace's own file writes change the timing as little as possible.
+        if traceMode == "1" || (traceMode == "2" && (said.hasPrefix("uikit list: laid out at a new height") || said.hasPrefix("uikit list: 0.5 s later"))) {
             let text = String(format: "TRACE %.2f ", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + said + "\n"
             // Appended to Documents/trace.txt, pulled out with simctl get_app_container (stderr never reached a file).
             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("trace.txt")

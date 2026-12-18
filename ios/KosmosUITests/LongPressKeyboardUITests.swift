@@ -14,7 +14,7 @@ final class LongPressKeyboardUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(sample) { _, new in new }
         if env["KOSMOS_LP_CONTROL"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOPANEL"] = "1" }
-        if env["KOSMOS_UI_TRACE"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1" }   // DIAGNOSTIC ONLY kosmos#11440
+        if env["KOSMOS_UI_TRACE"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "2" }   // DIAGNOSTIC ONLY kosmos#11440: new-height layouts only
         app.launch()
         if sample["KOSMOS_SAMPLE_OPEN"] != nil { UIKitListArm.assertDrawn(app) }   // a room is not drawn by ChatList
         return app
