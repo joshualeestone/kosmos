@@ -1542,9 +1542,9 @@ class RoomsPollerTest {
     private val heldReply = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m9", "outcomes" to mapOf("eli" to "held"))))
 
     /** The room "spring" read once, then "hello" posted and held for Eli; [test] scripts the reads after it. */
-    private fun withHeldPost(afterwards: BoardReply = heldReply, test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
+    private fun withHeldPost(test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
         var next = room(postRow("m1", 1))
-        val posts = ArrayDeque(listOf(heldReply, afterwards))
+        val posts = ArrayDeque(listOf(heldReply))
         val p = RoomsPoller({ r ->
             when { r.url.endsWith("/seen") -> reply(mapOf("ok" to true)); r.method == "POST" -> posts.removeFirst(); else -> next }
         }, { "tok" }, sleep = { awaitCancellation() })
@@ -1555,9 +1555,6 @@ class RoomsPollerTest {
         p.submit(mac, "spring", "hello")
         test(p) { next = it; p.wake() }
         job.cancelAndJoin()
-    }
-    private suspend fun RoomsPoller.says(line: String?) {
-        withTimeout(5_000) { while (boxes.value["spring"]?.line != line) yield() }
     }
     /** Lets the read of [rows] rows land, then a few turns more, so a line it would write has been written. */
     private suspend fun RoomsPoller.readIn(rows: Int) {

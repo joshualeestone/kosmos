@@ -19,6 +19,14 @@ main once both landed, and Android said something under the box that the board n
 The send receipt "Posted, not to everyone. " at web/index.html (pjPostSend's receipt) is a different line: Android's
 under-box follower mirrored pjHeldSayNext, not the receipt. Android's receipt path is untouched.
 
+The iPhone still keeps its under-box tracker (ios/Kosmos/BoardRoom.swift, roomHeldStep) on purpose: its room row
+does not draw `missed`, so per .claude/plans/roomquiet-10858.md the tracker is the only place an iPhone user hears of
+a miss. Android's row does draw it (Rooms.missedLine), so Android follows the board here, not the iPhone. That
+difference is deliberate: do not "fix" Android back to the iPhone's line.
+
+TalkBack: the miss was announced when it arrived (a spoken line under the box); now it is read with the post
+(Rooms.spoken includes missedLine), as on the board, where pjWaitingTag is not a live region either.
+
 ## Done when
 
 1. Android says nothing under the box about a held post, at the press or on any later read, including one that never
