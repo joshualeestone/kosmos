@@ -142,9 +142,9 @@ struct ChatList: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
             if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, !(v is UIScrollView),
                v.isDescendant(of: self) { return true }
-            return List.uikitSimultaneous.map { $0(self, List.simultaneousSelector, g, o) } ?? false
+            return List.uikitSimultaneous.map { $0(self, List.simultaneousSelector, g, o).boolValue } ?? false
         }
-        private typealias SimultaneousIMP = @convention(c) (AnyObject, Selector, UIGestureRecognizer, UIGestureRecognizer) -> Bool
+        private typealias SimultaneousIMP = @convention(c) (AnyObject, Selector, UIGestureRecognizer, UIGestureRecognizer) -> ObjCBool
         private static let simultaneousSelector = NSSelectorFromString("gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:")
         // UICollectionView's own implementation, if it has one (it is not public API). Without one, false is what UIKit
         // assumes when a delegate does not answer.
