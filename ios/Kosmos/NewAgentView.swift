@@ -437,10 +437,7 @@ struct NewAgentView: View {
         defer { loadingTeams = false }
         teamsFailed = false
         let got = await client.throughMac { NewTeam.teamsRequest(mac: $0) }
-        if let got, (200...299).contains(got.1.statusCode), let list = NewTeam.parseTeams(got.0) {
-            teams = list
-            teamIcons = [:]; teamIconsAsked = []   // kosmos#11194: a fresh list asks its rows for their icons again
-        } else { teamsFailed = true }
+        if let got, (200...299).contains(got.1.statusCode), let list = NewTeam.parseTeams(got.0) { teams = list } else { teamsFailed = true }
         // The project menu's existing projects, and the names a new one must not take. A team opened before they
         // arrived has its new project's name worked out again.
         let pj = await client.throughMac { Board.projectsRequest(mac: $0) }
