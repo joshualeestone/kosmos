@@ -31,12 +31,15 @@ VoiceOver does not run on a simulator, so this shows the app ASKED for focus on 
 kept the value. It cannot show VoiceOver moving, or whether the announcement posted just before is cut short. That half of
 the card stays for a phone with build 91 or later.
 Also: each line added to the report is a state change, so the Debug app redraws the chat once per focus set, which a
-release build does not. A rebuild-timing fault in the strip could be hidden or caused by those redraws. The `now ...` lines are printed as a UI-NOTE and not asserted: without
-VoiceOver, SwiftUI may not keep an accessibility focus value, and that is a fact to record, not a failure.
+release build does not. A rebuild-timing fault in the strip could be hidden or caused by those redraws.
+The report records only what the app set, not what the `@AccessibilityFocusState` binding then held. An earlier version
+also watched the binding with `onChange(of: pinFocus)` in the chat's body. On CI that made EndPullUITests time out reading
+the screen, on three runs of this branch, while main and every other branch passed them, and the binding never changed on a
+simulator anyway. It was removed, and a LogicTests source check keeps it out.
 
 ## Rejected
 
-- Asserting the `now` lines: would fail on a simulator for a reason that says nothing about a phone.
+- Watching the focus binding in the chat's body (`onChange(of: pinFocus)`): it broke the end-pull UI checks on CI (above).
 - Running it on the fleet Mac's simulator: not allowed while Josh uses Kosmos. CI only.
 
 ## Kill condition
