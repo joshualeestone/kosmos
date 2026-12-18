@@ -23,6 +23,7 @@ struct RoomView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#11267: the swipe viewer's "3 of 6" at the app's size
     @State private var draft = ""
+    @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
     // kosmos#7348: the box's text at the last post and when, so the box filling back with it is cleared again (as the chat).
     @State private var lastSent: (text: String, at: Date)?
     // kosmos#7346 review: the reason a Send could not post, and the box text it was about; any other text clears it.
@@ -2443,6 +2444,16 @@ struct RoomView: View {
 
     private var composer: some View {
         VStack(spacing: 0) {
+            if let words = giphyWords {
+                GiphyPreview(words: words, scope: .project, owner: project.id, client: client,
+                             send: { copied in
+                                 // A room post goes on its way and says what became of it in the room, as any post does.
+                                 await store.post(copied.text, to: project.id, replyTo: nil, files: [Board.Attached(id: copied.id, name: copied.name)])
+                                 return true
+                             },
+                             close: { giphyWords = nil })
+                    .padding(.bottom, 6)
+            }
             if let r = replying {
                 HStack(spacing: 8) {
                     Text("Replying to \(displayName(r)): \(r.text.components(separatedBy: "\n").first ?? "")")
@@ -2671,6 +2682,14 @@ struct RoomView: View {
     // the store (RoomStore.returned), which keeps them if the person has left the room or typed something since.
     private func send() {
         guard canPost else { return }
+        // kosmos#11478: `/giphy <words>` posts nothing; it opens the preview. Words it would refuse stay in the box.
+        if let words = Giphy.command(draft) {
+            if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; Self.say(why); return }
+            client.attachLine[attachKey] = nil
+            draft = ""
+            giphyWords = words
+            return
+        }
         phoneWarned = nil
         if trayOpen { PhotoTrayMotion.change(overKeyboard: false) { trayOpen = false } }   // kosmos#8045: posted, back to reading
         dictation.stop()   // kosmos#7268 review 1: before the box is cleared, so no late result brings the words back

@@ -207,14 +207,16 @@ enum Giphy {
         guard status == 200, obj["ok"] as? Bool == true else { return .unanswered }
         if obj["gif"] is NSNull || obj["gif"] == nil { return .none }
         guard let g = obj["gif"] as? [String: Any], let id = g["id"] as? String, !id.isEmpty,
-              let p = g["preview"] as? [String: Any], let src = p["src"] as? String, src.hasPrefix("/api/gifs/image?url="),
+              let p = g["preview"] as? [String: Any], let src = p["src"] as? String, src.hasPrefix(imagePrefix),
               let w = p["width"] as? Int, let h = p["height"] as? Int, w > 0, h > 0,
               let s = g["send"] as? [String: Any], let url = s["url"] as? String, url.hasPrefix("https://") else { return .unanswered }
         return .gif(Gif(id: id, title: g["title"] as? String ?? "", preview: src, width: w, height: h, sendURL: url))
     }
+    static let imagePrefix = "/api/gifs/image?url="
     static func imageRequest(mac: URL, gif: Gif) -> URLRequest? {
-        guard gif.preview.hasPrefix("/api/gifs/image?url="), let u = URL(string: gif.preview, relativeTo: mac) else { return nil }
-        return URLRequest(url: u.absoluteURL)
+        guard gif.preview.hasPrefix(imagePrefix), let u = URL(string: gif.preview, relativeTo: mac) else { return nil }
+        let r = URLRequest(url: u.absoluteURL)
+        return r
     }
     /// A GIF's bytes start GIF87a or GIF89a; anything else (an older board's page, say) is not shown.
     static func isGif(_ data: Data) -> Bool {
@@ -232,7 +234,8 @@ enum Giphy {
         guard !owner.isEmpty, owner.count <= 200,
               let name = owner.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))),
               let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words]) else { return nil }
-        var r = URLRequest(url: URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)!.absoluteURL)
+        let url = URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)!.absoluteURL
+        var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = body
