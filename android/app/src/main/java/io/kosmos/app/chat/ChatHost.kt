@@ -319,13 +319,15 @@ fun ChatHost(
         macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
         files = files, previews = previews,
         gif = gif,
-        // In the poller's own scope, as a typed send: the GIF's message goes on if the chat closes meanwhile.
+        // The bubble stands at the tap or the preview keeps the GIF (ChatPoller.queue); the post then runs in the poller's
+        // own scope, as a typed send, so it goes on if the chat closes meanwhile. A chat left open across clear() (an
+        // account change) takes nothing.
         onSendGif = { id, text ->
             val scope = ChatPollers.scope(poller)
-            ChatHaptics.sending(view) {
-                if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
-                else scope.async { poller.send(text, attachments = listOf(id)) }.await()
-            }
+            val queued = if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) null
+                else poller.queue(text, attachments = listOf(id))
+            if (queued == null) { ChatHaptics.failed(view); false }
+            else { ChatHaptics.sent(view); scope.launch { poller.deliverQueued(queued) }; true }
         },
         modifier = modifier,
     )

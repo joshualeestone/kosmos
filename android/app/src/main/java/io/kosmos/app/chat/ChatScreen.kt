@@ -264,8 +264,8 @@ fun ChatScreen(
     onPull: (suspend () -> Unit)? = null,
     /** kosmos#11478: this chat's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
     gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
-    /** The preview's Send, with the GIF's copy: sent as a message carrying it. */
-    onSendGif: suspend (attachment: String, text: String) -> Unit = { _, _ -> },
+    /** The preview's Send, with the GIF's copy: sent as a message carrying it; false when the chat did not take it. */
+    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -411,7 +411,8 @@ fun ChatScreen(
         val note = blocked ?: state.note
         if (gif != null) GifPreviewCard(
             gif, GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary, accent = p.send, onAccent = p.ground),
-            onSend = { gif.send(blocked = onHoldForPress) { id, text -> onSendGif(id, text) } },
+            // Whether it went is the chat's own answer at the tap (ChatPoller.queue), so nothing is asked beforehand.
+            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text) } },
             onCancelled = { runCatching { field.requestFocus() } },
         )
         Composer(

@@ -321,7 +321,13 @@ fun RoomsHost(
             // In the poller's own scope, which a rotation does not end: the post is neither lost nor given back twice.
             onPost = { words -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, words) } },
             gif = gif,
-            onSendGif = { id, said -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, said, listOf(id)) } },
+            // Started undispatched, so submit's one-post-at-a-time check runs at the tap: no post can start in between.
+            onSendGif = { id, said ->
+                val roomScope = RoomsPollers.scope(poller)
+                if (poller.boxes.value[project.id]?.sending == true || roomScope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
+                else { roomScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { poller.submit(mac!!, project.id, said, listOf(id)) }; true }
+            },
+            gifBlocked = { poller.boxes.value[project.id]?.sending == true },
             previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },

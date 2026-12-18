@@ -99,11 +99,12 @@ class GifPreviewer<T>(
     }
 
     /**
-     * Send: copies the GIF into the conversation's attachments, closes the preview, and hands the copy to [post] (the
-     * composer's own send, which shows it like any message the person sends). [blocked] names a send already in the air:
-     * the preview then stays, to send again.
+     * Send: copies the GIF into the conversation's attachments, then hands the copy to [post] (the composer's own send,
+     * which shows it like any message the person sends) and closes. [blocked] is asked before the copy and again after
+     * it: true keeps the preview, with its copy, to send again. [post] answers at once whether the composer took it;
+     * false also keeps the preview and its copy, so a GIF is never dropped with nothing said.
      */
-    fun send(blocked: () -> Boolean, post: suspend (attachment: String, text: String) -> Unit) {
+    fun send(blocked: () -> Boolean, post: (attachment: String, text: String) -> Boolean) {
         val start = _state.value ?: return
         val p = start.preview
         if (!p.sendOn) return
@@ -129,16 +130,14 @@ class GifPreviewer<T>(
                 }
                 _state.value = now.copy(preview = now.preview.copy(sending = false, copied = copy))
             }
-            // The copy took time: a send started meanwhile keeps the preview, with its copy, to send again.
-            if (blocked()) {
+            val kept = copy ?: return@launch
+            if (blocked() || !post(kept.attachment, kept.text)) {
                 val now = _state.value ?: return@launch
-                _state.value = now.copy(preview = now.preview.copy(busy = false, line = Gifs.stillSending))
+                _state.value = now.copy(preview = now.preview.copy(busy = false, copied = kept, line = Gifs.stillSending))
                 return@launch
             }
-            val kept = copy ?: return@launch
             _state.value = null
             job = null
-            post(kept.attachment, kept.text)
         }
     }
 }

@@ -239,7 +239,7 @@ class GifsTest {
         val g = previewer(b)
         g.open("w")
         val posted = mutableListOf<Pair<String, String>>()
-        g.send({ false }) { id, text -> posted += id to text }
+        g.send({ false }) { id, text -> posted += id to text; true }
         assertEquals(listOf("f00d" to "GIF: w (Powered by GIPHY)"), posted)
         assertNull("the preview is gone once sent", g.state.value)
         assertEquals("https://studio.kosmosplus.com/api/agent/dana/gif", b.asked[1].url)
@@ -251,7 +251,7 @@ class GifsTest {
         val g = previewer(b)
         g.open("w")
         var posted = false
-        g.send({ false }) { _, _ -> posted = true }
+        g.send({ false }) { _, _ -> posted = true; true }
         assertFalse(posted)
         val p = g.state.value!!.preview
         assertEquals("Could not send: we could not fetch that GIF.", p.line)
@@ -264,12 +264,51 @@ class GifsTest {
         g.open("w")
         var busy = true
         val posted = mutableListOf<String>()
-        g.send({ busy }) { id, _ -> posted += id }
+        g.send({ busy }) { id, _ -> posted += id; true }
         assertEquals("Still sending. Press Send again in a moment.", g.state.value!!.preview.line)
         assertEquals("nothing copied while a send is in the air", 1, b.asked.size)
         busy = false
-        g.send({ busy }) { id, _ -> posted += id }
+        g.send({ busy }) { id, _ -> posted += id; true }
         assertEquals(listOf("f00d"), posted)
+    }
+
+    /** A send that starts while the copy is on its way: the preview stays with its copy, and the next Send posts that
+     *  copy without copying again. */
+    @Test fun aSendStartedDuringTheCopyKeepsThePreviewAndItsCopy() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val asked = mutableListOf<BoardRequest>()
+        val replies = ArrayDeque(listOf(ok(found())))
+        val g = GifPreviewer(mac, Gifs.Scope.PROJECT, "website", { "tok" },
+            ask = { r -> asked += r; replies.removeFirstOrNull() ?: gate.await() },
+            fetch = { BoardBytes(200, "image/gif", gif89) }, decode = { "drawn" },
+            runIn = CoroutineScope(Job() + Dispatchers.Unconfined))
+        g.open("w")
+        var busy = false
+        val posted = mutableListOf<String>()
+        g.send({ busy }) { id, _ -> posted += id; true }
+        busy = true   // a typed post went while the copy was being made
+        gate.complete(ok(mapOf("ok" to true, "attachment" to mapOf("id" to "f00d"), "text" to "GIF: w (Powered by GIPHY)")))
+        assertTrue("nothing posted over the post in the air", posted.isEmpty())
+        val kept = g.state.value!!.preview
+        assertEquals("Still sending. Press Send again in a moment.", kept.line)
+        assertEquals("f00d", kept.copied?.attachment)
+        assertTrue(kept.sendOn)
+        busy = false
+        g.send({ busy }) { id, _ -> posted += id; true }
+        assertEquals(listOf("f00d"), posted)
+        assertEquals("copied once: search and one copy", 2, asked.size)
+        assertNull(g.state.value)
+    }
+
+    @Test fun aComposerThatDoesNotTakeTheGifKeepsThePreview() {
+        val b = Board(ok(found()), ok(mapOf("ok" to true, "attachment" to mapOf("id" to "f00d"), "text" to "GIF: w (Powered by GIPHY)")))
+        val g = previewer(b)
+        g.open("w")
+        g.send({ false }) { _, _ -> false }
+        val p = g.state.value!!.preview
+        assertEquals("f00d", p.copied?.attachment)
+        assertEquals("Still sending. Press Send again in a moment.", p.line)
+        assertTrue(p.sendOn)
     }
 
     @Test fun cancelWhileCopyingWaits() = runBlocking {
@@ -280,7 +319,7 @@ class GifsTest {
             fetch = { BoardBytes(200, "image/gif", gif89) }, decode = { "drawn" },
             runIn = CoroutineScope(Job() + Dispatchers.Unconfined))
         g.open("w")
-        g.send({ false }) { _, _ -> }
+        g.send({ false }) { _, _ -> true }
         assertFalse("not while the copy is on its way", g.cancel())
         assertEquals("Sending, one moment.", g.state.value!!.preview.line)
         gate.complete(BoardReply(0, null))
@@ -299,6 +338,30 @@ class GifsTest {
         assertEquals(2, asked.size)
         asked.forEach { assertEquals(listOf("f00d"), it.body!!["attachments"]) }
         assertNull("a plain send carries no attachments key", Chat.sendRequest(mac, "dana", "tok", "hi")!!.body!!["attachments"])
+    }
+
+    @Test fun queueStandsTheBubbleAtOnceOrSaysNoWithoutAsking() {
+        val asked = mutableListOf<BoardRequest>()
+        val p = ChatPoller(mac, "dana", { r -> asked += r; BoardReply(0, null) }, { "tok" })
+        val q = p.queue("GIF: w (Powered by GIPHY)", attachments = listOf("f00d"))!!
+        assertEquals(listOf("f00d"), q.attachments)
+        assertEquals("the bubble stands before anything is posted", listOf(q), p.state.value.pending)
+        assertTrue(asked.isEmpty())
+        assertNull("words the board would never take", p.queue("   ", attachments = listOf("f00d")))
+    }
+
+    @Test fun aGifArrivingWhileARoomPostIsOnItsWaySaysSo() = runBlocking {
+        val gate = CompletableDeferred<BoardReply>()
+        val p = RoomsPoller({ gate.await() }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        val job = launch { p.submit(mac, "website", "typed words") }
+        withTimeout(5_000) { while (p.boxes.value["website"]?.sending != true) yield() }
+        p.submit(mac, "website", "GIF: w (Powered by GIPHY)", listOf("f00d"))
+        assertEquals("A post is still on its way, so the GIF was not posted. To send a GIF again, type /giphy again.",
+            p.boxes.value["website"]!!.line)
+        assertNull("its line is not handed back into the box", p.returned.value["website"])
+        gate.complete(BoardReply(200, mapOf("ok" to true), contentType = json))
+        job.join()
     }
 
     @Test fun theRoomPostsTheCopyAsAnAttachmentAndNeverPutsItsLineInTheBox() = runBlocking {

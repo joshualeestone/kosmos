@@ -475,7 +475,11 @@ class RoomsPoller(
         val gif = attachments.isNotEmpty()
         val back = { p: String, w: String -> if (!gif) giveBack(p, w) }
         // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
-        if (_boxes.value[project]?.sending == true) { back(project, words); return }
+        if (_boxes.value[project]?.sending == true) {
+            back(project, words)
+            if (gif) setBox(project, Box(sending = true, line = Gifs.againLine(gifWaited)))
+            return
+        }
         val gen = macGen
         val item = pendingFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
@@ -524,6 +528,8 @@ class RoomsPoller(
         setBox(project, Box(line = line))
         if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
+
+    private val gifWaited = "A post is still on its way, so the GIF was not posted."
 
     /** Words that did not go: into the draft if it is empty, and waiting as [returned] until the box is (never dropped). */
     private fun giveBack(project: String, words: String) {
