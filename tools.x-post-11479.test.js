@@ -1,0 +1,99 @@
+'use strict';
+// kosmos#11479: tools/x-post.js against a fake X and a fake callback. No network, no real credentials.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const x = require('./tools/x-post.js');
+
+function credsFile(extra = '') {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
+  const f = path.join(d, 'creds.env');
+  fs.writeFileSync(f, '# secret-map: v1\n# purpose: test\nX_CLIENT_ID=cid\nX_CLIENT_SECRET=csecret\n' + extra, { mode: 0o600 });
+  return f;
+}
+const res = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
+
+test('authorize: the link carries S256 PKCE and the registered callback, never the verifier', async () => {
+  const f = credsFile();
+  const said = [];
+  let link = null; let tokenForm = null; let takes = 0;
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith('/api/x-callback')) { takes += 1; return takes < 3 ? res(404, { waiting: true }) : res(200, { code: 'thecode' }); }
+    if (url.endsWith('/oauth2/token')) {
+      assert.equal(opts.headers.authorization, 'Basic ' + Buffer.from('cid:csecret').toString('base64'));
+      tokenForm = new URLSearchParams(opts.body); return res(200, { access_token: 'at', refresh_token: 'rt-1', scope: x.SCOPES });
+    }
+    throw new Error('unexpected ' + url);
+  };
+  await x.authorize(f, { fetchFn, say: (s) => { said.push(s); if (s.startsWith('https://x.com/')) link = new URL(s); }, sleep: async () => {}, pollMs: 0 });
+  assert.equal(link.searchParams.get('redirect_uri'), 'https://installkosmos.com/x-callback');
+  assert.equal(link.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(link.searchParams.get('scope'), 'tweet.read tweet.write users.read offline.access');
+  assert.match(link.searchParams.get('state'), /^[A-Za-z0-9_-]{43}$/);
+  // The challenge is sha256 of the verifier the exchange sent, and the verifier is not in the link.
+  const verifier = tokenForm.get('code_verifier');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  assert.equal(link.searchParams.get('code_challenge'), challenge);
+  assert.ok(!link.toString().includes(verifier));
+  assert.equal(tokenForm.get('code'), 'thecode');
+  assert.equal(tokenForm.get('grant_type'), 'authorization_code');
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-1');
+  assert.match(fs.readFileSync(f, 'utf8'), /^# secret-map: v1\n/);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);   // Windows has no POSIX modes
+  assert.ok(!said.join('\n').includes('rt-1') && !said.join('\n').includes('thecode'), 'nothing secret is printed');
+});
+
+test('authorize: X refusing the sign-in, and a stale code, both stop with words', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(200, { error: 'access_denied' }), say: () => {}, sleep: async () => {} }), /did not go ahead: access_denied/);
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(410, { error: 'expired' }), say: () => {}, sleep: async () => {} }), /went stale/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
+});
+
+test('post: refuses without an approver, before any network call', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hello');
+  let called = 0;
+  await assert.rejects(x.post(f, t, '', { fetchFn: async () => { called += 1; return res(200, {}); }, say: () => {} }), /approved-by/);
+  assert.equal(called, 0);
+});
+
+test('post: saves the rotated refresh token even when the post itself fails', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hello from Kosmos\n');
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith('/oauth2/token')) { assert.equal(new URLSearchParams(opts.body).get('refresh_token'), 'rt-1'); return res(200, { access_token: 'at', refresh_token: 'rt-2' }); }
+    return res(403, { title: 'Forbidden' });
+  };
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /HTTP 403 Forbidden/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-2');
+});
+
+test('post: posts the trimmed text and prints only the id', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hello from Kosmos\n\n');
+  const said = []; let sent = null;
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-2' });
+    assert.equal(opts.headers.authorization, 'Bearer at');
+    sent = JSON.parse(opts.body); return res(201, { data: { id: '123' } });
+  };
+  assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: (s) => said.push(s) }), '123');
+  assert.deepEqual(sent, { text: 'hello from Kosmos' });
+  assert.deepEqual(said, ['posted 123 (approved by Josh)']);
+});
+
+test('post: refuses a post over 280 characters', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'a'.repeat(281));
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => { throw new Error('no call'); }, say: () => {} }), /281 characters/);
+});
+
+test('writeCred refuses a value that could break the file', () => {
+  const f = credsFile();
+  assert.throws(() => x.writeCred(f, 'X_REFRESH_TOKEN', 'a\nX_CLIENT_ID=evil'), /unexpected characters/);
+  assert.equal(x.readCreds(f).X_CLIENT_ID, 'cid');
+});

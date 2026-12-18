@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * kosmos#11479: post to the Kosmos X account, as that account, from this fleet Mac.
+ *
+ *   node tools/x-post.js authorize <creds.env>
+ *       Prints one Authorize link (for Splinter to send Josh), then waits up to 30 minutes for the
+ *       installkosmos.com/x-callback page to park X's code (chaoskosmos-site api/_xcallbackcore.js),
+ *       takes it once, exchanges it HERE with the PKCE verifier and the client secret, and writes
+ *       X_REFRESH_TOKEN into <creds.env>. The verifier lives only in this process.
+ *   node tools/x-post.js post <creds.env> <post.txt> --approved-by <name>
+ *       Refreshes the access token (X rotates the refresh token on every use, so the new one replaces
+ *       the old in <creds.env>), posts the file's text, and prints only the new post's id.
+ *
+ * <creds.env> is passed BY PATH (`secrets-map.sh path kosmos-x-post`): KEY=value lines and # header
+ * lines. It is rewritten in place, mode 600, header kept, through a temp file in the same folder.
+ * Nothing here prints a code, a token, a secret or the state. Nothing is posted without --approved-by:
+ * Josh sees the first drafts and says yes before any post (the card's rule).
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const AUTHORIZE = 'https://x.com/i/oauth2/authorize';
+const TOKEN = 'https://api.x.com/2/oauth2/token';
+const TWEETS = 'https://api.x.com/2/tweets';
+const CALLBACK = 'https://installkosmos.com/x-callback';
+const TAKE = 'https://installkosmos.com/api/x-callback';
+const SCOPES = 'tweet.read tweet.write users.read offline.access';
+const MAX_POST = 280;
+
+const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function readCreds(file) {
+  const vals = {};
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (m) vals[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
+  }
+  return vals;
+}
+
+/** Sets one KEY in the file, keeping every other line as it was. Atomic: temp file, then rename. */
+function writeCred(file, key, value) {
+  if (!/^[A-Za-z0-9._~-]+$/.test(value)) throw new Error('refusing a value with unexpected characters');
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  let done = false;
+  const out = lines.map((l) => { if (l.startsWith(key + '=')) { done = true; return key + '=' + value; } return l; });
+  if (!done) { if (out.length && out[out.length - 1] === '') out.splice(out.length - 1, 0, key + '=' + value); else out.push(key + '=' + value); }
+  const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.tmp');
+  fs.writeFileSync(tmp, out.join('\n'), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function authorizeLink(clientId, state, verifier) {
+  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  const q = new URLSearchParams({
+    response_type: 'code', client_id: clientId, redirect_uri: CALLBACK, scope: SCOPES,
+    state, code_challenge: challenge, code_challenge_method: 'S256',
+  });
+  return AUTHORIZE + '?' + q.toString();
+}
+
+async function tokenCall(fetchFn, creds, form) {
+  const basic = Buffer.from(creds.X_CLIENT_ID + ':' + creds.X_CLIENT_SECRET).toString('base64');
+  const r = await fetchFn(TOKEN, {
+    method: 'POST',
+    headers: { authorization: 'Basic ' + basic, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(form).toString(),
+  });
+  let j = {};
+  try { j = await r.json(); } catch { j = {}; }
+  // X's own error name only (never the body: it can echo what was sent).
+  if (!r.ok || typeof j.access_token !== 'string') throw new Error('token call refused: HTTP ' + r.status + (typeof j.error === 'string' ? ' ' + j.error : ''));
+  return j;
+}
+
+async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), waitMs = 30 * 60 * 1000, pollMs = 2000 } = {}) {
+  const creds = readCreds(file);
+  if (!creds.X_CLIENT_ID || !creds.X_CLIENT_SECRET) throw new Error('the creds file has no X_CLIENT_ID or X_CLIENT_SECRET');
+  const state = b64url(crypto.randomBytes(32));
+  const verifier = b64url(crypto.randomBytes(48));
+  say('Authorize link (send to the person signed in as the Kosmos X account):');
+  say(authorizeLink(creds.X_CLIENT_ID, state, verifier));
+  say('waiting up to ' + Math.round(waitMs / 60000) + ' min for the callback');
+  const end = Date.now() + waitMs;
+  while (Date.now() < end) {
+    let r = null;
+    try { r = await fetchFn(TAKE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }) }); } catch { r = null; }
+    if (r && r.status === 200) {
+      const j = await r.json();
+      if (typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + j.error);
+      const t = await tokenCall(fetchFn, creds, { grant_type: 'authorization_code', code: j.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: creds.X_CLIENT_ID });
+      if (typeof t.refresh_token !== 'string') throw new Error('X gave no refresh token: is offline.access in the app\'s scopes?');
+      writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
+      say('Connected: X_REFRESH_TOKEN written to the creds file (scopes: ' + (typeof t.scope === 'string' ? t.scope : 'not stated') + ')');
+      return true;
+    }
+    if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
+    if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
+    await sleep(pollMs);
+  }
+  throw new Error('nobody used the link within the wait: start again for a new one');
+}
+
+async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console.log } = {}) {
+  if (typeof approvedBy !== 'string' || !approvedBy.trim()) throw new Error('refusing to post without --approved-by <name>: Josh approves drafts first');
+  const text = fs.readFileSync(textFile, 'utf8').replace(/\s+$/, '');
+  if (!text) throw new Error('the post file is empty');
+  if ([...text].length > MAX_POST) throw new Error('the post is ' + [...text].length + ' characters; X allows ' + MAX_POST);
+  const creds = readCreds(file);
+  if (!creds.X_REFRESH_TOKEN) throw new Error('no X_REFRESH_TOKEN yet: run authorize first');
+  const t = await tokenCall(fetchFn, creds, { grant_type: 'refresh_token', refresh_token: creds.X_REFRESH_TOKEN, client_id: creds.X_CLIENT_ID });
+  // The old refresh token is spent the moment X answers: save the new one before anything else can fail.
+  if (typeof t.refresh_token === 'string') writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
+  const r = await fetchFn(TWEETS, { method: 'POST', headers: { authorization: 'Bearer ' + t.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  let j = {};
+  try { j = await r.json(); } catch { j = {}; }
+  const id = j && j.data && j.data.id;
+  if (!r.ok || typeof id !== 'string') throw new Error('X refused the post: HTTP ' + r.status + (j && typeof j.title === 'string' ? ' ' + j.title : ''));
+  say('posted ' + id + ' (approved by ' + approvedBy.trim() + ')');
+  return id;
+}
+
+module.exports = { authorize, post, readCreds, writeCred, authorizeLink, CALLBACK, SCOPES };
+
+if (require.main === module) {
+  const [verb, file, a, b, c] = process.argv.slice(2);
+  const usage = 'usage: x-post.js authorize <creds.env> | post <creds.env> <post.txt> --approved-by <name>';
+  let run;
+  if (verb === 'authorize' && file) run = authorize(file);
+  else if (verb === 'post' && file && a && b === '--approved-by') run = post(file, a, c);
+  else { console.log(usage); process.exit(2); }
+  run.then(() => process.exit(0), (e) => { console.log('x-post: ' + (e && e.message)); process.exit(1); });
+}
