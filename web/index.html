@@ -33730,7 +33730,7 @@ function acctLapsedRowHtml(a) {
      key standing in, a shared key or the default folder Kosmos could not read, a folder it could not read) is
      uncertain, and the why is what the person needs, so it is a visible line and the pill says no more than its word
      (read once, not twice). */
-  const word = a.folderGone ? 'Needs adding again' : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
+  const word = a.folderGone && signedOut ? 'Needs adding again' : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
   const pill = signedOut && !a.folderGone
     ? '<span class="acct-none"' + (because ? ' title="' + esc(because) + '"' : '') + '>' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
     : '<span class="' + (a.folderGone ? 'acct-none' : 'acct-unknown') + '">' + dot + word + '</span>';
@@ -33818,7 +33818,7 @@ function acctWireLapsedRows(box) {
         const unchecked = out && out.account && out.account.connection && out.account.connection.state !== 'connected'
           ? ' The provider did not confirm it just now, so it is not yet known to work.' : '';
         saved = done + unchecked;
-        say.textContent = saved;
+        say.textContent = '';   // said once, on the list's line below (a second live region would announce it twice)
       } catch (err) {
         const text = String((err && err.message) || nothing);
         save.disabled = false;

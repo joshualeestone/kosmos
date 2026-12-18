@@ -104,6 +104,20 @@ subjects and Browser-check-surface trailers compared before and after).
 - Mutations: nofocusguard added; all seven (noclear, noreopen, nomovedsay, nobusy, nogone, nosaveclose,
   nofocusguard) fail the check.
 
+## Review round 5 (1 BLOCKER, 1 WARNING, 0 CONVENTION, 7 NIT)
+- BLOCKER (CI red, and the check would never run): render-account-replacekey-11389 is now in
+  docs/browser-checks/gated.txt, so tools/browser-checks.sh runs it (tools.browser-checks-wired passes).
+- WARNING: the folder is looked at for every row Kosmos could look in, not only signed-out ones, so a folder that is
+  gone behind a shared key gets no button either (it keeps its "Shared key in use" words: the shared key still stands
+  in). Engine test with a control; the browser check has that row; a mutation back to signed-out-only fails the test.
+- NITs fixed: folderThere uses lstat and a linked folder is unsure, never gone (the route refuses a link); on success
+  the sentence is said once (the list's line), not also in the row's status paragraph; the check's header no longer
+  claims an HTML scan; the default-unsure row has a plainer reason (its kosmos accounts words are unchanged).
+- Not changed, with reasons: a typed key holds the list still with no time limit (a half-typed key is the person's
+  work; losing it is worse than a stale "checking" line, which any repaint clears); the open-panel memory is not
+  cleared when Settings is left (the panel reopens empty and closed panels stay closed; harmless); the check runs
+  Chromium only (this box has no WebKit to prove a WebKit arm; the Mac CI browser job runs the check).
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).

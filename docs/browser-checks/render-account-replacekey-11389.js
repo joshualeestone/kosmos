@@ -18,7 +18,7 @@
  *     after the row was repainted is said on the list's status line;
  *   - an open, empty panel survives a background read (still open, focus still in its own field); a typed key holds
  *     the list still;
- *   - a save sends exactly { dir, key }, the field it was typed in is emptied, the key is nowhere in the page's HTML;
+ *   - a save sends exactly { dir, key }, the field it was typed in is emptied and no field holds the key;
  *     Enter saves a Gemini key once; an unconfirmed key says so.
  * Control: with no lapsed accounts no Add a new key row is drawn, so the assertions above can fail.
  *
@@ -58,6 +58,7 @@ const GROK_GONE = D('.grok-work2');
 const GEM_GONE = D('.gemini-work5');
 const GROK_SHARED = D('.grok-work6');
 const GROK_FOLDER_GONE = D('.grok-work7');
+const GROK_SHARED_GONE = D('.grok-work8');
 const KEY = 'xai-' + 'Zq7'.repeat(20);   // fixture keys: never real ones
 const GKEY = 'AIza' + 'Qw3'.repeat(12);
 const listed = {
@@ -72,22 +73,22 @@ const JOBS = {
   ada: { configDir: GROK_GONE, runner: 'grok' }, bea: { configDir: D('.gemini-work3'), runner: 'gemini' },
   cal: { configDir: D('.codex-work4'), runner: 'codex' }, dee: { configDir: GEM_GONE, runner: 'gemini' },
   eli: { configDir: GEM_GONE, runner: 'gemini' }, fay: { configDir: GROK_SHARED, runner: 'grok' },
-  gus: { configDir: GROK_FOLDER_GONE, runner: 'grok' },
+  gus: { configDir: GROK_FOLDER_GONE, runner: 'grok' }, hal: { configDir: GROK_SHARED_GONE, runner: 'grok' },
 };
-const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay', gus: 'Gus' };
-const folderThere = (d) => d !== GROK_FOLDER_GONE;   // every folder is there but one
+const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay', gus: 'Gus', hal: 'Hal' };
+const folderThere = (d) => d !== GROK_FOLDER_GONE && d !== GROK_SHARED_GONE;   // every folder is there but two
 const cards = (ns) => ns.map((n) => ({ sessionName: n, name: NAMES[n] }));
 const readJob = (n) => JOBS[n] || null;
-const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one', [GROK_FOLDER_GONE]: 'Gone folder' })[d] || null;
+const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one', [GROK_FOLDER_GONE]: 'Gone folder', [GROK_SHARED_GONE]: 'Shared gone' })[d] || null;
 const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli', 'gus']), { xai: [listed] }, readJob, readName,
   (f) => f === path.join(D('.gemini-work3'), '.kosmos-gemini-apikey'), () => null, () => false, folderThere)
-  .concat(signedOutRows(cards(['fay']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', folderThere));
+  .concat(signedOutRows(cards(['fay', 'hal']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', folderThere));
 const fixed = new Set();   // folders whose key was saved: the board no longer lists them as lapsed
 
 (async () => {
   const shapes = lapsed.map((r) => r.provider + ':' + r.connection.badge + ':' + (r.unreadable ? 'unreadable' : r.sharedKey ? 'shared' : 'gone'));
-  chk(lapsed.length === 6 && lapsed.every((r) => typeof r.connection.reason === 'string') && lapsed.filter((r) => r.folderGone).length === 1,
-    'setup: the engine built the six lapsed rows, each with its bare reason, one whose folder is gone', JSON.stringify(shapes));
+  chk(lapsed.length === 7 && lapsed.every((r) => typeof r.connection.reason === 'string') && lapsed.filter((r) => r.folderGone).length === 2,
+    'setup: the engine built the seven lapsed rows, each with its bare reason, two whose folder is gone', JSON.stringify(shapes));
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const r = await fetch(URL + '/api/first-run/complete', { method: 'POST' });
@@ -154,8 +155,10 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     const gl = grok && grok.lapsed.find((x) => /Research key/.test(x.text));
     const gs = grok && grok.lapsed.find((x) => /Shared one/.test(x.text));
     const gg = grok && grok.lapsed.find((x) => /Gone folder/.test(x.text));
-    chk(grok && grok.lapsed.length === 3 && gl && gs && gg, 'the three lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
-    chk(grok && /Main key/.test(grok.text) && grok.count === '1 account, 3 need attention', 'they sit beside the listed Grok account; the head counts the working account and the ones needing attention', grok && grok.count);
+    const gsg = grok && grok.lapsed.find((x) => /Shared gone/.test(x.text));
+    chk(grok && grok.lapsed.length === 4 && gl && gs && gg && gsg, 'the four lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
+    chk(gsg && !gsg.hasButton && /Shared key in use/.test(gsg.pill), 'a folder that is gone behind a shared key keeps its shared-key words and has no button (the route would refuse it)', gsg && JSON.stringify(gsg));
+    chk(grok && /Main key/.test(grok.text) && grok.count === '1 account, 4 need attention', 'they sit beside the listed Grok account; the head counts the working account and the ones needing attention', grok && grok.count);
     chk(gg && !gg.hasButton && /Needs adding again/.test(gg.pill) && gg.line && /^Its folder is no longer on this computer, so it needs adding again\.$/.test(gg.line),
       'a lapsed account whose folder is gone has no button (the route would refuse it) and says it needs adding again', gg && JSON.stringify(gg));
     chk(gl && /Sign-in or key missing/.test(gl.pill) && /Grok account/.test(gl.text) && !/API key account/.test(gl.text),

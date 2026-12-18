@@ -296,3 +296,15 @@ test('kosmos#11389 slice 2b round 3: a signed-out folder that is itself gone say
   const [gem] = signedOutRows([card('gm', 'gemini')], { google: [] }, readJob, readName, undefined, undefined, undefined, () => true);
   assert.equal(gem.connection.reason, 'its key is no longer on this computer');
 });
+
+test('kosmos#11389 slice 2b round 5: a folder that is gone is seen behind a shared key too; a linked folder is unsure, never gone', () => {
+  const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => false);
+  assert.deepEqual([shared.sharedKey, shared.folderGone, shared.connection.badge], [true, true, 'unlisted']);
+  assert.match(shared.connection.reason, /shared Grok key can stand in for it/, 'the shared key still stands in, and the reason says so');
+  // CONTROL: the same row with its folder there is not gone.
+  const [there] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => true);
+  assert.equal(there.folderGone, false);
+  // A look that answers "unsure" (a linked folder) is never "gone".
+  const [linked] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, undefined, undefined, undefined, () => null);
+  assert.equal(linked.folderGone, false);
+});
