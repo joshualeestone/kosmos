@@ -193,7 +193,8 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     }
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
     if (r && [429, 500, 504].includes(r.status)) {
-      blips += 1; erred += 1;
+      blips += 1;
+      if (r.status !== 429) erred += 1;   // a 429 is refused before the callback takes anything
       if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times in a row (last: ' + r.status + '): start again later');
     } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     else if (r) blips = 0;
@@ -202,9 +203,9 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     await sleep(blips ? Math.min(BLIP_MAX_WAIT_MS, pollMs * 2 ** (blips - 1)) : pollMs);
   }
   if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
-  // A request that threw, or one the callback answered 429/500/504, may have taken the code and lost the answer.
+  // A request that threw, or one the callback answered 500/504, may have taken the code and lost the answer.
   const lost = failed + erred;
-  throw new Error('no code arrived within the wait (nobody used the link' + (lost ? ', or a lost answer took it: ' + lost + ' tries failed' : '') + '): start again for a new one');
+  throw new Error('no code arrived within the wait (nobody used the link' + (lost ? ', or a lost answer took it: ' + lost + ' tries failed or errored' : '') + '): start again for a new one');
 }
 
 async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console.log } = {}) {
