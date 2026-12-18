@@ -24,6 +24,9 @@ These are written on the card (issue comment 7848825668) so PigeonPete can match
   - Answer readers for search, copy and picture bytes. A picture must be labelled `image/gif` and start with the GIF magic bytes.
   - The `Preview` state: `answered`, `pictured` and `shuffleOffset` mirror `gifPreviewOpen` in web/index.html.
 - `board/GifPreview.kt` (`GifPreviewer`) runs those steps for one composer: open, shuffle, cancel, close and send. It runs on the screen's scope. Cancel waits while a copy is on its way. A copy already made is sent once, never copied twice.
+  - Send asks the composer whether it took the GIF, at the tap. If a post is in the air, or the composer says no, the preview stays with its copy, so a GIF is never dropped silently.
+  - The chat answers through `ChatPoller.queue`, which is `send` split so the bubble stands synchronously. The room answers from its live box, then starts `submit` undispatched.
+  - The preview is per screen: a rotation drops it, like leaving.
 - `chat/GifPreviewCard.kt` draws the preview.
   - Android 9 and later decode with ImageDecoder, so the GIF moves. "Remove animations" holds it on the first frame.
   - Android 7 and 8 show the first frame, decoded with BitmapFactory.

@@ -8,7 +8,7 @@ package io.kosmos.app.board
  * result for the same words; Cancel throws the preview away.
  *
  * Search and the picture go through the board (engine/gifs.js), so the phone never contacts GIPHY. Every sentence here is
- * the desktop's own, so the two say the same thing for the same case. Every decision is here (unit-tested, GifsLogicTest);
+ * the desktop's own, so the two say the same thing for the same case. Every decision is here (unit-tested, GifsTest);
  * GifPreviewer runs them and the screens only draw.
  */
 object Gifs {

@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,8 +86,9 @@ fun GifPreviewCard(previewer: GifPreviewer<Drawable>, colors: GifColors, onSend:
     val p = s.preview
     BackHandler { if (previewer.cancel()) onCancelled() }
     val context = LocalContext.current
-    // "Remove animations" in the phone's settings: the GIF holds its first frame, as the phone's own pictures do.
-    val still = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    // "Remove animations" in the phone's settings: the GIF holds its first frame, as the phone's own pictures do. Read
+    // once per picture, not on every line change.
+    val still = remember(s.picture) { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
             .background(colors.card).border(1.dp, colors.edge, RoundedCornerShape(12.dp)).padding(12.dp)

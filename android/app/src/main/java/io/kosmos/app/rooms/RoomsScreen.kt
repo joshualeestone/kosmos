@@ -303,8 +303,11 @@ fun RoomScreen(
     previews: LinkPreviewPictures<ImageBitmap>? = null,
     /** kosmos#11478: this room's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
     gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
-    /** The preview's Send, with the GIF's copy: posted as a post carrying it (run by the host, as [onPost]). */
-    onSendGif: (attachment: String, text: String) -> Unit = { _, _ -> },
+    /** The preview's Send, with the GIF's copy: posted as a post carrying it (run by the host, as [onPost]); false when
+     *  the room did not take it. */
+    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
+    /** Whether a post is on its way in this room now (read live, not as this composition saw it). */
+    gifBlocked: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -476,7 +479,7 @@ fun RoomScreen(
         if (gif != null) io.kosmos.app.chat.GifPreviewCard(
             gif, io.kosmos.app.chat.GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary,
                 accent = p.primary, onAccent = p.card),
-            onSend = { gif.send(blocked = { box.sending }) { id, said -> onSendGif(id, said) } },
+            onSend = { gif.send(blocked = gifBlocked) { id, said -> onSendGif(id, said) } },
             onCancelled = {},
         )
         (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else gifLine ?: line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
