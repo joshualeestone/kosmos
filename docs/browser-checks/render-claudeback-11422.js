@@ -125,6 +125,9 @@ const useAccount = (name, dir) => {
     await p.waitForFunction(() => /signed out/.test((document.querySelector('#d-account option') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
     chk(await p.evaluate(() => document.querySelector('#d-account option').textContent) === 'work1 (signed out)', 'the agent\'s account menu names it', await p.evaluate(() => document.querySelector('#d-account option').textContent));
     chk(await p.evaluate(() => [...document.querySelectorAll('#d-provider-account option, #d-account option:not(:first-child)')].every((o) => !/work1/.test(o.textContent))), 'no menu offers it as a place to move to');
+    const why = await words(p.locator('#d-account-msg'));
+    chk(/^The account this agent runs on is signed out, so it cannot run\. Sign it in again from Settings, AI Models(\.|, or pick a signed-in account above and press Move\.)$/.test(why), 'the agent page names Sign in again first', why);
+    if (SHOTS) { await p.getByRole('button', { name: 'AI Settings' }).first().click().catch(() => {}); await p.waitForTimeout(400); await p.evaluate(() => document.getElementById('d-account-msg').scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(SHOTS, 'agentpage-desktop-light.png') }); }
     await ctx.close();
 
     useAccount('ida', GONE); useAccount('bea', GONE);

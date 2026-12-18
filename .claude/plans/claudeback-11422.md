@@ -33,6 +33,12 @@ On a test board, a message held while the agent was signed out was delivered 81 
 ## Weakest part
 Not seen with a real Claude account, nor on Windows. The tests stop at "the sign-in starts in the account's own folder".
 
+- Rebased on main 12-17 after #9760; one conflict in `paintAccountPicker` (web/index.html), resolved by hand by keeping both
+  sides (they are adjacent and independent), then re-read by one blind reader (Opus 5.5). From that read: the agent page
+  now names Sign in again first for a signed-out Claude folder (it named only Move, the bigger step); and a known gap: the
+  move line under AI Settings stays the stock "takes everything it has done with it", which is false if that folder's
+  `projects` is no longer linked to the shared history. Nothing here checks the link on the folder being left.
+
 ## Done when
 - The agent's Sign in again leads to a row with a working Sign in again (docs/browser-checks/render-claudeback-11422.js).
 - The sign-in starts in the same folder (server.claudeback-11422.test.js).
