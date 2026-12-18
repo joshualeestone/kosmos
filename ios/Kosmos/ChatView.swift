@@ -368,7 +368,12 @@ struct ChatView: View {
                                          Task {
                                              if await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: answering?.atRaw, to: agent) {
                                                  if searching { sentWhileSearching = true }   // as a typed send: it may not match the search
-                                             } else { Haptics.failed() }
+                                             } else {
+                                                 // Kept back after all (a press began meanwhile): the preview has gone, so the box's line
+                                                 // says so, with the computer's way to send one again.
+                                                 Haptics.failed()
+                                                 composerNote = Giphy.notSentAgain(client.pressing.contains(agent.session) ? Board.choiceWaitLine : "That GIF was not sent")
+                                             }
                                              await read()
                                          }
                                          return nil
