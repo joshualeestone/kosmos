@@ -1978,6 +1978,11 @@ let pageNames = Set(pageIcons.split(separator: "\n").compactMap { $0.contains(":
 check(pageNames.count == 16 && pageNames == Set(NewTeam.Look.symbols.keys), "every heading icon the computer's page draws has its symbol here")
 let hex: (UInt32) -> String = { "#" + String(repeating: "0", count: 6 - String($0, radix: 16).count) + String($0, radix: 16) }
 check(NewTeam.Look.colours.count == 10 && NewTeam.Look.colours.allSatisfy { boardPage.contains("--mk-\($0.key): \(hex($0.value.0));") && boardPage.contains("--mk-\($0.key): \(hex($0.value.1));") }, "the heading colours are the page's, light and dark")
+// The tile is not in this build, so its scale is pinned by its text: the page's 40px and 56px figures, by size.
+let newAgentSrc = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/NewAgentView.swift"), encoding: .utf8)) ?? ""
+check(boardPage.contains(".mk-app img { width: 100%; height: 100%; display: block; transform: scale(1.07); }")
+      && boardPage.contains(".mk-under .mk-app img { transform: scale(1.09); }")
+      && newAgentSrc.contains("scaleEffect(size < 56 ? 1.09 : 1.07)"), "a team's picture is enlarged by the page's figure for its tile's size")
 let webp = Data("RIFF".utf8) + Data([1, 2, 3, 4]) + Data("WEBPVP8 ".utf8)
 check(NewTeam.icon(status: 200, data: webp) == .picture && NewTeam.icon(status: 404, data: Data("{}".utf8)) == .none
       && NewTeam.icon(status: 200, data: Data("<!doctype html><p>".utf8)) == .none && NewTeam.icon(status: 200, data: Data()) == .none, "a team with no icon, or an older board's page, leaves the plain tile")
