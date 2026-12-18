@@ -195,7 +195,7 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     if (r && [429, 500, 504].includes(r.status)) {
       blips += 1;
       if (r.status !== 429) erred += 1;   // a 429 is refused before the callback takes anything
-      if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times with no normal answer between (last: ' + r.status + '): start again later');
+      if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times with no normal answer between (last: ' + r.status + ')' + (erred ? ': the link may have been used, start again for a new one' : ': start again later'));
     } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     else if (r) blips = 0;
     // Back off while the callback is erroring: 2, 4, 8, 16, 30 s at the default poll, so the five allowed cover
