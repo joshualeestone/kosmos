@@ -960,6 +960,7 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
   padding: var(--space-4) var(--space-5); border-radius: var(--radius-control);
   border: 0.5px solid var(--border-strong); background: var(--field-fill); color: var(--label); }
 .acct-replace p { flex-basis: 100%; margin: 0; }
+[data-lapsed-row] > p.dhint { margin: 4px 0 0; }
 .acct-replace [data-replace-save][disabled] { opacity: .7; cursor: default; text-decoration: none; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
@@ -33664,11 +33665,16 @@ function accountGroupsHtml(list, rowHtml) {
   order.sort((a, b) => groupRank(a) - groupRank(b));
   return order.map((name) => {
     const rows = groups.get(name);
-    const n = rows.length;
+    /* kosmos#11389 slice 2b: a lapsed row (an account an agent uses whose key or sign-in is gone) is drawn in its
+       group but not counted as one of its accounts; the head says how many need attention instead. */
+    const n = rows.filter((r) => !r.lapsed).length;
+    const gone = rows.length - n;
+    const count = (n || !gone ? n + (n === 1 ? ' account' : ' accounts') : '')
+      + (gone ? (n ? ', ' : '') + gone + (gone === 1 ? ' needs' : ' need') + ' attention' : '');
     return '<section class="acct-prov">'
       + '<div class="acct-prov-head">'
       + '<span class="acct-prov-name">' + esc(name) + '</span>'
-      + '<span class="acct-prov-count">' + n + (n === 1 ? ' account' : ' accounts') + '</span>'
+      + '<span class="acct-prov-count">' + count + '</span>'
       + '</div>'
       + rows.map(rowHtml).join('')
       + '</section>';
@@ -33683,6 +33689,9 @@ function accountGroupsHtml(list, rowHtml) {
    route lets a key take over a folder with nothing left in it (decided in slice 2a), so the row does not claim it was
    a key account. The rows are drawn only: they never join the list the pickers, auto-balance or the usage lines read. */
 const ACCT_LAPSED_ROUTE = { google: 'gemini', xai: 'grok' };
+/* The folders whose Add a new key panel the person has open. A follow-up read rebuilds the list (an open, EMPTY panel
+   does not hold it still), so the panels are reopened from here rather than closing under the person (round 2). */
+const ACCT_REPLACE_OPEN = new Set();
 /* The board's clause as a sentence, through #1199's one helper, except that a clause opening on a brand spelled
    lowercase-then-capital ("xAI did not accept this key") keeps its spelling: only the full stop is added. */
 function acctReplaceSentence(t) {
@@ -33691,13 +33700,15 @@ function acctReplaceSentence(t) {
   return asSentence(s);
 }
 function acctLapsedRows(unlisted) {
-  return (Array.isArray(unlisted) ? unlisted : [])
+  const rows = (Array.isArray(unlisted) ? unlisted : [])
     .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
     .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i }));
+  /* A folder no longer lapsed (fixed from the command line, say) leaves the open-panel memory, so its panel does not
+     open by itself if it lapses again (round 3). */
+  const now = new Set(rows.map((r) => r.dir));
+  for (const d of [...ACCT_REPLACE_OPEN]) if (!now.has(d)) ACCT_REPLACE_OPEN.delete(d);
+  return rows;
 }
-/* The folders whose Add a new key panel the person has open. A follow-up read rebuilds the list (an open, EMPTY panel
-   does not hold it still), so the panels are reopened from here rather than closing under the person (round 2). */
-const ACCT_REPLACE_OPEN = new Set();
 function acctLapsedRowHtml(a) {
   const route = ACCT_LAPSED_ROUTE[a.provider];
   const isGrok = route === 'grok';
@@ -33705,7 +33716,7 @@ function acctLapsedRowHtml(a) {
   const users = Array.isArray(a.usedBy) && a.usedBy.length
     ? (a.usedBy.length === 1 ? a.usedBy[0] + ' uses it.' : a.usedBy.slice(0, 3).join(', ') + (a.usedBy.length > 3 ? ' and ' + (a.usedBy.length - 3) + ' more' : '') + ' use it.')
     : '';
-  const canReplace = !a.unreadable && !a.folderUnsure;
+  const canReplace = !a.unreadable && !a.folderUnsure && !a.folderGone;
   const c = a.connection || {};
   /* The board's bare reason (signedoutaccounts connectionOf `reason`): no "who uses it" (the tag says that) and no
      "To fix it ... in Settings > AI Models" (this IS that place), so it is drawn as given, never taken apart. */
@@ -33716,11 +33727,11 @@ function acctLapsedRowHtml(a) {
      key standing in, a shared key or the default folder Kosmos could not read, a folder it could not read) is
      uncertain, and the why is what the person needs, so it is a visible line and the pill says no more than its word
      (read once, not twice). */
-  const word = signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
-  const pill = signedOut
+  const word = a.folderGone ? 'Needs adding again' : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
+  const pill = signedOut && !a.folderGone
     ? '<span class="acct-none"' + (because ? ' title="' + esc(because) + '"' : '') + '>' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
-    : '<span class="acct-unknown">' + dot + word + '</span>';
-  const whyLine = !signedOut && because ? '<p class="dhint">' + esc(because) + '</p>' : '';
+    : '<span class="' + (a.folderGone ? 'acct-none' : 'acct-unknown') + '">' + dot + word + '</span>';
+  const whyLine = (!signedOut || a.folderGone) && because ? '<p class="dhint">' + esc(because) + '</p>' : '';
   // Unique per row (two folders can share a basename under different parents).
   const fieldId = 'acct-replace-key-' + route + '-' + a.lapsedIndex;
   const panelId = 'acct-replace-panel-' + route + '-' + a.lapsedIndex;
@@ -33756,12 +33767,15 @@ function acctWireLapsedRows(box) {
     const field = panel.querySelector('[data-replace-field]');
     const save = panel.querySelector('[data-replace-save]');
     const say = panel.querySelector('[data-replace-msg]');
-    btn.addEventListener('click', () => {
-      panel.hidden = !panel.hidden;
-      btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
-      if (panel.hidden) { ACCT_REPLACE_OPEN.delete(dir); field.value = ''; say.textContent = ''; }   // a closed panel keeps no key
+    const setOpen = (open) => {
+      panel.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open) { ACCT_REPLACE_OPEN.delete(dir); field.value = ''; say.textContent = ''; }   // a closed panel keeps no key
       else { ACCT_REPLACE_OPEN.add(dir); field.focus(); }
-    });
+    };
+    btn.addEventListener('click', () => setOpen(panel.hidden));
+    // Escape closes the panel and returns to its button (not while a save is in flight).
+    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !save.disabled) { e.preventDefault(); setOpen(false); btn.focus(); } });
     /* The list's status line: every writer cancels the pending write first (the ONE TIMER rule below), and a line
        after the whole list is scrolled to and the list focused, since a disabled Save already dropped focus. */
     const listSay = (text) => {
@@ -33778,6 +33792,7 @@ function acctWireLapsedRows(box) {
       const key = field.value.trim();
       if (!key) { say.textContent = 'Paste the new key first.'; field.focus(); return; }
       save.disabled = true;
+      ACCT_REPLACE_OPEN.delete(dir);   // a repaint during the save draws this row closed; a refusal in the row reopens it
       say.textContent = 'Checking the key with ' + (route === 'grok' ? 'xAI' : 'Google') + '…';
       const nothing = 'We could not put that key on the account, so nothing was changed.';
       let saved = '';
@@ -33798,11 +33813,12 @@ function acctWireLapsedRows(box) {
         say.textContent = saved;
       } catch (err) {
         const text = String((err && err.message) || nothing);
-        if (say.isConnected) { say.textContent = text; save.disabled = false; field.focus(); }
-        else listSay(text);   // the row was repainted meanwhile: say it where the person can still see it
-      } finally {
         save.disabled = false;
+        if (say.isConnected) { ACCT_REPLACE_OPEN.add(dir); say.textContent = text; field.focus(); }
+        else { field.value = ''; listSay(text); }   // the row was repainted meanwhile: say it where the person can still see it
       }
+      /* On success Save stays off: the row is about to be redrawn, and a second press would send a key to an account
+         that is already fixed (round 3). */
       /* The repaint is outside the try: the key IS saved by now, so a repaint that fails must not read as a failed
          save (round 2). The sentence still reaches the person either way. */
       if (saved) {
