@@ -18,6 +18,9 @@ not type it" (`onDropped`). So a message that never goes turns into an ordinary 
   It is never `failed`, so nothing offers to send it again (`retry` needs `.failed`).
 - `NotificationAction.notice`: the "Waiting to send" branch goes (nothing produces that note any more); a held answer
   is `.kept`, which already says nothing.
+- `Board.taskSaidLine` (the task message box, round 1 review): an assignee the message is held for is skipped as a
+  placed one is, as on the board page. Its taskpage checks expect nil for each held form, with a could_not beside a
+  held one as the control.
 - LogicTests: a held row has no note and no reason; a held send is `.kept` and shown as sent; the reply notice for a
   held answer is nil. Failed and not-confirmed keep theirs (the existing checks beside them).
 
@@ -37,6 +40,10 @@ not type it" (`onDropped`). So a message that never goes turns into an ordinary 
 - Left as it is: the task activity's `kept-sent` line ("Your message to X, kept while X was out of usage, was sent once
   X was back"). It is the task's record, after the fact, of where a message went, not a note under the message. If
   Josh wants it gone too, it is one case in the activity's wording.
+- Left out: project rooms. The room receipt's "X has not got it yet; Kosmos passes it on as soon as it can"
+  (`pjReceiptSentence`, the #10827 follow-up line, iPhone `Board.roomHeldSay`, Android #11317) is a post's summary, not
+  the note under a message the card names, and #10858 and #11317 are open cards building that line. Whether Josh's
+  ruling removes it too is written on #10858 for Splinter or Josh to call; this PR does not decide it.
 - `dmHeldWords` and `dmHeldAgent` had no other caller, so they go; `pjVerdict`'s `session` argument (only for
   `dmHeldAgent`) goes from it, `pjMsg` and both callers.
 - Tests: `web.heldquiet-11466.test.js` (each kind of hold says nothing; CONTROL failed and not-confirmed keep theirs;

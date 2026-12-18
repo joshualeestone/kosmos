@@ -925,7 +925,8 @@ extension Board {
         for sn in order {
             guard let d = by[sn] else { continue }
             let state = d["state"] as? String ?? ""
-            if state == "placed" { continue }
+            // kosmos#11466 (Josh 12-18): one Kosmos holds and sends itself is said as a placed one: nothing.
+            if state == "placed" || state == "held" { continue }
             let who = sn.isEmpty ? "an agent" : name(sn)
             let lead = sn.isEmpty ? "An agent" : who
             let why = d["because"] as? String ?? ""
@@ -938,14 +939,6 @@ extension Board {
                     : has("input box already holds text") ? lead + "'s input box held text that had not been sent, so it was not told."
                     : "Kosmos could not reach " + who + ", so it was not told."
                 lines.append(line + " Your message stays on the task.")
-            } else if state == "held" {
-                // The board names the reset time (quotaResetWords); the phone says the same sentence without it, as its
-                // other held lines do (AgentInfoLogic wakeHeldLine).
-                let out = (d["heldUntil"] as? String).flatMap(isoDate).map { $0 > Date() } == true
-                lines.append((d["heldFor"] as? String) == "signin" ? lead + " is signed out. Kosmos will try to send your message to " + who + " once it is signed in again."
-                    : out ? lead + " is out of usage. Kosmos will try to send your message to " + who + " once its usage resets."
-                    : has("still has messages kept") ? "Kosmos will try to send your message to " + who + " after the ones already waiting for it."
-                    : "Kosmos is keeping your message and will try to send it to " + who + " later.")
             } else {
                 lines.append("Kosmos could not confirm that " + who + " got it.")
             }
