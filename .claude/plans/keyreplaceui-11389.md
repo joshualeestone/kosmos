@@ -68,6 +68,24 @@ onto main.
   that line); lapsed rows are not passed to accountQualifiers (it is built for listed rows' shapes, and a lapsed row's
   tag already says "Grok account" / "API key account").
 
+## Review round 3 (0 BLOCKER, 2 WARNING, 0 CONVENTION, 8 NIT)
+- A lapsed folder that is itself gone got a button the route always refuses. signedOutRows now looks at the folder of
+  a signed-out row (new optional `folderIsThere`, a real look by default; a failed look is unsure, never "gone") and
+  sets `folderGone`; its `reason` says it needs adding again, and the page draws no button. `because` (what kosmos
+  accounts prints) is unchanged. A Gemini row's `reason` says "key", not "sign-in or key".
+- The browser check now has the board stop listing a folder after its save (the row leaves), asserts a row still
+  drawn after a save is drawn closed, and asserts a repaint during a save draws the row closed.
+- NITs fixed: Save stays off after a success until the repaint (no second POST to a fixed account); a repaint during a
+  save draws the row closed, and an in-row refusal reopens it; a detached field drops its key before the sentence
+  moves to the list's line; the open-panel memory is pruned to the rows lapsed now; Escape closes a panel (and drops
+  its key), back to its button; the group head counts working accounts and says how many need attention; the
+  why-line's spacing; the check's weak "key in outerHTML" test is gone (a typed value is not serialized).
+- Not changed: the route's "install it from Settings > AI Models first" and "add the account again in Settings > AI
+  Models": the command-line verb shows the same words and needs the place; on the page they are true (it is that
+  page). lapsed rows stay out of accountQualifiers (built for listed rows' shapes; a lapsed tag already names its kind).
+- Mutations (work\t5955live\rk-mutate.js) each fail the check: noclear, noreopen, nomovedsay, nobusy, nogone,
+  nosaveclose.
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).

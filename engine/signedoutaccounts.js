@@ -38,6 +38,16 @@ function fileThere(file) {
   }
 }
 
+/* kosmos#11389 slice 2b: whether an account's folder itself is still there. true / false, or null when the look failed
+   (unsure: never reported as gone). A folder that is gone cannot take a new key (the key route refuses it), so Settings
+   offers no button for it. */
+function folderThere(dir) {
+  try { return fs.statSync(dir).isDirectory(); } catch (e) {
+    if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return false;
+    return null;
+  }
+}
+
 /* One folder, however it is spelled: a symlinked or differently-cased home names the same folder (best effort). */
 function samePlace(d) {
   try { return fs.realpathSync.native(d); } catch { return path.resolve(d); }
@@ -54,7 +64,7 @@ function samePlace(d) {
  * @returns {Array} rows, one per missing folder: badge 'signed_out' when no credential file is there and no shared key
  *   can stand in, else badge 'unlisted' (a file it could not read, or a shared key it may be running on)
  */
-function signedOutRows(cards, listed, readJob, readName, exists = fileThere, defaultDirOf = () => null, hasSharedKey = () => false) {
+function signedOutRows(cards, listed, readJob, readName, exists = fileThere, defaultDirOf = () => null, hasSharedKey = () => false, folderIsThere = folderThere) {
   const byDir = new Map();
   const listedPlaces = new Map();
   const defaultPlaces = new Map();
@@ -111,6 +121,10 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
         try { row.sharedKey = hasSharedKey(p.sharedKey) === true; } catch { row.sharedKey = true; row.sharedKeyUnsure = true; }
       }
       row.signedOut = !row.unreadable && !row.sharedKey && !row.defaultUnsure;
+      // Only a signed-out row is asked: a folder with a file seen in it, or one that could not be looked in, is there.
+      let there = null;
+      if (row.signedOut) { try { there = folderIsThere(dir); } catch { there = null; } }
+      row.folderGone = there === false;
     }
     byDir.get(key).usedBy.push(c.name || c.sessionName);
   }
@@ -142,7 +156,11 @@ function connectionOf(r, who, fix) {
   }
   if (r.sharedKey) return unlisted('its own sign-in or key is gone from its folder, but this computer\'s shared ' + r.providerName + ' key can stand in for it');
   const gone = 'its sign-in or key is no longer on this computer';
-  return { state: 'none', badge: 'signed_out', reason: gone, because: gone + ', and ' + who + '.' + fix };
+  /* `reason` says the most specific true thing (a Gemini folder only ever holds a key; a folder that is gone is gone);
+     `because`, which kosmos accounts prints, is unchanged. */
+  const reason = r.folderGone ? 'its folder is no longer on this computer, so it needs adding again'
+    : r.provider === 'google' ? 'its key is no longer on this computer' : gone;
+  return { state: 'none', badge: 'signed_out', reason, because: gone + ', and ' + who + '.' + fix };
 }
 
 module.exports = { signedOutRows, PROVIDER_OF_RUNNER, fileThere };

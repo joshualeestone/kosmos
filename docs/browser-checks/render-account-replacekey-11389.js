@@ -57,6 +57,7 @@ const D = (b) => path.join(HOME, b);
 const GROK_GONE = D('.grok-work2');
 const GEM_GONE = D('.gemini-work5');
 const GROK_SHARED = D('.grok-work6');
+const GROK_FOLDER_GONE = D('.grok-work7');
 const KEY = 'xai-' + 'Zq7'.repeat(20);   // fixture keys: never real ones
 const GKEY = 'AIza' + 'Qw3'.repeat(12);
 const listed = {
@@ -71,19 +72,22 @@ const JOBS = {
   ada: { configDir: GROK_GONE, runner: 'grok' }, bea: { configDir: D('.gemini-work3'), runner: 'gemini' },
   cal: { configDir: D('.codex-work4'), runner: 'codex' }, dee: { configDir: GEM_GONE, runner: 'gemini' },
   eli: { configDir: GEM_GONE, runner: 'gemini' }, fay: { configDir: GROK_SHARED, runner: 'grok' },
+  gus: { configDir: GROK_FOLDER_GONE, runner: 'grok' },
 };
-const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay' };
+const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay', gus: 'Gus' };
+const folderThere = (d) => d !== GROK_FOLDER_GONE;   // every folder is there but one
 const cards = (ns) => ns.map((n) => ({ sessionName: n, name: NAMES[n] }));
 const readJob = (n) => JOBS[n] || null;
-const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one' })[d] || null;
-const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: [listed] }, readJob, readName,
-  (f) => f === path.join(D('.gemini-work3'), '.kosmos-gemini-apikey'))
-  .concat(signedOutRows(cards(['fay']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY'));
+const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one', [GROK_FOLDER_GONE]: 'Gone folder' })[d] || null;
+const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli', 'gus']), { xai: [listed] }, readJob, readName,
+  (f) => f === path.join(D('.gemini-work3'), '.kosmos-gemini-apikey'), () => null, () => false, folderThere)
+  .concat(signedOutRows(cards(['fay']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', folderThere));
+const fixed = new Set();   // folders whose key was saved: the board no longer lists them as lapsed
 
 (async () => {
   const shapes = lapsed.map((r) => r.provider + ':' + r.connection.badge + ':' + (r.unreadable ? 'unreadable' : r.sharedKey ? 'shared' : 'gone'));
-  chk(lapsed.length === 5 && lapsed.every((r) => typeof r.connection.reason === 'string'),
-    'setup: the engine built the five lapsed rows, each with its bare reason', JSON.stringify(shapes));
+  chk(lapsed.length === 6 && lapsed.every((r) => typeof r.connection.reason === 'string') && lapsed.filter((r) => r.folderGone).length === 1,
+    'setup: the engine built the six lapsed rows, each with its bare reason, one whose folder is gone', JSON.stringify(shapes));
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const r = await fetch(URL + '/api/first-run/complete', { method: 'POST' });
@@ -108,7 +112,7 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
       }
       if (/\/api\/accounts(\?|$)/.test(u) && req.method() === 'GET') {
         await route.fulfill({ status: 200, contentType: 'application/json',
-          body: JSON.stringify({ accounts: [listed], unlistedAccounts: withLapsed ? lapsed : [], unlistedComplete: true }) });
+          body: JSON.stringify({ accounts: [listed], unlistedAccounts: withLapsed ? lapsed.filter((x) => !fixed.has(x.dir)) : [], unlistedComplete: true }) });
         return;
       }
       await route.continue();
@@ -146,8 +150,11 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
     const gem = seen.groups.find((g) => g.name === 'Gemini');
     const gl = grok && grok.lapsed.find((x) => /Research key/.test(x.text));
     const gs = grok && grok.lapsed.find((x) => /Shared one/.test(x.text));
-    chk(grok && grok.lapsed.length === 2 && gl && gs, 'both lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
-    chk(grok && /Main key/.test(grok.text) && grok.count === '3 accounts', 'they sit beside the listed Grok account, and the group counts all three', grok && grok.count);
+    const gg = grok && grok.lapsed.find((x) => /Gone folder/.test(x.text));
+    chk(grok && grok.lapsed.length === 3 && gl && gs && gg, 'the three lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
+    chk(grok && /Main key/.test(grok.text) && grok.count === '1 account, 3 need attention', 'they sit beside the listed Grok account; the head counts the working account and the ones needing attention', grok && grok.count);
+    chk(gg && !gg.hasButton && /Needs adding again/.test(gg.pill) && gg.line && /^Its folder is no longer on this computer, so it needs adding again\.$/.test(gg.line),
+      'a lapsed account whose folder is gone has no button (the route would refuse it) and says it needs adding again', gg && JSON.stringify(gg));
     chk(gl && /Sign-in or key missing/.test(gl.pill) && /Grok account/.test(gl.text) && !/API key account/.test(gl.text),
       'a lapsed Grok row says sign-in or key missing, and does not claim it was a key account (it may have been a sign-in)', gl && gl.text);
     chk(gl && /Its sign-in or key is no longer on this computer\./.test(gl.text), 'it gives the board\'s own reason, as a sentence', gl && gl.text);
@@ -159,6 +166,8 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
       'a Grok folder the shared key stands in for says so, with the reason on a visible line, and can still take its own key', gs && JSON.stringify(gs));
     const gk = gem && gem.lapsed.find((x) => /Studio key/.test(x.text));
     const gu = gem && gem.lapsed.find((x) => /work3/.test(x.text));
+    chk(gem && gem.count === '2 need attention', 'a group with no working account says only how many need attention', gem && gem.count);
+    chk(gk && /Its key is no longer on this computer\./.test(gk.text), 'a Gemini row\'s reason says key, not sign-in (a Gemini folder only holds a key)', gk && gk.text);
     chk(gk && /API key account/.test(gk.text) && /Key missing/.test(gk.pill) && /Dee, Eli use it/.test(gk.text) && gk.route === 'gemini' && /New Google AI Studio key/.test(gk.label),
       'a lapsed Gemini key row is an API key account, its key missing, for the Gemini route and a Google AI Studio key', gk && JSON.stringify(gk));
     chk(gu && !gu.hasButton && /Could not be checked/.test(gu.pill) && /Gemini account/.test(gu.text) && gu.line && /^A sign-in or key file is in its folder/.test(gu.line),
@@ -181,7 +190,7 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
     chk(kept.rebuilt && kept.open && kept.focused, 'a background read that rebuilds the list keeps an open panel open, with focus in that row\'s field', JSON.stringify(kept));
     await page.click(GM + ' [data-replace-key]');   // close it again
 
-    const GR = '[data-lapsed-row="grok"]:not(:has(.acct-unknown))';   // the Research key row (the shared one carries .acct-unknown)
+    const GR = '[data-lapsed-row="grok"]:has([aria-label*="Research key"])';   // the Research key row
     await page.click(GR + ' [data-replace-key]');
     const open = await page.evaluate((g) => {
       const p = document.querySelector(g + ' [data-replace-for]');
@@ -228,6 +237,9 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
     while (posts.length === beforeHeld && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50));
     await page.evaluate(() => { paintAccounts(); });   // a repaint the person started (not a follow-up): the row is replaced
     await page.waitForTimeout(1500);
+    // While that save is still out, the redrawn row is closed, so its fresh Save cannot send the key a second time.
+    const midSave = await page.evaluate((g) => { const p = document.querySelector(g + ' [data-replace-for]'); return p ? p.hidden : null; }, GR);
+    chk(midSave === true, 'a repaint while a save is out draws that row closed, so a second Save cannot send the key again', String(midSave));
     release(); hold = null;
     await page.waitForFunction(() => /changed while this one/.test((document.getElementById('set-accounts-msg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const moved = await page.evaluate(() => (document.getElementById('set-accounts-msg') || {}).textContent || '');
@@ -238,6 +250,7 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
     if (await page.evaluate((g) => document.querySelector(g + ' [data-replace-for]').hidden, GR)) await page.click(GR + ' [data-replace-key]');
     await page.fill(GR + ' [data-replace-field]', KEY);
     const before = posts.length;
+    fixed.add(GROK_GONE);   // from here the board lists that folder as fixed
     await page.evaluate((g) => { window.__kfield = document.querySelector(g + ' [data-replace-field]'); }, GR);
     await page.click(GR + ' [data-replace-save]');
     await page.waitForFunction(() => /new key is saved/.test((document.getElementById('set-accounts-msg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
@@ -248,13 +261,24 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
       say: (document.getElementById('set-accounts-msg') || {}).textContent || '',
       oldField: window.__kfield.value,   // the field the key was typed in, emptied by the save itself (not by the repaint)
       inField: [...document.querySelectorAll('input')].some((i) => i.value === k),
-      inHtml: document.documentElement.outerHTML.includes(k) || document.body.innerText.includes(k),
       focusList: document.activeElement === document.getElementById('set-accounts'),
     }), KEY);
     chk(/new key is saved/.test(after.say) && !/not yet known/.test(after.say), 'the board\'s sentence is shown on the list\'s status line after the save', after.say);
-    chk(after.oldField === '' && !after.inField && !after.inHtml, 'the save empties the field it was typed in, and the key is nowhere in the page',
-      JSON.stringify({ oldField: after.oldField.length, inField: after.inField, inHtml: after.inHtml }));
+    chk(after.oldField === '' && !after.inField, 'the save empties the field it was typed in, and no field holds the key',
+      JSON.stringify({ oldField: after.oldField.length, inField: after.inField }));
     chk(after.focusList, 'focus lands on the list, not lost to the page');
+    const goneRow = await page.evaluate((g) => !!document.querySelector(g), GR);
+    chk(!goneRow, 'a fixed account leaves the lapsed rows once the board stops listing it');
+
+    // Escape closes a panel and drops its key; it reopens empty.
+    await page.waitForFunction((g) => !!document.querySelector(g + ' [data-replace-key]'), GM, { timeout: 8000 }).catch(() => {});
+    if (await page.evaluate((g) => document.querySelector(g + ' [data-replace-for]').hidden, GM)) await page.click(GM + ' [data-replace-key]');
+    await page.fill(GM + ' [data-replace-field]', GKEY);
+    await page.keyboard.press('Escape');
+    const esc1 = await page.evaluate((g) => ({ hidden: document.querySelector(g + ' [data-replace-for]').hidden, focusBtn: document.activeElement === document.querySelector(g + ' [data-replace-key]') }), GM);
+    await page.click(GM + ' [data-replace-key]');
+    const esc2 = await page.evaluate((g) => document.querySelector(g + ' [data-replace-field]').value, GM);
+    chk(esc1.hidden && esc1.focusBtn && esc2 === '', 'Escape closes the panel, returns to its button, and the panel reopens with no key in it', JSON.stringify({ esc1, reopenedWith: esc2.length }));
 
     // Gemini: Enter saves, to the Gemini route, once, and an unconfirmed key says so.
     await page.waitForFunction((g) => !!document.querySelector(g + ' [data-replace-key]'), GM, { timeout: 8000 }).catch(() => {});
@@ -269,6 +293,8 @@ const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli']), { xai: 
       'Enter saves a Gemini key, once, to the Gemini key route', posts.length - before2 + ' ' + (posts[before2] && posts[before2].url));
     const say2 = await page.evaluate(() => (document.getElementById('set-accounts-msg') || {}).textContent || '');
     chk(/not yet known to work/.test(say2), 'a key the provider did not confirm is said to be not yet known to work', say2);
+    const closedAfter = await page.evaluate((g) => { const p = document.querySelector(g + ' [data-replace-for]'); return p ? p.hidden : null; }, GM);
+    chk(closedAfter === true, 'after a save the row, if still drawn, is drawn with its panel closed', String(closedAfter));
 
     withLapsed = false;
     await page.evaluate(() => paintAccounts());
