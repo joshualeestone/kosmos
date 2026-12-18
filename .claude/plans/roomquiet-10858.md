@@ -35,6 +35,14 @@ note. Angel released #10858 to me (m16479) and reviews; Android (#11317) goes to
   given agent and a could_not).
 - docs/browser-checks/render-kept-post-10782.js rewritten: 64 PASS here; 24 FAIL on main's page (negative control).
 
+## Left for a follow-up
+
+- The iPhone room row draws no `missed`, so the phone shows the kept failure line only through the in-memory watch,
+  which a relaunch, the next post or any other line ends. Drawing it under the post as the board does is #11470
+  (needs a design read and the iPhone UI tests).
+- The page no longer reads `noteIsHeld`/`pageNote` (its own server stops sending them); the iPhone keeps reading
+  them, because it can talk to an older Mac.
+
 ## Weakest point
 
 "Waiting: X needs an answer from you first" was the one exception to #3134 (no receipt in the room), added so a post

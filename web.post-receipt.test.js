@@ -99,7 +99,7 @@ function pageScope(fetchImpl) {
              current: () => PJ_CURRENT, setCurrent: (id) => { PJ_CURRENT = id; },
              openProject, setProjects: (list) => { PROJECTS = list; },
              setLast: (cards) => { LAST = cards; },
-             pjRoomAnnounce };`,
+             };`,
   )(document, window, {}, fetchImpl || (() => new Promise(() => {})), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
   return Object.assign(api, { written });
@@ -284,9 +284,8 @@ test('#3134-followup (Josh 6.72): a room post renders NO inline delivery receipt
    * The inline delivery receipt ("Placed with X. Y could not be reached.") is
    * removed from the ROOM entirely -- for an agent's post AND the person's own,
    * whatever the outcomes. This SUPERSEDES the #3130 decision that kept the
-   * failure facts inline as "actionable"; pjReceiptSentence still exists and is
-   * still exercised for pjRoomAnnounce (see the tests above), it is just no longer
-   * rendered in the thread.
+   * failure facts inline as "actionable"; pjReceiptSentence still exists and feeds
+   * pjRoomAnnounce, it is just no longer rendered in the thread.
    *
    * ⚠️ NON-VACUOUS: the fixture is a partly-unreachable room (the `/room` route
    * shape when one recipient timed out) -- the exact case that DID draw a
