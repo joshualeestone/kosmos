@@ -8,8 +8,7 @@ runs, or never lands on its button, would pass.
 ## Change
 
 - `ChatView` (Debug only): with `KOSMOS_SAMPLE_DMPIN_FOCUS=1` it keeps a list of each focus `setPinFocusSoon` set
-  (`set undo`, `set unpin`) and each value the `@AccessibilityFocusState` binding then held (`now undo`, `now none`), shown as
-  the label of a hidden 1 x 1 element `sample-dm-pin-focus`. Same pattern as `sample-a11y-scroll` (kosmos#8221).
+  (`set undo`, `set unpin`), shown as the label of a hidden 1 x 1 element `sample-dm-pin-focus`. Same pattern as `sample-a11y-scroll` (kosmos#8221).
 - `ChatView`: `KOSMOS_SAMPLE_NOPINFOCUS=1` (Debug) makes `wantPinFocus` return at once, so no focus is asked for at all (the control). Release reads `false`.
 - `DmPinFocusUITests` (new, 2 checks), on CI's hosted simulator:
   1. Unpin, then the report shows `set undo`; Undo, then it shows `set unpin`. Each is read as
