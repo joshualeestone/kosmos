@@ -202,7 +202,7 @@ do {
     let gFound: Giphy.Gif? = { if case .gif(let x) = Giphy.found(status: 200, data: one) { return x }; return nil }()
     let g = gFound ?? Giphy.Gif(id: "", title: "", preview: "", width: 0, height: 0, sendURL: "")
     check(gFound != nil && g.preview.hasPrefix("/api/gifs/image?url=") && g.width == 200 && g.sendURL == "https://media.giphy.com/b.gif", "a found GIF is read")
-    check(Giphy.found(status: 200, data: Data(#"{"ok":true,"gif":null}"#.utf8)) == .none, "nothing (more) found")
+    check(Giphy.found(status: 200, data: Data(#"{"ok":true,"gif":null}"#.utf8)) == Giphy.Found.none, "nothing (more) found")
     check(Giphy.found(status: 409, data: Data(#"{"ok":false,"because":"GIF search is off"}"#.utf8)) == .refused("GIF search is off"), "the board's reason")
     check(Giphy.found(status: 404, data: Data("<!doctype html>".utf8)) == .unanswered && Giphy.found(status: nil, data: nil) == .unanswered, "an older board's page, or no answer")
     let elsewhere = Data(#"{"ok":true,"gif":{"id":"a","preview":{"src":"https://media.giphy.com/a.gif","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
