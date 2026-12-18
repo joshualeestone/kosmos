@@ -3632,8 +3632,8 @@ const SCREENS = [
     await at(page, '?tab=settings&sec=accounts');
     await page.waitForSelector('#s-sec-accounts', { state: 'visible', timeout: 5000 });
     await page.evaluate(() => { openAcctAdd(); });
-    await page.evaluate(() => document.getElementById('acct-provider-pick').nextElementSibling.querySelector('.pcombo-trigger').click());
-    await page.waitForTimeout(300);
+    await page.click('#acct-provider-field .pcombo-trigger', { timeout: 5000 });
+    await page.waitForSelector('#acct-provider-field .pcombo-opt', { state: 'visible', timeout: 5000 });
   } },
   { name: 'provsheet-11455-apikey', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
     await at(page, '?tab=settings&sec=accounts');
