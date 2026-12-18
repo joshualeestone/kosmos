@@ -525,6 +525,9 @@ function check(name, pass, detail) {
             await window.FRAMES();
             const key = document.getElementById('fr-gemini-key'), place = () => key.getBoundingClientRect().top - body.getBoundingClientRect().top;
             const from = place();
+            // As the board does (engine/connect.js): `signin-completing` once the code is typed, then the code step again with a reason.
+            window.NOW = { phase: 'signin-completing', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
+            await window.LOOK(); await window.FRAMES(); await window.LOOK(); await window.FRAMES();
             window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1', because: 'That code did not work. Try again with a new one. (' + n + ')' };
             await window.LOOK(); await window.FRAMES();
             const f = document.getElementById('fr-conn-code').getBoundingClientRect(), b = body.getBoundingClientRect();
