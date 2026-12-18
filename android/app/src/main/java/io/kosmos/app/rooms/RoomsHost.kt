@@ -20,10 +20,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
+import io.kosmos.app.board.GifPreviewer
+import io.kosmos.app.board.Gifs
 import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.chat.DropPicturesOnLowMemory
+import io.kosmos.app.chat.decodeGif
 import io.kosmos.app.chat.linkPreviewPictures
 import io.kosmos.app.shell.AppTabs
 import kotlinx.coroutines.Dispatchers
@@ -285,6 +288,22 @@ fun RoomsHost(
     val current = room
     // roomDrawn itself, which MainActivity reads to hide the tab bar under this room, so the two never drift apart.
     if (project != null && current != null && roomDrawn(projectsTab, mac, list, boardOver, current)) {
+        // kosmos#11478: this room's /giphy preview, gone when the room closes or another takes its place (as the
+        // desktop's). Search, picture and copy all go through this Mac's board.
+        val gif = remember(mac, project.id) {
+            mac?.let { m ->
+                val net = UrlBoardNet()
+                GifPreviewer<android.graphics.drawable.Drawable>(
+                    m, Gifs.Scope.PROJECT, project.id,
+                    cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(m)) }.getOrNull() } },
+                    ask = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+                    fetch = { r -> withContext(Dispatchers.IO) { net.fetchBytes(r, Gifs.pictureMaxBytes) } },
+                    decode = { bytes -> decodeGif(bytes) },
+                    runIn = scope,
+                )
+            }
+        }
+        DisposableEffect(gif) { onDispose { gif?.close() } }
         RoomScreen(
             project = project,
             state = current,
@@ -301,6 +320,8 @@ fun RoomsHost(
             onDiscard = { poller.discard(project.id, it) },
             // In the poller's own scope, which a rotation does not end: the post is neither lost nor given back twice.
             onPost = { words -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, words) } },
+            gif = gif,
+            onSendGif = { id, said -> RoomsPollers.scope(poller).launch { poller.submit(mac!!, project.id, said, listOf(id)) } },
             previews = previews,
             onOpenBoard = { openBoard(project.id) },
             needs = remember(project.needs) { Rooms.needsNotice(project.needs) },

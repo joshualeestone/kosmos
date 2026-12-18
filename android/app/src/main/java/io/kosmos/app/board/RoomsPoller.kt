@@ -480,23 +480,27 @@ class RoomsPoller(
      * go or it could not be told (the iPhone's RoomStore.post). Run in a scope that outlives the screen, so a tab switch
      * never loses the answer.
      */
-    suspend fun submit(mac: String, project: String, words: String) {
+    suspend fun submit(mac: String, project: String, words: String, attachments: List<String> = emptyList()) {
         if (words.isBlank()) return
+        // kosmos#11478: a /giphy GIF's words are the board's line for it, not words the person typed: they never go back
+        // into the box, and a GIF that did not go says how to send one again (the desktop's verdict).
+        val gif = attachments.isNotEmpty()
+        val back = { p: String, w: String -> if (!gif) giveBack(p, w) }
         // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
-        if (_boxes.value[project]?.sending == true) { giveBack(project, words); return }
+        if (_boxes.value[project]?.sending == true) { back(project, words); return }
         val gen = macGen
         val item = pendingFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
         setBox(project, Box(sending = true))
         putPending(project, item)
         val result = try {
-            post(mac, project, words)
+            post(mac, project, words, attachments)
         } catch (e: CancellationException) {
             // The run ended with the post on its way (the app went away): it may have gone, so say so and give it back,
             // unless a read already showed it.
             if (gen == macGen) {
                 pendingIn(project, item.id)?.let {
-                    giveBack(project, words)
+                    back(project, words)
                     putPending(project, it.copy(line = Rooms.postLine(Rooms.PostResult.Unsure)))
                     setBox(project, Box(line = Rooms.unsureLine))
                 } ?: setBox(project, Box())
@@ -516,19 +520,19 @@ class RoomsPoller(
             is Rooms.PostResult.Refused -> {
                 // Shown first: it comes back at the end of the list, as the iPhone appends it.
                 putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
-                giveBack(project, words)
+                back(project, words)
             }
             Rooms.PostResult.Unsure -> if (!shown) {
                 // The live entry, never the one taken at the press: a read meanwhile may have added rows to its before.
                 putPending(project, (pendingIn(project, item.id) ?: item).copy(line = Rooms.postLine(result)))
-                giveBack(project, words)
+                back(project, words)
             }
         }
         val line = when (result) {
             is Rooms.PostResult.Posted -> result.note   // a held agent counts as placed: nothing said (#11466 ruling)
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
             Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
-        }
+        }?.let { if (gif && result !is Rooms.PostResult.Posted) Gifs.againLine(it) else it }
         setBox(project, Box(line = line))
         if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
@@ -544,11 +548,11 @@ class RoomsPoller(
      * own record. The answer goes back to the screen, which says what a post that did not go means. A throw on the way
      * (the cookie jar, say) comes out of here; [submit] is the caller that reads it as unsure.
      */
-    suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
+    suspend fun post(mac: String, project: String, text: String, attachments: List<String> = emptyList()): Rooms.PostResult {
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)
         if (text.isBlank()) return Rooms.PostResult.Refused(nothingToPost)
         val session = cookie(mac) ?: return Rooms.PostResult.Refused(notConnected)
-        val request = Rooms.postRequest(mac, project, text, session)
+        val request = Rooms.postRequest(mac, project, text, session, attachments)
             ?: return Rooms.PostResult.Refused(notConnected)
         val reply = send(request)
         val result = Rooms.postResult(reply.status, reply.body)

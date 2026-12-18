@@ -133,11 +133,16 @@ object Chat {
     /** POST a message ({text}, trimmed). null for a name the app refuses or a message the board would not take.
      *  [replyTo] (kosmos#8046 slice C2): the `at` of the message it answers, sent as reply_to (the board's form); none
      *  or empty sends no reply_to key. */
-    fun sendRequest(mac: String, session: String, cookie: String?, text: String, replyTo: String? = null): BoardRequest? {
+    fun sendRequest(
+        mac: String, session: String, cookie: String?, text: String, replyTo: String? = null, attachments: List<String> = emptyList(),
+    ): BoardRequest? {
         val said = text.trim()
         if (!Agents.isAgentSession(session) || !fitsBoard(said)) return null
         val headers = macHeaders(cookie, json = true) ?: return null
-        val body = if (replyTo.isNullOrEmpty()) mapOf("text" to said) else mapOf("text" to said, "reply_to" to replyTo)
+        val body = mutableMapOf<String, Any>("text" to said)
+        if (!replyTo.isNullOrEmpty()) body["reply_to"] = replyTo
+        // kosmos#11478: a GIF's copy rides as the board's own composer sends a file (attachments: [id]).
+        if (attachments.isNotEmpty()) body["attachments"] = attachments
         // 60 s, as the iPhone's URLSession default: a slow delivery through the tunnel is not shown as not sent.
         return BoardRequest("POST", macBase(mac) + "/api/agent/$session/thread", body = body, headers = headers,
             timeoutMs = sendTimeoutMs)
@@ -1017,6 +1022,8 @@ object Chat {
         /** kosmos#8046 slice C2: the `at` of the message it answers, kept through a retry (dropped only by Send as a new
          *  message). */
         val replyTo: String? = null,
+        /** kosmos#11478: the files it carries (a /giphy GIF's copy), sent again with it on Try again. */
+        val attachments: List<String> = emptyList(),
     ) {
         val failed: Boolean get() = state is PendingState.Failed
         val shownAsSent: Boolean get() = state is PendingState.Kept || state == PendingState.Taken
