@@ -433,7 +433,7 @@ fun ChatScreen(
                     if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(currentDraft())) {
                         io.kosmos.app.board.Gifs.Typed.Words -> {}
                         is io.kosmos.app.board.Gifs.Typed.Line -> { blocked = typed.text; return@launch }
-                        is io.kosmos.app.board.Gifs.Typed.Open -> { onDraft(""); blocked = null; gif.open(typed.words); return@launch }
+                        is io.kosmos.app.board.Gifs.Typed.Open -> { if (gif.open(typed.words)) { onDraft(""); blocked = null }; return@launch }
                     }
                     // The search's line only for a message that really went (ChatSearch.sending, tested).
                     Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->

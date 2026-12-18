@@ -34,11 +34,17 @@ class GifPreviewer<T>(
 
     private var job: Job? = null
 
-    /** Opens (or replaces: one preview per composer, as on desktop) the preview for [words] and searches. */
-    fun open(words: String) {
+    /**
+     * Opens (or replaces: one preview per composer, as on desktop) the preview for [words] and searches. false, with the
+     * open preview saying so, while Send is copying: replacing it then would leave the copy stored with nothing sent, so
+     * the caller keeps the typed command in the box.
+     */
+    fun open(words: String): Boolean {
+        if (_state.value?.preview?.sending == true) { say(Gifs.sendingWait); return false }
         job?.cancel()
         _state.value = Shown(Gifs.Preview(words))
         look(0)
+        return true
     }
 
     fun shuffle() {
@@ -107,6 +113,7 @@ class GifPreviewer<T>(
     fun send(blocked: () -> Boolean, post: (attachment: String, text: String) -> Boolean) {
         val start = _state.value ?: return
         val p = start.preview
+        val gif = p.gif ?: return
         if (!p.sendOn) return
         if (blocked()) { say(Gifs.stillSending); return }
         job?.cancel()
@@ -114,7 +121,6 @@ class GifPreviewer<T>(
             var copy = p.copied
             if (copy == null) {
                 _state.value = start.copy(preview = p.copy(busy = true, sending = true, line = Gifs.sending))
-                val gif = p.gif ?: return@launch
                 val answer = try {
                     val request = Gifs.copyRequest(mac, cookie(), scope, owner, gif.sendUrl, p.words)
                     if (request == null) Gifs.Copied.Refused(Gifs.sendFailed)

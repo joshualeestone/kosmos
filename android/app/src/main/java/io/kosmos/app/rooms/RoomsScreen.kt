@@ -502,8 +502,9 @@ fun RoomScreen(
                     if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(text)) {
                         io.kosmos.app.board.Gifs.Typed.Words -> {}
                         is io.kosmos.app.board.Gifs.Typed.Line -> { gifLine = typed.text; return@TextButton }
-                        is io.kosmos.app.board.Gifs.Typed.Open -> { text = ""; onDraft(""); gifLine = null; gif.open(typed.words); return@TextButton }
+                        is io.kosmos.app.board.Gifs.Typed.Open -> { gifLine = null; if (gif.open(typed.words)) { text = ""; onDraft("") }; return@TextButton }
                     }
+                    gifLine = null
                     if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
                     val words = text
                     text = ""

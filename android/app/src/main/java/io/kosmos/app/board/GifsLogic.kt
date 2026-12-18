@@ -35,6 +35,7 @@ object Gifs {
     const val didNotLoad = "That GIF did not load. Shuffle for another, or Cancel."
     const val searchFailed = "Could not search for a GIF. Try again in a moment."
     const val sendFailed = "Could not send that GIF. Try again."
+    const val roomBusy = "A post is still on its way, so the GIF was not posted."
 
     fun showing(words: String) = "Showing a GIF for \"$words\". Send, Shuffle or Cancel."
     fun noneFound(words: String) = "No GIF found for \"$words\". Cancel and try other words."
