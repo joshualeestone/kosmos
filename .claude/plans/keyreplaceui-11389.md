@@ -47,6 +47,27 @@ onto main.
   survives a background follow-up read. Mutations confirmed: removing the field clear fails it; removing the busy
   rule fails it; bypassing the sentence helper fails it.
 
+## Review round 2 (0 BLOCKER, 4 WARNING, 0 CONVENTION, 6 NIT)
+- The board now sends the bare reason: engine/signedoutaccounts connectionOf adds `connection.reason` (no "who uses
+  it", no "To fix it ... Settings"); `because` is unchanged for kosmos accounts. The page draws `reason` as given and
+  no longer takes the sentence apart with regexes (an agent named "Dr. Ada" broke that). Engine test added.
+- A row Kosmos is unsure about (a shared key standing in, a shared key or default folder it could not read, a folder
+  it could not read) shows its reason on a VISIBLE line; a shared key that stands in reads "Shared key in use", not
+  "Could not be checked". Such a row can still take its own key.
+- An open panel survives a background read: the open folders are remembered (ACCT_REPLACE_OPEN) and reopened, and the
+  field and Save carry the folder as their data-* value, so the list's focus restore lands on that row's field.
+- Fixed NITs: the repaint after a save is outside the save's try (a repaint failure is not a failed save); closing a
+  panel empties its field; an empty reason adds no empty title or "()" for a screen reader; the browser check asserts
+  the key is not in the page's HTML, a refusal after a repaint, and the open-panel case.
+- The browser check's lapsed rows are now BUILT by the engine's own signedOutRows from stub jobs (five shapes incl. a
+  shared-key row), not hand-written. Mutations confirmed it fails without: the field clear, the busy rule, the panel
+  reopen, the status-line refusal.
+- Outside the diff, from this review: the route's 409 told a Settings user to "look at kosmos accounts"; it now says
+  "look at the account again, then try once more" (both CLIs and Settings).
+- Not changed: a later full repaint can clear the status line's "new key is saved" (low; every account action shares
+  that line); lapsed rows are not passed to accountQualifiers (it is built for listed rows' shapes, and a lapsed row's
+  tag already says "Grok account" / "API key account").
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).

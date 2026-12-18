@@ -266,3 +266,15 @@ test('#5948 review 20: one credential file that faults does not make the folder 
   const [u] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, (f) => { if (f.endsWith('.kosmos-grok-apikey')) throw new Error('x'); return false; });
   assert.deepEqual([u.folderUnsure, u.connection.badge], [true, 'unlisted']);
 });
+
+test('kosmos#11389 slice 2b: each row also carries the bare reason, without who uses it or where to fix it', () => {
+  const [gone] = signedOutRows([card('gk', 'grok'), card('gk2', 'grok')], { xai: [] }, readJob, readName);
+  assert.equal(gone.connection.reason, 'its sign-in or key is no longer on this computer');
+  assert.ok(gone.connection.because.startsWith(gone.connection.reason + ', and Gk, Gk Two use it.'), gone.connection.because);
+  const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY');
+  assert.equal(shared.connection.reason, 'its own sign-in or key is gone from its folder, but this computer\'s shared Grok key can stand in for it');
+  const [unread] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, (f) => f === H('.grok-work/.kosmos-grok-apikey'));
+  assert.equal(unread.connection.reason, 'a sign-in or key file is in its folder, but Kosmos could not read it or does not look in that folder');
+  // CONTROL: no reason names an agent or points at Settings, so a page that names them itself never says it twice.
+  for (const r of [gone, shared, unread]) assert.doesNotMatch(r.connection.reason, /Gk|use it|uses it|To fix it|Settings/);
+});

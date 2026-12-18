@@ -4919,7 +4919,7 @@ function handleApikeyAccountReplace(req, res, { mod, runner, providerLabel }) {
       const after = refusal();   // the provider's answer took time: look again before writing
       if (after) { sendJson(res, 400, { error: after }); return; }
       if (keyState() !== keyBefore) {
-        sendJson(res, 409, { error: 'the key on that account changed while this one was being checked, so nothing was changed; look at kosmos accounts and try again' });
+        sendJson(res, 409, { error: 'the key on that account changed while this one was being checked, so nothing was changed; look at the account again, then try once more' });
         return;
       }
       try { mod.storeKey(clean, body.key); } catch {

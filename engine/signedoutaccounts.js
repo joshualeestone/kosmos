@@ -128,8 +128,10 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
 
 /* What a row says, in order of what Kosmos could not tell. The ORDER matters: an unsure look is never reported as
    something seen, and only a row with nothing uncertain left reads signed out. */
+/* kosmos#11389 slice 2b: `reason` is the bare clause, without who uses it or where to fix it, so Settings (which names
+   the agents itself and IS where it is fixed) draws it as given instead of taking `because` apart. */
 function connectionOf(r, who, fix) {
-  const unlisted = (because) => ({ state: 'unknown', badge: 'unlisted', because: because + ', and ' + who + '.' });
+  const unlisted = (because) => ({ state: 'unknown', badge: 'unlisted', reason: because, because: because + ', and ' + who + '.' });
   if (r.defaultUnsure && !r.unreadable && !r.sharedKey) {
     return unlisted('its sign-in or key is not in its folder, Kosmos could not tell whether that folder is the default account\'s (which can run on this computer\'s own key)');
   }
@@ -139,7 +141,8 @@ function connectionOf(r, who, fix) {
     return unlisted('its own sign-in or key is gone from its folder, Kosmos could not read this computer\'s shared ' + r.providerName + ' key to tell whether one stands in');
   }
   if (r.sharedKey) return unlisted('its own sign-in or key is gone from its folder, but this computer\'s shared ' + r.providerName + ' key can stand in for it');
-  return { state: 'none', badge: 'signed_out', because: 'its sign-in or key is no longer on this computer, and ' + who + '.' + fix };
+  const gone = 'its sign-in or key is no longer on this computer';
+  return { state: 'none', badge: 'signed_out', reason: gone, because: gone + ', and ' + who + '.' + fix };
 }
 
 module.exports = { signedOutRows, PROVIDER_OF_RUNNER, fileThere };
