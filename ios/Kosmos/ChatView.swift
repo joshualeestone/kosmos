@@ -141,6 +141,7 @@ struct ChatView: View {
     @State private var pressLineKey: String?
     @State private var composerNote: String?
     @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
+    @State private var giphyReply: Board.ChatRow?   // the Reply open when it was, so the GIF goes as that reply
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
     @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
@@ -356,8 +357,8 @@ struct ChatView: View {
                     }
                     if let words = giphyWords {
                         GiphyPreview(words: words, scope: .agent, owner: agent.session, client: client,
-                                     send: { copied in await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: nil, to: agent) },
-                                     close: { giphyWords = nil })
+                                     send: { copied in await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: giphyReply?.atRaw, to: agent) },
+                                     close: { giphyWords = nil; giphyReply = nil })
                     }
                     composer
                     photoTray
@@ -2232,6 +2233,8 @@ struct ChatView: View {
             composerNote = nil
             draftText = ""
             client.drafts[agent.session] = nil
+            giphyReply = replying
+            replying = nil
             giphyWords = words
             return
         }

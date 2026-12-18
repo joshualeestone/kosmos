@@ -204,6 +204,7 @@ enum Giphy {
     static func found(status: Int?, data: Data?) -> Found {
         guard let status, let data, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .unanswered }
         if status == 409, obj["ok"] as? Bool == false, let why = obj["because"] as? String, !why.isEmpty { return .refused(why) }
+        if status != 200, let why = obj["error"] as? String, !why.isEmpty { return .refused(why) }   // the board's own words (400, 500)
         guard status == 200, obj["ok"] as? Bool == true else { return .unanswered }
         if obj["gif"] is NSNull || obj["gif"] == nil { return .none }
         guard let g = obj["gif"] as? [String: Any], let id = g["id"] as? String, !id.isEmpty,
@@ -231,10 +232,12 @@ enum Giphy {
     /// Send copies the GIF into the conversation's files (POST /api/<agent|project>/<name>/gif); the message then goes
     /// as any message with a file does, carrying the text the board gives it.
     static func attachRequest(mac: URL, scope: Scope, owner: String, gif: Gif, words: String) -> URLRequest? {
+        // ASCII letters and digits only stay as they are; everything else is percent-encoded, so the URL always parses.
+        let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
         guard !owner.isEmpty, owner.count <= 200,
-              let name = owner.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))),
-              let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words]) else { return nil }
-        let url = URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)!.absoluteURL
+              let name = owner.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words]),
+              let url = URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)?.absoluteURL else { return nil }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -244,14 +247,16 @@ enum Giphy {
     static func attached(status: Int?, data: Data?) -> Attach {
         guard let status, let data, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return .unanswered }
         if status == 409, let why = obj["because"] as? String, !why.isEmpty { return .refused(why) }
+        if status != 200, let why = obj["error"] as? String, !why.isEmpty { return .refused(why) }
         guard status == 200, obj["ok"] as? Bool == true, let a = obj["attachment"] as? [String: Any],
               let id = a["id"] as? String, !id.isEmpty, let text = obj["text"] as? String, !text.isEmpty else { return .unanswered }
         return .copied(Copied(id: id, name: a["name"] as? String ?? "giphy.gif", text: text))
     }
 
-    // The preview's lines, the computer's own words.
+    // The preview's lines (the composer logic test holds each to web/index.html).
     static func looking() -> String { "Looking for a GIF…" }
-    static func showing(_ words: String) -> String { "Showing a GIF for \"\(words)\"." }
+    static func showing(_ words: String) -> String { "Showing a GIF for \"\(words)\". Send, Shuffle or Cancel." }
+    static let stillSending = "Sending, one moment."
     static func nothing(_ words: String) -> String { "No GIF found for \"\(words)\". Cancel and try other words." }
     static func noMore(_ words: String, holding: Bool) -> String {
         "No more GIFs for \"\(words)\"." + (holding ? " You can still send this one, or Shuffle to start again from the first." : " Shuffle starts again from the first.")

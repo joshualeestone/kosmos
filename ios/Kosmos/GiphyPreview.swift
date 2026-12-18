@@ -22,6 +22,8 @@ struct GiphyPreview: View {
     @State private var busy = false
     @State private var sending = false
     @State private var empty = false        // nothing at all for these words: Shuffle would ask the same empty question
+    @State private var copied: Giphy.Copied?   // the board's copy of the GIF shown, kept so a retried Send never copies twice
+    @State private var asking = 0           // which look is current: an older one's answer is dropped
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,7 +33,7 @@ struct GiphyPreview: View {
                     .frame(maxWidth: 240, maxHeight: 180, alignment: .leading)
                     .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .accessibilityLabel(gif?.title.isEmpty == false ? gif!.title : "GIF for \(words)")
+                    .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")
             }
             Text(Giphy.attribution).font(.caption2).foregroundColor(Palette.secondary)
             HStack(spacing: 8) {
@@ -41,7 +43,8 @@ struct GiphyPreview: View {
                 Button("Shuffle") { Task { await look(gif == nil ? max(offset, 0) : Giphy.next(after: offset)) } }
                     .buttonStyle(.bordered)
                     .disabled(busy || sending || empty)
-                Button("Cancel") { close() }
+                // Not while a Send is on its way: the copy would still post after the preview had gone.
+                Button("Cancel") { if sending { line = Giphy.stillSending } else { close() } }
                     .buttonStyle(.bordered)
             }
             if let line {
@@ -58,10 +61,14 @@ struct GiphyPreview: View {
         .padding(.horizontal, 16).padding(.top, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("GIF preview for \(words), only you can see this")
-        .task(id: words) { offset = 0; gif = nil; picture = nil; empty = false; await look(0) }
+        .task(id: words) { offset = 0; gif = nil; picture = nil; copied = nil; empty = false; await look(0) }
     }
 
     private func look(_ at: Int) async {
+        asking += 1
+        let mine = asking, asked = words
+        // After each wait: still the current look, for the same words, and not cancelled (a newer /giphy replaced it).
+        func current() -> Bool { !Task.isCancelled && mine == asking && asked == words }
         busy = true
         line = Giphy.looking()
         #if DEBUG
@@ -73,26 +80,26 @@ struct GiphyPreview: View {
             return
         }
         #endif
-        let got = await client.throughMac { Giphy.searchRequest(mac: $0, words: words, offset: at) }
-        let found = Giphy.found(status: got?.1.statusCode, data: got?.0)
-        busy = false
-        switch found {
+        let got = await client.throughMac { Giphy.searchRequest(mac: $0, words: asked, offset: at) }
+        guard current() else { return }
+        switch Giphy.found(status: got?.1.statusCode, data: got?.0) {
         case .unanswered: line = Giphy.couldNotSearch(nil)
         case .refused(let why): line = Giphy.couldNotSearch(why)
         case .none:
-            if at == 0 && gif == nil { empty = true; line = Giphy.nothing(words) }
-            else { line = Giphy.noMore(words, holding: picture != nil); offset = -1 }
+            if at == 0 && gif == nil { empty = true; line = Giphy.nothing(asked) }
+            else { line = Giphy.noMore(asked, holding: picture != nil); offset = -1 }
         case .gif(let g):
-            gif = g; offset = at; picture = nil
+            gif = g; offset = at; picture = nil; copied = nil
             let pic = await client.throughMac { Giphy.imageRequest(mac: $0, gif: g) }
-            guard gif == g else { return }   // a later Shuffle has replaced it
+            guard current() else { return }
             if let data = pic?.0, pic?.1.statusCode == 200, Giphy.isGif(data), let image = AnimatedGif.image(from: data) {
                 picture = image
-                line = Giphy.showing(words)
+                line = Giphy.showing(asked)
             } else {
                 line = Giphy.didNotLoad
             }
         }
+        busy = false   // only once the picture has settled, so a Shuffle never races the one still loading
     }
 
     private func sendIt() async {
@@ -106,10 +113,15 @@ struct GiphyPreview: View {
             sending = false; line = Giphy.couldNotSend(nil); return
         }
         #endif
+        if let copied {   // copied already by a Send that did not go: sent again, not copied again
+            if await send(copied) { close(); return }
+            line = Giphy.couldNotSend(nil); sending = false; return
+        }
         let got = await client.throughMac { Giphy.attachRequest(mac: $0, scope: scope, owner: owner, gif: gif, words: words) }
         switch Giphy.attached(status: got?.1.statusCode, data: got?.0) {
-        case .copied(let copied):
-            if await send(copied) { close(); return }
+        case .copied(let made):
+            copied = made
+            if await send(made) { close(); return }
             line = Giphy.couldNotSend(nil)
         case .refused(let why): line = Giphy.couldNotSend(why)
         case .unanswered: line = Giphy.couldNotSend(nil)
@@ -148,7 +160,7 @@ struct AnimatedGif: UIViewRepresentable {
         guard count > 0 else { return nil }
         var frames: [UIImage] = []
         var total = 0.0
-        for i in 0..<min(count, 300) {
+        for i in 0..<min(count, 100) {
             guard let cg = CGImageSourceCreateImageAtIndex(source, i, nil) else { continue }
             frames.append(UIImage(cgImage: cg))
             let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any]

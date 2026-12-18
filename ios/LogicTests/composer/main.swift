@@ -185,7 +185,9 @@ do {
     check(Giphy.refusal(words: String(repeating: "a", count: 51)) == "Keep the words after /giphy to 50 characters or fewer."
           && Giphy.refusal(words: String(repeating: "a", count: 50)) == nil, "fifty characters at most")
     check(Giphy.next(after: 0) == 1 && Giphy.next(after: 49) == 0, "Shuffle walks on, then starts again from the first")
-    for line in [Giphy.onlyYou, Giphy.looking(), Giphy.didNotLoad, "No more GIFs for \"", "Could not search for a GIF. Try again in a moment.",
+    check(Giphy.showing("high five") == "Showing a GIF for \"high five\". Send, Shuffle or Cancel."
+          && boardPage.contains("'\". Send, Shuffle or Cancel.'"), "showing: the computer's line, with what to do next")
+    for line in [Giphy.onlyYou, Giphy.looking(), Giphy.didNotLoad, Giphy.stillSending, "No more GIFs for \"", "Could not search for a GIF. Try again in a moment.",
                  "Could not send that GIF. Try again.", "Cancel and try other words.", " Shuffle starts again from the first."] {
         check(boardPage.contains(line), "the computer's words: \(line)")
     }
@@ -218,6 +220,11 @@ do {
           == .copied(.init(id: "f1", name: "giphy-high-five.gif", text: "GIF: high five (Powered by GIPHY)")), "the copy's file and the words it is sent with")
     check(Giphy.attached(status: 409, data: Data(#"{"ok":false,"because":"that GIF is too large to send; Shuffle for another"}"#.utf8)) == .refused("that GIF is too large to send; Shuffle for another")
           && Giphy.attached(status: 500, data: Data("{}".utf8)) == .unanswered, "a refusal and a failure")
+    check(Giphy.attached(status: 500, data: Data(#"{"error":"we could not add that GIF; try again"}"#.utf8)) == .refused("we could not add that GIF; try again")
+          && Giphy.found(status: 400, data: Data(#"{"error":"GIF search failed; try again"}"#.utf8)) == .refused("GIF search failed; try again"),
+          "the board's own words on a failure, as the computer shows them")
+    check(Giphy.attachRequest(mac: mac, scope: .agent, owner: "café", gif: g, words: "x")?.url?.path == "/api/agent/café/gif",
+          "a name with a letter outside ASCII is encoded, never a crash")
     check(Giphy.couldNotSearch("x") == "Could not search: x." && Giphy.couldNotSend(nil) == "Could not send that GIF. Try again.", "the lines around the board's reason")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
