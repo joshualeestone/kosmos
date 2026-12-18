@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const x = require('./tools/x-post.js');
+const SKIP_LINK = require('./test-support/skip-on-win32').skipOnWin32('a file symlink needs Developer Mode or admin on Windows, and the secrets map is a Mac-only path');
 
 function credsFile(extra = '') {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
@@ -143,4 +144,46 @@ test('a refused token call names X\'s error only, never the body', async () => {
   const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
   const fetchFn = async () => res(400, { error: 'invalid_grant', error_description: 'token rt-1 is spent' });
   await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), (e) => /HTTP 400 invalid_grant$/.test(e.message) && !e.message.includes('rt-1'));
+});
+
+test('post: no answer to the post says the outcome is unknown, so nobody blindly posts twice', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  const fetchFn = async (url) => { if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-2' }); throw new Error('timeout'); };
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /may or may not be up/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-2');
+});
+
+test('post: a rotated token that cannot be saved says the old one is spent', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  let posted = 0;
+  const fetchFn = async (url) => { if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'has space' }); posted += 1; return res(201, { data: { id: '1' } }); };
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /old one is spent/);
+  assert.equal(posted, 0);
+});
+
+test('post: refuses with no refresh token yet, or an approver name with a newline', async () => {
+  const f = credsFile();
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  const fetchFn = async () => { throw new Error('no call expected'); };
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /run authorize first/);
+  await assert.rejects(x.post(f, t, 'Josh\nposted 999', { fetchFn, say: () => {} }), /control characters/);
+});
+
+test('authorize: refuses a creds file with no client secret before printing a link', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
+  const f = path.join(d, 'creds.env'); fs.writeFileSync(f, 'X_CLIENT_ID=cid\n');
+  const said = [];
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(404, {}), say: (s) => said.push(s) }), /X_CLIENT_SECRET/);
+  assert.deepEqual(said, []);
+});
+
+test('writeCred replaces the file a link points at, and keeps the link', SKIP_LINK, () => {
+  const f = credsFile();
+  const link = path.join(path.dirname(f), 'link.env');
+  fs.symlinkSync(f, link);
+  x.writeCred(link, 'X_REFRESH_TOKEN', 'rt-9');
+  assert.ok(fs.lstatSync(link).isSymbolicLink());
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-9');
 });

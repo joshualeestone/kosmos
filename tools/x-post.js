@@ -18,7 +18,7 @@
  * whoever holds the link can take the parked code first; that code is useless without this process's
  * verifier and the client secret, so the worst case is a failed sign-in and a fresh link.
  * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
- * Errors go to stderr.
+ * Errors go to stderr. One run at a time: two posts racing would both spend the same refresh token.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,6 +49,7 @@ function readCreds(file) {
 function writeCred(file, key, value) {
   // Only what could break the file or be stripped on read is refused; a token is otherwise kept as X sent it.
   if (typeof value !== 'string' || !/^[^\s"'\0]+$/.test(value)) throw new Error('refusing a value with unexpected characters');
+  file = fs.realpathSync(file);   // replace the file a link points at, never the link itself
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
   let done = false;
   const out = lines.map((l) => { if (l.startsWith(key + '=')) { done = true; return key + '=' + value; } return l; });
@@ -74,7 +75,9 @@ function authorizeLink(clientId, state, verifier) {
 }
 
 async function tokenCall(fetchFn, creds, form) {
-  const basic = Buffer.from(creds.X_CLIENT_ID + ':' + creds.X_CLIENT_SECRET).toString('base64');
+  // RFC 6749 2.3.1: each part form-encoded before joining.
+  const enc = (v) => encodeURIComponent(v).replace(/%20/g, '+');
+  const basic = Buffer.from(enc(creds.X_CLIENT_ID) + ':' + enc(creds.X_CLIENT_SECRET)).toString('base64');
   const r = await fetchFn(TOKEN, {
     method: 'POST', signal: AbortSignal.timeout(REQUEST_MS),
     headers: { authorization: 'Basic ' + basic, 'content-type': 'application/x-www-form-urlencoded' },
@@ -117,22 +120,32 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     await sleep(pollMs);
   }
   if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
-  throw new Error('nobody used the link within the wait: start again for a new one');
+  throw new Error('no code arrived within the wait (nobody used the link' + (failed ? ', or a lost answer took it: ' + failed + ' tries failed' : '') + '): start again for a new one');
 }
 
 async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console.log } = {}) {
   if (typeof approvedBy !== 'string' || !approvedBy.trim()) throw new Error('refusing to post without --approved-by <name>: Josh approves drafts first');
+  if (/[\x00-\x1f\x7f]/.test(approvedBy)) throw new Error('refusing an --approved-by name with control characters');
   const text = fs.readFileSync(textFile, 'utf8').replace(/\s+$/, '');
   if (!text) throw new Error('the post file is empty');
-  // A plain character count, stricter than X's for links and looser for emoji; a post X still refuses
-  // costs nothing but a retry, since the rotated token is saved before the post is sent.
+  // A plain character count, stricter than X's for links and looser for emoji. A post X refuses can be
+  // sent again: the rotated token is saved before the post goes out.
   if ([...text].length > MAX_POST) throw new Error('the post is ' + [...text].length + ' characters; this tool sends at most ' + MAX_POST);
   const creds = readCreds(file);
   if (!creds.X_REFRESH_TOKEN) throw new Error('no X_REFRESH_TOKEN yet: run authorize first');
   const t = await tokenCall(fetchFn, creds, { grant_type: 'refresh_token', refresh_token: creds.X_REFRESH_TOKEN, client_id: creds.X_CLIENT_ID });
   // The old refresh token is spent the moment X answers: save the new one before anything else can fail.
-  if (typeof t.refresh_token === 'string') writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
-  const r = await fetchFn(TWEETS, { method: 'POST', signal: AbortSignal.timeout(REQUEST_MS), headers: { authorization: 'Bearer ' + t.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  if (typeof t.refresh_token === 'string') {
+    try { writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token); } catch (e) {
+      throw new Error('X rotated the refresh token but the new one could not be saved (' + (e && e.code ? e.code : 'refused') + '): the old one is spent, run authorize again');
+    }
+  }
+  let r;
+  try {
+    r = await fetchFn(TWEETS, { method: 'POST', signal: AbortSignal.timeout(REQUEST_MS), headers: { authorization: 'Bearer ' + t.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  } catch {
+    throw new Error('no answer from X to the post, so it may or may not be up: look at the account before posting again');
+  }
   let j = {};
   try { j = await r.json(); } catch { j = {}; }
   const id = j && j.data && j.data.id;
