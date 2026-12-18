@@ -56,7 +56,6 @@ final class RoomListUITests: XCTestCase {
     // reach my own new message". Scrolled well up the room (the newest post off screen), then a post: it is on screen at once
     // and still 2 s later (no late move takes it away; the sample keeps it on its way, KOSMOS_SAMPLE_ROOM_KEEPPOST).
     func testRoomOnTheNewListGoesToMyPostFromHigherUp() throws {
-        knownToFailBelowIOS18()   // kosmos#11349
         let (app, list, box) = try Self.open(self)
         let newest = Self.post(list, 150)
         XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
@@ -248,7 +247,6 @@ final class RoomListUITests: XCTestCase {
     // one place in a room where a drag must leave the keyboard up (closing it would close the list), so it is dragged first.
     // The sample project of 15 members, so that list must scroll, and it is checked to have scrolled.
     func testRoomDragLowersTheKeyboardAndKeepsTheDraft() throws {
-        knownToFailBelowIOS18()   // kosmos#11349
         let (app, list, box) = try Self.open(self, long: "30", extra: ["KOSMOS_SAMPLE_CROWD": "1", "KOSMOS_SAMPLE_PROJECT": "retail"])
         let keyboard = app.keyboards.firstMatch
         box.tap()
@@ -308,7 +306,6 @@ final class RoomListUITests: XCTestCase {
     // to 50). Swiped up to the top of the first page: the earlier page lands above the reader, who stays where they were (the
     // post they were reading is still on screen once it has landed, and 2 s later), and swiping on reaches the room's first post.
     func testRoomOnTheNewListReadsEarlierPagesInPlace() throws {
-        knownToFailBelowIOS18()   // kosmos#11349
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         // Before any swipe only the newest page is there: the check below is about a page that arrives, not one held all along.
@@ -345,7 +342,7 @@ final class RoomListUITests: XCTestCase {
     // kosmos#9644 slice 2: in the paged room the newest post answers post 101, the first page's oldest. Its "the message this
     // answers" jump takes the reader there: post 101 on screen, and still 2 s later (no late move back to the newest).
     func testRoomOnTheNewListJumpsToTheMessageAReplyAnswers() throws {
-        knownToFailBelowIOS18("no drag here; cause unproven, passed once")   // kosmos#11349: a jump that misses below 18; look again once #11349 is fixed
+        knownToFailBelowIOS18("no drag here; cause unproven, passed once")   // kosmos#11440
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let target = Self.post(list, 101)
@@ -365,7 +362,6 @@ final class RoomListUITests: XCTestCase {
     // Back to the room: the reader is at the boundary row they left from (on screen, and still 2 s later), not at the newest
     // post. Control: KOSMOS_SAMPLE_NOARCHIVEBACK=1 (back at the newest, as before) must fail it.
     func testRoomOnTheNewListComesBackFromTheArchiveToTheBoundary() throws {
-        knownToFailBelowIOS18()   // kosmos#11349
         let (app, list, box) = try Self.open(self, archive: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let boundary = list.staticTexts["Older messages are archived."]
@@ -400,7 +396,6 @@ final class RoomListUITests: XCTestCase {
     // 2. Swiped up in the results, Cancel is back at the newest post. Control: KOSMOS_SAMPLE_NOSEARCHBACK=1.
     // 3. A search for one post shows it alone; more letters that match nothing show the no-match line with the words typed.
     func testRoomOnTheNewListSearchesOnTheSameList() throws {
-        knownToFailBelowIOS18()   // kosmos#11349
         let (app, list, box) = try Self.open(self)
         let newest = Self.post(list, 150)
         XCTAssertTrue(Self.onScreenWithin(10, newest, list, box).0, "the room did not open on its newest post")
