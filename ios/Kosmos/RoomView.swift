@@ -24,6 +24,7 @@ struct RoomView: View {
     @Environment(\.dynamicTypeSize) private var typeSize   // kosmos#11267: the swipe viewer's "3 of 6" at the app's size
     @State private var draft = ""
     @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
+    @State private var giphyReply: (to: Board.RoomRow?, lead: String)?   // the Reply open when it was: the GIF goes as that reply
     // kosmos#7348: the box's text at the last post and when, so the box filling back with it is cleared again (as the chat).
     @State private var lastSent: (text: String, at: Date)?
     // kosmos#7346 review: the reason a Send could not post, and the box text it was about; any other text clears it.
@@ -2448,10 +2449,11 @@ struct RoomView: View {
                 GiphyPreview(words: words, scope: .project, owner: project.id, client: client,
                              send: { copied in
                                  // A room post goes on its way and says what became of it in the room, as any post does.
-                                 await store.post(copied.text, to: project.id, replyTo: nil, files: [Board.Attached(id: copied.id, name: copied.name)])
+                                 await store.post((giphyReply?.lead ?? "") + copied.text, to: project.id, replyTo: giphyReply?.to,
+                                                  files: [Board.Attached(id: copied.id, name: copied.name)])
                                  return true
                              },
-                             close: { giphyWords = nil })
+                             close: { giphyWords = nil; giphyReply = nil })
                     .padding(.bottom, 6)
             }
             if let r = replying {
@@ -2683,10 +2685,14 @@ struct RoomView: View {
     private func send() {
         guard canPost else { return }
         // kosmos#11478: `/giphy <words>` posts nothing; it opens the preview. Words it would refuse stay in the box.
-        if let words = Giphy.command(draft) {
+        // After Reply the box starts with the agent's @-mention; /giphy typed after it is still the command, and the mention
+        // leads the GIF's line, as on the computer.
+        let lead = replyMention.flatMap { m in draft.hasPrefix(m) && Giphy.command(String(draft.dropFirst(m.count))) != nil ? m : nil } ?? ""
+        if let words = Giphy.command(String(draft.dropFirst(lead.count))) {
             if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; Self.say(why); return }
             client.attachLine[attachKey] = nil
-            draft = ""
+            giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
+            draft = ""; replying = nil; replyMention = nil
             giphyWords = words
             return
         }
