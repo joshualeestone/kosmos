@@ -88,9 +88,17 @@ final class RoomStore: ObservableObject {
         var kept = false
     }
     @Published private(set) var pending: [String: [Pending]] = [:]
-    @Published private(set) var notes: [String: String] = [:]
+    // kosmos#10858 review 3: any other write of a room's line ends that room's held-post watch (heldSay), so a miss found
+    // later never comes back after the person has seen another line there, even one already cleared.
+    @Published private(set) var notes: [String: String] = [:] {
+        didSet {
+            guard !heldWriting else { return }
+            for k in Set(oldValue.keys).union(notes.keys) where oldValue[k] != notes[k] { heldSay[k] = nil }
+        }
+    }
     // kosmos#10858: per room, the kept post held for an agent, watched by the room's reads for a miss (Board.roomHeldNext).
     private var heldSay: [String: Board.HeldSay] = [:]
+    private var heldWriting = false   // true while heldSayCheck writes the line itself
     // kosmos#10858 review 2: the line under the box when the held line wrote it, so the room can tell it from a line about
     // a post that did not go (the search's "sent while searching" line stays beside a held line).
     @Published private(set) var heldLine: [String: String] = [:]
@@ -205,12 +213,12 @@ final class RoomStore: ObservableObject {
     func enterOwnCompare(_ project: String) { ownCompare[project] = nil; ownSeq[project, default: 0] += 1; ownAsk[project] = nil }
     func ownSealLine(_ project: String) -> String? { Board.ownSealLine(ownCompare[project]?.compare, fedShown: client.fedShown) }
 
-    // kosmos#10858: after a read of the room, a held post that did not reach an agent within a day says so. Only while the
-    // line under the box is still the one the post left: a later line (another post, a refusal) is never replaced.
+    // kosmos#10858: after a read of the room, a held post that did not reach an agent within a day says so, while it is
+    // still watched (see `notes`).
     private func heldSayCheck(_ project: String, rows: [Board.RoomRow]) {
         let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)
         heldSay[project] = step.track
-        if step.changed { notes[project] = step.line; heldLine[project] = step.line }
+        if step.changed { heldWriting = true; notes[project] = step.line; heldWriting = false; heldLine[project] = step.line }
     }
 
     // The newest page, merged into what is shown (a post written late can land inside it; ios/README.md).
@@ -565,9 +573,9 @@ final class RoomStore: ObservableObject {
             // kept post never disappears while the room cannot be read.
             // kosmos#10858 (Josh 12-18, #11466): a post held for an agent is said as one that reached everyone; the room's
             // reads watch it for an agent it never reached within a day.
-            heldSay[project] = Board.roomHeldSay(body: answerBody, note: note, names: names)
             notes[project] = note
             heldLine[project] = nil
+            heldSay[project] = Board.roomHeldSay(body: answerBody, note: note, names: names)   // after the line: see `notes`
             if await loadRoom(project) { pending[project]?.removeAll { $0.id == item.id } }
         case .refused, .unsure:
             let settledByRead = pending[project]?.contains(where: { $0.id == item.id }) != true
