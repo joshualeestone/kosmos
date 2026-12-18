@@ -300,7 +300,7 @@ test('kosmos#11389 slice 2b round 3: a signed-out folder that is itself gone say
 test('kosmos#11389 slice 2b round 5: a folder that is gone is seen behind a shared key too; a linked folder is unsure, never gone', () => {
   const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => false);
   assert.deepEqual([shared.sharedKey, shared.folderGone, shared.connection.badge], [true, true, 'unlisted']);
-  assert.equal(shared.connection.reason, 'this computer\'s shared Grok key stands in for it, but its own folder is no longer on this computer, so it needs adding again to have a key of its own');
+  assert.equal(shared.connection.reason, 'its folder is gone. A shared key keeps it working for now');
   assert.match(shared.connection.because, /shared Grok key can stand in for it, and Gk uses it\.$/, 'kosmos accounts prints the same words as before');
   // CONTROL: the same row with its folder there is not gone.
   const [there] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => true);

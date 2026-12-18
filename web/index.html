@@ -961,7 +961,7 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
   border: 0.5px solid var(--border-strong); background: var(--field-fill); color: var(--label); }
 .acct-replace p { flex-basis: 100%; margin: 0; }
 [data-lapsed-row] > p.dhint { margin: 4px 0 0; }
-.acct-replace [data-replace-save][disabled] { opacity: .7; cursor: default; text-decoration: none; }
+.acct-replace [data-replace-save][disabled] { opacity: .7; cursor: default; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
 /* kosmos#5960: the rollback copy's Remove, armed on its first press, is the same one-press-from-gone state. */
@@ -33667,7 +33667,7 @@ function accountGroupsHtml(list, rowHtml) {
     const rows = groups.get(name);
     /* kosmos#11389 slice 2b: a lapsed row (an account an agent uses whose key or sign-in is gone) is drawn in its
        group but not counted as one of its accounts; the head says how many need attention instead. */
-    const n = rows.filter((r) => !r.lapsed).length;
+    const n = rows.filter((r) => !r.lapsed || r.working).length;   // a lapsed row a shared key keeps working counts as working
     const gone = rows.length - n;
     const count = (n || !gone ? n + (n === 1 ? ' account' : ' accounts') : '')
       + (gone ? (n ? ', ' : '') + gone + (gone === 1 ? ' needs' : ' need') + ' attention' : '');
@@ -33702,8 +33702,19 @@ function acctReplaceSentence(t) {
 function acctLapsedRows(unlisted) {
   const rows = (Array.isArray(unlisted) ? unlisted : [])
     .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
-    .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i }));
+    /* `working`: a shared key stands in and the folder is there, so its agents work and nothing needs the person: drawn
+       quietly (name, who uses it, a grey pill) and counted as a working account (Mona's design read of #11463). */
+    .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i, working: !!(r.sharedKey && !r.sharedKeyUnsure && !r.folderGone) }));
   return rows;
+}
+/* "Ada uses it." / "Dee and Eli use it." / "Ada, Bea, Cal and 2 more use it." */
+function acctUsedBy(names) {
+  const n = Array.isArray(names) ? names.filter((x) => typeof x === 'string' && x) : [];
+  if (!n.length) return '';
+  if (n.length === 1) return n[0] + ' uses it.';
+  const shown = n.length > 3 ? n.slice(0, 3) : n.slice(0, -1);
+  const last = n.length > 3 ? (n.length - 3) + ' more' : n[n.length - 1];
+  return shown.join(', ') + ' and ' + last + ' use it.';
 }
 /* A folder no longer lapsed (fixed from the command line, say) leaves the open-panel memory, so its panel does not open
    by itself if it lapses again (round 3). Run only by the read that paints (round 4): a superseded or busy read must
@@ -33716,35 +33727,42 @@ function acctLapsedRowHtml(a) {
   const route = ACCT_LAPSED_ROUTE[a.provider];
   const isGrok = route === 'grok';
   const who = a.name || a.label || (a.providerName || 'This account');
-  const users = Array.isArray(a.usedBy) && a.usedBy.length
-    ? (a.usedBy.length === 1 ? a.usedBy[0] + ' uses it.' : a.usedBy.slice(0, 3).join(', ') + (a.usedBy.length > 3 ? ' and ' + (a.usedBy.length - 3) + ' more' : '') + ' use it.')
-    : '';
-  const canReplace = !a.unreadable && !a.folderUnsure && !a.folderGone;
+  const users = acctUsedBy(a.usedBy);   // the kind of account is in the group head, so the subtitle is who uses it
+  const canReplace = !a.unreadable && !a.folderUnsure && !a.folderGone && !a.working;
   const c = a.connection || {};
-  /* The board's bare reason (signedoutaccounts connectionOf `reason`): no "who uses it" (the tag says that) and no
-     "To fix it ... in Settings > AI Models" (this IS that place), so it is drawn as given, never taken apart. */
+  /* The board's bare reason (signedoutaccounts connectionOf `reason`): no "who uses it" and no "To fix it ... in
+     Settings > AI Models" (this IS that place), so it is drawn as given, never taken apart. */
   const because = typeof c.reason === 'string' && c.reason ? acctReplaceSentence(c.reason) : '';
   const signedOut = c.badge === 'signed_out';
   const dot = '<span class="dot" aria-hidden="true"></span>';
-  /* Signed out: the pill says it, and its why goes in the title and the screen reader's copy. Anything else (a shared
-     key standing in, a shared key or the default folder Kosmos could not read, a folder it could not read) is
-     uncertain, and the why is what the person needs, so it is a visible line and the pill says no more than its word
-     (read once, not twice). */
-  const word = a.folderGone && signedOut ? 'Needs adding again' : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
+  const sharedGone = !!(a.sharedKey && !a.sharedKeyUnsure && a.folderGone);
+  const cannotLook = !!(a.unreadable || a.folderUnsure);
+  /* One word, and at most one line, per state (Josh, 12-17: nothing extra unless it is vital):
+     - signed out: red, its why for a screen reader only, and Add a new key;
+     - its folder is gone (nothing stands in, or a shared key for now): red "Needs adding again", one line;
+     - a shared key works: grey "Shared key in use", nothing else (nothing needs the person);
+     - Kosmos could not look: grey "Could not be checked", one line, nothing to press;
+     - anything else uncertain (the default folder, the shared key unreadable): grey, its reason, Add a new key. */
+  const red = (signedOut && !a.folderGone) || a.folderGone && (signedOut || sharedGone);
+  const word = a.folderGone && (signedOut || sharedGone) ? 'Needs adding again'
+    : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing')
+    : a.working ? 'Shared key in use' : 'Could not be checked';
   const pill = signedOut && !a.folderGone
     ? '<span class="acct-none"' + (because ? ' title="' + esc(because) + '"' : '') + '>' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
-    : '<span class="' + (a.folderGone ? 'acct-none' : 'acct-unknown') + '">' + dot + word + '</span>';
-  const whyLine = (!signedOut || a.folderGone) && because ? '<p class="dhint">' + esc(because) + '</p>' : '';
+    : '<span class="' + (red ? 'acct-none' : 'acct-unknown') + '">' + dot + word + '</span>';
+  const line = a.working || (signedOut && !a.folderGone) ? ''
+    : cannotLook ? 'Kosmos could not check this one.'
+    : because;
+  const whyLine = line ? '<p class="dhint">' + esc(line) + '</p>' : '';
   // Unique per row (two folders can share a basename under different parents).
   const fieldId = 'acct-replace-key-' + route + '-' + a.lapsedIndex;
   const panelId = 'acct-replace-panel-' + route + '-' + a.lapsedIndex;
   const open = canReplace && ACCT_REPLACE_OPEN.has(a.dir);
-  /* "API key account" only where that is known: a Gemini folder holds only a key; a Grok one may have held a sign-in. */
-  const tag = canReplace && !isGrok ? 'API key account' : (a.providerName || 'This') + ' account';
   /* data-replace-field and data-replace-save carry the folder, so the list's focus restore (it finds the focused control
-     again by its first data-* attribute and value) lands on THIS row's field, not the first row's. */
-  return '<div class="acct-box" data-lapsed-row="' + esc(route) + '"><div class="acct-box-top"><div class="acct-who"><b>' + esc(who) + '</b>'
-    + '<span class="acct-tag"> ' + esc(tag) + (users ? ', ' + esc(users) : '') + '</span></div>'
+     again by its first data-* attribute and value) lands on THIS row's field, not the first row's. Save key commits the
+     form, so it is a button (the page's primary one); Add a new key only opens, so it stays a link. */
+  return '<div class="acct-box" data-lapsed-row="' + esc(route) + '"' + (a.working ? ' data-lapsed-working="1"' : '') + '><div class="acct-box-top"><div class="acct-who"><b>' + esc(who) + '</b>'
+    + (users ? '<span class="acct-tag"> ' + esc(users) + '</span>' : '') + '</div>'
     + pill + '</div>'
     + whyLine
     + (canReplace
@@ -33753,7 +33771,7 @@ function acctLapsedRowHtml(a) {
         + '<div class="acct-replace" id="' + esc(panelId) + '" data-replace-for="' + esc(a.dir) + '"' + (open ? '' : ' hidden') + '>'
         + '<label for="' + esc(fieldId) + '">New ' + (isGrok ? 'xAI' : 'Google AI Studio') + ' key</label> '
         + '<input id="' + esc(fieldId) + '" type="password" autocomplete="new-password" spellcheck="false" data-replace-field="' + esc(a.dir) + '"> '
-        + '<button type="button" class="acct-reauth" data-replace-save="' + esc(a.dir) + '">Save key</button>'
+        + '<button type="button" class="btn uprime" data-replace-save="' + esc(a.dir) + '">Save key</button>'
         + '<p class="dhint" role="status" data-replace-msg="1"></p></div>'
       : '')
     + '</div>';

@@ -135,6 +135,20 @@ subjects and Browser-check-surface trailers compared before and after).
   there too); a person-started repaint drops a half-typed key (as every other row's controls do; dropping a key is
   the safe direction).
 
+## Design read (Mona, for Splinter, on 801a5789a5), under Josh's ruling of 12-17 10:21 ("absolute simplification")
+Five changes, all made:
+1. A lapsed row a shared key keeps working (`working`: shared key, readable, folder there) counts as a working account,
+   and shows only its name, who uses it and a grey "Shared key in use": no line, no button.
+2. A folder that is gone behind a shared key: red "Needs adding again", one line "Its folder is gone. A shared key keeps
+   it working for now." (engine `reason`), no button. My own design shots had caught the red "Shared key in use" pill.
+3. A folder Kosmos could not read: grey "Could not be checked", one line "Kosmos could not check this one.", nothing to
+   press.
+4. Save key is the page's primary button (`btn uprime`, as Add in the Add a provider sheet); Add a new key stays a link.
+5. The subtitle is who uses it ("Ada uses it.", "Dee and Eli use it.", "Ada, Bea, Cal and 2 more use it."); the kind is
+   in the group head.
+The browser check asserts each; the page from before these changes fails it on each; all nine earlier mutations still
+fail it.
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).

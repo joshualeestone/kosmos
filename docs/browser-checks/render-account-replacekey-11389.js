@@ -144,6 +144,9 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
           const line = [...x.children].find((c) => c.matches('p.dhint'));
           return { text: x.textContent.replace(/\s+/g, ' '), hasButton: !!b, button: b ? b.textContent.trim() : null,
             pill: (x.querySelector('.acct-none, .acct-unknown') || {}).textContent || '', line: line ? line.textContent : null,
+            pillRed: !!x.querySelector('.acct-none'),
+            tag: ((x.querySelector('.acct-tag') || {}).textContent || '').trim(),
+            save: x.querySelector('[data-replace-save]') ? { cls: x.querySelector('[data-replace-save]').className, tagName: x.querySelector('[data-replace-save]').tagName } : null,
             expanded: b ? b.getAttribute('aria-expanded') : null, controls: b && b.getAttribute('aria-controls') ? !!document.getElementById(b.getAttribute('aria-controls')) : false,
             route: b ? b.getAttribute('data-replace-route') : null, label: lab ? lab.textContent.trim() : null };
         }),
@@ -159,28 +162,32 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     const gg = grok && grok.lapsed.find((x) => /Gone folder/.test(x.text));
     const gsg = grok && grok.lapsed.find((x) => /Shared gone/.test(x.text));
     chk(grok && grok.lapsed.length === 4 && gl && gs && gg && gsg, 'the four lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
-    chk(gsg && !gsg.hasButton && /Shared key in use/.test(gsg.pill) && gsg.line && /its own folder is no longer on this computer/.test(gsg.line),
-      'a folder that is gone behind a shared key keeps its shared-key words, says its folder is gone, and has no button', gsg && JSON.stringify(gsg));
-    chk(grok && /Main key/.test(grok.text) && grok.count === '1 account, 4 need attention', 'they sit beside the listed Grok account; the head counts the working account and the ones needing attention', grok && grok.count);
-    chk(gg && !gg.hasButton && /Needs adding again/.test(gg.pill) && gg.line && /^Its folder is no longer on this computer, so it needs adding again\.$/.test(gg.line),
+    // Mona's design read of #11463, under Josh's 12-17 ruling (nothing extra unless vital):
+    chk(grok && /Main key/.test(grok.text) && grok.count === '2 accounts, 3 need attention',
+      'a shared key that keeps an account working counts it as working, not as needing attention', grok && grok.count);
+    chk(gs && /Shared key in use/.test(gs.pill) && !gs.pillRed && !gs.line && !gs.hasButton && gs.tag === 'Fay uses it.',
+      'a working shared-key account shows only its name, who uses it and a grey pill: no line, no button', gs && JSON.stringify(gs));
+    chk(gsg && /Needs adding again/.test(gsg.pill) && gsg.pillRed && gsg.line === 'Its folder is gone. A shared key keeps it working for now.' && !gsg.hasButton,
+      'a folder that is gone behind a shared key needs adding again, in one line, with no button (never a red "in use")', gsg && JSON.stringify(gsg));
+    chk(gg && !gg.hasButton && /Needs adding again/.test(gg.pill) && gg.pillRed && gg.line === 'Its folder is no longer on this computer, so it needs adding again.',
       'a lapsed account whose folder is gone has no button (the route would refuse it) and says it needs adding again', gg && JSON.stringify(gg));
-    chk(gl && /Sign-in or key missing/.test(gl.pill) && /Grok account/.test(gl.text) && !/API key account/.test(gl.text),
-      'a lapsed Grok row says sign-in or key missing, and does not claim it was a key account (it may have been a sign-in)', gl && gl.text);
-    chk(gl && /Its sign-in or key is no longer on this computer\./.test(gl.text), 'it gives the board\'s own reason, as a sentence', gl && gl.text);
+    chk(gl && /Sign-in or key missing/.test(gl.pill) && gl.pillRed && gl.tag === 'Ada uses it.' && !/account/.test(gl.tag),
+      'a lapsed Grok row says sign-in or key missing; its subtitle is who uses it, no account kind', gl && JSON.stringify(gl));
+    chk(gl && /Its sign-in or key is no longer on this computer\./.test(gl.text), 'it gives the board\'s own reason, as a sentence (for a screen reader)', gl && gl.text);
     chk(gl && (gl.text.match(/Ada uses it/g) || []).length === 1, 'the agent that uses it is named once, not twice', gl && gl.text);
     chk(gl && !/To fix it/.test(gl.text), 'it does not tell the person to go to the page they are on');
     chk(gl && gl.hasButton && gl.button === 'Add a new key' && gl.expanded === 'false' && gl.controls && gl.route === 'grok' && /New xAI key/.test(gl.label),
       'the lapsed Grok row has Add a new key (collapsed, controlling its panel), for the Grok route and an xAI key', gl && JSON.stringify(gl));
-    chk(gs && /Shared key in use/.test(gs.pill) && gs.line && /shared Grok key can stand in for it/.test(gs.line) && gs.hasButton,
-      'a Grok folder the shared key stands in for says so, with the reason on a visible line, and can still take its own key', gs && JSON.stringify(gs));
+    chk(gl && gl.save && gl.save.tagName === 'BUTTON' && /\bbtn\b/.test(gl.save.cls) && /\buprime\b/.test(gl.save.cls) && !/acct-reauth/.test(gl.save.cls),
+      'Save key is the page\'s primary button (it commits the form), not a link', gl && JSON.stringify(gl.save));
     const gk = gem && gem.lapsed.find((x) => /Studio key/.test(x.text));
     const gu = gem && gem.lapsed.find((x) => /work3/.test(x.text));
     chk(gem && gem.count === '2 need attention', 'a group with no working account says only how many need attention', gem && gem.count);
     chk(gk && /Its key is no longer on this computer\./.test(gk.text), 'a Gemini row\'s reason says key, not sign-in (a Gemini folder only holds a key)', gk && gk.text);
-    chk(gk && /API key account/.test(gk.text) && /Key missing/.test(gk.pill) && /Dee, Eli use it/.test(gk.text) && gk.route === 'gemini' && /New Google AI Studio key/.test(gk.label),
-      'a lapsed Gemini key row is an API key account, its key missing, for the Gemini route and a Google AI Studio key', gk && JSON.stringify(gk));
-    chk(gu && !gu.hasButton && /Could not be checked/.test(gu.pill) && /Gemini account/.test(gu.text) && gu.line && /^A sign-in or key file is in its folder/.test(gu.line),
-      'an unreadable Gemini folder says it could not be checked, with the reason as a visible sentence, and has no button', gu && JSON.stringify(gu));
+    chk(gk && /Key missing/.test(gk.pill) && gk.tag === 'Dee and Eli use it.' && gk.route === 'gemini' && /New Google AI Studio key/.test(gk.label),
+      'a lapsed Gemini key row: key missing, "Dee and Eli use it.", the Gemini route and a Google AI Studio key', gk && JSON.stringify(gk));
+    chk(gu && !gu.hasButton && /Could not be checked/.test(gu.pill) && !gu.pillRed && gu.line === 'Kosmos could not check this one.' && gu.tag === 'Bea uses it.',
+      'a folder Kosmos could not read says only that it could not check it, with nothing to press', gu && JSON.stringify(gu));
     chk(!seen.groups.some((g) => /Codex gone/.test(g.text)), 'a lapsed Codex sign-in is not drawn (keys only)');
     chk(seen.panelHidden === true, 'every key field is hidden until its button is pressed');
     chk(seen.dupIds.length === 0, 'no id is used twice in the list', JSON.stringify(seen.dupIds));
