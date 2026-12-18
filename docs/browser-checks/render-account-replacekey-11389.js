@@ -43,6 +43,10 @@ try { ({ chromium } = require('playwright')); } catch {
   console.log('SKIPPED, not passed: playwright is not installed here');
   process.exit(0);
 }
+/* The tmux variable points at /bin/echo, so a pane source must be installed or the board's reads fall to the parser's
+   refusal (engine/status.tmux-bin.test.js). This check needs no agents: an empty fleet. */
+const fleet = require('../../test-support/fleet');
+fleet.install([]);
 const srv = require('../../server.js');
 const { signedOutRows } = require('../../engine/signedoutaccounts');
 
