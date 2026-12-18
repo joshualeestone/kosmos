@@ -474,8 +474,8 @@ object Rooms {
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
                         corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
-                        .let { r -> val missed = strings(row["missed"])
-                            r.copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = missed,
+                        .let { post -> val missed = strings(row["missed"])
+                            post.copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = missed,
                                 missedNames = missed.map(::shown)) }
                 }
                 "external" -> {
