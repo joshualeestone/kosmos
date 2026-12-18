@@ -246,21 +246,6 @@ _kosmos_linux_remove_cloud_update() {
   if command -v systemctl >/dev/null 2>&1; then systemctl --user daemon-reload 2>/dev/null || true; fi
   return 0
 }
-# kosmos#10846: THE LINUX AGENTS' UNITS, the same job as the plist loop above. engine/linuxjob.js writes one systemd
-# user unit per agent, kosmos-agent-<session>.service, with Restart=always and RestartSec=10, enabled at login. Left
-# behind, each restarts every 10 seconds against a supervisor this uninstall deletes, forever, and it would bring back
-# any session the sweep below stops. Each unit proves it is ours the way a plist does: its ExecStart names this
-# install's supervisor ("/bin/bash" "<supervisor>", the form linuxjob writes); a unit naming another supervisor
-# belongs to another install and is left alone, by name. The units folder is linuxjob.defaultSystemdDir's, in the
-# same order (AGENT_WORKFORCE_SYSTEMD_DIR, then a sandbox's AGENT_WORKFORCE_LAUNCH/systemd/user, then
-# ~/.config/systemd/user), so a sandboxed uninstall reads only the sandbox's folder. systemctl runs only when
-# linuxjob's would (sandboxedWithoutSystemdFor: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a
-# sandboxed uninstall never disables a real agent sharing a name. A unit whose stop FAILED (no user bus: su, cron, a
-# container) is kept and named, as linuxjob's stop does (#4918 review 2): deleting the file would leave the loaded
-# unit restarting from memory with nothing on disk for a later uninstall to find (review 1).
-# The match needs linuxjob's exact ExecStart; a supervisor path unitSafe would escape (a % or $) cannot match, so such
-# a unit is left and named, the safe side. A dangling unit link (systemctl link) is skipped: it is not a file we wrote.
-# $1 is this install's supervisor path. Sets _agents_stopped=yes for each unit of this install, as the plist loop does.
 # kosmos#11447 review 2: a unit name back to its session name. linuxjob's escapeUnitNamePart writes every byte outside
 # [A-Za-z0-9:_.-] as \xNN (lower-case hex). printf %b cannot read those back here: this script runs under /bin/sh,
 # which is dash on Debian and Ubuntu, and dash's %b knows octal (\0NNN) but not \x. So each \xNN becomes its byte
@@ -283,6 +268,22 @@ _kosmos_unit_session_name() {
   printf '%s' "$_usn_out$_usn_in"
 }
 
+# kosmos#10846: THE LINUX AGENTS' UNITS, the same job as the plist loop above. engine/linuxjob.js writes one systemd
+# user unit per agent, kosmos-agent-<session>.service, with Restart=always and RestartSec=10, enabled at login. Left
+# behind, each restarts every 10 seconds against a supervisor this uninstall deletes, forever, and it would bring back
+# any session the sweep below stops. Each unit proves it is ours the way a plist does: its ExecStart names this
+# install's supervisor ("/bin/bash" "<supervisor>", the form linuxjob writes); a unit naming another supervisor
+# belongs to another install and is left alone, by name. The units folder is linuxjob.defaultSystemdDir's, in the
+# same order (AGENT_WORKFORCE_SYSTEMD_DIR, then a sandbox's AGENT_WORKFORCE_LAUNCH/systemd/user, then
+# ~/.config/systemd/user), so a sandboxed uninstall reads only the sandbox's folder. systemctl runs only when
+# linuxjob's would (sandboxedWithoutSystemdFor: no AGENT_WORKFORCE_LAUNCH, or a units folder of the run's own), so a
+# sandboxed uninstall never disables a real agent sharing a name. A unit whose stop FAILED (no user bus: su, cron, a
+# container) is kept and named, as linuxjob's stop does (#4918 review 2): deleting the file would leave the loaded
+# unit restarting from memory with nothing on disk for a later uninstall to find (review 1).
+# The match needs linuxjob's exact ExecStart; a supervisor path unitSafe would escape (a % or $) cannot match, so such
+# a unit is left and named, the safe side. A dangling unit link (systemctl link) is skipped: it is not a file we wrote.
+# $1 is this install's supervisor path. Sets _agents_stopped=yes for each unit of this install, as the plist loop does,
+# and (kosmos#11447) puts the session of every unit it leaves on _kt_other, so the session sweep leaves it too.
 _kosmos_linux_remove_agent_units() {
   _au_sup="$1"
   if [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; then _au_dir="$AGENT_WORKFORCE_SYSTEMD_DIR"
