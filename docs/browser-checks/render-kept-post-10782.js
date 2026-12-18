@@ -1,10 +1,11 @@
-// Browser-check-surface: pjWaitingTag msg-closing pj-room pj-room-say pjHeldSayCheck
+// Browser-check-surface: pjWaitingTag msg-closing pj-room pj-room-say
 'use strict';
 
 /**
- * kosmos#10782: the person's post to an agent with a question open is kept and told when it closes. Until then the room
- * says so under the post, and says it when it never reached the agent. Through the page's own room, in Chromium and
- * WebKit, light and dark, at 1280 and 320 px: the line is there, readable, inside its bubble, and gone once told.
+ * kosmos#10782: the person's post to an agent with a question open is kept and told when it closes. kosmos#10858 (Josh
+ * 2026-12-18, #11466): the room says nothing about the wait, under the post or under the box, and says it when the post
+ * never reached the agent within a day. Through the page's own room, in Chromium and WebKit, light and dark, at 1280 and
+ * 320 px: that line is there, readable, inside its bubble, and nothing else is.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-kept-post-10782.js
  */
@@ -84,30 +85,26 @@ function chk(ok, label, extra) {
               return { text: e.textContent, inside: r.left >= bd.left - 1 && r.right <= bd.right + 1 && r.bottom <= bd.bottom + 1 && r.height > 8, ratio: Math.round((Math.max(a, b) + .05) / (Math.min(a, b) + .05) * 10) / 10, bold: !!e.querySelector('b') };
             });
           });
-          chk(got.length === 3 && /^Waiting: Ada <b> needs an answer from you first, then gets this\.$/.test(got[0].text) && got[1].text === 'Waiting to reach Bea.'
-            && /^This did not reach Bea within a day\. Post it again if it still matters\.$/.test(got[2].text), tag + 'the room says who waits, and who it never reached', JSON.stringify(got.map((g) => g.text)));
+          chk(got.length === 1 && /^This did not reach Bea within a day\. Post it again if it still matters\.$/.test(got[0].text),
+            tag + 'the room names only who it never reached, nothing about who it waits for', JSON.stringify(got.map((g) => g.text)));
           chk(got.every((g) => g.inside && !g.bold), tag + 'each line sits inside its bubble, with the name as written');
           chk(got.every((g) => g.ratio >= 4.5), tag + 'and can be read', got.map((g) => g.ratio).join(' '));
           chk(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), tag + 'nothing runs off the side');
           if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `${engineName}-${theme}-${width}.png`) });
-          /* kosmos#10827: the line the post's answer left in the room's status region ("Ada has not got it yet") is taken
-             back by the room's own 5-second read once the post is given, with no read forced here. */
+          /* Posting through the box to an agent it holds the post for: the room's status region says what it says for a post
+             that reached everyone, and the room's own reads (5 s apart) add nothing once the agent is given it. */
           await page.fill('#pj-post', 'The flour is late.');
           await page.click('#pj-post-go');
-          const said = await page.waitForFunction(() => /has not got it yet/.test(document.getElementById('pj-room-say').textContent), null, { timeout: 8000 })
+          const said = await page.waitForFunction(() => /^Posted\./.test(document.getElementById('pj-room-say').textContent), null, { timeout: 8000 })
             .then(() => page.evaluate(() => document.getElementById('pj-room-say').textContent), () => '');
-          chk(/Ada <b> has not got it yet/.test(said), tag + 'setup: posting through the box says Ada has not got it yet', JSON.stringify(said));
+          chk(/^Posted\.\s*$/.test(said), tag + 'posting through the box says Posted, as for a post that reached everyone', JSON.stringify(said));
           kept = { given: ['ada'] };   // told: the /room route lists it as given (kosmos#10827)
-          const t0 = Date.now();
-          /* Two room reads (5 s apart) and some: a read is skipped while the post's own send is still finishing
-             (PJ_POSTING), which on a cold first WebKit page measured past 8 s once. */
-          const now = await page.waitForFunction(() => document.getElementById('pj-room-say').textContent === 'Ada <b> has it now.', null, { timeout: 12000 })
-            .then(() => true, () => false);
-          chk(now, tag + 'within two room reads of the post being given, the line says Ada has it now', (Date.now() - t0) + ' ms, '
-            + JSON.stringify(await page.evaluate(() => ({ says: document.getElementById('pj-room-say').textContent, posting: PJ_POSTING, watching: PJ_HELD_SAY, last: PJ_ROOM_SAY_LAST }))));
+          await page.waitForTimeout(11000);   // two room reads and some (PJ_POSTING can skip one)
+          const after = await page.evaluate(() => document.getElementById('pj-room-say').textContent);
+          chk(!/has it now|not got it yet|Waiting/.test(after), tag + 'and the room\'s reads say nothing once the agent has it', JSON.stringify(after));
           await page.evaluate(async () => { await loadRoom(); });
           await page.waitForFunction(() => !document.querySelector('#pj-room .msg.you .msg-closing') && document.querySelector('#pj-room .msg.you'), null, { timeout: 8000 }).catch(() => {});
-          chk(await page.evaluate(() => !!document.querySelector('#pj-room .msg.you') && !document.querySelector('#pj-room .msg.you .msg-closing')), tag + 'once told, the line goes and the post stays');
+          chk(await page.evaluate(() => !!document.querySelector('#pj-room .msg.you') && !document.querySelector('#pj-room .msg.you .msg-closing')), tag + 'once told, the post stays with no line under it');
           chk(errs.length === 0, tag + 'no page errors', errs.join(' | '));
           await page.context().close();
         }
