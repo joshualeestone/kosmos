@@ -355,6 +355,7 @@ class ReproofProbe {
         break;
       }
       case "checktimed": {   // kosmos#11458: the quick check's own wait, without this process's start
+        KosmosLauncher.CheckBoardBeforeReuse(int.Parse(a[1]), KosmosLauncher.ReuseQuickCheckMs);   // untimed: loads the class and its HTTP code first
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var r = KosmosLauncher.CheckBoardBeforeReuse(int.Parse(a[1]), KosmosLauncher.ReuseQuickCheckMs);
         Console.Write(r + " " + sw.ElapsedMilliseconds);
@@ -513,11 +514,12 @@ test('#6882: a board too busy for the quick check waits for the full one, which 
   const env = dataWith(TOKEN);
   const slow = await switchable(0, { delayMs: 2500 });
   try {
-    // kosmos#11458: timed inside the probe, so a Windows runner slow to start the process cannot cross the bound; the
-    // check waiting for the board (2500 ms) still does.
-    const [got, waited] = (await probeAsync(['checktimed', String(slow.port)], env)).split(' ');
+    // kosmos#11458: the second of two identical checks, timed inside the probe, so neither the process start nor the
+    // first call's loading is in the number.
+    const out = await probeAsync(['checktimed', String(slow.port)], env);
+    const [got, waited] = out.split(' ');
     assert.equal(got, 'NoAnswer', 'a board slower than the quick check read as something else');
-    assert.ok(/^\d+$/.test(waited || '') && Number(waited) < 2500, 'the quick check waited past its bound, freezing the window: ' + waited + ' ms');
+    assert.ok(/^\d+$/.test(waited || '') && Number(waited) < 2500, 'the quick check waited past its bound, freezing the window (probe printed: ' + out + ')');
     assert.equal(await probeAsync(['check', String(slow.port), 'window'], env), 'Proved', 'a board slower than the quick check but inside the opener\'s budget was refused');
     assert.deepEqual(slow.carriedToken(), []);
   } finally { await slow.close(); }

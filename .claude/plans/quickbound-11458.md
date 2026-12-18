@@ -19,3 +19,10 @@ to start the process measured 6545 ms on PR #11450 (run 50217753103) and failed 
 ## Weakest premise
 That CheckBoardBeforeReuse is the whole of the window's wait. The real launcher calls it on the window thread; the
 probe measures the same call. Only Windows CI can run this test (it compiles C#); the Mac skips it.
+
+## Review 1
+- Fixed: the timed call still carried the first call's loading (the launcher class, the HTTP code). The probe now runs
+  the same check once untimed, then times the second.
+- Deferred: a check overshooting 1500 ms by under 1000 ms passes, as before; only a full wait for the board crosses
+  the bound, and that also reads Proved.
+- The failure message prints the whole probe output.
