@@ -404,5 +404,19 @@ test('#11481: a blank expected name falls back to the default account', async ()
 test('#11481: the wait backs off while the callback errors, and returns to the poll after', async () => {
   const waits = [];
   assert.equal(await x.authorize(credsFile(), { fetchFn: okFetch([429, 500, 404]), say: () => {}, sleep: async (ms) => { waits.push(ms); }, pollMs: 2000 }), true);
-  assert.deepEqual(waits, [4000, 8000, 2000]);
+  assert.deepEqual(waits, [2000, 4000, 2000]);
+});
+
+test('#11481: a thrown request between callback errors neither counts nor resets them', async () => {
+  // 500, throw, then five more 500s: six errors in a row (the throw is not counted, and it does not reset).
+  let n = 0;
+  const fetchFn = async () => { n += 1; if (n === 2) throw new Error('network'); return res(500, {}); };
+  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {} }), /6 times in a row/);
+  assert.equal(n, 7);
+});
+
+test('#11481: a wait that ends after callback errors names the lost answer, not only nobody', async () => {
+  let n = 0;
+  const fetchFn = async () => { n += 1; return res(n === 1 ? 500 : 404, {}); };
+  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {}, waitMs: 5 }), /lost answer took it: 1 tries failed/);
 });
