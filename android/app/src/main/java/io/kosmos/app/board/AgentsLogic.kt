@@ -673,8 +673,11 @@ object Agents {
         /** kosmos#11485: the level each agent's bell shows while a save of it is in the air or just answered, so a read
          *  already in the air does not flip it back; dropped after [muteHoldMs] ([pruneMuteHolds]). */
         val muteHeld: Map<String, MuteHold> = emptyMap(),
-        /** The agents with a mute save in the air: one at a time per agent. */
-        val muting: Set<String> = emptySet(),
+        /** The agents with a mute save in the air, each with its save's number: one at a time per agent, and an answer
+         *  counts only for the save that sent it ([muteAnswered]). */
+        val muting: Map<String, Long> = emptyMap(),
+        /** The last save's number. */
+        val muteSeq: Long = 0,
         /** The last save that did not do what the person asked, for that agent. */
         val muteNote: MuteNote? = null,
     )
@@ -922,17 +925,18 @@ object Agents {
      *  air, or no list is shown (nothing to save against). */
     fun muteStarted(state: TabState, session: String, want: Boolean, now: Long): TabState? {
         if (state.listMac == null || session in state.muting) return null
-        return state.copy(muting = state.muting + session, muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = null)
+        val id = state.muteSeq + 1
+        return state.copy(muting = state.muting + (session to id), muteSeq = id,
+            muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = null)
     }
 
     /**
      * The save's answer, for [mac] as it was when pressed. A 200 whose list can be read decides the level, and the row
      * takes it; anything else is not saved, and the bell goes back. Either way the level is held for [muteHoldMs], so a
-     * read already in the air cannot flip it. An answer for a list no longer shown (another Mac, a signed-out session)
-     * changes nothing: that list's state was reset when it went, and a save there for the same name is not this one.
+     * read already in the air cannot flip it. Only save [id] for [mac] is answered: any other state is returned unchanged.
      */
-    fun muteAnswered(state: TabState, mac: String, session: String, want: Boolean, reply: BoardReply?, now: Long): TabState {
-        if (state.listMac != mac) return state
+    fun muteAnswered(state: TabState, mac: String, session: String, id: Long, want: Boolean, reply: BoardReply?, now: Long): TabState {
+        if (state.listMac != mac || state.muting[session] != id) return state
         val done = state.copy(muting = state.muting - session)
         val saved = if (reply?.status == 200) parseMuted(reply.body) else null
         if (saved != null) {
@@ -1013,7 +1017,7 @@ object Agents {
         // With a list up, a chat kept but not drawn would need a chat for another Mac than the list's, which no step
         // builds ([chatRestored] refuses one).
         return Step(loadStarted(state.copy(listMac = null, feed = read.feed, boardOver = true, handBack = true, chat = null,
-            muteHeld = emptyMap(), muteNote = null)), Effect.LoadBoard(mac))
+            muting = emptyMap(), muteHeld = emptyMap(), muteNote = null)), Effect.LoadBoard(mac))
     }
 
     /** One picture's answer, for [agent] as it was listed when asked: taken only while [mac] is still the list's Mac and
