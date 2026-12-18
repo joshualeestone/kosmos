@@ -382,9 +382,7 @@ object Rooms {
         val unverified: Boolean = false,
         /** Agents this post addressed that have not answered here yet, names shown. */
         val unanswered: List<String> = emptyList(),
-        /** kosmos#11317: where a post stands with each agent it went to, by session: has it, held for it, never got it. */
-        val given: List<String> = emptyList(),
-        val waiting: List<String> = emptyList(),
+        /** kosmos#11317: the agents (by session) this post never reached within a day, the Mac's `missed`. */
         val missed: List<String> = emptyList(),
         /** The same agents as [missed], by their shown names, for the line under the post ([missedLine]). */
         val missedNames: List<String> = emptyList(),
@@ -475,8 +473,7 @@ object Rooms {
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
                         corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
                         .let { post -> val missed = strings(row["missed"])
-                            post.copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = missed,
-                                missedNames = missed.map(::shown)) }
+                            post.copy(missed = missed, missedNames = missed.map(::shown)) }
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
@@ -733,7 +730,8 @@ object Rooms {
 
     /**
      * kosmos#11317: under the person's own post that never reached an agent (the Mac's `missed`, after a day), the board's
-     * pjWaitingTag words. Read from every read of the room, so it stays after a restart, unlike the line under the box.
+     * words (its closing line under the post, kosmos#10858). Read from every read of the room, so it stays after a restart.
+     * It is the only place a missed agent is said: the board says nothing under the box about it (Josh's #11466 ruling).
      */
     fun missedLine(r: Row): String? =
         if (!r.byPerson || r.missedNames.isEmpty()) null
@@ -896,8 +894,11 @@ object Rooms {
     // MARK: posting (the board's pjPostSend)
 
     sealed class PostResult {
-        /** Kept. [note]: the Mac's sentence when an @word named two agents. [held]: the quiet follower when it is held for an agent (kosmos#11317). */
-        data class Posted(val note: String?, val held: HeldSay? = null) : PostResult()
+        /**
+         * Kept. [note]: the Mac's sentence when an @word named two agents. A post held for an agent counts as kept and says
+         * nothing more (Josh's #11466 ruling); one that never reaches them is said under the post itself ([missedLine]).
+         */
+        data class Posted(val note: String?) : PostResult()
         /** Not kept: the Mac's own sentence. The words go back in the box. */
         data class Refused(val why: String) : PostResult()
         /** It may have gone: no answer, or a server error with no sentence of its own. Never said to have failed. */
@@ -979,53 +980,6 @@ object Rooms {
     fun joinNames(list: List<String>): String =
         if (list.size < 2) list.joinToString("") else list.dropLast(1).joinToString(", ") + " and " + list.last()
 
-    /**
-     * kosmos#11317, under Josh's #11466 ruling (2026-12-18: "the user never needs to know" a message waits; Splinter 07:52:
-     * a held agent counts as placed): a post the Mac holds for an agent says nothing about it, then or as it reaches them.
-     * The post is followed quietly all the same, so that one that never reaches an agent says so once the Mac gives up
-     * (`missed`, after a day), as a failure. [said] is the line the room showed when this was last written (the post's
-     * own note, or null), so a newer line (another post, a refusal) is never replaced; [lost] the agents already said;
-     * [note] the post's own note, kept at the end of the failure line as the board keeps it (pjHeldSayNext).
-     */
-    data class HeldSay(val id: String, val held: List<String>, val said: String?, val lost: List<String> = emptyList(),
-                       val note: String? = said)
-
-    /** The quiet follower for a kept post's `delivery`, or null when it held nobody or named no post. */
-    fun heldSay(delivery: Map<*, *>?, note: String?): HeldSay? {
-        val outcomes = (delivery?.get("outcomes") as? Map<*, *>).orEmpty()
-        val held = outcomes.entries.filter { it.value == "held" }.mapNotNull { it.key as? String }
-        val id = text(delivery?.get("id"))
-        if (held.isEmpty() || id == null) return null
-        return HeldSay(id, held, note)
-    }
-
-    /** After a read: the follower to keep, the line to show (null: none), and whether the line changed. */
-    data class HeldStep(val track: HeldSay?, val line: String?, val changed: Boolean)
-
-    /**
-     * One read of the room, for the line under the box ([shown]). A follower whose line is no longer the one shown (a newer
-     * post, a refusal) is dropped; an empty box (the person typed over the note) is not a newer line. A read that does not
-     * hold the post changes nothing. An agent that reaches `given`, or leaves the record, is dropped quietly; only one in
-     * `missed` is said, in the board's words (pjHeldSayNext): "This did not reach X within a day." Unlike the board, the
-     * line keeps naming an agent missed at an earlier read.
-     */
-    fun heldStep(track: HeldSay?, shown: String?, rows: List<Row>, names: Map<String, String>): HeldStep {
-        if (track == null || (shown != null && shown != track.said)) return HeldStep(null, shown, false)
-        val row = rows.firstOrNull { it.kind == Kind.POST && it.id == track.id } ?: return HeldStep(track, shown, false)
-        // The Mac builds a post's waiting/given/missed in the same answer as the row (server.js personHeldOf, from
-        // personhold), so there is no read with the row and not yet its lists. An agent in none of them is off that
-        // record (held for another reason, or taken off the project): nothing is known to say, so it is dropped quietly.
-        val still = track.held.filter { it in row.waiting }
-        if (still.size == track.held.size) return HeldStep(track, shown, false)
-        val newlyLost = track.held.filter { it !in still && it !in row.given && it in row.missed }
-        val lost = track.lost + newlyLost
-        val line = if (newlyLost.isEmpty()) shown
-            else "Posted, not to everyone. This did not reach " + joinNames(lost.map { names[it] ?: it }) + " within a day." +
-                (track.note?.let { " $it" } ?: "")
-        val next = if (still.isEmpty()) null else track.copy(held = still, said = line, lost = lost)
-        return HeldStep(next, line, newlyLost.isNotEmpty())
-    }
-
     /** No answer or a 5xx with no sentence is unsure; an error status or delivery.state could_not is refused. */
     fun postResult(status: Int, body: Map<String, Any?>?): PostResult {
         if (status == 0) return PostResult.Unsure
@@ -1045,7 +999,7 @@ object Rooms {
         // here, and its own wording for a page (pageNote) is preferred.
         val ambiguous = d["ambiguousNote"] as? String
         val note = if (ambiguous == null || d["noteIsHeld"] == true) null else text(d["pageNote"] as? String ?: ambiguous)
-        return PostResult.Posted(note, heldSay(d, note))
+        return PostResult.Posted(note)
     }
 
     /** What a post that did not go says (the iPhone's roomPostLine); [unsureLine] is the longer one under the box. */

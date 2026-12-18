@@ -466,11 +466,7 @@ fun RoomScreen(
         }
         if (state.held) Box(Modifier.padding(horizontal = 12.dp)) { Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) }) }
         if (state.failed && state.rows != null) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        // kosmos#11317: a post that did not reach an agent within a day, spoken when it comes (the board's); in place when
-        // empty, as a line that appears from nothing is not reliably said.
-        val stayLine = if (box.stays && !tooLong) line.orEmpty() else ""
-        SpokenLine(stayLine, p.secondary, Modifier.padding(horizontal = 16.dp, vertical = if (stayLine.isEmpty()) 0.dp else 4.dp))
-        (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line.takeIf { !box.stays })?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().background(p.card).padding(8.dp)) {
             OutlinedTextField(
