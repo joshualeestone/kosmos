@@ -275,10 +275,17 @@ _kosmos_linux_remove_agent_units() {
     [ -e "$_unit" ] || continue
     _uname="$(basename "$_unit")"
     _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
+    # kosmos#11447: the session's own name, for the sweep. linuxjob escapes every character outside [A-Za-z0-9:_.-]
+    # in a unit name as \xNN (escapeUnitNamePart); printf %b reads those back.
+    _au_session="$(printf '%b' "$_name")"
     # The quoted pair, without its directive: in a unit linuxjob writes it appears once, on the ExecStart line, and
     # setup.sh carries no unit text in code (#4920's guard; this step only reads units).
     if ! grep -qF "\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then
       info "leaving the background service for $_name: it does not run this install's supervisor ($_unit)"
+      # kosmos#11447: its session is left too, as the plist loop leaves a foreign job's: the unit (Restart=always)
+      # would start it again in 10 seconds, and the sweep must not call it job-less.
+      _kt_other="${_kt_other:-}$_au_session
+"
       continue
     fi
     # Every unit of this install counts, stopped or kept, as in the plist loop: the closing message reads it as "this
@@ -314,6 +321,9 @@ $_au_err
 AU_ERR
       if [ "$_au_rc" -ne 0 ] && [ "$_au_rc" -ne 5 ] && [ -z "$_au_gone" ]; then
         info "could not stop the background service for $_name, so it is kept: run systemctl --user disable --now $_uname as this user, then remove $_unit"
+        # kosmos#11447: and its session with it: the kept unit would start a stopped session again in 10 seconds.
+        _kt_other="${_kt_other:-}$_au_session
+"
         continue
       fi
     fi
@@ -2408,7 +2418,9 @@ uninstall() {
       info "using the tmux server at $KOSMOS_UNINSTALL_TMUX_SOCKET (KOSMOS_UNINSTALL_TMUX_SOCKET is set)"
       _kt_kill=yes
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
-      # The local node only, on purpose: an account with no local record gets no answer and nothing is stopped.
+      # macOS reads the local node only, on purpose: an account with no local record gets no answer and nothing is
+      # stopped. Linux reads getent, which also asks network sources (LDAP, sssd); its answer is still only compared
+      # with this install's folder, so a wrong answer stops nothing. No getent, no answer: nothing is stopped.
       if [ "$(uname -s)" = Darwin ]; then
         _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
       else
