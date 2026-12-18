@@ -110,9 +110,10 @@ final class DesignShotsUITests: XCTestCase {
             send.tap()
             let only = app.staticTexts["Only you can see this"]
             XCTAssertTrue(only.waitForExistence(timeout: 10), "the preview did not open")
-            XCTAssertTrue(app.buttons["Send"].exists && app.buttons["Shuffle"].exists && app.buttons["Cancel"].exists, "the preview's three buttons")
+            XCTAssertTrue(app.buttons["giphy-send"].exists && app.buttons["giphy-shuffle"].exists && app.buttons["giphy-cancel"].exists, "the preview's three buttons")
             XCTAssertTrue(app.staticTexts["Powered by GIPHY"].exists, "GIPHY's line")
-            XCTAssertTrue(app.buttons["Send"].isEnabled, "Send waits for a picture that never came")
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: app.buttons["giphy-send"])
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Send waits for a picture that never came")
             let posted = app.collectionViews["chat-list-uikit"].descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@", "/giphy")).firstMatch
             XCTAssertFalse(posted.exists, "the command was posted as a message")

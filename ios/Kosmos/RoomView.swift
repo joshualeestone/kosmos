@@ -2445,16 +2445,17 @@ struct RoomView: View {
                              send: { copied in
                                  guard giphySession == session else { return false }
                                  // A room post goes on its way and says what became of it in the room, as any post does.
+                                 Haptics.sent()
+                                 if let to = reply?.to, replying?.id == to.id { replying = nil }   // answered
                                  await store.post((reply?.lead ?? "") + copied.text, to: project.id, replyTo: reply?.to,
                                                   files: [Board.Attached(id: copied.id, name: copied.name)], gif: true)
                                  return true
                              },
                              close: { sent in
                                  guard giphySession == session else { return }
-                                 // A Cancel gives back the Reply it took, its @-mention leading the box again.
-                                 if !sent, replying == nil, let reply, reply.to != nil || !reply.lead.isEmpty {
-                                     replying = reply.to
-                                     if !reply.lead.isEmpty, draft.isEmpty { draft = reply.lead; replyMention = reply.lead }
+                                 // A Cancel gives the @-mention back to the box, leading it again, while that Reply is still open.
+                                 if !sent, let reply, !reply.lead.isEmpty, replying != nil, replying?.id == reply.to?.id, draft.isEmpty {
+                                     draft = reply.lead; replyMention = reply.lead
                                  }
                                  giphyWords = nil; giphyReply = nil
                              })
@@ -2697,7 +2698,8 @@ struct RoomView: View {
             if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; Self.say(why); return }
             client.attachLine[attachKey] = nil
             giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
-            draft = ""; replying = nil; replyMention = nil
+            // The Reply stays open above the box, as on the computer; only its @-mention leaves the box, to lead the GIF's line.
+            draft = ""; replyMention = nil
             giphySession = UUID()
             giphyWords = words
             return

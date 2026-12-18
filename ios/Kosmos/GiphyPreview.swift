@@ -42,14 +42,17 @@ struct GiphyPreview: View {
             Text(Giphy.attribution).font(.caption2).foregroundColor(Palette.secondary)
             HStack(spacing: 8) {
                 Button("Send") { Task { await sendIt() } }
+                    .accessibilityIdentifier("giphy-send")
                     .buttonStyle(.borderedProminent)
                     .disabled(picture == nil || busy || sending)
                 Button("Shuffle") { Task { await look(gif == nil ? max(offset, 0) : Giphy.next(after: offset)) } }
                     .buttonStyle(.bordered)
                     .disabled(busy || sending || empty)
+                    .accessibilityIdentifier("giphy-shuffle")
                 // Not while a Send is on its way: the copy would still post after the preview had gone.
                 Button("Cancel") { if sending { line = Giphy.stillSending } else { close(false) } }
                     .buttonStyle(.bordered)
+                    .accessibilityIdentifier("giphy-cancel")
             }
             if let line {
                 Text(line).font(.footnote).foregroundColor(Palette.secondary)
@@ -74,6 +77,13 @@ struct GiphyPreview: View {
         let mine = asking, asked = words
         // After each wait: still the newest look (a Shuffle since has replaced it).
         func current() -> Bool { mine == asking }
+        // The first look runs in the view's task, which ends when the view leaves the screen: that is no answer, and the
+        // look runs again when it comes back. (A Shuffle's look is its own task and is never cut off this way.)
+        func cutOff() -> Bool {
+            guard Task.isCancelled, mine == asking else { return false }
+            busy = false; started = false; gif = nil; picture = nil
+            return true
+        }
         busy = true
         line = Giphy.looking()
         #if DEBUG
@@ -86,6 +96,7 @@ struct GiphyPreview: View {
         }
         #endif
         let got = await client.throughMac { Giphy.searchRequest(mac: $0, words: asked, offset: at) }
+        if cutOff() { return }
         guard current() else { return }
         switch Giphy.found(status: got?.1.statusCode, data: got?.0) {
         case .unanswered: line = Giphy.couldNotSearch(nil)
@@ -96,6 +107,7 @@ struct GiphyPreview: View {
         case .gif(let g):
             gif = g; offset = at; picture = nil; copied = nil
             let pic = await client.throughMac { Giphy.imageRequest(mac: $0, gif: g) }
+            if cutOff() { return }
             guard current() else { return }
             if let data = pic?.0, pic?.1.statusCode == 200, Giphy.isGif(data), let image = AnimatedGif.image(from: data) {
                 picture = image

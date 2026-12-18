@@ -361,13 +361,13 @@ struct ChatView: View {
                         GiphyPreview(words: words, scope: .agent, owner: agent.session, client: client,
                                      send: { copied in
                                          guard giphySession == session else { return false }
-                                         return await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: reply?.atRaw, to: agent)
+                                         Haptics.sent()
+                                         guard await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: reply?.atRaw, to: agent) else { return false }
+                                         if searching { sentWhileSearching = true }   // as a typed send: it may not match the search
+                                         if let reply, replying?.id == reply.id { replying = nil }   // answered
+                                         return true
                                      },
-                                     close: { sent in
-                                         guard giphySession == session else { return }
-                                         if !sent, replying == nil { replying = reply }   // a Cancel gives back the Reply it took
-                                         giphyWords = nil; giphyReply = nil
-                                     })
+                                     close: { _ in if giphySession == session { giphyWords = nil; giphyReply = nil } })
                             .id(session)
                     }
                     composer
@@ -2246,8 +2246,7 @@ struct ChatView: View {
             composerNote = nil
             draftText = ""
             client.drafts[agent.session] = nil
-            giphyReply = replying
-            replying = nil
+            giphyReply = replying   // the Reply stays open above the box, as on the computer; the GIF goes as it
             giphySession = UUID()
             giphyWords = words
             return
