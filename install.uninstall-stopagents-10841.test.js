@@ -419,6 +419,10 @@ test('LINUX UNIT NAMES: a unit name reads back to its exact session name under /
     ['caf\u00e9', undefined], ['p%s%d', 'w%x']];
   const shells = ['/bin/sh'];
   for (const d of ['/bin/dash', '/usr/bin/dash']) if (fs.existsSync(d)) { shells.push(d); break; }
+  // dash is the shell this test exists for. Every CI host that runs this test has it (macOS ships /bin/dash, Ubuntu's
+  // /bin/sh is dash), so in CI it must be tried; elsewhere a host with no dash says so rather than passing quietly.
+  if (shells.length < 2) console.log('# LINUX UNIT NAMES: no dash on this host; only /bin/sh was tried');
+  if (process.env.GITHUB_ACTIONS === 'true') assert.equal(shells.length, 2, 'CI has no dash, so the shell this test exists for was not tried');
   for (const shell of shells) {
     for (const [name, world] of cases) {
       const unit = linuxjob.unitName(name, world);
@@ -488,7 +492,7 @@ test('A NAME WITH A SPACE: a left session is named whole, once', { skip: SKIP },
   assert.deepEqual(sb.sessions(), ['my notes'], 'an unmarked session was stopped');
 });
 
-test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the default folder', { skip: SKIP_POSIX_SHELL }, () => {
+test('THE GATE, RUN: the kill is on only outside a sandbox, in the default folder, on a Mac and on Linux alike (kosmos#11447)', { skip: SKIP_POSIX_SHELL }, () => {
   /* The gate block itself, run with a stub uname and a stub tmux file, never a real one (no call is made: the block
      only reads variables and files). */
   const sh = fs.readFileSync(SETUP, 'utf8');
@@ -503,6 +507,9 @@ test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the def
     fs.writeFileSync(path.join(bin, 'uname'), `#!/bin/sh\necho ${os_}\n`, { mode: 0o755 });
     /* The account's real home comes from the user database; the stub answers with this test's home. */
     fs.writeFileSync(path.join(bin, 'dscl'), `#!/bin/sh\necho "NFSHomeDirectory: ${realHome}"\n`, { mode: 0o755 });
+    /* Linux reads it from getent passwd <uid>; the stub answers only for this uid, and with nothing when realHome is empty. */
+    fs.writeFileSync(path.join(bin, 'getent'), realHome === '' ? '#!/bin/sh\nexit 2\n'
+      : `#!/bin/sh\n[ "$1" = passwd ] && [ "$2" = "$(id -u)" ] || exit 2\necho "u:x:$2:20::${realHome}:/bin/sh"\n`, { mode: 0o755 });
     fs.mkdirSync(path.join(khome, 'tmux', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(khome, 'tmux', 'bin', 'tmux'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
     const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, KOSMOS_HOME: khome, ...extra };
@@ -512,7 +519,13 @@ test('THE GATE, RUN: the kill is on only on a Mac, outside a sandbox, in the def
   const home = path.join(root, 'h');
   const def = path.join(home, '.local', 'share', 'kosmos');
   assert.match(run('Darwin', home, def), /KILL=yes/, 'a Mac, default folder, no sandbox: the kill is off, so no agent is ever stopped');
-  assert.match(run('Linux', home, def), /KILL=no/, 'Linux: the kill is on while each agent\'s unit restarts it (kosmos#10846)');
+  assert.match(run('Linux', home, def), /KILL=yes/, 'Linux, default folder, no sandbox: the kill is off, so no agent is ever stopped (kosmos#11447)');
+  assert.match(run('Linux', home, path.join(root, 'other')), /KILL=no/, 'Linux, a second install\'s folder: the kill is on');
+  assert.match(run('Linux', home, def, { AGENT_WORKFORCE_LAUNCH: path.join(root, 'l') }), /KILL=no/, 'Linux, a sandbox: the kill is on');
+  assert.match(run('Linux', home, def, {}, path.join(root, 'real')), /KILL=no/, 'Linux, a HOME-only sandbox: the kill is on');
+  const noGetent = run('Linux', home, def, {}, '');
+  assert.match(noGetent, /KILL=no/, 'Linux, with no real home known, the kill is on');
+  assert.match(noGetent, /home folder could not be read/, 'Linux, with no real home known, the reason given is not the true one');
   assert.match(run('Darwin', home, path.join(root, 'other')), /KILL=no/, 'a second install\'s folder: the kill is on');
   assert.match(run('Darwin', home, def, { AGENT_WORKFORCE_LAUNCH: path.join(root, 'l') }), /KILL=no/, 'a sandbox: the kill is on');
   assert.match(run('Darwin', home, def, { KOSMOS_APP_DIR: path.join(root, 'a') }), /KILL=no/, 'a sandbox by app folder: the kill is on');

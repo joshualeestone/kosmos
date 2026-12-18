@@ -43,6 +43,6 @@ the reason is gone.
 
 ## Weakest premise
 That a unit's decoded name is its tmux session's name. tmux turns `.` and `:` in a session name into `_`, and
-escapeUnitNamePart leaves both as they are, so for an agent name with a dot or colon a left unit's session would not
-be matched and could be stopped (then restarted by its unit). Agent names with those characters are not known to
-exist; if one does, map them the way tmux does before the match.
+escapeUnitNamePart leaves both as written, so such a name would not match. Agent names cannot hold either: NAME_RE
+(engine/create.js) allows [a-z0-9_-], world ids [A-Za-z0-9_-], and the world separator is `+`, which linuxjob escapes and this decodes. If a
+later change widens the names, this match must map them the way tmux does.
