@@ -584,6 +584,7 @@ check(NewProject.request(mac: npMac, draft: NewProject.Draft(name: "")) == nil, 
 // kosmos#11189: a team's project says which team it came from; an ordinary one sends nothing new.
 check(NewProject.body(NewProject.Draft(name: "Month-End Close", description: "", fromTeam: "month-end-close"))["fromTeam"] as? String == "month-end-close", "a team's project carries the team's key")
 check(Set(NewProject.body(NewProject.Draft(name: "Lease", description: "Sign it")).keys) == ["name", "description"], "an ordinary project sends only its name and description")
+check(Set(NewProject.body(NewProject.Draft(name: "Lease", fromTeam: "")).keys) == ["name"], "an empty team key is not sent")
 check(NewProject.result(sent: true, status: 200, body: Data(#"{"id":"henderson-lease","project":{}}"#.utf8)) == .made(id: "henderson-lease"), "made: the new project's id")
 check(NewProject.result(sent: true, status: 400, body: Data(#"{"error":"A project with that name already exists."}"#.utf8)) == .refused("A project with that name already exists."), "a refusal is the board's own sentence")
 check(NewProject.result(sent: true, status: 0, body: nil) == .unknown && NewProject.result(sent: true, status: 502, body: nil) == .unknown, "no answer, or a server error with no sentence, may have made it: unknown")
@@ -1835,7 +1836,8 @@ let ntDetailJSON = #"{"team":{"key":"marketing","label":"Marketing","purpose":"P
 let ntDetail = NewTeam.parseDetail(Data(ntDetailJSON.utf8))
 // kosmos#11189: the screen builds the team's project with this, so the key is sent for the team being made.
 let ntDraft = ntDetail.map { NewTeam.projectDraft($0, name: "Launch") }
-check(ntDraft != nil && ntDraft?.fromTeam == ntDetail?.key && ntDraft?.name == "Launch" && ntDraft?.description == (ntDetail?.projectGoal ?? ""), "a team's project is drafted with its goal and the team's key")
+check(ntDraft == NewProject.Draft(name: "Launch", description: "Grow sign-ups", fromTeam: "marketing"), "a team's project is drafted with its goal and the team's key")
+check(NewTeam.isTeamLookKey("month-end-close") && !NewTeam.isTeamLookKey("-month") && !NewTeam.isTeamLookKey(""), "a key with a leading dash, which the board refuses as a team, is not sent as one")
 check(ntDetail?.members.map(\.slot) == ["head", "writer"] && ntDetail?.members.map(\.isLead) == [true, false] && ntDetail?.projectGoal == "Grow sign-ups" && ntDetail?.caution == nil,
       "a team's members, lead first (reportsTo null), and its project")
 check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""lead":"head""#, with: #""lead":"nobody""#).utf8)) == nil, "a lead that is not a member: refused, never a team with no lead first")
