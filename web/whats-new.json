@@ -10,6 +10,11 @@
       "icon": "spark",
       "title": "Pictures stay where they are",
       "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it."
+    },
+    {
+      "icon": "chat",
+      "title": "A reaction stays in view",
+      "line": "A reaction on the newest message no longer slips behind the box you type in."
     }
   ]
 }

@@ -6148,6 +6148,14 @@
       "rank": 1,
       "since": "0.8.67",
       "status": "pending"
+    },
+    {
+      "title": "A reaction stays in view",
+      "line": "A reaction on the newest message no longer slips behind the box you type in.",
+      "icon": "chat",
+      "rank": 3,
+      "since": "0.8.67",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.66",
