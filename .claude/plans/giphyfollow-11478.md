@@ -21,8 +21,9 @@ follows is the one `sendOrSayWhy` and `postOrSayWhy` already use.
 The board copies the GIF into the conversation's files at Send. If the message then does not go and the person
 presses Shuffle, the copy stays in the board's file store. The computer's own preview does the same.
 
-Decided: not fixed in the iPhone. Nothing in Kosmos removes an uploaded file that was never sent: a photo taken
-out of the box before Send stays too, on the computer and the phone, and the store has no delete route for an
-unsent file. A route only /giphy uses would fix one case of the class and leave the rest. The class is filed as
+Decided: not fixed in the iPhone. Nothing in Kosmos removes a stored file that was never sent once its upload finished:
+a photo taken out of the box before Send stays too, on the computer and the phone. The store cleans up only an
+upload that could not be answered (`discardStored`) and a folder with no record (`sweepOrphans`), and no route
+deletes a stored file. A route only /giphy uses would fix one case of the class and leave the rest. The class is filed as
 kosmos#11488. Rejected: deleting the copy from the phone (no route exists), and keeping the copy across Shuffle
 (it is a different GIF).
