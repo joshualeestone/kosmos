@@ -1,3 +1,4 @@
+# DIAGNOSTIC ONLY, never merge: kosmos#11440 baseline failure rate of the room keyboard check on main.
 # kosmos#9932 way 2 (Splinter, 2026-12-11): the app keeps iOS 16 as its minimum (build 89 is on sale with it), so CI draws
 # it on the OLDEST iOS runtime GitHub's hosted Macs carry, not only on the newest as every ios.yml UI job does. The
 # keyboard and chat list checks only: the UIKit chat list every phone draws (ui-sample.sh --uikit), the keyboard over a
@@ -76,7 +77,7 @@ jobs:
         run: |
           set -o pipefail
           UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/oldest-result.xcresult" ios/tools/ui-sample.sh --uikit --oldest \
-            --only KeyboardSlideUITests,LongPressKeyboardUITests,ComposerSendUITests,EndPullUITests,EarlierPagesUITests,RoomListUITests \
+            --only LongPressKeyboardUITests,RoomListUITests \
             | tee "$RUNNER_TEMP/ui-oldest.log"
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-oldest.log"
           grep -m1 '^ui-sample: .* on ' "$RUNNER_TEMP/ui-oldest.log" | sed 's/^/drawn: /' >> "$GITHUB_STEP_SUMMARY"
