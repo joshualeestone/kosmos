@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: roomcursor-11153
-diff_hash: 4eaf4426a6e265419d0d7e23af2bd199d9e18be7bdde568fe1fd93ddcb1ec4af
-validation: passed for the iPhone suites and the tests that read the changed files (room LogicTests 1513/1513 at c7367758ca; files 142/142, newtask 127/127, taskpage 1353/1353, models 113/113 at deae3d9f9b, after which only comments and the plan changed; six broken copies each fail the room suite; 8 node test files that read these files: 228 tests, 227 pass, 0 fail, 1 skipped; iOS 16.0 simulator typecheck exit 0 with one view of ChatFiles.swift stubbed, as main itself fails there, kosmos#11211). tools/pre-pr.sh was still queued when this was written; the full run-tests was not run here, CI is that run. Never seen on a device or simulator.
+diff_hash: 65668f17e42142dbc751b770a927f6208d3300721dd7435011f0acd9696c1a2b
+validation: passed for the iPhone suites and the tests that read the changed files (room LogicTests 1513/1513 at c7367758ca; files 142/142, newtask 127/127, taskpage 1353/1353, models 113/113 at deae3d9f9b, after which only comments and the plan changed; six broken copies each fail the room suite; 8 node test files that read these files: 228 tests, 227 pass, 0 fail, 1 skipped; iOS 16.0 simulator typecheck exit 0 with one view of ChatFiles.swift stubbed, as main itself fails there, kosmos#11211). tools/pre-pr.sh was still queued when this was written; the full run-tests was not run here, CI is that run. Never seen on a device or simulator. Rebased 2026-12-18 onto main 886f4fb280 (Baron: conflicting, not in the pool). The one conflict was the room test file, where main renamed the #10858 section's title; main's title kept, the commits otherwise unchanged (git range-diff). Rerun on the rebased head: room LogicTests 1539/1539, files 142/142, newtask 127/127, taskpage 1372/1372, models 113/113; the six broken copies each fail the room suite; iOS 16.0 simulator typecheck exit 0 with nothing stubbed (main no longer fails there).
 subdir_audit: passed (no CLAUDE.md under ios/; the root CLAUDE.md is the only one in scope)
 timestamp: 2026-12-16T02:12:01Z
 iterations: 1
