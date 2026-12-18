@@ -42,6 +42,7 @@ const WHY = {
   NOT_RUNNABLE: 'held-copy-not-runnable',   // it is there, but not a runnable file
   FAILED: 'could-not-pick',           // the pick itself failed; the person's own copy started
   NO_SETTINGS: 'held-settings-not-written',  // the settings file that keeps the updater off could not be written
+  ARGS_SHAPE: 'held-args-unexpected', // the agent's own arguments are in a shape the settings merge does not take
   UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
 };
 

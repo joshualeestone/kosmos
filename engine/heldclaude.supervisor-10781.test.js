@@ -184,7 +184,15 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   const odd = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4" --extra x)\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
   assert.equal(odd, OWN + '|--settings|' + perm + '|--extra|x|--|', 'a held start dropped an argument PERM_ARGS carried: ' + odd);
-  assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the odd-shape fallback left no reason on the board');
+  assert.equal(held.read('ann', { root: app }).why, held.WHY.ARGS_SHAPE, 'the odd-shape fallback did not say its own reason');
+  // An answer naming a program by a bare name is the pick's own answer, recorded by the pick: the supervisor leaves the
+  // record alone rather than calling it could-not-pick. CONTROL: the record the pick wrote is still there afterwards.
+  held.record('ann', { copy: 'own', version: null, why: 'hold-off' }, { root: app });
+  const bareNode = path.join(SANDBOX, 'bare-node.sh');
+  fs.writeFileSync(bareNode, '#!/bin/sh\nprintf "BIN claude\\n"\n', { mode: 0o755 });
+  execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=()\n' + m[1], 'x', 'claude', __dirname, bareNode],
+    { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
+  assert.equal(held.read('ann', { root: app }).why, 'hold-off', 'a bare-name answer was overwritten as could-not-pick');
   assert.deepEqual(fs.readdirSync(path.join(app, 'agents')).filter((n) => n.startsWith('.')), [], 'the fallback record left a temp file');
   // Removing the agent removes its merged file too.
   held.record('ann', { copy: 'held', version: '2.1.341', why: 'held' }, { root: app });
