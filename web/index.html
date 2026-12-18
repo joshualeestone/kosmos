@@ -69681,7 +69681,7 @@ async function paintAccountPicker(a) {
      duplicate Josh's sister hit), and then the agent cannot run while the move
      UI right here is the way onto a signed-in account. `currentRow` is that
      account's row in the live list (null when its dir matches none -- a
-     signed-out/removed home), which the signed-out check below reads. */
+     signed-out/removed home), which the signed-out check below reads, with `goneRow` (kosmos#11422) for a signed-out folder the list no longer has. */
   const acctLive = world.currentRow;
   /* #9760: the fixed sentence under AI Settings said a move takes everything with it, which is false for a provider whose
      accounts are each their own folder: there the earlier chat stays behind. The provider set is the server's own
@@ -69727,8 +69727,8 @@ async function paintAccountPicker(a) {
      acctLive (its ACCOUNTS entry, already found above) to pick up the name, falling
      back to the launch-file object when it is not in the list. */
   /* When `currentDir` is set it came from `acct.dir` (so `acct` is truthy) or from a
-     default row IN `movable` ⊆ `rows` (so `acctLive`/`currentRow` is truthy), so one of
-     the two operands below always resolves; no third fallback is reachable. */
+     default row IN `movable` ⊆ `rows` (so `acctLive`/`currentRow` is truthy). A signed-out Claude folder its
+     agents still name (kosmos#11422) is named from `goneRow` first. */
   const here = currentDir ? '<option value="">' + (goneRow ? esc(acctPrimaryName(goneRow) + ' (signed out)') : esc(acctPrimaryName(acctLive || acct))) + '</option>'
     : '<option value="">Move to&hellip;</option>';
   const html = [here].concat(
@@ -69802,6 +69802,8 @@ async function paintAccountPicker(a) {
        computer yet, so say that instead of asking for a sign-in it does not have. */
     msg.textContent = acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileMissing === true
       ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or add another AWS profile in Settings, AI Models.')
+      : goneRow   // kosmos#11422: this account can be signed back in, and that needs no restart, so it is named first
+      ? 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models' + (signedInTarget ? ', or pick a signed-in account above and press Move.' : '.')
       : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
       : 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models.';
