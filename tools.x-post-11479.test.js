@@ -356,7 +356,7 @@ test('#11481: a passing 429, 500 or 504 is waited out; too many in a row stop', 
   const five = [500, 500, 500, 500, 500];
   // Ten blips pass only because the 404 between them resets the count.
   assert.equal(await x.authorize(f, { fetchFn: okFetch([429, 500, 504, 500, 500, 404, ...five]), say: () => {}, sleep: async () => {} }), true);
-  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 429\/500\/504 6 times with no normal answer between \(last: 500\)/);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 429\/500\/504 6 times with no normal answer between \(last: 500\): the link may have been used/);
 });
 
 test('#11481: a token answer with no scope saves nothing', async () => {
