@@ -2708,6 +2708,7 @@ struct RoomView: View {
             giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
             // The Reply stays open above the box, as on the computer; only its @-mention leaves the box, to lead the GIF's line.
             dictation.stop()   // kosmos#7268, as a post: before the box is cleared, so no late result brings the words back
+            lastSent = (draft, Date())   // kosmos#7348, as a post: a keyboard putting the command back late is cleared again
             draft = ""; replyMention = nil
             giphySession = UUID()
             giphyWords = words
