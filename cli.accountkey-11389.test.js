@@ -71,8 +71,9 @@ function cli(port, args, { stdin = KEY, env: extraEnv = {} } = {}) {
     const t = setTimeout(() => child.kill('SIGKILL'), killMs);
     child.on('close', (code, sig) => {
       clearTimeout(t);
-      if (typeof code !== 'number') { reject(new Error('the CLI gave no exit code (' + sig + '): killed by the ' + killMs + 'ms kill budget. ' + out)); return; }
-      resolve({ code, out });
+      const r = { code, out };
+      if (typeof r.code !== 'number') { reject(new Error('the CLI gave no exit code (' + sig + '): killed by the ' + killMs + 'ms kill budget. ' + out)); return; }
+      resolve(r);
     });
   });
 }
