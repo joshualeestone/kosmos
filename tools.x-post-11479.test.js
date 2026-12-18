@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#11479: tools/x-post.js against a fake X and a fake callback. No network, no real credentials.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,12 +9,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const x = require('./tools/x-post.js');
 
-const dirs = [];
-test.after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
-
 function credsFile(extra = '') {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
-  dirs.push(d);
   const f = path.join(d, 'creds.env');
   fs.writeFileSync(f, '# secret-map: v1\n# purpose: test\nX_CLIENT_ID=cid\nX_CLIENT_SECRET=csecret\n' + extra, { mode: 0o600 });
   return f;
