@@ -350,6 +350,9 @@ AU_ERR
       fi
     fi
     info "removing the background service for $_name"
+    # kosmos#11447: so the sweep's line for this session says its service was removed, not that it had none.
+    _kt_unitgone="${_kt_unitgone:-}$_au_session
+"
     rm -f "$_unit" "$_au_dir/default.target.wants/$_uname"
     _au_removed=yes
   done
@@ -3187,7 +3190,13 @@ $_kt_left$_kt_other" in *"
 $_sname
 "*) continue ;; esac
       if _kt_owned "$_sname"; then
-        info "stopping $_sname (a session marked as a Kosmos agent, with no background job)"
+        case "
+${_kt_unitgone:-}" in
+          *"
+$_sname
+"*) info "stopping $_sname (a session marked as a Kosmos agent, whose background service was removed above)" ;;
+          *) info "stopping $_sname (a session marked as a Kosmos agent, with no background job)" ;;
+        esac
         if _kt kill-session -t "$_kt_sid" 2>/dev/null || ! _kt has-session -t "$_kt_sid" 2>/dev/null; then
           _agents_stopped=yes
           _kt_stopped=$((_kt_stopped + 1))

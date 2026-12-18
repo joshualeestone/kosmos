@@ -29,7 +29,7 @@ function run(unitsDir, stubBin, supervisor, extraEnv) {
   const fns = shellFns(['_kosmos_unit_session_name', '_kosmos_linux_remove_agent_units']);
   // set -eu, as setup.sh runs (line 102): a step that aborts the uninstall must fail here too.
   return spawnSync('/bin/bash', ['-c', 'set -eu; set -o pipefail\ninfo() { printf "%s\\n" "$*"; }\n' + fns +
-    '\n_agents_stopped=""\n_kosmos_linux_remove_agent_units "$1"\nprintf "stopped=%s\\n" "$_agents_stopped"\nprintf "other=[%s]\\n" "${_kt_other:-}"', 'sh', supervisor], {
+    '\n_agents_stopped=""\n_kosmos_linux_remove_agent_units "$1"\nprintf "stopped=%s\\n" "$_agents_stopped"\nprintf "other=[%s]\\n" "${_kt_other:-}"\nprintf "gone=[%s]\\n" "${_kt_unitgone:-}"', 'sh', supervisor], {
     env: Object.assign({ PATH: stubBin + ':/bin:/usr/bin', HOME: '/nowhere', AGENT_WORKFORCE_SYSTEMD_DIR: unitsDir }, extraEnv || {}),
     encoding: 'utf8',
   });
@@ -62,6 +62,7 @@ test('the uninstall disables and removes its own agent units and leaves another 
     assert.match(r.stdout, /leaving the background service for Mona: it does not run this install's supervisor/);
     // kosmos#11447: its session is kept from the session sweep (its unit would start it again); ours is not.
     assert.match(r.stdout, /other=\[Mona\n\]/, 'another install\'s unit did not keep its session from the sweep');
+    assert.match(r.stdout, /gone=\[Leo\n\]/, 'the removed unit\'s session is not recorded, so the sweep says it had no job');
     const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
     assert.deepEqual(calls, ['--user disable --now ' + ours, '--user daemon-reload'], calls.join(' | '));
   } finally {
