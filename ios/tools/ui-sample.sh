@@ -886,7 +886,7 @@ room_down="RoomKeyboardUITests testADragOnThePostsTakesTheKeyboardDown"
 # kosmos#8221 slice 4: and the long chat's grow check, red on the UIKit list only (both arms since kosmos#9864).
 dm_grow="KeyboardSlideUITests testNewestStaysJustAboveTheBoxAsItGrowsAndShrinks"
 # kosmos#9932: and any end-pull check, whose trace says why a pull did not count (red on the oldest iOS).
-end_pull="EndPullUITests [A-Za-z0-9_]+|RoomListUITests testRoomOnTheNewListJumpsToTheMessageAReplyAnswers"
+end_pull="EndPullUITests [A-Za-z0-9_]+|RoomListUITests testRoomOnTheNewListJumpsToTheMessageAReplyAnswers|LongPressKeyboardUITests testRoomKeyboardStaysAndPanelOpens"
 if grep -q -E "^Test Case '-\[KosmosUITests\.($dm_check|$room_check|$room_newest|$room_drag|$room_down|$dm_grow|$end_pull)\]' failed" "$log"; then
   app="$(find "$appdir" -maxdepth 2 -name Kosmos.app -type d 2>/dev/null | head -1)"
   bid="$([ -n "$app" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist" 2>/dev/null)"
