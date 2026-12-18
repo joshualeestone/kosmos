@@ -26,10 +26,10 @@ function shellFns(names) {
 }
 
 function run(unitsDir, stubBin, supervisor, extraEnv) {
-  const fns = shellFns(['_kosmos_linux_remove_agent_units']);
+  const fns = shellFns(['_kosmos_unit_session_name', '_kosmos_linux_remove_agent_units']);
   // set -eu, as setup.sh runs (line 102): a step that aborts the uninstall must fail here too.
   return spawnSync('/bin/bash', ['-c', 'set -eu; set -o pipefail\ninfo() { printf "%s\\n" "$*"; }\n' + fns +
-    '\n_agents_stopped=""\n_kosmos_linux_remove_agent_units "$1"\nprintf "stopped=%s\\n" "$_agents_stopped"', 'sh', supervisor], {
+    '\n_agents_stopped=""\n_kosmos_linux_remove_agent_units "$1"\nprintf "stopped=%s\\n" "$_agents_stopped"\nprintf "other=[%s]\\n" "${_kt_other:-}"', 'sh', supervisor], {
     env: Object.assign({ PATH: stubBin + ':/bin:/usr/bin', HOME: '/nowhere', AGENT_WORKFORCE_SYSTEMD_DIR: unitsDir }, extraEnv || {}),
     encoding: 'utf8',
   });
@@ -60,6 +60,8 @@ test('the uninstall disables and removes its own agent units and leaves another 
     assert.deepEqual(fs.readdirSync(path.join(units, 'default.target.wants')), [], 'its enable link is removed');
     assert.ok(fs.existsSync(path.join(units, theirs)), 'another install\'s unit is left');
     assert.match(r.stdout, /leaving the background service for Mona: it does not run this install's supervisor/);
+    // kosmos#11447: its session is kept from the session sweep (its unit would start it again); ours is not.
+    assert.match(r.stdout, /other=\[Mona\n\]/, 'another install\'s unit did not keep its session from the sweep');
     const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
     assert.deepEqual(calls, ['--user disable --now ' + ours, '--user daemon-reload'], calls.join(' | '));
   } finally {
@@ -85,7 +87,7 @@ test('a sandboxed run with only AGENT_WORKFORCE_LAUNCH set reads only the sandbo
     const realDir = path.join(home, '.config', 'systemd', 'user');
     fs.mkdirSync(realDir, { recursive: true });
     fs.writeFileSync(path.join(realDir, ours), unit);
-    const fns = shellFns(['_kosmos_linux_remove_agent_units']);
+    const fns = shellFns(['_kosmos_unit_session_name', '_kosmos_linux_remove_agent_units']);
     const r = spawnSync('/bin/bash', ['-c', 'set -eu; set -o pipefail\ninfo() { printf "%s\\n" "$*"; }\n' + fns + '\n_kosmos_linux_remove_agent_units "$1"', 'sh', create.supervisorPath()], {
       env: { PATH: bin + ':/bin:/usr/bin', HOME: home, AGENT_WORKFORCE_LAUNCH: sb }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
@@ -124,10 +126,12 @@ for (const c of [
       assert.equal(fs.existsSync(path.join(units, ours)), c.kept, r.stdout);
       if (c.kept) {
         assert.match(r.stdout, /could not stop the background service for Leo, so it is kept/);
+        assert.match(r.stdout, /other=\[Leo\n\]/, 'kosmos#11447: a kept unit keeps its session from the sweep');
         assert.match(r.stdout, /stopped=yes/, 'a kept unit still counts as this install\'s, as the plist loop does');
         assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['timeout 30', '--user disable --now ' + ours], 'no daemon-reload when nothing was removed');
       } else {
         assert.match(r.stdout, /removing the background service for Leo/);
+        assert.match(r.stdout, /other=\[\]/, 'a removed unit leaves its session to the sweep');
       }
     } finally {
       fs.rmSync(units, { recursive: true, force: true });
