@@ -139,7 +139,7 @@ test('kosmos#11324: a ChatGPT sign-in under way is left alone when the press say
 
 test('both openers actually call it (source, and this is the weaker half)', () => {
   const claude = SCRIPT.slice(SCRIPT.indexOf('function frClaudeConfirmOpen(opener) {'));
-  assert.match(claude.slice(0, 700), /frCollapseProviders\('claude'\)/,
+  assert.match(claude.slice(0, 700), /frCollapseProviders\('claude'[,)]/,
     'the Claude opener does not collapse the others');
   const openai = SCRIPT.slice(SCRIPT.indexOf("document.getElementById('fr-openai-connect').addEventListener"));
   assert.match(openai.slice(0, 400), /frCollapseProviders\('openai'\)/,
@@ -188,4 +188,20 @@ test('kosmos#11424: a ChatGPT sign-in started again by its own button is not one
   assert.equal(ctx.mark(), true, 'CONTROL: the earlier press left its mark');
   await ctx.go();
   assert.equal(ctx.mark(), false, 'the new sign-in kept the mark of a press made before it, so Claude\'s box would move the page while the person is in ChatGPT\'s step');
+});
+
+test('kosmos#11424: the download question leaves a ChatGPT sign-in under way alone, as Claude\'s Connect does', () => {
+  const src = SCRIPT.slice(SCRIPT.indexOf('function frClaudeConfirmOpen(')); const open = src.slice(0, src.indexOf('\n}\n') + 3);
+  assert.ok(open.startsWith('function frClaudeConfirmOpen('), 'frClaudeConfirmOpen moved; re-anchor this test');
+  for (const running of [true, false]) {
+    const calls = [];
+    const el = () => ({ hidden: true, setAttribute() {}, focus() {} });
+    const ctx = { document: { getElementById: el }, frCollapseProviders: (...a) => calls.push(a), frOpenaiSubRunning: () => running,
+      frClaudeConfirmSentence: () => '', FR_CONFIRM_OPENER: null };
+    vm.runInNewContext(open + '\nthis.go = frClaudeConfirmOpen;', ctx);
+    ctx.go();
+    assert.deepEqual(calls, [['claude', running]], running
+      ? 'the download question stopped a ChatGPT sign-in under way'
+      : 'CONTROL: nothing under way, the collapse is told so');
+  }
 });

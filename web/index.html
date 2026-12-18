@@ -103517,7 +103517,9 @@ function frClaudeConfirmOpen(opener) {
   const t = document.getElementById('fr-claude-confirm-t');
   const btn = opener || document.getElementById('fr-llm-connect');
   if (!box) return;
-  frCollapseProviders('claude');
+  /* kosmos#11424: as Claude's Connect without a download does (#11324), the question leaves a ChatGPT sign-in under way alone:
+     it finishes on OpenAI's page, and stopping it would undo what the person is part way through there. */
+  frCollapseProviders('claude', typeof frOpenaiSubRunning === 'function' && frOpenaiSubRunning());
   FR_CONFIRM_OPENER = btn || null;
   if (t) t.textContent = frClaudeConfirmSentence();
   box.hidden = false;

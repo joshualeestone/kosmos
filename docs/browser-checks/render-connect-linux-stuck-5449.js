@@ -614,7 +614,7 @@ function check(name, pass, detail) {
     //     from one provider to another is not a closed form while the next one is on its way. ChatGPT's form, asked for or waiting for
     //     its download before that press, does not open by itself afterwards. But a ChatGPT sign-in under way, or on its way, is left
     //     alone by that press, as it was before #11324: the code step is shown, and the step still says it when ChatGPT is connected.
-    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line', 'chatgpt later', 'meta later', 'chatgpt sign-in refused', 'chatgpt sign-in started', 'chatgpt under way', 'chatgpt starting']) {
+    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line', 'chatgpt later', 'meta later', 'chatgpt sign-in refused', 'chatgpt sign-in started', 'chatgpt under way', 'chatgpt starting', 'chatgpt under way, a download first']) {
       await back.goto('file://' + PAGE);
       const got = await back.evaluate(async ([failed, link, kind]) => {
         const frames = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
@@ -670,13 +670,14 @@ function check(name, pass, detail) {
           // still owed, and comes into view once the form closes.
           out.beside = sees(); out.owed = FR_CLAUDE_OWED !== null;
           if (out.owed) { body.scrollTop = body.scrollHeight; await frames(); } if (kind === 'meta later') frMuseCollapse(); else frCollapseProviders(); await frames(); out.seen = sees();
-        } else if (kind === 'chatgpt under way' || kind === 'chatgpt starting') {
+        } else if (/^chatgpt (under way|starting)/.test(kind)) {
           const step = document.getElementById('fr-openai-sub-step'), line = document.getElementById('fr-openai-msg');
-          frOpenaiChoose('sub'); if (kind === 'chatgpt under way') await wait(400);
+          frOpenaiChoose('sub'); if (/under way/.test(kind)) await wait(400);
+          if (/download/.test(kind)) frClaudeInstallNeeded = () => true;   // kosmos#11424: the press opens the download question instead
           out.before = [!step.hidden, ACCT_OPENAI_SUB_SESSION];
           body.scrollTop = body.scrollHeight; await frames(); await frConnectStart(); await wait(400); await frames();
-          const code = document.getElementById('fr-conn-code').getBoundingClientRect(), view = body.getBoundingClientRect();
-          out.code = code.top >= view.top - 1 && code.bottom <= view.bottom + 1; out.during = [!step.hidden, ACCT_OPENAI_SUB_SESSION];
+          const field = document.getElementById('fr-conn-code'), view = body.getBoundingClientRect(), code = field && field.getBoundingClientRect();   // no field while the download question is asked
+          out.question = !hid('fr-claude-confirm'); out.code = Boolean(code) && code.top >= view.top - 1 && code.bottom <= view.bottom + 1; out.during = [!step.hidden, ACCT_OPENAI_SUB_SESSION];
           finished = true; const t = Date.now(); while (!/ChatGPT is connected/.test(line.textContent) && Date.now() - t < 6000) await frames();
           out.said = line.textContent.trim().slice(0, 60); out.after = [!step.hidden, ACCT_OPENAI_SUB_SESSION]; out.cancels = cancels;
         } else if (/sign-in/.test(kind)) {
@@ -702,6 +703,7 @@ function check(name, pass, detail) {
       else if (how === 'chatgpt key') check(`${engine}: a ChatGPT key refused after a press of Claude's Connect closed its form is said, and does not move the page (CONTROL: with the form open it is brought into view)`, got.control === 1 && got.told === 1 && got.still && got.said === 'That key was refused.' && !got.open && got.moves > 0, say);
       else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question is a line, seen beside it or once it closes`, got.unseen && String(got.between) === 'false,true,true' && got.beside === !got.owed && got.seen && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
       else if (/sign-in/.test(how)) check(`${engine}: ${how} after its form was closed: nothing moves, nothing is left running`, /Starting/.test(got.starting) && got.still && got.said === '' && got.session === null && got.cancels === (how === 'chatgpt sign-in started' ? 1 : 0) && got.moves === 0, say);
+      else if (how === 'chatgpt under way, a download first') check(`${engine}: ${how}: the press opens the download question and leaves the sign-in alone, and it ends in "ChatGPT is connected"`, String(got.before) === 'true,s1' && got.question && String(got.during) === 'true,s1' && /ChatGPT is connected/.test(got.said) && got.after[0] === false && got.cancels === 0, say);
       else if (how === 'chatgpt under way' || how === 'chatgpt starting') check(`${engine}: ${how}, then a press of Claude's Connect: the code step is in view, the sign-in is left alone, and it ends in "ChatGPT is connected"`, String(got.before) === (how === 'chatgpt starting' ? 'true,' : 'true,s1') && got.code && String(got.during) === 'true,s1' && /ChatGPT is connected/.test(got.said) && got.after[0] === false && got.cancels === 0, say);
       else if (how === 'other line') check(`${engine}: another provider's line changing meanwhile is not this form being done: Claude's failure is still shown once it closes`, got.owed && got.moves === 1, say);
       else if (how === 'meta asked') check(`${engine}: meta asked before a press of Claude's Connect: its form does not open by itself afterwards (CONTROL: without that press it opens)`, got.control && !got.open && got.moves > 0, say);
