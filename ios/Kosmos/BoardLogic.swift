@@ -1747,6 +1747,7 @@ enum Board {
         let error = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
         if status == 400, error == "too many muted agents" { return "That could not be saved: 500 agents are muted already. Unmute one first." }
         if status == 500 { return "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents." }
+        if status == 404 { return "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again." }   // an older computer
         return muted ? "That agent could not be muted. Try again in a moment." : "That agent could not be unmuted. Try again in a moment."
     }
 
