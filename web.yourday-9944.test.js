@@ -408,13 +408,20 @@ test('kosmos#9944: a failure in the band never stops the Tasks paint', () => {
 });
 
 test('kosmos#9944: a read that could not read is tried again after 30 seconds, a good one after 10 minutes', () => {
+  // kosmos#11442: the poll runs on a clock pinned to <at>, so the test cannot fall across midnight. On the real clock, run
+  // in the first 31 seconds after midnight, a read 31 seconds earlier was yesterday and the poll rightly re-read it.
   let reads = 0;
-  const run = (read, age) => new Function('document', 'TSK_DAY', 'tskDayRead', 'const TSK_DAY_REREAD_MS = 600000;\n' + grab('function tskDayPoll(') + '\ntskDayPoll();')(
-    { getElementById: () => ({ hidden: false }) }, { read, readAt: Date.now() - age }, () => { reads++; return Promise.resolve(); });
-  run({ ok: false }, 31000);
+  const clock = (at) => class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } };
+  const run = (read, age, at) => new Function('document', 'TSK_DAY', 'tskDayRead', 'Date', 'const TSK_DAY_REREAD_MS = 600000;\n' + grab('function tskDayPoll(') + '\ntskDayPoll();')(
+    { getElementById: () => ({ hidden: false }) }, { read, readAt: at - age }, () => { reads++; return Promise.resolve(); }, clock(at));
+  const noon = new Date(); noon.setHours(12, 0, 0, 0);
+  run({ ok: false }, 31000, noon.getTime());
   assert.equal(reads, 1, 'a failed read, 31 seconds on');
-  run({ ok: true, finished: [] }, 31000);
+  run({ ok: true, finished: [] }, 31000, noon.getTime());
   assert.equal(reads, 1, 'CONTROL: a good read is not repeated after 31 seconds');
+  const justAfterMidnight = new Date(); justAfterMidnight.setHours(0, 0, 25, 0);
+  run({ ok: true, finished: [] }, 31000, justAfterMidnight.getTime());
+  assert.equal(reads, 2, 'a good read from before midnight is read again, 31 seconds on');
 });
 
 test('kosmos#9944: an answer that lands while rows are ticked is kept and shown by the next paint (render-tasks-view-3559)', async () => {
