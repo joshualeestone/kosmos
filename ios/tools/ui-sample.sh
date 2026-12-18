@@ -247,7 +247,7 @@ classes="$classes RoomQuickSendsUITests:4"
 classes="$classes AgentActionsUITests:1"
 # kosmos#11146: DmPinFocusUITests, a direct conversation's current decision: after Unpin the app asks focus for Undo, and
 #   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
-#   the request switched off (1). Its own line, as above. Plain arm only: the strip is the same on both lists.
+#   the request switched off (1). Its own line, as above; in no half list, so plain 2/2. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
 skip=""
 arm="plain"
