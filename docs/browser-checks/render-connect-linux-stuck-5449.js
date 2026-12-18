@@ -469,12 +469,12 @@ function check(name, pass, detail) {
     }
 
     // 8a. #11424: "Use code" pressed in Claude's box while Gemini's form is open, and the code refused. The refusal is the answer to
-    //     the person's own press, so the field is in view afterwards, wherever it was in the window. With the cursor in Gemini's form
-    //     (they went back to it) that form stays where it is, as #11324 keeps it. CONTROL: with the press not counted, the field is lost at some heights.
+    //     the person's own press, so the field is in view afterwards, wherever it was in the window. With a press in Gemini's form
+    //     since (they went back to it) that form stays where it is, as #11324 keeps it. CONTROL: with the press not counted, the field is lost at some heights.
     //     Its own browser: WebKit's page load timed out twice here, after the many contexts the cases above leave open.
     const browser8a = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
     for (const [width, height] of [[390, 844], [390, 500]]) {
-      for (const mode of ['pressed', 'pressed, not counted', 'cursor in the other form']) {
+      for (const mode of ['pressed', 'pressed, not counted', 'a press in the other form']) {
         const ctx8a = await browser8a.newContext({ viewport: { width, height } });
         const wiz = await ctx8a.newPage();
         await wiz.goto('file://' + PAGE);
@@ -517,7 +517,7 @@ function check(name, pass, detail) {
             body.scrollTop = at; await window.FRAMES();
             document.getElementById('fr-conn-code').value = 'abc-123';
             return { cursorAway };
-          }, [y, mode === 'cursor in the other form']);
+          }, [y, mode === 'a press in the other form']);
           await wiz.locator('#fr-conn-code-go').click();
           if (one.cursorAway) await wiz.locator('#fr-gemini-key').click();
           const r = await wiz.evaluate(async (n) => {
@@ -525,7 +525,10 @@ function check(name, pass, detail) {
             await window.FRAMES();
             const key = document.getElementById('fr-gemini-key'), place = () => key.getBoundingClientRect().top - body.getBoundingClientRect().top;
             const from = place();
-            // As the board does (engine/connect.js): `signin-completing` once the code is typed, then the code step again with a reason.
+            // As the board does (engine/connect.js): the code step again, unchanged, until the driver has typed the code, then
+            // `signin-completing`, then the code step again with a reason.
+            window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
+            await window.LOOK(); await window.FRAMES();
             window.NOW = { phase: 'signin-completing', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
             await window.LOOK(); await window.FRAMES(); await window.LOOK(); await window.FRAMES();
             window.NOW = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1', because: 'That code did not work. Try again with a new one. (' + n + ')' };
