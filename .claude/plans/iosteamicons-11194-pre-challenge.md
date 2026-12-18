@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosteamicons-11194
-diff_hash: 5ae69ef7b24278208a78ab7c26ebc2c807cfcbb442e57a08552c2877ccd06056
+diff_hash: f71e14d1980c276f205825c31fcb1df11729d3584da21a3f1aedf60ecfa41520
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T18:08:15Z
-iterations: 6
+timestamp: 2026-12-18T18:15:27Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6, each a fresh blind reviewer over the whole branch, alternating opus and sonnet
-**Converged:** Yes, round 6 raised one WARNING already held by an existing test, and NITs
-**Total findings:** 8 actionable (0 BLOCKERs, 8 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 6 | **Deferred:** 2 | **Asked:** 0
+**Iterations:** 8, each a fresh blind reviewer over the whole branch, alternating opus and sonnet
+**Converged:** Yes, at round 8 of 8: one WARNING left as it is (below), and NITs
+**Total findings:** 10 actionable (0 BLOCKERs, 10 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 7 | **Deferred:** 3 | **Asked:** 0
 
 Rounds 1 and 2 ran on 2026-12-15 over the first version. The corner fix (e82767456a, 286e2faa07) came after, so
 rounds 3 to 6 ran on 2026-12-18. The branch was then rebased onto main after #11189 (PR #11477) merged; the rebase
@@ -70,7 +70,23 @@ corners, and are on the card.
 **Self-generated:** 0 of the above
 - [WARNING] server.js:13203 - the picture mark comes from the files, the page from MARKET_ART, and nothing ties them --> DEFERRED: server.test.js "the page's art table and the pictures in web/market-art agree, file for file" already asserts both directions, icon files included
 - [NIT] no ring; the 56 pt threshold is a threshold; caches kept across computers; the scale pin reads source text --> left as they are
-**Converged** - no new actionable findings.
+No new actionable findings at the time. Splinter then saw that the picture's Marketing row read "A CMO and five specialists" over a "Create 3 agents" button: a sample-data mismatch, fixed in c8f323ff15 (the row shows the sample team's own line). That reopened the loop.
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentLogic.swift:462 - a team with no heading shows a people symbol, where the page draws a plain square (raised as a NIT in rounds 2 and 5) --> FIXED (76f975b834): the phone draws the plain square in slate, held to the page's MARKET_ICON_PLAIN by a room test
+- [NIT] ios/KosmosUITests/DesignShotsUITests.swift:259 - the shot's rows all say count 4 while Marketing's sample has 3 --> FIXED (76f975b834)
+- [NIT] readdirSync per request; no ring; a failed decode stays asked --> left as they are
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentView.swift:1284 - tiles between 41 and 55 pt also get 1.09, a size the page never draws --> DEFERRED: a slightly larger picture only hides the pale corners further; the comment names the page's two sizes, which is what the code matches; the reviewer called it harmless
+- [NIT] readdirSync; files against the table (already held by server.test.js); a failed decode; the fixture's look for deal-desk --> left as they are
+**Converged** - no new actionable findings (8 of 8 rounds).
 
 ### Final Ledger
 
@@ -83,9 +99,11 @@ corners, and are on the card.
 | 5 | 5 | WARNING | ios/Kosmos/NewAgentView.swift:442 | SELF | the reload reset never runs | FIXED | 12f7357175 |
 | 6 | 5 | WARNING | ios/Kosmos/BoardRoom.swift:1702 | BRANCH | fromTeam unread on main | DEFERRED | main reads it since #11188 |
 | 7 | 6 | WARNING | server.js:13203 | BRANCH | files and table not tied | DEFERRED | existing file-for-file test |
+| 8 | - | WARNING | ios/KosmosUITests/DesignShotsUITests.swift:260 | BRANCH | picture's Marketing line did not match its 3 members | FIXED | c8f323ff15 |
+| 9 | 7 | WARNING | ios/Kosmos/NewAgentLogic.swift:462 | BRANCH | people symbol where the page draws a square | FIXED | 76f975b834 |
+| 10 | 8 | WARNING | ios/Kosmos/NewAgentView.swift:1284 | BRANCH | 1.09 between 41 and 55 pt | DEFERRED | hides the corners further; harmless |
 
 ### NITs (non-blocking, across all iterations)
-- An unknown heading shows a people symbol, the page a plain square (2, 5)
 - readdirSync on each teams request; the folder is small (3, 4, 5, 6)
 - isKey accepts a few keys the route refuses; they get a 404 and stay plain (4, 5)
 - No chatEpoch guard on the icon load, and the caches outlive a change of computer (3, 6)
@@ -97,4 +115,4 @@ corners, and are on the card.
 - The app asks only for teams the board marks, and checks the WebP header, so an older board's page is never fetched per row
 - A row keeps its height when its picture arrives, and the design shot stops if an icon is not a picture
 
-ITER_COMMITS: c42b0e8172e59e61d9f5eaf1b237ab7a1948092d a07d91b7796e479d5eb7804a12d9f340e58df026 891be42ad6164153b8b953f8f0653b62bd00c66c 12f73571750933010f7b08f73ef01d234d285535
+ITER_COMMITS: c42b0e8172e59e61d9f5eaf1b237ab7a1948092d a07d91b7796e479d5eb7804a12d9f340e58df026 891be42ad6164153b8b953f8f0653b62bd00c66c 12f73571750933010f7b08f73ef01d234d285535 c8f323ff156c84698155a1d3e48e7f457b3fca8a 76f975b834af0a335457234a63c3ae04c0cacef8
