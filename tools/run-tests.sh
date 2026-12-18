@@ -84,7 +84,8 @@ KOSMOS_ONLY_FILES=()
 # whole suite would run; it refuses instead.
 # The --only=<file> spelling is refused too, wherever it is: it is not a leading --only, so it would take the
 # full-suite path, where the suite's files come first and node ignores the extra argument: the whole suite would run
-# (after a heavy queue turn), not the file. This block scans every argument on purpose, full-suite runs included.
+# (after a heavy queue turn), not the file. This block scans every argument on purpose, full-suite runs included,
+# and refuses an empty one wherever it stands (kosmos#11429).
 for _only_f in "$@"; do
   # kosmos#11429: node --test takes an empty name for the folder "/" and runs every test file on the whole disk.
   [ -n "$_only_f" ] || { echo "run-tests: one of the arguments is empty; node --test would search the whole disk and run every test it finds. Name the file, or write \"\${f:?}\" so an empty name fails" >&2; exit 2; }

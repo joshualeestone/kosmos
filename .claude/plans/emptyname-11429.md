@@ -8,7 +8,7 @@ fixed in claude-setup. In this repo, `tools/run-tests.sh ""` passed the empty na
 
 ## Change
 `tools/run-tests.sh` refuses any empty argument, before the queue, the temp root or any test, with or without `--only`.
-An empty option value is refused too.
+An empty option value is refused too, only because every empty argument is: nothing here parses options.
 
 ## Looked at and left
 - `--only` already refused an empty or missing file.

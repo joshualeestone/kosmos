@@ -238,8 +238,12 @@ test('--only refuses, before anything runs: no files, an option, a non-test file
    ever reach node: the refusal is read in the runner first, and the node on this PATH only notes that it was called. */
 test('#11429: an empty argument is refused before anything runs, with --only or without', () => {
   const src = fs.readFileSync(RUNNER, 'utf8');
-  const refusal = src.indexOf('one of the arguments is empty');
-  assert.ok(refusal > 0 && refusal < src.indexOf('\nnode --test '), 'the runner refuses an empty argument before it starts node');
+  // The guard line itself, and it must stand before the first thing a run does: loading the shell helpers (then the queue
+  // wait, the temp root and node all come later).
+  const guard = src.search(/\[ -n "\$_only_f" \] \|\|/);
+  const first = src.indexOf('. "$REPO/tools/lib/shell-parallel.sh"');
+  assert.ok(first > 0, 'setup: the runner no longer loads shell-parallel.sh where this test expects it');
+  assert.ok(guard >= 0 && guard < first, 'the runner refuses an empty argument before it does anything else');
   const bin = fs.mkdtempSync(path.join(DIR, 'bin-'));
   const called = path.join(bin, 'called');
   fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\necho x >> "' + called + '"\nexit 97\n', { mode: 0o755 });
