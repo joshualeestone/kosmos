@@ -120,3 +120,30 @@ test('#11485 just after a mute press, a late row without the flag still makes no
   assert.deepEqual(run(new Map()), { pops: 1, notices: 1 }, 'CONTROL: with nothing held the late row rings');
   assert.deepEqual(run(new Map([[CARDS.bo.sessionName, { notify: 'muted', at: Date.now() }]])), { pops: 0, notices: 0 }, 'a late row rang through a mute just pressed');
 });
+
+test('#11485 while one agent\'s save is slow, another agent\'s bell still saves', async () => {
+  const puts = [];
+  const make = new Function('puts', [
+    'var CURRENT = null; var LAST = [];',
+    'var AGENT_MUTE_INFLIGHT = new Set(); var AGENT_MUTE_HELD = new Map(); var AGENT_MUTE_HOLD_MS = 8000;',
+    'var button = { disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, title: "" };',
+    'var document = { getElementById: () => button };',
+    'function msgToast() {} function repaintAgentOrder() {}',
+    // A's save never answers; B's answers ok.
+    'function fetch(url, init) { const body = JSON.parse(init.body); puts.push(body.name); return body.name.startsWith("ada") ? new Promise(() => {}) : Promise.resolve({ ok: true }); }',
+    page.lift(SCRIPT, 'agentMutedNow'),
+    page.lift(SCRIPT, 'agentMuteRow'),
+    page.lift(SCRIPT, 'agentMutePaint'),
+    page.lift(SCRIPT, 'agentMuteToggle'),
+    'return { open: (a) => { CURRENT = a; agentMutePaint(); }, press: agentMuteToggle, button, held: AGENT_MUTE_HELD };',
+  ].join('\n'));
+  const f = make(puts);
+  const ada = row('ada', 0), bo = row('bo', 0);
+  f.open(ada); f.press();                          // A's save hangs
+  assert.equal(f.button.disabled, true, 'CONTROL: the open agent\'s button was not disabled during its own save');
+  f.open(bo);
+  assert.equal(f.button.disabled, false, 'another agent\'s button stayed disabled');
+  await f.press();
+  assert.deepEqual(puts, [CARDS.ada.sessionName, CARDS.bo.sessionName], 'the second agent\'s press sent nothing');
+  assert.equal(f.held.get(CARDS.bo.sessionName).notify, 'muted');
+});
