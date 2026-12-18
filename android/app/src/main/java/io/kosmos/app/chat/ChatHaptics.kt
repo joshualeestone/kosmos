@@ -96,7 +96,7 @@ object ChatHaptics {
     }
 
     /** Board.failedPendingIDs: the phone-sent messages that failed: refused or no answer, and one kept by the Mac as
-     *  failed to deliver. "Not confirmed", sending and waiting to send are not failures. Tested. */
+     *  failed to deliver. "Not confirmed" and sending are not failures. Tested. */
     fun failedIds(pending: List<Chat.Pending>): Set<String> = pending.mapNotNull {
         when (val s = it.state) {
             is Chat.PendingState.Failed -> it.id

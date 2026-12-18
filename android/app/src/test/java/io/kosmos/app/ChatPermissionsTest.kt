@@ -166,6 +166,11 @@ class ChatPermissionsTest {
         // A reply that never went does not count.
         val failed = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "could_not"))), options = null))
         assertTrue(Chat.askingNow(failed.rows[0], failed.rows, waiting = true, approval = false))
+        // kosmos#11466: nor does one held for Kosmos to send by itself, though it shows nothing under it.
+        val held = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "held",
+            "because" to "held: its input box holds text not yet sent; Kosmos sends it once the box is clear"))), options = null))
+        assertNull(held.rows[1].notSent)
+        assertTrue(Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = false))
     }
 
     @Test fun theLineSaysWhereEachKindIsAnswered() {
