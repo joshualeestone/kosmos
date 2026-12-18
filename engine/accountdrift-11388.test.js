@@ -214,7 +214,7 @@ test('the production read goes through the warm map and carries when its reading
   const gen = require('./loginexpiry').loginGeneration();
   const whole = { ccd: '/acct/a', pid: '42', envSeen: true };
   // A failed read since (ccd unknown) is what the login notice holds; the account notice keeps the last whole one.
-  const put = (wholeAt) => warm.set('wz:0.0', { at: now, gotAt: now, asking: false, have: true, got: { ccd: undefined, pid: null }, gen, seen: now, whole, wholeAt });
+  const put = (wholeAt) => warm.set('wz:0.0', { at: now, asking: false, have: true, got: { ccd: undefined, pid: null }, gen, seen: now, whole, wholeAt });
   st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, now - 60000])),
     launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), emailOf: () => null, displayName: (n) => n });
   try {
@@ -226,6 +226,23 @@ test('the production read goes through the warm map and carries when its reading
     await looked([pane('wy')], now);
     assert.equal(warm.has('wy:0.0'), false, 'the account notice started a read of its own');
   } finally { st.setAccountDriftSeamsForTests(null); warm.delete('wz:0.0'); }
+});
+
+test('the held path writes the whole reading the notice reads: a shell leader writes none, a failed read keeps it', async () => {
+  const warm = st.paneCcdWarmForTests();
+  const now = Date.now();
+  st.setAccountDriftSeamsForTests({ platform: 'darwin', home: HOME, alive: () => true, startsOf: (ps) => new Map(ps.map((p) => [p, now - 60000])),
+    launch: () => ({ ccd: '/acct/b', mtimeMs: 1 }), emailOf: () => null, displayName: (n) => n });
+  try {
+    // CONTROL first: a shell leader's environment is not the agent's, so its reading is written but never judged.
+    st.notePaneReadForTests('wv:0.0', st.paneReadOfPs(PS('-zsh', 'HOME=/Users/a CLAUDE_CONFIG_DIR=/acct/a'), '43'), now - 1000);
+    assert.deepEqual(await looked([pane('wv')], now), [], 'a shell leader was judged as the agent');
+    st.notePaneReadForTests('wx:0.0', st.paneReadOfPs(PS('claude', 'HOME=/Users/a CLAUDE_CONFIG_DIR=/acct/a'), '42'), now - 1000);
+    assert.equal((await looked([pane('wx')], now)).length, 1, 'the reading notePaneRead wrote was not judged');
+    // A failed read since (ps refused: paneCcdRead's answer) writes nothing over it, so the notice stands.
+    st.notePaneReadForTests('wx:0.0', { ccd: undefined, pid: '42' }, now);
+    assert.equal((await looked([pane('wx')], now)).length, 1, 'a failed read took the whole reading away');
+  } finally { st.setAccountDriftSeamsForTests(null); warm.delete('wv:0.0'); warm.delete('wx:0.0'); }
 });
 
 test('the start is read in the background: the first look says nothing and does not wait, the next one judges', async () => {
