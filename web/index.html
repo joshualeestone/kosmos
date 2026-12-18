@@ -11176,7 +11176,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .tlv-sw button { font: inherit; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
 .tlv-sw button[aria-pressed="true"] { background: var(--k-surface); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
 .pjmid.show-live > *:not(.pjmidhead):not(.tlv-sw):not(.tlv) { display: none !important; }
-.pjmid.show-live .pjconvsearch, .pjmid.show-live .pjmidhead > .dlab { display: none; }   /* it searches and archives the messages */
+.pjmid.show-live .pjconvsearch, .pjmid.show-live .pjmidhead > .dlab { display: none !important; }   /* it searches and archives the messages; !important outweighs the narrow read-aloud row (kosmos#11191 review) */
 .tlv { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tlv-lane { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--k-rule); background: var(--k-surface); }
 .tlv-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -87231,6 +87231,7 @@ function paintTeamLive(p) {
   if (!at) return;
   const back = [...box.querySelectorAll('button')].find((b) => (at.liveTask ? b.dataset.liveTask === at.liveTask : b.dataset.pnOpen === at.pnOpen));
   if (back) back.focus();
+  else document.querySelector('#pj-live-sw [data-live="1"]').focus();   // its row left the list: the keyboard stays on Work, not lost to the page
 }
 document.getElementById('pj-live-sw').addEventListener('click', (e) => {
   const b = e.target.closest('[data-live]');
@@ -90718,6 +90719,7 @@ function openProject(id) {
      makes the class unreachable: no navigation order can miss it,
      because there is nothing left to do at navigation time. The restore
      below is the only other half. */
+  if (fedEntering) { TLV_OPEN = null; TLV_ROOM = null; }   // kosmos#11191 review: a project opened again starts on its messages
   PJ_CURRENT = id;
   // G1: whether the "+" is a menu comes with this project's members answer. fedMembersReset (above, for a new project)
   // left no answer, which is "not known", so it is a menu again now, rather than keeping the last project's state

@@ -65,6 +65,10 @@ function chk(ok, label, extra) {
         press(1);
         out.lanes = read();
         out.on = { ...now(), composer: shown(document.querySelector('.pjmid > .composer')), search: shown(document.querySelector('.pjmid .pjconvsearch')) };
+        // The narrow read-aloud row shows the search with a stronger rule; Work still hides it, and the archive button.
+        document.documentElement.classList.add('has-speak', 'conv-on');
+        out.speak = { search: shown(document.querySelector('.pjmid .pjconvsearch')), archive: [...document.querySelectorAll('.pjmid .pjmidhead > .dlab')].some((el) => getComputedStyle(el).display !== 'none') };
+        document.documentElement.classList.remove('has-speak', 'conv-on');
         out.pressed = [...sw.children].map((b) => b.getAttribute('aria-pressed'));
         out.markup = box.querySelectorAll('.tlv-you b b').length;
         out.sideways = document.documentElement.scrollWidth - innerWidth;
@@ -119,7 +123,7 @@ function chk(ok, label, extra) {
         press(1);
 
         openProject('hand'); out.handAfter = now();
-        openProject('team'); press(0); out.back = now();
+        openProject('team'); out.back = now();   // no press: a project opened again starts on its messages
 
         // Nothing to do and nothing waiting says so.
         ask.needsYouHere = null; ask.state = 'idle';
@@ -151,7 +155,7 @@ function chk(ok, label, extra) {
       chk(j(lane('TIMED').tasks) === '[11]', `${t} a repeating task with nobody on it is on a schedule`, j(lane('TIMED')));
       chk(/Idle/.test(r.old) && !/Working/.test(r.old), `${t} an old board reading is not shown as what the agent is doing now`, r.old);
       const odd = (n) => (r.odd.find((x) => x.who === n) || { text: '' }).text;
-      chk(/cannot see this agent/.test(odd('away')) && /Not linked to Kosmos/.test(odd('untied')) && !/Working/.test(odd('away') + odd('untied')) && odd('quiet') && r.red === 0,
+      chk(/cannot see this agent/.test(odd('away')) && /Not linked to Kosmos/.test(odd('untied')) && !/Working/.test(odd('away') + odd('untied')) && odd('quiet') && !/Needs you/.test(odd('quiet')) && r.red === 0,
         `${t} an agent Kosmos cannot see or place is not called working, and a quiet one is not red`, j([odd('away'), odd('untied'), odd('quiet'), r.red]));
       const pz = (n) => (r.paused.find((x) => x.who === n) || { tasks: [], text: '' });
       chk(j(pz('YOU').tasks) === '[4]' && /Task 3 · on hold/.test(pz('busy').text), `${t} in a paused project a held task does not wait on you`, j(r.paused));
@@ -165,7 +169,8 @@ function chk(ok, label, extra) {
       chk(j(r.after.tasks) === '[2,5,10,12]' && /Idle/.test(r.after.text) && !/Working/.test(r.after.text), `${t} it follows the board: a finished task leaves and the state changes`, j(r.after));
       chk(r.focus === '2', `${t} the keyboard stays where it was through that change`, String(r.focus));
       chk(!r.handAfter.sw && !r.handAfter.live && r.handAfter.room, `${t} a hand-made project opened after it shows its messages`, j(r.handAfter));
-      chk(!r.back.live && r.back.room, `${t} Messages brings the room back`, j(r.back));
+      chk(!r.back.live && r.back.room, `${t} a team project left on Work opens again on its messages`, j(r.back));
+      chk(!r.speak.search && !r.speak.archive, `${t} with read-aloud on, Work hides the messages' search and archive too`, j(r.speak));
       chk(/Nothing is waiting on you here/.test(r.quiet[0].text) && !r.quiet.some((x) => x.who === 'LOOSE'), `${t} nothing waiting says so, with no empty extra row`, j(r.quiet));
       chk(r.opened.view && /Job 9/.test(r.opened.title), `${t} pressing a task opens that task`, j(r.opened));
       chk(!errs.length, `${t} no page errors`, errs.join(' | '));
