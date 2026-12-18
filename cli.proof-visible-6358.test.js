@@ -109,14 +109,14 @@ test('#6358: the proof really reads the rule: with no runtime it sends unproven 
   return closedPort().then((port) => {
     // kosmos#11431: a red here once read only "96 !== 7", and 96 comes from several steps. _kosmos_proof_fail is the one
     // place every failed step passes its reason through; it prints that reason only to a terminal under
-    // KOSMOS_PROOF_DEBUG, so here it is replaced, after sourcing, by one that prints the same reason on stdout and returns
-    // the same code. The code is still the last line, so what is asserted does not change. If the function is renamed,
-    // the run says so instead of quietly losing the reason.
+    // KOSMOS_PROOF_DEBUG, so here it is wrapped, after sourcing: the wrapper prints the reason on stdout, then runs the
+    // CLI's own copy, whose return is the code asserted. If the function is renamed, the run says so.
     const proven = (h) => {
       const env = { ...process.env, KOSMOS_HOME: h, KOSMOS_PORT: String(port), AGENT_WORKFORCE_DATA: path.join(h, 'data') };
-      delete env.TMUX; delete env.TMUX_PANE;
-      const script = `source "${CLI}"; declare -F _kosmos_proof_fail >/dev/null || { echo 'no _kosmos_proof_fail to report through: re-anchor this test'; echo 70; exit 0; }
-_kosmos_proof_fail() { printf 'the proof stopped (%s): %s\\n' "$1" "\${2-}"; return "$1"; }
+      delete env.TMUX; delete env.TMUX_PANE; delete env.KOSMOS_PROOF_DEBUG;
+      const script = `source "${CLI}"; _real=$(declare -f _kosmos_proof_fail) || { echo 'no _kosmos_proof_fail to report through: re-anchor this test'; echo 70; exit 0; }
+eval "_kosmos_proof_fail_real\${_real#_kosmos_proof_fail}"
+_kosmos_proof_fail() { printf 'the proof stopped (%s): %s\\n' "$1" "\${2-}"; _kosmos_proof_fail_real "$@"; }
 if kosmos_board_proven tok -m 2; then echo 0; else echo $?; fi`;
       try {
         let out;
