@@ -106,8 +106,6 @@ class AgentsPoller(
      * lets go).
      */
     suspend fun toggleMute(session: String) {
-        // Compare-and-set (and update {} below), not a read then a write: the poll loop writes the same state, and these
-        // retry rather than overwrite a write that landed in between, whichever thread either runs on.
         var mac: String
         var want: Boolean
         while (true) {
@@ -120,8 +118,9 @@ class AgentsPoller(
         val reply = try {
             guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
         } catch (e: CancellationException) {
-            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read.
-            _state.update { it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
+            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read. Only for
+            // the list it was for (another Mac's list was reset when it came).
+            _state.update { if (it.listMac != mac) it else it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
             throw e
         }
         _state.update { Agents.muteAnswered(it, mac, session, want, reply, now()) }
