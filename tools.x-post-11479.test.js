@@ -28,6 +28,7 @@ test('authorize: the link carries S256 PKCE and the registered callback, never t
       assert.equal(opts.headers.authorization, 'Basic ' + Buffer.from('cid:csecret').toString('base64'));
       tokenForm = new URLSearchParams(opts.body); return res(200, { access_token: 'at', refresh_token: 'rt-1', scope: x.SCOPES });
     }
+    if (url.endsWith('/users/me')) { assert.equal(opts.headers.authorization, 'Bearer at'); return res(200, { data: { username: 'installkosmos' } }); }
     throw new Error('unexpected ' + url);
   };
   await x.authorize(f, { fetchFn, say: (s) => { said.push(s); if (s.startsWith('https://x.com/')) link = new URL(s); }, sleep: async () => {}, pollMs: 0 });
@@ -118,6 +119,7 @@ test('authorize: a 503 is waited out, an unexpected status stops at once', async
   let n = 0;
   const fetchFn = async (url) => {
     if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    if (url.endsWith('/users/me')) return res(200, { data: { username: 'InstallKosmos' } });
     n += 1; return n === 1 ? res(503, {}) : res(200, { code: 'c' });
   };
   assert.equal(await x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), true);
@@ -186,4 +188,65 @@ test('writeCred replaces the file a link points at, and keeps the link', SKIP_LI
   x.writeCred(link, 'X_REFRESH_TOKEN', 'rt-9');
   assert.ok(fs.lstatSync(link).isSymbolicLink());
   assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-9');
+});
+
+const { spawnSync } = require('node:child_process');
+
+function signInFetch(username) {
+  return async (url) => {
+    if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' });
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1' });
+    if (url.endsWith('/users/me')) return res(200, { data: { username } });
+    throw new Error('unexpected ' + url);
+  };
+}
+
+test('authorize: an approval from another X account saves nothing', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: signInFetch('someoneelse'), say: () => {}, sleep: async () => {} }), /approved by @someoneelse, not @InstallKosmos/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
+  const g = credsFile('X_EXPECTED_USERNAME=someoneelse\n');
+  assert.equal(await x.authorize(g, { fetchFn: signInFetch('SomeoneElse'), say: () => {}, sleep: async () => {} }), true, 'the expected name comes from the creds file, any case');
+});
+
+test('a second run refuses while the lock is held, and the lock is gone after', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  fs.writeFileSync(f + '.lock', '1');
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => { throw new Error('no call'); }, say: () => {} }), /another x-post run/);
+  fs.unlinkSync(f + '.lock');
+  const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at', refresh_token: 'rt-2' }) : res(201, { data: { id: '5' } }));
+  assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: () => {} }), '5');
+  assert.ok(!fs.existsSync(f + '.lock'));
+});
+
+test('post: a refresh that gets no answer says the saved token may be spent', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => { throw new Error('reset'); }, say: () => {} }), /may be spent/);
+});
+
+test('the Basic credentials are form-encoded before joining (RFC 6749 2.3.1)', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('X_CLIENT_SECRET=csecret', 'X_CLIENT_SECRET=a:b%c'));
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  let auth = null;
+  const fetchFn = async (url, opts) => { if (url.endsWith('/oauth2/token')) { auth = opts.headers.authorization; return res(400, { error: 'invalid_client' }); } throw new Error('no'); };
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /invalid_client/);
+  assert.equal(auth, 'Basic ' + Buffer.from('cid:a%3Ab%25c').toString('base64'));
+});
+
+test('an error word from outside is printed only if it looks like one', async () => {
+  const f = credsFile();
+  const evil = 'x\u001b[2Jposted 999';
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(200, { error: evil }), say: () => {}, sleep: async () => {} }), (e) => /\(unrecognised\)$/.test(e.message) && !e.message.includes('posted 999'));
+});
+
+test('the command line refuses a split approver name and a missing flag, before reading anything', () => {
+  const tool = path.join(__dirname, 'tools', 'x-post.js');
+  for (const args of [['post', 'nofile', 'p.txt', '--approved-by', 'Josh', 'Stone'], ['post', 'nofile', 'p.txt'], ['authorize']]) {
+    const r = spawnSync(process.execPath, [tool, ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /^usage:/);
+  }
 });
