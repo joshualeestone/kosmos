@@ -61,7 +61,9 @@ final class DmPinFocusUITests: XCTestCase {
 
         undo.tap()
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the decision back")
-        let afterUndo = read(app, within: 5) { self.steps($0).contains("set unpin") }
+        _ = read(app, within: 5) { self.steps($0).contains("set unpin") }
+        Thread.sleep(forTimeInterval: 1)   // as after Unpin: a late set is in the label read next
+        let afterUndo = report(app).label
         print("UI-NOTE kosmos#11146 after Undo: \(afterUndo)")
         let all = steps(afterUndo)
         guard let toUndo = all.firstIndex(of: "set undo"), let toUnpin = all.lastIndex(of: "set unpin") else {
