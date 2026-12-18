@@ -6159,7 +6159,7 @@
     },
     {
       "title": "Claude agents recover after signing in",
-      "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem as soon as they answer.",
+      "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem the next time they answer.",
       "icon": "shield",
       "rank": 4,
       "since": "0.8.67",
