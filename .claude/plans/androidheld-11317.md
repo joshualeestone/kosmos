@@ -18,8 +18,9 @@ took it back. That is the line the ruling removes.
    page's own wording (`pageNote`) is preferred. So the hold is never said; another note (an @-word naming two agents) is.
 2. A post row keeps `given`, `waiting` and `missed`. `Rooms.heldSay` makes a quiet follower for a post held for an agent;
    `Rooms.heldStep` reads each room read: reaching `given` (or leaving the record) says nothing; reaching `missed` says
-   "Posted, not to everyone. This did not reach X within a day." (the board's pjHeldSayNext words). Agents already said
-   stay in the line when another one is missed later.
+   "Posted, not to everyone. This did not reach X within a day." (the board's pjHeldSayNext words), followed by the
+   post's own note if it had one, as the board keeps it. Agents already said stay in the line when another one is
+   missed later.
 3. `RoomsPoller` follows one held post per room. A newer line (another post, a refusal) is never replaced; an empty box (the
    person typed over the note) is not a newer line. Another computer forgets it.
 4. The did-not-reach line stays while the person types (other lines still go), so starting the next message does not hide
@@ -36,7 +37,8 @@ took it back. That is the line the ruling removes.
 ## Not done
 
 - A post held and then deleted on the board keeps its follower until the next post. The Android room has no delete.
-- Only the newest held post in a room is followed, as on the board.
+- Only the newest held post in a room is followed, as on the board: a post held and then followed by another post
+  never says it did not reach an agent. A deliberate cut, kept visible here.
 - The rest of the post's receipt ("could not be reached", "may have it") is not said at post time, as before this branch;
   the failure line does not add it either.
 
