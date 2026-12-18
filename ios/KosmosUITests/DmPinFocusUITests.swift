@@ -3,8 +3,9 @@ import XCTest
 /// kosmos#11146: after Unpin, a direct conversation's current-decision strip asks for VoiceOver's focus on its Undo, and
 /// after Undo back on Unpin (ChatView.wantPinFocus). VoiceOver does not run on a simulator, so the app reports, on a hidden
 /// element (KOSMOS_SAMPLE_DMPIN_FOCUS), each focus the strip set ("set undo") and each value its focus binding then held
-/// ("now undo"). These checks show the focus code runs in the real app and aims at the right button after each step. They
-/// cannot show VoiceOver moving there, or whether the announcement posted just before is cut short: that needs a phone.
+/// ("now undo"). These checks assert only the "set" steps: which value the app set after each step. Which button each value
+/// is bound to is checked by LogicTests' source checks, and the "now" lines are printed, not asserted. Neither can show
+/// VoiceOver moving, or whether the announcement posted just before is cut short: that needs a phone.
 final class DmPinFocusUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -76,7 +77,7 @@ final class DmPinFocusUITests: XCTestCase {
         unpin.tap()
         let undo = app.buttons["Undo unpin the current decision"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
-        Thread.sleep(forTimeInterval: 2)   // twice the window a request stands for (Board.dmPinFocusWindow)
+        Thread.sleep(forTimeInterval: 1.5)   // past the 1 s a request stands for, well inside the Undo's 8 s
         undo.tap()
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the decision back")
         Thread.sleep(forTimeInterval: 2)
