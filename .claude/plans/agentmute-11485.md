@@ -32,8 +32,15 @@ the board decides whether a push is sent; slice 2 adds only the control and the 
   server.js like setProjectLevel, so the cooldown, Mac-held and quiet-hours paths that already re-check levelAllows
   re-check this too.
 - **Placement: a bell button in the chat header caption row, beside read-aloud (#d-conv)**, pressed state = muted,
-  with a "Muted" label beside the agent's name like the project head chip. No explainer text (Josh 12-17: the control
-  is the explanation); the button's accessible name says what it does.
+  with no text label in the header. No explainer text (Josh 12-17: the control is the explanation); the button's
+  accessible name says what it does.
+- **Changed after Splinter's review (12-18):** a muted agent carries a small bell-slash after its name in the agent list,
+  My Agents and on cards (mutedMark, no words, labelled for screen readers), so a person can see who is muted without
+  opening each chat. This replaces the planned "Muted" text label. The page holds a just-chosen level for a few seconds
+  (agentMutedNow) so a status answer written before the save cannot undo the press.
+- **Backup and recovery:** agent-notify.json is on the same three lists as agent-stars.json (board backup settings,
+  storecheck's described stores and its last-good copies), so a restore keeps the mutes and a damaged file can be
+  put back.
 
 ## Weakest premise
 

@@ -131,3 +131,27 @@ test('#11485 push: a muted agent\'s answer is not sent; its needs-you is; a proj
   await putMute({ name: 'mute-b', notify: 'all' });
   assert.equal(fire('replied', 'mute-b', { project: null }), 1, 'unmuting did not restore the answer');
 });
+
+test('#11485 the mutes ride a board backup and get a last-good copy, like stars', () => {
+  const backupboard = require('./engine/backupboard');
+  const storecheck = require('./engine/storecheck');
+  const store = require('./engine/store');
+  // CONTROL: stars are on the same lists, so a miss below is this file's, not a renamed list.
+  assert.ok(backupboard.SETTINGS_FILES.includes('agent-stars.json'), 'CONTROL: stars left the backup list');
+  assert.ok(backupboard.SETTINGS_FILES.includes('agent-notify.json'), 'a restored board would drop the person\'s mutes');
+  assert.ok(require('./engine/agentnotify').set('backup-a', 'muted').ok);
+  storecheck.keepLastGood();
+  const copy = path.join(store.ROOT, storecheck.LAST_GOOD, 'agent-notify.json');
+  assert.ok(fs.existsSync(copy), 'no last-good copy of the mutes was kept');
+  assert.ok(JSON.parse(fs.readFileSync(copy, 'utf8')).muted.includes('backup-a'), 'the last-good copy is not the current mutes');
+});
+
+test('#11485 the muted list is capped: one past the cap is refused, an unmute still works', () => {
+  const an = require('./engine/agentnotify');
+  const have = an.read().muted.length;
+  for (let i = have; i < an.MAX_MUTED; i++) assert.ok(an.set('cap-' + i, 'muted').ok, 'refused before the cap at ' + i);
+  assert.equal(an.read().muted.length, an.MAX_MUTED);
+  assert.deepEqual(an.set('cap-over', 'muted'), { refused: 'too many muted agents' });
+  assert.ok(an.set('cap-' + (an.MAX_MUTED - 1), 'all').ok, 'at the cap, unmuting was refused');
+  for (const n of an.read().muted.filter((x) => x.startsWith('cap-'))) an.set(n, 'all');
+});
