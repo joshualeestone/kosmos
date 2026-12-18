@@ -2626,7 +2626,7 @@ const SCREENS = [
      message's bottom sat under the composer; after it they are in view. The react route is answered as it answers. */
   { name: 'reactpin-11480', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
     await page.route('**/thread/react', async (r) => {
-      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reactions: [{ emoji: '\u{1F525}', who: ['you'] }] }) }); } catch { /* teardown (#6022) */ }
+      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reactions: [{ emoji: '\u{1F525}', who: ['you'], count: 1, mine: true }] }) }); } catch { /* teardown (#6022) */ }
     });
     await page.route('**/thread*', async (r) => {
       try {
