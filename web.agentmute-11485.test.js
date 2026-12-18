@@ -79,18 +79,22 @@ test('#11485 the chat header carries the mute button, off by default', () => {
 
 test('#11485 a late poll with the old level does not undo a press: the chosen level is held, then the row decides', () => {
   const make = new Function('now', [
-    'var AGENT_MUTE_HELD = null; var AGENT_MUTE_HOLD_MS = 8000;',
+    'var AGENT_MUTE_HELD = new Map(); var AGENT_MUTE_HOLD_MS = 8000;',
     'var Date = { now: () => now.t };',
     page.lift(SCRIPT, 'agentMutedNow'),
-    'return { muted: agentMutedNow, hold: (h) => { AGENT_MUTE_HELD = h; } };',
+    'return { muted: agentMutedNow, hold: (name, notify) => { AGENT_MUTE_HELD.set(name, { notify, at: now.t }); } };',
   ].join('\n'));
   const now = { t: 1000000 };
   const m = make(now);
   const late = row('ada', 0);   // a status answer written before the save: no notify on it
   assert.equal(m.muted(late), false, 'CONTROL: with nothing held, the row decides');
-  m.hold({ name: CARDS.ada.sessionName, notify: 'muted', at: now.t });
+  m.hold(CARDS.ada.sessionName, 'muted');
   assert.equal(m.muted(late), true, 'a late row undid the press');
   assert.equal(m.muted(row('bo', 0)), false, 'the hold leaked onto another agent');
+  // A second agent pressed within the window keeps the first one's hold.
+  m.hold(CARDS.bo.sessionName, 'muted');
+  assert.equal(m.muted(late), true, 'pressing a second agent dropped the first one\'s hold');
+  assert.equal(m.muted(row('bo', 0)), true, 'the second press was not held');
   now.t += 8001;
   assert.equal(m.muted(late), false, 'the hold never ended, so the board could never correct the page');
 });
@@ -100,7 +104,7 @@ test('#11485 just after a mute press, a late row without the flag still makes no
     const pops = [];
     const make = new Function('pops', 'held', [
       'var CURRENT = null; var AGENT_DM_SEEN = null; var BUBBLE_LAST = 0;',
-      'var AGENT_MUTE_HELD = held; var AGENT_MUTE_HOLD_MS = 8000;',
+      'var AGENT_MUTE_HELD = held; var AGENT_MUTE_HOLD_MS = 8000;',   // a Map, as the page keeps it
       'function soundMasterOn() { return true; } function soundIsQuietedByDnd() { return false; }',
       'function playBubblePop() { pops.push(1); }',
       page.lift(SCRIPT, 'agentMutedNow'),
@@ -113,6 +117,6 @@ test('#11485 just after a mute press, a late row without the flag still makes no
     const first = f.rises(null, [row('bo', 0)]);
     return { pops: pops.length, notices: f.rises(first.next, [row('bo', 1)]).rises.length };
   };
-  assert.deepEqual(run(null), { pops: 1, notices: 1 }, 'CONTROL: with nothing held the late row rings');
-  assert.deepEqual(run({ name: CARDS.bo.sessionName, notify: 'muted', at: Date.now() }), { pops: 0, notices: 0 }, 'a late row rang through a mute just pressed');
+  assert.deepEqual(run(new Map()), { pops: 1, notices: 1 }, 'CONTROL: with nothing held the late row rings');
+  assert.deepEqual(run(new Map([[CARDS.bo.sessionName, { notify: 'muted', at: Date.now() }]])), { pops: 0, notices: 0 }, 'a late row rang through a mute just pressed');
 });
