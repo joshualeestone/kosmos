@@ -171,5 +171,54 @@ do {
     check(PastedFile.plan([["com.apple.DocumentManager.FINode.File"]], waiting: 0, maxFiles: 10, limitLine: limit) == .init(take: [], line: PastedFile.unreadableLine), "nothing readable and no words: could not read")
     check(PastedFile.plan([pdf], waiting: 12, maxFiles: 10, limitLine: limit).take.isEmpty, "more waiting than the limit is no room, not a negative count")
 }
+section("kosmos#11478: /giphy, read and asked as the computer does (kosmos#10648)")
+do {
+    let gifsJS = (try? String(contentsOf: repo.appendingPathComponent("engine/gifs.js"), encoding: .utf8)) ?? ""
+    check(gifsJS.contains("const MAX_QUERY_CHARS = \(Giphy.maxWords);") && gifsJS.contains("const MAX_OFFSET = \(Giphy.maxOffset);")
+          && gifsJS.contains("const ATTRIBUTION = '\(Giphy.attribution)';"), "the limits and the attribution are the board's")
+    check(Giphy.command("/giphy high five") == "high five" && Giphy.command("  /GIPHY   high \n five ") == "high five", "the command and its words, any case, folded")
+    check(Giphy.command("/giphy") == "" && Giphy.command("/giphy   ") == "", "the command with no words")
+    check(Giphy.command("/giphys party") == nil && Giphy.command("say /giphy party") == nil && Giphy.command("hello") == nil, "anything else is ordinary text")
+    check(Giphy.command("/giphy a\u{0007}b") == "a b", "control characters become spaces")
+    check(Giphy.refusal(words: "") == "Type some words after /giphy, like /giphy high five."
+          && boardPage.contains("'Type some words after /giphy, like /giphy high five.'"), "no words: the computer's line")
+    check(Giphy.refusal(words: String(repeating: "a", count: 51)) == "Keep the words after /giphy to 50 characters or fewer."
+          && Giphy.refusal(words: String(repeating: "a", count: 50)) == nil, "fifty characters at most")
+    check(Giphy.next(after: 0) == 1 && Giphy.next(after: 49) == 0, "Shuffle walks on, then starts again from the first")
+    for line in [Giphy.onlyYou, Giphy.looking(), Giphy.didNotLoad, "No more GIFs for \"", "Could not search for a GIF. Try again in a moment.",
+                 "Could not send that GIF. Try again.", "Cancel and try other words.", " Shuffle starts again from the first."] {
+        check(boardPage.contains(line), "the computer's words: \(line)")
+    }
+    let mac = URL(string: "https://studio.kosmosplus.com")!
+    let s = Giphy.searchRequest(mac: mac, words: "high five", offset: 3)
+    let sb = s?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(s?.url?.absoluteString == "https://studio.kosmosplus.com/api/gifs/search" && s?.httpMethod == "POST" && sb?["q"] as? String == "high five" && sb?["offset"] as? Int == 3,
+          "a search asks the board, never GIPHY")
+    check(boardPage.contains("fetch('/api/gifs/search', { method: 'POST'"), "the computer's page asks the same route")
+    check(Giphy.searchRequest(mac: mac, words: "", offset: 0) == nil && Giphy.searchRequest(mac: mac, words: "x", offset: 50) == nil, "nothing to ask, or past the last result: not asked")
+    let one = Data(#"{"ok":true,"attribution":"Powered by GIPHY","gif":{"id":"abc123","title":"High Five","preview":{"src":"/api/gifs/image?url=https%3A%2F%2Fmedia.giphy.com%2Fa.gif","width":200,"height":150},"send":{"url":"https://media.giphy.com/b.gif","width":480,"height":360}}}"#.utf8)
+    let gFound: Giphy.Gif? = { if case .gif(let x) = Giphy.found(status: 200, data: one) { return x }; return nil }()
+    let g = gFound ?? Giphy.Gif(id: "", title: "", preview: "", width: 0, height: 0, sendURL: "")
+    check(gFound != nil && g.preview.hasPrefix("/api/gifs/image?url=") && g.width == 200 && g.sendURL == "https://media.giphy.com/b.gif", "a found GIF is read")
+    check(Giphy.found(status: 200, data: Data(#"{"ok":true,"gif":null}"#.utf8)) == .none, "nothing (more) found")
+    check(Giphy.found(status: 409, data: Data(#"{"ok":false,"because":"GIF search is off"}"#.utf8)) == .refused("GIF search is off"), "the board's reason")
+    check(Giphy.found(status: 404, data: Data("<!doctype html>".utf8)) == .unanswered && Giphy.found(status: nil, data: nil) == .unanswered, "an older board's page, or no answer")
+    let elsewhere = Data(#"{"ok":true,"gif":{"id":"a","preview":{"src":"https://media.giphy.com/a.gif","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
+    check(Giphy.found(status: 200, data: elsewhere) == .unanswered, "a preview not served by the board is never fetched")
+    check(Giphy.imageRequest(mac: mac, gif: g)?.url?.absoluteString == "https://studio.kosmosplus.com/api/gifs/image?url=https%3A%2F%2Fmedia.giphy.com%2Fa.gif", "the picture comes from the board")
+    check(Giphy.isGif(Data("GIF89a....".utf8)) && Giphy.isGif(Data("GIF87a".utf8)) && !Giphy.isGif(Data("<!doct".utf8)) && !Giphy.isGif(Data()), "only GIF bytes are shown")
+    let a = Giphy.attachRequest(mac: mac, scope: .project, owner: "spring catalogue", gif: g, words: "high five")
+    let ab = a?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(a?.url?.absoluteString == "https://studio.kosmosplus.com/api/project/spring%20catalogue/gif" && a?.httpMethod == "POST"
+          && ab?["url"] as? String == g.sendURL && ab?["words"] as? String == "high five", "Send copies the GIF into the conversation")
+    check(Giphy.attachRequest(mac: mac, scope: .agent, owner: "cleo", gif: g, words: "x")?.url?.path == "/api/agent/cleo/gif" && Giphy.attachRequest(mac: mac, scope: .agent, owner: "", gif: g, words: "x") == nil,
+          "an agent's chat too; no owner, no request")
+    check(boardPage.contains("fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif'"), "the computer's page copies by the same route")
+    check(Giphy.attached(status: 200, data: Data(#"{"ok":true,"attachment":{"id":"f1","name":"giphy-high-five.gif"},"text":"GIF: high five (Powered by GIPHY)"}"#.utf8))
+          == .copied(.init(id: "f1", name: "giphy-high-five.gif", text: "GIF: high five (Powered by GIPHY)")), "the copy's file and the words it is sent with")
+    check(Giphy.attached(status: 409, data: Data(#"{"ok":false,"because":"that GIF is too large to send; Shuffle for another"}"#.utf8)) == .refused("that GIF is too large to send; Shuffle for another")
+          && Giphy.attached(status: 500, data: Data("{}".utf8)) == .unanswered, "a refusal and a failure")
+    check(Giphy.couldNotSearch("x") == "Could not search: x." && Giphy.couldNotSend(nil) == "Could not send that GIF. Try again.", "the lines around the board's reason")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
