@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyreplaceui-11389
-diff_hash: 14dc6ad0086cc367920e7563a090e20c115a4b9a70f94974bf02b57cbd79b065
+diff_hash: 01c3963dda1f59ca86c1eeef010870445a114ce208489c911c767448a184909f
 validation: failed (helper unavailable on this box: no npm/yarn on PATH for the repo's type-check/lint-fix/test/build sequence; validated instead with the runtime node, the no-schtasks preload and the CI token-off switch at head 8e921a7225: every web*.test.js, browser-checks-*.test.js and tools.browser-checks-*.test.js file plus the signed-out, key-route, account and policy suites, 4855 run, 0 red from this diff (the only reds, 6 browser-checks-pr-select replay tests and 3 tools.browser-checks-skills-3801 tests, fail identically on unchanged origin/main in a clean worktree); the browser check docs/browser-checks/render-account-replacekey-11389.js ALL PASS through the box's Chromium stand-in, and FAILS under each of 9 deliberate mutations of the code it guards; both browser-check gates (kosmos_browser_check_gate, kosmos_browser_check_surface_gate) exit 0)
 subdir_audit: passed
-timestamp: 2026-12-18T09:48:50Z
+timestamp: 2026-12-18T10:22:50Z
 iterations: 8
 converged: false
 ---
@@ -13,7 +13,7 @@ converged: false
 ## [CHALLENGE-LOOP] Summary
 
 **Iterations:** 8
-**Converged:** No. Iteration 7 converged (0 BLOCKER / WARNING / CONVENTION). Then the design read (Mona, for Splinter, under Josh's 12-17 10:21 "absolute simplification" ruling) asked for five word and row changes, which were made, and Splinter asked for one review round on them: iteration 8, the fleet's 8-round cap (stop at 8 unless a BLOCKER is open; WARNINGs to the card; the proof says converged:false). Iteration 8 raised no BLOCKER. Three of its WARNINGs and its CONVENTION were fixed after the round (commit 8e921a7225, NOT reviewed by a further round); two WARNINGs are on #11389 as follow-ups.
+**Converged:** No. Iteration 7 converged (0 BLOCKER / WARNING / CONVENTION). Then the design read (Mona, for Splinter, under Josh's 12-17 10:21 "absolute simplification" ruling) asked for five word and row changes, which were made, and Splinter asked for one review round on them: iteration 8, the fleet's 8-round cap (stop at 8 unless a BLOCKER is open; WARNINGs to the card; the proof says converged:false). Iteration 8 raised no BLOCKER. Three of its WARNINGs and its CONVENTION were fixed after the round (commit 8e921a7225, NOT reviewed by a further round); two WARNINGs are on #11389 as follow-ups. After the design pass, PR CI found the browser check pointing the tmux variable at /bin/echo with no pane source (the engine/status.tmux-bin guard); da30128d43 adds an empty fleet.install to the check: no screen or code change, also not re-reviewed. The guard passes locally (144 files), and every test that reads docs/browser-checks was run (117 files): its only reds fail identically on unchanged origin/main here.
 **Total findings:** 28 (1 BLOCKER, 21 WARNINGs, 6 CONVENTIONs, 51 NITs)
 **Fixed:** 26 | **Deferred:** 2 (to #11389) | **Asked (awaiting user):** 0
 Each round's findings, fixes and the NITs not taken (with reasons) are in .claude/plans/keyreplaceui-11389.md, one section per round.
