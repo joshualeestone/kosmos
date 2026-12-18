@@ -919,10 +919,12 @@ async function oneModel11395(page, data, as) {
       await r.fulfill({ response: res, body: JSON.stringify(body) });
     } catch { /* the page closed at teardown (#6022) */ }
   });
-  await at(page, '?agent=' + data.chatAgent);
-  await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
+  await at(page, '?tab=detail&agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="model"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-sec-term', { state: 'visible', timeout: 5000 });
   await page.waitForFunction(() => { const row = document.getElementById('d-model-row'); const st = row && row.closest('.mstep');
     return !!st && st.hidden === true; }, null, { timeout: 12000 });
+  await page.mouse.move(1, 1);
 }
 /* kosmos#9817: the sample board's chat agent, shown as a Meta Muse agent whose conversation Meta will not continue
    (the card fields the Muse front's report gives it), and the screens that follow from it. Nothing is restarted: the
@@ -2225,7 +2227,7 @@ const SCREENS = [
     await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
   } },
   /* kosmos#11395 (Ice Cream Kitty): the chat agent shown as an agent whose model the agent page cannot change, so its
-     page has no model block (oneModelAgent). `agent-page` above is the Claude control, which keeps the block. */
+     AI Settings has no model block (oneModelAgent). `agent-ai-settings` is the Claude control, which keeps it. */
   { name: 'agent-page-gemini-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
     await oneModel11395(page, data, { runner: 'gemini', modelName: 'gemini-2.5-pro' });
   } },
