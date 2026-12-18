@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const x = require('./tools/x-post.js');
 const SKIP_LINK = require('./test-support/skip-on-win32').skipOnWin32('a file symlink needs Developer Mode or admin on Windows, and the secrets map is a Mac-only path');
 
@@ -190,8 +191,6 @@ test('writeCred replaces the file a link points at, and keeps the link', SKIP_LI
   assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-9');
 });
 
-const { spawnSync } = require('node:child_process');
-
 function signInFetch(username) {
   return async (url) => {
     if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' });
@@ -249,4 +248,35 @@ test('the command line refuses a split approver name and a missing flag, before 
     assert.equal(r.status, 2, args.join(' '));
     assert.match(r.stderr, /^usage:/);
   }
+});
+
+test('authorize: an unreadable account saves nothing', async () => {
+  const f = credsFile();
+  const fetchFn = async (url) => (url.endsWith('/users/me') ? res(401, {}) : signInFetch('x')(url));
+  await assert.rejects(x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), /could not read which X account/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
+});
+
+test('the lock is released after a failed post, and a dead holder\'s lock is taken over', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn: async () => res(400, { error: 'invalid_grant' }), say: () => {} }), /invalid_grant/);
+  assert.ok(!fs.existsSync(f + '.lock'));
+  const dead = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(f + '.lock', dead);
+  const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at', refresh_token: 'rt-2' }) : res(201, { data: { id: '6' } }));
+  assert.equal(await x.post(f, t, 'Josh', { fetchFn, say: () => {} }), '6');
+});
+
+test('post: X giving no new refresh token keeps the old one; a 429 is a refusal', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt-1\n');
+  const t = path.join(path.dirname(f), 'p.txt'); fs.writeFileSync(t, 'hi');
+  const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at' }) : res(429, { title: 'Too Many Requests' }));
+  await assert.rejects(x.post(f, t, 'Josh', { fetchFn, say: () => {} }), /HTTP 429 Too Many Requests/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-1');
+});
+
+test('a wrong account whose name starts with a digit is still named', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: signInFetch('9lives'), say: () => {}, sleep: async () => {} }), /approved by @9lives/);
 });
