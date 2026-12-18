@@ -8,9 +8,10 @@ Chosen (Josh 12-17, absolute simplification: short, only what a person notices):
 - #11191 (PR #11476) a team's project shows its work live, Messages / Work (rank 1; shown for any project with a team, not only marketplace teams: paintTeamLive reads p.team)
 - #11467 nothing in the app is picked up and dragged by accident (all platforms, rank 2)
 - #11480 (PR #11490) a reaction on the newest message stays above the composer (rank 3)
+- #11433 (PR #11452) a Claude agent that answers again stops showing a sign-in problem (rank 4; the same kind of recovery 0.8.66 named for Grok and Gemini)
 
 Left out, and why:
-- #11188 a marketplace team keeps its look: the marketplace is off by default (marketplace-setting), so nobody sees it.
+- #11188 a team keeps its look: a small look change (a team built in the Team step shows it too).
 - #11198 join a company with one button: dark while company seats are off.
 - #11466 nothing shown under a held message: it takes words away; there is nothing new to see.
 - #11146, #11189 and #11340: iPhone or Android app only, not in the desktop release.
@@ -19,5 +20,6 @@ Left out, and why:
 - PR #11454 masking long byte numbers: a safety detail, nothing to try.
 - #11324 (PR #11425) first-run setup: seen only by a new install, never by someone updating.
 - #11479, #11481, #11431: tools and tests.
+- Later merges (to 23:18Z): #11489 file-store cleanup, #11450 account folder names, #11451 Claude Code cursor reading, #11141 tmux reads: correct behind the scenes, nothing to see; #11215 and #11236 Android; the rest tests and tools.
 
-Final list read 2026-12-18 16:15 CST, merges through #11449 (22:13Z).
+Final list read 2026-12-18 17:25 CST, merges through #11237 (23:18Z).
