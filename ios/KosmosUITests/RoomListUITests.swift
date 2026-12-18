@@ -342,7 +342,7 @@ final class RoomListUITests: XCTestCase {
     // kosmos#9644 slice 2: in the paged room the newest post answers post 101, the first page's oldest. Its "the message this
     // answers" jump takes the reader there: post 101 on screen, and still 2 s later (no late move back to the newest).
     func testRoomOnTheNewListJumpsToTheMessageAReplyAnswers() throws {
-        knownToFailBelowIOS18("no drag here; cause unproven, passed once")   // kosmos#11440
+        knownToFailBelowIOS18("no drag here; its tap never reaches the button, passed once")   // kosmos#11440
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let target = Self.post(list, 101)
