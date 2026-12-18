@@ -116,10 +116,15 @@ test('#6358: the proof really reads the rule: with no runtime it sends unproven 
       const env = { ...process.env, KOSMOS_HOME: h, KOSMOS_PORT: String(port), AGENT_WORKFORCE_DATA: path.join(h, 'data') };
       delete env.TMUX; delete env.TMUX_PANE;
       const script = `source "${CLI}"; declare -F _kosmos_proof_fail >/dev/null || { echo 'no _kosmos_proof_fail to report through: re-anchor this test'; echo 70; exit 0; }
-_kosmos_proof_fail() { printf 'the proof stopped (%s): %s\\n' "$1" "$2"; return "$1"; }
+_kosmos_proof_fail() { printf 'the proof stopped (%s): %s\\n' "$1" "\${2-}"; return "$1"; }
 if kosmos_board_proven tok -m 2; then echo 0; else echo $?; fi`;
       try {
-        const lines = execFileSync('/bin/bash', ['-c', script], { env, encoding: 'utf8', timeout: 20000 }).trim().split('\n');
+        let out;
+        try { out = execFileSync('/bin/bash', ['-c', script], { env, encoding: 'utf8', timeout: 20000 }); } catch (e) {
+          e.message += '\nwhat it printed: ' + String(e.stdout || '').trim() + '\n' + String(e.stderr || '').trim();
+          throw e;
+        }
+        const lines = out.trim().split('\n');
         return { code: Number(lines.pop()), said: lines.join('\n') || '(no reason given)' };
       } finally { fs.rmSync(h, { recursive: true, force: true }); }
     };
