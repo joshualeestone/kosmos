@@ -319,7 +319,8 @@ function teamOfKey(key, cat) {
   const now = Date.now();
   const hit = teamOfMemo.get(key);
   const v = hit && now - hit.at < TEAM_OF_TTL_MS ? hit.v : teamOfKeyNow(key, undefined);
-  if (!hit || hit.v !== v) { if (teamOfMemo.size > 500) teamOfMemo.clear(); teamOfMemo.set(key, { at: now, v }); }
+  // Only a team that was found is kept: "not found" may mean the catalogue has not downloaded yet, and it is read again next time.
+  if (v.label !== null && (!hit || hit.v !== v)) { if (teamOfMemo.size > 500) teamOfMemo.clear(); teamOfMemo.set(key, { at: now, v }); }
   return { ...v, look: v.look ? { ...v.look } : v.look };   // a copy: a caller that changes it changes nothing kept
 }
 function teamOfKeyNow(key, cat) {
