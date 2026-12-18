@@ -46,6 +46,7 @@ const LOCK_TRIES = 60;
 const EMPTY_LOCK_MS = 5000;
 /** A passing 429, 500 or 504 from the callback is waited out, up to this many in a row. */
 const BLIP_LIMIT = 5;
+const BLIP_MAX_WAIT_MS = 30 * 1000;
 
 /** A word from outside (X, the callback) is printed only if it is plain words (letters, digits, spaces, dots,
  *  hyphens, at most 64), and always after this tool's own prefix, on stderr: never control bytes or a new line. */
@@ -196,7 +197,9 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
       if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times in a row (last: ' + r.status + '): start again later');
     } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     else if (r) blips = 0;
-    await sleep(pollMs);
+    // Back off while the callback is erroring: 2, 4, 8, 16, 30 s at the default poll, so the five allowed cover
+    // about a minute of a rate limit rather than ten seconds.
+    await sleep(blips ? Math.min(BLIP_MAX_WAIT_MS, pollMs * 2 ** blips) : pollMs);
   }
   if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
   throw new Error('no code arrived within the wait (nobody used the link' + (failed ? ', or a lost answer took it: ' + failed + ' tries failed' : '') + '): start again for a new one');
