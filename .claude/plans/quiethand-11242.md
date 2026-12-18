@@ -22,12 +22,18 @@ only the two that failed; four of them fail with the delay used under Proof, and
 
 ## Rebased over kosmos#11434 (2026-12-18)
 
-Main fixed two of the same tests for a loaded Windows runner in kosmos#11434 (`quietStartingOnCue()`): replies are made
-ten minutes before the module's clock reaches quiet hours, and fixture steps check that the real gathering window and
-Mac hold have not run out before `begin()`. It touched only the five tests this branch rewrites, so the conflict is
-resolved to this branch's version of them. Kept because it removes the race instead of guarding it: on a slow runner
-those fixture steps still fail (for example "ada's older answer stopped waiting for the Mac before quiet hours began"),
-while here no real timer can run out during a test. Rejected: keeping both helpers (two ways to do one thing in one
+Main fixed the same five tests for a loaded Windows runner in kosmos#11434 (`quietStartingOnCue()`): replies are made
+ten minutes before the module's clock reaches quiet hours, so the start of quiet hours can no longer be crossed, and
+fixture steps check that the real gathering window (3 s) and Mac hold (2.8 s) have not run out before `begin()`. It
+touched only the five tests this branch rewrites and nothing else in the file, so the conflict is resolved to this
+branch's version of them. Kept because the real timers still race on a slow runner, measured on 2026-12-18 on Mortals
+with every answer slowed by 0.7 s before and after its post (the #11242 tests only, 7, three runs each):
+
+- main's file: 2, 3 and 2 failures. Each run: "fixture: the gathered one joined too early" (the message Windows CI
+  printed on kosmos#11434) and "fixture: kai's gathered answer went before quiet hours began"; once also "the push at
+  the end did not wait for the window", in the one test kosmos#11434 left on the 3 s window.
+- this branch: 7 of 7, three times.
+- At 0.3 s both pass 7 of 7. Rejected: keeping both helpers (two ways to do one thing in one
 file). Weakest point: `byHand()` replaces `global.setTimeout` for the test's length, so a timer of 19 to 40 minutes
 armed by anything else in that window would be counted; the "exactly one timer" assertion turns that into a red, not a
 false pass.
