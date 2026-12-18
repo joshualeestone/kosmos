@@ -70,6 +70,12 @@ const FLOOR = 10;
    names the routes it sends; pins are source text (comments excluded) that ties those routes to the code. method is
    what the request sets: a literal, none (GET), or 'variable', in which case callers lists every caller's method. */
 const SITES = [
+  // kosmos#11478: /giphy's picture, accepted only as the board's /api/gifs/image?url= path the search returned.
+  { file: 'ios/Kosmos/ComposerLogic.swift', text: 'let r = URLRequest(url: u.absoluteURL)', method: 'GET',
+    routes: ['GET /api/gifs/image'], pins: ['static let imagePrefix = "/api/gifs/image?url="'] },
+  // kosmos#11478: /giphy's Send copies the GIF into an agent's chat or a project's room.
+  { file: 'ios/Kosmos/ComposerLogic.swift', text: 'var r = URLRequest(url: url)', method: 'POST',
+    routes: ['POST /api/agent/x/gif', 'POST /api/project/x/gif'], pins: ['URL(string: "/api/\\(scope.rawValue)/\\(name)/gif"', 'enum Scope: String { case agent, project }'] },
   // kosmos#10161: Leave it for a missed run; the project id is percent-encoded before the URL is built.
   { file: 'ios/Kosmos/TasksLogic.swift', text: 'var r = URLRequest(url: url.absoluteURL)', method: 'POST',
     routes: ['POST /api/project/x/task/1/missed-leave'], pins: ['URL(string: "/api/project/\\(id)/task/\\(number)/missed-leave"'] },

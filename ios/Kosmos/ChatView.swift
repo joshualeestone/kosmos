@@ -140,6 +140,7 @@ struct ChatView: View {
     // The question that line is about: it goes when a read shows that question gone.
     @State private var pressLineKey: String?
     @State private var composerNote: String?
+    @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
     @State private var phoneWarned: String?   // kosmos#9923: the words the phone-file line was shown for; an edit or a send clears it
@@ -352,6 +353,11 @@ struct ChatView: View {
                             .background(Palette.chatGround)
                             .onAppear { UIAccessibility.post(notification: .announcement, argument: line) }
                             .onChange(of: line) { now in UIAccessibility.post(notification: .announcement, argument: now) }
+                    }
+                    if let words = giphyWords {
+                        GiphyPreview(words: words, scope: .agent, owner: agent.session, client: client,
+                                     send: { copied in await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: nil, to: agent) },
+                                     close: { giphyWords = nil })
                     }
                     composer
                     photoTray
@@ -2220,6 +2226,15 @@ struct ChatView: View {
         guard canSend else { return }
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
         if client.pressing.contains(agent.session) { composerNote = Board.choiceWaitLine; return }
+        // kosmos#11478: `/giphy <words>` posts nothing; it opens the preview. Words it would refuse stay in the box.
+        if let words = Giphy.command(draftText) {
+            if let why = Giphy.refusal(words: words) { composerNote = why; return }
+            composerNote = nil
+            draftText = ""
+            client.drafts[agent.session] = nil
+            giphyWords = words
+            return
+        }
         composerNote = nil
         phoneWarned = nil
         Haptics.sent()   // kosmos#8246: taps once past this view's guards; a press in the air or nothing to send taps nothing
