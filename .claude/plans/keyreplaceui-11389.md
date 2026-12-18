@@ -1,4 +1,6 @@
-# kosmos#11389 slice 2b: Settings > AI Models draws a lapsed Gemini or Grok key account, with Replace key
+# kosmos#11389 slice 2b: Settings > AI Models draws a lapsed Gemini or Grok account, with Add a new key
+
+(The button was "Replace key" until review round 1; the sections below keep the words each round used.)
 
 **Posture:** production
 
@@ -10,8 +12,8 @@ key on an existing account (`POST /api/accounts/{gemini,grok}/key { dir, key }`)
 button.
 
 ## Stacked on
-Slice 2a, branch keyreplace-11389 (PR #11462). This branch opens as a PR only after #11462 merges and it is rebased
-onto main.
+Slice 2a, PR #11462, MERGED 2026-12-18 (c268e368ef). This branch was rebased onto origin/main after it merged (commit
+subjects and Browser-check-surface trailers compared before and after).
 
 ## Change (web/index.html only, plus a browser check)
 - `acctLapsedRows(unlisted)`: the Gemini (`google`) and Grok (`xai`) rows of `unlistedAccounts`, marked `lapsed`.
@@ -85,6 +87,22 @@ onto main.
   page). lapsed rows stay out of accountQualifiers (built for listed rows' shapes; a lapsed tag already names its kind).
 - Mutations (work\t5955live\rk-mutate.js) each fail the check: noclear, noreopen, nomovedsay, nobusy, nogone,
   nosaveclose.
+
+## Review round 4 (0 BLOCKER, 2 WARNING, 3 CONVENTION, 5 NIT)
+- CONVENTION (CI would have gone red): the new check is in docs/browser-checks/README.md, has its SITE_COUNTS line in
+  browser-checks-reason-grep.test.js, and its route handler runs inside a try (#6022 teardown guard).
+- The list's status line moves focus (and scrolls) only when focus is on the page itself or still in the list: a
+  person who moved to another field while a save was out keeps their place. Tested (a held save, focus moved away).
+- The open-panel memory is pruned only by the read that paints (acctReplacePrune, just before the list is drawn), so a
+  superseded or busy read cannot close a panel under the person.
+- The brand branch of acctReplaceSentence goes through cloudWords, as asSentence does.
+- Not changed: the 409's "look at the account again" (the command line shows it too; still true there, and kosmos
+  accounts is the command a person who typed kosmos accounts key already knows); one more stat per signed-out row on
+  GET /api/accounts (cheap; the same folder already gets existsSync calls); folderGone/reason end to end through
+  server.js (the route passes signedOutRows' rows through unchanged; the engine test covers the fields).
+- On this box six browser-checks-pr-select replay tests fail identically on the base without this change (box only).
+- Mutations: nofocusguard added; all seven (noclear, noreopen, nomovedsay, nobusy, nogone, nosaveclose,
+  nofocusguard) fail the check.
 
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.

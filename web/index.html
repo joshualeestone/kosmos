@@ -33696,18 +33696,21 @@ const ACCT_REPLACE_OPEN = new Set();
    lowercase-then-capital ("xAI did not accept this key") keeps its spelling: only the full stop is added. */
 function acctReplaceSentence(t) {
   const s = typeof t === 'string' ? t.trim() : '';
-  if (/^[a-z][A-Z]/.test(s)) return s + (/[.!?]$/.test(s) ? '' : '.');
+  if (/^[a-z][A-Z]/.test(s)) { const w = (typeof cloudWords === 'function' ? cloudWords(s) : s).trim(); return w + (/[.!?]$/.test(w) ? '' : '.'); }
   return asSentence(s);
 }
 function acctLapsedRows(unlisted) {
   const rows = (Array.isArray(unlisted) ? unlisted : [])
     .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
     .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i }));
-  /* A folder no longer lapsed (fixed from the command line, say) leaves the open-panel memory, so its panel does not
-     open by itself if it lapses again (round 3). */
+  return rows;
+}
+/* A folder no longer lapsed (fixed from the command line, say) leaves the open-panel memory, so its panel does not open
+   by itself if it lapses again (round 3). Run only by the read that paints (round 4): a superseded or busy read must
+   not close a panel under the person. */
+function acctReplacePrune(rows) {
   const now = new Set(rows.map((r) => r.dir));
   for (const d of [...ACCT_REPLACE_OPEN]) if (!now.has(d)) ACCT_REPLACE_OPEN.delete(d);
-  return rows;
 }
 function acctLapsedRowHtml(a) {
   const route = ACCT_LAPSED_ROUTE[a.provider];
@@ -33783,9 +33786,14 @@ function acctWireLapsedRows(box) {
       if (!msg) return;
       acctCancelSay();
       msg.textContent = text;
-      if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+      /* Scroll and focus only if the person has not moved on: focus on the page itself (a disabled Save dropped it
+         there) or still in the list. Someone typing elsewhere meanwhile keeps their place (round 4). */
       const acctBox = document.getElementById('set-accounts');
-      if (acctBox && acctBox.focus) acctBox.focus({ preventScroll: true });
+      const ae = document.activeElement;
+      if (!ae || ae === document.body || (acctBox && acctBox.contains(ae))) {
+        if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+        if (acctBox && acctBox.focus) acctBox.focus({ preventScroll: true });
+      }
     };
     const send = async () => {
       if (save.disabled) return;   // Enter while a save is in flight: one request, one provider check
@@ -35469,6 +35477,7 @@ async function paintAccounts(opts) {
   const fAttr = fEl ? [...fEl.attributes].find((x) => x.name.startsWith('data-')) : null;
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
+  acctReplacePrune(lapsed);   // kosmos#11389: this read paints, so its rows are the truth now
   box.innerHTML = accountGroupsHtml(list.concat(lapsed), acctRowHtml)
     + acctHiddenDefaultHtml(hiddenDef);
   acctWireLapsedRows(box);   // kosmos#11389 slice 2b
