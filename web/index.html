@@ -102646,6 +102646,7 @@ async function frConnSubmitCode() {
   const msg = document.getElementById('fr-sub-msg');
   const code = ((input && input.value) || '').trim();
   if (!code) { msg.textContent = 'Paste the code first.'; return; }
+  FR_CLAUDE_OWN_CODE = true;   // kosmos#11424
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/connect/code', {
@@ -102654,11 +102655,12 @@ async function frConnSubmitCode() {
       body: JSON.stringify({ code }),
     });
     const got = await res.json();
-    if (!res.ok) { msg.textContent = got.error || 'That code was not accepted.'; return; }
+    if (!res.ok) { FR_CLAUDE_OWN_CODE = false; msg.textContent = got.error || 'That code was not accepted.'; return; }
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
   } catch (err) {
+    FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
   } finally {
     if (btn) btn.disabled = false;
@@ -103130,9 +103132,28 @@ let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it wa
 let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
+/* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
+   another form open too, once. A press, or the cursor, in another provider's form since then ends that. */
+let FR_CLAUDE_OWN_CODE = false;
+function frClaudeOwnCode() {
+  const own = FR_CLAUDE_OWN_CODE;
+  FR_CLAUDE_OWN_CODE = false;
+  const form = own && frOtherOpenForm();
+  const at = typeof document !== 'undefined' && document.activeElement;
+  return own && !(form && at && typeof form.contains === 'function' && form.contains(at));
+}
+function frClaudeOwnCodeEnd(e) {
+  const form = FR_CLAUDE_OWN_CODE && frOtherOpenForm();
+  if (form && e && e.target && typeof form.contains === 'function' && form.contains(e.target)) FR_CLAUDE_OWN_CODE = false;
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('pointerdown', frClaudeOwnCodeEnd, true);
+  document.addEventListener('focusin', frClaudeOwnCodeEnd, true);
+}
 function frRevealClaude() {
   const left = typeof frLeftSignIn === 'function' && frLeftSignIn();   // left open by the press that asked for Claude: it holds nothing back
-  if (frMayMoveToClaude() || left) { frOwesClaude(null); frConnRevealCode(); return; }
+  const own = typeof frClaudeOwnCode === 'function' && frClaudeOwnCode();
+  if (frMayMoveToClaude() || left || own) { frOwesClaude(null); frConnRevealCode(); return; }
   frHoldClaude(FR_CONN_LAST);
 }
 /* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open,

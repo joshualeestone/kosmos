@@ -2209,3 +2209,46 @@ test('kosmos#8783: the wizard body fades its bottom edge only while content sits
   run({ querySelector: () => short }, { addEventListener() {} }, undefined, undefined, (f) => f());
   assert.equal(short.dataset.edge, '', 'CONTROL: nothing to scroll, no fade');
 });
+
+test('kosmos#11424: an answer to "Use code" comes into view with another form open, once, unless the person is in that form', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const fns = ['frRevealClaude', 'frClaudeOwnCode', 'frClaudeOwnCodeEnd', 'frMayMoveToClaude', 'frOtherOpenForm', 'frOwesClaude', 'frHoldClaude'].map((n) => {
+    const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
+    return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  }).join('\n');
+  const submit = raw.slice(raw.indexOf('async function frConnSubmitCode()'), raw.indexOf('\n}\n', raw.indexOf('async function frConnSubmitCode()')));
+  assert.match(submit, /if \(!code\)[^\n]*\n\s*FR_CLAUDE_OWN_CODE = true;/, 'pressing "Use code" with a code is what marks it');
+  assert.match(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it');
+  assert.match(raw, /addEventListener\('focusin', frClaudeOwnCodeEnd, true\)/, 'the cursor moving into another form ends it');
+  const w = new Function(`
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'signin-awaiting-code|no', FR_STEP = 5, FR_CLAUDE_OWN_CODE = false;
+    const w = { moves: 0, open: true, at: null };
+    const field = {}, form = { contains: (el) => el === field };
+    const pane = { querySelector: () => (w.open ? form : null) };
+    const body = { addEventListener() {}, removeEventListener() {} };
+    const document = { get activeElement() { return w.at; }, querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: false } : null) };
+    const MutationObserver = undefined;
+    const requestAnimationFrame = () => {};
+    const frCollapseProviders = () => {};
+    const frOpenFormLine = () => null;
+    const frSawClaude = () => {};
+    const frClaudeInView = () => false;
+    function frConnRevealCode() { w.moves += 1; }
+    ${fns}
+    w.press = () => { FR_CLAUDE_OWN_CODE = true; };
+    w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
+    return w;`);
+
+  let x = w(); x.reveal();
+  assert.deepEqual([x.moves, x.owed()], [0, 'signin-awaiting-code|no'], 'CONTROL: with no press the page stays with the other form (kosmos#11324)');
+  x = w(); x.press(); x.reveal();
+  assert.deepEqual([x.moves, x.owed()], [1, null], "the refused code answers the person's own press: the field comes into view");
+  x.reveal();
+  assert.equal(x.moves, 1, 'once: the next repaint holds back again');
+  x = w(); x.press(); x.at = x.field; x.reveal();
+  assert.equal(x.moves, 0, 'the cursor is in the other form: the page does not move');
+  x = w(); x.press(); x.end(x.field); x.reveal();
+  assert.equal(x.moves, 0, 'a press in the other form since "Use code" ends it');
+  x = w(); x.press(); x.end({}); x.reveal();
+  assert.equal(x.moves, 1, 'CONTROL: a press outside the other form leaves it');
+});
