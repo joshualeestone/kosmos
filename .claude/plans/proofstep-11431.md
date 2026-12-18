@@ -10,7 +10,7 @@ Rejected: setting `KOSMOS_PROOF_DEBUG=1`. It prints to /dev/tty when the process
 
 ## Checks
 - The file on the Mac: 9/9, five times.
-- Control: a stand-in node that fails `--key` makes the test red with "the proof stopped (96): the key id step failed". A first control aimed at `$1` passed, because the CLI passes the module path first; fixed to `$2`.
+- Control: a stand-in node that fails `--key` makes the test red with "the proof stopped (96): the key id step failed". A first try of this control (a temporary stand-in, not in the diff) matched `$1` and passed, because the CLI passes the module path first; the control's stand-in matches `$2`.
 - Control: the real function changed to return 0 makes the test red; the function renamed makes it red with "re-anchor this test"; a step that gives no reason is reported with its code instead of crashing.
 
 ## Weakest part
