@@ -8446,6 +8446,10 @@ do {
           && chatView.contains("wantPinFocus(.undo)") && chatView.contains("wantPinFocus(.unpin)")
           && !chatView.contains("DispatchQueue.main.async { pinFocus = .undo }") && !chatView.contains("DispatchQueue.main.async { pinFocus = .unpin }"),
           "focus goes to Undo after an Unpin, and to Unpin after an Undo, on each drawn copy while the request stands; an unused request is dropped")
+    // kosmos#11146: the chat's body never reads the focus state itself. An onChange on it made the end-pull UI checks time
+    // out reading the screen on three CI runs, while every other branch passed them.
+    check(!chatView.contains("onChange(of: pinFocus)") && chatView.contains("@AccessibilityFocusState private var pinFocus: PinFocus?"),
+          "the chat's body does not watch the VoiceOver focus state")
     // Mona Lisa's ruling on PR #11160: open, the words get 4 pt above and below, inside the line's 44 pt minimum (before the
     // frame), so a single line is unchanged and only wrapped words get the room.
     check(chatView.contains(".multilineTextAlignment(.leading)\n                        // Open, 4 pt above and below the words")

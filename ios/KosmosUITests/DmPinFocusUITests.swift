@@ -2,9 +2,8 @@ import XCTest
 
 /// kosmos#11146: after Unpin, a direct conversation's current-decision strip asks for VoiceOver's focus on its Undo, and
 /// after Undo back on Unpin (ChatView.wantPinFocus). VoiceOver does not run on a simulator, so the app reports, on a hidden
-/// element (KOSMOS_SAMPLE_DMPIN_FOCUS), each focus the strip set ("set undo") and each value its focus binding then held
-/// ("now undo"). These checks assert only the "set" steps: which value the app set after each step. Which button each value
-/// is bound to is checked by LogicTests' source checks, and the "now" lines are printed, not asserted. Neither can show
+/// element (KOSMOS_SAMPLE_DMPIN_FOCUS), each focus the strip set ("set undo"). These checks assert which value the app set
+/// after each step. Which button each value is bound to is checked by LogicTests' source checks. Neither can show
 /// VoiceOver moving, or whether the announcement posted just before is cut short: that needs a phone.
 /// Each report is read as soon as the step it waits for appears, so a set that lands later is not seen.
 final class DmPinFocusUITests: XCTestCase {
