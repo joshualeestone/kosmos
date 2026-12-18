@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: dmpinlogic-11146
-diff_hash: 8b7a9142e609877a9032b9888b8a2cc382b59abaf9e2524e7d7d40048efeb121
+diff_hash: ddade497e920dc23e88f3ae8f0dd7b611005528d64215ee95d6bfc4159f1b135
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T01:10:17Z
-iterations: 8
-converged: false
+timestamp: 2026-12-18T10:33:49Z
+iterations: 11
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the fleet's standing 8-round review limit (one reviewer at a time, the last round whole-branch), not by a user stop in this run. Round 8 still raised three warnings; one is carried open to the PR and card, two are deferred below.
-**Total findings:** 13 actionable (0 BLOCKERs, 13 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 9 | **Deferred:** 3 | **Open, carried to the PR:** 1 | **Asked (awaiting user):** 0
+**Iterations:** 11
+**Converged:** Yes, at round 11 (NITs only). Rounds 1 to 8 stopped at the fleet's 8-round limit. CI then showed a BLOCKER this branch caused: the Debug-only `onChange(of: pinFocus)` made EndPullUITests time out reading the screen on three runs, while main and every other branch passed them. Removing it reopened the loop (a BLOCKER allows rounds past 8), and rounds 9 to 11 were whole-branch.
+**Total findings:** 18 actionable (1 BLOCKER, 16 WARNINGs, 1 CONVENTION) plus NITs
+**Fixed:** 13 | **Deferred:** 4 | **Open, carried to the PR:** 1 | **Asked (awaiting user):** 0
 
 No code was compiled on this Mac (no Swift compile or simulator on the fleet Mac); every Swift claim in the reviews is reasoned. iOS CI on the PR is the compile and the UI run.
 
@@ -81,6 +81,33 @@ No code was compiled on this Mac (no Swift compile or simulator on the fleet Mac
 - [WARNING] DmPinFocusUITests.swift:68 - control alone cannot show the report works --> DEFERRED: it runs paired with the main test in one class and one shard, as the reviewer notes
 - [NIT] unused throws; ui-sample comment says "plain arm" wording; two adjacent DEBUG blocks
 
+#### CI finding (between rounds 8 and 9)
+- [BLOCKER] ios/Kosmos/ChatView.swift:871 - `onChange(of: pinFocus)` in the chat's body: EndPullUITests timed out reading the screen on three CI runs of this branch (before and after a rebase onto main); main, ios17pull-11440 and photomark-10471 passed all 8 end-pull checks the same night --> FIXED (357302aa0f), with a LogicTests check that it stays out
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 1 of the above (the plan's now-lines text, stale after 357302aa0f)
+- [WARNING] DmPinFocusUITests.swift:61 - the Undo check read the whole launch's report, so a stray earlier "set unpin" would pass it --> FIXED (3298e7ad70)
+- [WARNING] .claude/plans/dmpinlogic-11146.md:34 - plan still described the removed now lines --> FIXED (3298e7ad70)
+- [WARNING] DmPinFocusUITests.swift:72 - control's fixed waits not tied to Board.dmPinFocusWindow --> DEFERRED: 1.5 s and 2 s against a 0.05 s set; low risk, as the reviewer says
+- [CONVENTION] ChatView.swift:64 - two adjacent #if DEBUG blocks --> DEFERRED: the file's pattern for a control that reads false in Release (duplicate of the iteration 2 NIT)
+- [NIT] lazyfirst order --> fixed (3298e7ad70); ui-sample comment wording; unused `all`
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] DmPinFocusUITests.swift:56 - baseline taken at the Unpin read, so a "set unpin" between that read and the Undo tap would count --> FIXED (10cbf65c5b): baseline read just before the tap, and asserted to hold no "set unpin"
+- [NIT] "never reads" wording --> fixed (10cbf65c5b); control waits; #if nesting
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+**Converged** - no new actionable findings.
+- [NIT] ui-sample.sh:250 comment length and wording; ChatView comment "never changed anyway" is from the removed watcher's runs; a comment on the control's waits
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -98,6 +125,12 @@ No code was compiled on this Mac (no Swift compile or simulator on the fleet Mac
 | 11 | 8 | WARNING | ios/KosmosUITests/DmPinFocusUITests.swift:53 | BRANCH | onAppear inside 1 s window on slow CI | OPEN | PR body and card |
 | 12 | 8 | WARNING | ios/Kosmos/ChatView.swift:871 | BRANCH | extra set lines | DEFERRED | in plan, contains tolerates |
 | 13 | 8 | WARNING | ios/KosmosUITests/DmPinFocusUITests.swift:68 | BRANCH | control needs its pair | DEFERRED | paired in one class |
+| 14 | CI | BLOCKER | ios/Kosmos/ChatView.swift:871 | BRANCH | onChange(of: pinFocus) broke EndPullUITests | FIXED | 357302aa0f |
+| 15 | 9 | WARNING | ios/KosmosUITests/DmPinFocusUITests.swift:61 | BRANCH | Undo check read whole report | FIXED | 3298e7ad70 |
+| 16 | 9 | WARNING | .claude/plans/dmpinlogic-11146.md:34 | SELF | plan describes removed now lines | FIXED | 3298e7ad70 |
+| 17 | 9 | WARNING | ios/KosmosUITests/DmPinFocusUITests.swift:72 | BRANCH | control waits not tied to constant | DEFERRED | low risk |
+| 18 | 9 | CONVENTION | ios/Kosmos/ChatView.swift:64 | BRANCH | two adjacent DEBUG blocks | DEFERRED | file pattern |
+| 19 | 10 | WARNING | ios/KosmosUITests/DmPinFocusUITests.swift:56 | SELF | baseline before Undo tap | FIXED | 10cbf65c5b |
 
 ### Outstanding questions (ASKED)
 None.
@@ -111,7 +144,7 @@ None.
 - [NIT] unused throws, ui-sample "plain arm" wording (iteration 8)
 
 ### Strengths (across all iterations)
-- Nothing reaches a release build: the report, its state and the onChange are Debug-only, and the control flag is a constant false in Release, pinned by a LogicTests source check
+- Nothing reaches a release build: the report and its state are Debug-only, and the control flag is a constant false in Release, pinned by a LogicTests source check
 - The test reaches its states on the sample board (sample unpinDecision and pinDecision(ifNone:) work on in-memory pins)
 - A logged "set" is written inside the same guard that sets the focus, so the report lists only sets that happened
 - The control arm (KOSMOS_SAMPLE_NOPINFOCUS) turns the main assertion red when the focus code does not run
