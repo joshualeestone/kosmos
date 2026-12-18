@@ -6,8 +6,12 @@ Built on top of `iosgiphy-11478` (#11487). It is opened as a PR only after #1148
 
 `/giphy` with no words, or more than 50 characters, puts the computer's refusal line under the box. In the chat
 (`ChatView.send`) and the room (`RoomView.send`) that line did not set `blocked`, so the box's `onChange` never
-cleared it, and it stayed up after the words were corrected, until the next send. Every other refused Send in
-both views sets `blocked = (text, line)`; the /giphy refusal now does too.
+cleared it, and it stayed up after the words were corrected, until the next send. A refused Send that goes
+through `sendOrSayWhy` (chat) or `postOrSayWhy` (room) sets `blocked = (text, line)`; the /giphy refusal now does too.
+
+This is a deliberate difference from the computer, whose /giphy refusal line stays until the next send. The
+iPhone follows its own rule for a refused Send (`blocked`, kosmos#7346), so this should not be changed back to
+match the page.
 
 No unit test: `blocked` is view state, and the logic suite compiles only `ComposerLogic.swift`. The rule it
 follows is the one `sendOrSayWhy` and `postOrSayWhy` already use.
@@ -20,5 +24,5 @@ presses Shuffle, the copy stays in the board's file store. The computer's own pr
 Decided: not fixed in the iPhone. Nothing in Kosmos removes an uploaded file that was never sent: a photo taken
 out of the box before Send stays too, on the computer and the phone, and the store has no delete route for an
 unsent file. A route only /giphy uses would fix one case of the class and leave the rest. The class is filed as
-its own card. Rejected: deleting the copy from the phone (no route exists), and keeping the copy across Shuffle
+kosmos#11488. Rejected: deleting the copy from the phone (no route exists), and keeping the copy across Shuffle
 (it is a different GIF).
