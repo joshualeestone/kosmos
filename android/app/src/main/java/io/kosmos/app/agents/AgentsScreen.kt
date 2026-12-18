@@ -1,5 +1,9 @@
 package io.kosmos.app.agents
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import io.kosmos.app.chat.drawBell
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -83,6 +87,10 @@ fun AgentsScreen(
     notifyAsk: NotifyAsk? = null,
     /** The list's scroll place; the host keeps it so a chat opened and closed over the list returns to the same place. */
     listState: LazyListState = rememberLazyListState(),
+    /** kosmos#11485: the agents whose notifications show as muted (Agents.isMuted), and the last failed save's words. */
+    muted: Set<String> = emptySet(),
+    muteNote: String? = null,
+    onDismissMuteNote: () -> Unit = {},
 ) {
     val p = agentsPalette()
     Box(modifier = modifier.fillMaxSize().background(p.ground)) {
@@ -90,7 +98,7 @@ fun AgentsScreen(
             Agents.Screen.REACHING -> Reaching(p)
             Agents.Screen.NO_AGENTS -> NoAgents(p)
             Agents.Screen.UNREACHABLE -> Unreachable(p, onRetry)
-            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen, notifyAsk, listState)
+            Agents.Screen.LIST -> AgentList(feed, images, p, onOpen, notifyAsk, listState, muted, muteNote, onDismissMuteNote)
         }
     }
 }
@@ -192,12 +200,27 @@ private fun AgentList(
     onOpen: (Agents.Agent) -> Unit,
     notifyAsk: NotifyAsk?,
     listState: LazyListState,
+    muted: Set<String>,
+    muteNote: String?,
+    onDismissMuteNote: () -> Unit,
 ) {
     val stale = feed.stale
     val context = LocalContext.current
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
         // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.
         if (notifyAsk != null) item(key = Agents.notifyAskKey) { NotifyAskCard(notifyAsk, p) }
+        // kosmos#11485: a save that did not do what was asked, named by agent (a chat closed before it answered still
+        // says so here); a tap puts it away, and it clears itself once the list shows what was asked.
+        if (muteNote != null) item(key = Agents.muteNoteKey) {
+            Text(
+                muteNote, color = p.primary, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    .background(p.banner, RoundedCornerShape(10.dp))
+                    .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismissMuteNote)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
         if (stale) {
             item(key = Agents.bannerKey) {
                 // Lost while open (spec frames 5 and 6), with the time of the last good read in the system's format.
@@ -220,7 +243,7 @@ private fun AgentList(
                 bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp,
             )
             Column(modifier = Modifier.fillMaxWidth().clip(shape).background(p.card)) {
-                AgentRow(agent, images[agent.session], stale, p) { onOpen(agent) }
+                AgentRow(agent, images[agent.session], stale, p, muted = agent.session in muted) { onOpen(agent) }
                 // The separator starts at the text: 16 + picture + 12 from the card edge.
                 if (!last) HorizontalDivider(modifier = Modifier.padding(start = 68.dp), color = p.separator, thickness = 0.5.dp)
             }
@@ -229,14 +252,14 @@ private fun AgentList(
 }
 
 @Composable
-private fun AgentRow(agent: Agents.Agent, picture: ImageBitmap?, stale: Boolean, p: AgentsPalette, onClick: () -> Unit) {
+private fun AgentRow(agent: Agents.Agent, picture: ImageBitmap?, stale: Boolean, p: AgentsPalette, muted: Boolean = false, onClick: () -> Unit) {
     // kosmos#7342: the pill's word (Issue on a red pill that would say Idle or Working); a list not updating keeps the
     // plain word, as its pill is grey.
     val word = if (stale) Agents.statusWord(agent) else Agents.pillWord(agent)
     val pill = Agents.pill(agent)
     val showPill = (stale && !Agents.quietBlocked(agent)) || pill != null
     val bubble = if (stale) null else Agents.noticeBubbleText(Agents.noticeCount(agent))
-    val label = Agents.rowLabel(agent, stale)
+    val label = Agents.rowLabel(agent, stale, muted)
     val open = onClick
     Row(
         modifier = Modifier
@@ -254,7 +277,15 @@ private fun AgentRow(agent: Agents.Agent, picture: ImageBitmap?, stale: Boolean,
         Avatar(agent.name, picture, if (stale) Agents.Presence.UNSURE else Agents.presence(agent), p)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(agent.name, color = p.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(agent.name, color = p.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                // kosmos#11485: muted, as the desktop's and iPhone's lists mark it; the row's label says it in words.
+                if (muted) {
+                    Spacer(Modifier.width(6.dp))
+                    Canvas(Modifier.size(13.dp)) { drawBell(p.secondary, slashed = true) }
+                }
+            }
             // The row's role line is `role`, as AgentRow draws it (profileRole is the By role order's, not ported).
             agent.role?.let { Text(it, color = p.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

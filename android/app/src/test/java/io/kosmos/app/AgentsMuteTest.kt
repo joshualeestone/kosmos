@@ -1,0 +1,175 @@
+package io.kosmos.app
+
+import io.kosmos.app.board.Agents
+import io.kosmos.app.board.AgentsPoller
+import io.kosmos.app.board.BoardBytes
+import io.kosmos.app.board.BoardReply
+import io.kosmos.app.board.BoardRequest
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * kosmos#11485 slice 2b: muting one agent's notifications from Android, as the iPhone's LogicTests section "muting an
+ * agent from the phone" pins it: the row's level, the request, the words, the hold against a late read, a save that
+ * fails going back, and a failure note that clears itself once the list agrees.
+ */
+class AgentsMuteTest {
+
+    private val mac = "https://studio.kosmosplus.com/"
+    private val json = "application/json"
+
+    private fun row(session: String, notify: String? = null): Map<String, Any?> =
+        mapOf("sessionName" to session, "state" to "idle") + (if (notify != null) mapOf("notify" to notify) else emptyMap())
+
+    private fun list(vararg rows: Map<String, Any?>) = BoardReply(200, mapOf("agents" to rows.toList()), contentType = json)
+
+    /** A list for [mac] holding dana and cleo, as read. */
+    private fun listed(danaMuted: Boolean = false): Agents.TabState {
+        val read = Agents.afterRead(
+            Agents.TabState(seenMac = mac), mac,
+            list(row("dana", if (danaMuted) "muted" else "all"), row("cleo", "all")), 1_000L,
+        )
+        assertEquals("premise: the list is up", mac, read.state.listMac)
+        return read.state
+    }
+
+    private fun saved(vararg names: String) = BoardReply(200, mapOf("ok" to true, "muted" to names.toList()), contentType = json)
+
+    @Test fun theRowSaysWhetherItIsMuted() {
+        val agents = Agents.parseAgents(mapOf("agents" to listOf(row("dana", "muted"), row("cleo", "all"), row("oz"))))!!
+        assertEquals(listOf(true, false, false), agents.map { it.muted })
+    }
+
+    @Test fun theRequestIsTheDesktopsPut() {
+        val r = Agents.muteRequest(mac, "tok", "dana", muted = true)!!
+        assertEquals("PUT", r.method)
+        assertEquals(mac + "api/agent-notify", r.url)
+        assertEquals(mapOf("name" to "dana", "notify" to "muted"), r.body)
+        assertEquals("unmuting saves all", "all", Agents.muteRequest(mac, "tok", "dana", muted = false)!!.body!!["notify"])
+        assertNull("not an agent's session name: nothing is sent", Agents.muteRequest(mac, "tok", "../x", muted = true))
+    }
+
+    @Test fun theAnswersList() {
+        assertEquals(setOf("dana"), Agents.parseMuted(mapOf("ok" to true, "muted" to listOf("dana"))))
+        assertEquals(emptySet<String>(), Agents.parseMuted(mapOf("ok" to true, "muted" to emptyList<String>())))
+        assertNull(Agents.parseMuted(mapOf("ok" to false, "muted" to listOf("dana"))))
+        assertNull(Agents.parseMuted(mapOf("ok" to true)))
+        assertNull(Agents.parseMuted(mapOf("ok" to true, "muted" to listOf("dana", 3))))
+        assertNull(Agents.parseMuted(null))
+    }
+
+    @Test fun theWordsWhenItDoesNotSave() {
+        assertEquals("That could not be saved: 500 agents are muted already. Unmute one first.",
+            Agents.muteFailure(true, 400, mapOf("error" to "too many muted agents")))
+        assertEquals("Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents.",
+            Agents.muteFailure(true, 500, null))
+        val older = "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again."
+        assertEquals(older, Agents.muteFailure(true, 404, null))
+        assertEquals(older, Agents.muteFailure(false, 405, null))
+        assertEquals("That agent could not be muted. Try again in a moment.", Agents.muteFailure(true, 0, null))
+        assertEquals("That agent could not be unmuted. Try again in a moment.", Agents.muteFailure(false, 400, mapOf("error" to "x")))
+    }
+
+    @Test fun aPressShowsAtOnceAndOneSaveAtATime() {
+        val s = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        assertTrue(Agents.isMuted(s, "dana"))
+        assertTrue("dana" in s.muting)
+        assertNull("a second press while it saves is ignored", Agents.muteStarted(s, "dana", want = false, now = 2_100L))
+        assertNull("no list, nothing to save against", Agents.muteStarted(Agents.TabState(), "dana", want = true, now = 2_000L))
+    }
+
+    @Test fun aSaveTheRowTakesAndOnlyThatRow() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
+        assertFalse("the save is over", "dana" in s.muting)
+        assertTrue(s.feed.agents.first { it.session == "dana" }.muted)
+        assertFalse("another agent's row is untouched", s.feed.agents.first { it.session == "cleo" }.muted)
+        assertNull(s.muteNote)
+    }
+
+    // A read already in the air when the save answered still says unmuted: held inside the window, the row decides after.
+    @Test fun aLateReadCannotFlipTheBellInsideTheHold() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
+        val late = list(row("dana", "all"), row("cleo", "all"))
+        val inside = Agents.afterRead(s, mac, late, 2_500L + 1_000L).state
+        assertFalse("premise: the late row says unmuted", inside.feed.agents.first { it.session == "dana" }.muted)
+        assertTrue("held", Agents.isMuted(inside, "dana"))
+        val after = Agents.afterRead(inside, mac, late, 2_500L + Agents.muteHoldMs).state
+        assertFalse("after the hold the row decides", Agents.isMuted(after, "dana"))
+    }
+
+    @Test fun aFailedUnmuteGoesBack() {
+        val pressed = Agents.muteStarted(listed(danaMuted = true), "dana", want = false, now = 2_000L)!!
+        assertFalse("premise: it showed unmuted at once", Agents.isMuted(pressed, "dana"))
+        val s = Agents.muteAnswered(pressed, mac, "dana", want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        assertTrue("back to muted", Agents.isMuted(s, "dana"))
+        assertEquals(Agents.MuteNote("dana",
+            "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents.", wanted = false), s.muteNote)
+    }
+
+    // A 200 whose list lacks the agent is not saved; the note stays while the list disagrees, and goes once it agrees (the
+    // save landed after all, say a later retry on the desktop).
+    @Test fun aNoteClearsItselfOnceTheListAgrees() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved(), now = 2_500L)
+        assertFalse(Agents.isMuted(s, "dana"))
+        assertNotNull(s.muteNote)
+        val later = 2_500L + Agents.muteHoldMs
+        val disagrees = Agents.afterRead(s, mac, list(row("dana", "all"), row("cleo", "all")), later).state
+        assertNotNull("the list still says unmuted: the note stays", disagrees.muteNote)
+        val agrees = Agents.afterRead(disagrees, mac, list(row("dana", "muted"), row("cleo", "all")), later + 5_000L).state
+        assertNull(agrees.muteNote)
+        assertTrue(Agents.isMuted(agrees, "dana"))
+    }
+
+    @Test fun anAnswerForAListNoLongerShownOnlyEndsTheSave() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val other = pressed.copy(listMac = "https://other.kosmosplus.com/")
+        val s = Agents.muteAnswered(other, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
+        assertFalse("dana" in s.muting)
+        assertFalse("nothing held or written for another list", Agents.isMuted(s, "dana"))
+        assertNull(s.muteNote)
+    }
+
+    @Test fun theRowSaysMutedInWords() {
+        val dana = Agents.parseAgents(mapOf("agents" to listOf(row("dana", "muted"))))!!.single()
+        assertTrue(Agents.rowLabel(dana, stale = false, muted = true).contains("notifications muted"))
+        assertFalse(Agents.rowLabel(dana, stale = false).contains("muted"))
+    }
+
+    // The poller end to end: one list read, then the press saves through the same network and the row takes the answer.
+    @Test fun thePollerSavesThroughTheMac() = runBlocking {
+        val asked = mutableListOf<BoardRequest>()
+        val answers = ArrayDeque(listOf(list(row("dana", "all")), saved("dana")))
+        var clock = 1_000L
+        val p = AgentsPoller(
+            "login.kosmosplus.com",
+            status = { r -> asked.add(r); answers.removeFirstOrNull() ?: awaitCancellation() },
+            picture = { BoardBytes(404, null, null) },
+            cookie = { "tok" },
+            now = { clock },
+            // One read only; the hold's wait moves the clock past it.
+            sleep = { ms -> if (ms == Agents.muteHoldMs) clock += ms else awaitCancellation() },
+        )
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (p.state.value.listMac == null) yield() }
+        p.toggleMute("dana")
+        assertEquals("PUT", asked[1].method)
+        assertEquals(mac + "api/agent-notify", asked[1].url)
+        assertTrue("the row took the saved level", p.state.value.feed.agents.single().muted)
+        assertTrue("the hold is gone after its time", p.state.value.muteHeld.isEmpty())
+        assertTrue(Agents.isMuted(p.state.value, "dana"))
+        job.cancel(); job.join()
+    }
+}

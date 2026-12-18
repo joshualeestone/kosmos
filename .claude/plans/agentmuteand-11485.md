@@ -1,0 +1,45 @@
+# agentmuteand-11485: mute one agent's notifications from Android (kosmos#11485 slice 2b)
+
+Stacked on agentmute-11485 (PR #11492, the server and desktop half). The iPhone half is PR #11496.
+
+## Finished looks like
+
+On Android, a person can mute and unmute one agent's notifications from that agent's chat, see which agents are
+muted in the Agents list, and hear it with TalkBack. A save that fails says why and goes back. The unit tests
+pin the parse, the request, the words, the hold against a late poll, and the note that clears itself.
+
+## What it does
+
+- `Agents.Agent.muted` from the row's `notify == "muted"` (the server sends it since #11492; an older computer
+  sends no field, read as not muted).
+- `PUT /api/agent-notify {name, notify: "muted"|"all"}` through the poller's own network and the Mac's cookie.
+  A 200 with `ok` and a `muted` list decides the level; anything else counts as not saved.
+- An 8 second hold (the desktop's AGENT_MUTE_HOLD_MS, the iPhone's muteHoldSeconds) so a poll already in the air
+  does not flip the bell back. Holds are dropped by age on every list read and by the save's own timer.
+- Failure words copied from the iPhone (BoardLogic.muteFailure), so the two phones say the same thing.
+- A failure note for that agent, shown under the chat's top bar and above the Agents list; tapping clears it, and
+  it clears itself once a list shows the level the person asked for (a save that timed out on the phone but landed).
+
+## Placement (decided, reversible)
+
+- **Chat top bar: a bell button before the magnifier.** Android's chat header has no "..." menu (the iPhone's
+  place, kosmos#10800), and the desktop's control is a bell in the same header, so a bell there is the nearest
+  match. Rejected: a new overflow menu holding one item (an extra tap and a new pattern for one control).
+- **Agents list: a small bell-slash after a muted agent's name**, as on the desktop and iPhone; TalkBack hears
+  "notifications muted" in the row's label.
+- Drawn with Canvas, as the magnifier is: no icon set is bundled.
+
+## Not in this slice
+
+- Phone notifications: Android shows only pushed notices, and the server drops a muted agent's pushes (#11492).
+
+## Weakest premise
+
+That the agents list's reads are the only source of the level. A muted level set on the desktop shows on the phone
+at the next read (up to 5 s), which matches the iPhone.
+
+## Verify
+
+- `AgentsLogicTest` / `AgentsPollerTest` cases for the parse, request, words, hold, failure and self-clearing note.
+- android.yml on the PR builds and runs the unit tests; the bell's look goes to Splinter for Josh as a screenshot
+  from a hosted run or the debug fixture, before any merge.
