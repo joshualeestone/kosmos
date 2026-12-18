@@ -542,6 +542,72 @@ function check(name, pass, detail) {
         await ctx8a.close();
       }
     }
+    // 8a2. #11424: the code step comes while Gemini's form is open (held back), then a Cancel is refused (its line is held back
+    //      too). Once the form closes, the code step and the line under it are both brought into view, the line last.
+    //      CONTROL (no code kept): only the line is brought into view. At 390x500 only: in a taller window the code step and the
+    //      line are already in view when they come, so nothing is held back and the case cannot tell the two apart.
+    //      The Cancel line is gone once the step is left and met again, as the comment beside frRevealClaudeLine says.
+    for (const [width, height] of [[390, 500]]) {
+      for (const kept of [true, false]) {
+        const ctx = await browser8a.newContext({ viewport: { width, height } });
+        const wiz = await ctx.newPage();
+        await wiz.goto('file://' + PAGE);
+        const got = await wiz.evaluate(async (keepCode) => {
+          const css = document.createElement('style');
+          css.textContent = '#firstrun .fr-body, #firstrun .fr-body * { overflow-anchor: none !important; }';
+          document.head.append(css);
+          const frames = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+          const LINK = { phase: 'signin-awaiting-code', platform: 'darwin', url: 'https://claude.ai/oauth/authorize?x=1' };
+          let now = { phase: 'idle' }, look = null;
+          const ok = (b) => ({ ok: true, json: async () => b });
+          window.fetch = async (u) => { u = String(u); if (u === '/api/connect') return ok(now); if (/connect\/cancel$/.test(u)) return ok(LINK); throw new Error('no board'); };
+          const every = window.setInterval;
+          window.setInterval = (f, ms, ...a) => { if (ms === 1000 && /FR_CONN_SEQ/.test(String(f))) { look = f; return every(() => {}, 1e6); } return every(f, ms, ...a); };
+          if (!keepCode) { const pay = frPayClaude; frPayClaude = () => { FR_CLAUDE_OWED_CODE = null; pay(); }; }
+          frOpen(); frGo(1); frGo(5); await frames();
+          frConnWatch(); await look(); await frames();
+          frKeyedChoose('google', 'key'); await frames();
+          const body = document.querySelector('#firstrun .fr-body'), key = document.getElementById('fr-gemini-key');
+          body.scrollTop += key.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 1; await frames();
+          now = LINK; FR_CONN_LAST = null; await look(); await frames();
+          const held = FR_CLAUDE_OWED !== null;
+          await frConnCancel(); await frames();
+          const owedLine = String(FR_CLAUDE_OWED).startsWith('line|');
+          const sees = (el) => { const b = el.getBoundingClientRect(), v = body.getBoundingClientRect(); return b.height > 0 && b.top >= v.top - 1 && b.bottom <= v.bottom + 1; };
+          const before = [sees(document.getElementById('fr-conn-code')), sees(document.getElementById('fr-sub-msg'))];
+          frCollapseProviders(); await frames(); await frames();
+          const out = { held, owedLine, before, code: sees(document.getElementById('fr-conn-code')), line: sees(document.getElementById('fr-sub-msg')),
+            said: document.getElementById('fr-sub-msg').textContent.slice(0, 40) };
+          frGo(1); frGo(5); await frames(); out.back = document.getElementById('fr-sub-msg').textContent;   // gone on coming back
+          return out;
+        }, kept);
+        const at = `${engine} ${width}x${height} a code step held back, then a refused Cancel`;
+        if (kept) check(`${at}: once the form closes, the code field and the Cancel line are both in view`, got.held && got.owedLine && !got.before[0] && got.code && got.line && got.said.length > 0 && got.back === '', JSON.stringify(got));
+        else check(`${at}: CONTROL: with the code step not kept, only the line comes into view`, got.held && got.owedLine && got.line && !got.code, JSON.stringify(got));
+        await ctx.close();
+      }
+    }
+    // 8a3. #11424: Claude's other line, "We could not start connecting", stays after the step is left and met again (unlike a
+    //      refused Cancel's, 8a2), with no form open and with Gemini's form open (held back), as the comment beside frRevealClaudeLine says.
+    for (const formOpen of [false, true]) {
+      const ctx = await browser8a.newContext({ viewport: { width: 390, height: 500 } });
+      const wiz = await ctx.newPage();
+      await wiz.goto('file://' + PAGE);
+      const got = await wiz.evaluate(async (form) => {
+        const frames = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r)); };
+        const ok = (b) => ({ ok: true, json: async () => b });
+        window.fetch = async (u) => { u = String(u); if (u === '/api/connect') return ok({ phase: 'idle', platform: 'darwin' }); if (/connect\/start$/.test(u)) throw new Error('offline'); throw new Error('no board'); };
+        frClaudeInstallNeeded = () => false;
+        frOpen(); frGo(1); frGo(5); await frames();
+        if (form) { frKeyedChoose('google', 'key'); await frames(); }
+        await frConnectStartConfirmed(false); await frames();
+        const msg = document.getElementById('fr-sub-msg'), said = msg.textContent;
+        frGo(1); frGo(5); await frames();
+        return { said, back: msg.textContent };
+      }, formOpen);
+      check(`${engine} "We could not start connecting"${formOpen ? ', with Gemini\'s form open' : ''}: the line is still there on leaving the step and coming back`, /could not start connecting/.test(got.said) && got.back === got.said, JSON.stringify(got));
+      await ctx.close();
+    }
     await browser8a.close();
 
     // 8b. #11324: coming back to the step. A failure held back, then the step left with the form still open: brought into view once on
@@ -614,7 +680,7 @@ function check(name, pass, detail) {
     //     from one provider to another is not a closed form while the next one is on its way. ChatGPT's form, asked for or waiting for
     //     its download before that press, does not open by itself afterwards. But a ChatGPT sign-in under way, or on its way, is left
     //     alone by that press, as it was before #11324: the code step is shown, and the step still says it when ChatGPT is connected.
-    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line', 'chatgpt later', 'meta later', 'chatgpt sign-in refused', 'chatgpt sign-in started', 'chatgpt under way', 'chatgpt starting', 'chatgpt under way, a download first']) {
+    for (const how of ['meta', 'switch', 'chatgpt asked', 'chatgpt download', 'meta asked', 'chatgpt key', 'other line', 'chatgpt later', 'meta later', 'chatgpt sign-in refused', 'chatgpt sign-in started', 'chatgpt under way', 'chatgpt starting', 'chatgpt under way, a download first', 'gemini then meta']) {
       await back.goto('file://' + PAGE);
       const got = await back.evaluate(async ([failed, link, kind]) => {
         const frames = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); };
@@ -649,6 +715,11 @@ function check(name, pass, detail) {
           keep(); const opening = frKeyedConnect('google'); await frames(); out.between = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null]; answer();
           await opening; await frames(); out.came = [Boolean(frOtherOpenForm()), moves, FR_CLAUDE_OWED !== null];
           frCollapseProviders(); await frames(); out.moves = moves;
+        } else if (kind === 'gemini then meta') {
+          // kosmos#11424: Gemini's Connect, then Meta's before Gemini's read answers. Only the later one opens.
+          keep(); const gemini = frKeyedConnect('google'); await frames(3); document.getElementById('fr-meta-connect').click(); await frames(3); answer();
+          await gemini; await wait(500); await frames();
+          out.meta = !hid('fr-muse-flow'); out.gemini = frKeyedOpenNow('google'); out.expanded = document.getElementById('fr-gemini-connect').getAttribute('aria-expanded');
         } else if (kind === 'meta asked') {
           document.getElementById('fr-meta-connect').click(); await wait(400); out.control = !hid('fr-muse-flow'); frMuseCollapse(); await frames();
           document.getElementById('fr-meta-connect').click(); await frConnectStart(); await wait(500); await frames();
@@ -703,6 +774,7 @@ function check(name, pass, detail) {
       else if (how === 'chatgpt key') check(`${engine}: a ChatGPT key refused after a press of Claude's Connect closed its form is said, and does not move the page (CONTROL: with the form open it is brought into view)`, got.control === 1 && got.told === 1 && got.still && got.said === 'That key was refused.' && !got.open && got.moves > 0, say);
       else if (/later$/.test(how)) check(`${engine}: ${how} than Claude's Connect: that form opens, and Claude's late download question is a line, seen beside it or once it closes`, got.unseen && String(got.between) === 'false,true,true' && got.beside === !got.owed && got.seen && got.form && got.expanded === 'true' && !got.question && /needs a download/.test(got.said), say);
       else if (/sign-in/.test(how)) check(`${engine}: ${how} after its form was closed: nothing moves, nothing is left running`, /Starting/.test(got.starting) && got.still && got.said === '' && got.session === null && got.cancels === (how === 'chatgpt sign-in started' ? 1 : 0) && got.moves === 0, say);
+      else if (how === 'gemini then meta') check(`${engine}: Gemini's Connect, then Meta's before the first answers: only Meta's form opens`, got.meta && !got.gemini && got.expanded === 'false', say);
       else if (how === 'chatgpt under way, a download first') check(`${engine}: ${how}: the press opens the download question and leaves the sign-in alone, and it ends in "ChatGPT is connected"`, String(got.before) === 'true,s1' && got.question && String(got.during) === 'true,s1' && /ChatGPT is connected/.test(got.said) && got.after[0] === false && got.cancels === 0, say);
       else if (how === 'chatgpt under way' || how === 'chatgpt starting') check(`${engine}: ${how}, then a press of Claude's Connect: the code step is in view, the sign-in is left alone, and it ends in "ChatGPT is connected"`, String(got.before) === (how === 'chatgpt starting' ? 'true,' : 'true,s1') && got.code && String(got.during) === 'true,s1' && /ChatGPT is connected/.test(got.said) && got.after[0] === false && got.cancels === 0, say);
       else if (how === 'other line') check(`${engine}: another provider's line changing meanwhile is not this form being done: Claude's failure is still shown once it closes`, got.owed && got.moves === 1, say);
