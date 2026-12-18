@@ -3636,6 +3636,13 @@ const SCREENS = [
     await page.waitForSelector('#acct-provider-field .pcombo-opt', { state: 'visible', timeout: 5000 });
   } },
   { name: 'provsheet-11455-apikey', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
+    /* Grok's choice (and its "Use an API key") shows only where Grok's tool is on the computer; the answer is stubbed
+       present, so the screen does not depend on the machine that runs it (review 2). */
+    await page.route((u) => new URL(u).pathname === '/api/runners', async (route) => {
+      const real = await (await route.fetch()).json().catch(() => ({}));
+      const runners = Object.assign({}, real.runners, { grok: Object.assign({}, (real.runners || {}).grok, { present: true }) });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, real, { runners })) });
+    });
     await at(page, '?tab=settings&sec=accounts');
     await page.waitForSelector('#s-sec-accounts', { state: 'visible', timeout: 5000 });
     await page.evaluate(() => { openAcctAdd(); });
