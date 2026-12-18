@@ -705,6 +705,7 @@ class RoomsLogicTest {
         assertNull(heldAnswer(""""outcomes":{},"ambiguousNote":"A.","pageNote":""""").note)
     }
 
+    /** `missed` is read; the board's `given` and `waiting` beside it are ignored, as nothing here says them. */
     @Test fun aPostRowsMissedIsRead() {
         val row = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m9","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"""))!!.rows[0]
         assertEquals(listOf("dana"), row.missed)
