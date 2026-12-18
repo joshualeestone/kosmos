@@ -19,8 +19,8 @@ already in bold on the Runs on card above it.
   `menuRunsOn` (its only caller was that branch).
 
 ## Built on bedrockfix-9760
-This branch starts at bedrockfix-9760's head (dee064678d), which carries the Bedrock-only hide this widens. It is rebased
-onto main after bedrockfix-9760 merges; review and the PR come after that, so the proof covers only this change.
+This branch started at bedrockfix-9760's head (dee064678d), which carries the Bedrock-only hide this widens. That PR
+(#11432) merged and the branch was rebased onto main, so the diff and the proof cover only this change.
 
 ## What was checked before building (card comment 16:34 UTC)
 - The Connect an API key button (`#d-model-connect`) is shown only by `paintOpenaiDetailModel`, for a ChatGPT agent, which
@@ -45,3 +45,7 @@ vendor accounts are claude agents, so I know of no such agent. If one turns up, 
 
 ## Design review
 Mona Lisa reviews the agent page for a Gemini agent and a DeepSeek agent (block gone) and a Claude agent (block kept).
+The shots come from three screens this branch adds to docs/browser-checks/mobile-shots.js: agent-page-claude-11395,
+agent-page-gemini-11395 and agent-page-deepseek-11395. Each stubs /api/status (so each carries `noServiceWorker: true`)
+to make the sample agent a recorded agent of that kind, waits for Runs on to name its model, then for the block to be
+shown (Claude) or hidden (the other two).
