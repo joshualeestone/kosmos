@@ -418,7 +418,7 @@ test('#11481: a thrown request between callback errors neither counts nor resets
 test('#11481: a wait that ends after callback errors names the lost answer, not only nobody', async () => {
   let n = 0;
   const fetchFn = async () => { n += 1; return res(n === 1 ? 500 : 404, {}); };
-  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {}, waitMs: 5 }), /lost answer took it: 1 tries failed or errored/);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {}, waitMs: 5 }), /lost answer took it: 1 try failed or errored/);
 });
 
 test('#11481: a 429 is not counted as a possibly lost answer; a space after the @ is ignored', async () => {
@@ -427,4 +427,11 @@ test('#11481: a 429 is not counted as a possibly lost answer; a space after the 
   await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {}, waitMs: 5 }), (e) => /nobody used the link\)/.test(e.message));
   assert.ok(n >= 1, 'the 429 was actually answered');
   assert.equal(await x.authorize(credsFile('X_EXPECTED_USERNAME=@ InstallKosmos\n'), { fetchFn: okFetch([]), say: () => {}, sleep: async () => {} }), true);
+});
+
+test('#11481: the first 500 or 504 says at once that the link may need starting again', async () => {
+  const said = [];
+  assert.equal(await x.authorize(credsFile(), { fetchFn: okFetch([429, 500, 504]), say: (s) => said.push(s), sleep: async () => {} }), true);
+  assert.equal(said.filter((s) => /callback answered HTTP 500; if no code arrives/.test(s)).length, 1);
+  assert.equal(said.filter((s) => /callback answered HTTP/.test(s)).length, 1, 'said once, not for the 429 or the 504');
 });

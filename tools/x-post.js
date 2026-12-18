@@ -23,6 +23,8 @@
  * that is no longer alive is reported as stale for a person to delete. `authorize` refuses an X account
  * other than the expected one (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving
  * anything; that account's token is dropped, not revoked, so it stays valid on X until it expires.
+ * The wait for the callback rides out a passing 429, 500 or 504 (backing off, at most 5 without a normal
+ * answer between); an empty lock older than 5 s is reported stale like a dead pid's (kosmos#11481).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -194,7 +196,11 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
     if (r && [429, 500, 504].includes(r.status)) {
       blips += 1;
-      if (r.status !== 429) erred += 1;   // a 429 is refused before the callback takes anything
+      if (r.status !== 429) {   // a 429 is refused before the callback takes anything
+        // A 500 or 504 may come after the callback took the code; then only 404s follow, so say so now.
+        if (!erred) say('the callback answered HTTP ' + r.status + '; if no code arrives in a minute or two, start again for a new link');
+        erred += 1;
+      }
       if (blips > BLIP_LIMIT) throw new Error('the callback answered HTTP 429/500/504 ' + blips + ' times with no normal answer between (last: ' + r.status + ')' + (erred ? ': the link may have been used, start again for a new one' : ': start again later'));
     } else if (r && r.status !== 404 && r.status !== 503) throw new Error('the callback answered HTTP ' + r.status);
     else if (r) blips = 0;
@@ -205,7 +211,7 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
   if (tries > 0 && failed === tries) throw new Error('the callback could not be reached at all during the wait (' + failed + ' tries): check the network, then start again');
   // A request that threw, or one the callback answered 500/504, may have taken the code and lost the answer.
   const lost = failed + erred;
-  throw new Error('no code arrived within the wait (nobody used the link' + (lost ? ', or a lost answer took it: ' + lost + ' tries failed or errored' : '') + '): start again for a new one');
+  throw new Error('no code arrived within the wait (nobody used the link' + (lost ? ', or a lost answer took it: ' + lost + (lost === 1 ? ' try' : ' tries') + ' failed or errored' : '') + '): start again for a new one');
 }
 
 async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console.log } = {}) {
