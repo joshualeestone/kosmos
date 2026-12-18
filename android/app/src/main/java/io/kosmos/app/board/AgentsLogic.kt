@@ -882,19 +882,6 @@ object Agents {
      */
     fun tabPressReachesBoard(state: TabState): Boolean = !(state.boardOver && state.handBack)
 
-    /**
-     * One /api/status answer for [mac] ([reply] null: no session for it in the jar, read as a 401, so it gets the same
-     * grace). A list makes [mac] the list's Mac.
-     * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
-     * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
-     * hands back to the board page, over the tabs: always loaded afresh, as the page under the list was hidden (nobody
-     * was signing in on it) and its session has just ended. The loop goes on reading under the hand-back (an ended
-     * session then changes nothing, so nothing reloads), and the first list read takes the hand-back down and shows the
-     * list, as BoardClient.refresh does when the Mac answers again. A chat the person opened is never taken down by a
-     * read: under the native chat a list read keeps the list (and the chat's agent) current, and an ended session there
-     * is left to the chat's own reads, which hand back to the agent's web chat (ChatHost). An answer for a Mac no longer
-     * the target stops the run.
-     */
     // MARK: muting one agent (kosmos#11485), as the iPhone's BoardClient.toggleMute and the desktop's bell
 
     /** The desktop's AGENT_MUTE_HOLD_MS and the iPhone's muteHoldSeconds. */
@@ -981,6 +968,19 @@ object Agents {
     /** Tapping the note puts it away. */
     fun muteNoteDismissed(state: TabState): TabState = state.copy(muteNote = null)
 
+    /**
+     * One /api/status answer for [mac] ([reply] null: no session for it in the jar, read as a 401, so it gets the same
+     * grace). A list makes [mac] the list's Mac.
+     * An ended session before any list was shown (the board page is on the gate, maybe mid sign-in) changes nothing on
+     * screen and the loop keeps asking, so the list appears once the sign-in lands. An ended session under a shown list
+     * hands back to the board page, over the tabs: always loaded afresh, as the page under the list was hidden (nobody
+     * was signing in on it) and its session has just ended. The loop goes on reading under the hand-back (an ended
+     * session then changes nothing, so nothing reloads), and the first list read takes the hand-back down and shows the
+     * list, as BoardClient.refresh does when the Mac answers again. A chat the person opened is never taken down by a
+     * read: under the native chat a list read keeps the list (and the chat's agent) current, and an ended session there
+     * is left to the chat's own reads, which hand back to the agent's web chat (ChatHost). An answer for a Mac no longer
+     * the target stops the run.
+     */
     fun afterRead(state: TabState, mac: String, reply: BoardReply?, now: Long): Step {
         if (target(state) != mac) return Step(state, stop = true)
         // A read in the air when the person opened the web chat (review 7) or a board page: it changes nothing and ends

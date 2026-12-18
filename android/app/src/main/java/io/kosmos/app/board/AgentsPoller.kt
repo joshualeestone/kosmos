@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -105,22 +106,30 @@ class AgentsPoller(
      * lets go).
      */
     suspend fun toggleMute(session: String) {
-        val mac = _state.value.listMac ?: return
-        val want = !Agents.isMuted(_state.value, session)
-        _state.value = Agents.muteStarted(_state.value, session, want, now()) ?: return
+        // Compare-and-set (and update {} below), not a read then a write: the poll loop writes the same state, and these
+        // retry rather than overwrite a write that landed in between, whichever thread either runs on.
+        var mac: String
+        var want: Boolean
+        while (true) {
+            val before = _state.value
+            mac = before.listMac ?: return
+            want = !Agents.isMuted(before, session)
+            val started = Agents.muteStarted(before, session, want, now()) ?: return
+            if (_state.compareAndSet(before, started)) break
+        }
         val reply = try {
             guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
         } catch (e: CancellationException) {
             // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read.
-            _state.value = _state.value.copy(muting = _state.value.muting - session, muteHeld = _state.value.muteHeld - session)
+            _state.update { it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
             throw e
         }
-        _state.value = Agents.muteAnswered(_state.value, mac, session, want, reply, now())
+        _state.update { Agents.muteAnswered(it, mac, session, want, reply, now()) }
         sleep(Agents.muteHoldMs)
-        _state.value = Agents.pruneMuteHolds(_state.value, now())
+        _state.update { Agents.pruneMuteHolds(it, now()) }
     }
 
-    fun dismissMuteNote() { _state.value = Agents.muteNoteDismissed(_state.value) }
+    fun dismissMuteNote() { _state.update(Agents::muteNoteDismissed) }
 
     /** A read whose cookie or request throws (the WebView's cookie jar mid-update, or no WebView provider) is a miss
      *  (status 0), never a crash, as RoomsPoller's reads. */
