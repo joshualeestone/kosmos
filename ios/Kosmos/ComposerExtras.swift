@@ -1040,14 +1040,14 @@ extension View {
     }
 }
 
-// DIAGNOSTIC ONLY (kosmos#11440): below iOS 18 the long press runs alongside the post's own taps instead of over them.
+// DIAGNOSTIC ONLY (kosmos#11440): below iOS 18 the long press is an ordinary gesture, so a button inside the post wins its tap.
 private struct DiagPress11440: ViewModifier {
     let show: () -> Void
     func body(content: Content) -> some View {
         if #available(iOS 18, *) {
             content.highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
         } else {
-            content.simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
+            content.gesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
         }
     }
 }
