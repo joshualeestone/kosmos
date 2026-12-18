@@ -29,6 +29,15 @@ pin the parse, the request, the words, the hold against a late poll, and the not
   "notifications muted" in the row's label.
 - Drawn with Canvas, as the magnifier is: no icon set is bundled.
 
+## Known limits (decided)
+
+- The bell is 44dp, the same as the magnifier beside it; moving both to 48dp is a change to the top bar, not this card.
+- A chat whose agent has left the list shows no bell (nothing to save against); a failure note for it stays in the
+  Agents list.
+- A save whose caller is cancelled (the activity going away) ends with its outcome unknown: its hold ages out and the
+  next read decides.
+- The bell's look and its TalkBack words are checked by screenshot and on a device, not by a Compose test.
+
 ## Not in this slice
 
 - Phone notifications: Android shows only pushed notices, and the server drops a muted agent's pushes (#11492).
