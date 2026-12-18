@@ -59,7 +59,7 @@ function chk(ok, label, extra) {
             /* kosmos#10827: the person's post, answered as the board answers one kept for an agent with a question open,
                so the page's own send path (pjPostSend) is what starts watching the line. */
             if (route.request().method() === 'POST') {
-              return route.fulfill({ json: { delivery: { state: 'placed', id: 'm1', at: new Date().toISOString(), outcomes: { ada: 'held' }, noteIsHeld: true } } });
+              return route.fulfill({ json: { delivery: { state: 'placed', id: 'm1', at: new Date().toISOString(), outcomes: { ada: 'held' } } } });
             }
             if (route.request().method() !== 'GET') return route.continue();
             try {
