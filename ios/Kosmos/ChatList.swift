@@ -135,21 +135,23 @@ struct ChatList: UIViewRepresentable {
         var personScrolls: (() -> Void)?
         // kosmos#11349: below iOS 18 a drag never scrolled this list. The list's pan received the touch but failed at once
         // (hosted run 50158143364), held back by a recognizer SwiftUI puts on each row's hosting view. Below 18 the pan may
-        // now run alongside a recognizer on any view inside the list that is not on or inside another scroll view (a wide
-        // table keeps its own touches). Every other case, and iOS 18 and later, gets UIKit's own answer.
+        // now run alongside a recognizer inside one of the list's cells, unless another scroll view sits between it and the
+        // list (a wide table keeps its own touches). Every other case, and iOS 18 and later, gets UIKit's own answer.
         @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
-            if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, insideRowsOnly(v) { return true }
+            if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, insideACell(v) { return true }
             return List.uikitSimultaneous.map { $0(self, List.simultaneousSelector, g, o).boolValue } ?? false
         }
-        // True when v is inside this list with no other scroll view between them (v itself included).
-        private func insideRowsOnly(_ v: UIView) -> Bool {
+        // True when v is a cell of this list or inside one, with no other scroll view on the way up to the list.
+        private func insideACell(_ v: UIView) -> Bool {
             var at: UIView? = v
+            var cell = false
             while let x = at, x !== self {
                 if x is UIScrollView { return false }
+                if x is UICollectionViewCell { cell = true }
                 at = x.superview
             }
-            return at === self
+            return cell && at === self
         }
         private typealias SimultaneousIMP = @convention(c) (AnyObject, Selector, UIGestureRecognizer, UIGestureRecognizer) -> ObjCBool
         private static let simultaneousSelector = NSSelectorFromString("gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:")
