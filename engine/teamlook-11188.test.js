@@ -74,5 +74,10 @@ test('the board asks on every poll, so the answer is kept a while, and a swapped
     teamseed.teamOfKey('month-end-close', counting);
     teamseed.teamOfKey('month-end-close', counting);
     assert.equal(reads, 2, 'a catalogue handed in is always read: only the real one is kept');
+    let ready = false;
+    teamseed.setCatalogue({ ...CAT, team: (k) => (ready && k === TEAM.key ? TEAM : null) });
+    assert.equal(teamseed.teamOfKey('month-end-close').label, null, 'not downloaded yet');
+    ready = true;
+    assert.equal(teamseed.teamOfKey('month-end-close').label, 'Month-End Close Team', 'a "not found" is not kept: the download is seen on the next ask');
   } finally { teamseed.setCatalogue(CAT); }
 });
