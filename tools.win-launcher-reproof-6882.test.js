@@ -354,6 +354,12 @@ class ReproofProbe {
         Console.Write(KosmosLauncher.CheckBoardBeforeReuse(int.Parse(a[1]), timeout));
         break;
       }
+      case "checktimed": {   // kosmos#11458: the quick check's own wait, without this process's start
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = KosmosLauncher.CheckBoardBeforeReuse(int.Parse(a[1]), KosmosLauncher.ReuseQuickCheckMs);
+        Console.Write(r + " " + sw.ElapsedMilliseconds);
+        break;
+      }
       case "keys": {
         foreach (string k in a[1].Split(',')) { string[] p = k.Split(':'); Console.Write(KosmosLauncher.IsReloadKey(Convert.ToUInt32(p[0], 16), p[1].Contains("ctrl"), p[1].Contains("alt")) ? "1" : "0"); }
         break;
@@ -507,9 +513,11 @@ test('#6882: a board too busy for the quick check waits for the full one, which 
   const env = dataWith(TOKEN);
   const slow = await switchable(0, { delayMs: 2500 });
   try {
-    const t0 = Date.now();
-    assert.equal(await probeAsync(['check', String(slow.port), 'quick'], env), 'NoAnswer', 'a board slower than the quick check read as something else');
-    assert.ok(Date.now() - t0 < 2500, 'the quick check waited past its bound, freezing the window: ' + (Date.now() - t0) + ' ms');
+    // kosmos#11458: timed inside the probe, so a Windows runner slow to start the process cannot cross the bound; the
+    // check waiting for the board (2500 ms) still does.
+    const [got, waited] = (await probeAsync(['checktimed', String(slow.port)], env)).split(' ');
+    assert.equal(got, 'NoAnswer', 'a board slower than the quick check read as something else');
+    assert.ok(/^\d+$/.test(waited || '') && Number(waited) < 2500, 'the quick check waited past its bound, freezing the window: ' + waited + ' ms');
     assert.equal(await probeAsync(['check', String(slow.port), 'window'], env), 'Proved', 'a board slower than the quick check but inside the opener\'s budget was refused');
     assert.deepEqual(slow.carriedToken(), []);
   } finally { await slow.close(); }
