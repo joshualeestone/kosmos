@@ -117,6 +117,9 @@ test('what a line starts with is read the same whatever flags its pattern has, a
   assert.deepEqual(maskByteRunLines(lines, 'X', /\S+Z /y), plain);
   const inside = 'bytes 12:00Z [' + LIST + ']';
   assert.equal(maskByteRunLines([inside], 'X', /\d\d:\d\dZ /)[0], 'bytes 12:00Z [X]');
+  // A pattern without ^ is still tried at the start only, not at every place along a long line.
+  const ms = cpuMillisecondsOf(() => maskByteRunLines(['a'.repeat(60000)], 'X', /\S+Z /));
+  assert.ok(ms < 1000, `${ms} ms of CPU time`);
 });
 
 test('a very long text is read in little time and does not overflow', () => {
