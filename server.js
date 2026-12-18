@@ -26707,7 +26707,7 @@ const server = http.createServer(async (req, res) => {
         if (qmenuAnswer && !chose) chose = chat.cleanMessage(qmenuAnswer.label);
         /* #5805 slice 2b: a person's own message to an agent out of usage (slice 1's hold), or to one that still has
            messages kept from then (slice 2a's order rule), is kept and typed after the reset by the minute sweep, unless
-           the person sent it anyway. The row is recorded held; the page offers Send now anyway. Could not keep it: it is
+           the person sent it anyway. The row is recorded held. Could not keep it: it is
            typed as before (a person's message is never refused for this). */
         /* #6774: a plain copy of these words (no attachment, not a reply) already kept for the agent's input box, or
            behind messages kept for it, and not typed yet: matched as typed (spacing does not count). */
@@ -26805,7 +26805,7 @@ const server = http.createServer(async (req, res) => {
                 sendJson(res, 200, { delivery: heldDelivery, recorded: true, recordedBecause: null });
                 return;
               }
-              /* No row to show it held (or to offer Send now anyway): taken back out and typed now, as before, rather
+              /* No row to show it held: taken back out and typed now, as before, rather
                  than kept where the person cannot see it and typed later behind a "not sent" they may resend. */
               limitqueue.remove(name, heldId);
             }
