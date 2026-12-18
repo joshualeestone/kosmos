@@ -89,7 +89,7 @@ class AgentsMuteTest {
 
     @Test fun aSaveTheRowTakesAndOnlyThatRow() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
-        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved("dana"), now = 2_500L)
         assertFalse("the save is over", "dana" in s.muting)
         assertTrue(s.feed.agents.first { it.session == "dana" }.muted)
         assertFalse("another agent's row is untouched", s.feed.agents.first { it.session == "cleo" }.muted)
@@ -99,7 +99,7 @@ class AgentsMuteTest {
     // A read already in the air when the save answered still says unmuted: held inside the window, the row decides after.
     @Test fun aLateReadCannotFlipTheBellInsideTheHold() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
-        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved("dana"), now = 2_500L)
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved("dana"), now = 2_500L)
         val late = list(row("dana", "all"), row("cleo", "all"))
         val inside = Agents.afterRead(s, mac, late, 2_500L + 1_000L).state
         assertFalse("premise: the late row says unmuted", inside.feed.agents.first { it.session == "dana" }.muted)
@@ -111,7 +111,7 @@ class AgentsMuteTest {
     @Test fun aFailedUnmuteGoesBack() {
         val pressed = Agents.muteStarted(listed(danaMuted = true), "dana", want = false, now = 2_000L)!!
         assertFalse("premise: it showed unmuted at once", Agents.isMuted(pressed, "dana"))
-        val s = Agents.muteAnswered(pressed, mac, "dana", want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
         assertTrue("back to muted", Agents.isMuted(s, "dana"))
         assertEquals(Agents.MuteNote("dana",
             "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents.", wanted = false), s.muteNote)
@@ -121,7 +121,7 @@ class AgentsMuteTest {
     // save landed after all, say a later retry on the desktop).
     @Test fun aNoteClearsItselfOnceTheListAgrees() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
-        val s = Agents.muteAnswered(pressed, mac, "dana", want = true, reply = saved(), now = 2_500L)
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved(), now = 2_500L)
         assertFalse(Agents.isMuted(s, "dana"))
         assertNotNull(s.muteNote)
         val later = 2_500L + Agents.muteHoldMs
@@ -136,8 +136,26 @@ class AgentsMuteTest {
     @Test fun anAnswerForAListNoLongerShownChangesNothing() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val other = pressed.copy(listMac = "https://other.kosmosplus.com/")
-        val s = Agents.muteAnswered(other, mac, "dana", want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        val s = Agents.muteAnswered(other, mac, "dana", other.muting.getValue("dana"), want = false, reply = BoardReply(500, null, contentType = json), now = 2_500L)
         assertEquals(other, s)
+    }
+
+    // The list goes and comes back on the same Mac while a save is in the air: the bell is not left saving, and the
+    // late answer does not touch the next save for the same agent.
+    @Test fun aListLostMidSaveLeavesTheBellUsable() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val firstId = pressed.muting.getValue("dana")
+        val signedOut = BoardReply(401, null, contentType = json)
+        val first401 = Agents.afterRead(pressed, mac, signedOut, 3_000L).state
+        val gone = Agents.afterRead(first401, mac, signedOut, 3_000L + Agents.unauthorizedGraceMs).state
+        assertTrue("premise: the list went", gone.listMac == null)
+        assertTrue(gone.muting.isEmpty())
+        val back = Agents.afterRead(gone.copy(boardOver = false, handBack = false), mac, list(row("dana", "all"), row("cleo", "all")), 4_000L).state
+        assertEquals(mac, back.listMac)
+        val again = Agents.muteStarted(back, "dana", want = true, now = 4_100L)
+        assertNotNull("the bell takes a press again", again)
+        val late = Agents.muteAnswered(again!!, mac, "dana", firstId, want = true, reply = BoardReply(500, null, contentType = json), now = 4_200L)
+        assertEquals("the first save's late answer changes nothing", again, late)
     }
 
     // A save slower than the hold (a slow network; a request may take 15 s): the bell keeps the pressed level until it
@@ -148,7 +166,7 @@ class AgentsMuteTest {
         val stillSaving = Agents.afterRead(pressed, mac, late, 2_000L + Agents.muteHoldMs + 1_000L).state
         assertTrue("held while the save is in the air", Agents.isMuted(stillSaving, "dana"))
         val answeredAt = 2_000L + 14_000L
-        val s = Agents.muteAnswered(stillSaving, mac, "dana", want = true, reply = saved("dana"), now = answeredAt)
+        val s = Agents.muteAnswered(stillSaving, mac, "dana", stillSaving.muting.getValue("dana"), want = true, reply = saved("dana"), now = answeredAt)
         assertTrue(Agents.isMuted(Agents.afterRead(s, mac, late, answeredAt + 1_000L).state, "dana"))
     }
 
