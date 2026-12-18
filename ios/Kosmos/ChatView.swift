@@ -492,8 +492,8 @@ struct ChatView: View {
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .menuOrder(.fixed)
-                // The menu's items are drawn by the system, which reads each item's own title (Unstar, Search this chat,
-                // Profile and AI settings); the agent they are about is this button's own words.
+                // The menu's items are drawn by the system, which reads each item's own title (Unstar, Mute
+                // notifications, Search this chat, Profile and AI settings); the agent they are about is this button's own words.
                 .accessibilityLabel("More for \(shown.name)")
                 .accessibilityIdentifier("chat-more")
             }
