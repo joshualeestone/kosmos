@@ -89,7 +89,7 @@ test('#10782: kept, shown as waiting in the room, told once at the turn end, the
     assert.equal('missed' in (await room()), false, 'it read the post and the room still says it was not reached');
     assert.deepEqual((await room()).given, ['leo'], 'kosmos#10827: reading the post in the room counts as given, and the room did not say so');
     // kosmos#10827: taken off the record without being given (the agent left the project, say): in none of the lists,
-    // so the page can say nothing about it rather than "has it now".
+    // so nothing is claimed about it.
     personhold.drop('leo', id, [res.delivery.id]);
     const off = await room();
     assert.deepEqual(['waiting' in off, 'missed' in off, 'given' in off], [false, false, false]);

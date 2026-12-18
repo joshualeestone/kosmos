@@ -1528,7 +1528,7 @@ extension Board {
         var lost: [String] = []   // held agents already said to be missed, so a later miss names them too
     }
 
-    // The line and its tracker for a kept post's answer, or nil when it held nobody (the line stays as before then).
+    // The line and its tracker for a kept post's answer, or nil when it held nobody: nothing to watch.
     static func roomHeldSay(body: Data?, note: String?, names: [String: String]) -> HeldSay? {
         guard let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
               let d = obj["delivery"] as? [String: Any] else { return nil }

@@ -40,6 +40,11 @@ note. Angel released #10858 to me (m16479) and reviews; Android (#11317) goes to
 - The iPhone room row draws no `missed`, so the phone shows the kept failure line only through the in-memory watch,
   which a relaunch, the next post or any other line ends. Drawing it under the post as the board does is #11470
   (needs a design read and the iPhone UI tests).
+- iPhone builds made before this branch build the held sentence on the phone from `delivery.outcomes` (their own
+  roomHeldSay/roomReceipt, case "held"), not from the server's note, so they keep saying "has not got it yet" until
+  the next iPhone build ships this change. The server keeps reporting `held` in outcomes rather than rewriting it to
+  `placed` for older clients: the receipt and server.personhold-10782.test.js read it, and the next iPhone build
+  ends the sentence anyway (Angel's review of PR #11472 measured the same).
 - The page no longer reads `noteIsHeld`/`pageNote` (its own server stops sending them); the iPhone keeps reading
   them, because it can talk to an older Mac.
 
