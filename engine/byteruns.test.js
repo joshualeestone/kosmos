@@ -108,6 +108,17 @@ test('a run over several lines is masked on each of them, behind its time', () =
   for (const l of said.slice(2, -2)) assert.match(l, /^\S+Z +X,?$/);
 });
 
+test('what a line starts with is read the same whatever flags its pattern has, and only at the start', () => {
+  const time = '2026-12-17T14:26:33.120Z ';
+  const lines = ('read ' + util.inspect(NUMBERS) + ' and stopped').split('\n').map((l) => time + l);   // one run over several lines
+  const plain = maskByteRunLines(lines, 'X', /^\S+Z /);
+  assert.ok(lines.length > 3 && plain.slice(1, -1).every((l) => /^\S+Z +X,?$/.test(l)), plain.join('\n'));
+  assert.deepEqual(maskByteRunLines(lines, 'X', /^\S+Z /g), plain);
+  assert.deepEqual(maskByteRunLines(lines, 'X', /\S+Z /y), plain);
+  const inside = 'bytes 12:00Z [' + LIST + ']';
+  assert.equal(maskByteRunLines([inside], 'X', /\d\d:\d\dZ /)[0], 'bytes 12:00Z [X]');
+});
+
 test('a very long text is read in little time and does not overflow', () => {
   const ms = cpuMillisecondsOf(() => {
     maskByteRuns('100, 999, '.repeat(50000), 'X');
