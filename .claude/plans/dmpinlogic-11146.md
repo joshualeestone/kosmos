@@ -29,7 +29,9 @@ same focus code as before, with one `if false` added.
 
 VoiceOver does not run on a simulator, so this shows the app ASKED for focus on the right button and whether the binding
 kept the value. It cannot show VoiceOver moving, or whether the announcement posted just before is cut short. That half of
-the card stays for a phone with build 91 or later. The `now ...` lines are printed as a UI-NOTE and not asserted: without
+the card stays for a phone with build 91 or later.
+Also: each line added to the report is a state change, so the Debug app redraws the chat once per focus set, which a
+release build does not. A rebuild-timing fault in the strip could be hidden or caused by those redraws. The `now ...` lines are printed as a UI-NOTE and not asserted: without
 VoiceOver, SwiftUI may not keep an accessibility focus value, and that is a fact to record, not a failure.
 
 ## Rejected

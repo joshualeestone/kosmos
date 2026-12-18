@@ -50,8 +50,8 @@ final class DmPinFocusUITests: XCTestCase {
         unpin.tap()
         let undo = app.buttons["Undo unpin the current decision"]
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "Unpin offered no Undo")
-        // These two waits add up to at most 4 s, inside the Undo's 8 s (Board.dmPinUndoSeconds). The second wait is longer than
-        // a focus request stands (Board.dmPinFocusWindow), so a late set on the wrong button is in the label read next.
+        // The Undo goes after Board.dmPinUndoSeconds (8 s), so these waits stay short. The second is longer than a focus request
+        // stands (Board.dmPinFocusWindow), so a late set on the wrong button is in the label read next.
         _ = read(app, within: 3) { self.steps($0).contains("set undo") }
         Thread.sleep(forTimeInterval: 1)
         let afterUnpin = report(app).label
@@ -68,6 +68,8 @@ final class DmPinFocusUITests: XCTestCase {
             return XCTFail("after Undo, no focus was set back on Unpin: \(afterUndo)")
         }
         XCTAssertLessThan(toUndo, toUnpin, "the focus on Unpin came before the one on Undo: \(afterUndo)")
+        XCTAssertEqual(all.filter { $0 == "set undo" }.count, steps(afterUnpin).filter { $0 == "set undo" }.count,
+                       "after Undo, a focus was set again on the Undo that went: \(afterUndo)")
         app.terminate()
     }
 
