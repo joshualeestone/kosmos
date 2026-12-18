@@ -187,7 +187,7 @@ do {
     check(Giphy.next(after: 0) == 1 && Giphy.next(after: 49) == 0, "Shuffle walks on, then starts again from the first")
     check(Giphy.showing("high five") == "Showing a GIF for \"high five\". Send, Shuffle or Cancel."
           && boardPage.contains("'\". Send, Shuffle or Cancel.'"), "showing: the computer's line, with what to do next")
-    for line in [Giphy.onlyYou, Giphy.looking(), Giphy.didNotLoad, Giphy.stillSending, "No more GIFs for \"", "Could not search for a GIF. Try again in a moment.",
+    for line in [Giphy.onlyYou, Giphy.looking(), Giphy.didNotLoad, Giphy.stillSending, Giphy.pressInAir, "No more GIFs for \"", "Could not search for a GIF. Try again in a moment.",
                  "Could not send that GIF. Try again.", "Cancel and try other words.", " Shuffle starts again from the first."] {
         check(boardPage.contains(line), "the computer's words: \(line)")
     }

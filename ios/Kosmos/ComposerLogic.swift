@@ -257,6 +257,7 @@ enum Giphy {
     static func looking() -> String { "Looking for a GIF…" }
     static func showing(_ words: String) -> String { "Showing a GIF for \"\(words)\". Send, Shuffle or Cancel." }
     static let stillSending = "Sending, one moment."
+    static let pressInAir = "Still sending. Press Send again in a moment."
     /// A GIF post the room refused: the reason, ended as a sentence, and how to send one again (the computer's verdict).
     static func notSentAgain(_ line: String) -> String {
         var s = line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
