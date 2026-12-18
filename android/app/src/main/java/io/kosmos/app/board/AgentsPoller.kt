@@ -108,22 +108,23 @@ class AgentsPoller(
     suspend fun toggleMute(session: String) {
         var mac: String
         var want: Boolean
+        var id: Long
         while (true) {
             val before = _state.value
             mac = before.listMac ?: return
             want = !Agents.isMuted(before, session)
             val started = Agents.muteStarted(before, session, want, now()) ?: return
+            id = started.muting.getValue(session)
             if (_state.compareAndSet(before, started)) break
         }
         val reply = try {
             guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
         } catch (e: CancellationException) {
-            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read. Only for
-            // the list it was for (another Mac's list was reset when it came).
-            _state.update { if (it.listMac != mac) it else it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
+            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read.
+            _state.update { if (it.muting[session] != id) it else it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
             throw e
         }
-        _state.update { Agents.muteAnswered(it, mac, session, want, reply, now()) }
+        _state.update { Agents.muteAnswered(it, mac, session, id, want, reply, now()) }
         sleep(Agents.muteHoldMs)
         _state.update { Agents.pruneMuteHolds(it, now()) }
     }
