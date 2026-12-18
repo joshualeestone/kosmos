@@ -120,8 +120,9 @@ class AgentsPoller(
         val reply = try {
             guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
         } catch (e: CancellationException) {
-            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read.
-            _state.update { if (it.muting[session] != id) it else it.copy(muting = it.muting - session, muteHeld = it.muteHeld - session) }
+            // The save's caller went away mid-save, so the outcome is unknown: the save ends, and its hold ages out as
+            // any other (Agents.pruneMuteHolds), after which the row decides.
+            _state.update { if (it.muting[session] != id) it else it.copy(muting = it.muting - session) }
             throw e
         }
         _state.update { Agents.muteAnswered(it, mac, session, id, want, reply, now()) }

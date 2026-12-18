@@ -247,8 +247,8 @@ class AgentsMuteTest {
         job.cancel(); job.join()
     }
 
-    // The caller went away while the save was in the air: nothing is left held or saving, so the next read decides.
-    @Test fun aCancelledSaveLeavesNothingHeld() = runBlocking {
+    // The caller went away while the save was in the air: it is no longer saving, and its hold ages out as any other.
+    @Test fun aCancelledSaveEndsAndItsHoldAgesOut() = runBlocking {
         val inAir = kotlinx.coroutines.CompletableDeferred<Unit>()
         val p = pollerWithSave { inAir.complete(Unit); awaitCancellation() }
         p.pageSettled(mac, failed = false)
@@ -258,9 +258,11 @@ class AgentsMuteTest {
         inAir.await()
         assertTrue("premise: it shows muted while saving", Agents.isMuted(p.state.value, "dana"))
         save.cancel(); save.join()
-        assertTrue(p.state.value.muting.isEmpty())
-        assertTrue(p.state.value.muteHeld.isEmpty())
-        assertFalse(Agents.isMuted(p.state.value, "dana"))
+        assertTrue("not saving", p.state.value.muting.isEmpty())
+        assertTrue("held, so a read in the air does not flip it", Agents.isMuted(p.state.value, "dana"))
+        assertNotNull("the bell takes a press again", Agents.muteStarted(p.state.value, "dana", want = false, now = 1_000L))
+        val aged = Agents.pruneMuteHolds(p.state.value, 1_000L + Agents.muteHoldMs)
+        assertFalse("after the hold the row decides", Agents.isMuted(aged, "dana"))
         job.cancel(); job.join()
     }
 }
