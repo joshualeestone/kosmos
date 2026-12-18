@@ -4603,7 +4603,7 @@ function claudeAgentsByAccount({ readRoster = null } = {}) {
 /* #3566: the exclusive-create marker a label-less add holds on its slot while the key is checked. */
 const { CLAIM_FILE, CLAIM_STALE_MS } = require('./engine/accountclaim');
 /* kosmos#11412: the `inUse` question a label-less add asks before taking an existing work folder that holds no key or
-   sign-in (#11414: OpenAI and Claude ask it too, after the provider's own sign-out). A lapsed key
+   sign-in (#11414: every provider asks it, after its own sign-out). A lapsed key
    account is such a folder and its agents still name it, so a new key there would quietly run those agents on another
    person's key. One walk per request, read only when a keyless folder comes up; a walk that could not read everything
    counts every such folder as used (a fresh slot is still free).
