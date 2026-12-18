@@ -87,6 +87,15 @@ class AgentsMuteTest {
         assertNull("no list, nothing to save against", Agents.muteStarted(Agents.TabState(), "dana", want = true, now = 2_000L))
     }
 
+    // A 200 whose body is not the saved list (an older Mac's page, or a garbled answer) is not taken as saved.
+    @Test fun aTwoHundredThatIsNotTheListIsNotSaved() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val page = BoardReply(200, null, contentType = "text/html")
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = page, now = 2_500L)
+        assertFalse("shown as not muted", Agents.isMuted(s, "dana"))
+        assertEquals("dana", s.muteNote?.session)
+    }
+
     // A note about one agent stays when another agent's bell is pressed.
     @Test fun aPressKeepsAnotherAgentsNote() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
