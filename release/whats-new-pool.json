@@ -6132,6 +6132,14 @@
         "mac": "0.8.66",
         "windows": "0.8.66"
       }
+    },
+    {
+      "title": "Pictures stay where they are",
+      "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it.",
+      "icon": "spark",
+      "rank": 1,
+      "since": "0.8.67",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.66",
