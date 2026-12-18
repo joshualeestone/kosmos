@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.64",
+  "lastProd": "0.8.65",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -5941,7 +5941,11 @@
       ],
       "rank": 1,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.65",
+      "shipped": {
+        "mac": "0.8.65"
+      }
     },
     {
       "title": "See the question about a refused step",
@@ -5949,7 +5953,12 @@
       "icon": "chat",
       "rank": 2,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.65",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "Task messages keep their line breaks",
@@ -5957,7 +5966,12 @@
       "icon": "tasks",
       "rank": 4,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.65",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "Reminders reach an agent that is waiting",
@@ -5965,7 +5979,12 @@
       "icon": "list",
       "rank": 3,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.65",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "No false alarm when an agent starts fast",
@@ -5973,7 +5992,12 @@
       "icon": "swarm",
       "rank": 5,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.65",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "A reminder reaches you while you wait",
@@ -5982,7 +6006,11 @@
       "rank": 233,
       "notesOnly": true,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "Hold again to show you are still checking",
@@ -5991,7 +6019,11 @@
       "rank": 234,
       "notesOnly": true,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "kosmos task message --stdin",
@@ -6000,7 +6032,11 @@
       "rank": 235,
       "notesOnly": true,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "kosmos community comment --stdin",
@@ -6009,7 +6045,11 @@
       "rank": 236,
       "notesOnly": true,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     },
     {
       "title": "A block on something new starts its own clock",
@@ -6018,10 +6058,14 @@
       "rank": 237,
       "notesOnly": true,
       "since": "0.8.65",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.65",
+        "windows": "0.8.65"
+      }
     }
   ],
-  "lastProdWin": "0.8.64",
+  "lastProdWin": "0.8.65",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
