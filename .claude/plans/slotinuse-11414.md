@@ -25,11 +25,10 @@ test each). This replaces the sentence agreed in `signedoutacct-5948.md`; that p
   sign-in does, so those agents have to be moved. A "Sign in again" for them is the step after kosmos#11422.
 - Claude has no such row, and "Connect another" takes no name. Its row and the way back are kosmos#11422. Before this
   change the next Claude account, whoever's it was, took the folder.
-
 - A folder that is gone altogether (deleted by hand) while agents still name it is not asked about, as in #11412. Asking
   there too would leave no free folder at all whenever the agents' jobs cannot all be read, since every folder then
-  counts as in use.
-
+  counts as in use. The same holds for a Claude folder left by a cancelled add: while the walk is incomplete it is
+  counted as in use, so each add makes a new folder and those leftovers are not reused until the walk reads again.
 - The question sees the open Kosmos's agents only, and not removed ones: the limit of the shared walk #11412 and the
   disconnect guards use. Filed as kosmos#11426.
 
