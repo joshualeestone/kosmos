@@ -8937,6 +8937,18 @@ html.has-speak.conv-on .convbtn { display: grid; }
 .convbtn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 .convbtn[aria-pressed="true"] { color: var(--k-ink); background: color-mix(in srgb, var(--k-ink) 14%, transparent);
   box-shadow: inset 0 0 0 2px var(--k-ink); }   /* review 2: a ring, so "on" is plain in both themes */
+/* kosmos#11485: mute one agent's notifications, in its chat header beside read-aloud. Always drawn (the read-aloud
+   button is held); pressed = muted, with the same ring as read-aloud so "on" is plain in both themes. */
+.mutebtn { display: grid; touch-action: manipulation; flex: 0 0 auto; place-items: center; width: 34px; height: 34px;
+  border: 0; border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; }
+@media (hover: none) { .mutebtn { width: 44px; height: 44px; } }
+.mutebtn:hover { background: color-mix(in srgb, var(--k-ink) 8%, transparent); color: var(--k-ink); }
+.mutebtn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+.mutebtn[aria-pressed="true"] { color: var(--k-ink); background: color-mix(in srgb, var(--k-ink) 14%, transparent);
+  box-shadow: inset 0 0 0 2px var(--k-ink); }
+.mutebtn .mute-on, .mutebtn[aria-pressed="true"] .mute-off { display: none; }
+.mutebtn[aria-pressed="true"] .mute-on { display: block; }
+.mutebtn[disabled] { opacity: .5; cursor: default; }
 /* #4409 slice 2: the mic inside a dialog's text box: top right of a textarea (clear of its resize grip), centred in a
    one-line input. The wrapper takes the box's place in its row (a .frow is a flex row that sized the input itself), so
    no box changes size where the mic is not drawn; the box gets room on the right only where it is (html.has-voice). */
@@ -14988,6 +15000,7 @@ window.kosmosMeasureScrollbarWidth();
       <span class="d-crumb-rootwrap"><button class="linkish d-crumb-root" id="d-crumb-root" type="button" tabindex="-1" aria-hidden="true">All agents</button><span class="pj-crumb-sep" aria-hidden="true">/</span></span>
       <h3 id="d-talk-label"></h3>
       <button class="convbtn" id="d-conv" type="button" data-conv-for="dm" aria-pressed="false" aria-label="Read new messages aloud as they arrive" title="Read new messages aloud"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+      <button class="mutebtn" id="d-mute" type="button" aria-pressed="false" aria-label="Mute this agent's notifications" title="Mute notifications"><svg class="mute-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><svg class="mute-on" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></button>
       <div class="tsearch" id="d-talk-search-wrap">
         <span class="tsearch-i" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -30446,7 +30459,8 @@ function macNoticeRises(seen, agents) {
       continue;
     }
     next.set(a.sessionName, n);
-    if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName)) rises.push({ session: a.sessionName, agent: a.name || '' });
+    // kosmos#11485: a muted agent's message is counted (its baseline moves) but makes no Mac notice.
+    if (seen && seen.has(a.sessionName) && n > seen.get(a.sessionName) && a.notify !== 'muted') rises.push({ session: a.sessionName, agent: a.name || '' });
   }
   // An agent missing from this poll (a roster blip, a ?limit= list) keeps its last count, as an unknown one does, so a
   // message arriving with its return is still a rise rather than a first sight.
@@ -48548,6 +48562,7 @@ function refreshAvatar() {
   followRename(a);
   CURRENT = a;
   renderAvatar(a);
+  agentMutePaint();   // kosmos#11485: a change from another device shows on the next poll
 }
 
 /* #3410: a monotonic per-open generation. openDetail bumps it on every open,
@@ -53229,6 +53244,42 @@ function paintDetailState(card) {
   dtask.hidden = !taskText || (a.state === 'needs_you');
 }
 
+/* kosmos#11485: the chat header's mute button. The board keeps the setting (PUT /api/agent-notify), so every screen
+   reading this board agrees; the open agent's row carries it back on the next poll. While a save is in flight the
+   button holds the chosen state and is disabled, so a poll answering with the old value does not flicker it. */
+let AGENT_MUTE_INFLIGHT = 0;
+function agentMutePaint() {
+  const b = document.getElementById('d-mute');
+  if (!b || AGENT_MUTE_INFLIGHT) return;
+  const on = agentMuted(CURRENT);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.setAttribute('aria-label', on ? "Unmute this agent's notifications" : "Mute this agent's notifications");
+  b.title = on ? 'Notifications muted' : 'Mute notifications';
+}
+async function agentMuteToggle() {
+  const b = document.getElementById('d-mute');
+  const a = CURRENT;
+  if (!b || !a || !a.sessionName || AGENT_MUTE_INFLIGHT) return;
+  const want = agentMuted(a) ? 'all' : 'muted';
+  AGENT_MUTE_INFLIGHT++;
+  b.disabled = true;
+  b.setAttribute('aria-pressed', want === 'muted' ? 'true' : 'false');
+  let ok = false;
+  try {
+    const r = await fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: a.sessionName, notify: want }) });
+    ok = r.ok;
+  } catch { ok = false; }
+  AGENT_MUTE_INFLIGHT--;
+  b.disabled = false;
+  if (ok) {
+    for (const row of [a, ...(Array.isArray(LAST) ? LAST.filter((x) => x && x.sessionName === a.sessionName) : [])]) {
+      if (want === 'muted') row.notify = 'muted'; else delete row.notify;
+    }
+  } else msgToast('We could not save that. Try again.');
+  agentMutePaint();
+}
+function agentMuteWire() { const b = document.getElementById('d-mute'); if (b) b.addEventListener('click', agentMuteToggle); }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', agentMuteWire); else agentMuteWire();
 function openDetail(sessionName, section, fromProject) {
   drailSet(false, false);   // kosmos#9499: from one agent's page to another, the page never hides
   // #3050: opening ANY agent - INCLUDING one no longer in LAST (removed while its
@@ -53258,6 +53309,7 @@ function openDetail(sessionName, section, fromProject) {
   if (typeof detailBackPaint === 'function') detailBackPaint();   // #5551: the back link names where it goes
   const cameFrom = CURRENT && CURRENT.sessionName;
   CURRENT = a;
+  agentMutePaint();   // kosmos#11485
   gifPreviewsKeep('talk:' + a.sessionName);   // kosmos#10648: another agent's GIF preview never sits above this chat's box
   SKILLS_LOADED_FOR = null;   // #2916: a fresh open reloads the Skills list on the first visit to its section (under Profile since #4550)
   /* #4550: never the last agent's rows. The clear here, and a new ticket that retires a load still in
@@ -80295,8 +80347,10 @@ function ringNewMessages(projects) {
    message in the same tick make ONE pop, not two. Keyed on sessionName. The open thread
    (CURRENT) never rings, the same suppression dmTotal and dmBadge apply, so opening an
    agent (which zeroes its unread) is not heard as a message and its own messages while you
-   read them do not pop. No per-agent mute (projects have one, agents do not); the master
-   toggle governs all new-message sound. */
+   read them do not pop. A muted agent (kosmos#11485, a.notify === 'muted') never pops: its baseline still updates, so
+   unmuting it later does not ring what arrived meanwhile. The master toggle governs all other new-message sound. */
+/* kosmos#11485: whether the person muted this agent. The board sends notify only when it is 'muted' (absent = all). */
+function agentMuted(a) { return !!a && a.notify === 'muted'; }
 let AGENT_DM_SEEN = null;   // null until the first load baselines it
 function ringNewAgentMessages(agents) {
   const prevSeen = AGENT_DM_SEEN;   // null on the first load -> baseline only, no ring
@@ -80323,7 +80377,7 @@ function ringNewAgentMessages(agents) {
        (first load, or one that just appeared) seeds silently -- an agent appearing is not a
        message landing. */
     const prev = prevSeen ? prevSeen[a.sessionName] : undefined;
-    if (prev !== undefined && cur > Number(prev)) burst = true;
+    if (prev !== undefined && cur > Number(prev) && a.notify !== 'muted') burst = true;
   }
   AGENT_DM_SEEN = next;
   /* The master gates the play, not the baseline (AGENT_DM_SEEN updates regardless), so

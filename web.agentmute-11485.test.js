@@ -1,0 +1,67 @@
+'use strict';
+/**
+ * kosmos#11485: on the page, a muted agent's direct message (its dmUnread rising) makes no Mac notice and no pop, while
+ * its count is still recorded, so unmuting later does not ring what arrived meanwhile. The two page functions are
+ * lifted from web/index.html and run with stubs; each arm has a control showing the same rise does notify unmuted.
+ *
+ *   node --test web.agentmute-11485.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+const page = require('./test-support/page');
+
+const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+const SCRIPT = page.scriptOf(PAGE);
+
+const rises = new Function(page.lift(SCRIPT, 'macNoticeRises') + '\nreturn macNoticeRises;')();
+const row = (session, n, extra = {}) => ({ sessionName: session, name: session, dmUnread: n, ...extra });
+
+test('#11485 Mac notice: a muted agent\'s rise is recorded but is no notice; unmuted it is one', () => {
+  const first = rises(null, [row('ada', 0), row('bo', 0, { notify: 'muted' })]);
+  const r = rises(first.next, [row('ada', 1), row('bo', 1, { notify: 'muted' })]);
+  assert.deepEqual(r.rises, [{ session: 'ada', agent: 'ada' }], 'CONTROL (ada) or the mute (bo) is wrong');
+  assert.equal(r.next.get('bo'), 1, 'the muted agent\'s count was not recorded');
+  // Unmuted after that: the message that arrived while muted is not a rise; the next one is.
+  assert.deepEqual(rises(r.next, [row('ada', 1), row('bo', 1)]).rises, [], 'unmuting rang what arrived while muted');
+  assert.deepEqual(rises(r.next, [row('ada', 1), row('bo', 2)]).rises, [{ session: 'bo', agent: 'bo' }], 'an unmuted agent\'s rise was no notice');
+});
+
+function ringer() {
+  const pops = [];
+  const make = new Function('pops', [
+    'var CURRENT = null; var AGENT_DM_SEEN = null; var BUBBLE_LAST = 0;',
+    'function soundMasterOn() { return true; } function soundIsQuietedByDnd() { return false; }',
+    'function playBubblePop() { pops.push(1); }',
+    page.lift(SCRIPT, 'ringNewAgentMessages'),
+    'return { ring: ringNewAgentMessages, clear: () => { BUBBLE_LAST = 0; } };',
+  ].join('\n'));
+  return { pops, ...make(pops) };
+}
+
+test('#11485 sound: a muted agent\'s rise makes no pop; the same rise unmuted does', () => {
+  const muted = ringer();
+  muted.ring([row('bo', 0, { notify: 'muted' })]);
+  muted.ring([row('bo', 1, { notify: 'muted' })]);
+  assert.equal(muted.pops.length, 0, 'a muted agent popped');
+  const control = ringer();
+  control.ring([row('bo', 0)]);
+  control.ring([row('bo', 1)]);
+  assert.equal(control.pops.length, 1, 'CONTROL: an unmuted agent\'s rise did not pop');
+  // The muted one's baseline moved: unmuted now, the count it already had is not a pop.
+  muted.clear();
+  muted.ring([row('bo', 1)]);
+  assert.equal(muted.pops.length, 0, 'unmuting popped for what arrived while muted');
+});
+
+test('#11485 the chat header carries the mute button, off by default', () => {
+  const m = PAGE.match(/<button class="mutebtn" id="d-mute"[^>]*>/);
+  assert.ok(m, 'the mute button is missing from the chat header');
+  assert.match(m[0], /aria-pressed="false"/);
+  assert.match(m[0], /aria-label="Mute this agent's notifications"/);
+  // Beside read-aloud, in the same header row.
+  const conv = PAGE.indexOf('id="d-conv"');
+  const mute = PAGE.indexOf('id="d-mute"');
+  assert.ok(conv > -1 && mute > conv && mute - conv < 2000, 'the mute button is not beside read-aloud');
+});
