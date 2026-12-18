@@ -102648,7 +102648,6 @@ async function frConnSubmitCode() {
   const msg = document.getElementById('fr-sub-msg');
   const code = ((input && input.value) || '').trim();
   if (!code) { msg.textContent = 'Paste the code first.'; return; }
-  FR_CLAUDE_OWN_CODE = true;   // kosmos#11424
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/connect/code', {
@@ -102661,6 +102660,7 @@ async function frConnSubmitCode() {
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
+    FR_CLAUDE_OWN_CODE = true;   // kosmos#11424: set once the board has it, so nothing shown while it was on its way uses it up
   } catch (err) {
     FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
@@ -102738,7 +102738,9 @@ function frPaintConnect(st) {
   const box = document.getElementById('fr-sub');
   const msg = document.getElementById('fr-sub-msg');
   const phase = st && st.phase;
-  if (phase !== 'signin-awaiting-code') FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: the code was taken, or the sign-in is over
+  /* kosmos#11424: the sign-in moved past the code (connected, stuck, over). Not on `signin-completing`: the board says that as soon
+     as it has typed the code, and a refused code comes back after it, as `signin-awaiting-code` with a reason. */
+  if (phase !== 'signin-awaiting-code' && phase !== 'signin-completing') FR_CLAUDE_OWN_CODE = false;
   /* kosmos#4903 S5 (review 3): the link this paint shows, decided ONCE for every path (the repeat-paint path below
      too, which runs every second): on a cloud machine none while Claude is finishing, since the link is the primary
      button there and the screen says it is finishing. The Mac keeps its fallback link, as before. */
@@ -103492,7 +103494,8 @@ let FR_CONFIRM_OPENER = null;
 function frProviderPressed(opening) {
   frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;
   frCollapseProviders.opening = opening;
-  if (typeof FR_CLAUDE_OWN_CODE !== 'undefined') FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: a provider's Connect is the person moving on
+  // kosmos#11424: a provider's Connect is the person moving on. (typeof: the unit tests lift this function without the page's `let`.)
+  if (typeof FR_CLAUDE_OWN_CODE !== 'undefined') FR_CLAUDE_OWN_CODE = false;
   frCollapseProviders.left = false;
   return frCollapseProviders.seq;
 }

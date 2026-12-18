@@ -2217,7 +2217,8 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const submit = raw.slice(raw.indexOf('async function frConnSubmitCode()'), raw.indexOf('\n}\n', raw.indexOf('async function frConnSubmitCode()')));
-  assert.match(submit, /if \(!code\)[^\n]*\n\s*FR_CLAUDE_OWN_CODE = true;/, 'pressing "Use code" with a code is what marks it');
+  assert.match(submit, /msg\.textContent = 'Code sent\.';\n\s*FR_CLAUDE_OWN_CODE = true;/, 'a code the board has received is what marks it');
+  assert.ok(submit.indexOf('FR_CLAUDE_OWN_CODE = true') > submit.indexOf("fetch('/api/connect/code'"), 'set after the send, so nothing shown while it is on its way uses it up');
   assert.match(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it');
   assert.match(raw, /addEventListener\('focusin', frClaudeOwnCodeEnd, true\)/, 'the cursor moving into another form ends it');
   const w = new Function(`
@@ -2255,12 +2256,12 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 1, 'CONTROL: a press outside the other form leaves it');
   x = w(); x.press(); x.pressed(true); x.answered(); x.reveal();
   assert.equal(x.moves, 0, "a provider's Connect pressed since \"Use code\" ends it (the person moved on)");
-  x = w(); x.press(); x.answered(); frOpening(x); x.reveal();
+  x = w(); x.press(); x.answered(); x.opening(); x.reveal();
   assert.equal(x.moves, 0, 'another form on its way: the mark does not lift that part of the guard');
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
-  function frOpening(world) { world.opening(); }
   const paintAt = raw.indexOf('function frPaintConnect(st) {'); assert.ok(paintAt > 0, 'frPaintConnect is gone');
   const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
-  assert.match(paint, /if \(phase !== 'signin-awaiting-code'\) FR_CLAUDE_OWN_CODE = false;/, 'a code taken (or a sign-in over) ends the mark, so it cannot answer a later paint');
+  assert.match(paint, /if \(phase !== 'signin-awaiting-code' && phase !== 'signin-completing'\) FR_CLAUDE_OWN_CODE = false;/,
+    'the mark outlives `signin-completing` (the board says that before a refused code comes back) and ends once the sign-in is past the code');
 });
