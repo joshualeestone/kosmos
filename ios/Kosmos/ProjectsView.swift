@@ -89,7 +89,7 @@ final class RoomStore: ObservableObject {
     }
     @Published private(set) var pending: [String: [Pending]] = [:]
     @Published private(set) var notes: [String: String] = [:]
-    // kosmos#10858: per room, the kept post whose "has not got it yet" the room's reads take back (Board.roomHeldNext).
+    // kosmos#10858: per room, the kept post held for an agent, watched by the room's reads for a miss (Board.roomHeldNext).
     private var heldSay: [String: Board.HeldSay] = [:]
     // kosmos#10858 review 2: the line under the box when the held line wrote it, so the room can tell it from a line about
     // a post that did not go (the search's "sent while searching" line stays beside a held line).
@@ -205,8 +205,8 @@ final class RoomStore: ObservableObject {
     func enterOwnCompare(_ project: String) { ownCompare[project] = nil; ownSeq[project, default: 0] += 1; ownAsk[project] = nil }
     func ownSealLine(_ project: String) -> String? { Board.ownSealLine(ownCompare[project]?.compare, fedShown: client.fedShown) }
 
-    // kosmos#10858: after a read of the room, the held line follows its post: who has it now, who it did not reach within a
-    // day. Only while the line is still the one it wrote: a later line (another post, a refusal) is never replaced.
+    // kosmos#10858: after a read of the room, a held post that did not reach an agent within a day says so. Only while the
+    // line under the box is still the one the post left: a later line (another post, a refusal) is never replaced.
     private func heldSayCheck(_ project: String, rows: [Board.RoomRow]) {
         let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)
         heldSay[project] = step.track
@@ -563,11 +563,11 @@ final class RoomStore: ObservableObject {
             // A read that shows the post settles its bubble (inside loadRoom). Once a re-read has landed, the bubble
             // goes even if it did not match (the board's #6168: kept is kept); a re-read that failed leaves it, so a
             // kept post never disappears while the room cannot be read.
-            // kosmos#10858: a post held for an agent says so, in the board's words, and the room's reads take it back.
-            let held = Board.roomHeldSay(body: answerBody, note: note, names: names)
-            heldSay[project] = held
-            notes[project] = held?.said ?? note
-            heldLine[project] = held?.said
+            // kosmos#10858 (Josh 12-18, #11466): a post held for an agent is said as one that reached everyone; the room's
+            // reads watch it for an agent it never reached within a day.
+            heldSay[project] = Board.roomHeldSay(body: answerBody, note: note, names: names)
+            notes[project] = note
+            heldLine[project] = nil
             if await loadRoom(project) { pending[project]?.removeAll { $0.id == item.id } }
         case .refused, .unsure:
             let settledByRead = pending[project]?.contains(where: { $0.id == item.id }) != true

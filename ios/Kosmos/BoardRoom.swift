@@ -1497,29 +1497,29 @@ extension Board {
     // story; an unknown state reads as not confirmed. Names in name order (the board keeps the answer's order, which a
     // decoded dictionary does not).
     static func roomReceipt(_ outcomes: [String: String], names: [String: String]) -> String {
-        var placed: [String] = [], unconfirmed: [String] = [], couldNot: [String] = [], held: [String] = []
+        var placed: [String] = [], unconfirmed: [String] = [], couldNot: [String] = []
         for who in outcomes.keys.sorted() {
             let n = names[who] ?? who
             switch outcomes[who] {
-            case "placed": placed.append(n)
+            // kosmos#10858 (Josh 12-18, #11466): held (the computer gives it to the agent itself) counts as placed.
+            case "placed", "held": placed.append(n)
             case "could_not": couldNot.append(n)
-            case "held": held.append(n)
             default: unconfirmed.append(n)
             }
         }
         var bits: [String] = []
-        if !placed.isEmpty, !(unconfirmed.isEmpty && couldNot.isEmpty && held.isEmpty) { bits.append("Placed with " + joinNames(placed) + ".") }
+        if !placed.isEmpty, !(unconfirmed.isEmpty && couldNot.isEmpty) { bits.append("Placed with " + joinNames(placed) + ".") }
         if !unconfirmed.isEmpty { bits.append(joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent.") }
-        if !held.isEmpty { bits.append(joinNames(held) + (held.count == 1 ? " has" : " have") + " not got it yet; Kosmos passes it on as soon as it can.") }
         if !couldNot.isEmpty { bits.append(joinNames(couldNot) + " could not be reached.") }
         return bits.joined(separator: " ")
     }
 
     // kosmos#10858: a post the computer kept but holds for an agent (delivery.outcomes `held`, the board's #10782). The
-    // line under the box says so, and each later read of the room takes it back as the post reaches them (the board's
-    // pjHeldSayFrom/pjHeldSayNext, #10827). `said` is the line as last written, so a newer line is never replaced.
+    // line under the box says nothing of the wait (Josh 12-18, #11466); each later read of the room looks for an agent
+    // the post never reached within a day and says so. `said` is the line as last written, so a newer line is never
+    // replaced.
     struct HeldSay: Equatable {
-        // nil: the answer named no post, so the line is said and not followed (the board's pjHeldSayFrom returns null then).
+        // nil: the answer named no post, so nothing is followed.
         let id: String?
         var held: [String]
         let outcomes: [String: String]
@@ -1536,10 +1536,9 @@ extension Board {
         for (k, v) in d["outcomes"] as? [String: Any] ?? [:] { outcomes[k] = v as? String ?? "" }
         let held = outcomes.keys.filter { outcomes[$0] == "held" }.sorted()
         guard !held.isEmpty else { return nil }
-        let all = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
+        // Said as a post that reached everyone is: only its note, if it has one.
         let n = note ?? ""
-        let said = (all ? "Posted. " : "Posted, not to everyone. ") + roomReceipt(outcomes, names: names) + (n.isEmpty ? "" : " " + n)
-        return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: said)
+        return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: n)
     }
 
     // kosmos#10858 review 3: the search's "sent while searching" line stays beside the line under the box only when that
@@ -1554,28 +1553,23 @@ extension Board {
     // it; a tracker with no post id is not followed.
     static func roomHeldStep(_ track: HeldSay?, shown: String?, rows: [RoomRow], names: [String: String]) -> (track: HeldSay?, line: String?, changed: Bool) {
         guard let track, track.id != nil else { return (nil, shown, false) }
-        guard shown == track.said else { return (nil, shown, false) }
+        guard (shown ?? "") == track.said else { return (nil, shown, false) }
         guard let next = roomHeldNext(track, rows: rows, names: names) else { return (track, shown, false) }
         return (next.track, next.text.isEmpty ? nil : next.text, true)
     }
 
-    // What the line becomes after a read of `rows`, or nil when nothing changed. `text` "" clears the line; `track` nil
-    // ends the watching. A read that does not hold the post changes nothing. An agent in `given` has it now; in `missed`,
-    // it is said as the post says it; in none of the three (taken off the record), only its clause goes.
+    // What the line becomes after a read of `rows`, or nil when nothing changed. `track` nil ends the watching. A read
+    // that does not hold the post, or in which no held agent is in `missed`, changes nothing.
     static func roomHeldNext(_ track: HeldSay, rows: [RoomRow], names: [String: String]) -> (text: String, track: HeldSay?)? {
         guard let id = track.id, let row = rows.first(where: { $0.kind == .post && $0.id == id }) else { return nil }
         let still = track.held.filter { row.waiting.contains($0) }
         if still.count == track.held.count { return nil }
         let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
-        let got = track.held.filter { !still.contains($0) && row.given.contains($0) }
-        let lost = track.held.filter { !still.contains($0) && !got.contains($0) && row.missed.contains($0) }
-        let outcomes = track.outcomes.filter { !track.held.contains($0.key) || still.contains($0.key) }
-        let whole = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
-        let rest = roomReceipt(outcomes, names: names)
-        var bits: [String] = []
-        if (!rest.isEmpty && !whole) || !lost.isEmpty { bits.append("Posted, not to everyone.") }
-        if !got.isEmpty { bits.append(shown(got) + (got.count == 1 ? " has it now." : " have it now.")) }
-        if !lost.isEmpty { bits.append("This did not reach " + shown(lost) + " within a day.") }
+        // kosmos#10858 (Josh 12-18, #11466): an agent that got it is not announced; only one it never reached is.
+        let lost = track.held.filter { !still.contains($0) && row.missed.contains($0) }
+        guard !lost.isEmpty else { return nil }
+        let rest = roomReceipt(track.outcomes.filter { !lost.contains($0.key) }, names: names)
+        var bits = ["Posted, not to everyone.", "This did not reach " + shown(lost) + " within a day."]
         if !rest.isEmpty { bits.append(rest) }
         if !track.note.isEmpty { bits.append(track.note) }
         let text = bits.joined(separator: " ")
