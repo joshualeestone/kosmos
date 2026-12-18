@@ -434,14 +434,14 @@ struct ChatView: View {
                         let muted = client.isMuted(agent.session)
                         Button {
                             Task {
+                                let ran = !client.muting.contains(agent.session)   // a press while a save is out does nothing
                                 await client.toggleMute(agent.session)
-                                if let note = client.muteNote, client.muteNoteAgent == agent.session { UIAccessibility.post(notification: .announcement, argument: note) }
+                                if ran, let note = client.muteNote, client.muteNoteAgent == agent.session { UIAccessibility.post(notification: .announcement, argument: note) }
                             }
                         } label: {
                             Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
                                   systemImage: muted ? "bell" : "bell.slash")
                         }
-                        .disabled(client.muting.contains(agent.session))
                     }
                     Button {
                         // With the row already open it only puts the cursor back in the field.

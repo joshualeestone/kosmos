@@ -57,8 +57,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Search this conversation"].firstMatch.waitForExistence(timeout: 5), "Search this chat opened no field")
     }
     // kosmos#11485: a muted agent's menu offers Unmute, and the Agents list shows its bell-slash (said as "notifications
-    // muted"); another agent's row does not. KOSMOS_SAMPLE_MUTED mutes sample agents (the sample has no computer, so a
-    // press saves nothing). Screenshots, menu open and the list, are the design shots.
+    // muted"); another agent's row does not. KOSMOS_SAMPLE_MUTED mutes sample agents. Screenshots, menu open and the list, are the design shots.
     func testAMutedAgentsMenuOffersUnmute() throws {
         let app = launch(["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_MUTED": "dana"])
         let more = BarMenu.chatMore(app)
