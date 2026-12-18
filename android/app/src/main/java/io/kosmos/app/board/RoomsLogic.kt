@@ -971,9 +971,11 @@ object Rooms {
      * a held agent counts as placed): a post the Mac holds for an agent says nothing about it, then or as it reaches them.
      * The post is followed quietly all the same, so that one that never reaches an agent says so once the Mac gives up
      * (`missed`, after a day), as a failure. [said] is the line the room showed when this was last written (the post's
-     * own note, or null), so a newer line (another post, a refusal) is never replaced; [lost] the agents already said.
+     * own note, or null), so a newer line (another post, a refusal) is never replaced; [lost] the agents already said;
+     * [note] the post's own note, kept at the end of the failure line as the board keeps it (pjHeldSayNext).
      */
-    data class HeldSay(val id: String, val held: List<String>, val said: String?, val lost: List<String> = emptyList())
+    data class HeldSay(val id: String, val held: List<String>, val said: String?, val lost: List<String> = emptyList(),
+                       val note: String? = said)
 
     /** The quiet follower for a kept post's `delivery`, or null when it held nobody or named no post. */
     fun heldSay(delivery: Map<*, *>?, note: String?): HeldSay? {
@@ -1001,7 +1003,8 @@ object Rooms {
         val newlyLost = track.held.filter { it !in still && it !in row.given && it in row.missed }
         val lost = track.lost + newlyLost
         val line = if (newlyLost.isEmpty()) shown
-            else "Posted, not to everyone. This did not reach " + joinNames(lost.map { names[it] ?: it }) + " within a day."
+            else "Posted, not to everyone. This did not reach " + joinNames(lost.map { names[it] ?: it }) + " within a day." +
+                (track.note?.let { " $it" } ?: "")
         val next = if (still.isEmpty()) null else track.copy(held = still, said = line, lost = lost)
         return HeldStep(next, line, newlyLost.isNotEmpty())
     }

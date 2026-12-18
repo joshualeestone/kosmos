@@ -719,8 +719,13 @@ class RoomsLogicTest {
             step(standing(missed = listOf("eli")), shown = "Not posted. No."))
         // The post's own note shown, or typed over (an empty box), still lets the failure through.
         val noted = heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Note."""").held!!
-        assertEquals(lostEli, Rooms.heldStep(noted, "Note.", standing(missed = listOf("eli")), heldNames).line)
-        assertEquals(lostEli, Rooms.heldStep(noted, null, standing(missed = listOf("eli")), heldNames).line)
+        // ... and keeps that note after it, as the board does.
+        assertEquals("$lostEli Note.", Rooms.heldStep(noted, "Note.", standing(missed = listOf("eli")), heldNames).line)
+        assertEquals("$lostEli Note.", Rooms.heldStep(noted, null, standing(missed = listOf("eli")), heldNames).line)
+        val twice = Rooms.heldStep(noted.copy(held = listOf("eli", "gus")), "Note.", standing(missed = listOf("eli"), waiting = listOf("gus")), heldNames)
+        assertEquals("the note is said once, also after a second failure",
+            "Posted, not to everyone. This did not reach Eli and Gus within a day. Note.",
+            Rooms.heldStep(twice.track, twice.line, standing(missed = listOf("eli", "gus")), heldNames).line)
         assertEquals("a note left alone while it reaches them", Rooms.HeldStep(null, "Note.", false),
             Rooms.heldStep(noted, "Note.", standing(given = listOf("eli")), heldNames))
     }
@@ -731,7 +736,7 @@ class RoomsLogicTest {
         assertEquals(Rooms.HeldStep(t.copy(held = listOf("gus")), null, false), half)
         val lost = Rooms.heldStep(t, t.said, standing(missed = listOf("eli"), waiting = listOf("gus")), heldNames)
         assertEquals(lostEli, lost.line)
-        assertEquals(Rooms.HeldSay("m9", listOf("gus"), lostEli, listOf("eli")), lost.track)
+        assertEquals(Rooms.HeldSay("m9", listOf("gus"), lostEli, listOf("eli"), note = null), lost.track)
         val both = Rooms.heldStep(lost.track, lost.line, standing(missed = listOf("eli", "gus")), heldNames)
         assertEquals("an earlier failure is not dropped", Rooms.HeldStep(null, "Posted, not to everyone. This did not reach Eli and Gus within a day.", true), both)
         val quiet = Rooms.heldStep(lost.track, lost.line, standing(missed = listOf("eli"), given = listOf("gus")), heldNames)
