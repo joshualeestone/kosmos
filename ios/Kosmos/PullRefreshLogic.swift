@@ -8,6 +8,10 @@ import Foundation
 struct PullRefreshLogic: Equatable {
     /// How far to pull, in points, for a refresh to start on release. About what iOS's own needs.
     static let threshold: Double = 72
+    /// kosmos#11440: how close to its edge a list counts as back there once a refresh has ended. On iOS 17 a list came to
+    /// rest a fraction of a point past its end (hosted run 50199266372: "past the end 0", still settling), so the settling
+    /// never ended and the next pull was not counted. Less than a point past is at rest.
+    static let restSlack: Double = 1
     /// The space held open under the top of the list while the dots run.
     static let held: Double = 56
     /// The longest the space stays open, in seconds. The work may go on, but a person offline gets the list back.
@@ -52,7 +56,7 @@ struct PullRefreshLogic: Equatable {
         case .refreshing:
             return false
         case .settling:
-            if pulled <= 0 { phase = .idle }
+            if pulled < Self.restSlack { phase = .idle }
             return false
         case .idle, .pulling:
             guard pulled > 0 else { phase = .idle; return false }

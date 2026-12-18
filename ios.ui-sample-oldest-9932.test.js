@@ -85,13 +85,13 @@ test('kosmos#9932: the ios-oldest job fails unless every test passed, and runs o
   assert.ok(/schedule:/.test(WF) && /workflow_dispatch:/.test(WF), 'not nightly and by hand');
 });
 
-// kosmos#11349 (review 7), kosmos#11440: the checks excused below iOS 18 are exactly the 2 the drag fix did not cure (a second
-// end pull, a room jump). A call added to any other test would silently excuse it on the oldest runtime. Text only, so it
+// kosmos#11349 (review 7), kosmos#11440: the checks excused below iOS 18 are exactly the one still failing there (a room jump;
+// the second end pull was fixed by kosmos#11440's rest slack). A call added to any other test would silently excuse it on the oldest runtime. Text only, so it
 // runs on Windows too.
-test('kosmos#11440: knownToFailBelowIOS18 excuses exactly the 2 listed checks, not strictly', () => {
+test('kosmos#11440: knownToFailBelowIOS18 excuses exactly the listed check, not strictly', () => {
   const dir = path.join(__dirname, 'ios', 'KosmosUITests');
   const want = {
-    EndPullUITests: 1, RoomListUITests: 1,
+    RoomListUITests: 1,
   };
   const got = {};
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.swift') && n !== 'KnownBelowIOS18.swift')) {
