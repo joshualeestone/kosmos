@@ -257,6 +257,12 @@ enum Giphy {
     static func looking() -> String { "Looking for a GIF…" }
     static func showing(_ words: String) -> String { "Showing a GIF for \"\(words)\". Send, Shuffle or Cancel." }
     static let stillSending = "Sending, one moment."
+    /// A GIF post the room refused: the reason, ended as a sentence, and how to send one again (the computer's verdict).
+    static func notSentAgain(_ line: String) -> String {
+        var s = line.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+        if let last = s.last, !".?!".contains(last) { s += "." }
+        return s + " To send a GIF again, type /giphy again."
+    }
     static func nothing(_ words: String) -> String { "No GIF found for \"\(words)\". Cancel and try other words." }
     static func noMore(_ words: String, holding: Bool) -> String {
         "No more GIFs for \"\(words)\"." + (holding ? " You can still send this one, or Shuffle to start again from the first." : " Shuffle starts again from the first.")

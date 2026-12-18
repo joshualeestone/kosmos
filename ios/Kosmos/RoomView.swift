@@ -2446,10 +2446,18 @@ struct RoomView: View {
                                  guard giphySession == session else { return false }
                                  // A room post goes on its way and says what became of it in the room, as any post does.
                                  await store.post((reply?.lead ?? "") + copied.text, to: project.id, replyTo: reply?.to,
-                                                  files: [Board.Attached(id: copied.id, name: copied.name)])
+                                                  files: [Board.Attached(id: copied.id, name: copied.name)], gif: true)
                                  return true
                              },
-                             close: { if giphySession == session { giphyWords = nil; giphyReply = nil } })
+                             close: { sent in
+                                 guard giphySession == session else { return }
+                                 // A Cancel gives back the Reply it took, its @-mention leading the box again.
+                                 if !sent, replying == nil, let reply, reply.to != nil || !reply.lead.isEmpty {
+                                     replying = reply.to
+                                     if !reply.lead.isEmpty, draft.isEmpty { draft = reply.lead; replyMention = reply.lead }
+                                 }
+                                 giphyWords = nil; giphyReply = nil
+                             })
                     .id(session)
                     .padding(.bottom, 6)
             }
