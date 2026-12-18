@@ -103160,7 +103160,7 @@ function frClaudeOwnCode() {
   // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way (kept for later).
   if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
   /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
-     It ends on the next frame (in a tab the browser is drawing; a hidden one keeps it until a paint past the code clears it). */
+     It ends on the next frame the browser draws. */
   if (FR_CLAUDE_OWN_CODE === true) {
     FR_CLAUDE_OWN_CODE = 'used';
     requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
@@ -103246,7 +103246,7 @@ function frPayClaude() {
 }
 function frClaudeInView() {
   const line = frClaudeOwedLine();
-  if (line && FR_CLAUDE_OWED_CODE !== null && !frClaudeSees(document.getElementById('fr-sub'))) return false;   // kosmos#11424
+  if (line && FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST && !frClaudeSees(document.getElementById('fr-sub'))) return false;   // kosmos#11424
   return frClaudeSees(document.getElementById(line ? 'fr-sub-msg' : 'fr-sub'));
 }
 function frClaudeSees(box) {

@@ -1032,7 +1032,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
-    let FR_CONN_PAINTS = 0;   // kosmos#11424
+    let FR_CONN_PAINTS = 0, FR_CLAUDE_OWN_CODE = false;   // kosmos#11424
     const frOpenFormLine = () => null;
     function frSawClaude() {}
     function frClaudeInView() { return false; }
@@ -2293,4 +2293,23 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
   assert.match(paint, /if \(phase !== 'signin-awaiting-code' && phase !== 'signin-completing'\) FR_CLAUDE_OWN_CODE = false;/,
     'the mark outlives `signin-completing` (the board says that before a refused code comes back) and ends once the sign-in is past the code');
+});
+
+test('kosmos#11424: a refused Cancel line counts as seen without the code step once the box no longer shows that step', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const at = raw.indexOf('function frClaudeInView('); assert.ok(at > 0, 'frClaudeInView is gone');
+  const src = raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  const view = (owedCode, last, seen) => new Function('owedCode', 'last', 'seen', `
+    const FR_CLAUDE_OWED_CODE = owedCode, FR_CONN_LAST = last;
+    const frClaudeOwedLine = () => true;
+    const document = { getElementById: (id) => ({ id }) };
+    const frClaudeSees = (el) => seen.includes(el.id);
+    ${src}
+    return frClaudeInView();`)(owedCode, last, seen);
+  const code = 'signin-awaiting-code|no';
+  assert.equal(view(code, code, ['fr-sub-msg']), false, 'CONTROL: the box still shows the code step, so the line alone is not the box seen');
+  assert.equal(view(code, code, ['fr-sub-msg', 'fr-sub']), true, 'CONTROL: the line and the code step both in view is seen');
+  assert.equal(view(code, 'connected|', ['fr-sub-msg']), true, 'the box has moved past that code step: the line alone is what is owed, and it is seen');
+  assert.equal(view(null, code, ['fr-sub-msg']), true, 'no code step kept: the line alone is seen');
+  assert.equal(view(code, 'connected|', []), false, 'CONTROL: nothing in view is not seen');
 });
