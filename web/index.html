@@ -2747,6 +2747,11 @@ a.worldsw-row:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -
    ghost of the avatar you can drop on the desktop, and the chart's drag never
    begins. Both halves: the attribute on the image and the property on it. */
 .orgmap .face img, .orgmap .hub img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
+/* kosmos#11467 (Josh 12-18): no picture, icon or tile in the app can be picked up and carried around as a see-through
+   copy, which feels like a web page. Text stays selectable. Something meant to be dragged (a [draggable="true"]
+   project row) still is: the drag comes from it, not from the picture inside it. The dragstart guard below covers
+   browsers without this property. */
+img, svg, a, video, canvas { -webkit-user-drag: none; }
 .orgmap .onode.dragging, .orgmap .hub.dragging { cursor: grabbing; z-index: 3; }
 .orgmap .hub { z-index: 1; }
 /* A hovered node's callout must paint over the person's hub, which sits at
@@ -23444,6 +23449,16 @@ function showStepUpAsk(body, key) {
   words.textContent = '';
   setTimeout(() => { words.textContent = body.error; }, 0);
 }
+/* kosmos#11467: the dragstart half of the no-drag rule (the CSS above has the other). A drag that starts on a
+   picture, an icon, a link or a media element is refused, unless it is inside something meant to be dragged. A drag of
+   selected text starts on text and is left alone, and nothing here touches dropping a file into the app. */
+function noDragSource(target) {
+  const el = target && target.nodeType === 1 ? target : (target && target.parentElement) || null;
+  if (!el || !el.closest) return false;
+  if (el.closest('[draggable="true"]')) return false;
+  return Boolean(el.closest('img, svg, a, video, canvas, picture'));
+}
+document.addEventListener('dragstart', (e) => { if (noDragSource(e.target)) e.preventDefault(); }, true);
 document.addEventListener('click', (e) => {
   if (e.target && e.target.closest && e.target.closest('#stepup-close')) { hideStepUpAsk(); stepUpFocusAway(); if (typeof forgetStepUpReturn === 'function') forgetStepUpReturn(); }
 });
