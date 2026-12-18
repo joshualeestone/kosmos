@@ -161,7 +161,7 @@ function connectionOf(r, who, fix) {
   }
   if (r.sharedKey) {
     const shared = 'its own sign-in or key is gone from its folder, but this computer\'s shared ' + r.providerName + ' key can stand in for it';
-    return unlisted(shared, r.folderGone ? 'this computer\'s shared ' + r.providerName + ' key stands in for it, but its own folder is no longer on this computer, so it needs adding again to have a key of its own' : shared);
+    return unlisted(shared, r.folderGone ? 'its folder is gone. A shared key keeps it working for now' : shared);
   }
   const gone = 'its sign-in or key is no longer on this computer';
   /* `reason` says the most specific true thing (a Gemini folder only ever holds a key; a folder that is gone is gone);
