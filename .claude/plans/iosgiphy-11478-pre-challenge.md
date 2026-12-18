@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosgiphy-11478
-diff_hash: 02cc1e99f138f989817982809de6318da15ab422233d41ce19d93c7dc700e8f1
+diff_hash: 54eddaec4ef1defb5ac85cae12a66ca226b9a4a93865dcf17fa3c81b0207d60d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T19:38:38Z
-iterations: 8
+timestamp: 2026-12-18T20:29:17Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** Yes (iteration 8's one new finding was deferred; 8 rounds is the fleet's review cap)
-**Total findings:** 17 actionable (1 BLOCKER, 16 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 15 | **Deferred:** 2 | **Asked (awaiting user):** 0
+**Iterations:** 9
+**Converged:** Yes (no BLOCKER left open; past the fleet's 8-round cap, WARNINGs go to the follow-up branch giphyfollow-11478)
+**Total findings:** 19 actionable (2 BLOCKERs, 17 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 16 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -89,6 +89,18 @@ converged: true
 - [NIT] replace path loses the mention; dictation before the /giphy return; one-line request; ternary tuple
 **Converged** — no new actionable finding left open.
 
+#### CI after iteration 8 (counted as a BLOCKER, which reopens the cap)
+**Source:** the composer logic suite on a hosted Mac (`ios.board-parity-7084.test.js`), run 50373565318
+- [BLOCKER] ios/Kosmos/ChatView.swift:2257 and ios/Kosmos/RoomView.swift:2712 — `send()` cleared the box on /giphy before `dictation.stop()` (kosmos#7268 order check, FAIL 2 of 128) --> FIXED (5d0fabe79c): /giphy stops dictation first. The check's logic reproduced locally: FAIL on 739f61715a, PASS on 5d0fabe79c.
+
+#### Iteration 9
+**Reviewer model:** opus (whole branch, nothing marked settled)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 7 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/ChatView.swift:2260 — /giphy clears the box without setting `lastSent`, so a keyboard's late refill (kosmos#7348) can bring the command back --> DEFERRED to giphyfollow-11478 (the 8-round cap: WARNINGs past it go to the follow-up), confirmed against the code
+- [NIT] press-in-air plus notSentAgain gives two instructions; /giphy checked after the press guard; a delivery refusal shows the failed bubble; Cancel restores the mention; cutOff race on reappear; the ASCII comment omits -_.; maxWords counts characters
+**Converged** — no BLOCKER open.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -113,7 +125,9 @@ converged: true
 | 18 | 6 | WARNING | ios/Kosmos/ChatView.swift:54 | SELF | kept-back chat GIF lost silently | FIXED | b75bdf3435 |
 | 19 | 7 | WARNING | ios/Kosmos/ChatView.swift:600 | BRANCH | account change kept the preview (chat) | FIXED | e62848356c |
 | 20 | 7 | WARNING | ios/Kosmos/RoomView.swift:449 | BRANCH | account change kept the preview (room) | FIXED | e62848356c |
-| 21 | 8 | WARNING | ios/Kosmos/ChatView.swift:2257 | BRANCH | refusal line not cleared on edit | DEFERRED | 8-round cap; stale line only; follow-up on the card |
+| 21 | 8 | WARNING | ios/Kosmos/ChatView.swift:2257 | BRANCH | refusal line not cleared on edit | DEFERRED | fixed on giphyfollow-11478 |
+| 22 | CI | BLOCKER | ios/Kosmos/ChatView.swift:2257 | BRANCH | /giphy cleared the box before dictation.stop() | FIXED | 5d0fabe79c |
+| 23 | 9 | WARNING | ios/Kosmos/ChatView.swift:2260 | BRANCH | /giphy does not set lastSent | DEFERRED | to giphyfollow-11478 |
 
 ### NITs (non-blocking, across all iterations)
 - Frames decoded on the main actor (iterations 1, 4, 5, 7)
@@ -130,4 +144,4 @@ converged: true
 - The two new request sites are in server.ios-routes-6838.test.js (5 of 5 pass)
 - No compile problem found at the iOS 16 target across eight readings
 
-ITER_COMMITS: 48cfbe3cb36f6ecf6e2a32a77c4888ee12e66a31 42d8916d35cf5879fa6b9c5004363782ebd6c222 dfca1c78e86d1e54462ffb0154df5200b52843fd e6f596294e6089eed96a8a09953763716b8bfc89 f2e71ebf9d0bebbe0360c4f836e3caaab8e9b02a b75bdf3435cf37a3033aad5e83a47e022feb4c11 e62848356c2ee3dc9f8bbe3b394f52fbd5ca7cc2 
+ITER_COMMITS: 48cfbe3cb36f6ecf6e2a32a77c4888ee12e66a31 42d8916d35cf5879fa6b9c5004363782ebd6c222 dfca1c78e86d1e54462ffb0154df5200b52843fd e6f596294e6089eed96a8a09953763716b8bfc89 f2e71ebf9d0bebbe0360c4f836e3caaab8e9b02a b75bdf3435cf37a3033aad5e83a47e022feb4c11 e62848356c2ee3dc9f8bbe3b394f52fbd5ca7cc2 5d0fabe79c92092bba701cd77e3eac3c3c6a4986 
