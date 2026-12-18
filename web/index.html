@@ -49310,12 +49310,19 @@ function holdFloorOnResize(el) {
       if (seenSizes.has(e.target) && seenSizes.get(e.target) !== h) changed = true;
       seenSizes.set(e.target, h);
     }
-    if (changed) putReaderBack();
+    if (!changed) return;
+    /* kosmos#11480 (Josh 2026-12-18 11:59: "It popped up but it was hidden behind the black bar area and so was your
+       avatar. I couldn't see that I hit the reaction to it."): a row that grows in place (a reaction added, a reply
+       count, a delivery line) changes no box size, so the observer below never ran and the newest row's new height went
+       under the composer. A reader at the newest message follows it down; one reading back is held as before. */
+    if (el.__wasOnFloor !== false && el.clientHeight) { el.scrollTop = el.scrollHeight; el.__wasOnFloor = true; return; }
+    putReaderBack();
   }) : null;
   el.__watchPictures = () => {
     if (!pictureSizes) return;
     pictureSizes.disconnect();
     el.querySelectorAll('img').forEach((im) => pictureSizes.observe(im));
+    el.querySelectorAll('[data-mid]').forEach((r) => pictureSizes.observe(r));   // kosmos#11480: and each row, for a row that grows
   };
   el.addEventListener('load', holdReader, true);
   el.addEventListener('error', holdReader, true);
