@@ -98,6 +98,30 @@ class AgentsPoller(
         pictures?.cancel()
     }
 
+    /**
+     * kosmos#11485: the bell. Shows the other level at once, saves it through the Mac's PUT /api/agent-notify, then
+     * takes the level from the answer (Agents.muteAnswered). Ignored while a save for this agent is in the air. After
+     * the hold, the list's row decides again (each read also drops old holds, so a save whose caller went away still
+     * lets go).
+     */
+    suspend fun toggleMute(session: String) {
+        val mac = _state.value.listMac ?: return
+        val want = !Agents.isMuted(_state.value, session)
+        _state.value = Agents.muteStarted(_state.value, session, want, now()) ?: return
+        val reply = try {
+            guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
+        } catch (e: CancellationException) {
+            // The save's caller went away mid-save: the outcome is unknown, so the row decides at the next read.
+            _state.value = _state.value.copy(muting = _state.value.muting - session, muteHeld = _state.value.muteHeld - session)
+            throw e
+        }
+        _state.value = Agents.muteAnswered(_state.value, mac, session, want, reply, now())
+        sleep(Agents.muteHoldMs)
+        _state.value = Agents.pruneMuteHolds(_state.value, now())
+    }
+
+    fun dismissMuteNote() { _state.value = Agents.muteNoteDismissed(_state.value) }
+
     /** A read whose cookie or request throws (the WebView's cookie jar mid-update, or no WebView provider) is a miss
      *  (status 0), never a crash, as RoomsPoller's reads. */
     private suspend fun guarded(read: suspend () -> BoardReply?): BoardReply? = try {

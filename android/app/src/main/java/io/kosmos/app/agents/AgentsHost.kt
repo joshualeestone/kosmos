@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,11 +40,13 @@ import io.kosmos.app.board.AgentsPoller
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.chat.ChatHost
+import io.kosmos.app.chat.ChatMute
 import io.kosmos.app.chat.rememberChatPoller
 import io.kosmos.app.push.NotifyAskStore
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -80,6 +83,8 @@ fun AgentsHost(
     modifier: Modifier = Modifier,
 ) {
     var runs by remember { mutableIntStateOf(0) }   // Try again starts a new run
+    // kosmos#11485: a mute save runs here, not in the chat, so closing the chat does not cancel it.
+    val muteScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     var foreground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     DisposableEffect(lifecycleOwner) {
@@ -169,6 +174,17 @@ fun AgentsHost(
             // buttons says where to answer (Chat.askingNow). A session gone from the list waits on nothing.
             waiting = agent?.let(Chat::waitsOnAnswer) == true,
             approval = agent?.awaitingApproval == true,
+            // kosmos#11485: the bell saves through the list's poller, in the host's scope, so a save goes on if the chat
+            // closes; a session gone from the list has nothing to save against.
+            mute = agent?.let {
+                ChatMute(
+                    muted = Agents.isMuted(state, it.session),
+                    saving = it.session in state.muting,
+                    note = state.muteNote?.takeIf { n -> n.session == it.session }?.words,
+                    onToggle = { muteScope.launch { poller.toggleMute(it.session) } },
+                    onDismissNote = { poller.dismissMuteNote() },
+                )
+            },
             modifier = modifier,
         )
     } else if (Agents.listShown(agentsTab, state)) {
@@ -182,6 +198,11 @@ fun AgentsHost(
             modifier = modifier,
             notifyAsk = notifyAsk,
             listState = listState,
+            muted = state.feed.agents.filter { Agents.isMuted(state, it.session) }.map { it.session }.toSet(),
+            muteNote = state.muteNote?.let { n ->
+                (state.feed.agents.firstOrNull { it.session == n.session }?.name ?: n.session) + ": " + n.words
+            },
+            onDismissMuteNote = { poller.dismissMuteNote() },
         )
     }
 }
