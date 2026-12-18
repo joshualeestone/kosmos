@@ -90703,6 +90703,9 @@ function openProject(id) {
      survives Back because nothing but this function writes it. */
   const switching = PJ_LAST_OPENED !== id;
   PJ_LAST_OPENED = id;
+  /* kosmos#11191 review: a project opened again starts on its messages, so they are marked read here (pjMarkSeen skips
+     a project whose work is showing). Before pjMarkSeen, for that reason. */
+  if (fedEntering) { TLV_OPEN = null; TLV_ROOM = null; }
   pjMarkSeen(id);
   if (switching) { TK_LIST_HTML = null; }
   // Every arrival is a move, including re-opening the same project: a verdict
@@ -90719,7 +90722,6 @@ function openProject(id) {
      makes the class unreachable: no navigation order can miss it,
      because there is nothing left to do at navigation time. The restore
      below is the only other half. */
-  if (fedEntering) { TLV_OPEN = null; TLV_ROOM = null; }   // kosmos#11191 review: a project opened again starts on its messages
   PJ_CURRENT = id;
   // G1: whether the "+" is a menu comes with this project's members answer. fedMembersReset (above, for a new project)
   // left no answer, which is "not known", so it is a menu again now, rather than keeping the last project's state
