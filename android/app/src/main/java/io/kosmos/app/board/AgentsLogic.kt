@@ -929,11 +929,11 @@ object Agents {
      * The save's answer, for [mac] as it was when pressed. A 200 whose list can be read decides the level, and the row
      * takes it; anything else is not saved, and the bell goes back. Either way the level is held for [muteHoldMs], so a
      * read already in the air cannot flip it. An answer for a list no longer shown (another Mac, a signed-out session)
-     * only ends the save.
+     * changes nothing: that list's state was reset when it went, and a save there for the same name is not this one.
      */
     fun muteAnswered(state: TabState, mac: String, session: String, want: Boolean, reply: BoardReply?, now: Long): TabState {
+        if (state.listMac != mac) return state
         val done = state.copy(muting = state.muting - session)
-        if (state.listMac != mac) return done.copy(muteHeld = done.muteHeld - session)
         val saved = if (reply?.status == 200) parseMuted(reply.body) else null
         if (saved != null) {
             val nowMuted = session in saved
@@ -950,10 +950,10 @@ object Agents {
         )
     }
 
-    /** Drops the holds [muteHoldMs] old (or from a clock that went back), then a note whose agent now shows the level the
-     *  person asked for. */
+    /** Drops the holds [muteHoldMs] old (or from a clock that went back), never one whose save is still in the air, then a
+     *  note whose agent now shows the level the person asked for. */
     fun pruneMuteHolds(state: TabState, now: Long): TabState {
-        val held = state.muteHeld.filterValues { now - it.at in 0 until muteHoldMs }
+        val held = state.muteHeld.filter { (session, h) -> session in state.muting || now - h.at in 0 until muteHoldMs }
         val pruned = if (held.size == state.muteHeld.size) state else state.copy(muteHeld = held)
         return clearMuteNoteIfLanded(pruned)
     }

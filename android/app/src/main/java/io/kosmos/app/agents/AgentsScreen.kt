@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -215,6 +216,7 @@ private fun AgentList(
             Text(
                 muteNote, color = p.primary, fontSize = 13.sp,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                    .heightIn(min = 48.dp)
                     .background(p.banner, RoundedCornerShape(10.dp))
                     .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismissMuteNote)
                     .semantics { liveRegion = LiveRegionMode.Polite }
