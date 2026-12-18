@@ -459,15 +459,17 @@ struct ChatView: View {
                     }
                     // kosmos#11485: mute this agent's notifications, the desktop chat header's bell in words. The same
                     // setting on the computer; a save that fails says so here and in the banner above the chat.
-                    let muted = client.isMuted(agent.session)
-                    Button {
-                        Task {
-                            await client.toggleMute(agent.session)
-                            if let note = client.muteNote, client.muteNoteAgent == agent.session { UIAccessibility.post(notification: .announcement, argument: note) }
+                    if client.canMute {
+                        let muted = client.isMuted(agent.session)
+                        Button {
+                            Task {
+                                await client.toggleMute(agent.session)
+                                if let note = client.muteNote, client.muteNoteAgent == agent.session { UIAccessibility.post(notification: .announcement, argument: note) }
+                            }
+                        } label: {
+                            Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
+                                  systemImage: muted ? "bell" : "bell.slash")
                         }
-                    } label: {
-                        Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
-                              systemImage: muted ? "bell" : "bell.slash")
                     }
                     // kosmos#11644 (#11642): Talk mode lives in the header, never the input box (Josh 10-09 on Conversation mode).
                     Button { toggleTalk() } label: {
