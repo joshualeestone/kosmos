@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: unsentfiles-11488
-diff_hash: 444f664cee518f32ed86eccb7d6bd17880836a6e6fd591b29666b985cf018f33
-validation: focused, local, on main 0cc4a81617 (tools/pre-pr.sh PASSED on bb62cc332c: 99 test files and the gates, 1536 tests, 0 fail; attachments.unsent-11488.test.js 12/12; server.attachment-stream-6734, engine/attachments and server.attachment-marks-10471 44/44; eight of nine mutants fail the new tests, and the ninth is redundant). The full suite runs on the PR's CI.
+diff_hash: b19e1b2907fba132a9d030fbae5132c6d03537d8793e7d78f50c39d796459324
+validation: focused, local, on main 0cc4a81617 (tools/pre-pr.sh PASSED on bb62cc332c: 99 test files and the gates, 1536 tests, 0 fail; attachments.unsent-11488.test.js 12/12; server.attachment-stream-6734, engine/attachments and server.attachment-marks-10471 44/44; eight of nine mutants fail the new tests, and the ninth is redundant). After CI found server.orgenroll-5531's start() pin pushed past its 4000-character window, the block moved below the org lines (commit 7a4c14bd22); that test and this card's pass, 55/55. The full suite runs on the PR's CI.
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-18T20:23:46Z
+timestamp: 2026-12-18T20:44:22Z
 iterations: 2
 converged: true
 ---
