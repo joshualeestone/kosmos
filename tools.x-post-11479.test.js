@@ -356,7 +356,7 @@ test('#11481: a passing 429, 500 or 504 is waited out; too many in a row stop', 
   const five = [500, 500, 500, 500, 500];
   // Ten blips pass only because the 404 between them resets the count.
   assert.equal(await x.authorize(f, { fetchFn: okFetch([429, 500, 504, 500, 500, 404, ...five]), say: () => {}, sleep: async () => {} }), true);
-  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 429\/500\/504 6 times in a row \(last: 500\)/);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn: okFetch([500, 500, 500, 500, 500, 500]), say: () => {}, sleep: async () => {} }), /HTTP 429\/500\/504 6 times with no normal answer between \(last: 500\)/);
 });
 
 test('#11481: a token answer with no scope saves nothing', async () => {
@@ -411,7 +411,7 @@ test('#11481: a thrown request between callback errors neither counts nor resets
   // 500, throw, then five more 500s: six errors in a row (the throw is not counted, and it does not reset).
   let n = 0;
   const fetchFn = async () => { n += 1; if (n === 2) throw new Error('network'); return res(500, {}); };
-  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {} }), /6 times in a row/);
+  await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {} }), /6 times with no normal answer between/);
   assert.equal(n, 7);
 });
 
@@ -425,5 +425,6 @@ test('#11481: a 429 is not counted as a possibly lost answer; a space after the 
   let n = 0;
   const fetchFn = async () => { n += 1; return res(n === 1 ? 429 : 404, {}); };
   await assert.rejects(x.authorize(credsFile(), { fetchFn, say: () => {}, sleep: async () => {}, waitMs: 5 }), (e) => /nobody used the link\)/.test(e.message));
+  assert.ok(n >= 1, 'the 429 was actually answered');
   assert.equal(await x.authorize(credsFile('X_EXPECTED_USERNAME=@ InstallKosmos\n'), { fetchFn: okFetch([]), say: () => {}, sleep: async () => {} }), true);
 });
