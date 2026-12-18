@@ -280,3 +280,64 @@ test('a wrong account whose name starts with a digit is still named', async () =
   const f = credsFile();
   await assert.rejects(x.authorize(f, { fetchFn: signInFetch('9lives'), say: () => {}, sleep: async () => {} }), /approved by @9lives/);
 });
+
+test('post: an empty or whitespace-only file is refused before any network call', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt\n');
+  for (const body of ['', '  \n\t\n']) {
+    const tf = path.join(path.dirname(f), 'post.txt'); fs.writeFileSync(tf, body);
+    await assert.rejects(x.post(f, tf, 'Josh', { fetchFn: async () => { throw new Error('no call'); }, say: () => {} }), /post file is empty/);
+  }
+});
+
+test('post: an id X answers that is not a number is refused, never printed', async () => {
+  const f = credsFile('X_REFRESH_TOKEN=rt\n');
+  const tf = path.join(path.dirname(f), 'post.txt'); fs.writeFileSync(tf, 'hello');
+  const said = [];
+  const fetchFn = async (url) => (url.endsWith('/oauth2/token') ? res(200, { access_token: 'at', refresh_token: 'rt-2' }) : res(201, { data: { id: '12 posted 999' } }));
+  await assert.rejects(x.post(f, tf, 'Josh', { fetchFn, say: (s) => said.push(s) }), /id this tool does not recognise/);
+  assert.equal(said.length, 0);
+});
+
+test('authorize: a code exchange with no answer says the code is spent', async () => {
+  const f = credsFile();
+  const fetchFn = async (url) => { if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' }); throw new Error('network'); };
+  await assert.rejects(x.authorize(f, { fetchFn, say: () => {}, sleep: async () => {} }), /code exchange; the code is spent/);
+});
+
+function grantFetch(scope, username = 'InstallKosmos') {
+  return async (url) => {
+    if (url.endsWith('/api/x-callback')) return res(200, { code: 'c' });
+    if (url.endsWith('/oauth2/token')) return res(200, { access_token: 'at', refresh_token: 'rt-1', scope });
+    if (url.endsWith('/users/me')) return res(200, { data: { username } });
+    throw new Error('unexpected ' + url);
+  };
+}
+
+test('authorize: a grant missing tweet.write saves nothing', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: grantFetch('tweet.read users.read offline.access'), say: () => {}, sleep: async () => {} }), /granted no tweet\.write/);
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, undefined);
+});
+
+test('authorize: an expected name written with @ still matches', async () => {
+  const f = credsFile('X_EXPECTED_USERNAME=@InstallKosmos\n');
+  await x.authorize(f, { fetchFn: grantFetch(x.SCOPES), say: () => {}, sleep: async () => {} });
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-1');
+});
+
+test('authorize: waits for a running post to release the lock instead of losing the approval', async () => {
+  const f = credsFile();
+  const lock = fs.realpathSync(f) + '.lock';
+  fs.writeFileSync(lock, String(process.pid));
+  let waits = 0;
+  const sleep = async () => { waits += 1; if (waits === 3) fs.unlinkSync(lock); };
+  await x.authorize(f, { fetchFn: grantFetch(x.SCOPES), say: () => {}, sleep });
+  assert.equal(x.readCreds(f).X_REFRESH_TOKEN, 'rt-1');
+  assert.ok(waits >= 3);
+});
+
+test('an outside error word is always behind the tool\'s own words, so it cannot pose as a result line', async () => {
+  const f = credsFile();
+  await assert.rejects(x.authorize(f, { fetchFn: async () => res(200, { error: 'posted 999' }), say: () => {}, sleep: async () => {} }),
+    (e) => e.message.startsWith('X said the sign-in did not go ahead: '));
+});

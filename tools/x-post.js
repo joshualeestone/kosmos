@@ -39,8 +39,12 @@ const SCOPES = 'tweet.read tweet.write users.read offline.access';
 const MAX_POST = 280;
 /** Every request gives up after this, so a hung connection cannot outlast the wait. */
 const REQUEST_MS = 30 * 1000;
+/** authorize waits this long, this many times, for a running post to let go of the lock before saving. */
+const LOCK_WAIT_MS = 1000;
+const LOCK_TRIES = 60;
 
-/** A word from outside (X, the callback) is printed only if it looks like an error name. */
+/** A word from outside (X, the callback) is printed only if it is plain words (letters, digits, spaces, dots,
+ *  hyphens, at most 64), and always after this tool's own prefix, on stderr: never control bytes or a new line. */
 const word = (v) => (typeof v === 'string' && /^[A-Za-z_][A-Za-z0-9_ .-]{0,63}$/.test(v) ? v : '(unrecognised)');
 const handle = (v) => (typeof v === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(v) ? v : '(unrecognised)');
 
@@ -156,10 +160,23 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
         const mj = await m.json();
         me = mj && mj.data && typeof mj.data.username === 'string' ? mj.data.username : null;
       } catch { me = null; }
-      const want = creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME;
+      const want = (creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME).replace(/^@/, '');
       if (!me) throw new Error('could not read which X account signed in, so nothing was saved: start again');
       if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + handle(me) + ', not @' + handle(want) + ': nothing was saved; start again signed in as @' + handle(want));
-      await withLock(file, async () => writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token));
+      if (typeof t.scope === 'string') {
+        const got = t.scope.split(/\s+/);
+        const missing = SCOPES.split(' ').filter((w) => !got.includes(w));
+        if (missing.length) throw new Error('X granted no ' + missing.join(', ') + ': nothing was saved; check the app\'s permissions on X, then start again');
+      }
+      // A post holds the lock for seconds; the code is already spent, so wait for it rather than lose the approval.
+      for (let i = 0; ; i += 1) {
+        try { await withLock(file, async () => writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token)); break; } catch (e) {
+          if (!(e && /^another x-post run/.test(e.message)) || i >= LOCK_TRIES) {
+            throw new Error('the approval went through but its token could not be saved (' + (e && e.message) + '); the code is spent: start again for a new link');
+          }
+          await sleep(LOCK_WAIT_MS);
+        }
+      }
       const scope = typeof t.scope === 'string' && /^[a-z.]+( [a-z.]+)*$/.test(t.scope) ? t.scope : 'not stated';
       say('Connected as @' + handle(me) + ': X_REFRESH_TOKEN written to the creds file (scopes: ' + scope + ')');
       return true;
