@@ -33695,6 +33695,9 @@ function acctLapsedRows(unlisted) {
     .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
     .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i }));
 }
+/* The folders whose Add a new key panel the person has open. A follow-up read rebuilds the list (an open, EMPTY panel
+   does not hold it still), so the panels are reopened from here rather than closing under the person (round 2). */
+const ACCT_REPLACE_OPEN = new Set();
 function acctLapsedRowHtml(a) {
   const route = ACCT_LAPSED_ROUTE[a.provider];
   const isGrok = route === 'grok';
@@ -33703,37 +33706,42 @@ function acctLapsedRowHtml(a) {
     ? (a.usedBy.length === 1 ? a.usedBy[0] + ' uses it.' : a.usedBy.slice(0, 3).join(', ') + (a.usedBy.length > 3 ? ' and ' + (a.usedBy.length - 3) + ' more' : '') + ' use it.')
     : '';
   const canReplace = !a.unreadable && !a.folderUnsure;
-  /* The board's own sentence, without its "To fix it ... in Settings > AI Models" tail (this IS that place) and
-     without its ", and Ada uses it" tail (the row's tag already names who uses it, so it is not said twice). */
-  const why = String((a.connection && a.connection.because) || '')
-    .replace(/\s*To fix it,[^.]*\.\s*$/, '')
-    .replace(/,? and [^,.]+(?:,[^,.]+)*(?: and \d+ more)? uses? it\.?\s*$/, '');
-  const because = why ? acctReplaceSentence(why) : '';   // the board's clause, shown as a sentence (#1199's one helper)
-  const missing = isGrok ? 'Sign-in or key missing' : 'Key missing';
-  /* A row that can take a key carries its why in the pill (the screen reader's copy in .vh); one that cannot shows it
-     as a visible line instead, so the pill there says no more than its word (read once, not twice). */
-  const pill = canReplace && a.connection && a.connection.badge === 'signed_out'
-    ? '<span class="acct-none" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>' + missing + '<span class="vh"> (' + esc(because) + ')</span></span>'
-    : canReplace
-      ? '<span class="acct-unknown" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>Could not be checked<span class="vh"> (' + esc(because) + ')</span></span>'
-      : '<span class="acct-unknown"><span class="dot" aria-hidden="true"></span>Could not be checked</span>';
+  const c = a.connection || {};
+  /* The board's bare reason (signedoutaccounts connectionOf `reason`): no "who uses it" (the tag says that) and no
+     "To fix it ... in Settings > AI Models" (this IS that place), so it is drawn as given, never taken apart. */
+  const because = typeof c.reason === 'string' && c.reason ? acctReplaceSentence(c.reason) : '';
+  const signedOut = c.badge === 'signed_out';
+  const dot = '<span class="dot" aria-hidden="true"></span>';
+  /* Signed out: the pill says it, and its why goes in the title and the screen reader's copy. Anything else (a shared
+     key standing in, a shared key or the default folder Kosmos could not read, a folder it could not read) is
+     uncertain, and the why is what the person needs, so it is a visible line and the pill says no more than its word
+     (read once, not twice). */
+  const word = signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing') : (a.sharedKey && !a.sharedKeyUnsure ? 'Shared key in use' : 'Could not be checked');
+  const pill = signedOut
+    ? '<span class="acct-none"' + (because ? ' title="' + esc(because) + '"' : '') + '>' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
+    : '<span class="acct-unknown">' + dot + word + '</span>';
+  const whyLine = !signedOut && because ? '<p class="dhint">' + esc(because) + '</p>' : '';
   // Unique per row (two folders can share a basename under different parents).
   const fieldId = 'acct-replace-key-' + route + '-' + a.lapsedIndex;
   const panelId = 'acct-replace-panel-' + route + '-' + a.lapsedIndex;
+  const open = canReplace && ACCT_REPLACE_OPEN.has(a.dir);
   /* "API key account" only where that is known: a Gemini folder holds only a key; a Grok one may have held a sign-in. */
   const tag = canReplace && !isGrok ? 'API key account' : (a.providerName || 'This') + ' account';
+  /* data-replace-field and data-replace-save carry the folder, so the list's focus restore (it finds the focused control
+     again by its first data-* attribute and value) lands on THIS row's field, not the first row's. */
   return '<div class="acct-box" data-lapsed-row="' + esc(route) + '"><div class="acct-box-top"><div class="acct-who"><b>' + esc(who) + '</b>'
     + '<span class="acct-tag"> ' + esc(tag) + (users ? ', ' + esc(users) : '') + '</span></div>'
     + pill + '</div>'
+    + whyLine
     + (canReplace
       ? '<div class="acct-actions"><button class="acct-reauth" type="button" data-replace-key="' + esc(a.dir) + '" data-replace-route="' + esc(route) + '"'
-        + ' aria-expanded="false" aria-controls="' + esc(panelId) + '" aria-label="' + esc('Add a new key (' + who + ')') + '">Add a new key</button></div>'
-        + '<div class="acct-replace" id="' + esc(panelId) + '" data-replace-for="' + esc(a.dir) + '" hidden>'
+        + ' aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="' + esc(panelId) + '" aria-label="' + esc('Add a new key (' + who + ')') + '">Add a new key</button></div>'
+        + '<div class="acct-replace" id="' + esc(panelId) + '" data-replace-for="' + esc(a.dir) + '"' + (open ? '' : ' hidden') + '>'
         + '<label for="' + esc(fieldId) + '">New ' + (isGrok ? 'xAI' : 'Google AI Studio') + ' key</label> '
-        + '<input id="' + esc(fieldId) + '" type="password" autocomplete="new-password" spellcheck="false" data-replace-field="1"> '
-        + '<button type="button" class="acct-reauth" data-replace-save="1">Save key</button>'
+        + '<input id="' + esc(fieldId) + '" type="password" autocomplete="new-password" spellcheck="false" data-replace-field="' + esc(a.dir) + '"> '
+        + '<button type="button" class="acct-reauth" data-replace-save="' + esc(a.dir) + '">Save key</button>'
         + '<p class="dhint" role="status" data-replace-msg="1"></p></div>'
-      : '<p class="dhint">' + esc(because) + '</p>')
+      : '')
     + '</div>';
 }
 /* Wires the Add a new key rows after a repaint. A sentence for a row that a repaint has since replaced goes to the
@@ -33751,7 +33759,8 @@ function acctWireLapsedRows(box) {
     btn.addEventListener('click', () => {
       panel.hidden = !panel.hidden;
       btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
-      if (!panel.hidden) field.focus();
+      if (panel.hidden) { ACCT_REPLACE_OPEN.delete(dir); field.value = ''; say.textContent = ''; }   // a closed panel keeps no key
+      else { ACCT_REPLACE_OPEN.add(dir); field.focus(); }
     });
     /* The list's status line: every writer cancels the pending write first (the ONE TIMER rule below), and a line
        after the whole list is scrolled to and the list focused, since a disabled Save already dropped focus. */
@@ -33771,6 +33780,7 @@ function acctWireLapsedRows(box) {
       save.disabled = true;
       say.textContent = 'Checking the key with ' + (route === 'grok' ? 'xAI' : 'Google') + '…';
       const nothing = 'We could not put that key on the account, so nothing was changed.';
+      let saved = '';
       try {
         const res = await fetch('/api/accounts/' + route + '/key', {
           method: 'POST',
@@ -33780,18 +33790,24 @@ function acctWireLapsedRows(box) {
         const out = await res.json().catch(() => null);
         if (!res.ok) throw new Error((out && typeof out.error === 'string' && out.error) ? acctReplaceSentence(out.error) : nothing);
         field.value = '';
+        ACCT_REPLACE_OPEN.delete(dir);
         const done = (out && typeof out.because === 'string' && out.because) || 'The new key is saved.';
         const unchecked = out && out.account && out.account.connection && out.account.connection.state !== 'connected'
           ? ' The provider did not confirm it just now, so it is not yet known to work.' : '';
-        say.textContent = done + unchecked;
-        await paintAccounts();
-        listSay(done + unchecked);
+        saved = done + unchecked;
+        say.textContent = saved;
       } catch (err) {
         const text = String((err && err.message) || nothing);
         if (say.isConnected) { say.textContent = text; save.disabled = false; field.focus(); }
         else listSay(text);   // the row was repainted meanwhile: say it where the person can still see it
       } finally {
         save.disabled = false;
+      }
+      /* The repaint is outside the try: the key IS saved by now, so a repaint that fails must not read as a failed
+         save (round 2). The sentence still reaches the person either way. */
+      if (saved) {
+        try { await paintAccounts(); } catch { /* the list says it could not be read; the sentence below still lands */ }
+        listSay(saved);
       }
     };
     save.addEventListener('click', send);
