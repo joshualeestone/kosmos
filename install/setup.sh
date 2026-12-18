@@ -2394,8 +2394,9 @@ uninstall() {
     # From the account's real home, not $HOME: a run sandboxed by HOME alone still reaches the real tmux server
     # (it is keyed on the user id, not on HOME), and its own "default" folder would otherwise pass. No answer: no kill.
     # Normalised as KOSMOS_HOME is (repeated and trailing slashes), so a real install always compares equal.
-    # On Linux nothing is stopped yet: each agent's systemd unit (Restart=always) is not removed by this uninstall
-    # and would start a stopped agent again in 10 seconds (kosmos#10846).
+    # kosmos#11447: Linux too. Each agent's systemd unit (Restart=always) used to bring a stopped session back in 10
+    # seconds, so Linux was skipped; _kosmos_linux_remove_agent_units (#10846) now disables and removes those units
+    # before this sweep runs. The real home comes from dscl on macOS and from getent on Linux.
     # ⚠️ KOSMOS_UNINSTALL_TMUX_SOCKET lifts every guard below, so it must only ever name a private test server: one
     # that is this account's default server (compared as files, so /tmp and /private/tmp are the same) is refused.
     if [ -n "${KOSMOS_UNINSTALL_TMUX_SOCKET:-}" ]; then
@@ -2406,11 +2407,14 @@ uninstall() {
       done
       info "using the tmux server at $KOSMOS_UNINSTALL_TMUX_SOCKET (KOSMOS_UNINSTALL_TMUX_SOCKET is set)"
       _kt_kill=yes
-    elif [ "$(uname -s)" != Darwin ]; then
-      info "running agents are not stopped on Linux yet; end their tmux sessions by hand if they still run"
     elif [ -z "${AGENT_WORKFORCE_LAUNCH:-}${AGENT_WORKFORCE_SYSTEMD_DIR:-}${KOSMOS_APP_DIR:-}${KOSMOS_SYS_APP_DIR:-}${KOSMOS_HOME_APP_DIR:-}" ]; then
       # The local node only, on purpose: an account with no local record gets no answer and nothing is stopped.
-      _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
+      if [ "$(uname -s)" = Darwin ]; then
+        _kt_real_home="$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')" || _kt_real_home=""
+      else
+        # By uid, not name (USER and id -un can differ under su); the sixth field of the passwd entry is the home.
+        _kt_real_home="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)" || _kt_real_home=""
+      fi
       _kt_default_home="$(printf '%s' "${_kt_real_home%/}/.local/share/kosmos" | /usr/bin/tr -s '/')"
       if [ -z "$_kt_real_home" ]; then
         info "running agents are not stopped: this account's home folder could not be read; end their tmux sessions by hand if they still run"
