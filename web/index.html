@@ -53251,10 +53251,11 @@ function paintDetailState(card) {
 /* kosmos#11485: the chat header's mute button. The board keeps the setting (PUT /api/agent-notify), so every screen
    reading this board agrees; the open agent's row carries it back on the next poll. A status answer the board wrote
    before the save can still land after it, so the level just chosen is held for AGENT_MUTE_HOLD_MS (agentMutedNow) and
-   the button and the list's bell-slash read that, not the late row. The button is disabled only while its own agent's
-   save is in flight. */
-let AGENT_MUTE_INFLIGHT = '';   // the session whose save is in flight, or ''
-let AGENT_MUTE_HELD = new Map();   // session -> { notify, at } of its last press
+   the button and the list's bell-slash read that, not the late row. Each agent's save runs on its own: the button is
+   disabled only while the open agent's save is in flight. var, not let: a call before this line has run finds
+   undefined rather than throwing. */
+var AGENT_MUTE_INFLIGHT = new Set();   // sessions whose save is in flight
+var AGENT_MUTE_HELD = new Map();       // session -> { notify, at } of its last press
 const AGENT_MUTE_HOLD_MS = 8000;
 function agentMutedNow(a) {
   if (!a) return false;
@@ -53272,7 +53273,7 @@ function agentMutePaint() {
   const b = document.getElementById('d-mute');
   if (!b) return;
   const on = agentMutedNow(agentMuteRow());
-  b.disabled = !!AGENT_MUTE_INFLIGHT && !!CURRENT && CURRENT.sessionName === AGENT_MUTE_INFLIGHT;
+  b.disabled = !!CURRENT && AGENT_MUTE_INFLIGHT.has(CURRENT.sessionName);
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.setAttribute('aria-label', on ? "Unmute this agent's notifications" : "Mute this agent's notifications");
   b.title = on ? 'Notifications muted' : 'Mute notifications';
@@ -53280,10 +53281,10 @@ function agentMutePaint() {
 async function agentMuteToggle() {
   const b = document.getElementById('d-mute');
   const a = agentMuteRow();
-  if (!b || !a || !a.sessionName || AGENT_MUTE_INFLIGHT) return;
+  if (!b || !a || !a.sessionName || AGENT_MUTE_INFLIGHT.has(a.sessionName)) return;
   const name = a.sessionName;
   const want = agentMutedNow(a) ? 'all' : 'muted';
-  AGENT_MUTE_INFLIGHT = name;
+  AGENT_MUTE_INFLIGHT.add(name);
   AGENT_MUTE_HELD.set(name, { notify: want, at: Date.now() });
   agentMutePaint();
   let ok = false;
@@ -53291,7 +53292,7 @@ async function agentMuteToggle() {
     const r = await fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: want }) });
     ok = r.ok;
   } catch { ok = false; }
-  AGENT_MUTE_INFLIGHT = '';
+  AGENT_MUTE_INFLIGHT.delete(name);
   if (ok) {
     AGENT_MUTE_HELD.set(name, { notify: want, at: Date.now() });
     for (const row of new Set([a, CURRENT, ...(Array.isArray(LAST) ? LAST : [])].filter((x) => x && x.sessionName === name))) {
@@ -80364,6 +80365,11 @@ function ringNewMessages(projects) {
     if (nowMs - BUBBLE_LAST >= 250) { BUBBLE_LAST = nowMs; playBubblePop(); }
   }
 }
+/* kosmos#11485 (Splinter's review): a muted agent carries a small bell-slash after its name in the agent list and on
+   its card, so a person can see who is muted without opening each chat. No words on screen; the label is for screen
+   readers. */
+const AGENT_MUTED_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>';
+function mutedMark(a) { return a && (typeof agentMutedNow === 'function' ? agentMutedNow(a) : a.notify === 'muted') ? '<span class="amuted" role="img" aria-label="Notifications muted" title="Notifications muted">' + AGENT_MUTED_SVG + '</span>' : ''; }
 /* #3301 (Josh 2026-09-19): a new AGENT message rings the same pop as a project message.
    Agent DMs are the a.dmUnread channel (the "Messages" tile / dmBadge); until now only a
    PROJECT unread rise rang. Same shape as ringNewMessages: track each agent's unread
@@ -80375,11 +80381,6 @@ function ringNewMessages(projects) {
    agent (which zeroes its unread) is not heard as a message and its own messages while you
    read them do not pop. A muted agent (kosmos#11485, a.notify === 'muted') never pops: its baseline still updates, so
    unmuting it later does not ring what arrived meanwhile. The master toggle governs all other new-message sound. */
-/* kosmos#11485 (Splinter's review): a muted agent carries a small bell-slash after its name in the agent list and on
-   its card, so a person can see who is muted without opening each chat. No words on screen; the label is for screen
-   readers. */
-const AGENT_MUTED_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>';
-function mutedMark(a) { return a && (typeof agentMutedNow === 'function' ? agentMutedNow(a) : a.notify === 'muted') ? '<span class="amuted" role="img" aria-label="Notifications muted" title="Notifications muted">' + AGENT_MUTED_SVG + '</span>' : ''; }
 let AGENT_DM_SEEN = null;   // null until the first load baselines it
 function ringNewAgentMessages(agents) {
   const prevSeen = AGENT_DM_SEEN;   // null on the first load -> baseline only, no ring
