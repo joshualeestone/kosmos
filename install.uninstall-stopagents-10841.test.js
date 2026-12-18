@@ -391,6 +391,21 @@ test('A SECOND INSTALL: outside the default folder nothing is stopped, on macOS 
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
 
+test('LINUX UNITS LEFT: a unit for another install, or one that could not be stopped, keeps its session from the sweep (kosmos#11447, SOURCE pin)', () => {
+  /* Not run end to end here: the unit step runs only on Linux. Its two "leave it" branches must put the session on
+     _kt_other, as the plist loop does for another install's job, or the sweep stops a session whose unit
+     (Restart=always) starts it again in 10 seconds, and counts it stopped. Proven on a real Linux user manager by the
+     #11447 probe; this pins the two lines. */
+  const sh = fs.readFileSync(SETUP, 'utf8');
+  const at = sh.indexOf('_kosmos_linux_remove_agent_units() {');
+  const fn = sh.slice(at, sh.indexOf('\n}\n', at));
+  assert.ok(at > -1, 'the Linux unit step is gone');
+  assert.match(fn, /_au_session="\$\(printf '%b' "\$_name"\)"/, 'the session name is no longer read back from the unit name');
+  assert.match(fn, /info "leaving the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'another install\'s unit no longer leaves its session');
+  assert.match(fn, /info "could not stop the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'a kept unit no longer leaves its session');
+  assert.match(sh, /case "\n\$_kt_left\$_kt_other" in \*"\n\$_sname\n"\*\) continue ;; esac/, 'the sweep no longer skips the sessions on _kt_other');
+});
+
 test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both removed, it still stops that session last', { skip: SKIP }, (t) => {
   /* sudo, env -i or a wrapper can drop both variables; read as "outside", the job loop would end this run's own
      session halfway through. The session is found by the run's own process ancestry. */
