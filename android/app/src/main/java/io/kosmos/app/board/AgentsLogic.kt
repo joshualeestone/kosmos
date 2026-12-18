@@ -717,8 +717,9 @@ object Agents {
         if (mac == null || mac == state.seenMac) return state
         // A chat for the Mac it settles on is kept: one put back after a recreation ([chatRestored]) arrives before the
         // board's first page settles. A chat for another Mac goes, as the rest of the state does.
+        // muteSeq carries on, so a save from before the move can never share a number with one after it.
         return TabState(seenMac = mac, boardOver = state.boardOver, handBack = state.handBack, load = state.load,
-            chat = state.chat?.takeIf { it.mac == mac })
+            chat = state.chat?.takeIf { it.mac == mac }, muteSeq = state.muteSeq)
     }
 
     /** The Mac the read loop asks: the list's own, else the one the board is on. */
