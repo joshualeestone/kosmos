@@ -49237,8 +49237,8 @@ function holdFloorOnResize(el) {
      An engine with scroll anchoring holds them on its own; a WebKit without it (the Mac app runs on the Mac's own
      WebKit, back to macOS 13.5) does not. So when a picture in the box loads or fails, a reader who is not at the newest
      message is put back on the message they were on, where they had it; when it is still there nothing is written (a
-     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is left to pinToBottom and the
-     resize hold above. Capture phase, because load and error do not bubble. Rows stamped data-mid are held: the direct
+     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is kept there by the size
+     observer below (kosmos#11480), pinToBottom and the resize hold. Capture phase, because load and error do not bubble. Rows stamped data-mid are held: the direct
      conversation's (dmRow) and a project room's (pjRoomRow, #3743), so both boxes get it.
      web.picture-hold-11094.test.js and docs/browser-checks/render-dm-picture-hold-11094.js break each rule.
      ⚠️ HELD BY THE FIRST MESSAGE THAT STARTS IN VIEW, not threadAnchor's row cut off at the top: that row's own picture
@@ -49315,7 +49315,13 @@ function holdFloorOnResize(el) {
        avatar. I couldn't see that I hit the reaction to it."): a row that grows in place (a reaction added, a reply
        count, a delivery line) changes no box size, so the observer below never ran and the newest row's new height went
        under the composer. A reader at the newest message follows it down; one reading back is held as before. */
-    if (el.__wasOnFloor !== false && el.clientHeight) { el.scrollTop = el.scrollHeight; el.__wasOnFloor = true; return; }
+    if (el.__wasOnFloor !== false && el.clientHeight) {
+      /* Written only when the floor moved away by a pixel or more: a write mid-scroll can stop a trackpad's momentum,
+         and a reader a few pixels into scrolling up still counts as at the floor (review 1). */
+      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) el.scrollTop = el.scrollHeight;
+      el.__wasOnFloor = true;
+      return;
+    }
     putReaderBack();
   }) : null;
   el.__watchPictures = () => {
