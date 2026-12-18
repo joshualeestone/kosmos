@@ -593,7 +593,8 @@ struct AgentsView: View {
             if let note = client.muteNote {
                 Section {
                     Button { client.clearMuteNote() } label: {
-                        Text(note).font(.footnote).foregroundColor(Palette.primary).frame(maxWidth: .infinity, alignment: .leading)
+                        // Named here: the list is not the chat it was pressed in.
+                        Text(client.agents.first { $0.session == client.muteNoteAgent }.map { "\($0.name): \(note)" } ?? note).font(.footnote).foregroundColor(Palette.primary).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Dismisses this message")
