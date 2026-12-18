@@ -441,6 +441,7 @@ struct ChatView: View {
                             Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
                                   systemImage: muted ? "bell" : "bell.slash")
                         }
+                        .disabled(client.muting.contains(agent.session))
                     }
                     Button {
                         // With the row already open it only puts the cursor back in the field.

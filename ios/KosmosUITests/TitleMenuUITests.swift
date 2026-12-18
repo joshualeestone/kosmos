@@ -59,7 +59,7 @@ final class TitleMenuUITests: XCTestCase {
     // kosmos#11485: a muted agent's menu offers Unmute, and the Agents list shows its bell-slash (said as "notifications
     // muted"); another agent's row does not. KOSMOS_SAMPLE_MUTED mutes sample agents (the sample has no computer, so a
     // press saves nothing). Screenshots, menu open and the list, are the design shots.
-    func testAMutedAgentSaysSoInTheMenuAndTheList() throws {
+    func testAMutedAgentsMenuOffersUnmute() throws {
         let app = launch(["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_MUTED": "dana"])
         let more = BarMenu.chatMore(app)
         XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open")
@@ -67,14 +67,13 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Unmute notifications"].waitForExistence(timeout: 5), "a muted agent's menu has no Unmute notifications")
         XCTAssertFalse(app.buttons["Mute notifications"].exists, "a muted agent's menu still offers Mute")
         shot(app, "11485 muted menu")
-        app.buttons["Search this chat"].tap()   // closes the menu
-        let back = app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), "no Back button")
-        back.tap()
+    }
+    func testAMutedAgentsRowSaysSo() throws {
+        let app = launch(["KOSMOS_SAMPLE_MUTED": "dana"])   // the sample opens on the Agents list
         let list = app.collectionViews.matching(identifier: "agents-list").firstMatch
         let dana = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Dana")).firstMatch
         let cleo = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Cleo")).firstMatch
-        XCTAssertTrue(dana.waitForExistence(timeout: 10), "Dana's row is not showing")
+        XCTAssertTrue(dana.waitForExistence(timeout: 30), "Dana's row is not showing")
         XCTAssertTrue(dana.label.contains("notifications muted"), "Dana's row does not say it is muted: \(dana.label)")
         XCTAssertTrue(cleo.waitForExistence(timeout: 5) && !cleo.label.contains("notifications muted"), "CONTROL: an unmuted agent's row says muted: \(cleo.label)")
         shot(app, "11485 muted list")

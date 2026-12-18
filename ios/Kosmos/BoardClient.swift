@@ -404,7 +404,9 @@ final class BoardClient: ObservableObject {
                 muteNoteAgent = session
             }
         } else {
-            holdMute(session, !want)   // back to the level it had, held so a lagging row cannot undo that either
+            // No answer, or one that cannot be read: whether it saved is unknown. Show the level it had, and let the row
+            // (after the hold) say what the computer holds.
+            holdMute(session, !want)
             muteNote = Board.muteFailure(muted: want, status: answer?.1.statusCode ?? 0, data: answer?.0)
             muteNoteAgent = session
         }
@@ -431,6 +433,8 @@ final class BoardClient: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(Self.muteHoldSeconds * 1_000_000_000))
             guard let self, self.muteHeld[session]?.at == at else { return }
             self.muteHeld[session] = nil
+            // A failure note whose press did land after all (the row now shows the opposite of the level held) is cleared.
+            if self.muteNoteAgent == session, self.agents.first(where: { $0.session == session })?.muted == !muted { self.clearMuteNote() }
         }
     }
 
