@@ -887,6 +887,7 @@ struct ChatList: UIViewRepresentable {
             // Review 2: any ask replaces one still kept, whatever becomes of this one (a row that is not here, a finger on
             // the list), or the older ask would run later over the newer one.
             goToPending = nil
+            ChatView.trace("DIAG11440 go(to: \(id)) tracking \(list?.isTracking ?? false) dragging \(list?.isDragging ?? false) decel \(list?.isDecelerating ?? false) here \(source?.indexPath(for: id) != nil)", ring: false)
             guard let list, let source, !Self.afterNewest.contains(id), let ip = source.indexPath(for: id) else {
                 ChatView.trace("uikit list: go to a row that is not here", ring: false); return false
             }
@@ -1441,6 +1442,7 @@ struct ChatList: UIViewRepresentable {
         }
         // kosmos#9644 step 2: after the rows of this update are in (the row may have come with them), and after a jump to
         // the newest asked for in the same update: the go-to is the later ask.
+        if let g = goTo { ChatView.trace("DIAG11440 update: goTo n \(g.n) id \(g.id), list's n \(co.goToN)", ring: false) }
         if let g = goTo, g.n != co.goToN {
             co.goToN = g.n
             #if DEBUG

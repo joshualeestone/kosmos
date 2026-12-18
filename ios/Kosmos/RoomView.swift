@@ -1495,9 +1495,10 @@ struct RoomView: View {
             roomNewest &+= 1
         }
         .onChange(of: jumpTo) { id in
+            ChatView.trace("DIAG11440 new-list onChange jumpTo \(id ?? "nil")", ring: false)
             guard let id else { return }
             jumpTo = nil
-            replyJump(id) { roomGoTo = id; roomGoToCount &+= 1 }
+            replyJump(id) { ChatView.trace("DIAG11440 go asked, count \(roomGoToCount &+ 1)", ring: false); roomGoTo = id; roomGoToCount &+= 1 }
         }
         .onChange(of: rows.isEmpty) { empty in
             guard !empty else { return }
@@ -2153,7 +2154,7 @@ struct RoomView: View {
                                typing = true
                            },
                            openAgent: { if let a = store.agent(row.from) { chatAgent = a } },
-                           jump: { if let id = row.replyTo { jumpTo = id } },
+                           jump: { ChatView.trace("DIAG11440 reply jump tapped, to \(row.replyTo ?? "none")", ring: false); if let id = row.replyTo { jumpTo = id } },
                            delete: { Task { _ = await store.delete(row, in: project.id) } },
                            report: {
                                Task {

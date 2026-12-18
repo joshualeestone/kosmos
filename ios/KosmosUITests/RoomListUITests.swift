@@ -342,7 +342,6 @@ final class RoomListUITests: XCTestCase {
     // kosmos#9644 slice 2: in the paged room the newest post answers post 101, the first page's oldest. Its "the message this
     // answers" jump takes the reader there: post 101 on screen, and still 2 s later (no late move back to the newest).
     func testRoomOnTheNewListJumpsToTheMessageAReplyAnswers() throws {
-        knownToFailBelowIOS18("no drag here; cause unproven, passed once")   // kosmos#11440
         let (app, list, box) = try Self.open(self, paged: true)
         XCTAssertTrue(Self.onScreenWithin(10, Self.post(list, 150), list, box).0, "the room did not open on its newest post")
         let target = Self.post(list, 101)
@@ -442,6 +441,7 @@ final class RoomListUITests: XCTestCase {
                                  "KOSMOS_SAMPLE_ROOM_KEEPPOST": "1"]   // the sample room otherwise drops a post at once
         app.launchEnvironment.merge(extra) { _, new in new }
         if paged { app.launchEnvironment["KOSMOS_SAMPLE_ROOM_PAGED"] = "1" }
+        if ProcessInfo.processInfo.environment["KOSMOS_UI_TRACE"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_TRACE"] = "1" }   // DIAG11440
         if archive { app.launchEnvironment["KOSMOS_SAMPLE_ARCHIVE"] = "1" }
         // The control arm, passed through from the runner's environment (TEST_RUNNER_ prefix stripped by xcodebuild).
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOARCHIVEBACK"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOARCHIVEBACK"] = "1" }
