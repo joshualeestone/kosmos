@@ -85,6 +85,29 @@ test('kosmos#9932: the ios-oldest job fails unless every test passed, and runs o
   assert.ok(/schedule:/.test(WF) && /workflow_dispatch:/.test(WF), 'not nightly and by hand');
 });
 
+// kosmos#11397: when iOS 17.5 cannot be downloaded the job tests nothing and says so, instead of falling back to a newer
+// runtime where checks fail on unchanged code. Text only, so it runs on Windows too.
+test('kosmos#11397: ios-oldest tries only iOS 17.5, and without it skips the UI step and says it could not test', () => {
+  const dl = WF.match(/\n {6}- name: download[^\n]*\n {8}id: runtime\n {8}run: \|\n([\s\S]*?)\n {6}- name:/);
+  assert.ok(dl, 'no download step with id runtime');
+  const body = dl[1];
+  assert.deepEqual([...body.matchAll(/-downloadPlatform iOS -buildVersion ([0-9.]+)/g)].map((m) => m[1]), ['17.5'],
+    'the download tries a runtime other than 17.5 (a newer one is not the oldest iOS)');
+  assert.equal((body.match(/-downloadPlatform/g) || []).length, 1, 'a second download (a fallback) is back');
+  assert.ok(!/\bfor v in\b/.test(body) && !/\b18\.\d/.test(body), 'a fallback to a newer runtime is back');
+  assert.ok(/then\n\s+echo "tested=true" >> "\$GITHUB_OUTPUT"/.test(body), 'a download does not mark the run tested');
+  assert.ok(/else\n\s+echo "tested=false" >> "\$GITHUB_OUTPUT"/.test(body), 'a failed download does not mark the run untested');
+  assert.ok(/::warning::could not test the oldest iOS/.test(body) && /NOT TESTED: could not test the oldest iOS/.test(body),
+    'a failed download does not say it could not test the oldest iOS');
+  assert.ok(!/\bexit\s+[1-9]/.test(body) && !/::error::/.test(body), 'a failed download makes the job red again');
+  const ui = WF.match(/\n {6}- name: keyboard and chat list on the oldest iOS runtime[^\n]*\n {8}if: (.*)\n/);
+  assert.ok(ui, 'the UI step runs even when the oldest iOS could not be downloaded');
+  assert.equal(ui[1], "${{ steps.runtime.outputs.tested == 'true' }}");
+  // Review 1: green only when the checks were drawn on 17.5 (ui-sample.sh prints "ui-sample: <phone> on iOS-17-5, ...").
+  assert.ok(/grep -qE '\^ui-sample: \[\^ \]\+ on iOS-17-5,' "\$RUNNER_TEMP\/ui-oldest\.log" \\\n\s+\|\| \{ echo "::error::[^"]*"; exit 1; \}/.test(WF),
+    'the UI step can go green on a runtime other than 17.5');
+});
+
 // kosmos#11349 (review 7), kosmos#11440: the checks excused below iOS 18 are exactly the one still failing there (a room jump;
 // the second end pull is no longer excused, since kosmos#11440's rest slack). A call added to any other test would silently excuse it on
 // the oldest runtime. Text only, so it runs on Windows too.
