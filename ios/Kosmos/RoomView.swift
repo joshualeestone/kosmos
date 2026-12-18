@@ -2702,7 +2702,7 @@ struct RoomView: View {
         // leads the GIF's line, as on the computer.
         let lead = replyMention.flatMap { m in draft.hasPrefix(m) && Giphy.command(String(draft.dropFirst(m.count))) != nil ? m : nil } ?? ""
         if let words = Giphy.command(String(draft.dropFirst(lead.count))) {
-            // As every refused Send here: an edit to the words takes the line away (the onChange on draft).
+            // `blocked`, as postOrSayWhy sets it: the onChange on draft takes the line away on an edit.
             if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why); return }
             client.attachLine[attachKey] = nil
             giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
