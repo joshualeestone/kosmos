@@ -196,12 +196,14 @@ module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVer
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
 if (require.main === module && process.argv[2] === 'pick') {
-  const [, , , name, own, given, other] = process.argv;
+  const [, , , name, own, given, other, shape] = process.argv;
   if (!own) process.exit(0);
   const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
   // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
   try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
+  // The agent's own arguments in a shape the merge does not take (the supervisor says odd): own copy, nothing written.
+  if (got.copy === 'held' && shape === 'odd') got = { bin: own, copy: 'own', version: got.version, why: WHY.ARGS_SHAPE };
   // A held start without its settings file would let the person's own settings turn the updater on: own copy instead.
   const settings = got.copy === 'held' ? noUpdateSettings(opts.root, name, other || null) : null;
   if (got.copy === 'held' && !settings) got = { bin: own, copy: 'own', version: got.version, why: WHY.NO_SETTINGS };

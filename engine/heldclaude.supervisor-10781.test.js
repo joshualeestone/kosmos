@@ -181,10 +181,12 @@ test('#10781: the supervisor asks engine/heldclaude.js for the program right bef
   assert.equal(held.read('ann', { root: app }).why, held.WHY.NO_SETTINGS, 'the fallback left no reason on the board');
   // Review 2026-12-16: the merge reads PERM_ARGS[1] as its one file, so a PERM_ARGS of any other shape is never replaced:
   // the own copy starts with every one of its arguments, and the board says why. CONTROL above: (--settings <file>) is held.
+  fs.rmSync(path.join(app, 'settings', 'ann.json'), { force: true });
   const odd = execFileSync('/bin/bash', ['-c', 'set -u\n' + HD + 'SESSION=ann\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\nPERM_ARGS=(--settings "$4" --extra x)\n' + m[1] + 'printf "%s|" "$CLAUDE" ${PERM_ARGS[@]+"${PERM_ARGS[@]}"} -- ${HELD_ARGS[@]+"${HELD_ARGS[@]}"}', 'x', OWN, __dirname, process.execPath, perm],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data, HOME: path.join(SANDBOX, 'home') } });
   assert.equal(odd, OWN + '|--settings|' + perm + '|--extra|x|--|', 'a held start dropped an argument PERM_ARGS carried: ' + odd);
   assert.equal(held.read('ann', { root: app }).why, held.WHY.ARGS_SHAPE, 'the odd-shape fallback did not say its own reason');
+  assert.equal(fs.existsSync(path.join(app, 'settings', 'ann.json')), false, 'an odd-shape start still wrote a merged settings file');
   // An answer naming a program by a bare name is the pick's own answer, recorded by the pick: the supervisor leaves the
   // record alone rather than calling it could-not-pick. CONTROL: the record the pick wrote is still there afterwards.
   held.record('ann', { copy: 'own', version: null, why: 'hold-off' }, { root: app });

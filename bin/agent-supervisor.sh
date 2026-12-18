@@ -2163,7 +2163,14 @@ if [ -z "$adopt" ]; then
     # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
     HELD_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
-      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" ${PERM_ARGS[1]+"${PERM_ARGS[1]}"} 2>/dev/null || true)"
+      # The merge takes the agent's own --settings file only in the shape (--settings <file>), or none: any other shape is
+      # told to the pick (odd), which then starts the person's own copy, writes nothing and says held-args-unexpected.
+      _held_other=""; _held_shape=""
+      if [ -z "${PERM_ARGS[0]+x}" ]; then :
+      elif [ "${PERM_ARGS[0]}" = --settings ] && [ -n "${PERM_ARGS[1]+x}" ] && [ -z "${PERM_ARGS[2]+x}" ]; then _held_other="${PERM_ARGS[1]}"
+      else _held_shape=odd; fi
+      _held="$("$NODE_BIN" "$_eng/heldclaude.js" pick "$SESSION" "$CLAUDE" "$(held_dir)" "$_held_other" ${_held_shape:+"$_held_shape"} 2>/dev/null || true)"
+      unset _held_other _held_shape
       _held_bin="${_held%%$'\n'*}"; _held_set=""
       case "$_held" in *$'\n'"SETTINGS /"*) _held_set="${_held#*$'\n'SETTINGS }"; _held_set="${_held_set%%$'\n'*}" ;; esac
       case "$_held_bin" in
