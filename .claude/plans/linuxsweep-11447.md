@@ -46,3 +46,9 @@ That a unit's decoded name is its tmux session's name. tmux turns `.` and `:` in
 escapeUnitNamePart leaves both as written, so such a name would not match. Agent names cannot hold either: NAME_RE
 (engine/create.js) allows [a-z0-9_-], world ids [A-Za-z0-9_-], and the world separator is `+`, which linuxjob escapes and this decodes. If a
 later change widens the names, this match must map them the way tmux does.
+
+## Running the uninstall from inside an agent's own session (Linux)
+Not a new risk of this branch: the unit step (#10846) already ran before it. Each agent unit has KillMode=process
+(engine/linuxjob.js), so `disable --now` stops only the supervisor; the tmux server, and every shell in its sessions,
+survives the unit's stop (systemd logs "Unit process (tmux: server) remains running after unit stopped", seen in the
+#11447 probe runs). The sweep then stops this run's own session last, as on a Mac.

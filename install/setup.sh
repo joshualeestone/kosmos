@@ -246,7 +246,7 @@ _kosmos_linux_remove_cloud_update() {
   if command -v systemctl >/dev/null 2>&1; then systemctl --user daemon-reload 2>/dev/null || true; fi
   return 0
 }
-# kosmos#11447 review 2: a unit name back to its session name. linuxjob's escapeUnitNamePart writes every byte outside
+# kosmos#11447: a unit name back to its session name. linuxjob's escapeUnitNamePart writes every byte outside
 # [A-Za-z0-9:_.-] as \xNN (lower-case hex). printf %b cannot read those back here: this script runs under /bin/sh,
 # which is dash on Debian and Ubuntu, and dash's %b knows octal (\0NNN) but not \x. So each \xNN becomes its byte
 # through an octal escape. Anything that is not a well-formed \xNN is kept as written. A newline byte cannot be read

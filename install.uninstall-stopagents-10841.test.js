@@ -435,6 +435,19 @@ test('LINUX UNIT NAMES: a unit name reads back to its exact session name under /
     const r = spawnSync(shell, ['-c', fn + '\n_kosmos_unit_session_name "$1"', 'x', 'a\\xzzb\\x41'], { encoding: 'utf8' });
     assert.equal(r.stdout, 'a\\xzzbA', `${shell} mangled a name that is not all escapes`);
   }
+  /* The decode returns the launch key exactly, and tmux would rename a session holding "." or ":" (to "_"), which
+     escapeUnitNamePart leaves as written. So the match holds only while no agent name or world id can hold either.
+     Read from the rules themselves, so a later widening fails here and not on someone's Linux uninstall. */
+  const rule = (file, name) => {
+    const m = fs.readFileSync(path.join(__dirname, 'engine', file), 'utf8').match(new RegExp('^const ' + name + ' = (/.+/);$', 'm'));
+    assert.ok(m, `premise: ${name} is in engine/${file}`);
+    return new Function('return ' + m[1])();
+  };
+  for (const [file, name, ok] of [['create.js', 'NAME_RE', 'ab'], ['worlds.js', 'CLEAN_ID', 'w2']]) {
+    const re = rule(file, name);
+    assert.ok(re.test(ok), `premise: ${name} accepts a plain ${ok}`);
+    for (const bad of ['a.b', 'a:b']) assert.ok(!re.test(bad), `${name} now accepts ${bad}: tmux renames that session, so a left unit's session is not matched`);
+  }
 });
 
 test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both removed, it still stops that session last', { skip: SKIP }, (t) => {
@@ -518,8 +531,8 @@ test('THE GATE, RUN: the kill is on only outside a sandbox, in the default folde
   };
   const home = path.join(root, 'h');
   const def = path.join(home, '.local', 'share', 'kosmos');
-  assert.match(run('Darwin', home, def), /KILL=yes/, 'a Mac, default folder, no sandbox: the kill is off, so no agent is ever stopped');
-  assert.match(run('Linux', home, def), /KILL=yes/, 'Linux, default folder, no sandbox: the kill is off, so no agent is ever stopped (kosmos#11447)');
+  assert.match(run('Darwin', home, def), /KILL=yes/, 'a Mac, default folder, no sandbox: the kill must be on (KILL=yes), or no agent is ever stopped');
+  assert.match(run('Linux', home, def), /KILL=yes/, 'Linux, default folder, no sandbox: the kill must be on (KILL=yes), or no agent is ever stopped (kosmos#11447)');
   assert.match(run('Linux', home, path.join(root, 'other')), /KILL=no/, 'Linux, a second install\'s folder: the kill is on');
   assert.match(run('Linux', home, def, { AGENT_WORKFORCE_LAUNCH: path.join(root, 'l') }), /KILL=no/, 'Linux, a sandbox: the kill is on');
   assert.match(run('Linux', home, def, {}, path.join(root, 'real')), /KILL=no/, 'Linux, a HOME-only sandbox: the kill is on');
