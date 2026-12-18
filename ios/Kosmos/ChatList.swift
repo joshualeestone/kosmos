@@ -823,6 +823,7 @@ struct ChatList: UIViewRepresentable {
         // kosmos#8221 slice 4: CI's slow runner leaves the newest message behind the keyboard in one check; each layout at a new
         // height is traced (Debug trace only, not the report's ring) with what laidOut decided, to see why.
         var tracedH: CGFloat = -1
+        var diagRetrying = false   // DIAGNOSTIC ONLY kosmos#11440
         func geometry(_ sv: UIScrollView) -> String {
             "y \(Int(sv.contentOffset.y)), end \(Int(maxY(sv))), size \(Int(sv.contentSize.height)), height \(Int(sv.bounds.height)), inset \(Int(sv.adjustedContentInset.bottom))"
         }
@@ -845,6 +846,18 @@ struct ChatList: UIViewRepresentable {
                     guard let self, let list = self.list else { return }
                     ChatView.trace("uikit list: 0.5 s later, at end \(self.atEnd) (\(self.geometry(list)))", ring: false)
                 }
+            }
+            // DIAGNOSTIC ONLY kosmos#11440: a layout skipped only because a finger rests on the list (a long press that never
+            // moved it) is retried once the finger lifts, to test whether that skip is what leaves the newest behind the keyboard.
+            if list.contentSize.height > 0, list.isTracking, !list.isDragging, !list.isDecelerating, !diagRetrying {
+                diagRetrying = true
+                func again() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                        guard let self, let l = self.list else { return }
+                        if l.isTracking && !l.isDragging { again() } else { self.diagRetrying = false; if !l.isDragging { l.setNeedsLayout() } }
+                    }
+                }
+                again()
             }
             guard list.contentSize.height > 0, !(list.isTracking || list.isDragging || list.isDecelerating), !fingerlessScrolling() else { return }
             settleNewest()
