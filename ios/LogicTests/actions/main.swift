@@ -86,7 +86,8 @@ check(service.contains("if PhoneNotice.offersReply(words) { content.categoryIden
 section("Reply: what the person is told, and nothing is ever sent twice")
 check(NotificationAction.notice(after: .kept(at: "t"), agent: "Ada") == nil, "kept: nothing to say, it is in the chat")
 check(NotificationAction.notice(after: .taken, agent: "Ada") == nil, "taken: nothing to say")
-check(NotificationAction.notice(after: .keptUndelivered(at: "t", note: "Waiting to send"), agent: "Ada") == nil, "held: it goes by itself once the agent is ready")
+check(NotificationAction.notice(after: Board.sendResult(status: 200, body: Data(#"{"delivery":{"state":"held","at":"t"},"recorded":true}"#.utf8)), agent: "Ada") == nil,
+      "kosmos#11466: held: nothing to say, it goes by itself")
 section("Allow and Deny (part 2): only from the computer's own answer, never lasting, both ask to unlock")
 check(NotificationCategories.permissionCategory == PhoneNotice.permissionCategory, "the app and the extension name the same category")
 check(NotificationCategories.permissionInfoKey == PhoneNotice.permissionInfoKey, "the app reads Allow and Deny under the key the extension writes")
