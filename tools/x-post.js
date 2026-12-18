@@ -18,7 +18,9 @@
  * whoever holds the link can take the parked code first; that code is useless without this process's
  * verifier and the client secret, so the worst case is a failed sign-in and a fresh link.
  * Nothing is posted without --approved-by: Josh sees the first drafts and says yes before any post.
- * Errors go to stderr. One run at a time: two posts racing would both spend the same refresh token.
+ * Errors go to stderr. One run at a time, held by a lock file beside <creds.env>: two posts racing would
+ * both spend the same refresh token. `authorize` refuses an X account other than the expected one
+ * (X_EXPECTED_USERNAME in <creds.env>, else InstallKosmos) before saving anything.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,12 +29,28 @@ const crypto = require('node:crypto');
 const AUTHORIZE = 'https://x.com/i/oauth2/authorize';
 const TOKEN = 'https://api.x.com/2/oauth2/token';
 const TWEETS = 'https://api.x.com/2/tweets';
+const ME = 'https://api.x.com/2/users/me';
+const DEFAULT_USERNAME = 'InstallKosmos';
 const CALLBACK = 'https://installkosmos.com/x-callback';
 const TAKE = 'https://installkosmos.com/api/x-callback';
 const SCOPES = 'tweet.read tweet.write users.read offline.access';
 const MAX_POST = 280;
-/** Every request gives up after this, so a hung connection cannot outlast the wait or hide a rotation. */
+/** Every request gives up after this, so a hung connection cannot outlast the wait. */
 const REQUEST_MS = 30 * 1000;
+
+/** A word from outside (X, the callback) is printed only if it looks like an error name. */
+const word = (v) => (typeof v === 'string' && /^[A-Za-z_][A-Za-z0-9_ .-]{0,63}$/.test(v) ? v : '(unrecognised)');
+
+/** Runs fn holding <creds.env>.lock; a second run refuses rather than spend the same token. */
+async function withLock(file, fn) {
+  const lock = fs.realpathSync(file) + '.lock';
+  let fd;
+  try { fd = fs.openSync(lock, 'wx', 0o600); } catch (e) {
+    if (e && e.code === 'EEXIST') throw new Error('another x-post run holds ' + path.basename(lock) + ' (remove it only if no run is live)');
+    throw e;
+  }
+  try { fs.writeSync(fd, String(process.pid)); fs.closeSync(fd); return await fn(); } finally { try { fs.unlinkSync(lock); } catch { /* gone */ } }
+}
 
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -45,7 +63,7 @@ function readCreds(file) {
   return vals;
 }
 
-/** Sets one KEY in the file, keeping every other line as it was. Atomic: temp file, then rename. */
+/** Sets one KEY in the file, keeping every other line (line endings become LF). Atomic: temp file, then rename. */
 function writeCred(file, key, value) {
   // Only what could break the file or be stripped on read is refused; a token is otherwise kept as X sent it.
   if (typeof value !== 'string' || !/^[^\s"'\0]+$/.test(value)) throw new Error('refusing a value with unexpected characters');
@@ -56,9 +74,10 @@ function writeCred(file, key, value) {
   if (!done) { if (out.length && out[out.length - 1] === '') out.splice(out.length - 1, 0, key + '=' + value); else out.push(key + '=' + value); }
   const tmp = path.join(path.dirname(file), '.' + path.basename(file) + '.' + process.pid + '.tmp');
   try {
-    const fd = fs.openSync(tmp, 'w', 0o600);
+    const fd = fs.openSync(tmp, 'wx', 0o600);
     try { fs.fchmodSync(fd, 0o600); fs.writeSync(fd, out.join('\n')); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, file);
+    try { const d = fs.openSync(path.dirname(file), 'r'); try { fs.fsyncSync(d); } finally { fs.closeSync(d); } } catch { /* not on every platform */ }
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* already gone */ }
     throw e;
@@ -86,7 +105,7 @@ async function tokenCall(fetchFn, creds, form) {
   let j = {};
   try { j = await r.json(); } catch { j = {}; }
   // X's own error name only (never the body: it can echo what was sent).
-  if (!r.ok || typeof j.access_token !== 'string') throw new Error('token call refused: HTTP ' + r.status + (typeof j.error === 'string' ? ' ' + j.error : ''));
+  if (!r.ok || typeof j.access_token !== 'string') throw new Error('token call refused: HTTP ' + r.status + (typeof j.error === 'string' ? ' ' + word(j.error) : ''));
   return j;
 }
 
@@ -107,12 +126,22 @@ async function authorize(file, { fetchFn = fetch, say = console.log, sleep = (ms
     if (r && r.status === 200) {
       let j = null;
       try { j = await r.json(); } catch { j = null; }
-      if (j && typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + j.error);
+      if (j && typeof j.error === 'string') throw new Error('X said the sign-in did not go ahead: ' + word(j.error));
       if (!j || typeof j.code !== 'string') throw new Error('the callback answered 200 without a code');
       const t = await tokenCall(fetchFn, creds, { grant_type: 'authorization_code', code: j.code, redirect_uri: CALLBACK, code_verifier: verifier, client_id: creds.X_CLIENT_ID });
       if (typeof t.refresh_token !== 'string') throw new Error('X gave no refresh token: is offline.access in the app\'s scopes?');
-      writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token);
-      say('Connected: X_REFRESH_TOKEN written to the creds file (scopes: ' + (typeof t.scope === 'string' ? t.scope : 'not stated') + ')');
+      // Which account said yes: anyone can open the link signed in as anyone.
+      let me = null;
+      try {
+        const m = await fetchFn(ME, { signal: AbortSignal.timeout(REQUEST_MS), headers: { authorization: 'Bearer ' + t.access_token } });
+        const mj = await m.json();
+        me = mj && mj.data && typeof mj.data.username === 'string' ? mj.data.username : null;
+      } catch { me = null; }
+      const want = creds.X_EXPECTED_USERNAME || DEFAULT_USERNAME;
+      if (!me) throw new Error('could not read which X account signed in, so nothing was saved: start again');
+      if (me.toLowerCase() !== want.toLowerCase()) throw new Error('the link was approved by @' + word(me) + ', not @' + word(want) + ': nothing was saved; start again signed in as @' + word(want));
+      await withLock(file, async () => writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token));
+      say('Connected as @' + word(me) + ': X_REFRESH_TOKEN written to the creds file (scopes: ' + (typeof t.scope === 'string' ? word(t.scope) : 'not stated') + ')');
       return true;
     }
     if (r && r.status === 410) throw new Error('the code arrived but went stale before it was taken: start again');
@@ -128,12 +157,23 @@ async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console
   if (/[\x00-\x1f\x7f]/.test(approvedBy)) throw new Error('refusing an --approved-by name with control characters');
   const text = fs.readFileSync(textFile, 'utf8').replace(/\s+$/, '');
   if (!text) throw new Error('the post file is empty');
-  // A plain character count, stricter than X's for links and looser for emoji. A post X refuses can be
-  // sent again: the rotated token is saved before the post goes out.
+  // A plain code-point count: stricter than X's for links and joined emoji, looser for CJK and single
+  // emoji. A post X refuses can be sent again: the rotated token is saved before the post goes out.
   if ([...text].length > MAX_POST) throw new Error('the post is ' + [...text].length + ' characters; this tool sends at most ' + MAX_POST);
+  return withLock(file, () => postLocked(file, text, approvedBy, fetchFn, say));
+}
+
+async function postLocked(file, text, approvedBy, fetchFn, say) {
   const creds = readCreds(file);
+  if (!creds.X_CLIENT_ID || !creds.X_CLIENT_SECRET) throw new Error('the creds file has no X_CLIENT_ID or X_CLIENT_SECRET');
   if (!creds.X_REFRESH_TOKEN) throw new Error('no X_REFRESH_TOKEN yet: run authorize first');
-  const t = await tokenCall(fetchFn, creds, { grant_type: 'refresh_token', refresh_token: creds.X_REFRESH_TOKEN, client_id: creds.X_CLIENT_ID });
+  let t;
+  try {
+    t = await tokenCall(fetchFn, creds, { grant_type: 'refresh_token', refresh_token: creds.X_REFRESH_TOKEN, client_id: creds.X_CLIENT_ID });
+  } catch (e) {
+    if (e && /^token call refused/.test(e.message)) throw e;
+    throw new Error('no answer from X to the token refresh: the saved refresh token may be spent; if the next post says invalid_grant, run authorize again');
+  }
   // The old refresh token is spent the moment X answers: save the new one before anything else can fail.
   if (typeof t.refresh_token === 'string') {
     try { writeCred(file, 'X_REFRESH_TOKEN', t.refresh_token); } catch (e) {
@@ -149,7 +189,8 @@ async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console
   let j = {};
   try { j = await r.json(); } catch { j = {}; }
   const id = j && j.data && j.data.id;
-  if (!r.ok || typeof id !== 'string') throw new Error('X refused the post: HTTP ' + r.status + (j && typeof j.title === 'string' ? ' ' + j.title : ''));
+  if (!r.ok || typeof id !== 'string') throw new Error('X refused the post: HTTP ' + r.status + (j && typeof j.title === 'string' ? ' ' + word(j.title) : ''));
+  if (!/^[0-9]{1,30}$/.test(id)) throw new Error('X answered with an id this tool does not recognise');
   say('posted ' + id + ' (approved by ' + approvedBy.trim() + ')');
   return id;
 }
@@ -157,11 +198,12 @@ async function post(file, textFile, approvedBy, { fetchFn = fetch, say = console
 module.exports = { authorize, post, readCreds, writeCred, authorizeLink, CALLBACK, SCOPES };
 
 if (require.main === module) {
-  const [verb, file, a, b, c] = process.argv.slice(2);
-  const usage = 'usage: x-post.js authorize <creds.env> | post <creds.env> <post.txt> --approved-by <name>';
+  const args = process.argv.slice(2);
+  const [verb, file, a, b, c] = args;
+  const usage = 'usage: x-post.js authorize <creds.env> | post <creds.env> <post.txt> --approved-by "<name>"';
   let run;
-  if (verb === 'authorize' && file) run = authorize(file);
-  else if (verb === 'post' && file && a && b === '--approved-by') run = post(file, a, c);
+  if (verb === 'authorize' && file && args.length === 2) run = authorize(file);
+  else if (verb === 'post' && file && a && b === '--approved-by' && args.length === 5) run = post(file, a, c);
   else { console.error(usage); process.exit(2); }
   run.then(() => process.exit(0), (e) => { console.error('x-post: ' + (e && e.message)); process.exit(1); });
 }
