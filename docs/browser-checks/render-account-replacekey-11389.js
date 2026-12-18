@@ -102,20 +102,23 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.route('**/api/accounts**', async (route) => {
-      const req = route.request();
-      const u = req.url();
-      if (/\/api\/accounts\/(grok|gemini)\/key$/.test(u) && req.method() === 'POST') {
-        posts.push({ url: u, body: req.postData() });
-        if (hold) await hold;
-        await route.fulfill(answer);
-        return;
-      }
-      if (/\/api\/accounts(\?|$)/.test(u) && req.method() === 'GET') {
-        await route.fulfill({ status: 200, contentType: 'application/json',
-          body: JSON.stringify({ accounts: [listed], unlistedAccounts: withLapsed ? lapsed.filter((x) => !fixed.has(x.dir)) : [], unlistedComplete: true }) });
-        return;
-      }
-      await route.continue();
+      // In a try: a page closing mid-request (teardown) must not crash the check (#6022).
+      try {
+        const req = route.request();
+        const u = req.url();
+        if (/\/api\/accounts\/(grok|gemini)\/key$/.test(u) && req.method() === 'POST') {
+          posts.push({ url: u, body: req.postData() });
+          if (hold) await hold;
+          await route.fulfill(answer);
+          return;
+        }
+        if (/\/api\/accounts(\?|$)/.test(u) && req.method() === 'GET') {
+          await route.fulfill({ status: 200, contentType: 'application/json',
+            body: JSON.stringify({ accounts: [listed], unlistedAccounts: withLapsed ? lapsed.filter((x) => !fixed.has(x.dir)) : [], unlistedComplete: true }) });
+          return;
+        }
+        await route.continue();
+      } catch { /* the page went away; nothing left to answer */ }
     });
     await page.goto(URL + '/?tab=settings', { waitUntil: 'load' });
     await page.waitForTimeout(500);
@@ -286,13 +289,22 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     const before2 = posts.length;
     if (await page.evaluate((g) => document.querySelector(g + ' [data-replace-for]').hidden, GM)) await page.click(GM + ' [data-replace-key]');
     await page.fill(GM + ' [data-replace-field]', GKEY);
+    // Held, and while it is out the person moves to a field elsewhere on the page: the answer must not pull them back.
+    let release2;
+    hold = new Promise((res) => { release2 = res; });
     await page.keyboard.press('Enter');
+    const t2 = Date.now();
+    while (posts.length === before2 && Date.now() - t2 < 5000) await new Promise((res) => setTimeout(res, 50));
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = '__elsewhere'; document.body.appendChild(i); i.focus(); });
+    release2(); hold = null;
     await page.waitForFunction(() => /not yet known/.test((document.getElementById('set-accounts-msg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const sent2 = posts[before2] ? JSON.parse(posts[before2].body) : null;
     chk(posts.length === before2 + 1 && sent2 && /\/api\/accounts\/gemini\/key$/.test(posts[before2].url) && sent2.dir === GEM_GONE && sent2.key === GKEY,
       'Enter saves a Gemini key, once, to the Gemini key route', posts.length - before2 + ' ' + (posts[before2] && posts[before2].url));
     const say2 = await page.evaluate(() => (document.getElementById('set-accounts-msg') || {}).textContent || '');
     chk(/not yet known to work/.test(say2), 'a key the provider did not confirm is said to be not yet known to work', say2);
+    const stayed = await page.evaluate(() => { const ok = document.activeElement && document.activeElement.id === '__elsewhere'; document.getElementById('__elsewhere').remove(); return ok; });
+    chk(stayed, 'a person who moved elsewhere while the save was out keeps their place (focus is not pulled back to the list)');
     const closedAfter = await page.evaluate((g) => { const p = document.querySelector(g + ' [data-replace-for]'); return p ? p.hidden : null; }, GM);
     chk(closedAfter === true, 'after a save the row, if still drawn, is drawn with its panel closed', String(closedAfter));
 
