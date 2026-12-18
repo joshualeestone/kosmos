@@ -29835,7 +29835,7 @@ const server = http.createServer(async (req, res) => {
          post's stored outcome, which stays `held` after it is told. Each agent's file is read once per request. */
       const heldByAgent = new Map();
       /* kosmos#10827: and the ones it has been given since (a post taken off the record leaves `waiting` too, without
-         being given). Since #11466 neither the board page nor the iPhone acts on `given`; it stays in the answer. */
+         being given). Since #11466 the iPhone parses `given` and neither it nor the board page acts on it. */
       const personHeldOf = (m) => {
         const waiting = [];
         const missed = [];
