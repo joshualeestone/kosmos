@@ -63,7 +63,7 @@ struct ChatView: View {
     static var sampleEarlierAsks = 0           // kosmos#8221 slice 16: pages of earlier messages asked for in this launch
     // kosmos#11146: KOSMOS_SAMPLE_DMPIN_FOCUS=1 (Debug) reports, on a hidden element, each focus the strip set after an
     // Unpin or Undo ("set undo"), for DmPinFocusUITests. VoiceOver does not run on a simulator, so this is what the app
-    // asked for, not where VoiceOver went. The body never reads pinFocus itself: an onChange on it made the end-pull UI
+    // asked for, not where VoiceOver went. The body never observes pinFocus itself: an onChange on it made the end-pull UI
     // checks time out reading the screen (EndPullUITests, three CI runs), and on a simulator it never changed anyway.
     static let samplePinFocusReport = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN_FOCUS"] == "1"
     @State private var samplePinFocusLog: [String] = []

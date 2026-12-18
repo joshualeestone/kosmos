@@ -53,14 +53,15 @@ final class DmPinFocusUITests: XCTestCase {
         let afterUnpin = read(app, within: 5) { self.steps($0).contains("set undo") }
         print("UI-NOTE kosmos#11146 after Unpin: \(afterUnpin)")
         XCTAssertTrue(steps(afterUnpin).contains("set undo"), "after Unpin, no focus was set on Undo: \(afterUnpin)")
-        XCTAssertFalse(steps(afterUnpin).contains("set unpin"), "after Unpin, a focus was set on Unpin: \(afterUnpin)")
+        let beforeUndo = report(app).label
+        XCTAssertFalse(steps(beforeUndo).contains("set unpin"), "after Unpin, a focus was set on Unpin: \(beforeUndo)")
 
         undo.tap()
         XCTAssertTrue(unpin.waitForExistence(timeout: 10), "Undo did not put the decision back")
         let afterUndo = read(app, within: 5) { self.steps($0).contains("set unpin") }
         print("UI-NOTE kosmos#11146 after Undo: \(afterUndo)")
         // Only the steps after Undo's tap: the report keeps every step since launch.
-        let sinceUndo = steps(afterUndo).dropFirst(steps(afterUnpin).count)
+        let sinceUndo = steps(afterUndo).dropFirst(steps(beforeUndo).count)
         XCTAssertTrue(sinceUndo.contains("set unpin"), "after Undo, no focus was set back on Unpin: \(afterUndo)")
         app.terminate()
     }
