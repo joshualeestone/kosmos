@@ -108,9 +108,8 @@ test('#6358: the proof really reads the rule: with no runtime it sends unproven 
   // Called under `if`, as kosmos_curl's `|| return` does: the sourced CLI sets -e, and a bare non-zero would exit.
   return closedPort().then((port) => {
     // kosmos#11431: a red here once read only "96 !== 7", and 96 comes from several steps. _kosmos_proof_fail is the one
-    // place every failed step passes its reason through; it prints that reason only to a terminal under
-    // KOSMOS_PROOF_DEBUG, so here it is wrapped, after sourcing: the wrapper prints the reason on stdout, then runs the
-    // CLI's own copy, whose return is the code asserted. If the function is renamed, the run says so.
+    // place every failed step passes its reason through, so here it is wrapped, after sourcing: the wrapper prints the
+    // reason on stdout, then runs the CLI's own copy, whose return is the code asserted.
     const proven = (h) => {
       const env = { ...process.env, KOSMOS_HOME: h, KOSMOS_PORT: String(port), AGENT_WORKFORCE_DATA: path.join(h, 'data') };
       delete env.TMUX; delete env.TMUX_PANE; delete env.KOSMOS_PROOF_DEBUG;
@@ -125,7 +124,10 @@ if kosmos_board_proven tok -m 2; then echo 0; else echo $?; fi`;
           throw e;
         }
         const lines = out.trim().split('\n');
-        return { code: Number(lines.pop()), said: lines.join('\n') || '(no reason given)' };
+        const last = lines.pop();
+        const said = lines.join('\n') || '(no reason given)';
+        assert.match(last, /^\d+$/, 'the script ended without printing a code: ' + said);
+        return { code: Number(last), said };
       } finally { fs.rmSync(h, { recursive: true, force: true }); }
     };
     const bare = proven(home({ app: true, proof: true }));
