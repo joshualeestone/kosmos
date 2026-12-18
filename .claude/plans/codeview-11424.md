@@ -32,4 +32,5 @@ Addresses #11424. Built on formhold-11324 (PR #11425), which is not yet in main:
 Every new check was run red with its change taken out (the controls are listed in the PR).
 
 ## Measured on this Mac (2026-12-17, queued runs; numbers in the PR)
-- The page check passes in Chromium and WebKit. WebKit page loads time out at varying points in some runs tonight, with and without this branch (#11459); 8a, 8a2, 8a3 and "a download first" have passed in WebKit; "gemini then meta" has not yet run in WebKit, because the runs that had it stopped on such a timeout first. It is checked in Linux before the PR.
+- The page check passes in Chromium and WebKit. WebKit page loads time out at varying points in some runs tonight, with and without this branch (#11459); 8a, 8a2, 8a3 and "a download first" have passed in WebKit; "gemini then meta" had not run in WebKit on this Mac, because the runs that had it stopped on such a timeout first.
+- In Linux (node:22-bookworm-slim, Playwright 1.62.1) at c48ce6f1c6: 336 of 336 passed, Chromium and WebKit, "gemini then meta" included. The pre-PR validation passed on the same head (4986 tests, 0 failed).
