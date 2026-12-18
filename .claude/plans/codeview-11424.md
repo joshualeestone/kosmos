@@ -1,0 +1,35 @@
+# codeview-11424: what #11324's review left, in first-run setup's provider step
+
+Addresses #11424. Built on formhold-11324 (PR #11425), which is not yet in main: this branch is rebased onto main once #11425 merges, and only then pushed.
+
+**Finished looks like:** every item on #11424 (the card body, its "Done when" and the three smaller things) is either changed with a check that goes red without the change, or measured and written down on the card; the page check and the unit tests pass on this Mac and in Linux; the review loop has converged.
+
+## The changes
+1. **A refused code with another form open (the card's title).** "Use code" in Claude's box is the person working there, so the answer to it (a refused code) is brought into view even with Gemini's or Grok's form open, once. `frConnSubmitCode` sets `FR_CLAUDE_OWN_CODE`; `frRevealClaude` reads it through `frClaudeOwnCode()`, which forgets it at once. A press, or the cursor, in the other form since then ends it (`frClaudeOwnCodeEnd`, on `pointerdown` and `focusin`), and so does a refused or failed send.
+2. **A ChatGPT sign-in started again by its own button** ("Sign in" in ChatGPT's step) no longer carries the mark of an earlier press of Claude's Connect (`frCollapseProviders.left`). That button passes no press, so before this a mark left by Claude's press made `frLeftSignIn()` true for a sign-in the person had just started themselves, and Claude's box could move the page off ChatGPT's step. `frOpenaiSubStart` clears the mark.
+3. **The download question leaves a ChatGPT sign-in under way alone** (`frClaudeConfirmOpen` passes `frOpenaiSubRunning()` to the collapse), as Claude's Connect without a download has done since #11324.
+4. **Gemini's or Grok's Connect, passed by a later press** (Meta's, say) while its read was on its way, now opens nothing and closes what it started (`frKeyedConnect` returns when `frProviderAnswered(press)` is false), as ChatGPT's and Meta's already did. Before, both forms opened.
+5. **A code step held back, then a refused Cancel:** the Cancel line used to take the code step's place as the one thing owed, so closing the form showed the line and not the code field. `FR_CLAUDE_OWED_CODE` keeps the code step owed under the line; when the form closes the code step is brought into view, then the line (the line last, so it is the one in view if both do not fit). Only while the box still says what was held back.
+6. **The comment beside `frRevealClaudeLine`** said Claude's line is gone once the step is left. Measured: a refused Cancel's line is gone, "We could not start connecting" stays. The comment now says that; the line itself is not changed.
+
+## Decisions (each reversible in one change)
+- **Item 3, the download question:** leave the sign-in alone. It finishes on OpenAI's page; stopping it undoes what the person is part way through there. Rejected: stopping it (main's behaviour), which keeps one panel open at a time. The cost: the question and ChatGPT's step can be open together, as the code step and ChatGPT's step already can. What would change my mind: Josh or Liu Kang preferring one open panel over the sign-in.
+- **Item 5:** code step first, then the line. Rejected: the line only (main), which leaves the field the person still needs out of view; and the code step only, which hides why their Cancel did nothing.
+- **Item 6:** correct the comment, not the line. Clearing "We could not start connecting" on leaving the step is a behaviour change the card does not ask for, and the line is the last result of the person's own press.
+
+## Weakest part
+`FR_CLAUDE_OWN_CODE` ends on a press or a focus inside the other form. A form that takes focus by script (a provider's own step moving focus) also ends it, so the refused code is then held back as before #11424. That errs toward #11324's rule (leave the open form alone), the safer side, but it is read from the code, not measured.
+
+## Checks
+- `docs/browser-checks/render-connect-linux-stuck-5449.js`, new cases:
+  - 8a: a refused code with Gemini's form open, at every height the code field can have, 390x844 and 390x500. CONTROL with the press not counted: the field is lost at some height. With the cursor in Gemini's form: that form stays where it is.
+  - 8a2: a code step held back, then a refused Cancel, at 390x500 (in a taller window nothing is held back, so it cannot tell). CONTROL: only the line comes into view. The Cancel line is gone on coming back.
+  - 8a3: "We could not start connecting" is still there on coming back, with and without Gemini's form open.
+  - 8f "chatgpt under way, a download first" and "gemini then meta".
+- `server.connect.test.js`: the one-time mark (press, a second reveal, cursor in the form, a press in or outside it).
+- `web.provider-collapse.test.js`: Connect and the download question ask whether a ChatGPT sign-in is under way; the reveal asks what the press left; a sign-in started again clears the mark.
+
+Every new check was run red with its change taken out (the controls are listed in the PR).
+
+## Measured on this Mac (2026-12-17, queued runs; numbers in the PR)
+- The page check passes in Chromium and WebKit. WebKit page loads time out at varying points in some runs tonight, with and without this branch (#11459); 8a, 8a2, 8a3 and "a download first" have passed in WebKit; "gemini then meta" has not yet run in WebKit, because the runs that had it stopped on such a timeout first. It is checked in Linux before the PR.
