@@ -45,6 +45,9 @@ the board decides whether a push is sent; slice 2 adds only the control and the 
   cannot ring through a mute just pressed.
 - **A removed agent's mute is kept, like its star:** mutes are keyed by session name and nothing forgets them, so an
   agent re-created under the same name starts muted. Deliberate, to match stars; the list is capped at 500.
+- **A damaged agent-notify.json is never overwritten by a press:** it reads as nobody muted (so nothing is quieter than
+  chosen) and a PUT answers 500 with "We could not save that." Overwriting it would erase whatever mutes it still holds.
+  The way back is storecheck's last-good copy, which this file now has. Same rule as stars.
 
 ## Weakest premise
 
