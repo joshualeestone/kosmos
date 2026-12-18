@@ -3,6 +3,11 @@
   "highlights": [
     {
       "icon": "shield",
+      "title": "Fix an account whose key is gone",
+      "line": "Settings > AI Models now shows a Gemini or Grok account whose key is gone, with Add a new key, so its agents keep their account."
+    },
+    {
+      "icon": "shield",
       "title": "See when an agent is on another account",
       "line": "When an agent starts on a different AI account than the one it was set up with, a notice names both accounts.",
       "platforms": [

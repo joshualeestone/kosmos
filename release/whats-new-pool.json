@@ -6101,6 +6101,14 @@
       "rank": 5,
       "since": "0.8.66",
       "status": "pending"
+    },
+    {
+      "title": "Fix an account whose key is gone",
+      "line": "Settings > AI Models now shows a Gemini or Grok account whose key is gone, with Add a new key, so its agents keep their account.",
+      "icon": "shield",
+      "rank": 1,
+      "since": "0.8.66",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.65",
