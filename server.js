@@ -2131,6 +2131,7 @@ const personalinstr = require('./engine/personalinstr'); // #4446: a personal in
 const projects = require('./engine/projects');
 // #7210: a phone notification from a project asks that project's level (All / Mentions only / Muted) before it is sent.
 phonenotify.setProjectLevel((pid) => projects.notifyLevel(pid));
+phonenotify.setAgentLevel((session) => require('./engine/agentnotify').level(session));   // kosmos#11485
 // kosmos#10847: the person writing to an agent ends its window of gathered replies.
 phonenotify.setPersonWroteAt((session) => chat.personWroteAt(session));
 /* kosmos#9773: the iPhone icon's number on every push, counted after the event the way the notice route counts it
@@ -7920,6 +7921,7 @@ function withAgentSortFields(list, supplied) {
       ...a,
       dmUnread: dm === null ? null : dm.unread,
       openAckDue: require('./engine/needsyouack').due(a.sessionName),   // kosmos#8024: opening this chat has a needs-you to acknowledge
+      ...(require('./engine/agentnotify').level(a.sessionName) === 'muted' ? { notify: 'muted' } : {}),   // kosmos#11485: absent = all
       lastTalkedAt: readableTalk ? latest([at(dm.lastAt), mentionAt]) : null,
       lastActiveAt: readableActive ? latest([at(dm.lastAgentAt), postAt, workAt]) : null,
       createdAt,
@@ -15074,6 +15076,31 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { names: r.names, ok: true });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that star' }));
+    return;
+  }
+  /* kosmos#11485: the agents the person muted. GET reads them; PUT { name, notify: 'all' | 'muted' } sets one agent by
+     its session name. The person's, as stars are: an agent's token is refused on PUT, so an agent cannot unmute itself.
+     A file that could not be read answers ok false and is never overwritten from that. */
+  if (pathname === '/api/agent-notify' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const r = require('./engine/agentnotify').read();
+    sendJson(res, 200, { muted: r.muted, ok: r.ok });
+    return;
+  }
+  if (pathname === '/api/agent-notify' && req.method === 'PUT') {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'muting is the person\'s, not an agent\'s' }); return; }
+    readBody(req)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (presentedAgentToken(req, body)) { sendJson(res, 403, { error: 'muting is the person\'s, not an agent\'s' }); return; }
+        const r = require('./engine/agentnotify').set(body.name, body.notify);
+        if (r.refused) { sendJson(res, 400, { error: r.refused }); return; }
+        if (!r.ok) { sendJson(res, 500, { error: 'we could not save that setting' }); return; }
+        sendJson(res, 200, { muted: r.muted, ok: true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
     return;
   }
   /* #7575: the iPhone chat's own report of a sideways shift (one per chat open, numbers and kind words only; see

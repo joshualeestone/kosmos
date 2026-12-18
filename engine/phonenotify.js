@@ -712,11 +712,21 @@ function defaultSend(url, headers, body, done = null, what = 'a notification') {
    notifyLevel). Never set (a test, a board that has not wired it): every project reads as 'all'. */
 let projectLevel = null;
 function setProjectLevel(fn) { projectLevel = typeof fn === 'function' ? fn : null; }
+/* kosmos#11485: one agent's level, asked of engine/agentnotify.js (server.js sets it). Never set: every agent is 'all'. */
+let agentLevel = null;
+function setAgentLevel(fn) { agentLevel = typeof fn === 'function' ? fn : null; }
 /** Whether a project's level lets this route through. 'muted' sends nothing from the project; 'mentions' keeps what is
     addressed to the person (an agent that needs them, a post naming them, work waiting for their check) and drops any
     other room post. An event with no project (a crash loop, an answer) belongs to an agent, never to a project. */
 function levelAllows(event, route) {
   const pid = event.levelProjectId || event.projectId;
+  /* kosmos#11485: an agent the person muted sends no push for its direct-message answers. Only those: its "needs you"
+     and crash alerts still go, and anything in a project follows that project's level below. */
+  if (!pid && event.kind === 'replied' && agentLevel && typeof event.session === 'string' && event.session) {
+    let lvl = 'all';
+    try { lvl = agentLevel(event.session); } catch { lvl = 'all'; }
+    if (lvl === 'muted') return false;
+  }
   if (!pid || !projectLevel) return true;
   let level = 'all';
   try { level = projectLevel(String(pid)); } catch { level = 'all'; }
@@ -1213,4 +1223,4 @@ function resetBadgeForTests() {
 /** The clock this module judges times by (server.js stamps a build's start with it, so the two compare). */
 function now() { return clock(); }
 
-module.exports = { now, quietRecheck, quietHolding, quietHeldForTests: quietHeldCount, resetQuietForTests, setQuietTickForTests, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };
+module.exports = { now, quietRecheck, quietHolding, quietHeldForTests: quietHeldCount, resetQuietForTests, setQuietTickForTests, setPersonWroteAt, setReplyWindowForTests, macInUse, macShown, macNoticeSaid, macNotices, macRepliedOn, resetMacListForTests, resetMacNoticeSaidForTests, setGuideCheckForTests, setMacHoldForTests, resetMacForTests, MAC_IN_USE_FRESH_MS, setBadgeSource, badgeNow, resetBadgeForTests, spendRetriesForTests: () => { badgeRetries = BADGE_RETRIES; }, BADGE_WAIT_MS, BADGE_EVERY_MS, BADGE_SETTLE_MS, BADGE_BLOCKED_MS, BADGE_ROUTE, noPush, acked, NO_PUSH_WHY, reportPhoneNotices, PHONE_NOTICES_ROUTE, resetNoticesReportedForTests: () => { noticesReported = null; }, whenNoticesIdle: () => (noticesInFlight || Promise.resolve()).catch(() => {}), setProjectLevel, setAgentLevel, PHONE_APP_CAN_RECEIVE, setAvailableForTests, plusLive, KINDS, KIND_DEFAULTS, NEEDS_YOU_COOLDOWN_MS, READY_COOLDOWN_MS, POSTED_MENTION_COOLDOWN_MS, POSTED_ROOM_COOLDOWN_MS, status, turnOn, turnOff, setKind, masterChoice, ensureDefaultOn, startDefaultOn, pokeDefaultOn, DEFAULT_ON_EVERY_MS, DEFAULT_ON_MAX_MS, DEFAULT_ON_FAIL_MAX_MS, happened, payload, setSender, setClock, readState, resetCooldownForTests: () => { lastSent.clear(); forgetRepliesForTests(); }, routeFor };
