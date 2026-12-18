@@ -1032,6 +1032,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
     let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
+    let FR_CONN_PAINTS = 0;   // kosmos#11424
     const frOpenFormLine = () => null;
     function frSawClaude() {}
     function frClaudeInView() { return false; }
@@ -2218,12 +2219,13 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   }).join('\n');
   const submit = raw.slice(raw.indexOf('async function frConnSubmitCode()'), raw.indexOf('\n}\n', raw.indexOf('async function frConnSubmitCode()')));
   assert.match(submit, /if \(!code\)[^\n]*\n\s*FR_CLAUDE_OWN_CODE = 'sending';/, 'the press marks the code as on its way');
-  assert.match(submit, /msg\.textContent = 'Code sent\.';\n\s*if \(FR_CLAUDE_OWN_CODE === 'sending'\) FR_CLAUDE_OWN_CODE = true;/,
+  assert.match(submit, /msg\.textContent = 'Code sent\.';\n[^\n]*\n\s*if \(FR_CLAUDE_OWN_CODE === 'sending'\) \{ FR_CLAUDE_OWN_CODE = true; FR_CLAUDE_OWN_AT = FR_CONN_PAINTS; \}/,
     'the receipt makes it the mark, unless something ended it while the code was on its way');
-  assert.match(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it');
+  assert.match(raw, /addEventListener\('click', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it (a click: a touch scroll that starts there is not one)');
+  assert.doesNotMatch(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd/, 'not on pointerdown');
   assert.match(raw, /addEventListener\('focusin', frClaudeOwnCodeEnd, true\)/, 'the cursor moving into another form ends it');
   const w = new Function(`
-    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'signin-awaiting-code|no', FR_STEP = 5, FR_CLAUDE_OWN_CODE = false;
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'signin-awaiting-code|no', FR_STEP = 5, FR_CLAUDE_OWN_CODE = false, FR_CONN_PAINTS = 1, FR_CLAUDE_OWN_AT = 0;
     const w = { moves: 0, open: true, at: null };
     const field = {}, form = { contains: (el) => el === field };
     const pane = { querySelector: () => (w.open ? form : null) };
@@ -2241,8 +2243,8 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     ${fns}
     w.press = () => { FR_CLAUDE_OWN_CODE = true; };
     w.frame = () => { for (const f of frames.splice(0)) f(); };
-    w.key = (k) => { FR_CONN_LAST = k; };
-    w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true; };
+    w.key = (k) => { FR_CONN_LAST = k; FR_CONN_PAINTS += 1; };
+    w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') { FR_CLAUDE_OWN_CODE = true; FR_CLAUDE_OWN_AT = FR_CONN_PAINTS; } };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
     w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
     return w;`);
@@ -2269,15 +2271,21 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 0, 'a repaint of the code step with no reason (its link arriving, say) is not the answer: it holds back');
   x.key('signin-awaiting-code|that code did not work'); x.reveal();
   assert.equal(x.moves, 1, 'and does not use the mark: the refused code after it still moves');
+  x = w(); x.key('signin-awaiting-code|that code did not work'); x.sending(); x.received(); x.reveal();
+  assert.equal(x.moves, 0, 'a second code: the first refusal, still on screen, is not its answer');
+  x.key('signin-completing|'); x.key('signin-awaiting-code|that code still did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'its own refusal is');
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
   x = w(); x.sending(); x.reveal();
   assert.equal(x.moves, 0, 'a reveal while the code is on its way does not move the page');
   x.received(); x.reveal();
-  assert.equal(x.moves, 1, 'nor use the mark: the answer after the receipt still moves');
-  x = w(); x.sending(); x.end(x.field); x.received(); x.reveal();
+  assert.equal(x.moves, 0, 'what was on screen when the board took the code is not its answer');
+  x.key('signin-awaiting-code|that code did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'nor did that use the mark: the refusal painted after the receipt moves');
+  x = w(); x.sending(); x.end(x.field); x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
   assert.equal(x.moves, 0, 'a press in the other form while the code is on its way ends it: the receipt does not bring it back');
-  x = w(); x.sending(); x.end({}); x.received(); x.reveal();
+  x = w(); x.sending(); x.end({}); x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
   assert.equal(x.moves, 1, 'CONTROL: a press outside the other form while the code is on its way leaves it');
   const paintAt = raw.indexOf('function frPaintConnect(st) {'); assert.ok(paintAt > 0, 'frPaintConnect is gone');
   const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
