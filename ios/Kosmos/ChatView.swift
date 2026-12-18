@@ -2256,6 +2256,7 @@ struct ChatView: View {
         if let words = Giphy.command(draftText) {
             if let why = Giphy.refusal(words: words) { composerNote = why; return }
             composerNote = nil
+            dictation.stop()   // kosmos#7268, as a send: before the box is cleared, so no late result brings the words back
             draftText = ""
             client.drafts[agent.session] = nil
             // An open Reply stays open above the box, as on the computer, and the GIF answers it if it is still open at Send.
