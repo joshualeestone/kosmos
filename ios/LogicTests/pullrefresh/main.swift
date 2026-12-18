@@ -34,6 +34,8 @@ check(a.phase == .settling, "a finger still past the threshold does not arm it")
 check(!a.released(), "so letting go starts nothing")
 _ = a.moved(pulled: 0, dragging: false)
 check(a.phase == .idle, "back at the top it is ready again")
+_ = a.moved(pulled: L.threshold, dragging: true)
+check(a.released(), "CONTROL: and a new pull works")
 // kosmos#11440: a list at rest a fraction of a point past its edge is back there too; a point or more is not.
 var s = L()
 _ = s.moved(pulled: L.threshold, dragging: true); _ = s.released(); _ = s.ended()
@@ -43,8 +45,6 @@ _ = s.moved(pulled: 0.33, dragging: false)
 check(s.phase == .idle, "a third of a point past the edge is at rest, so the next pull counts")
 _ = s.moved(pulled: L.threshold, dragging: true)
 check(s.released(), "and the next pull counts")
-_ = a.moved(pulled: L.threshold, dragging: true)
-check(a.released(), "CONTROL: and a new pull works")
 
 // Pulled past and brought back before letting go: nothing.
 var b = L()
