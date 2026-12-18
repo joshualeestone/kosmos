@@ -39,23 +39,23 @@ class RoomsPoller(
     val drafts: StateFlow<Map<String, String>> = _drafts
 
     /**
-     * A room's box: a post on its way, and the line saying what the last one came to. [held]: that line is about a post
-     * held for an agent (kosmos#11317), which stays while the person types and is spoken as it changes.
+     * A room's box: a post on its way, and the line saying what the last one came to. [stays]: that line says a post did
+     * not reach an agent within a day (kosmos#11317), which stays while the person types and is spoken when it comes.
      */
-    data class Box(val sending: Boolean = false, val line: String? = null, val held: Boolean = false)
+    data class Box(val sending: Boolean = false, val line: String? = null, val stays: Boolean = false)
     /** Each room's box, by project: a post in one room never changes another's. */
     private val _boxes = MutableStateFlow<Map<String, Box>>(emptyMap())
     val boxes: StateFlow<Map<String, Box>> = _boxes
     private fun setBox(project: String, b: Box) { _boxes.value = _boxes.value + (project to b) }
 
-    /** kosmos#11317: by project, the kept post whose "has not got it yet" the room's reads take back ([Rooms.heldStep]). */
+    /** kosmos#11317: by project, the kept post held for an agent, followed quietly by the room's reads ([Rooms.heldStep]). */
     private val heldSays = mutableMapOf<String, Rooms.HeldSay>()
 
     private fun followHeld(project: String, rows: List<Rooms.Row>) {
         val track = heldSays[project] ?: return
         val step = Rooms.heldStep(track, _boxes.value[project]?.line, rows, names)
         if (step.track == null) heldSays.remove(project) else heldSays[project] = step.track
-        if (step.changed) setBox(project, Box(line = step.line, held = step.line != null))
+        if (step.changed) setBox(project, Box(line = step.line, stays = step.line != null))
     }
 
     /**
@@ -308,8 +308,8 @@ class RoomsPoller(
 
     fun setDraft(project: String, words: String) {
         _drafts.value = _drafts.value + (project to words)
-        // A held line stays until the next post, as on the board: typing must not hide that an agent has it now.
-        _boxes.value[project]?.let { if (it.line != null && !it.held) setBox(project, it.copy(line = null)) }
+        // A did-not-reach line stays until the next post, as on the board: typing must not hide a failure.
+        _boxes.value[project]?.let { if (it.line != null && !it.stays) setBox(project, it.copy(line = null)) }
     }
 
     /** The board page is opened over the tab (the caller loads it); closed by [closeBoard]. */
@@ -492,7 +492,7 @@ class RoomsPoller(
         val item = pendingFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
         setBox(project, Box(sending = true))
-        heldSays.remove(project)   // the last post's line goes at the press, and its news with it
+        heldSays.remove(project)   // the last post's line goes at the press, and its following with it
         putPending(project, item)
         val result = try {
             post(mac, project, words)
@@ -530,13 +530,13 @@ class RoomsPoller(
             }
         }
         val line = when (result) {
-            is Rooms.PostResult.Posted -> result.held?.said ?: result.note
+            is Rooms.PostResult.Posted -> result.note   // a held agent counts as placed: nothing said (#11466 ruling)
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
             Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
         }
         val held = (result as? Rooms.PostResult.Posted)?.held
         if (held != null) heldSays[project] = held
-        setBox(project, Box(line = line, held = held != null))
+        setBox(project, Box(line = line))
         if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
 
@@ -552,14 +552,13 @@ class RoomsPoller(
      * (the cookie jar, say) comes out of here; [submit] is the caller that reads it as unsure.
      */
     suspend fun post(mac: String, project: String, text: String): Rooms.PostResult {
-        val who = names   // this room's, taken before anything waits: another room may be open when the answer comes
         if (text.trim().length > Rooms.postMax) return Rooms.PostResult.Refused(Rooms.tooLong)
         if (text.isBlank()) return Rooms.PostResult.Refused(nothingToPost)
         val session = cookie(mac) ?: return Rooms.PostResult.Refused(notConnected)
         val request = Rooms.postRequest(mac, project, text, session)
             ?: return Rooms.PostResult.Refused(notConnected)
         val reply = send(request)
-        val result = Rooms.postResult(reply.status, reply.body, who)
+        val result = Rooms.postResult(reply.status, reply.body)
         if (result is Rooms.PostResult.Posted && _room.value?.project == project) wake()
         return result
     }

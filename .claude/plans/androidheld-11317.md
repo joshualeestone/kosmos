@@ -1,43 +1,53 @@
-# androidheld-11317: the Android room follows a post held for an agent
+# androidheld-11317: the Android room says nothing about a post held for an agent, unless it never reaches them
 
 ## Why
 
-kosmos#11317, the Android half of #10858. When an agent cannot take a room post yet, the board and the iPhone say "<agent>
-has not got it yet; Kosmos passes it on as soon as it can.", and take it back once the agent has it.
+kosmos#11317, the Android half of #10858, as reworked on 2026-12-18 under Josh's #11466 ruling (07:41 CST: "If a message
+has to wait that's fine but the user never needs to know that") and Splinter's 07:52 call for rooms: a held agent counts as
+placed. So "<agent> has not got it yet; Kosmos passes it on as soon as it can." and its "has it now" follow-up are not
+shown at all. Only "This did not reach <agent> within a day." stays, because that is a failure. Liu Kang m10966 routed
+the rework here; PigeonPete does the iPhone and the board.
 
-The Android room did half of this. The board also writes the hold into `delivery.ambiguousNote` (server.js, #10782), and
-Android showed that sentence. But it never took it back, so it still said "has not got it yet" after the agent had it (the
-web's #10827). Typing the next message hid it, and TalkBack was not told.
-
-The card first said Android showed nothing. That was wrong: the emulator fixture of 2026-12-16 left out `ambiguousNote`.
-A blind review of this branch found it.
+Before this branch, Android showed the Mac's `delivery.ambiguousNote` under the box. For a held post the Mac writes the hold
+into that note (server.js, #10782: "Posted. Eli has not got it yet: Kosmos passes it on ..."), so Android said it and never
+took it back. That is the line the ruling removes.
 
 ## What changes (android/ only)
 
-1. `Rooms.postResult` reads `delivery.outcomes` (`heldSay`). As the board does, it skips a note the page says under the post
-   itself (`noteIsHeld`) and prefers the page's wording (`pageNote`).
-2. A post row keeps `given`, `waiting` and `missed`. `Rooms.heldStep` works out the line after each read that showed the room.
-3. `RoomsPoller` follows one held post per room. A newer line is never replaced. Another computer forgets it.
-4. The held line stays while the person types (other lines still go), as on the board and the iPhone: otherwise starting the
-   next message would hide "has it now".
-5. `RoomScreen` draws it as a polite live region, so TalkBack says it as it changes.
+1. `Rooms.postResult`: as the board does, a note the page says under the post itself (`noteIsHeld`) is not said, and the
+   page's own wording (`pageNote`) is preferred. So the hold is never said; another note (an @-word naming two agents) is.
+2. A post row keeps `given`, `waiting` and `missed`. `Rooms.heldSay` makes a quiet follower for a post held for an agent;
+   `Rooms.heldStep` reads each room read: reaching `given` (or leaving the record) says nothing; reaching `missed` says
+   "Posted, not to everyone. This did not reach X within a day." (the board's pjHeldSayNext words). Agents already said
+   stay in the line when another one is missed later.
+3. `RoomsPoller` follows one held post per room. A newer line (another post, a refusal) is never replaced; an empty box (the
+   person typed over the note) is not a newer line. Another computer forgets it.
+4. The did-not-reach line stays while the person types (other lines still go), so starting the next message does not hide
+   a failure. `Box.stays` marks it.
+5. `RoomScreen` draws that line as a polite live region, so TalkBack says it when it comes.
 
 ## Decided
 
-- Names keep the order of the Mac's answer, as the board does. The iPhone sorts them, because its decoder loses the order.
-- The names used are those of the room posted in, taken before the send: another room can be open when the answer comes.
-- The new `Row` fields sit apart from the ones PR #11215 adds, so the two merge with no conflict. Tested merged with #11215 and #11236.
+- The "Posted, not to everyone." lead stays on the failure line: the board's own follow-up line has it, and the post did
+  not reach everyone.
+- Names keep the order of the Mac's answer, as the board does.
+- The new `Row` fields sit apart from the ones PR #11215 adds, so the two merge with no conflict.
 
 ## Not done
 
-- A post held and then deleted on the board keeps its line until the next post. The Android room has no delete of its own.
+- A post held and then deleted on the board keeps its follower until the next post. The Android room has no delete.
 - Only the newest held post in a room is followed, as on the board.
+- The rest of the post's receipt ("could not be reached", "may have it") is not said at post time, as before this branch;
+  the failure line does not add it either.
 
 ## Weakest part
 
-The fixture and the tests use the shapes `server.js` and the iPhone's tests show. A throwaway board started from this code has held and then delivered one post for the app, on an emulator (Android 15, 2026-12-16, no account): the line said mara had not got it, then that mara has it now. Not seen: a real phone, TalkBack, two agents held at once.
+An agent held because its screen waits for the person's answer (personhold) also goes quiet. The Mac tells the person that
+separately (tellPersonHeld), and Splinter's call names every held agent, so Android follows it. Not seen yet on a device
+for the reworked branch: the earlier emulator look (2026-12-16) was of the old lines.
 
 ## Done when
 
-- The line shows, follows the post and goes, in the board's words. Each test fails with its rule removed.
-- The whole Android suite passes, and the room is looked at on an emulator.
+- A held post says nothing when posted or when it reaches them; one never delivered says it did not reach them within a day.
+- Each test fails with its rule removed.
+- The whole Android suite passes.

@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** kosmos#11317 on the real room screen: the line of a post held for an agent shows once, and is a spoken line. */
+/** kosmos#11317 on the real room screen: the line of a post that never reached an agent shows once, and is a spoken line. */
 @RunWith(RobolectricTestRunner::class)
 class RoomHeldLineTest {
 
@@ -29,15 +29,16 @@ class RoomHeldLineTest {
             box = box.value, onPost = {}, onOpenBoard = {})
     }
 
-    @Test fun theHeldLineIsShownOnceAndSpoken() {
+    @Test fun theDidNotReachLineIsShownOnceAndSpoken() {
         show()
-        for (words in listOf("Posted. Eli has not got it yet; Kosmos passes it on as soon as it can.", "Eli has it now.")) {
-            box.value = RoomsPoller.Box(line = words, held = true)
+        for (words in listOf("Posted, not to everyone. This did not reach Eli within a day.",
+                "Posted, not to everyone. This did not reach Eli and Gus within a day.")) {
+            box.value = RoomsPoller.Box(line = words, stays = true)
             rule.onNodeWithText(words).assertIsDisplayed()   // fails on two
             rule.onNode(hasText(words) and spoken).assertExists()
         }
         box.value = RoomsPoller.Box()
-        rule.onNodeWithText("Eli has it now.").assertDoesNotExist()
+        rule.onNodeWithText("Posted, not to everyone. This did not reach Eli and Gus within a day.").assertDoesNotExist()
     }
 
     @Test fun anyOtherLineShowsAsBefore() {

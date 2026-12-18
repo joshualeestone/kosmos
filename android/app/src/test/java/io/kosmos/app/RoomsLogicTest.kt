@@ -676,57 +676,66 @@ class RoomsLogicTest {
         assertTrue(html.contains("'<span class=\"msg-alsoans\">Corrects' + (was ? ':' : ' an earlier message') + '</span>'"))
     }
 
-    // kosmos#11317: a post held for an agent says so, and the room's reads take it back (the iPhone's section #10858).
+    // kosmos#11317 under Josh's #11466 ruling: a post held for an agent says nothing (a held agent counts as placed), is
+    // followed quietly, and only one that never reaches an agent says so, as a failure.
     private val heldNames = mapOf("dana" to "Dana", "eli" to "Eli", "gus" to "Gus")
     private fun heldAnswer(delivery: String) =
-        (Rooms.postResult(200, BoardJson.parse("""{"delivery":{"state":"placed",$delivery}}"""), heldNames) as PostResult.Posted)
+        (Rooms.postResult(200, BoardJson.parse("""{"delivery":{"state":"placed",$delivery}}""")) as PostResult.Posted)
     private fun standing(given: List<String> = emptyList(), waiting: List<String> = emptyList(), missed: List<String> = emptyList(), id: String = "m9") =
         listOf(Row(id, null, Kind.POST, null, true, "x", given = given, waiting = waiting, missed = missed))
-    private val notYet = "has not got it yet; Kosmos passes it on as soon as it can."
+    private val lostEli = "Posted, not to everyone. This did not reach Eli within a day."
 
-    @Test fun aPostHeldForAnAgentSaysSo() {
-        assertNull("it reached everyone: nothing to say", heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"placed"}""").held)
-        assertEquals("Posted. Placed with Dana. Eli $notYet", heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"held"}""").held?.said)
-        assertEquals("with the note about an @word", "Posted. Eli and Gus have not got it yet; Kosmos passes it on as soon as it can. Note.",
-            heldAnswer(""""id":"m9","outcomes":{"eli":"held","gus":"held"},"ambiguousNote":"Note."""").held?.said)
-        assertEquals("one who could not be reached, one not confirmed",
-            "Posted, not to everyone. Gus may have it; not confirmed, so it is not re-sent. Eli $notYet Dana could not be reached.",
-            heldAnswer(""""id":"m9","outcomes":{"eli":"held","gus":"unconfirmed","dana":"could_not"}""").held?.said)
-        assertEquals("a session with no name is said as it is", "Posted. zed $notYet", heldAnswer(""""id":"m9","outcomes":{"zed":"held"}""").held?.said)
+    @Test fun aPostHeldForAnAgentSaysNothing() {
+        assertNull("it reached everyone: nothing to follow", heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"placed"}""").held)
+        val held = heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"held"}""")
+        assertNull("nothing said for the hold", held.note)
+        assertEquals(Rooms.HeldSay("m9", listOf("eli"), null), held.held)
+        // Only the post's own note is said, never a word about the hold.
+        val noted = heldAnswer(""""id":"m9","outcomes":{"eli":"held","gus":"held"},"ambiguousNote":"Note."""")
+        assertEquals("Note.", noted.note)
+        assertEquals(Rooms.HeldSay("m9", listOf("eli", "gus"), "Note."), noted.held)
+        assertNull("no post named: nothing to follow", heldAnswer(""""outcomes":{"eli":"held"}""").held)
     }
 
     /** The board's own answer for a held post (server.js, kosmos#10782) also says the hold in `ambiguousNote`, for a phone
-     *  that reads only that: the hold is said once, and another note beside it is kept. */
-    @Test fun theBoardsOwnHeldNoteIsNotSaidTwice() {
+     *  that reads only that: marked noteIsHeld, it is not said; its own wording for a page (pageNote) is preferred. */
+    @Test fun theBoardsOwnHeldNoteIsNotSaid() {
         val own = "Posted. Eli has not got it yet: Kosmos passes it on as soon as it can, usually once you have answered what is on its screen."
-        assertEquals("Posted. Eli $notYet", heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"$own","noteIsHeld":true""").held?.said)
-        assertEquals("Posted. Eli $notYet Two match.",
-            heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Two match. Eli has not got it yet: Kosmos passes it on.","pageNote":"Two match."""").held?.said)
+        assertNull(heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"$own","noteIsHeld":true""").note)
+        assertEquals("Two match.",
+            heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Two match. Eli has not got it yet: Kosmos passes it on.","pageNote":"Two match."""").note)
     }
 
-    @Test fun eachReadTakesTheHeldLineBackAsThePostReachesThem() {
+    @Test fun aHeldPostThatReachesThemStaysQuietAndOneThatNeverDoesSaysSo() {
         val t = heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"held"}""").held!!
         fun step(rows: List<Row>, shown: String? = t.said) = Rooms.heldStep(t, shown, rows, heldNames)
-        val same = Rooms.HeldStep(t, t.said, false)
+        val same = Rooms.HeldStep(t, null, false)
         assertEquals("still waiting", same, step(standing(waiting = listOf("eli"))))
         assertEquals("a read without the post", same, step(standing(given = listOf("eli"), id = "m8")))
-        assertEquals(Rooms.HeldStep(null, "Eli has it now.", true), step(standing(given = listOf("eli"))))
-        assertEquals(Rooms.HeldStep(null, "Posted, not to everyone. This did not reach Eli within a day.", true), step(standing(missed = listOf("eli"))))
-        assertEquals("off the record: nothing is claimed", Rooms.HeldStep(null, null, true), step(standing()))
-        assertEquals("a newer line is never replaced", Rooms.HeldStep(null, "Not posted. No.", false), step(standing(given = listOf("eli")), shown = "Not posted. No."))
-        val noId = heldAnswer(""""outcomes":{"eli":"held"}""").held!!
-        assertEquals("no post named: said, not followed", Rooms.HeldStep(null, noId.said, false),
-            Rooms.heldStep(noId, noId.said, standing(given = listOf("eli")), heldNames))
+        assertEquals("it reached them: nothing said", Rooms.HeldStep(null, null, false), step(standing(given = listOf("eli"))))
+        assertEquals(Rooms.HeldStep(null, lostEli, true), step(standing(missed = listOf("eli"))))
+        assertEquals("off the record: nothing is claimed", Rooms.HeldStep(null, null, false), step(standing()))
+        assertEquals("a newer line is never replaced", Rooms.HeldStep(null, "Not posted. No.", false),
+            step(standing(missed = listOf("eli")), shown = "Not posted. No."))
+        // The post's own note shown, or typed over (an empty box), still lets the failure through.
+        val noted = heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Note."""").held!!
+        assertEquals(lostEli, Rooms.heldStep(noted, "Note.", standing(missed = listOf("eli")), heldNames).line)
+        assertEquals(lostEli, Rooms.heldStep(noted, null, standing(missed = listOf("eli")), heldNames).line)
+        assertEquals("a note left alone while it reaches them", Rooms.HeldStep(null, "Note.", false),
+            Rooms.heldStep(noted, "Note.", standing(given = listOf("eli")), heldNames))
     }
 
-    @Test fun oneOfTwoHeldIsFollowedOnAndAFailureIsKept() {
+    @Test fun oneOfTwoHeldIsFollowedOnAndEachFailureIsKept() {
         val t = heldAnswer(""""id":"m9","outcomes":{"eli":"held","gus":"held","dana":"could_not"}""").held!!
         val half = Rooms.heldStep(t, t.said, standing(given = listOf("eli"), waiting = listOf("gus")), heldNames)
-        assertEquals("Posted, not to everyone. Eli has it now. Gus $notYet Dana could not be reached.", half.line)
-        assertEquals(listOf("gus"), half.track?.held)
-        val end = Rooms.heldStep(half.track, half.line, standing(given = listOf("eli", "gus")), heldNames)
-        assertEquals("the earlier news is not said again", "Posted, not to everyone. Gus has it now. Dana could not be reached.", end.line)
-        assertNull(end.track)
+        assertEquals(Rooms.HeldStep(t.copy(held = listOf("gus")), null, false), half)
+        val lost = Rooms.heldStep(t, t.said, standing(missed = listOf("eli"), waiting = listOf("gus")), heldNames)
+        assertEquals(lostEli, lost.line)
+        assertEquals(Rooms.HeldSay("m9", listOf("gus"), lostEli, listOf("eli")), lost.track)
+        val both = Rooms.heldStep(lost.track, lost.line, standing(missed = listOf("eli", "gus")), heldNames)
+        assertEquals("an earlier failure is not dropped", Rooms.HeldStep(null, "Posted, not to everyone. This did not reach Eli and Gus within a day.", true), both)
+        val quiet = Rooms.heldStep(lost.track, lost.line, standing(missed = listOf("eli"), given = listOf("gus")), heldNames)
+        assertEquals("the other reaching them leaves the failure as it is", Rooms.HeldStep(null, lostEli, false), quiet)
     }
 
     @Test fun aNoteSaidUnderThePostIsNotSaidAgainAndThePagesWordingWins() {
@@ -741,12 +750,11 @@ class RoomsLogicTest {
         assertEquals(listOf(listOf("eli"), listOf("gus"), listOf("dana")), listOf(row.given, row.waiting, row.missed))
     }
 
-    /** The page's own words, so a change there fails here too. */
-    @Test fun theHeldWordsAreThePages() {
+    /** The page's own words for a post that never reached an agent, so a change there fails here too. */
+    @Test fun theDidNotReachWordsAreThePages() {
         val html = listOf("web/index.html", "../web/index.html", "../../web/index.html")
             .map { java.io.File(System.getProperty("user.dir")!!, it) }.first { it.exists() }.readText()
-        listOf("not got it yet; Kosmos passes it on as soon as it can.", "may have it; not confirmed, so it is not re-sent.", "could not be reached.",
-            "' has it now.'", "' have it now.'", "'This did not reach '", "' within a day.'", "'Posted, not to everyone.'")
+        listOf("'This did not reach '", "' within a day.'", "'Posted, not to everyone.'")
             .forEach { assertTrue("the page says: $it", html.contains(it)) }
     }
 }
