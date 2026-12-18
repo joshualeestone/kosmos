@@ -61,6 +61,18 @@ struct ChatView: View {
     @State private var sampleBounceLanded = false   // kosmos#11220: KOSMOS_SAMPLE_BOUNCELAND's message has landed (Debug only)
     static let sampleBounceLandOn = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_BOUNCELAND"] == "1"   // kosmos#11220
     static var sampleEarlierAsks = 0           // kosmos#8221 slice 16: pages of earlier messages asked for in this launch
+    // kosmos#11146: KOSMOS_SAMPLE_DMPIN_FOCUS=1 (Debug) reports, on a hidden element, each focus the strip set after an
+    // Unpin or Undo ("set undo") and each value the focus binding then held ("now undo"), for DmPinFocusUITests. VoiceOver
+    // does not run on a simulator, so this is what the app asked for and kept, not where VoiceOver went.
+    static let samplePinFocusReport = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN_FOCUS"] == "1"
+    @State private var samplePinFocusLog: [String] = []
+    #endif
+    // kosmos#11146: KOSMOS_SAMPLE_NOPINFOCUS=1 (Debug) is the control: Unpin and Undo ask for no focus, as before #11164.
+    // Release reads false.
+    #if DEBUG
+    static let sampleNoPinFocus = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPINFOCUS"] == "1"
+    #else
+    static let sampleNoPinFocus = false
     #endif
     // kosmos#8221 slice 16: KOSMOS_SAMPLE_NOTOPFIX=1 (Debug) is the control: a landing page leaves the top showing until the list
     // says otherwise, as before the slice. Release reads false.
@@ -846,6 +858,18 @@ struct ChatView: View {
                     .allowsHitTesting(false)
                     .accessibilityElement().accessibilityLabel("sample a11y scroll " + r).accessibilityIdentifier("sample-a11y-scroll")
             }
+        }
+        .overlay(alignment: .topTrailing) {
+            if Self.samplePinFocusReport {
+                Color.clear.frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel("sample dm pin focus " + (samplePinFocusLog.isEmpty ? "nothing" : samplePinFocusLog.joined(separator: ", ")))
+                    .accessibilityIdentifier("sample-dm-pin-focus")
+            }
+        }
+        .onChange(of: pinFocus) { now in
+            if Self.samplePinFocusReport { samplePinFocusLog.append("now " + (now.map { "\($0)" } ?? "none")) }
         }
         #endif
         .onAppear {
@@ -2582,6 +2606,7 @@ struct ChatView: View {
     // never fires at an unrelated later moment. The focus is cleared first, so a value it already held (an earlier Undo's)
     // still moves it. Whether the announcement posted just before is cut short is not measured (kosmos#11146).
     private func wantPinFocus(_ f: PinFocus) {
+        if Self.sampleNoPinFocus { return }
         pinFocus = nil
         pinFocusWanted = f
         pinFocusToken &+= 1
@@ -2600,7 +2625,13 @@ struct ChatView: View {
     // Each set belongs to the request standing when it was made (its token), so one dropped by resetPin never lands.
     private func setPinFocusSoon(_ f: PinFocus) {
         let token = pinFocusToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) { if pinFocusToken == token, pinFocusWanted == f { pinFocus = f } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.dmPinFocusSet) {
+            guard pinFocusToken == token, pinFocusWanted == f else { return }
+            pinFocus = f
+            #if DEBUG
+            if Self.samplePinFocusReport { samplePinFocusLog.append("set \(f)") }
+            #endif
+        }
     }
     private func pinGone(_ f: PinFocus) { pinDrawn[f] = max(0, (pinDrawn[f] ?? 0) - 1) }
 

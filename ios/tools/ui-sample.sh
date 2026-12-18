@@ -245,6 +245,10 @@ classes="$classes RoomQuickSendsUITests:4"
 #   ever run it. Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half by the kosmos#10582
 #   medians (about 41 minutes against 45). One short check: move it if a run shows 1/2 near its limit.
 classes="$classes AgentActionsUITests:1"
+# kosmos#11146: DmPinFocusUITests, a direct conversation's current decision: after Unpin the app asks focus for Undo, and
+#   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
+#   the request switched off (1). Its own line, as above. Plain arm only: the strip is the same on both lists.
+classes="$classes DmPinFocusUITests:2"
 skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
