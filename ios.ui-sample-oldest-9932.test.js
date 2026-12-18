@@ -86,7 +86,7 @@ test('kosmos#9932: the ios-oldest job fails unless every test passed, and runs o
 });
 
 // kosmos#11349 (review 7), kosmos#11440: the checks excused below iOS 18 are exactly the one still failing there (a room jump;
-// the second end pull was fixed by kosmos#11440's rest slack). A call added to any other test would silently excuse it on
+// the second end pull is no longer excused, since kosmos#11440's rest slack). A call added to any other test would silently excuse it on
 // the oldest runtime. Text only, so it runs on Windows too.
 test('kosmos#11440: knownToFailBelowIOS18 excuses exactly the listed check, not strictly', () => {
   const dir = path.join(__dirname, 'ios', 'KosmosUITests');
@@ -101,6 +101,6 @@ test('kosmos#11440: knownToFailBelowIOS18 excuses exactly the listed check, not 
   assert.deepEqual(got, want, 'the excused checks changed: update this list on purpose, naming why');
   const helper = fs.readFileSync(path.join(dir, 'KnownBelowIOS18.swift'), 'utf8');
   assert.match(helper, /#unavailable\(iOS 18\)/, 'the excuse must apply only below iOS 18');
-  assert.match(helper, /XCTExpectFailure\(.*, strict: false\)/, 'not strict: one of them has passed once');
+  assert.match(helper, /XCTExpectFailure\(.*, strict: false\)/, 'not strict: it has passed once');
   assert.match(helper, /UI-NOTE kosmos#11440/, 'every excused run must say so');
 });
