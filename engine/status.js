@@ -11489,8 +11489,8 @@ function claudeEmailOf(ccd) {
 /* kosmos#11388: agents running on another AI account than their launch file names (engine/accountdrift.js says which two
    values and why). The running account is the reading the login notice keeps in the warm map, looked at and never
    asked for (no read, no entry and no cache reset of its own; until the login notice holds a reading, nothing is
-   said), and only while the process it read is alive and started before the reading was taken (else the pid was
-   reused and the reading is an earlier process's). The launch file is
+   said), and only while the process it read is alive and started before the reading was taken (else the reading is
+   an earlier process's with the same pid; the start is read once per pid, so a reuse after that read is not caught). The launch file is
    read for each process and again each login TTL (at once when the read's pid changes). A
    difference counts only when that process started after the launch file last changed: one started before was
    launched from an earlier version, so its difference may be a restart still to come (a move writes the new file,
@@ -12814,6 +12814,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   envSeenInPs,
   warmPaneLeaderPid,
   paneCcdWarmForTests: () => paneCcdWarm,
+  notePaneReadForTests: notePaneRead,   // kosmos#11388: the held path's writer of the warm map's whole reading
   setClientUpdateSeamsForTests: (seams) => { clientUpdateSeams = seams || null; clientUpdateWarm.clear(); clientUpdateReads = new Set(); clientUpdateStarts = { key: '', at: -Infinity, map: null }; },
   readWithStart,
   startsOfPids,
