@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: teamlook-11188
-diff_hash: c87ce5be73fd5cbc0b8f8beb027cfa774df707b59ae5bc701a38ca342451afb2
+diff_hash: 7517729a70fb79ac9a6da6d440a7adc2f6d9e2b8d4207235164d14735df74a9f
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-18 08:05 CST
@@ -39,7 +39,7 @@ converged: true
 - [NIT] Over 500 distinct keys the memo clears often. Accepted; keys come from stored teams.
 
 ### Validation
-- Full suite on this Mac at 0a1658179b: 39,689 tests, 0 fail (rc 0), hash above.
+- Full suite on this Mac at 0a1658179b: 39,689 tests, 0 fail (rc 0), hash c87ce5be73fd. The only change since is the plan file (.claude/plans/teamlook-11188.md), which gives the hash above.
 - render-teamlook-11188.js 73/73; render-teamcreate-4557.js, render-star-6719.js and render-phone-offline-718.js pass.
 - Each new test was shown to fail with its fix taken out.
 - Design shots of this code: ~/work/design-shots/kosmos-11188/.
