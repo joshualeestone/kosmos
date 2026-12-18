@@ -54,3 +54,25 @@ test('a team that is not a key is refused before a folder is made', () => {
   assert.equal(projects.readAll().length, before);
   assert.equal(fs.existsSync(path.join(process.env.AGENT_WORKFORCE_PROJECTS, 'Refused 11188')), false);
 });
+
+test('the board asks on every poll, so the answer is kept a while, and a swapped catalogue is read at once', () => {
+  let reads = 0;
+  const counting = { ...CAT, team: (k) => { reads += 1; return CAT.team(k); } };
+  teamseed.setCatalogue(counting);
+  try {
+    teamseed.teamOfKey('month-end-close');
+    teamseed.teamOfKey('month-end-close');
+    assert.equal(reads, 1, 'the second ask is answered from what was kept');
+    const got = teamseed.teamOfKey('month-end-close');
+    got.label = 'changed'; got.look.icon = 'changed';
+    assert.equal(teamseed.teamOfKey('month-end-close').label, 'Month-End Close Team', 'a caller changing its copy changes nothing kept');
+    assert.equal(teamseed.teamOfKey('month-end-close').look.icon, 'ledger');
+    const RENAMED = { ...TEAM, label: 'Close Team' };
+    teamseed.setCatalogue({ ...CAT, team: (k) => (k === TEAM.key ? RENAMED : null) });
+    assert.equal(teamseed.teamOfKey('month-end-close').label, 'Close Team', 'a new catalogue is read at once');
+    reads = 0;
+    teamseed.teamOfKey('month-end-close', counting);
+    teamseed.teamOfKey('month-end-close', counting);
+    assert.equal(reads, 2, 'a catalogue handed in is always read: only the real one is kept');
+  } finally { teamseed.setCatalogue(CAT); }
+});

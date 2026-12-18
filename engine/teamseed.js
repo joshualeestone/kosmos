@@ -20,7 +20,7 @@ const plusteam = require('./plusteam');   // kosmos#10414: which teams come with
 let injected = null;
 
 /** Tests hand in a catalogue in the agreed shape; false means not installed; null restores the real one. */
-function setCatalogue(c) { injected = (c === false) ? false : (c || null); }
+function setCatalogue(c) { injected = (c === false) ? false : (c || null); teamOfMemo.clear(); }
 
 /* Whether a machine name is already taken on this computer, by the same two things create refuses on:
    the agent's folder, or its launch job (create.js, before it makes anything). */
@@ -137,6 +137,7 @@ async function refresh(cat) {
     // A copy that arrived and was refused is not asked for again at once: only a new publish changes it.
     const st = typeof c.status === 'function' ? (c.status() || {}) : {};
     await c.refresh({ force: !st.loaded && st.refused !== true });
+    teamOfMemo.clear();   // kosmos#11188: a new catalogue reaches the badges at once
   } catch (err) {
     console.error('[teamseed] the catalogue refresh failed:', (err && err.message) || err);
   }
@@ -308,8 +309,20 @@ function cleanFromTeam(v) {
 }
 /** { key, label, look } for a stored key (module: true for a single agent), or null for none. label and look are null when this board's catalogue does
  *  not hold that team now (not downloaded, or the marketplace is off): the page then draws what it has art for, or nothing. */
+/* The board asks for these on every poll, once per agent and project, and a module's key reads every module in the
+   catalogue. So the answer for the real catalogue is kept for a short while; a refresh or a swapped catalogue clears it. */
+const TEAM_OF_TTL_MS = 30 * 1000;
+const teamOfMemo = new Map();
 function teamOfKey(key, cat) {
   if (typeof key !== 'string' || !TEAM_KEY.test(key)) return null;
+  if (cat !== undefined) return teamOfKeyNow(key, cat);
+  const now = Date.now();
+  const hit = teamOfMemo.get(key);
+  const v = hit && now - hit.at < TEAM_OF_TTL_MS ? hit.v : teamOfKeyNow(key, undefined);
+  if (!hit || hit.v !== v) { if (teamOfMemo.size > 500) teamOfMemo.clear(); teamOfMemo.set(key, { at: now, v }); }
+  return { ...v, look: v.look ? { ...v.look } : v.look };   // a copy: a caller that changes it changes nothing kept
+}
+function teamOfKeyNow(key, cat) {
   const none = { key, label: null, look: null };
   try {
     const c = cat === undefined ? catalogue() : cat;
