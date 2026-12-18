@@ -2702,7 +2702,8 @@ struct RoomView: View {
         // leads the GIF's line, as on the computer.
         let lead = replyMention.flatMap { m in draft.hasPrefix(m) && Giphy.command(String(draft.dropFirst(m.count))) != nil ? m : nil } ?? ""
         if let words = Giphy.command(String(draft.dropFirst(lead.count))) {
-            if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; Self.say(why); return }
+            // As every refused Send here: an edit to the words takes the line away (the onChange on draft).
+            if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why); return }
             client.attachLine[attachKey] = nil
             giphyReply = replying == nil && lead.isEmpty ? nil : (replying, lead)
             // The Reply stays open above the box, as on the computer; only its @-mention leaves the box, to lead the GIF's line.
