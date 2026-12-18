@@ -12,6 +12,7 @@
  *   M4  on the shipped page, a muted agent's unread count rising plays no pop and makes no Mac notice; the same rise
  *       for an agent that is not muted does both (the control).
  *   M5  pressing it again unmutes: the board stores nobody, the row carries no notify, the button is unpressed.
+ *   M6  the agent list shows a bell-slash after a muted agent's name, at once, after a reload, and not once unmuted.
  *   no page errors.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-agentmute-11485.js
@@ -71,6 +72,9 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
         return a ? (a.notify === undefined ? 'absent' : a.notify) : 'missing';
       });
       const pressed = () => p.getAttribute('#d-mute', 'aria-pressed');
+      // The bell-slash after the name in the agent list (and on cards): which agents' rows carry one.
+      const marked = () => p.evaluate(() => [...document.querySelectorAll('.amuted')].filter((m) => m.offsetParent !== null)
+        .map((m) => { const r = m.closest('[data-agent]'); return r ? r.dataset.agent : '?'; }));
       const openChat = async () => {
         await p.click('[data-tab="agents"]').catch(() => {});
         await p.click('.acard[data-agent="ada"]');
@@ -88,6 +92,8 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       check(JSON.stringify(await stored()) === '["ada"]', t('M2: pressing it saves the agent as muted on the board'), JSON.stringify(await stored()));
       check((await pressed()) === 'true', t('M2: the button is pressed'), String(await pressed()));
       check((await rowNotify()) === 'muted', t('M2: the agents list carries notify muted on its row'), String(await rowNotify()));
+      await p.waitForFunction(() => document.querySelectorAll('.amuted').length > 0, null, { timeout: 5000 }).catch(() => {});
+      check(JSON.stringify(await marked()) === '["ada"]', t('M6: the agent list shows the bell-slash on its row, at once'), JSON.stringify(await marked()));
       check((await p.getAttribute('#d-mute', 'aria-label')) === "Unmute this agent's notifications", t('M2: the button says what pressing it now does'), String(await p.getAttribute('#d-mute', 'aria-label')));
       await p.locator('#d-talk-box .d-talk-caprow').screenshot({ path: path.join(OUT, 'header-muted-' + scheme + '.png') });
       await p.screenshot({ path: path.join(OUT, 'chat-muted-' + scheme + '.png') });
@@ -97,6 +103,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       await openChat();
       await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'true', null, { timeout: 8000 }).catch(() => {});
       check((await pressed()) === 'true', t('M3: a reload keeps it'), String(await pressed()));
+      check(JSON.stringify(await marked()) === '["ada"]', t('M6: after a reload the list still shows it'), JSON.stringify(await marked()));
 
       // M4: the shipped page's own sound and Mac-notice rules, fed a rise in each agent's unread count.
       const rang = await p.evaluate(() => {
@@ -122,6 +129,8 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
 
       await p.click('#d-mute');
       await p.waitForFunction(() => document.getElementById('d-mute').getAttribute('aria-pressed') === 'false' && !document.getElementById('d-mute').disabled, null, { timeout: 5000 }).catch(() => {});
+      await p.waitForFunction(() => document.querySelectorAll('.amuted').length === 0, null, { timeout: 5000 }).catch(() => {});
+      check(JSON.stringify(await marked()) === '[]', t('M6: unmuted, no row shows the bell-slash'), JSON.stringify(await marked()));
       check(JSON.stringify(await stored()) === '[]' && (await rowNotify()) === 'absent' && (await pressed()) === 'false',
         t('M5: pressing it again unmutes, on the board and on the row'), JSON.stringify({ stored: await stored(), row: await rowNotify(), pressed: await pressed() }));
 
@@ -135,7 +144,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
     srv.kill();
   }
   console.log('shots: ' + OUT);
-  if (ran < 22) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
+  if (ran < 28) { console.log('agentmute: only ' + ran + ' checks ran, so this proved nothing'); process.exit(1); }
   if (failures) { console.log('agentmute: ' + failures + ' FAILED'); process.exit(1); }
   console.log('all checks passed');
 })();
