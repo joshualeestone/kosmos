@@ -986,7 +986,7 @@ struct MessageActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(MessagePressMark(opened: $opened))
-            .highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
+            .modifier(DiagPress11440(show: show))
             // Review 2: VoiceOver reaches the sheet (Copy text, More) as an action, since a long press is not one.
             .accessibilityAction(named: "Message actions") { show() }
             #if DEBUG
@@ -1037,5 +1037,17 @@ extension View {
                                      delete: (() -> Void)? = nil, pin: (() -> Void)? = nil, pinLabel: String = Board.roomPinAction) -> some View {
         modifier(MessageActionsAccessibility(target: { MessageActionTarget(mine: mine, react: react, reply: reply, text: text, delete: delete,
                                                                            pin: pin, pinLabel: pinLabel) }))
+    }
+}
+
+// DIAGNOSTIC ONLY (kosmos#11440): below iOS 18 the long press runs alongside the post's own taps instead of over them.
+private struct DiagPress11440: ViewModifier {
+    let show: () -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
+        } else {
+            content.simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in show() })
+        }
     }
 }

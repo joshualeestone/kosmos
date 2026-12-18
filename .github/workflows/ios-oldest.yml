@@ -76,7 +76,7 @@ jobs:
         run: |
           set -o pipefail
           UI_SAMPLE_FAILED_RESULT="$RUNNER_TEMP/oldest-result.xcresult" ios/tools/ui-sample.sh --uikit --oldest \
-            --only EndPullUITests,RoomListUITests \
+            --only RoomListUITests,LongPressKeyboardUITests \
             | tee "$RUNNER_TEMP/ui-oldest.log"
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-oldest.log"
           grep -m1 '^ui-sample: .* on ' "$RUNNER_TEMP/ui-oldest.log" | sed 's/^/drawn: /' >> "$GITHUB_STEP_SUMMARY"
