@@ -103149,8 +103149,10 @@ let FR_CLAUDE_OWED_CODE = null;
 let FR_CLAUDE_OWN_CODE = false;
 function frClaudeOwnCode() {
   if (FR_CLAUDE_OWN_CODE !== true && FR_CLAUDE_OWN_CODE !== 'used') return false;   // none, or the code still on its way
+  // The answer is the code step with a reason (engine/connect.js writes the refusal so); an earlier repaint of it does not use the mark.
+  if (FR_CLAUDE_OWN_CODE === true && !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST))) return false;
   /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
-     It ends on the next frame. */
+     It ends on the next frame (in a tab the browser is drawing). */
   if (FR_CLAUDE_OWN_CODE === true) {
     FR_CLAUDE_OWN_CODE = 'used';
     requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
@@ -103228,7 +103230,8 @@ function frPayClaude() {
      it and Claude's box waits for the next visit to the step. */
   const now = FR_CLAUDE_OWED_LINE && FR_CLAUDE_OWED_LINE.el.textContent.trim();
   if (same && now && now !== FR_CLAUDE_OWED_LINE.said) return;
-  const code = FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST;   // the box still says what was held back
+  // The box still says what was held back. FR_CLAUDE_OWED_CODE is never a 'line|' value (frRevealClaudeLine keeps only the box's).
+  const code = FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST;
   frOwesClaude(null);
   // The code step first, then the line under it: the line answers the press, so it is the one in view if both do not fit.
   if (same && line) { if (code) frConnRevealCode(); frRevealReason(document.getElementById('fr-sub-msg')); }
