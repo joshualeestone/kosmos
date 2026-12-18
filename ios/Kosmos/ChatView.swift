@@ -67,7 +67,7 @@ struct ChatView: View {
     static let samplePinFocusReport = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DMPIN_FOCUS"] == "1"
     @State private var samplePinFocusLog: [String] = []
     #endif
-    // kosmos#11146: KOSMOS_SAMPLE_NOPINFOCUS=1 (Debug) is the control: Unpin and Undo ask for no focus, as before #11164.
+    // kosmos#11146: KOSMOS_SAMPLE_NOPINFOCUS=1 (Debug) is the control: Unpin and Undo ask for no focus at all.
     // Release reads false.
     #if DEBUG
     static let sampleNoPinFocus = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NOPINFOCUS"] == "1"
