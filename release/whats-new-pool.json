@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.65",
+  "lastProd": "0.8.66",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6073,7 +6073,11 @@
       ],
       "rank": 2,
       "since": "0.8.66",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.66",
+      "shipped": {
+        "mac": "0.8.66"
+      }
     },
     {
       "title": "A new agent starts clean",
@@ -6081,7 +6085,12 @@
       "icon": "swarm",
       "rank": 3,
       "since": "0.8.66",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.66",
+      "shipped": {
+        "mac": "0.8.66",
+        "windows": "0.8.66"
+      }
     },
     {
       "title": "Grok and Gemini agents recover on their own",
@@ -6092,7 +6101,11 @@
       ],
       "rank": 4,
       "since": "0.8.66",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.66",
+      "shipped": {
+        "windows": "0.8.66"
+      }
     },
     {
       "title": "Adding a provider on a phone",
@@ -6100,7 +6113,12 @@
       "icon": "list",
       "rank": 5,
       "since": "0.8.66",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.66",
+      "shipped": {
+        "mac": "0.8.66",
+        "windows": "0.8.66"
+      }
     },
     {
       "title": "Fix an account whose key is gone",
@@ -6108,10 +6126,15 @@
       "icon": "shield",
       "rank": 1,
       "since": "0.8.66",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.66",
+      "shipped": {
+        "mac": "0.8.66",
+        "windows": "0.8.66"
+      }
     }
   ],
-  "lastProdWin": "0.8.65",
+  "lastProdWin": "0.8.66",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
