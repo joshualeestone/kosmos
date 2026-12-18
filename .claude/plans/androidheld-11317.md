@@ -26,6 +26,10 @@ took it back. That is the line the ruling removes.
 4. The did-not-reach line stays while the person types (other lines still go), so starting the next message does not hide
    a failure. `Box.stays` marks it.
 5. `RoomScreen` draws that line as a polite live region, so TalkBack says it when it comes.
+6. Under the person's own post whose `missed` is not empty, on every read: "This did not reach X within a day. Post it
+   again if it still matters." (the board's pjWaitingTag words), and TalkBack hears it with the post. This is the
+   lasting record: the line under the box needs the app to follow the post for the whole day, so it is lost on a
+   restart or a newer post, while this one is read from the room each time.
 
 ## Decided
 
@@ -37,8 +41,8 @@ took it back. That is the line the ruling removes.
 ## Not done
 
 - A post held and then deleted on the board keeps its follower until the next post. The Android room has no delete.
-- Only the newest held post in a room is followed, as on the board: a post held and then followed by another post
-  never says it did not reach an agent. A deliberate cut, kept visible here.
+- Only the newest held post in a room is followed under the box, as on the board; an older one still says it under the
+  post itself (item 6).
 - The rest of the post's receipt ("could not be reached", "may have it") is not said at post time, as before this branch;
   the failure line does not add it either.
 

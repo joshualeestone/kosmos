@@ -755,11 +755,25 @@ class RoomsLogicTest {
         assertEquals(listOf(listOf("eli"), listOf("gus"), listOf("dana")), listOf(row.given, row.waiting, row.missed))
     }
 
+    @Test fun aPostThatNeverReachedAnAgentSaysSoUnderItOnEveryRead() {
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[
+            {"kind":"post","id":"m9","operator":true,"text":"hi","missed":["eli","gus"]},
+            {"kind":"post","id":"m10","operator":true,"text":"again","waiting":["eli"]},
+            {"kind":"post","id":"m11","from":"dana","text":"mine","missed":["eli"]}]}"""), heldNames)!!
+        val said = "This did not reach Eli and Gus within a day. Post it again if it still matters."
+        assertEquals(said, Rooms.missedLine(page.rows[0]))
+        assertNull("still waiting: nothing said", Rooms.missedLine(page.rows[1]))
+        assertNull("only under the person's own post", Rooms.missedLine(page.rows[2]))
+        assertTrue("TalkBack hears it with the post", Rooms.spoken(page.rows[0], "You", "10:00").contains(said))
+        assertFalse(Rooms.spoken(page.rows[1], "You", "10:00").contains("did not reach"))
+    }
+
     /** The page's own words for a post that never reached an agent, so a change there fails here too. */
     @Test fun theDidNotReachWordsAreThePages() {
         val html = listOf("web/index.html", "../web/index.html", "../../web/index.html")
             .map { java.io.File(System.getProperty("user.dir")!!, it) }.first { it.exists() }.readText()
-        listOf("'This did not reach '", "' within a day.'", "'Posted, not to everyone.'")
+        listOf("'This did not reach '", "' within a day.'", "'Posted, not to everyone.'",
+            "' within a day. Post it again if it still matters.'")
             .forEach { assertTrue("the page says: $it", html.contains(it)) }
     }
 }

@@ -55,6 +55,7 @@ class RoomsPoller(
         val track = heldSays[project] ?: return
         val step = Rooms.heldStep(track, _boxes.value[project]?.line, rows, names)
         if (step.track == null) heldSays.remove(project) else heldSays[project] = step.track
+        // A fresh Box, so `sending` is dropped: safe only because submit removes the follower as it sets sending.
         if (step.changed) setBox(project, Box(line = step.line, stays = step.line != null))
     }
 
