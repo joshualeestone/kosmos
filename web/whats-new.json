@@ -15,6 +15,11 @@
       "icon": "chat",
       "title": "A reaction stays in view",
       "line": "A reaction on the newest message no longer slips behind the box you type in."
+    },
+    {
+      "icon": "shield",
+      "title": "Claude agents recover after signing in",
+      "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem as soon as they answer."
     }
   ]
 }

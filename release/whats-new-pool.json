@@ -6156,6 +6156,14 @@
       "rank": 3,
       "since": "0.8.67",
       "status": "pending"
+    },
+    {
+      "title": "Claude agents recover after signing in",
+      "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem as soon as they answer.",
+      "icon": "shield",
+      "rank": 4,
+      "since": "0.8.67",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.66",
