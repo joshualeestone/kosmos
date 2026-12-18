@@ -120,11 +120,20 @@ test('#11414 an OpenAI key added WITH the signed-out account\'s own name still g
   } finally { fs.rmSync(used, { recursive: true, force: true }); }
 });
 
+/* Real board cards (test-support/fleet), never hand-built ones (fixture-discipline.test.js). signedOutRows reads only a
+   card's sessionName and name. */
+function cards(...names) {
+  const fleet = require('./test-support/fleet');
+  const b = fleet.install(names.map((n) => fleet.agent(n, { state: 'idle' })));
+  try { return b.agents.filter((c) => names.includes(c.sessionName)); } finally { b.restore(); }
+}
+const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 test('#11414 the advice for two agents names the move once, on each agent\'s page', () => {
   const used = signedOut('codex', 1);
   agentOn('advice-two-a-11414', 'codex', used); agentOn('advice-two-b-11414', 'codex', used);
   try {
-    const row = require('./engine/signedoutaccounts').signedOutRows([{ sessionName: 'advice-two-a-11414', name: 'Ada' }, { sessionName: 'advice-two-b-11414', name: 'Bo' }],
+    const row = require('./engine/signedoutaccounts').signedOutRows(cards('advice-two-a-11414', 'advice-two-b-11414'),
       { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
     assert.match(row.connection.because, /To fix it, move them to another account, in AI Settings on each agent’s page\. You can add one in Settings > AI Models\.$/);
   } finally { fs.rmSync(used, { recursive: true, force: true }); }
@@ -138,10 +147,12 @@ for (const [runner, provider, mod] of [['codex', 'openai', null], ['gemini', 'go
     const other = path.join(HOME, `.${runner}-work9`);   // its agent stays on it, so not a folder another test needs free
     agentOn(name, runner, used);
     try {
-      const row = require('./engine/signedoutaccounts').signedOutRows([{ sessionName: name, name: 'Advice' }],
+      const [mine] = cards(name);
+      assert.ok(mine && mine.name, 'setup: the fleet gave no card with a name for ' + name);
+      const row = require('./engine/signedoutaccounts').signedOutRows([mine],
         { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
       assert.equal(row.provider, provider);
-      assert.match(row.connection.because, /To fix it, move Advice to another account, in AI Settings on its page\. You can add one in Settings > AI Models\.$/);
+      assert.match(row.connection.because, new RegExp('To fix it, move ' + reEsc(mine.name) + ' to another account, in AI Settings on its page\\. You can add one in Settings > AI Models\\.$'));
       if (mod) require(mod).storeKey(other, 'madeup-11414-000000000000000000');
       else { fs.mkdirSync(other, { recursive: true }); fs.writeFileSync(path.join(other, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"sk-madeup"}'); }
       const moved = create.setAccount(name, other);
