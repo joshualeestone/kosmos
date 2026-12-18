@@ -404,6 +404,8 @@ test('LINUX UNITS LEFT: a unit for another install, or one that could not be sto
   assert.match(fn, /info "leaving the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'another install\'s unit no longer leaves its session');
   assert.match(fn, /info "could not stop the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'a kept unit no longer leaves its session');
   assert.match(sh, /case "\n\$_kt_left\$_kt_other" in \*"\n\$_sname\n"\*\) continue ;; esac/, 'the sweep no longer skips the sessions on _kt_other');
+  // A Linux agent's session is stopped by the sweep after its unit was removed: the line must not say it had no job.
+  assert.match(sh, /\$\{_kt_unitgone:-\}" in\n\s+\*"\n\$_sname\n"\*\) info "stopping \$_sname \(a session marked as a Kosmos agent, whose background service was removed above\)"/, 'the sweep no longer says a Linux agent\'s service was removed');
 });
 
 test('LINUX UNIT NAMES: a unit name reads back to its exact session name under /bin/sh and dash (kosmos#11447 review 2)', { skip: SKIP_POSIX_SHELL }, () => {
