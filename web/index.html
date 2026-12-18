@@ -102878,7 +102878,8 @@ function frPaintConnect(st) {
        with nothing to say more is there (a customer's first setup, 11-19). Bring it into view, without focusing it:
        a focused field raises the keyboard over the sign-in link the person must open first. */
     /* Runs on every platform; it only moves anything where the wizard body scrolls (a phone). When the link is already
-       known, frConnPaintUrl above has revealed too: a second, harmless call (nearest does nothing once in view). */
+       known, frConnPaintUrl above has revealed too: a second call (nearest does nothing once in view). With another form open,
+       an answer to "Use code" counts for both calls of this paint (frClaudeOwnCode), so the second does not hold the box back. */
     frRevealClaude();
     return;
   }
@@ -103143,12 +103144,17 @@ let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while someth
 let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
    another form open too, once. `'sending'` while the code is on its way (a reveal then does not use it), `true` once the board
-   has it. A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
+   has it, `'used'` for the rest of the paint that used it. A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
    that form when the answer comes. */
 let FR_CLAUDE_OWN_CODE = false;
 function frClaudeOwnCode() {
-  if (FR_CLAUDE_OWN_CODE !== true) return false;   // none, or the code still on its way
-  FR_CLAUDE_OWN_CODE = false;
+  if (FR_CLAUDE_OWN_CODE !== true && FR_CLAUDE_OWN_CODE !== 'used') return false;   // none, or the code still on its way
+  /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
+     It ends on the next frame. */
+  if (FR_CLAUDE_OWN_CODE === true) {
+    FR_CLAUDE_OWN_CODE = 'used';
+    requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
+  }
   const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
   // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way.
   if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;

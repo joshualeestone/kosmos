@@ -2231,7 +2231,8 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     const setup = { hidden: false };
     const document = { get activeElement() { return w.at; }, querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? setup : null) };
     const MutationObserver = undefined;
-    const requestAnimationFrame = () => {};
+    const frames = [];
+    const requestAnimationFrame = (f) => frames.push(f);
     const frCollapseProviders = () => {};
     const frOpenFormLine = () => null;
     const frSawClaude = () => {};
@@ -2239,6 +2240,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
     w.press = () => { FR_CLAUDE_OWN_CODE = true; };
+    w.frame = () => { for (const f of frames.splice(0)) f(); };
     w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true; };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
     w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
@@ -2249,7 +2251,9 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   x = w(); x.press(); x.reveal();
   assert.deepEqual([x.moves, x.owed()], [1, null], "the refused code answers the person's own press: the field comes into view");
   x.reveal();
-  assert.equal(x.moves, 1, 'once: the next repaint holds back again');
+  assert.deepEqual([x.moves, x.owed()], [2, null], "the same paint's second reveal (its link, then the field) is the same answer: it moves and owes nothing");
+  x.frame(); x.reveal();
+  assert.equal(x.moves, 2, 'once: a reveal in a later paint holds back again');
   x = w(); x.press(); x.at = x.field; x.reveal();
   assert.equal(x.moves, 0, 'the cursor is in the other form: the page does not move');
   x = w(); x.press(); x.end(x.field); x.reveal();
