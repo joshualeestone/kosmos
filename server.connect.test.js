@@ -2241,6 +2241,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     ${fns}
     w.press = () => { FR_CLAUDE_OWN_CODE = true; };
     w.frame = () => { for (const f of frames.splice(0)) f(); };
+    w.key = (k) => { FR_CONN_LAST = k; };
     w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true; };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
     w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
@@ -2264,6 +2265,10 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 0, "a provider's Connect pressed since \"Use code\" ends it (the person moved on)");
   x = w(); x.press(); x.answered(); x.opening(); x.reveal();
   assert.equal(x.moves, 0, 'another form on its way: the mark does not lift that part of the guard');
+  x = w(); x.press(); x.key('signin-awaiting-code|'); x.reveal();
+  assert.equal(x.moves, 0, 'a repaint of the code step with no reason (its link arriving, say) is not the answer: it holds back');
+  x.key('signin-awaiting-code|that code did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'and does not use the mark: the refused code after it still moves');
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
   x = w(); x.sending(); x.reveal();
