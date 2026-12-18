@@ -261,6 +261,28 @@ _kosmos_linux_remove_cloud_update() {
 # The match needs linuxjob's exact ExecStart; a supervisor path unitSafe would escape (a % or $) cannot match, so such
 # a unit is left and named, the safe side. A dangling unit link (systemctl link) is skipped: it is not a file we wrote.
 # $1 is this install's supervisor path. Sets _agents_stopped=yes for each unit of this install, as the plist loop does.
+# kosmos#11447 review 2: a unit name back to its session name. linuxjob's escapeUnitNamePart writes every byte outside
+# [A-Za-z0-9:_.-] as \xNN (lower-case hex). printf %b cannot read those back here: this script runs under /bin/sh,
+# which is dash on Debian and Ubuntu, and dash's %b knows octal (\0NNN) but not \x. So each \xNN becomes its byte
+# through an octal escape. Anything that is not a well-formed \xNN is kept as written. A newline byte cannot be read
+# back through $( ), but tmux does not allow one in a session name either. Prints the name, with no newline.
+_kosmos_unit_session_name() {
+  _usn_in="$1"; _usn_out=""
+  while :; do
+    case "$_usn_in" in
+      *'\x'[0-9a-f][0-9a-f]*) ;;
+      *) break ;;
+    esac
+    _usn_pre="${_usn_in%%\\x*}"; _usn_rest="${_usn_in#*\\x}"
+    _usn_hex="${_usn_rest%"${_usn_rest#??}"}"; _usn_in="${_usn_rest#??}"
+    case "$_usn_hex" in
+      [0-9a-f][0-9a-f]) _usn_out="$_usn_out$_usn_pre$(printf "\\$(printf '%03o' "0x$_usn_hex")")" ;;
+      *) _usn_out="$_usn_out$_usn_pre\\x"; _usn_in="$_usn_hex$_usn_in" ;;
+    esac
+  done
+  printf '%s' "$_usn_out$_usn_in"
+}
+
 _kosmos_linux_remove_agent_units() {
   _au_sup="$1"
   if [ -n "${AGENT_WORKFORCE_SYSTEMD_DIR:-}" ]; then _au_dir="$AGENT_WORKFORCE_SYSTEMD_DIR"
@@ -275,9 +297,8 @@ _kosmos_linux_remove_agent_units() {
     [ -e "$_unit" ] || continue
     _uname="$(basename "$_unit")"
     _name="${_uname#kosmos-agent-}"; _name="${_name%.service}"
-    # kosmos#11447: the session's own name, for the sweep. linuxjob escapes every character outside [A-Za-z0-9:_.-]
-    # in a unit name as \xNN (escapeUnitNamePart); printf %b reads those back.
-    _au_session="$(printf '%b' "$_name")"
+    # kosmos#11447: the session's own name, for the sweep (linuxjob escapes a unit name; this reads it back).
+    _au_session="$(_kosmos_unit_session_name "$_name")"
     # The quoted pair, without its directive: in a unit linuxjob writes it appears once, on the ExecStart line, and
     # setup.sh carries no unit text in code (#4920's guard; this step only reads units).
     if ! grep -qF "\"/bin/bash\" \"$_au_sup\" " "$_unit" 2>/dev/null; then

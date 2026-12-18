@@ -400,10 +400,37 @@ test('LINUX UNITS LEFT: a unit for another install, or one that could not be sto
   const at = sh.indexOf('_kosmos_linux_remove_agent_units() {');
   const fn = sh.slice(at, sh.indexOf('\n}\n', at));
   assert.ok(at > -1, 'the Linux unit step is gone');
-  assert.match(fn, /_au_session="\$\(printf '%b' "\$_name"\)"/, 'the session name is no longer read back from the unit name');
+  assert.match(fn, /_au_session="\$\(_kosmos_unit_session_name "\$_name"\)"/, 'the session name is no longer read back from the unit name');
   assert.match(fn, /info "leaving the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'another install\'s unit no longer leaves its session');
   assert.match(fn, /info "could not stop the background service for \$_name[^\n]*\n(\s+#[^\n]*\n)*\s+_kt_other="\$\{_kt_other:-\}\$_au_session\n"\n\s+continue/, 'a kept unit no longer leaves its session');
   assert.match(sh, /case "\n\$_kt_left\$_kt_other" in \*"\n\$_sname\n"\*\) continue ;; esac/, 'the sweep no longer skips the sessions on _kt_other');
+});
+
+test('LINUX UNIT NAMES: a unit name reads back to its exact session name under /bin/sh and dash (kosmos#11447 review 2)', { skip: SKIP_POSIX_SHELL }, () => {
+  /* Executed, not pinned: the decode is cut out of setup.sh and run in every POSIX shell this machine has, on names
+     linuxjob itself writes. dash is what /bin/sh is on Debian and Ubuntu, and its printf %b does not read \x. */
+  const sh = fs.readFileSync(SETUP, 'utf8');
+  const at = sh.indexOf('_kosmos_unit_session_name() {');
+  assert.ok(at > -1, 'the unit-name decode is gone');
+  const fn = sh.slice(at, sh.indexOf('\n}\n', at) + 3);
+  const linuxjob = require('./engine/linuxjob');
+  const li = require('./engine/launchidentity');
+  const cases = [['plain', undefined], ['ada', 'w2'], ['100%', undefined], ['a\\b', undefined], ['has space', 'w3'],
+    ['caf\u00e9', undefined], ['p%s%d', 'w%x']];
+  const shells = ['/bin/sh'];
+  for (const d of ['/bin/dash', '/usr/bin/dash']) if (fs.existsSync(d)) { shells.push(d); break; }
+  for (const shell of shells) {
+    for (const [name, world] of cases) {
+      const unit = linuxjob.unitName(name, world);
+      const esc = unit.slice('kosmos-agent-'.length, -'.service'.length);
+      const r = spawnSync(shell, ['-c', fn + '\n_kosmos_unit_session_name "$1"', 'x', esc], { encoding: 'utf8' });
+      assert.equal(r.status, 0, `${shell} failed on ${esc}: ${r.stderr}`);
+      assert.equal(r.stdout, li.launchKey(name, world), `${shell} read ${esc} back wrong`);
+    }
+    // Not well-formed: kept as written, and a good escape after a bad one is still read.
+    const r = spawnSync(shell, ['-c', fn + '\n_kosmos_unit_session_name "$1"', 'x', 'a\\xzzb\\x41'], { encoding: 'utf8' });
+    assert.equal(r.stdout, 'a\\xzzbA', `${shell} mangled a name that is not all escapes`);
+  }
 });
 
 test('TMUX SCRUBBED: run inside its own session with TMUX and TMUX_PANE both removed, it still stops that session last', { skip: SKIP }, (t) => {
