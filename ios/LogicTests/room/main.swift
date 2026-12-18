@@ -2910,9 +2910,6 @@ do {
 section("kosmos#10858 (Josh 12-18, #11466) and kosmos#11470: a held post says nothing of the wait; one never given says so under the post")
 do {
     let nm = ["dana": "Dana", "eli": "Eli", "gus": "Gus"]
-    check(Board.roomReceipt(["dana": "placed", "eli": "held"], names: nm) == "", "the receipt counts held as placed")
-    check(Board.roomReceipt(["dana": "could_not", "eli": "held"], names: nm) == "Placed with Eli. Dana could not be reached.",
-          "CONTROL: beside a failure, the held agent is named with the placed ones")
     check(Board.roomMissedLine([]) == nil, "a post that reached everyone it was held for draws no line")
     check(Board.roomMissedLine(["Eli"]) == "This did not reach Eli within a day. Post it again if it still matters.",
           "kosmos#11470: one never given, in the board's words (pjWaitingTag): \(Board.roomMissedLine(["Eli"]) ?? "nil")")

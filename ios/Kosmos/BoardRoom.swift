@@ -58,8 +58,9 @@ extension Board {
         // Agents this post addressed that have not answered here yet (the route's `unanswered`).
         var unanswered: [String] = []
         // kosmos#10858 (the board's #10827): on the person's post, the agents Kosmos gave it to after holding it (`given`),
-        // still holds it for (`waiting`), and could not give it within a day (`missed`). `given` and `waiting` are session
-        // names, as the route sends; `missed` is names as shown (kosmos#11470: the post draws it, roomMissedLine).
+        // still holds it for (`waiting`), and could not give it within a day (`missed`). Since kosmos#11470 only `missed` is
+        // drawn (roomMissedLine, under the post), as names shown; `given` and `waiting` are read, as session names, and
+        // nothing acts on them yet.
         var given: [String] = []
         var waiting: [String] = []
         var missed: [String] = []
@@ -1492,27 +1493,6 @@ extension Board {
     static func joinNames(_ list: [String]) -> String {
         guard list.count > 1 else { return list.joined() }
         return list.dropLast().joined(separator: ", ") + " and " + list.last!
-    }
-
-    // kosmos#10858: the board's pjReceiptSentence, one clause per real state. "Placed with" only when it is not the whole
-    // story; an unknown state reads as not confirmed. Names in name order (the board keeps the answer's order, which a
-    // decoded dictionary does not).
-    static func roomReceipt(_ outcomes: [String: String], names: [String: String]) -> String {
-        var placed: [String] = [], unconfirmed: [String] = [], couldNot: [String] = []
-        for who in outcomes.keys.sorted() {
-            let n = names[who] ?? who
-            switch outcomes[who] {
-            // kosmos#10858 (Josh 12-18, #11466): held (the computer gives it to the agent itself) counts as placed.
-            case "placed", "held": placed.append(n)
-            case "could_not": couldNot.append(n)
-            default: unconfirmed.append(n)
-            }
-        }
-        var bits: [String] = []
-        if !placed.isEmpty, !(unconfirmed.isEmpty && couldNot.isEmpty) { bits.append("Placed with " + joinNames(placed) + ".") }
-        if !unconfirmed.isEmpty { bits.append(joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent.") }
-        if !couldNot.isEmpty { bits.append(joinNames(couldNot) + " could not be reached.") }
-        return bits.joined(separator: " ")
     }
 
     // kosmos#11470: under the person's own post, the agents Kosmos held it for and could not give it to within a day, in
