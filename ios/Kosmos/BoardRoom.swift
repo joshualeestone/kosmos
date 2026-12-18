@@ -58,8 +58,8 @@ extension Board {
         // Agents this post addressed that have not answered here yet (the route's `unanswered`).
         var unanswered: [String] = []
         // kosmos#10858 (the board's #10827): on the person's post, the agents Kosmos gave it to after holding it (`given`),
-        // still holds it for (`waiting`), and could not give it within a day (`missed`). Session names, as the route sends.
-        // Since #11466 the phone acts on `waiting` and `missed` only.
+        // still holds it for (`waiting`), and could not give it within a day (`missed`). `given` and `waiting` are session
+        // names, as the route sends; `missed` is names as shown (kosmos#11470: the post draws it, roomMissedLine).
         var given: [String] = []
         var waiting: [String] = []
         var missed: [String] = []
@@ -346,7 +346,7 @@ extension Board {
                 row.unanswered = (silent[id] ?? []).map(shown)
                 row.given = (r["given"] as? [Any] ?? []).compactMap { $0 as? String }
                 row.waiting = (r["waiting"] as? [Any] ?? []).compactMap { $0 as? String }
-                row.missed = (r["missed"] as? [Any] ?? []).compactMap { $0 as? String }
+                row.missed = (r["missed"] as? [Any] ?? []).compactMap { $0 as? String }.map(shown)
                 rows.append(row)
             case "external":
                 guard let text = r["text"] as? String else { continue }
@@ -1515,74 +1515,11 @@ extension Board {
         return bits.joined(separator: " ")
     }
 
-    // kosmos#10858: a post the computer kept but holds for an agent (delivery.outcomes `held`, the board's #10782). The
-    // line under the box says nothing of the wait (Josh 12-18, #11466); each later read of the room looks for an agent
-    // the post never reached within a day and says so. `said` is the line as last written.
-    struct HeldSay: Equatable {
-        // nil: the answer named no post, so nothing is followed.
-        let id: String?
-        var held: [String]
-        let outcomes: [String: String]
-        let note: String
-        var said: String
-        var lost: [String] = []   // held agents already said to be missed, so a later miss names them too
-    }
-
-    // The line and its tracker for a kept post's answer, or nil when it held nobody: nothing to watch.
-    static func roomHeldSay(body: Data?, note: String?, names: [String: String]) -> HeldSay? {
-        guard let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
-              let d = obj["delivery"] as? [String: Any] else { return nil }
-        let id = (d["id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        var outcomes: [String: String] = [:]
-        for (k, v) in d["outcomes"] as? [String: Any] ?? [:] { outcomes[k] = v as? String ?? "" }
-        let held = outcomes.keys.filter { outcomes[$0] == "held" }.sorted()
-        guard !held.isEmpty else { return nil }
-        // Said as a post that reached everyone is: only its note, if it has one.
-        let n = note ?? ""
-        return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: n)
-    }
-
-    // kosmos#10858 review 3: the search's "sent while searching" line stays beside the line under the box only when that
-    // line is the held line. Any other line replaces it.
-    static func keepSearchLine(note: String?, heldLine: String?) -> Bool {
-        guard let note, let heldLine else { return false }
-        return note == heldLine
-    }
-
-    // One read of the room, for the line under the box: the tracker to keep, the line to show, and whether it changed.
-    // A tracker whose line is no longer the one shown (a newer post, a refusal, a delete note) is dropped, never replaces
-    // it; a tracker with no post id is not followed.
-    static func roomHeldStep(_ track: HeldSay?, shown: String?, rows: [RoomRow], names: [String: String]) -> (track: HeldSay?, line: String?, changed: Bool) {
-        guard let track, track.id != nil else { return (nil, shown, false) }
-        guard (shown ?? "") == track.said else { return (nil, shown, false) }
-        guard let next = roomHeldNext(track, rows: rows, names: names) else { return (track, shown, false) }
-        if next.text == track.said { return (next.track, shown, false) }   // the watching ended with nothing new to say
-        return (next.track, next.text.isEmpty ? nil : next.text, true)
-    }
-
-    // What the line becomes after a read of `rows`, or nil when nothing changed. `track` nil ends the watching. A read
-    // that does not hold the post, or in which no held agent is in `missed`, changes nothing.
-    static func roomHeldNext(_ track: HeldSay, rows: [RoomRow], names: [String: String]) -> (text: String, track: HeldSay?)? {
-        guard let id = track.id, let row = rows.first(where: { $0.kind == .post && $0.id == id }) else { return nil }
-        let still = track.held.filter { row.waiting.contains($0) }
-        if still.count == track.held.count { return nil }
-        // Every held agent has left `waiting` and none is in `missed`: the watching ends, and the line is left as it is.
-        if still.isEmpty, !track.held.contains(where: { row.missed.contains($0) }) { return (track.said, nil) }
-        let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
-        // kosmos#10858 (Josh 12-18, #11466): an agent that got it is not announced; only one it never reached is.
-        let newlyLost = track.held.filter { !still.contains($0) && row.missed.contains($0) }
-        guard !newlyLost.isEmpty else { return nil }
-        let lost = track.lost + newlyLost
-        let rest = roomReceipt(track.outcomes.filter { !lost.contains($0.key) }, names: names)
-        var bits = ["Posted, not to everyone.", "This did not reach " + shown(lost) + " within a day."]
-        if !rest.isEmpty { bits.append(rest) }
-        if !track.note.isEmpty { bits.append(track.note) }
-        let text = bits.joined(separator: " ")
-        var next = track
-        next.held = still
-        next.said = text
-        next.lost = lost
-        return (text, still.isEmpty ? nil : next)
+    // kosmos#11470: under the person's own post, the agents Kosmos held it for and could not give it to within a day, in
+    // the board's words (pjWaitingTag). Drawn from the room's own read on every read, so it survives a relaunch and the
+    // next post; nil when it reached everyone it was held for. Names as shown (parseRoom maps them).
+    static func roomMissedLine(_ missed: [String]) -> String? {
+        missed.isEmpty ? nil : "This did not reach " + joinNames(missed) + " within a day. Post it again if it still matters."
     }
 
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
