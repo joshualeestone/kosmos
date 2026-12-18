@@ -589,7 +589,7 @@ struct AgentsView: View {
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: note) }
                 }
             }
-            // kosmos#11485: a mute that did not save says why here too, if the person has left the chat it was pressed in.
+            // kosmos#11485: a mute that did not save says why here too.
             if let note = client.muteNote {
                 Section {
                     Button { client.clearMuteNote() } label: {

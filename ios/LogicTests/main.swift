@@ -2982,6 +2982,13 @@ section("muting an agent from the phone (kosmos#11485)")
         await c.toggleMute("dana")
         check(!c.isMuted("dana") && c.muteNote == "That agent could not be muted. Try again in a moment." && c.muteNoteAgent == "dana",
               "a save the computer answered without the agent in its list says it did not mute")
+        // The note stays while the list agrees it did not mute (the earlier failed unmute of wes leaves nothing behind)...
+        await c.refreshNow()
+        check(c.muteNoteAgent == "dana" && c.muteNote != nil, "a list still showing dana not muted keeps the note")
+        // ...and goes when a later list shows dana muted after all (the save landed).
+        w.statusDefault = (200, #"{"agents":[{"sessionName":"dana","name":"Dana","state":"working","notify":"muted"},{"sessionName":"wes","name":"Wes","state":"working"}]}"#)
+        await c.refreshNow()
+        check(c.muteNote == nil && c.muteNoteAgent == nil, "a list showing the level the failed press asked for clears its note")
     }
 
 section("starring from the phone (kosmos#7034)")
