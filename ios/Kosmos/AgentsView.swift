@@ -589,6 +589,17 @@ struct AgentsView: View {
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: note) }
                 }
             }
+            // kosmos#11485: a mute that did not save says why here too, if the person has left the chat it was pressed in.
+            if let note = client.muteNote {
+                Section {
+                    Button { client.clearMuteNote() } label: {
+                        Text(note).font(.footnote).foregroundColor(Palette.primary).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Dismisses this message")
+                    .listRowBackground(Palette.banner)
+                }
+            }
             // kosmos#7528 (Josh 10-28): no footer line under the list.
             Section {
                 ForEach(client.agents) { agent in   // in the chosen order (BoardClient.setAgentSort, kosmos#7421)
