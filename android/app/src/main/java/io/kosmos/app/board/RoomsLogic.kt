@@ -474,8 +474,9 @@ object Rooms {
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
                         corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
-                        .copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]),
-                            missedNames = strings(row["missed"]).map(::shown))
+                        .let { r -> val missed = strings(row["missed"])
+                            r.copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = missed,
+                                missedNames = missed.map(::shown)) }
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
@@ -1011,6 +1012,9 @@ object Rooms {
     fun heldStep(track: HeldSay?, shown: String?, rows: List<Row>, names: Map<String, String>): HeldStep {
         if (track == null || (shown != null && shown != track.said)) return HeldStep(null, shown, false)
         val row = rows.firstOrNull { it.kind == Kind.POST && it.id == track.id } ?: return HeldStep(track, shown, false)
+        // The Mac builds a post's waiting/given/missed in the same answer as the row (server.js personHeldOf, from
+        // personhold), so there is no read with the row and not yet its lists. An agent in none of them is off that
+        // record (held for another reason, or taken off the project): nothing is known to say, so it is dropped quietly.
         val still = track.held.filter { it in row.waiting }
         if (still.size == track.held.size) return HeldStep(track, shown, false)
         val newlyLost = track.held.filter { it !in still && it !in row.given && it in row.missed }
