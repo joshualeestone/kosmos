@@ -365,13 +365,13 @@ test('SANDBOX: without a named private socket nothing is asked of tmux and nothi
   assert.equal(sb.tmuxCalls(), '', `a sandboxed uninstall called tmux: ${sb.tmuxCalls()}`);
   assert.deepEqual(sb.sessions(), ['zed'], 'a sandboxed uninstall stopped a session');
   assert.doesNotMatch(out, /will be stopped|stopped \d+ running agent/, 'a sandboxed uninstall said it stops agents');
-  // On Linux nothing is stopped at all yet (kosmos#10846), and that line comes first.
-  const said = process.platform === 'darwin' ? /running agents are not stopped in a sandbox/ : /running agents are not stopped on Linux yet/;
-  assert.match(out, said, `a sandboxed uninstall did not say it stops nothing: ${out}`);
+  // kosmos#11447: Linux takes the same sandbox arm as macOS now; it no longer has an arm of its own.
+  assert.match(out, /running agents are not stopped in a sandbox/, `a sandboxed uninstall did not say it stops nothing: ${out}`);
+  assert.doesNotMatch(out, /not stopped on Linux/, `the Linux-only refusal is back: ${out}`);
   assert.doesNotMatch(out, /tmux is no longer in/, `with its tmux in place it said the tmux was gone: ${out}`);
 });
 
-test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothing is stopped (SOURCE pin)', () => {
+test('A SECOND INSTALL: outside the default folder nothing is stopped, on macOS and Linux alike (SOURCE pin)', () => {
   /* Not run end to end: a run with no sandbox variable acts on the real launchd domain. The gate is held by its text:
      with no private socket, a kill needs no sandbox signal AND KOSMOS_HOME to be the default folder, because the mark
      cannot tell one install's agent from another's of the same name on the one shared server. */
@@ -381,9 +381,12 @@ test('A SECOND INSTALL OR LINUX: outside the default folder, or on Linux, nothin
   assert.ok(at > -1, 'the kill gate is gone');
   assert.equal((gate.match(/_kt_kill=yes/g) || []).length, 2, 'a new way to switch the kill on was added; check it here');
   assert.match(gate, /if \[ -n "\$\{KOSMOS_UNINSTALL_TMUX_SOCKET:-\}" \]; then\n[\s\S]*?names this account's own tmux server[\s\S]*?done\n\s+info "using the tmux server at [^\n]*\n\s+_kt_kill=yes/, 'the private-socket arm changed, or no longer says it is in use');
-  /* kosmos#10846: on Linux each agent's systemd unit would start a stopped agent again, so the real kill is Mac only. */
-  assert.match(gate, /elif \[ "\$\(uname -s\)" != Darwin \]; then\n\s+info "running agents are not stopped on Linux yet/, 'the real kill is no longer Mac only');
-  assert.ok(gate.indexOf('!= Darwin') < gate.indexOf('"$KOSMOS_HOME" = "$_kt_default_home"'), 'the Linux arm must come before the arm that switches the kill on');
+  /* kosmos#11447: Linux is no longer skipped (its agents' units are removed first, #10846). The real home is read
+     per platform: dscl on macOS, getent by uid elsewhere; no answer still means nothing is stopped (the arm below). */
+  assert.doesNotMatch(gate, /not stopped on Linux/, 'the Linux-only refusal is back');
+  assert.match(gate, /if \[ "\$\(uname -s\)" = Darwin \]; then\n\s+_kt_real_home="\$\(dscl [^\n]*\n\s+else\n(\s+#[^\n]*\n)*\s+_kt_real_home="\$\(getent passwd "\$\(id -u\)" 2>\/dev\/null \| cut -d: -f6\)" \|\| _kt_real_home=""\n\s+fi/, 'the real home is not read per platform');
+  /* And the units go before the sessions, or a stopped Linux agent would come back in 10 seconds. */
+  assert.ok(sh.indexOf('_kosmos_linux_remove_agent_units "') > -1 && sh.indexOf('_kosmos_linux_remove_agent_units "') < sh.indexOf(`_slist="$(_kt list-sessions -F '#{session_name}'`), 'the Linux units are no longer removed before the session sweep');
   assert.match(gate, /if \[ -z "\$_kt_real_home" \]; then\n\s+info "running agents are not stopped: this account's home folder could not be read[^\n]*\n\s+elif \[ "\$KOSMOS_HOME" = "\$_kt_default_home" \]; then\n\s+_kt_kill=yes/, 'outside the default folder of the real home, or with it unknown, the kill is switched on');
   assert.equal((sh.match(/_kt_kill=yes/g) || []).length, 2, '_kt_kill is switched on somewhere other than this gate');
 });
