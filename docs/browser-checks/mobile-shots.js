@@ -3626,6 +3626,28 @@ const SCREENS = [
     });
     await page.waitForSelector('#acct-qwen-local', { state: 'visible', timeout: 8000 });
   } },
+  /* #11455: the Add a provider sheet on a phone keeps its fields at 16px (no iOS zoom) and its buttons at 44px, the same
+     two rules Settings has. The sheet with its provider menu open, then the API key form (Grok's key path). */
+  { name: 'provsheet-11455-menu', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForSelector('#s-sec-accounts', { state: 'visible', timeout: 5000 });
+    await page.evaluate(() => { openAcctAdd(); });
+    await page.evaluate(() => document.getElementById('acct-provider-pick').nextElementSibling.querySelector('.pcombo-trigger').click());
+    await page.waitForTimeout(300);
+  } },
+  { name: 'provsheet-11455-apikey', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
+    await at(page, '?tab=settings&sec=accounts');
+    await page.waitForSelector('#s-sec-accounts', { state: 'visible', timeout: 5000 });
+    await page.evaluate(() => { openAcctAdd(); });
+    await page.waitForFunction(() => { const o = document.querySelector('#acct-provider-pick option[value="xai"]'); return o && !o.disabled; }, null, { timeout: 8000 });
+    await page.evaluate(() => {
+      const sel = document.getElementById('acct-provider-pick');
+      sel.value = 'xai';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.click('#acct-grok-pick-key', { timeout: 8000 });
+    await page.waitForSelector('#acct-apikey-flow', { state: 'visible', timeout: 5000 });
+  } },
   /* #7206: DeepSeek while its switch is OFF (the default): the Add a provider menu, opened, lists it as coming soon. */
   { name: 'settings-add-deepseek-soon', owner: 'Baron Draxum', noServiceWorker: true, go: async (page) => {
     await at(page, '?tab=settings&sec=accounts');
