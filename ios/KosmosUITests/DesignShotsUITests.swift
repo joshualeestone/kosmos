@@ -94,6 +94,34 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11478: `/giphy high five` sent from a chat's box opens the preview only this phone shows, above the box, with
+    // Send, Shuffle and Cancel. The GIF is the sample's own drawing (KOSMOS_SAMPLE_GIPHY), so no Mac and no GIPHY.
+    func testGiphyPreviewAboveTheBox() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIPHY": "1"], dark: dark)
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no on-screen keyboard")
+            box.typeText("/giphy high five")
+            let send = app.buttons["composer-send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 5), "no send button")
+            send.tap()
+            let only = app.staticTexts["Only you can see this"]
+            XCTAssertTrue(only.waitForExistence(timeout: 10), "the preview did not open")
+            XCTAssertTrue(app.buttons["Send"].exists && app.buttons["Shuffle"].exists && app.buttons["Cancel"].exists, "the preview's three buttons")
+            XCTAssertTrue(app.staticTexts["Powered by GIPHY"].exists, "GIPHY's line")
+            XCTAssertTrue(app.buttons["Send"].isEnabled, "Send waits for a picture that never came")
+            let posted = app.collectionViews["chat-list-uikit"].descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "/giphy")).firstMatch
+            XCTAssertFalse(posted.exists, "the command was posted as a message")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11478-giphy-preview", dark: dark)
+            app.terminate()
+        }
+    }
+
     // kosmos#8058 (Josh 11-05): a file in a chat while it loads shows the simple dots, not the big Kosmos loader.
     // KOSMOS_SAMPLE_FILESTATE=loading leaves the first file card as a tap would, so the wait can be photographed.
     func testAFileLoadingInAChat() throws {

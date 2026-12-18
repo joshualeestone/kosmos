@@ -64,6 +64,15 @@ struct GiphyPreview: View {
     private func look(_ at: Int) async {
         busy = true
         line = Giphy.looking()
+        #if DEBUG
+        // KOSMOS_SAMPLE_GIPHY=1 (a Debug build only): a made-up GIF, drawn here, so a design shot needs no Mac and no GIPHY.
+        if Self.sample {
+            busy = false
+            gif = Giphy.Gif(id: "sample\(at)", title: "High five", preview: Giphy.imagePrefix + "sample", width: 240, height: 180, sendURL: "https://media.giphy.com/sample.gif")
+            offset = at; picture = Self.sampleImage(at); line = Giphy.showing(words)
+            return
+        }
+        #endif
         let got = await client.throughMac { Giphy.searchRequest(mac: $0, words: words, offset: at) }
         let found = Giphy.found(status: got?.1.statusCode, data: got?.0)
         busy = false
@@ -90,6 +99,13 @@ struct GiphyPreview: View {
         guard let gif, picture != nil, !sending else { return }
         sending = true
         line = "Sending…"
+        #if DEBUG
+        if Self.sample {
+            let copied = Giphy.Copied(id: "00000000000000000000000d", name: "giphy-high-five.gif", text: "GIF: \(words) (\(Giphy.attribution))")
+            if await send(copied) { close(); return }
+            sending = false; line = Giphy.couldNotSend(nil); return
+        }
+        #endif
         let got = await client.throughMac { Giphy.attachRequest(mac: $0, scope: scope, owner: owner, gif: gif, words: words) }
         switch Giphy.attached(status: got?.1.statusCode, data: got?.0) {
         case .copied(let copied):
@@ -101,6 +117,26 @@ struct GiphyPreview: View {
         sending = false
     }
 }
+
+#if DEBUG
+extension GiphyPreview {
+    static let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_GIPHY"] == "1"
+    /// Two frames of a waving hand on a warm ground; Shuffle (a later place in the results) turns the ground cool.
+    static func sampleImage(_ at: Int) -> UIImage? {
+        let size = CGSize(width: 240, height: 180)
+        let grounds: [UIColor] = at == 0 ? [.systemOrange, .systemPink] : [.systemTeal, .systemIndigo]
+        let frames = (0..<2).map { i in
+            UIGraphicsImageRenderer(size: size).image { ctx in
+                grounds[i].setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+                let config = UIImage.SymbolConfiguration(pointSize: 72, weight: .bold)
+                let hand = UIImage(systemName: i == 0 ? "hand.raised.fill" : "hand.wave.fill", withConfiguration: config)?.withTintColor(.white, renderingMode: .alwaysOriginal)
+                hand?.draw(at: CGPoint(x: (size.width - (hand?.size.width ?? 0)) / 2, y: (size.height - (hand?.size.height ?? 0)) / 2))
+            }
+        }
+        return UIImage.animatedImage(with: frames, duration: 0.8)
+    }
+}
+#endif
 
 /// A GIF that moves: SwiftUI's Image shows only the first frame.
 struct AnimatedGif: UIViewRepresentable {
