@@ -33667,7 +33667,7 @@ function accountGroupsHtml(list, rowHtml) {
     const rows = groups.get(name);
     /* kosmos#11389 slice 2b: a lapsed row (an account an agent uses whose key or sign-in is gone) is drawn in its
        group but not counted as one of its accounts; the head says how many need attention instead. */
-    const n = rows.filter((r) => !r.lapsed || r.working).length;   // a lapsed row a shared key keeps working counts as working
+    const n = rows.filter((r) => !r.lapsed || r.working || r.unreadable || r.folderUnsure).length;   // a working lapsed row, or one Kosmos could not look in (nothing to press), is not "needs attention"
     const gone = rows.length - n;
     const count = (n || !gone ? n + (n === 1 ? ' account' : ' accounts') : '')
       + (gone ? (n ? ', ' : '') + gone + (gone === 1 ? ' needs' : ' need') + ' attention' : '');
@@ -33728,7 +33728,7 @@ function acctLapsedRowHtml(a) {
   const isGrok = route === 'grok';
   const who = a.name || a.label || (a.providerName || 'This account');
   const users = acctUsedBy(a.usedBy);   // the kind of account is in the group head, so the subtitle is who uses it
-  const canReplace = !a.unreadable && !a.folderUnsure && !a.folderGone && !a.working;
+  const canReplace = !a.unreadable && !a.folderUnsure && !a.folderGone && !a.working;   // nothing to press where it could not work
   const c = a.connection || {};
   /* The board's bare reason (signedoutaccounts connectionOf `reason`): no "who uses it" and no "To fix it ... in
      Settings > AI Models" (this IS that place), so it is drawn as given, never taken apart. */
@@ -33737,21 +33737,22 @@ function acctLapsedRowHtml(a) {
   const dot = '<span class="dot" aria-hidden="true"></span>';
   const sharedGone = !!(a.sharedKey && !a.sharedKeyUnsure && a.folderGone);
   const cannotLook = !!(a.unreadable || a.folderUnsure);
+  const gone = !!a.folderGone && !cannotLook;
   /* One word, and at most one line, per state (Josh, 12-17: nothing extra unless it is vital):
-     - signed out: red, its why for a screen reader only, and Add a new key;
-     - its folder is gone (nothing stands in, or a shared key for now): red "Needs adding again", one line;
      - a shared key works: grey "Shared key in use", nothing else (nothing needs the person);
-     - Kosmos could not look: grey "Could not be checked", one line, nothing to press;
-     - anything else uncertain (the default folder, the shared key unreadable): grey, its reason, Add a new key. */
-  const red = (signedOut && !a.folderGone) || a.folderGone && (signedOut || sharedGone);
-  const word = a.folderGone && (signedOut || sharedGone) ? 'Needs adding again'
-    : signedOut ? (isGrok ? 'Sign-in or key missing' : 'Key missing')
-    : a.working ? 'Shared key in use' : 'Could not be checked';
-  const pill = signedOut && !a.folderGone
-    ? '<span class="acct-none"' + (because ? ' title="' + esc(because) + '"' : '') + '>' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
+     - Kosmos could not look in the folder: grey "Could not be checked", nothing else (nothing to press here);
+     - its folder is gone, whatever else is true: red "Needs adding again", one line, no button;
+     - its key is missing (signed out): red, its why for a screen reader only, and Add a new key;
+     - its key is missing but Kosmos is unsure something else stands in (the default folder, an unreadable shared
+       key): red, its reason as one line, and Add a new key (round 8: never a grey pill over a missing key). */
+  const missingWord = isGrok ? 'Sign-in or key missing' : 'Key missing';
+  const word = a.working ? 'Shared key in use' : cannotLook ? 'Could not be checked' : gone ? 'Needs adding again' : missingWord;
+  const red = !a.working && !cannotLook;
+  const pill = signedOut && !gone
+    ? '<span class="acct-none">' + dot + word + (because ? '<span class="vh"> (' + esc(because) + ')</span>' : '') + '</span>'
     : '<span class="' + (red ? 'acct-none' : 'acct-unknown') + '">' + dot + word + '</span>';
-  const line = a.working || (signedOut && !a.folderGone) ? ''
-    : cannotLook ? 'Kosmos could not check this one.'
+  const line = a.working || cannotLook || (signedOut && !gone) ? ''
+    : gone ? (sharedGone ? 'Its folder is gone. A shared key keeps it working for now.' : 'Its folder is no longer on this computer, so it needs adding again.')
     : because;
   const whyLine = line ? '<p class="dhint">' + esc(line) + '</p>' : '';
   // Unique per row (two folders can share a basename under different parents).
@@ -33856,7 +33857,7 @@ function acctWireLapsedRows(box) {
       }
     };
     save.addEventListener('click', send);
-    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
   }
 }
 

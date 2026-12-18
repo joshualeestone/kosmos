@@ -59,6 +59,7 @@ const GEM_GONE = D('.gemini-work5');
 const GROK_SHARED = D('.grok-work6');
 const GROK_FOLDER_GONE = D('.grok-work7');
 const GROK_SHARED_GONE = D('.grok-work8');
+const GEM_UNSURE = D('.gemini-work9');
 const KEY = 'xai-' + 'Zq7'.repeat(20);   // fixture keys: never real ones
 const GKEY = 'AIza' + 'Qw3'.repeat(12);
 const listed = {
@@ -74,21 +75,24 @@ const JOBS = {
   cal: { configDir: D('.codex-work4'), runner: 'codex' }, dee: { configDir: GEM_GONE, runner: 'gemini' },
   eli: { configDir: GEM_GONE, runner: 'gemini' }, fay: { configDir: GROK_SHARED, runner: 'grok' },
   gus: { configDir: GROK_FOLDER_GONE, runner: 'grok' }, hal: { configDir: GROK_SHARED_GONE, runner: 'grok' },
+  kim: { configDir: GEM_UNSURE, runner: 'gemini' },
 };
-const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay', gus: 'Gus', hal: 'Hal' };
+const NAMES = { ada: 'Ada', bea: 'Bea', cal: 'Cal', dee: 'Dee', eli: 'Eli', fay: 'Fay', gus: 'Gus', hal: 'Hal', kim: 'Kim' };
 const folderThere = (d) => d !== GROK_FOLDER_GONE && d !== GROK_SHARED_GONE;   // every folder is there but two
 const cards = (ns) => ns.map((n) => ({ sessionName: n, name: NAMES[n] }));
 const readJob = (n) => JOBS[n] || null;
-const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one', [GROK_FOLDER_GONE]: 'Gone folder', [GROK_SHARED_GONE]: 'Shared gone' })[d] || null;
+const readName = (p, d) => ({ [GROK_GONE]: 'Research key', [GEM_GONE]: 'Studio key', [D('.codex-work4')]: 'Codex gone', [GROK_SHARED]: 'Shared one', [GROK_FOLDER_GONE]: 'Gone folder', [GROK_SHARED_GONE]: 'Shared gone', [GEM_UNSURE]: 'Unsure key' })[d] || null;
 const lapsed = signedOutRows(cards(['ada', 'bea', 'cal', 'dee', 'eli', 'gus']), { xai: [listed] }, readJob, readName,
   (f) => f === path.join(D('.gemini-work3'), '.kosmos-gemini-apikey'), () => null, () => false, folderThere)
-  .concat(signedOutRows(cards(['fay', 'hal']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', folderThere));
+  .concat(signedOutRows(cards(['fay', 'hal']), { xai: [listed] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', folderThere))
+  // A Gemini folder whose key is gone, while this computer's shared Gemini key could not be read (sharedKeyUnsure).
+  .concat(signedOutRows(cards(['kim']), {}, readJob, readName, () => false, () => null, () => { throw new Error('EACCES'); }, folderThere));
 const fixed = new Set();   // folders whose key was saved: the board no longer lists them as lapsed
 
 (async () => {
   const shapes = lapsed.map((r) => r.provider + ':' + r.connection.badge + ':' + (r.unreadable ? 'unreadable' : r.sharedKey ? 'shared' : 'gone'));
-  chk(lapsed.length === 7 && lapsed.every((r) => typeof r.connection.reason === 'string') && lapsed.filter((r) => r.folderGone).length === 2,
-    'setup: the engine built the seven lapsed rows, each with its bare reason, two whose folder is gone', JSON.stringify(shapes));
+  chk(lapsed.length === 8 && lapsed.every((r) => typeof r.connection.reason === 'string') && lapsed.filter((r) => r.folderGone).length === 2 && lapsed.filter((r) => r.sharedKeyUnsure).length === 1,
+    'setup: the engine built the eight lapsed rows, each with its bare reason, two whose folder is gone, one whose shared key could not be read', JSON.stringify(shapes));
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
   const r = await fetch(URL + '/api/first-run/complete', { method: 'POST' });
@@ -182,12 +186,15 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
       'Save key is the page\'s primary button (it commits the form), not a link', gl && JSON.stringify(gl.save));
     const gk = gem && gem.lapsed.find((x) => /Studio key/.test(x.text));
     const gu = gem && gem.lapsed.find((x) => /work3/.test(x.text));
-    chk(gem && gem.count === '2 need attention', 'a group with no working account says only how many need attention', gem && gem.count);
+    chk(gem && gem.count === '1 account, 2 need attention', 'a folder Kosmos could not look in (nothing to press) is not counted as needing attention', gem && gem.count);
+    const gn = gem && gem.lapsed.find((x) => /Unsure key/.test(x.text));
+    chk(gn && /^Key missing$/.test(gn.pill.trim()) && gn.pillRed && gn.line && /could not read this computer's shared Gemini key/.test(gn.line) && gn.hasButton,
+      'a missing key Kosmos is unsure about (shared key unreadable) is red "Key missing", says why in one line, and can take a key', gn && JSON.stringify(gn));
     chk(gk && /Its key is no longer on this computer\./.test(gk.text), 'a Gemini row\'s reason says key, not sign-in (a Gemini folder only holds a key)', gk && gk.text);
     chk(gk && /Key missing/.test(gk.pill) && gk.tag === 'Dee and Eli use it.' && gk.route === 'gemini' && /New Google AI Studio key/.test(gk.label),
       'a lapsed Gemini key row: key missing, "Dee and Eli use it.", the Gemini route and a Google AI Studio key', gk && JSON.stringify(gk));
-    chk(gu && !gu.hasButton && /Could not be checked/.test(gu.pill) && !gu.pillRed && gu.line === 'Kosmos could not check this one.' && gu.tag === 'Bea uses it.',
-      'a folder Kosmos could not read says only that it could not check it, with nothing to press', gu && JSON.stringify(gu));
+    chk(gu && !gu.hasButton && /Could not be checked/.test(gu.pill) && !gu.pillRed && !gu.line && gu.tag === 'Bea uses it.',
+      'a folder Kosmos could not read says only "Could not be checked" (no second line saying the same), with nothing to press', gu && JSON.stringify(gu));
     chk(!seen.groups.some((g) => /Codex gone/.test(g.text)), 'a lapsed Codex sign-in is not drawn (keys only)');
     chk(seen.panelHidden === true, 'every key field is hidden until its button is pressed');
     chk(seen.dupIds.length === 0, 'no id is used twice in the list', JSON.stringify(seen.dupIds));
