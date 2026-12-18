@@ -6084,7 +6084,7 @@
       "status": "pending"
     },
     {
-      "title": "Key accounts come back on their own",
+      "title": "Grok and Gemini agents recover on their own",
       "line": "A Grok or Gemini agent whose API key went missing now comes back by itself once the key is back.",
       "icon": "shield",
       "platforms": [
