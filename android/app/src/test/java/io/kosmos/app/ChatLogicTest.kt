@@ -136,7 +136,21 @@ class ChatLogicTest {
         fun d(state: String, extra: Map<String, Any?> = emptyMap()) =
             Chat.parseRows(listOf(row("at" to "2026-12-05T10:00:00Z", "text" to "x", "delivery" to mapOf("state" to state) + extra)))[0]
         assertNull(d("placed").notSent)
-        assertEquals("Waiting to send", d("held").notSent)
+        // kosmos#11466: a held message (Kosmos sends it by itself) shows nothing under it, neither words nor reason, even
+        // with the Mac's reason and a stuck note on it; the person's other states keep theirs.
+        val held = d("held", mapOf("held" to true, "heldFor" to "input", "retryable" to true,
+            "because" to "held: its input box holds text not yet sent; Kosmos sends it once the box is clear"))
+        assertNull(held.notSent)
+        assertNull(held.because)
+        assertFalse(held.canSendAgain)
+        assertNull(d("held", mapOf("stuck" to "a menu is up")).notSent)
+        assertNull(d("held", mapOf("heldFor" to "signin", "because" to "it is signed out")).notSent)
+        assertNull(d("held", mapOf("behind" to true, "because" to "held: it still has messages kept")).because)
+        assertNull(d("held", mapOf("heldBy" to "limit", "because" to "held: it is out of usage; Kosmos sends it after the reset")).because)
+        // Never delivered: the Mac turns it into could_not after a day, and that says so as any failure does.
+        val dropped = d("could_not", mapOf("because" to "Kosmos kept it for a day and could not type it"))
+        assertEquals("Message failed to deliver", dropped.notSent)
+        assertEquals("Kosmos kept it for a day and could not type it", dropped.because)
         assertEquals("Not confirmed", d("unconfirmed").notSent)
         assertEquals("Message failed to deliver", d("could_not").notSent)
         assertEquals("Not sent", d("could_not", mapOf("duplicateOf" to "y")).notSent)
@@ -214,7 +228,9 @@ class ChatLogicTest {
         fun r(state: String, recorded: Boolean, extra: Map<String, Any?> = emptyMap()) = Chat.sendResult(BoardReply(200,
             mapOf("delivery" to mapOf("state" to state, "at" to "A") + extra, "recorded" to recorded), contentType = json))
         assertEquals(Chat.SendResult.Kept("A"), r("placed", true))
-        assertEquals(Chat.SendResult.KeptUndelivered("A", "Waiting to send"), r("held", true))
+        // kosmos#11466: a held send is kept as a sent one is, with no note.
+        assertEquals(Chat.SendResult.Kept("A"), r("held", true, mapOf("held" to true, "because" to "held: it is out of usage")))
+        assertEquals(Chat.PendingState.Kept("A"), Chat.pendingState(r("held", true)))
         assertEquals(Chat.SendResult.KeptUndelivered("A", "Not confirmed"), r("unconfirmed", true))
         assertEquals(Chat.SendResult.KeptUndelivered("A", "Message failed to deliver"), r("could_not", true))
         assertEquals(Chat.SendResult.KeptUndelivered("A", "Not sent"), r("could_not", true, mapOf("duplicateOf" to "B")))

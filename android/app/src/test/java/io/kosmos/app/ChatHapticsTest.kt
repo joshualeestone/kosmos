@@ -117,7 +117,7 @@ class ChatHapticsTest {
             pending("a", Chat.PendingState.Failed("no")), pending("b", Chat.PendingState.Failed(null)),
             pending("c", Chat.PendingState.KeptUndelivered("A", Chat.failedWords)),
             pending("d", Chat.PendingState.KeptUndelivered("B", "Not sent")),
-            pending("e", Chat.PendingState.KeptUndelivered("C", "Waiting to send")),
+            pending("e", Chat.PendingState.Kept("C")),
             pending("f", Chat.PendingState.KeptUndelivered("D", "Not confirmed")),
             pending("g", Chat.PendingState.Unconfirmed), pending("h", Chat.PendingState.Sending), pending("i", Chat.PendingState.Taken),
         )
