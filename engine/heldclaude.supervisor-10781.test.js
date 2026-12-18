@@ -311,7 +311,7 @@ test('#10781: the count leaves the computer with the report: the sent body ends 
   assert.ok(/what went well/.test(without), 'CONTROL: the report body was not read at all');
 });
 
-test('#10781 review 2: a start whose pick gave no answer leaves no record behind; the guard is handed the supervisor\'s folder; Windows is never on', { skip: BIN_BASH }, () => {
+test('#10781 review 2: a start whose pick gave no answer is recorded as the person\'s own copy, could-not-pick, and counted; the guard is handed the supervisor\'s folder; Windows is never on', { skip: BIN_BASH }, () => {
   const m = SUP.match(/\n( {4}if \[ -n "\$\{_eng:-\}" \] && \[ -f "\$_eng\/heldclaude\.js" \][\s\S]*?\n {4}unset _held\n)/);
   assert.ok(m, 'the pick block is not where it was');
   const data = path.join(SANDBOX, 'nopick');
@@ -321,7 +321,10 @@ test('#10781 review 2: a start whose pick gave no answer leaves no record behind
   const run = (eng, name) => execFileSync('/bin/bash', ['-c', 'set -u\n' + fnOf('held_dir') + 'SESSION="$4"\nCLAUDE="$1"\n_eng="$2"\nNODE_BIN="$3"\n' + m[1] + 'printf "%s" "$CLAUDE"', 'x', OWN, eng, process.execPath, name],
     { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', AGENT_WORKFORCE_DATA: data } });
   assert.equal(run(path.join(SANDBOX, 'no-engine'), 'ann'), OWN);
-  assert.equal(held.read('ann', { root: app }), null, 'a stale held record survived a start on the person\'s own copy');
+  const ann = held.read('ann', { root: app });
+  assert.ok(ann && ann.copy === 'own' && ann.why === 'could-not-pick', 'a start on the person\'s own copy with no answer is not recorded as could-not-pick: ' + JSON.stringify(ann));
+  assert.deepEqual(fs.readdirSync(path.join(app, 'agents')).filter((f) => f.startsWith('.')), [], 'a temp record was left behind');
+  assert.equal(held.summary({ root: app }).own, 1, 'the report does not count the start that could not pick');
   assert.equal(held.read('bo', { root: app }).copy, 'held', 'CONTROL: another agent\'s record was removed');
   assert.ok(/KOSMOS_GUARD_CONFIG_DIRS="\$\{_ls_base:\+\$_ls_base\/launch-secrets\}:\$\(held_dir\)"/.test(SUP), 'the guard is not handed the supervisor\'s held folder');
   const r = board('win');

@@ -236,11 +236,13 @@ pane_path_of_env() {
 # The four account variables are dropped by name as well: a bash built without compgen lists nothing, and #11382 must
 # hold there too. Dropped one by one, not through a cleared environment, which would put the kept values in a process's
 # arguments.
-# 🛑 kosmos#10781: a program from Kosmos's held copy of Claude Code (a claude-held folder) ALWAYS runs with its updater off.
-# Measured 12-11: with it on, a held copy updates the person's own Claude Code and repoints their launcher within 15
-# seconds. Done here, where every pane is made, and keyed on the path of every word handed to new-session, not on the
-# hold's switch or on which arm called, so no route into a held copy can miss it. tmux takes -e before the command, so it
-# goes first. engine/heldclaude.supervisor-10781.test.js goes red without it, and pins that nothing else calls new-session.
+# 🛑 kosmos#10781: a pane whose program is in Kosmos's held copy of Claude Code (a claude-held folder) gets
+# DISABLE_AUTOUPDATER=1. Measured 12-11: with the updater on, a held copy updates the person's own Claude Code and
+# repoints their launcher within 15 seconds. This is one of two layers: a settings file can turn the variable back off
+# (engine/heldclaude.js, run 48813995651), so the claude launch also passes HELD_ARGS' --settings file. Set here, where
+# every pane is made, keyed on the path of every word handed to new-session, not on the hold's switch. tmux takes -e
+# before the command, so it goes first. engine/heldclaude.supervisor-10781.test.js goes red without it, and pins that
+# nothing else calls new-session.
 tmux_new_session() {
   local _pp _tmux="$TMUX_BIN" _name="${SESSION:-}" _v _lost="" _held_arg _held_env=()
   _pp="$(pane_path_of_env)"
@@ -2173,14 +2175,14 @@ if [ -z "$adopt" ]; then
       unset _held_bin _held_set
     fi
     # Review 2: no answer (node failed, or the engine has no heldclaude.js) means the person's own copy starts, so a record
-    # left from an earlier start would say otherwise. It goes; the board then says "not recorded" while the hold is on.
+    # left from an earlier start would say otherwise. It is replaced by one saying could-not-pick, so the report counts it.
     case "${_held:-}" in "BIN /"*) ;; NOSET)
       # Review 4: the held copy was picked but its settings file was not there at launch: the person's own copy starts,
       # and the board says why rather than "not recorded".
       case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && { printf '{"copy":"own","version":null,"why":"held-settings-not-written","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/.${SESSION:?}.json.$$" && mv -f "${_hd:?}/agents/.${SESSION:?}.json.$$" "${_hd:?}/agents/${SESSION:?}.json"; } 2>/dev/null || rm -f "${_hd:?}/agents/.${SESSION:?}.json.$$" 2>/dev/null ;; esac
       unset _hd ;;
     *)
-      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && rm -f "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null ;; esac
+      case "$SESSION" in *[!A-Za-z0-9._+-]*|''|[._+-]*) ;; *) _hd="$(held_dir)"; [ -n "$_hd" ] && [ -d "$_hd/agents" ] && { { printf '{"copy":"own","version":null,"why":"could-not-pick","at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${_hd:?}/agents/.${SESSION:?}.json.$$" && mv -f "${_hd:?}/agents/.${SESSION:?}.json.$$" "${_hd:?}/agents/${SESSION:?}.json"; } 2>/dev/null || { rm -f "${_hd:?}/agents/.${SESSION:?}.json.$$" "${_hd:?}/agents/${SESSION:?}.json" 2>/dev/null; }; } ;; esac
       unset _hd ;;
     esac
     unset _held
