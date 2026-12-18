@@ -135,13 +135,21 @@ struct ChatList: UIViewRepresentable {
         var personScrolls: (() -> Void)?
         // kosmos#11349: below iOS 18 a drag never scrolled this list. The list's pan received the touch but failed at once
         // (hosted run 50158143364), held back by a recognizer SwiftUI puts on each row's hosting view. Below 18 the pan may
-        // now run alongside a recognizer on any view inside the list, except another scroll view (a wide table's own
-        // sideways scroll stays separate). Every other case, and iOS 18 and later, gets UIKit's own answer.
+        // now run alongside a recognizer on any view inside the list that is not on or inside another scroll view (a wide
+        // table keeps its own touches). Every other case, and iOS 18 and later, gets UIKit's own answer.
         @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool {
-            if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, !(v is UIScrollView),
-               v.isDescendant(of: self) { return true }
+            if #unavailable(iOS 18), g === panGestureRecognizer, let v = o.view, v !== self, insideRowsOnly(v) { return true }
             return List.uikitSimultaneous.map { $0(self, List.simultaneousSelector, g, o).boolValue } ?? false
+        }
+        // True when v is inside this list with no other scroll view between them (v itself included).
+        private func insideRowsOnly(_ v: UIView) -> Bool {
+            var at: UIView? = v
+            while let x = at, x !== self {
+                if x is UIScrollView { return false }
+                at = x.superview
+            }
+            return at === self
         }
         private typealias SimultaneousIMP = @convention(c) (AnyObject, Selector, UIGestureRecognizer, UIGestureRecognizer) -> ObjCBool
         private static let simultaneousSelector = NSSelectorFromString("gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:")
