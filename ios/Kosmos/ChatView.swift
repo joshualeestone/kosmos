@@ -141,7 +141,6 @@ struct ChatView: View {
     @State private var pressLineKey: String?
     @State private var composerNote: String?
     @State private var giphyWords: String?   // kosmos#11478: the /giphy preview open above the box, for these words
-    @State private var giphyReply: Board.ChatRow?   // the Reply open when it was, so the GIF goes as that reply
     @State private var giphySession = UUID()   // which /giphy the preview is: a later one replaces it, and the earlier one's Send is dropped
     // kosmos#7346 review: the reason a Send could not go, and the box text it was about; any other text clears it.
     @State private var blocked: (text: String, note: String)?
@@ -357,17 +356,24 @@ struct ChatView: View {
                             .onChange(of: line) { now in UIAccessibility.post(notification: .announcement, argument: now) }
                     }
                     if let words = giphyWords {
-                        let session = giphySession, reply = giphyReply
+                        let session = giphySession
                         GiphyPreview(words: words, scope: .agent, owner: agent.session, client: client,
                                      send: { copied in
-                                         guard giphySession == session else { return false }
+                                         guard giphySession == session else { return Giphy.couldNotSend(nil) }
+                                         if client.pressing.contains(agent.session) { return Giphy.pressInAir }   // the computer's blocked()
+                                         // The Reply open now, as the computer reads it at Send: closed meanwhile, the GIF answers nothing.
+                                         let answering = replying
+                                         replying = nil
                                          Haptics.sent()
-                                         guard await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: reply?.atRaw, to: agent) else { return false }
-                                         if searching { sentWhileSearching = true }   // as a typed send: it may not match the search
-                                         if let reply, replying?.id == reply.id { replying = nil }   // answered
-                                         return true
+                                         Task {
+                                             if await client.post(copied.text, files: [Board.Attached(id: copied.id, name: copied.name)], replyTo: answering?.atRaw, to: agent) {
+                                                 if searching { sentWhileSearching = true }   // as a typed send: it may not match the search
+                                             } else { Haptics.failed() }
+                                             await read()
+                                         }
+                                         return nil
                                      },
-                                     close: { _ in if giphySession == session { giphyWords = nil; giphyReply = nil } })
+                                     close: { _ in if giphySession == session { giphyWords = nil } })
                             .id(session)
                     }
                     composer
@@ -482,7 +488,7 @@ struct ChatView: View {
         // A chat that changes agent in place starts from the new agent's failures (either order with the watch is safe).
         .onChange(of: agent.session) { s in
             failedSeen = Board.failedPendingIDs(pending); failedSeenFor = s; resetPin()   // kosmos#11129
-            giphyWords = nil; giphyReply = nil; giphySession = UUID()   // kosmos#11478: a preview belongs to the agent it was opened for
+            giphyWords = nil; giphySession = UUID()   // kosmos#11478: a preview belongs to the agent it was opened for
         }
         #if DEBUG
         // KOSMOS_SAMPLE_INFO=profile|ai|files with KOSMOS_SAMPLE_OPEN: the sample agent's page, open, for the design shots.
@@ -2246,7 +2252,7 @@ struct ChatView: View {
             composerNote = nil
             draftText = ""
             client.drafts[agent.session] = nil
-            giphyReply = replying   // the Reply stays open above the box, as on the computer; the GIF goes as it
+            // An open Reply stays open above the box, as on the computer, and the GIF answers it if it is still open at Send.
             giphySession = UUID()
             giphyWords = words
             return

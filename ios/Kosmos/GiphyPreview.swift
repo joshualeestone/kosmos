@@ -11,10 +11,11 @@ struct GiphyPreview: View {
     let words: String
     let scope: Giphy.Scope
     let owner: String
-    @ObservedObject var client: BoardClient
-    /// Sends the copied GIF as a message; true when it went.
-    let send: (Giphy.Copied) async -> Bool
-    /// Closes the preview; true when its GIF was sent (a Cancel is false, so an open Reply comes back).
+    let client: BoardClient   // asked, never watched: the preview draws none of its state
+    /// Starts the copied GIF on its way as a message, as the computer does: the preview closes at once and the conversation
+    /// shows what becomes of it. nil when it went; otherwise the line saying why not.
+    let send: (Giphy.Copied) -> String?
+    /// Closes the preview; true when its GIF was sent, false for a Cancel.
     let close: (_ sent: Bool) -> Void
 
     @State private var offset = 0
@@ -120,26 +121,26 @@ struct GiphyPreview: View {
     }
 
     private func sendIt() async {
-        guard let gif, picture != nil, !sending else { return }
+        guard let gif, picture != nil, !sending, !busy else { return }
         sending = true
         line = "Sending…"
         #if DEBUG
         if Self.sample {
             let copied = Giphy.Copied(id: "00000000000000000000000d", name: "giphy-high-five.gif", text: "GIF: \(words) (\(Giphy.attribution))")
-            if await send(copied) { close(true); return }
-            sending = false; line = Giphy.couldNotSend(nil); return
+            if let why = send(copied) { sending = false; line = why; return }
+            close(true); return
         }
         #endif
         if let copied {   // copied already by a Send that did not go: sent again, not copied again
-            if await send(copied) { close(true); return }
-            line = Giphy.couldNotSend(nil); sending = false; return
+            if let why = send(copied) { sending = false; line = why; return }
+            close(true); return
         }
         let got = await client.throughMac { Giphy.attachRequest(mac: $0, scope: scope, owner: owner, gif: gif, words: words) }
         switch Giphy.attached(status: got?.1.statusCode, data: got?.0) {
         case .copied(let made):
             copied = made
-            if await send(made) { close(true); return }
-            line = Giphy.couldNotSend(nil)
+            if let why = send(made) { sending = false; line = why; return }
+            close(true); return
         case .refused(let why): line = Giphy.couldNotSend(why)
         case .unanswered: line = Giphy.couldNotSend(nil)
         }

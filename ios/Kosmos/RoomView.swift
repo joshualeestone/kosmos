@@ -2450,13 +2450,19 @@ struct RoomView: View {
                 let session = giphySession, reply = giphyReply
                 GiphyPreview(words: words, scope: .project, owner: project.id, client: client,
                              send: { copied in
-                                 guard giphySession == session else { return false }
-                                 // A room post goes on its way and says what became of it in the room, as any post does.
+                                 guard giphySession == session else { return Giphy.couldNotSend(nil) }
+                                 // The Reply open now, as the computer reads it at Send: closed meanwhile, the GIF answers nothing
+                                 // and its @-mention goes with it.
+                                 let to = replying
+                                 let lead = to != nil && to?.id == reply?.to?.id ? reply?.lead ?? "" : ""
+                                 replying = nil
+                                 if searching { sentWhileSearching = true }
+                                 hiddenBySearch = false
                                  Haptics.sent()
-                                 if let to = reply?.to, replying?.id == to.id { replying = nil }   // answered
-                                 await store.post((reply?.lead ?? "") + copied.text, to: project.id, replyTo: reply?.to,
-                                                  files: [Board.Attached(id: copied.id, name: copied.name)], gif: true)
-                                 return true
+                                 // A room post goes on its way and says what became of it in the room, as any post does.
+                                 Task { await store.post(lead + copied.text, to: project.id, replyTo: to,
+                                                         files: [Board.Attached(id: copied.id, name: copied.name)], gif: true) }
+                                 return nil
                              },
                              close: { sent in
                                  guard giphySession == session else { return }
