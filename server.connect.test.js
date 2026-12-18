@@ -2260,6 +2260,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
   function frOpening(world) { world.opening(); }
-  const paint = raw.slice(raw.indexOf('function frPaintConnect(st) {'), raw.indexOf('function frPaintConnect(st) {') + 400);
+  const paintAt = raw.indexOf('function frPaintConnect(st) {'); assert.ok(paintAt > 0, 'frPaintConnect is gone');
+  const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
   assert.match(paint, /if \(phase !== 'signin-awaiting-code'\) FR_CLAUDE_OWN_CODE = false;/, 'a code taken (or a sign-in over) ends the mark, so it cannot answer a later paint');
 });
