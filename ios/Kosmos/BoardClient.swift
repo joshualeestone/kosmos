@@ -377,6 +377,8 @@ final class BoardClient: ObservableObject {
     @Published private(set) var muteNoteAgent: String?
     @Published private(set) var muteHeld: [String: (muted: Bool, at: Date)] = [:]
     nonisolated static let muteHoldSeconds: TimeInterval = 8
+    // The menu offers a mute only once there is a computer to save it on (as Star waits for its list).
+    var canMute: Bool { shownMac != nil }
     func isMuted(_ session: String, now: Date = Date()) -> Bool {
         if let h = muteHeld[session], now.timeIntervalSince(h.at) < Self.muteHoldSeconds { return h.muted }
         return agents.first { $0.session == session }?.muted == true

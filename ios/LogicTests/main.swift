@@ -2932,22 +2932,26 @@ section("muting an agent from the phone (kosmos#11485)")
               && Board.parseMuted(Data("not json".utf8)) == nil, "the answer's list is read only from an ok answer in its shape")
         check(Board.muteFailure(muted: true, status: 400, data: Data(#"{"error":"too many muted agents"}"#.utf8)).contains("500 agents are muted already")
               && Board.muteFailure(muted: true, status: 500, data: nil).hasPrefix("Notifications cannot be changed right now")
-              && Board.muteFailure(muted: false, status: 502, data: nil) == "That agent could not be unmuted. Try again in a moment.",
+              && Board.muteFailure(muted: false, status: 502, data: nil) == "That agent could not be unmuted. Try again in a moment."
+              && Board.muteFailure(muted: true, status: 404, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet"),
               "a mute that did not save says why, and asks for a retry only where one can help")
         let (c, w, _, _) = make("kmu1")
         w.statusDefault = (200, #"{"agents":[{"sessionName":"dana","name":"Dana","state":"working"},{"sessionName":"wes","name":"Wes","state":"working"}]}"#)
         c.start()
         let ok = await settle { isLive(c) }
-        check(ok && !c.isMuted("wes") && !c.isMuted("dana"), "premise: nobody muted")
+        check(ok && !c.isMuted("wes") && !c.isMuted("dana") && c.canMute, "premise: nobody muted, and there is a computer to save on")
         w.muteWriteAnswer = (200, #"{"muted":["wes"],"ok":true}"#)
         await c.toggleMute("wes")
         check(c.isMuted("wes") && !c.isMuted("dana") && c.muteNote == nil, "a mute pressed on the phone saves and shows, for that agent only")
         check(w.muteWriteBodies.last?.contains("\"notify\":\"muted\"") == true && w.muteWriteBodies.last?.contains("\"name\":\"wes\"") == true, "it sends the agent and the level")
-        // The row has not caught up yet (it still says nothing): the press holds for the hold window, then the row decides.
-        check(c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds - 1)), "a poll that has not caught up does not undo the press inside the hold")
         check(c.agents.first { $0.session == "wes" }?.muted == true && c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)),
               "the row takes the saved level, so the end of the hold changes nothing on screen")
         check(c.agents.first { $0.session == "dana" }?.muted == false, "CONTROL: another agent's row is not touched")
+        // A poll the computer answered before the save lands now (its rows say nothing of wes): the hold keeps the press.
+        await c.refreshNow()
+        check(c.agents.first { $0.session == "wes" }?.muted == false, "premise: the late poll's row says not muted")
+        check(c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds - 1)), "a poll that has not caught up does not undo the press inside the hold")
+        check(!c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)), "after the hold the row decides (CONTROL: that row says not muted)")
         w.muteWriteAnswer = (500, #"{"error":"we could not save that setting"}"#)
         await c.toggleMute("wes")
         check(c.muteNote?.hasPrefix("Notifications cannot be changed right now") == true && c.muteNoteAgent == "wes",
