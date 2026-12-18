@@ -901,7 +901,9 @@ async function pbPlansShot(page, refuse) {
 /* kosmos#8719: the status read with the shot agent's window untied (isNamedOurs false), and the label check its tile and
    list-row screens share. */
 /* kosmos#11395: the sample board's chat agent as `as.runner`, on an account of `as.provider` when given, running
-   `as.modelName`, on this page's own status route. The shot waits for the page to hide the model block. */
+   `as.modelName`, on this page's own status route, and recorded (the sample agent is not, and the page hides the model
+   block for any agent it never recorded, which would hide it here whatever the runner). The shot waits for the block
+   to be shown (`as.block` true) or hidden (false). */
 async function oneModel11395(page, data, as) {
   await page.route('**/api/status*', async (r) => {
     try {
@@ -914,6 +916,7 @@ async function oneModel11395(page, data, as) {
         if (c.sessionName !== data.chatAgent) continue;
         c.runner = as.runner;
         c.modelName = as.modelName;
+        c.neverRecorded = false;
         if (as.provider) c.account = { ...(c.account || {}), provider: as.provider };
       }
       await r.fulfill({ response: res, body: JSON.stringify(body) });
@@ -922,8 +925,8 @@ async function oneModel11395(page, data, as) {
   await at(page, '?tab=detail&agent=' + data.chatAgent);
   await page.locator('#d-nav button[data-go="model"]').first().click({ timeout: 5000 });
   await page.waitForSelector('#d-sec-term', { state: 'visible', timeout: 5000 });
-  await page.waitForFunction(() => { const row = document.getElementById('d-model-row'); const st = row && row.closest('.mstep');
-    return !!st && st.hidden === true; }, null, { timeout: 12000 });
+  await page.waitForFunction((want) => { const row = document.getElementById('d-model-row'); const st = row && row.closest('.mstep');
+    return !!st && st.hidden === !want; }, as.block, { timeout: 12000 });
   await page.mouse.move(1, 1);
 }
 /* kosmos#9817: the sample board's chat agent, shown as a Meta Muse agent whose conversation Meta will not continue
@@ -2227,12 +2230,15 @@ const SCREENS = [
     await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
   } },
   /* kosmos#11395 (Ice Cream Kitty): the chat agent shown as an agent whose model the agent page cannot change, so its
-     AI Settings has no model block (oneModelAgent). `agent-ai-settings` is the Claude control, which keeps it. */
+     AI Settings has no model block (oneModelAgent), and a Claude agent beside them that keeps it. */
+  { name: 'agent-page-claude-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
+    await oneModel11395(page, data, { runner: 'claude', provider: 'anthropic', modelName: 'claude-opus-4-1', block: true });
+  } },
   { name: 'agent-page-gemini-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
-    await oneModel11395(page, data, { runner: 'gemini', modelName: 'gemini-2.5-pro' });
+    await oneModel11395(page, data, { runner: 'gemini', modelName: 'gemini-2.5-pro', block: false });
   } },
   { name: 'agent-page-deepseek-11395', owner: 'Ice Cream Kitty', go: async (page, data) => {
-    await oneModel11395(page, data, { runner: 'claude', provider: 'deepseek', modelName: 'deepseek-chat' });
+    await oneModel11395(page, data, { runner: 'claude', provider: 'deepseek', modelName: 'deepseek-chat', block: false });
   } },
   /* kosmos#5820 (Angel): an agent that declared where it answers the person (`kosmos reply-channel`, #5805 part 2).
      Its page says so in the header, with Clear. Written to the board's store as the command would, and cleared in
