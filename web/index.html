@@ -42467,7 +42467,9 @@ async function frKeyedConnect(which) {
   { const bar = frK(which, 'confirm-bar'); if (bar) bar.hidden = true; const cm = frK(which, 'confirm-msg'); if (cm) cm.textContent = ''; }
   const info = await keyedRunnerInfo(which);
   if (which === 'google' && mine === FR_KEYED_GEN) await agyAsk();   // is the subscription offered here?
-  frProviderAnswered(press);
+  /* kosmos#11424: another provider's Connect was pressed during the read (Meta's, say): that one is what the person asked for
+     last, so this form does not open beside it. As ChatGPT's and Meta's do. */
+  if (!frProviderAnswered(press)) { if (mine === FR_KEYED_GEN) frKeyedCollapse(which); return; }
   if (mine !== FR_KEYED_GEN) return;
   FR_KEYED_KEY_NEEDS_INSTALL[which] = false;
   FR_KEYED_DOWNLOADED[which] = false;
@@ -103132,6 +103134,8 @@ let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it wa
 let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
+/* kosmos#11424: a code step held back when Claude's line (a refused Cancel) took its place: still owed under that line. */
+let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
    another form open too, once. A press, or the cursor, in another provider's form since then ends that. */
 let FR_CLAUDE_OWN_CODE = false;
@@ -103156,11 +103160,15 @@ function frRevealClaude() {
   if (frMayMoveToClaude() || left || own) { frOwesClaude(null); frConnRevealCode(); return; }
   frHoldClaude(FR_CONN_LAST);
 }
-/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open,
-   and over once the step is left (the box is drawn again without it). */
+/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open, and no
+   longer owed once the step is left. kosmos#11424, measured: a refused Cancel's line is gone on coming back (the box is drawn
+   again without it), but "We could not start connecting" stays there, under the box, until the next press. */
 function frRevealClaudeLine() {
   const msg = document.getElementById('fr-sub-msg');
-  if (msg && msg.textContent && !frMayMoveToClaude()) frHoldClaude('line|' + msg.textContent);
+  if (!msg || !msg.textContent || frMayMoveToClaude()) return;
+  const code = FR_CLAUDE_OWED !== null && !frClaudeOwedLine() ? FR_CLAUDE_OWED : FR_CLAUDE_OWED_CODE;
+  frHoldClaude('line|' + msg.textContent);
+  FR_CLAUDE_OWED_CODE = code;
 }
 function frHoldClaude(what) {
   frOwesClaude(what);
@@ -103180,6 +103188,7 @@ function frOpenFormLine() {
 function frOwesClaude(what) {
   if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINE = frOpenFormLine();
   FR_CLAUDE_OWED = what;
+  FR_CLAUDE_OWED_CODE = null;
   FR_CLAUDE_OWED_LEFT = false;
   const step = document.getElementById('fr-pane-5'), body = document.querySelector('#firstrun .fr-body');
   if (body) body[what === null ? 'removeEventListener' : 'addEventListener']('scroll', frSawClaude, { passive: true });
@@ -103204,8 +103213,10 @@ function frPayClaude() {
      it and Claude's box waits for the next visit to the step. */
   const now = FR_CLAUDE_OWED_LINE && FR_CLAUDE_OWED_LINE.el.textContent.trim();
   if (same && now && now !== FR_CLAUDE_OWED_LINE.said) return;
+  const code = FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST;   // the box still says what was held back
   frOwesClaude(null);
-  if (same && line) frRevealReason(document.getElementById('fr-sub-msg'));
+  // The code step first, then the line under it: the line answers the press, so it is the one in view if both do not fit.
+  if (same && line) { if (code) frConnRevealCode(); frRevealReason(document.getElementById('fr-sub-msg')); }
   else if (same) frConnRevealCode();
 }
 function frClaudeInView() {
