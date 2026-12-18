@@ -273,7 +273,7 @@ test('kosmos#11389 slice 2b: each row also carries the bare reason, without who 
   assert.equal(gone.connection.reason, 'its sign-in or key is no longer on this computer');
   assert.equal(gone.folderGone, false);
   assert.ok(gone.connection.because.startsWith(gone.connection.reason + ', and Gk, Gk Two use it.'), gone.connection.because);
-  const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY');
+  const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', there);
   assert.equal(shared.connection.reason, 'its own sign-in or key is gone from its folder, but this computer\'s shared Grok key can stand in for it');
   const [unread] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, (f) => f === H('.grok-work/.kosmos-grok-apikey'));
   assert.equal(unread.connection.reason, 'a sign-in or key file is in its folder, but Kosmos could not read it or does not look in that folder');
@@ -300,7 +300,8 @@ test('kosmos#11389 slice 2b round 3: a signed-out folder that is itself gone say
 test('kosmos#11389 slice 2b round 5: a folder that is gone is seen behind a shared key too; a linked folder is unsure, never gone', () => {
   const [shared] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => false);
   assert.deepEqual([shared.sharedKey, shared.folderGone, shared.connection.badge], [true, true, 'unlisted']);
-  assert.match(shared.connection.reason, /shared Grok key can stand in for it/, 'the shared key still stands in, and the reason says so');
+  assert.equal(shared.connection.reason, 'this computer\'s shared Grok key stands in for it, but its own folder is no longer on this computer, so it needs adding again to have a key of its own');
+  assert.match(shared.connection.because, /shared Grok key can stand in for it, and Gk uses it\.$/, 'kosmos accounts prints the same words as before');
   // CONTROL: the same row with its folder there is not gone.
   const [there] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, () => false, () => null, (v) => v === 'XAI_API_KEY', () => true);
   assert.equal(there.folderGone, false);

@@ -110,7 +110,9 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
         if (/\/api\/accounts\/(grok|gemini)\/key$/.test(u) && req.method() === 'POST') {
           posts.push({ url: u, body: req.postData() });
           if (hold) await hold;
-          await route.fulfill(answer);
+          // 'drop': the answer never comes back (the connection is cut).
+          if (answer === 'drop') await route.abort().catch(() => {});
+          else await route.fulfill(answer);
           return;
         }
         if (/\/api\/accounts(\?|$)/.test(u) && req.method() === 'GET') {
@@ -157,7 +159,8 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     const gg = grok && grok.lapsed.find((x) => /Gone folder/.test(x.text));
     const gsg = grok && grok.lapsed.find((x) => /Shared gone/.test(x.text));
     chk(grok && grok.lapsed.length === 4 && gl && gs && gg && gsg, 'the four lapsed Grok accounts are drawn in the Grok group', grok && JSON.stringify(grok.lapsed.map((x) => x.text)));
-    chk(gsg && !gsg.hasButton && /Shared key in use/.test(gsg.pill), 'a folder that is gone behind a shared key keeps its shared-key words and has no button (the route would refuse it)', gsg && JSON.stringify(gsg));
+    chk(gsg && !gsg.hasButton && /Shared key in use/.test(gsg.pill) && gsg.line && /its own folder is no longer on this computer/.test(gsg.line),
+      'a folder that is gone behind a shared key keeps its shared-key words, says its folder is gone, and has no button', gsg && JSON.stringify(gsg));
     chk(grok && /Main key/.test(grok.text) && grok.count === '1 account, 4 need attention', 'they sit beside the listed Grok account; the head counts the working account and the ones needing attention', grok && grok.count);
     chk(gg && !gg.hasButton && /Needs adding again/.test(gg.pill) && gg.line && /^Its folder is no longer on this computer, so it needs adding again\.$/.test(gg.line),
       'a lapsed account whose folder is gone has no button (the route would refuse it) and says it needs adding again', gg && JSON.stringify(gg));
@@ -227,6 +230,12 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
       focused: document.activeElement === document.querySelector(g + ' [data-replace-field]') }), GR);
     chk(refused.say === 'xAI did not accept this key.' && refused.kept === KEY.length && refused.focused,
       'a refusal is shown as a sentence (brand spelling kept), the key stays, and focus returns to the field', JSON.stringify(refused));
+    answer = 'drop';
+    await page.click(GR + ' [data-replace-save]');
+    await page.waitForFunction((g) => /could not tell/.test(document.querySelector(g + ' [data-replace-msg]').textContent), GR, { timeout: 5000 }).catch(() => {});
+    const dropped = await page.evaluate((g) => document.querySelector(g + ' [data-replace-msg]').textContent, GR);
+    chk(/^We could not tell whether the key was saved/.test(dropped) && !/fetch|Load failed|nothing was changed/i.test(dropped),
+      'an answer that never comes back says it cannot tell, never the browser\'s words or "nothing was changed"', dropped);
     answer = { status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'that is too short to be a key' }) };
     await page.click(GR + ' [data-replace-save]');
     await page.waitForFunction((g) => /too short/.test(document.querySelector(g + ' [data-replace-msg]').textContent), GR, { timeout: 5000 }).catch(() => {});
@@ -241,6 +250,9 @@ const fixed = new Set();   // folders whose key was saved: the board no longer l
     await page.click(GR + ' [data-replace-save]');
     const t0 = Date.now();
     while (posts.length === beforeHeld && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50));
+    // The toggle while the save is out does nothing (its answer needs the panel).
+    const toggled = await page.evaluate((g) => { const b = document.querySelector(g + ' [data-replace-key]'); b.click(); const p = document.querySelector(g + ' [data-replace-for]'); return { hidden: p.hidden, value: p.querySelector('[data-replace-field]').value.length }; }, GR);
+    chk(toggled.hidden === false && toggled.value === KEY.length, 'Add a new key does nothing while a save is out (the panel and its key stay)', JSON.stringify(toggled));
     await page.evaluate(() => { paintAccounts(); });   // a repaint the person started (not a follow-up): the row is replaced
     await page.waitForTimeout(1500);
     // While that save is still out, the redrawn row is closed, so its fresh Save cannot send the key a second time.

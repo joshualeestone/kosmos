@@ -118,6 +118,23 @@ subjects and Browser-check-surface trailers compared before and after).
   cleared when Settings is left (the panel reopens empty and closed panels stay closed; harmless); the check runs
   Chromium only (this box has no WebKit to prove a WebKit arm; the Mac CI browser job runs the check).
 
+## Review round 6 (0 BLOCKER, 2 WARNING, 1 CONVENTION, 6 NIT)
+- The Add a new key toggle does nothing while a save is out (Escape already waited), so a refusal can never land in a
+  hidden panel. Tested (the toggle pressed mid-save); a mutation without the lock fails the check.
+- Only the route's own refusal is shown in its words. A request that fails in transit (board restarted, connection
+  dropped) says "We could not tell whether the key was saved ... Look at the account again", never the browser's text
+  and never "nothing was changed" (the key may have been saved). Tested (the answer aborted); mutation fails it.
+- CONVENTION: the Browser-check-surface trailers are on the head commit too, so a squash that keeps only the newest
+  message still carries them (the #10048 failure).
+- A folder that is gone behind a shared key says so in its reason ("... its own folder is no longer on this computer,
+  so it needs adding again to have a key of its own"); kosmos accounts' words are unchanged.
+- Not changed, with reasons: WebKit arm (no WebKit on this box to prove it; the Mac browser-checks job runs the
+  check); accountQualifiers without lapsed rows (a lapsed row's tag names its kind and who uses it, which tells two
+  same-named rows apart); kosmos accounts' "To fix it ... Settings" tail for a folder-gone row (its because is shared
+  with the CLI and #5948's tests; Settings says "needs adding again" for that row); the 409 wording on the CLI (true
+  there too); a person-started repaint drops a half-typed key (as every other row's controls do; dropping a key is
+  the safe direction).
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).

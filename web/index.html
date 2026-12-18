@@ -33776,7 +33776,7 @@ function acctWireLapsedRows(box) {
       if (!open) { ACCT_REPLACE_OPEN.delete(dir); field.value = ''; say.textContent = ''; }   // a closed panel keeps no key
       else { ACCT_REPLACE_OPEN.add(dir); field.focus(); }
     };
-    btn.addEventListener('click', () => setOpen(panel.hidden));
+    btn.addEventListener('click', () => { if (!save.disabled) setOpen(panel.hidden); });   // not while a save is out: its answer needs the panel (round 6)
     // Escape closes the panel and returns to its button (not while a save is in flight).
     panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !save.disabled) { e.preventDefault(); setOpen(false); btn.focus(); } });
     /* The list's status line: every writer cancels the pending write first (the ONE TIMER rule below), and a line
@@ -33811,7 +33811,7 @@ function acctWireLapsedRows(box) {
           body: JSON.stringify({ dir, key }),
         });
         const out = await res.json().catch(() => null);
-        if (!res.ok) throw new Error((out && typeof out.error === 'string' && out.error) ? acctReplaceSentence(out.error) : nothing);
+        if (!res.ok) { const e = new Error((out && typeof out.error === 'string' && out.error) ? acctReplaceSentence(out.error) : nothing); e.refused = true; throw e; }
         field.value = '';
         ACCT_REPLACE_OPEN.delete(dir);
         const done = (out && typeof out.because === 'string' && out.because) || 'The new key is saved.';
@@ -33820,7 +33820,10 @@ function acctWireLapsedRows(box) {
         saved = done + unchecked;
         say.textContent = '';   // said once, on the list's line below (a second live region would announce it twice)
       } catch (err) {
-        const text = String((err && err.message) || nothing);
+        /* The route's own refusal is said in its words. Anything else (the board restarted, the connection dropped) is
+           never the browser's text, and never "nothing was changed": the key may have been saved (round 6). */
+        const text = err && err.refused ? String(err.message || nothing)
+          : 'We could not tell whether the key was saved, because the answer did not come back. Look at the account again before trying once more.';
         save.disabled = false;
         if (say.isConnected) { ACCT_REPLACE_OPEN.add(dir); say.textContent = text; field.focus(); }
         else { field.value = ''; listSay(text); }   // the row was repainted meanwhile: say it where the person can still see it
