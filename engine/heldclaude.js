@@ -9,10 +9,11 @@
      claude-held/<version>/claude   that version's program
      claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
 
-   🛑 DISABLE_AUTOUPDATER=1 is not set here. The supervisor sets it on EVERY pane whose program lives in a claude-held
-   folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path, so no route into a held copy can start one with
-   the updater on. Measured on the card (12-11): with the updater on, a held copy updates the person's own install and
-   repoints their launcher within 15 seconds.
+   🛑 The updater is kept off in two layers. The supervisor sets DISABLE_AUTOUPDATER=1 on every pane whose program lives
+   in a claude-held folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path; and every held start is given
+   the --settings file below, because a settings file can turn that variable back off (run 48813995651). Measured on the
+   card (12-11): with the updater on, a held copy updates the person's own install and repoints their launcher within 15
+   seconds.
 
    Falling back is never silent (Splinter 12-11 09:04): an agent that runs the person's own copy while the hold is on
    has lost the protection, so each start records which copy and why, the agent list carries it, and the feedback
