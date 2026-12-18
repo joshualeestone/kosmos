@@ -6,8 +6,9 @@
  * Drives the real page (file://, no board). For each kind of picture it checks both halves of the rule: the computed
  * -webkit-user-drag is none (WebKit and Chromium honour it, and the Mac app is WebKit), and a dragstart that starts on
  * it is refused by the page's own guard (noDragSource), which covers browsers without the property. HTML5 drag events
- * are dispatched with a shared DataTransfer, as render-cluster-reorder-2929.js does, because a mouse drag in Playwright
- * does not fire them.
+ * are dispatched with a shared DataTransfer, as render-cluster-reorder-2929.js does, for each kind of picture; then a
+ * real mouse drag (page.mouse, which does fire the HTML5 drag events in both engines) checks the two cases end to end:
+ * a lone picture starts no drag, and a draggable row grabbed by its picture still does.
  *
  * Controls, so no arm is vacuous:
  *   - a [draggable="true"] project row still starts its drag, from the row and from the avatar inside it;
@@ -102,6 +103,31 @@ function ok(name, cond, detail) { if (cond) pass += 1; else problems.push(name +
       ok(`${t} control: a drag of selected text is left alone`, r.text === false, String(r.text));
       ok(`${t} message text can still be selected`, r.selected === 'Rent, insurance and payroll accruals are drafted.' && r.textSelect !== 'none', JSON.stringify([r.selected, r.textSelect]));
       ok(`${t} a file dropped on the room and on the composer is still attached (#2868)`, r.dropped.length === 2 && r.dropped.every((x) => x.startsWith('room:') && x.endsWith('trial-balance.xlsx')), JSON.stringify(r.dropped));
+      // A real mouse drag, end to end: every dragstart that is not refused is recorded with where it started.
+      await page.evaluate(() => {
+        const PIC = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40"/></svg>');
+        const box = document.createElement('div');
+        box.id = 'nodrag-mouse-11467';
+        box.style.cssText = 'position:fixed;left:40px;top:40px;z-index:99999;display:flex;gap:40px;background:#fff;padding:20px';
+        box.innerHTML = '<img data-nd="lone" src="' + PIC + '" width="40" height="40" alt="">'
+          + '<div data-nd="mrow" draggable="true" style="display:flex;gap:8px;padding:8px;border:1px solid #888"><img src="' + PIC + '" width="40" height="40" alt=""><b>Q4 close</b></div>';
+        document.body.appendChild(box);
+        window.__nd = [];
+        window.addEventListener('dragstart', (e) => { if (!e.defaultPrevented) window.__nd.push((e.target.closest && e.target.closest('[data-nd]') || e.target).getAttribute('data-nd') || e.target.nodeName); });
+      });
+      const mouseDrag = async (sel) => {
+        const b = await page.locator(sel).boundingBox();
+        await page.evaluate(() => { window.__nd = []; });
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height / 2 + 40, { steps: 8 });
+        await page.mouse.up();
+        return page.evaluate(() => window.__nd.slice());
+      };
+      const lone = await mouseDrag('[data-nd="lone"]');
+      const rowPic = await mouseDrag('[data-nd="mrow"] img');
+      ok(`${t} a real mouse drag on a lone picture starts no drag`, lone.length === 0, JSON.stringify(lone));
+      ok(`${t} control: a real mouse drag on a draggable row's picture starts the row's drag`, rowPic.length === 1 && rowPic[0] === 'mrow', JSON.stringify(rowPic));
       ran += 1;
       await page.close();
     }
