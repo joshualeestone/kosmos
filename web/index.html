@@ -102648,6 +102648,7 @@ async function frConnSubmitCode() {
   const msg = document.getElementById('fr-sub-msg');
   const code = ((input && input.value) || '').trim();
   if (!code) { msg.textContent = 'Paste the code first.'; return; }
+  FR_CLAUDE_OWN_CODE = 'sending';   // kosmos#11424: the mark once the board has it (below), unless the person moves on meanwhile
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/connect/code', {
@@ -102660,7 +102661,7 @@ async function frConnSubmitCode() {
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
-    FR_CLAUDE_OWN_CODE = true;   // kosmos#11424: set once the board has it, so nothing shown while it was on its way uses it up
+    if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true;   // kosmos#11424: nothing shown while it was on its way used it
   } catch (err) {
     FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
@@ -103141,16 +103142,17 @@ let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while someth
    place: still owed under that line, and seen only once the box's own part is in view as well as the line. */
 let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
-   another form open too, once. A press, or the cursor, in another provider's form since then ends that. */
+   another form open too, once. `'sending'` while the code is on its way (a reveal then does not use it), `true` once the board
+   has it. A press or a focus in another provider's form, from the press of "Use code" on, ends it; so does the cursor being in
+   that form when the answer comes. */
 let FR_CLAUDE_OWN_CODE = false;
 function frClaudeOwnCode() {
-  const own = FR_CLAUDE_OWN_CODE;
+  if (FR_CLAUDE_OWN_CODE !== true) return false;   // none, or the code still on its way
   FR_CLAUDE_OWN_CODE = false;
-  const form = own && frOtherOpenForm();
-  const at = typeof document !== 'undefined' && document.activeElement;
   const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
   // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way.
-  if (!own || (setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
+  if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
+  const form = frOtherOpenForm(), at = typeof document !== 'undefined' && document.activeElement;
   return !(form && at && typeof form.contains === 'function' && form.contains(at));
 }
 function frClaudeOwnCodeEnd(e) {

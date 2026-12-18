@@ -2217,8 +2217,9 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
   const submit = raw.slice(raw.indexOf('async function frConnSubmitCode()'), raw.indexOf('\n}\n', raw.indexOf('async function frConnSubmitCode()')));
-  assert.match(submit, /msg\.textContent = 'Code sent\.';\n\s*FR_CLAUDE_OWN_CODE = true;/, 'a code the board has received is what marks it');
-  assert.ok(submit.indexOf('FR_CLAUDE_OWN_CODE = true') > submit.indexOf("fetch('/api/connect/code'"), 'set after the send, so nothing shown while it is on its way uses it up');
+  assert.match(submit, /if \(!code\)[^\n]*\n\s*FR_CLAUDE_OWN_CODE = 'sending';/, 'the press marks the code as on its way');
+  assert.match(submit, /msg\.textContent = 'Code sent\.';\n\s*if \(FR_CLAUDE_OWN_CODE === 'sending'\) FR_CLAUDE_OWN_CODE = true;/,
+    'the receipt makes it the mark, unless something ended it while the code was on its way');
   assert.match(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it');
   assert.match(raw, /addEventListener\('focusin', frClaudeOwnCodeEnd, true\)/, 'the cursor moving into another form ends it');
   const w = new Function(`
@@ -2238,6 +2239,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     function frConnRevealCode() { w.moves += 1; }
     ${fns}
     w.press = () => { FR_CLAUDE_OWN_CODE = true; };
+    w.sending = () => { FR_CLAUDE_OWN_CODE = 'sending'; }; w.received = () => { if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true; };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
     w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
     return w;`);
@@ -2260,6 +2262,14 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 0, 'another form on its way: the mark does not lift that part of the guard');
   x = w(); x.press(); x.close(); x.reveal();
   assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
+  x = w(); x.sending(); x.reveal();
+  assert.equal(x.moves, 0, 'a reveal while the code is on its way does not move the page');
+  x.received(); x.reveal();
+  assert.equal(x.moves, 1, 'nor use the mark: the answer after the receipt still moves');
+  x = w(); x.sending(); x.end(x.field); x.received(); x.reveal();
+  assert.equal(x.moves, 0, 'a press in the other form while the code is on its way ends it: the receipt does not bring it back');
+  x = w(); x.sending(); x.end({}); x.received(); x.reveal();
+  assert.equal(x.moves, 1, 'CONTROL: a press outside the other form while the code is on its way leaves it');
   const paintAt = raw.indexOf('function frPaintConnect(st) {'); assert.ok(paintAt > 0, 'frPaintConnect is gone');
   const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
   assert.match(paint, /if \(phase !== 'signin-awaiting-code' && phase !== 'signin-completing'\) FR_CLAUDE_OWN_CODE = false;/,
