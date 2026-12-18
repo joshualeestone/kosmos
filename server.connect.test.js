@@ -2212,7 +2212,7 @@ test('kosmos#8783: the wizard body fades its bottom edge only while content sits
 
 test('kosmos#11424: an answer to "Use code" comes into view with another form open, once, unless the person is in that form', () => {
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-  const fns = ['frRevealClaude', 'frClaudeOwnCode', 'frClaudeOwnCodeEnd', 'frMayMoveToClaude', 'frOtherOpenForm', 'frOwesClaude', 'frHoldClaude'].map((n) => {
+  const fns = ['frRevealClaude', 'frClaudeOwnCode', 'frClaudeOwnCodeEnd', 'frMayMoveToClaude', 'frOtherOpenForm', 'frOwesClaude', 'frHoldClaude', 'frProviderPressed'].map((n) => {
     const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
     return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
   }).join('\n');
@@ -2226,7 +2226,8 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     const field = {}, form = { contains: (el) => el === field };
     const pane = { querySelector: () => (w.open ? form : null) };
     const body = { addEventListener() {}, removeEventListener() {} };
-    const document = { get activeElement() { return w.at; }, querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: false } : null) };
+    const setup = { hidden: false };
+    const document = { get activeElement() { return w.at; }, querySelector: () => body, getElementById: (id) => (id === 'fr-pane-5' ? pane : id === 'firstrun' ? setup : null) };
     const MutationObserver = undefined;
     const requestAnimationFrame = () => {};
     const frCollapseProviders = () => {};
@@ -2237,6 +2238,7 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
     ${fns}
     w.press = () => { FR_CLAUDE_OWN_CODE = true; };
     w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
+    w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.opening = () => { frCollapseProviders.opening = true; };
     return w;`);
 
   let x = w(); x.reveal();
@@ -2251,4 +2253,13 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 0, 'a press in the other form since "Use code" ends it');
   x = w(); x.press(); x.end({}); x.reveal();
   assert.equal(x.moves, 1, 'CONTROL: a press outside the other form leaves it');
+  x = w(); x.press(); x.pressed(true); x.answered(); x.reveal();
+  assert.equal(x.moves, 0, "a provider's Connect pressed since \"Use code\" ends it (the person moved on)");
+  x = w(); x.press(); x.answered(); frOpening(x); x.reveal();
+  assert.equal(x.moves, 0, 'another form on its way: the mark does not lift that part of the guard');
+  x = w(); x.press(); x.close(); x.reveal();
+  assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
+  function frOpening(world) { world.opening(); }
+  const paint = raw.slice(raw.indexOf('function frPaintConnect(st) {'), raw.indexOf('function frPaintConnect(st) {') + 400);
+  assert.match(paint, /if \(phase !== 'signin-awaiting-code'\) FR_CLAUDE_OWN_CODE = false;/, 'a code taken (or a sign-in over) ends the mark, so it cannot answer a later paint');
 });

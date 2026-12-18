@@ -547,8 +547,10 @@ function check(name, pass, detail) {
     //      CONTROL (no code kept): only the line is brought into view. At 390x500 only: in a taller window the code step and the
     //      line are already in view when they come, so nothing is held back and the case cannot tell the two apart.
     //      The Cancel line is gone once the step is left and met again, as the comment beside frRevealClaudeLine says.
+    //      'line seen': the person scrolls to the line while the code field above it is still out of view: that is not the box
+    //      seen, so the code step stays owed and comes into view once the form closes.
     for (const [width, height] of [[390, 500]]) {
-      for (const kept of [true, false]) {
+      for (const kept of [true, false, 'line seen']) {
         const ctx = await browser8a.newContext({ viewport: { width, height } });
         const wiz = await ctx.newPage();
         await wiz.goto('file://' + PAGE);
@@ -572,17 +574,25 @@ function check(name, pass, detail) {
           now = LINK; FR_CONN_LAST = null; await look(); await frames();
           const held = FR_CLAUDE_OWED !== null;
           await frConnCancel(); await frames();
+          let lineOnly = null;
+          if (keepCode === 'line seen') {   // the line at the window's top edge, the code field above it out of view
+            const line = document.getElementById('fr-sub-msg');
+            body.scrollTop += line.getBoundingClientRect().top - body.getBoundingClientRect().top - 2; await frames();
+            const f = document.getElementById('fr-conn-code').getBoundingClientRect(), l = line.getBoundingClientRect(), v = body.getBoundingClientRect();
+            lineOnly = l.top >= v.top - 1 && l.bottom <= v.bottom + 1 && f.top < v.top;
+          }
           const owedLine = String(FR_CLAUDE_OWED).startsWith('line|');
           const sees = (el) => { const b = el.getBoundingClientRect(), v = body.getBoundingClientRect(); return b.height > 0 && b.top >= v.top - 1 && b.bottom <= v.bottom + 1; };
           const before = [sees(document.getElementById('fr-conn-code')), sees(document.getElementById('fr-sub-msg'))];
           frCollapseProviders(); await frames(); await frames();
-          const out = { held, owedLine, before, code: sees(document.getElementById('fr-conn-code')), line: sees(document.getElementById('fr-sub-msg')),
+          const out = { held, owedLine, lineOnly, before, code: sees(document.getElementById('fr-conn-code')), line: sees(document.getElementById('fr-sub-msg')),
             said: document.getElementById('fr-sub-msg').textContent.slice(0, 40) };
           frGo(1); frGo(5); await frames(); out.back = document.getElementById('fr-sub-msg').textContent;   // gone on coming back
           return out;
         }, kept);
         const at = `${engine} ${width}x${height} a code step held back, then a refused Cancel`;
-        if (kept) check(`${at}: once the form closes, the code field and the Cancel line are both in view`, got.held && got.owedLine && !got.before[0] && got.code && got.line && got.said.length > 0 && got.back === '', JSON.stringify(got));
+        if (kept === 'line seen') check(`${at}: the line scrolled into view with the code field still out of view is not the box seen: both come into view once the form closes`, got.lineOnly && got.owedLine && got.code && got.line, JSON.stringify(got));
+        else if (kept) check(`${at}: once the form closes, the code field and the Cancel line are both in view`, got.held && got.owedLine && !got.before[0] && got.code && got.line && got.said.length > 0 && got.back === '', JSON.stringify(got));
         else check(`${at}: CONTROL: with the code step not kept, only the line comes into view`, got.held && got.owedLine && got.line && !got.code, JSON.stringify(got));
         await ctx.close();
       }

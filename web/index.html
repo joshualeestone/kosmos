@@ -102738,6 +102738,7 @@ function frPaintConnect(st) {
   const box = document.getElementById('fr-sub');
   const msg = document.getElementById('fr-sub-msg');
   const phase = st && st.phase;
+  if (phase !== 'signin-awaiting-code') FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: the code was taken, or the sign-in is over
   /* kosmos#4903 S5 (review 3): the link this paint shows, decided ONCE for every path (the repeat-paint path below
      too, which runs every second): on a cloud machine none while Claude is finishing, since the link is the primary
      button there and the screen says it is finishing. The Mac keeps its fallback link, as before. */
@@ -103134,7 +103135,8 @@ let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it wa
 let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
 let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
 let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
-/* kosmos#11424: a code step held back when Claude's line (a refused Cancel) took its place: still owed under that line. */
+/* kosmos#11424: what the box itself owed (FR_CLAUDE_OWED, a code step or a failure) when Claude's line (a refused Cancel) took its
+   place: still owed under that line, and seen only once the box's own part is in view as well as the line. */
 let FR_CLAUDE_OWED_CODE = null;
 /* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
    another form open too, once. A press, or the cursor, in another provider's form since then ends that. */
@@ -103144,7 +103146,10 @@ function frClaudeOwnCode() {
   FR_CLAUDE_OWN_CODE = false;
   const form = own && frOtherOpenForm();
   const at = typeof document !== 'undefined' && document.activeElement;
-  return own && !(form && at && typeof form.contains === 'function' && form.contains(at));
+  const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
+  // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way.
+  if (!own || (setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
+  return !(form && at && typeof form.contains === 'function' && form.contains(at));
 }
 function frClaudeOwnCodeEnd(e) {
   const form = FR_CLAUDE_OWN_CODE && frOtherOpenForm();
@@ -103220,7 +103225,12 @@ function frPayClaude() {
   else if (same) frConnRevealCode();
 }
 function frClaudeInView() {
-  const box = document.getElementById(frClaudeOwedLine() ? 'fr-sub-msg' : 'fr-sub'), body = document.querySelector('#firstrun .fr-body');
+  const line = frClaudeOwedLine();
+  if (line && FR_CLAUDE_OWED_CODE !== null && !frClaudeSees(document.getElementById('fr-sub'))) return false;   // kosmos#11424
+  return frClaudeSees(document.getElementById(line ? 'fr-sub-msg' : 'fr-sub'));
+}
+function frClaudeSees(box) {
+  const body = document.querySelector('#firstrun .fr-body');
   if (!box || !body) return false;
   const b = box.getBoundingClientRect(), v = body.getBoundingClientRect();
   const fade = body.scrollHeight - body.clientHeight - body.scrollTop > 2 ? 32 : 0;
@@ -103482,6 +103492,7 @@ let FR_CONFIRM_OPENER = null;
 function frProviderPressed(opening) {
   frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;
   frCollapseProviders.opening = opening;
+  if (typeof FR_CLAUDE_OWN_CODE !== 'undefined') FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: a provider's Connect is the person moving on
   frCollapseProviders.left = false;
   return frCollapseProviders.seq;
 }
