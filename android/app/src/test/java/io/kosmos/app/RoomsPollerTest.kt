@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1420,11 +1421,28 @@ class RoomsPollerTest {
             assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
         }
 
+    /** The next post ends the older one's following at the press, even when it says nothing itself (no line to guard). */
+    @Test fun aNewerQuietPostEndsTheOlderPostsFollowing() =
+        withHeldPost(afterwards = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m10", "outcomes" to mapOf("eli" to "placed"))))) { p, read ->
+            p.submit(mac, "spring", "another")
+            assertEquals(RoomsPoller.Box(), p.boxes.value["spring"])
+            read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
+            p.readIn(3)
+            assertNull("the older post's failure is not said under the box", p.boxes.value["spring"]?.line)
+        }
+
     @Test fun anotherComputerForgetsAHeldPost() = withHeldPost { p, read ->
-        p.macIs("https://other.kosmosplus.com/")
+        val other = "https://other.kosmosplus.com/"
+        p.macIs(other)
         assertNull(p.boxes.value["spring"])
+        // The same room id on the other computer, read there: the first computer's post is not followed into it.
         read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli")))))
-        repeat(40) { yield() }
-        assertNull("nor is its failure said there", p.boxes.value["spring"]?.line)
+        p.open("spring", mapOf("eli" to "Eli"))
+        coroutineScope {
+            val there = launch { p.runRoom(other) }
+            p.readIn(2)
+            assertNull("nor is its failure said there", p.boxes.value["spring"]?.line)
+            there.cancelAndJoin()
+        }
     }
 }
