@@ -2233,6 +2233,20 @@ const SCREENS = [
     await at(page, '?agent=' + data.chatAgent);
     await page.waitForSelector('#panel-detail', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#11485 (Angel): the chat header's mute button, with the chat agent muted and not. Each screen sets the
+     level on the board itself first, so neither depends on which ran before it. */
+  { name: 'agent-muted-11485', owner: 'Angel', go: async (page, data) => {
+    await at(page, '?agent=' + data.chatAgent);
+    await page.evaluate((name) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: 'muted' }) }), data.chatAgent);
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForFunction(() => { const b = document.getElementById('d-mute'); return b && b.getAttribute('aria-pressed') === 'true'; }, null, { timeout: 8000 });
+  } },
+  { name: 'agent-unmuted-11485', owner: 'Angel', go: async (page, data) => {
+    await at(page, '?agent=' + data.chatAgent);
+    await page.evaluate((name) => fetch('/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, notify: 'all' }) }), data.chatAgent);
+    await at(page, '?agent=' + data.chatAgent);
+    await page.waitForFunction(() => { const b = document.getElementById('d-mute'); return b && b.getAttribute('aria-pressed') === 'false'; }, null, { timeout: 8000 });
+  } },
   /* kosmos#11395 (Ice Cream Kitty): the chat agent shown as an agent whose model the agent page cannot change, so its
      AI Settings has no model block (oneModelAgent), and a Claude agent beside them that keeps it. */
   { name: 'agent-page-claude-11395', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page, data) => {
