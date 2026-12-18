@@ -103173,7 +103173,7 @@ function frRevealClaudeLine() {
   if (!msg || !msg.textContent || frMayMoveToClaude()) return;
   const code = FR_CLAUDE_OWED !== null && !frClaudeOwedLine() ? FR_CLAUDE_OWED : FR_CLAUDE_OWED_CODE;
   frHoldClaude('line|' + msg.textContent);
-  FR_CLAUDE_OWED_CODE = code;
+  FR_CLAUDE_OWED_CODE = code;   // after: frHoldClaude's frOwesClaude clears it
 }
 function frHoldClaude(what) {
   frOwesClaude(what);
