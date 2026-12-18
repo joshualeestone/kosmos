@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const x = require('./tools/x-post.js');
-const SKIP_LINK = require('./test-support/skip-on-win32').skipOnWin32('a file symlink needs Developer Mode or admin on Windows, and the secrets map is a Mac-only path');
+const SKIP_LINK = require('./test-support/skip-on-win32').skipOnWin32('a file symlink needs Developer Mode or admin on Windows');
 
 function credsFile(extra = '') {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'xpost-'));
@@ -182,7 +182,7 @@ test('authorize: refuses a creds file with no client secret before printing a li
   assert.deepEqual(said, []);
 });
 
-test('writeCred replaces the file a link points at, and keeps the link', SKIP_LINK, () => {
+test('writeCred replaces the file a link points at, and keeps the link', { skip: SKIP_LINK }, () => {
   const f = credsFile();
   const link = path.join(path.dirname(f), 'link.env');
   fs.symlinkSync(f, link);
