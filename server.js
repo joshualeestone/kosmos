@@ -35407,6 +35407,12 @@ function start(port = PORT) {
   /* #6734: attachment folders a stopped upload left with no record, now and hourly (attachments.sweepOrphans). */
   try { attachments.sweepOrphans(); } catch { /* best effort */ }
   setInterval(() => { try { attachments.sweepOrphans(); } catch { /* best effort */ } }, 60 * 60 * 1000).unref();
+  /* kosmos#11488: finished files no message ever named, moved out a week on (attachments.sweepUnnamed). It reads the
+     chats and the room log, so ten minutes after start, not during it, and daily after that. */
+  setTimeout(() => {
+    try { attachments.sweepUnnamed(); } catch { /* best effort */ }
+    setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
+  }, 10 * 60 * 1000).unref();
   require('./engine/agentnames').setFleetSource(() => nameCheckFleet());   // #5957: one display name per agent
   /* #7232: the drive table a reply attach reads (which letters are network drives, and their shares), learned in the
      background now and every minute, so an attach rarely waits on it. Windows only; a no-op elsewhere. There is no
