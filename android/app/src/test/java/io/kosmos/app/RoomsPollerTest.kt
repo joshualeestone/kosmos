@@ -1540,7 +1540,6 @@ class RoomsPollerTest {
     private fun mine(id: String, standing: Map<String, List<String>> = emptyMap()) =
         mapOf("kind" to "post", "id" to id, "operator" to true, "text" to "hello", "at" to "2026-10-22T15:09:00.000Z") + standing
     private val heldReply = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m9", "outcomes" to mapOf("eli" to "held"))))
-    private val lostSaid = "Posted, not to everyone. This did not reach Eli within a day."
 
     /** The room "spring" read once, then "hello" posted and held for Eli; [test] scripts the reads after it. */
     private fun withHeldPost(afterwards: BoardReply = heldReply, test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
@@ -1575,50 +1574,12 @@ class RoomsPollerTest {
         assertNull("reaching them says nothing", p.boxes.value["spring"]?.line)
     }
 
-    @Test fun aHeldPostThatNeverReachesThemSaysSoAndTypingKeepsIt() = withHeldPost { p, read ->
+    /** As on the board since #10858: a post that never reached them is said under the post (Rooms.missedLine), not under the box. */
+    @Test fun aHeldPostThatNeverReachesThemSaysNothingUnderTheBox() = withHeldPost { p, read ->
         p.readIn(2)
-        p.setDraft("spring", "the next one")
-        read(reply(null, 500))
-        withTimeout(5_000) { while (p.room.value?.failed != true) yield() }
-        assertNull("a failed read says nothing", p.boxes.value["spring"]?.line)
-        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli")))))
-        p.says(lostSaid)
-        assertTrue("spoken and kept while typing", p.boxes.value["spring"]!!.stays)
-        p.setDraft("spring", "the next one, again")
-        assertEquals(lostSaid, p.boxes.value["spring"]?.line)
-    }
-
-    @Test fun aNewerPostsLineIsNeverReplacedByTheOlderPostsFailure() =
-        withHeldPost(afterwards = reply(mapOf("error" to "it is quiet hours"), 403)) { p, read ->
-            p.submit(mac, "spring", "another")
-            assertEquals(RoomsPoller.Box(line = "Not posted. It is quiet hours."), p.boxes.value["spring"])
-            read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
-            p.readIn(3)
-            assertEquals("Not posted. It is quiet hours.", p.boxes.value["spring"]?.line)
-        }
-
-    /** The next post ends the older one's following at the press, even when it says nothing itself (no line to guard). */
-    @Test fun aNewerQuietPostEndsTheOlderPostsFollowing() =
-        withHeldPost(afterwards = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m10", "outcomes" to mapOf("eli" to "placed"))))) { p, read ->
-            p.submit(mac, "spring", "another")
-            assertEquals(RoomsPoller.Box(), p.boxes.value["spring"])
-            read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
-            p.readIn(3)
-            assertNull("the older post's failure is not said under the box", p.boxes.value["spring"]?.line)
-        }
-
-    @Test fun anotherComputerForgetsAHeldPost() = withHeldPost { p, read ->
-        val other = "https://other.kosmosplus.com/"
-        p.macIs(other)
-        assertNull(p.boxes.value["spring"])
-        // The same room id on the other computer, read there: the first computer's post is not followed into it.
-        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli")))))
-        p.open("spring", mapOf("eli" to "Eli"))
-        coroutineScope {
-            val there = launch { p.runRoom(other) }
-            p.readIn(2)
-            assertNull("nor is its failure said there", p.boxes.value["spring"]?.line)
-            there.cancelAndJoin()
-        }
+        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
+        p.readIn(3)
+        assertNull("nothing under the box", p.boxes.value["spring"]?.line)
+        assertEquals("the miss is on the post", listOf("eli"), p.room.value!!.rows!!.first { it.id == "m9" }.missed)
     }
 }

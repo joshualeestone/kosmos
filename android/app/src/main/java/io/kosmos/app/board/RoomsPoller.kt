@@ -38,27 +38,12 @@ class RoomsPoller(
     private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
     val drafts: StateFlow<Map<String, String>> = _drafts
 
-    /**
-     * A room's box: a post on its way, and the line saying what the last one came to. [stays]: that line says a post did
-     * not reach an agent within a day (kosmos#11317), which stays while the person types and is spoken when it comes.
-     */
-    data class Box(val sending: Boolean = false, val line: String? = null, val stays: Boolean = false)
+    /** A room's box: a post on its way, and the line saying what the last one came to. */
+    data class Box(val sending: Boolean = false, val line: String? = null)
     /** Each room's box, by project: a post in one room never changes another's. */
     private val _boxes = MutableStateFlow<Map<String, Box>>(emptyMap())
     val boxes: StateFlow<Map<String, Box>> = _boxes
     private fun setBox(project: String, b: Box) { _boxes.value = _boxes.value + (project to b) }
-
-    /** kosmos#11317: by project, the kept post held for an agent, followed quietly by the room's reads ([Rooms.heldStep]). */
-    private val heldSays = mutableMapOf<String, Rooms.HeldSay>()
-
-    private fun followHeld(project: String, rows: List<Rooms.Row>) {
-        val track = heldSays[project] ?: return
-        val step = Rooms.heldStep(track, _boxes.value[project]?.line, rows, names)
-        if (step.track == null) heldSays.remove(project) else heldSays[project] = step.track
-        // A fresh Box, so `sending` is dropped. Safe because a room has no follower while its post is in flight: submit
-        // removes it in the same step that sets sending, and puts the new one back only with the answer, as sending ends.
-        if (step.changed) setBox(project, Box(line = step.line, stays = step.line != null))
-    }
 
     /**
      * Words given back after a post that did not go, by project, until the screen takes them ([takeReturned]): a one-shot
@@ -256,7 +241,6 @@ class RoomsPoller(
             _room.value = null
             _drafts.value = emptyMap()
             _boxes.value = emptyMap()
-            heldSays.clear()
             _returned.value = emptyMap()
             _kept.value = emptyMap()
             _pending.value = emptyMap()
@@ -310,8 +294,7 @@ class RoomsPoller(
 
     fun setDraft(project: String, words: String) {
         _drafts.value = _drafts.value + (project to words)
-        // A did-not-reach line stays until the next post, as on the board: typing must not hide a failure.
-        _boxes.value[project]?.let { if (it.line != null && !it.stays) setBox(project, it.copy(line = null)) }
+        _boxes.value[project]?.let { if (it.line != null) setBox(project, it.copy(line = null)) }
     }
 
     /** The board page is opened over the tab (the caller loads it); closed by [closeBoard]. */
@@ -404,7 +387,6 @@ class RoomsPoller(
             }
             _room.value = next
             if (showed) settle(project, next.rows, read)
-            if (showed) followHeld(project, next.rows.orEmpty())
             if (next.landed == read && seenJob?.isActive != true && Rooms.shouldMarkSeen(next, lastSeen, seenOnce)) {
                 seenOnce = true
                 lastSeen = next.rows?.lastOrNull()?.id
@@ -506,7 +488,6 @@ class RoomsPoller(
         val item = pendingFrom(project, words)   // taken before it leaves: a read meanwhile may already show it
         setDraft(project, "")
         setBox(project, Box(sending = true))
-        heldSays.remove(project)   // the last post's line goes at the press, and its following with it
         putPending(project, item)
         val result = try {
             post(mac, project, words)
@@ -548,8 +529,6 @@ class RoomsPoller(
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
             Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
         }
-        val held = (result as? Rooms.PostResult.Posted)?.held
-        if (held != null) heldSays[project] = held
         setBox(project, Box(line = line))
         if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
