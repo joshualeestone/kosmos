@@ -11157,8 +11157,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 #pj-one-team { display: grid; flex: none; }
 #pj-one-team[hidden] { display: none; }
 @media (max-width: 560px) { :root[data-look="new"] #pj-one-team { display: none; } }   /* its one-line title has no room for both */
-.dteam { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
-.dteam { align-self: center; }
+.dteam { display: inline-flex; align-items: center; align-self: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
 .dteam[hidden] { display: none; }
 .dteam .tmk { width: 18px; height: 18px; border-radius: 5px; }
 .mk-rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 22px; }
@@ -73956,6 +73955,7 @@ function teamTone(team) {
 }
 function teamMark(team, cls) {
   if (!team || !team.key) return '';
+  if (team.module && cls === 'tmk-badge') return '';   // an agent added alone came with no team: no badge, as its page shows no team line
   const own = marketHasArt(team) && MARKET_ART[team.key].icon;
   if (!own && !team.look) return '';   // this board cannot say how the team looks: nothing, not an empty square
   return '<span class="tmk' + (cls ? ' ' + cls : '') + '"' + (team.label ? ' title="' + esc(marketName(team)) + (team.module ? '' : ' team') + '"' : '') + ' aria-hidden="true">'

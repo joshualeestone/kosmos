@@ -36,12 +36,13 @@ function chk(ok, label, extra) {
         const HEADING = { key: 'brand-new', label: 'Brand New Team', look: { icon: 'ledger', colour: 'teal' } };   // no art: the heading's
         const GONE = { key: 'gone-team', label: null, look: null };                                   // cannot be looked up, no art
         const MODULE = { key: 'csv-cleaner', label: 'CSV Cleaner', look: null, module: true };
+        const MODLOOK = { key: 'csv-cleaner', label: 'CSV Cleaner', look: { icon: 'table', colour: 'teal' }, module: true };   // drawable: only the rule keeps it off
         const ag = (n, team, o) => ({ sessionName: n, name: n, role: 'Writer', state: 'idle', running: true, isNamedOurs: true, hasAvatar: false, avatarVer: 0,
           context: {}, profile: {}, team, ...o });
         const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
         document.documentElement.setAttribute('data-layout', 'tabs');
         LAST = [ag('run', ART), ag('off', ART, { running: false, state: 'offline' }), ag('trust', ART, { state: 'needs_trust', needsTrust: true }),
-          ag('alone', null), ag('gone', GONE), ag('head', HEADING)];
+          ag('alone', null), ag('gone', GONE), ag('head', HEADING), ag('mod', MODLOOK)];
         PROJECTS = [];
         showTab('agents');
         BOARD_SEEN = true; BOARD_LAYOUT = 'grid'; boardApplyVisibility(true); AGENT_STARS = new Set();
@@ -74,7 +75,7 @@ function chk(ok, label, extra) {
 
         const member = (team) => pjMember({ sessionName: 'm', name: 'M', present: true, tied: true, state: 'idle', hasAvatar: false, avatarVer: 0,
           role: 'Writer', team }, true, false, false);
-        out.members = [ART, null].map((x) => (member(x).match(/tmk-badge/g) || []).length);
+        out.members = [ART, null, MODLOOK].map((x) => (member(x).match(/tmk-badge/g) || []).length);
 
         const dt = document.getElementById('d-team');
         const said = (team) => { renderAvatar(ag('x', team)); return dt.hidden ? null : dt.textContent; };
@@ -97,17 +98,17 @@ function chk(ok, label, extra) {
         out.noHeading = [...MARKET_COLOURS].filter((c) => !TEAM_HEADING_TONES[c]);
         return out;
       });
-      const NAMES = ['run', 'off', 'trust', 'alone', 'gone'];
+      const NAMES = ['run', 'off', 'trust', 'alone', 'gone', 'head', 'mod'];
       const inOrder = (o) => NAMES.map((k) => o[k]).join(',');
-      chk(inOrder(r.cards) === '1,1,1,0,0', `${t} cards: the team's badge, running, stopped or at a trust prompt; none on an agent made alone`, JSON.stringify(r.cards));
-      chk(inOrder(r.rows) === '1,1,1,0,0', `${t} rows: the same`, JSON.stringify(r.rows));
+      chk(inOrder(r.cards) === '1,1,1,0,0,1,0', `${t} cards: the team's badge, running, stopped or at a trust prompt; none on an agent made by hand, or added alone from the marketplace (control: a heading's look is drawn)`, JSON.stringify(r.cards));
+      chk(inOrder(r.rows) === '1,1,1,0,0,1,0', `${t} rows: the same`, JSON.stringify(r.rows));
       chk(r.badgeW >= 20 && r.clear, `${t} a card's badge is drawn, clear of the presence dot`, JSON.stringify([r.badgeW, r.clear]));
       chk(r.src === '/market-art/month-end-close-icon.webp' && r.hidden === 'true', `${t} it is the team's own icon, not read out as a picture`, JSON.stringify([r.src, r.hidden]));
       const [art, heading, hand, gone] = r.tiles;
       chk(art.mark === 1 && art.img && art.cls && art.tone && /gradient/.test(art.wash), `${t} a team's project tile: its icon and its colour`, JSON.stringify(art));
       chk(heading.mark === 1 && heading.svg && !heading.img && heading.cls && /gradient/.test(heading.wash), `${t} a team with no art: its heading's icon and colour`, JSON.stringify(heading));
       chk([hand, gone].every((x) => x.mark === 0 && !x.cls && !x.tone && x.wash === 'none'), `${t} a hand-made project, or a team this board cannot look up: the plain tile`, JSON.stringify([hand, gone]));
-      chk(r.members.join(',') === '1,0', `${t} a project's member list: the badge on a team's agent only`, JSON.stringify(r.members));
+      chk(r.members.join(',') === '1,0,0', `${t} a project's member list: the badge on a team's agent only, not one added alone`, JSON.stringify(r.members));
       chk(JSON.stringify(r.said) === JSON.stringify(['Month-End Close team', null, null, null, 'Brand New team']), `${t} the agent's page names its team, and nothing when there is none to name`, JSON.stringify(r.said));
       const [o1, o2, o3, o4] = r.one;
       chk(o1.shown && o1.marks === 1 && o1.cls && /gradient/.test(o1.wash), `${t} the project's page: the icon and the colour`, JSON.stringify(o1));
