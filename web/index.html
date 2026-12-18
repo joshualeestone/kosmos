@@ -8949,6 +8949,9 @@ html.has-speak.conv-on .convbtn { display: grid; }
 .mutebtn .mute-on, .mutebtn[aria-pressed="true"] .mute-off { display: none; }
 .mutebtn[aria-pressed="true"] .mute-on { display: block; }
 .mutebtn[disabled] { opacity: .5; cursor: default; }
+/* kosmos#11485: the bell-slash after a muted agent's name (mutedMark). */
+.amuted { display: inline-flex; flex: none; vertical-align: middle; margin-inline-start: 4px; color: var(--k-ink-2); }
+.amuted svg { display: block; }
 /* #4409 slice 2: the mic inside a dialog's text box: top right of a textarea (clear of its resize grip), centred in a
    one-line input. The wrapper takes the box's place in its row (a .frow is a flex row that sized the input itself), so
    no box changes size where the mic is not drawn; the box gets room on the right only where it is (html.has-voice). */
@@ -26764,7 +26767,7 @@ function card(a) {
     if (a.needsTrust === true) {
       return `<div class="acard attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="agauge"><svg viewBox="0 0 72 72" role="img" aria-label="${esc(a.name)}. Waiting at a workspace-trust prompt.">${face(a)}</svg>${a.team ? teamMark(a.team, 'tmk-badge') : ''}<span class="pres unsure" aria-hidden="true"></span>${dmBadge(a)}</div>
-      <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
+      <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button>${typeof mutedMark === 'function' ? mutedMark(a) : ''}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
       <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="astate st-attn"${pillTitle(needsTrustSay(a))}><span class="haz" aria-hidden="true">!</span><b>${esc(STATE_COPY.needs_trust.label)}</b>${pillVh(needsTrustSay(a))}</div>
     </div>`;
@@ -26783,7 +26786,7 @@ function card(a) {
            down, so a screen reader announced "Not running" twice per card. The
            pill is the one that carries it. -->
       <span class="pres off" aria-hidden="true"></span>${dmBadge(a)}</div>
-    <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></div>${typeof starBtn === 'function' ? starBtn(a) : ''}
+    <div class="aname"><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button>${typeof mutedMark === 'function' ? mutedMark(a) : ''}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <div class="astate ${split ? 'st-unknown' : 'st-stopped'}"${split ? '' : pillTitle(offlineNote(a))}>${split ? GLYPH.unknown : GLYPH.stopped}<b>${split ? STATE_COPY.unknown.label : 'Not running'}</b>${split ? '' : pillVh(offlineNote(a))}</div>
     ${typeof machineFlag === 'function' && machineFlag(a) ? '<div class="amodel">' + machineFlagHtml(a) + '</div>' : ''}
@@ -26826,7 +26829,7 @@ function card(a) {
 
   return `<div class="acard ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
     <div class="agauge">${ring(a)}${pres}${badge}${dmBadge(a)}</div>
-    <div class="aname"><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
+    <div class="aname"><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}${typeof mutedMark === 'function' ? mutedMark(a) : ''}</div>${typeof starBtn === 'function' ? starBtn(a) : ''}
     <div class="ameta">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}${twinNote(a)}</div>
     <div class="astate st-${m.st}"${typeof stateReadAttrs === 'function' ? stateReadAttrs(a, say) : pillTitle(say)}>${glyphOf(a)}<b>${esc(copy.label)}</b>${pillVh(say)}</div>
     ${a.activeWhileWaiting ? '<div class="alsowork"><span class="act" aria-hidden="true"><i></i><i></i><i></i></span><span>Working now</span></div>' : ''}
@@ -26976,7 +26979,7 @@ function lrow(a) {
         : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`) + (a.team ? teamMark(a.team, 'tmk-badge') : '');
       return `<div class="lrow attn notrunning needstrust" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${tav}<span class="pres lpres unsure" aria-hidden="true"></span></div>${dmBadge(a)}
-      <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
+      <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof mutedMark === 'function' ? mutedMark(a) : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate st-attn"><span class="haz" aria-hidden="true">!</span>${esc(STATE_COPY.needs_trust.label)}</div>
       <div class="ltask"></div>
@@ -26989,7 +26992,7 @@ function lrow(a) {
       : `<span class="lavtint" style="background:${discTint(a.name)};color:${discInk(a.name)}">${esc(initials(a.name))}</span>`) + (a.team ? teamMark(a.team, 'tmk-badge') : '');
     return `<div class="lrow off notrunning" data-agent="${esc(a.sessionName)}"${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
       <div class="lav">${off}<span class="pres lpres off" aria-hidden="true"></span></div>${dmBadge(a)}
-      <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
+      <div class="lname"><b><button class="namego" type="button" aria-label="Open ${esc(a.name)}">${esc(a.name)}</button></b>${typeof mutedMark === 'function' ? mutedMark(a) : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
       <div class="ltitle">${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
       <div class="lstate ${a.jobRunningUnseen === true ? 'st-unknown' : 'st-stopped'}"${a.jobRunningUnseen === true ? '' : pillTitle(offlineNote(a))}>${a.jobRunningUnseen === true ? GLYPH.unknown + STATE_COPY.unknown.label : GLYPH.stopped + 'Not running'}${a.jobRunningUnseen === true ? '' : pillVh(offlineNote(a))}</div>
       <div class="ltask">${typeof machineFlagHtml === 'function' ? machineFlagHtml(a) : ''}</div>
@@ -27019,7 +27022,7 @@ function lrow(a) {
     : `<span class="bar"><i class="${band}" style="width:${pct}%"></i></span><span class="pct">${memPrint(a.context, pct)}</span>`;
   return `<div class="lrow ${boardMods(a, m)}" data-agent="${esc(a.sessionName)}"${answerAttrs(a)}${Number.isFinite(Number(a && a.dmUnread)) && Number(a && a.dmUnread) > 0 ? ' data-has-msgs' : ''}${agentNeedsAttention(a) ? ' data-attn' : ''}>
     <div class="lav">${av}${lrowRing(a)}${m.st === 'attn' ? LROW_WARN : ''}<span class="pres lpres ${m.pres}" aria-hidden="true"></span></div>${dmBadge(a)}
-    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
+    <div class="lname"><b><button class="namego" type="button" aria-label="${esc(nameGoLabel(a))}">${esc(a.name)}</button>${staleBadge(a)}</b>${typeof mutedMark === 'function' ? mutedMark(a) : ''}${m.st === 'working' ? LROW_WORK : ''}${typeof starBtn === 'function' ? starBtn(a) : ''}</div>
     <div class="ltitle">${twinNote(a) ? twinNote(a) + ' ' : ''}${esc((typeof SWARMS_ON !== 'undefined' && SWARMS_ON && Object.prototype.hasOwnProperty.call(a, 'swarm') && a.swarm) ? 'Swarm · ' + swarmStatusWords(a) : roleLine(a, ROLE_TITLES))}</div>
     <!-- #569: the said line stacks INSIDE the state cell -- the seven-slot
          rule above forbids an eighth child, and .lstate already stacks a
@@ -53275,6 +53278,7 @@ async function agentMuteToggle() {
     for (const row of [a, ...(Array.isArray(LAST) ? LAST.filter((x) => x && x.sessionName === a.sessionName) : [])]) {
       if (want === 'muted') row.notify = 'muted'; else delete row.notify;
     }
+    if (typeof repaintAgentOrder === 'function') repaintAgentOrder();   // the list's bell-slash follows now, not next poll
   } else msgToast('We could not save that. Try again.');
   agentMutePaint();
 }
@@ -80351,6 +80355,11 @@ function ringNewMessages(projects) {
    unmuting it later does not ring what arrived meanwhile. The master toggle governs all other new-message sound. */
 /* kosmos#11485: whether the person muted this agent. The board sends notify only when it is 'muted' (absent = all). */
 function agentMuted(a) { return !!a && a.notify === 'muted'; }
+/* kosmos#11485 (Splinter's review): a muted agent carries a small bell-slash after its name in the agent list and on
+   its card, so a person can see who is muted without opening each chat. No words on screen; the label is for screen
+   readers. */
+const AGENT_MUTED_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>';
+function mutedMark(a) { return a && a.notify === 'muted' ? '<span class="amuted" role="img" aria-label="Notifications muted" title="Notifications muted">' + AGENT_MUTED_SVG + '</span>' : ''; }
 let AGENT_DM_SEEN = null;   // null until the first load baselines it
 function ringNewAgentMessages(agents) {
   const prevSeen = AGENT_DM_SEEN;   // null on the first load -> baseline only, no ring
