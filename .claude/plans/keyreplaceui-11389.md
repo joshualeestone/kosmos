@@ -149,6 +149,18 @@ Five changes, all made:
 The browser check asserts each; the page from before these changes fails it on each; all nine earlier mutations still
 fail it.
 
+## Review round 8 (0 BLOCKER, 4 WARNING, 1 CONVENTION, 8 NIT): the fleet cap
+Fixed after the round (not reviewed by a further round): a folder Kosmos could not look in counts as an account, not
+"needs attention", and shows only "Could not be checked" (its second line said the same); a folder that is gone always
+reads "Needs adding again" whatever else is true; a missing key Kosmos is unsure about (default folder, unreadable shared
+key) is red "Key missing" with its reason and the button, never a grey pill over a missing key; the surface trailers are
+on the head commit again; Enter that ends an IME composition is not a save. The check has a row for the unsure case and
+fails on the round-8 page for each of these.
+Left on #11389 as follow-ups: two rows with the same name (a lapsed one and a re-added one) are not told apart now that
+the subtitle has no kind; a WebKit arm for the check; the page words who-uses-it differently from kosmos accounts;
+the signed-out reason in a title as well as for a screen reader; a superseding repaint can clear the saved line; a
+person-started repaint drops a half-typed key; the 409 and folder-gone route words on the command line.
+
 ## Not in this slice
 - Lapsed Codex (OpenAI) sign-ins: not keys; drawing them with Sign in again is a separate change.
 - A lapsed account that IS the default: unlistedAccounts never includes the default folder (signedOutRows skips it).
