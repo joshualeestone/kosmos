@@ -69,8 +69,8 @@ object Agents {
         /** kosmos#7080: the project its work is attributed to (the card's stateProject), null when unattributed. Read
          *  by a room's working line (kosmos#10064), as the iPhone's. */
         val stateProject: String? = null,
-        /** kosmos#11485: its notifications are muted (the row's notify, "muted" or "all"; a Mac that predates it sends
-         *  none, read as not muted). Shown through [isMuted], which a save in the air holds for [muteHoldMs]. */
+        /** kosmos#11485: its notifications are muted (the row's notify is "muted"; anything else, or none, is not).
+         *  Shown through [isMuted], which a save in the air holds for [muteHoldMs]. */
         val muted: Boolean = false,
     )
 
@@ -928,7 +928,7 @@ object Agents {
         if (state.listMac == null || session in state.muting) return null
         val id = state.muteSeq + 1
         return state.copy(muting = state.muting + (session to id), muteSeq = id,
-            muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = null)
+            muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = state.muteNote?.takeIf { it.session != session })
     }
 
     /**

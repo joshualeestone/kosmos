@@ -87,6 +87,16 @@ class AgentsMuteTest {
         assertNull("no list, nothing to save against", Agents.muteStarted(Agents.TabState(), "dana", want = true, now = 2_000L))
     }
 
+    // A note about one agent stays when another agent's bell is pressed.
+    @Test fun aPressKeepsAnotherAgentsNote() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val failed = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true,
+            reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        assertEquals("dana", failed.muteNote?.session)
+        assertEquals("dana", Agents.muteStarted(failed, "cleo", want = true, now = 2_600L)!!.muteNote?.session)
+        assertNull("its own press puts it away", Agents.muteStarted(failed, "dana", want = true, now = 2_600L)!!.muteNote)
+    }
+
     @Test fun aSaveTheRowTakesAndOnlyThatRow() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved("dana"), now = 2_500L)

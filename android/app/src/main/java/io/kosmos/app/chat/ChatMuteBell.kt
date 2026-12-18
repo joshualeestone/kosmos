@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -66,7 +65,7 @@ internal fun MuteButton(p: ChatPalette, mute: ChatMute) {
         contentAlignment = Alignment.Center,
     ) {
         // Drawn, not a font glyph, as the magnifier is: no icon set is bundled.
-        Canvas(Modifier.size(20.dp).alpha(if (mute.saving) 0.5f else 1f)) { drawBell(p.secondary, slashed = mute.muted) }
+        Canvas(Modifier.size(20.dp)) { drawBell(p.secondary, slashed = mute.muted) }
     }
 }
 
