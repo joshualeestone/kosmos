@@ -953,6 +953,13 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
 .acct-signout label { display: flex; gap: 8px; align-items: flex-start; font-size: .8125rem; }
 .acct-signout input { margin-top: 3px; }
 .acct-signout p { margin: 4px 0 0; }
+/* kosmos#11389 slice 2b: the new-key field under a Gemini or Grok account whose key is gone, hidden until Replace key. */
+.acct-replace { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 40rem; }
+.acct-replace label { font-size: .8125rem; }
+.acct-replace input[type=password] { flex: 1; min-width: 220px; font: var(--text-body) var(--font-ui);
+  padding: var(--space-4) var(--space-5); border-radius: var(--radius-control);
+  border: 0.5px solid var(--border-strong); background: var(--field-fill); color: var(--label); }
+.acct-replace p { flex-basis: 100%; margin: 0; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
 /* kosmos#5960: the rollback copy's Remove, armed on its first press, is the same one-press-from-gone state. */
@@ -33667,6 +33674,99 @@ function accountGroupsHtml(list, rowHtml) {
   }).join('');
 }
 
+/* kosmos#11389 slice 2b: a Gemini or Grok account an agent uses whose key is gone. The board sends it apart
+   (unlistedAccounts, #5948) so no picker offers it; Settings draws it in its provider's group with a Replace key
+   button, which puts a new key on THAT folder (POST /api/accounts/{gemini,grok}/key), so its agents keep their
+   account and its name. Only a folder Kosmos could look in gets the button: an unreadable one may still hold a
+   sign-in, which the route refuses anyway. The rows are drawn only: they never join the list the pickers,
+   auto-balance or the usage lines read. */
+const ACCT_LAPSED_ROUTE = { google: 'gemini', xai: 'grok' };
+function acctLapsedRows(unlisted) {
+  return (Array.isArray(unlisted) ? unlisted : [])
+    .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
+    .map((r) => ({ ...r, lapsed: true }));
+}
+function acctLapsedRowHtml(a) {
+  const route = ACCT_LAPSED_ROUTE[a.provider];
+  const who = a.name || a.label || (a.providerName || 'This account');
+  const users = Array.isArray(a.usedBy) && a.usedBy.length
+    ? (a.usedBy.length === 1 ? a.usedBy[0] + ' uses it.' : a.usedBy.slice(0, 3).join(', ') + (a.usedBy.length > 3 ? ' and ' + (a.usedBy.length - 3) + ' more' : '') + ' use it.')
+    : '';
+  const canReplace = !a.unreadable && !a.folderUnsure;
+  /* The board's own sentence, without its "To fix it ... in Settings > AI Models" tail: this IS that place. */
+  const why = String((a.connection && a.connection.because) || '').replace(/\s*To fix it,[^.]*\.\s*$/, '');
+  const because = why.charAt(0).toUpperCase() + why.slice(1);   // the board's clause, shown as a sentence
+  /* A row that can be replaced carries its why in the pill (the screen reader's copy in .vh); one that cannot shows it
+     as a visible line instead, so the pill there says no more than its word (read once, not twice). */
+  const pill = canReplace && a.connection && a.connection.badge === 'signed_out'
+    ? '<span class="acct-none" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>Key missing<span class="vh"> (' + esc(because) + ')</span></span>'
+    : canReplace
+      ? '<span class="acct-unknown" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>Could not be checked<span class="vh"> (' + esc(because) + ')</span></span>'
+      : '<span class="acct-unknown"><span class="dot" aria-hidden="true"></span>Could not be checked</span>';
+  const fieldId = 'acct-replace-key-' + route + '-' + String(a.label || '').replace(/[^A-Za-z0-9_-]/g, '_');
+  /* "API key account" only where that is known: a folder Kosmos could not read may hold a Grok sign-in. */
+  return '<div class="acct-box" data-lapsed-row="' + esc(route) + '"><div class="acct-box-top"><div class="acct-who"><b>' + esc(who) + '</b>'
+    + '<span class="acct-tag"> ' + (canReplace ? 'API key account' : esc((a.providerName || 'This') + ' account')) + (users ? ', ' + esc(users) : '') + '</span></div>'
+    + pill + '</div>'
+    + (canReplace
+      ? '<div class="acct-actions"><button class="acct-reauth" type="button" data-replace-key="' + esc(a.dir) + '" data-replace-route="' + esc(route) + '"'
+        + ' aria-label="' + esc('Replace key (' + who + ')') + '">Replace key</button></div>'
+        + '<div class="acct-replace" data-replace-for="' + esc(a.dir) + '" hidden>'
+        + '<label for="' + esc(fieldId) + '">New ' + esc(route === 'grok' ? 'xAI' : 'Google AI Studio') + ' key</label> '
+        + '<input id="' + esc(fieldId) + '" type="password" autocomplete="off" spellcheck="false" data-replace-field="1"> '
+        + '<button type="button" class="acct-reauth" data-replace-save="1">Save key</button>'
+        + '<p class="dhint" role="status" data-replace-msg="1"></p></div>'
+      : '<p class="dhint">' + esc(because) + '</p>')
+    + '</div>';
+}
+/* Wires the Replace key rows after a repaint. The answer belongs to the row it was asked in: a repaint while the
+   provider checks the key replaces the row, so the sentence goes to the list's own status line instead. */
+function acctWireLapsedRows(box) {
+  for (const btn of box.querySelectorAll('[data-replace-key]')) {
+    const dir = btn.getAttribute('data-replace-key');
+    const route = btn.getAttribute('data-replace-route');
+    const panel = [...box.querySelectorAll('[data-replace-for]')].find((x) => x.getAttribute('data-replace-for') === dir);
+    if (!panel) continue;
+    const field = panel.querySelector('[data-replace-field]');
+    const save = panel.querySelector('[data-replace-save]');
+    const say = panel.querySelector('[data-replace-msg]');
+    btn.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+      if (!panel.hidden) field.focus();
+    });
+    const send = async () => {
+      const key = field.value.trim();
+      if (!key) { say.textContent = 'Paste the new key first.'; field.focus(); return; }
+      save.disabled = true;
+      say.textContent = 'Checking the key with ' + (route === 'grok' ? 'xAI' : 'Google') + '…';
+      try {
+        const res = await fetch('/api/accounts/' + route + '/key', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ dir, key }),
+        });
+        const out = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((out && out.error) || 'We could not put that key on the account, so nothing was changed.');
+        field.value = '';
+        const done = (out && out.because) || 'The new key is saved.';
+        const unchecked = out && out.account && out.account.connection && out.account.connection.state !== 'connected'
+          ? ' The provider did not confirm it just now, so it is not yet known to work.' : '';
+        say.textContent = done + unchecked;
+        await paintAccounts();
+        const msg = document.getElementById('set-accounts-msg');
+        if (msg) msg.textContent = done + unchecked;
+      } catch (err) {
+        if (say.isConnected) say.textContent = String((err && err.message) || 'We could not put that key on the account, so nothing was changed.');
+      } finally {
+        save.disabled = false;
+      }
+    };
+    save.addEventListener('click', send);
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  }
+}
+
 /* 🛑 ONE TIMER, MODULE SCOPE, CANCELLED BY EVERY WRITER TO #set-accounts-msg.
    The disabled default Disconnect defers its refusal by 60ms so a status region
    re-announces an unchanged sentence. That deferred write can land on top of a
@@ -33703,7 +33803,7 @@ let acctAgyFollowUntil = 0;   // when following a pending Antigravity reading st
 /* Never rebuild the list under the person's hands (review round 2): a Check now in flight (its button disabled) or a
    half-pressed Disconnect or Delete. Focus alone is not busy (round 4: a button keeps focus after its answer, and the
    row then kept saying "checking" long after its check had ended). */
-function acctListBusy(box) { return !!(box && box.querySelector('.acct-check:disabled, [data-agy-check]:disabled, .armed')); }   // #9796: the Gemini row's Check now too
+function acctListBusy(box) { return !!(box && box.querySelector('.acct-check:disabled, [data-agy-check]:disabled, .armed, .acct-replace:not([hidden])')); }   // #9796: the Gemini row's Check now too; #11389: an open Replace key (a half-typed key must survive a background re-read)
 /* The next follow-up read, `n` of at most ACCT_FOLLOWUP.max. One that finds the list busy waits a turn, still counted,
    and none reads if the list has been painted again meanwhile. */
 function acctFollowUp(n, busy) {
@@ -34632,6 +34732,7 @@ async function paintAccounts(opts) {
   let list = [];
   let abRead = null;   // kosmos#7152 slice 2: what auto-balance would do, from this read
   let hiddenDef = null;   // kosmos#10943: a removed default Claude account the list is hiding, from this read
+  let lapsed = [];   // kosmos#11389 slice 2b: Gemini/Grok accounts whose key is gone, drawn only (never joins `list`)
   acctReadOpen = mine; acctReadOpenAt = Date.now();   // #6176: a read is out, so a look on window return does not start a second one beside it
   try {
     const res = await fetch('/api/accounts?agents=1', { cache: 'no-store' });   // #6108: only Settings asks for each account's agents
@@ -34641,6 +34742,7 @@ async function paintAccounts(opts) {
     list = body.accounts || [];
     abRead = body.autobalance || null;   // kosmos#7152 slice 2 (review 9: this read's own, not a page-wide global)
     hiddenDef = body.claudeDefaultHidden && typeof body.claudeDefaultHidden === 'object' ? body.claudeDefaultHidden : null;
+    lapsed = acctLapsedRows(body.unlistedAccounts);
     if (acctReadOpen === mine) acctReadOpen = 0;
     if (mine !== ACCT_EPOCH) return;
   } catch {
@@ -34700,6 +34802,7 @@ async function paintAccounts(opts) {
      is a property of the list, and a row cannot see it on its own. */
   const acctQual = accountQualifiers(list);
   const acctRowHtml = (a) => {
+    if (a && a.lapsed) return acctLapsedRowHtml(a);   // kosmos#11389 slice 2b
     /* #3998 (Josh, 11:34): Gemini on the Google subscription is its own row. agy keeps its own
        sign-in, so the row has no folder and none of a key row's actions: Sign in again (the hidden
        sign-in) and Remove (Kosmos stops listing it; Antigravity stays signed in on this computer). */
@@ -35300,8 +35403,9 @@ async function paintAccounts(opts) {
   const fAttr = fEl ? [...fEl.attributes].find((x) => x.name.startsWith('data-')) : null;
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
-  box.innerHTML = accountGroupsHtml(list, acctRowHtml)
+  box.innerHTML = accountGroupsHtml(list.concat(lapsed), acctRowHtml)
     + acctHiddenDefaultHtml(hiddenDef);
+  acctWireLapsedRows(box);   // kosmos#11389 slice 2b
   const showHid = box.querySelector('[data-show-hidden-default]');
   if (showHid) {
     showHid.addEventListener('click', async () => {
