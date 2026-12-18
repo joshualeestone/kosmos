@@ -2615,6 +2615,38 @@ const SCREENS = [
     await page.keyboard.press('Escape').catch(() => {});
   } },
   /* kosmos#7614: the person's own direct message: its bar holds "..." alone, and the menu ends with Delete message. */
+  /* kosmos#11480: a reaction added to the newest message, at the newest message. Before the fix the reaction and the
+     message's bottom sat under the composer; after it they are in view. The react route is answered as it answers. */
+  { name: 'reactpin-11480', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    await page.route('**/thread/react', async (r) => {
+      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reactions: [{ emoji: '\u{1F525}', who: ['you'] }] }) }); } catch { /* teardown (#6022) */ }
+    });
+    await page.route('**/thread*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET' || /\/thread\/react/.test(r.request().url())) { await r.fallback(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const now = Date.now();
+        body.messages = (Array.isArray(body.messages) ? body.messages : []).concat([
+          { at: new Date(now - 180e3).toISOString(), text: 'Can you send me the draft when it is ready?', delivery: { state: 'placed' } },
+          { from: data.chatAgent, at: new Date(now - 60e3).toISOString(), text: 'Done. The draft is in your Files, under Catalogue, with the cover you picked.' },
+        ]);
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'agent-chat').go(page, data);
+    const last = page.locator('#d-dmthread [data-mid]').last();
+    await last.waitFor({ state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.getElementById('d-dmthread'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+    await page.waitForTimeout(200);
+    await page.evaluate((agent) => {
+      const rows = document.querySelectorAll('#d-dmthread [data-mid]');
+      return dmRxnToggle(agent, rows[rows.length - 1].querySelector('.rxns'), '\u{1F525}');
+    }, data.chatAgent);
+    await page.waitForTimeout(400);
+  } },
   { name: 'dmmenu-7614', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
     await page.route('**/thread*', async (r) => {
       try {
