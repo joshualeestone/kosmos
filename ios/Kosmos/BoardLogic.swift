@@ -2138,8 +2138,8 @@ enum Board {
         let who: Who
         // Under a message of the person's, the Mac's verdict when it is not "reached the agent": "Message failed to
         // deliver" (it could not deliver it; the board's dmFailedLine, kosmos#7136), "Not sent" (a copy the Mac kept as
-        // one, duplicateOf), "Waiting to send" (it holds it and sends it itself), or "Not confirmed" (it may have arrived:
-        // the board's "could not confirm", where sending again may duplicate it). nil when it reached the agent.
+        // one, duplicateOf), or "Not confirmed" (it may have arrived: the board's "could not confirm", where sending again
+        // may duplicate it). nil when it reached the agent, and when the Mac holds it to send itself (kosmos#11466).
         var notSent: String? = nil
         var wayThrough: WayThrough? = nil
         // The Mac's own reason. Under a failed message it is only heard (the board keeps it to the line's tooltip, #6720).
@@ -3978,9 +3978,10 @@ enum Board {
             var resendable = false
             var retryable = false
             var retrying = false
-            if who == .person, let d = row["delivery"] as? [String: Any], let state = d["state"] as? String, state != "placed" {
+            // kosmos#11466 (Josh 12-18): a message the Mac holds and sends itself reads as sent: no note, no reason.
+            if who == .person, let d = row["delivery"] as? [String: Any], let state = d["state"] as? String, state != "placed", state != "held" {
                 let failed = state == "could_not" && d["duplicateOf"] == nil
-                notSent = state == "held" ? "Waiting to send" : state == "unconfirmed" ? "Not confirmed" : failed ? Board.failedWords : "Not sent"
+                notSent = state == "unconfirmed" ? "Not confirmed" : failed ? Board.failedWords : "Not sent"
                 because = (d["because"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 let wire = (row["wire"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 resendable = failed && wire == nil
@@ -4325,8 +4326,8 @@ enum Board {
             // The Mac delivered it and kept a row for it at this time: shown as sent, full strength, until a read brings
             // that row.
             case kept(at: String)
-            // The Mac kept a row for it at this time but did not deliver it: held (it sends it itself) or not (the row
-            // will say Not sent, and is sent again from there). Shown faded with the same words the row will have, never
+            // The Mac kept a row for it at this time but did not deliver it (the row will say Not sent, and is sent
+            // again from there). Shown faded with the same words the row will have, never
             // as sent, and with nothing to tap (the row it becomes is the one place to send it again).
             case keptUndelivered(at: String, note: String)
             // The Mac took it but kept no row (or did not say when): shown as sent until a read holds the same words.
@@ -4390,9 +4391,10 @@ enum Board {
         let obj = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         if (200...299).contains(status), let d = obj?["delivery"] as? [String: Any], let state = d["state"] as? String {
             if obj?["recorded"] as? Bool == true, let at = d["at"] as? String, !at.isEmpty {
-                return state == "placed" ? .kept(at: at)
+                // kosmos#11466: held (the Mac sends it itself) is shown as sent, as its row will be.
+                return state == "placed" || state == "held" ? .kept(at: at)
                     // kosmos#7136: the words its row will have once read (failedWords, or "Not sent" for a kept copy).
-                    : .keptUndelivered(at: at, note: state == "held" ? "Waiting to send" : state == "unconfirmed" ? "Not confirmed"
+                    : .keptUndelivered(at: at, note: state == "unconfirmed" ? "Not confirmed"
                         : d["duplicateOf"] == nil ? Board.failedWords : "Not sent")
             }
             if state == "placed" { return .taken }

@@ -99,7 +99,6 @@ enum NotificationAction {
         case .kept, .taken:
             return nil
         case .keptUndelivered(_, let note):
-            if note == "Waiting to send" { return nil }   // held: it goes by itself once the agent is ready
             if note == "Not confirmed" {
                 return "Kosmos could not confirm your reply to \(who) went. Open the chat to check before sending it again."
             }

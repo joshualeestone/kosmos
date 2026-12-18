@@ -1237,8 +1237,10 @@ do {
     check(rows[0].atRaw == "2026-10-23T13:32:00Z", "the Mac's own time is kept as sent, to match a sent message to its row")
     check(rows[4].wayThrough == .question && rows[5].wayThrough == .permission && rows[6].wayThrough == .attachment && rows[1].wayThrough == nil,
           "a question, a permission card and a file each get their way-through row")
-    check(rows[0].notSent == nil && rows[7].notSent == "Message failed to deliver" && rows[8].notSent == "Waiting to send" && rows[9].notSent == "Not confirmed",
-          "placed reached the agent; could_not (the board's failed line, #7136), held and unconfirmed (it may have arrived) say which")
+    check(rows[0].notSent == nil && rows[7].notSent == "Message failed to deliver" && rows[9].notSent == "Not confirmed",
+          "placed reached the agent; could_not (the board's failed line, #7136) and unconfirmed (it may have arrived) say which")
+    check(rows[8].notSent == nil && rows[8].because == nil,
+          "kosmos#11466: held (the Mac sends it itself) shows nothing under it: no note, no reason")
     check(rows[7].canSendAgain && !rows[8].canSendAgain && !rows[0].canSendAgain,
           "only a message the Mac could not deliver can be sent again; one it holds goes by itself")
     check(!rows[9].canSendAgain, "one not confirmed is not offered again: it may have arrived, and a second copy would duplicate it")
@@ -1508,8 +1510,8 @@ section("native chat: what a send's answer means")
 do {
     let res = { (s: Int, b: String?) in Board.sendResult(status: s, body: b.map { Data($0.utf8) }) }
     check(res(200, #"{"delivery":{"state":"placed","at":"T1"},"recorded":true}"#) == .kept(at: "T1"), "placed and kept: the row is at T1")
-    check(res(200, #"{"delivery":{"state":"held","at":"T2"},"recorded":true}"#) == .keptUndelivered(at: "T2", note: "Waiting to send"),
-          "held is kept, undelivered: its row says Waiting to send, so the app never offers to send it twice")
+    check(res(200, #"{"delivery":{"state":"held","at":"T2","because":"held: x"},"recorded":true}"#) == .kept(at: "T2"),
+          "kosmos#11466: held is kept and shown as sent (the Mac sends it itself), so the app never offers to send it twice")
     check(res(200, #"{"delivery":{"state":"could_not","at":"T3","because":"x"},"recorded":true}"#) == .keptUndelivered(at: "T3", note: "Message failed to deliver")
           && res(200, #"{"delivery":{"state":"could_not","at":"T4","duplicateOf":"T1"},"recorded":true}"#) == .keptUndelivered(at: "T4", note: "Not sent"),
           "could_not is kept, undelivered: never shown as sent; its row says the board's failed words (a kept copy, Not sent), as the row will once read")
@@ -1537,9 +1539,9 @@ do {
         var c = Board.PendingSend(id: "c", text: "z", at: Date()); c.state = .unconfirmed
         let d = Board.PendingSend(id: "d", text: "w", at: Date())
         var e = Board.PendingSend(id: "e", text: "v", at: Date()); e.state = .keptUndelivered(at: "T", note: Board.failedWords)
-        var f = Board.PendingSend(id: "f", text: "u", at: Date()); f.state = .keptUndelivered(at: "T", note: "Waiting to send")
+        var f = Board.PendingSend(id: "f", text: "u", at: Date()); f.state = .kept(at: "T")
         check(Board.failedPendingIDs([a, b, c, d, e, f]) == ["a", "b", "e"],
-              "refused, unanswered and Not sent are failed; not confirmed, sending and held to send are not")
+              "refused, unanswered and Not sent are failed; not confirmed, sending and kept (held to send included) are not")
         check(Board.failedPendingIDs([]).isEmpty, "CONTROL: nothing pending, nothing failed")
     }
     check(Board.notSentLine(agentRunning: true, name: "Dana") == ("Not sent. Tap to try again.", true)
@@ -4244,19 +4246,19 @@ section("native board loop: connecting")
         if case .thread(let t) = await c.thread(for: "dana") { c.settle(t, for: "dana") }
         check(pending().isEmpty, "the read that holds its row clears it: one bubble, not two")
 
-        // Held: the Mac's row says Waiting to send; the app never offers to send it again (it would be typed twice).
+        // Held: kosmos#11466, it reads as sent, with nothing under it; the app never sends it again (it would be typed twice).
         w.sendQueue = [(200, #"{"delivery":{"state":"held","at":"2026-10-23T20:00:02.000Z"},"recorded":true}"#)]
         await c.post("Pages 9 to 12?", to: dana)
-        check(pending().last?.state == Board.PendingSend.State.keptUndelivered(at: "2026-10-23T20:00:02.000Z", note: "Waiting to send") && pending().last?.failed == false
-              && pending().last?.shownAsSent == false, "a held send is kept undelivered: not failed, and never shown as sent")
+        check(pending().last?.state == Board.PendingSend.State.kept(at: "2026-10-23T20:00:02.000Z") && pending().last?.failed == false
+              && pending().last?.shownAsSent == true, "a held send is kept and shown as sent: not failed")
         let before = w.posted.count
         await c.retry(pending().last!.id, to: dana)
         check(w.posted.count == before, "and a retry of it sends nothing")
         w.threadAnswer = (200, #"{"messages":[{"at":"2026-10-23T20:00:02.000Z","text":"Pages 9 to 12?","from":null,"delivery":{"state":"held"}}]}"#)
         if case .thread(let t) = await c.thread(for: "dana") {
             c.settle(t, for: "dana")
-            check(pending().isEmpty && t.rows.first?.notSent == "Waiting to send" && t.rows.first?.canSendAgain == false,
-                  "its row reads Waiting to send, with nothing to tap")
+            check(pending().isEmpty && t.rows.first?.notSent == nil && t.rows.first?.because == nil && t.rows.first?.canSendAgain == false,
+                  "its row reads as sent, with nothing under it and nothing to tap")
         } else { check(false, "the held row is read") }
 
         // Refused with the Mac's words: failed, says why, and is tried again by a tap.
