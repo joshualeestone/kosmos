@@ -1542,7 +1542,7 @@ extension Board {
     }
 
     // kosmos#10858 review 3: the search's "sent while searching" line stays beside the line under the box only when that
-    // line is the held line (it says where the post went, not whether it did). Any other line replaces it.
+    // line is the held line. Any other line replaces it.
     static func keepSearchLine(note: String?, heldLine: String?) -> Bool {
         guard let note, let heldLine else { return false }
         return note == heldLine
@@ -1555,6 +1555,7 @@ extension Board {
         guard let track, track.id != nil else { return (nil, shown, false) }
         guard (shown ?? "") == track.said else { return (nil, shown, false) }
         guard let next = roomHeldNext(track, rows: rows, names: names) else { return (track, shown, false) }
+        if next.text == track.said { return (next.track, shown, false) }   // the watching ended with nothing new to say
         return (next.track, next.text.isEmpty ? nil : next.text, true)
     }
 
@@ -1564,6 +1565,8 @@ extension Board {
         guard let id = track.id, let row = rows.first(where: { $0.kind == .post && $0.id == id }) else { return nil }
         let still = track.held.filter { row.waiting.contains($0) }
         if still.count == track.held.count { return nil }
+        // Every held agent has left `waiting` and none is in `missed`: the watching ends, and the line is left as it is.
+        if still.isEmpty, !track.held.contains(where: { row.missed.contains($0) }) { return (track.said, nil) }
         let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
         // kosmos#10858 (Josh 12-18, #11466): an agent that got it is not announced; only one it never reached is.
         let lost = track.held.filter { !still.contains($0) && row.missed.contains($0) }

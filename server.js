@@ -29834,8 +29834,8 @@ const server = http.createServer(async (req, res) => {
          answer, and the ones it never reached. Read from what is kept now, not from the
          post's stored outcome, which stays `held` after it is told. Each agent's file is read once per request. */
       const heldByAgent = new Map();
-      /* kosmos#10827: and the ones it has been given since, so the page's status line can say "has it now" from a fact
-         rather than from a name leaving `waiting` (a post taken off the record leaves it too, without being given). */
+      /* kosmos#10827: and the ones it has been given since (a post taken off the record leaves `waiting` too, without
+         being given). */
       const personHeldOf = (m) => {
         const waiting = [];
         const missed = [];
@@ -30622,16 +30622,6 @@ const server = http.createServer(async (req, res) => {
           replyTo,
         }, roster, members);
         federateOut(found.id, delivery, true);
-        /* kosmos#10782: the iPhone shows `ambiguousNote` under its box and nothing under the post, so a post kept back
-           says so there; `noteIsHeld` lets this page leave it out, which says it under the post itself. */
-        const keptFor = Object.keys((delivery && delivery.outcomes) || {}).filter((n) => personhold.stateOf(n, found.id, delivery.id));
-        if (keptFor.length) {
-          const names = keptFor.map((n) => { const c = chat.resolveCard(roster, n); return (c && c.name) || n; });
-          const other = delivery.ambiguousNote;   // this page shows that one under the composer, as ever
-          delivery.ambiguousNote = (other ? other + ' ' : 'Posted. ') + (names.length === 1 ? names[0] + ' has not got it yet' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have not got it yet')
-            + ': Kosmos passes it on as soon as it can, usually once you have answered what is on its screen.';
-          if (other) delivery.pageNote = other; else delivery.noteIsHeld = true;
-        }
         sendJson(res, 200, { delivery });
         for (const n of Object.keys((delivery && delivery.outcomes) || {})) if (delivery.outcomes[n] === roomhold.HELD) tellPersonHeld(n, roster);   // kosmos#10782
       })

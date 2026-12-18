@@ -2928,14 +2928,15 @@ do {
           "CONTROL: beside a failure, the held agent is named with the placed ones")
     if let t = one {
         check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
-        check(Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm) == nil, "given: nothing is said")
+        let given = Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm)
+        check(given?.text == t.said && given?.track == nil, "given: nothing new is said, and the watching ends")
         check(Board.roomHeldNext(t, rows: row([], [], []), names: nm) == nil, "off the record: nothing is said")
         check(Board.roomHeldNext(t, rows: row([], [], ["eli"], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
         let lost = Board.roomHeldNext(t, rows: row([], [], ["eli"]), names: nm)
         check(lost?.text == "Posted, not to everyone. This did not reach Eli within a day." && lost?.track == nil,
               "CONTROL: missed is said, as the post says it: \(lost?.text ?? "nil")")
         let quiet = Board.roomHeldStep(t, shown: nil, rows: row(["eli"], [], []), names: nm)
-        check(!quiet.changed && quiet.line == nil, "under the box, a post that got there says nothing")
+        check(!quiet.changed && quiet.line == nil && quiet.track == nil, "under the box, a post that got there says nothing, and is no longer watched")
         let missed = Board.roomHeldStep(t, shown: nil, rows: row([], [], ["eli"]), names: nm)
         check(missed.changed && missed.line == lost?.text, "a miss is said under the box, where the post left no line")
         let newer = Board.roomHeldStep(t, shown: "Not posted. Something else.", rows: row([], [], ["eli"]), names: nm)

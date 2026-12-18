@@ -101,7 +101,7 @@ function chk(ok, label, extra) {
           kept = { given: ['ada'] };   // told: the /room route lists it as given (kosmos#10827)
           await page.waitForTimeout(11000);   // two room reads and some (PJ_POSTING can skip one)
           const after = await page.evaluate(() => document.getElementById('pj-room-say').textContent);
-          chk(!/has it now|not got it yet|Waiting/.test(after), tag + 'and the room\'s reads say nothing once the agent has it', JSON.stringify(after));
+          chk(after === said || after === '', tag + 'and the room\'s reads add nothing once the agent has it', JSON.stringify(after));
           await page.evaluate(async () => { await loadRoom(); });
           await page.waitForFunction(() => !document.querySelector('#pj-room .msg.you .msg-closing') && document.querySelector('#pj-room .msg.you'), null, { timeout: 8000 }).catch(() => {});
           chk(await page.evaluate(() => !!document.querySelector('#pj-room .msg.you') && !document.querySelector('#pj-room .msg.you .msg-closing')), tag + 'once told, the post stays with no line under it');
