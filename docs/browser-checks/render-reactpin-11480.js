@@ -11,7 +11,9 @@
  *   - a reader at the newest message who reacts to it (the real dmRxnToggle, answered by the react route's shape) still
  *     sees the whole newest row, its reaction pill inside the box (CONTROL: the row did grow by the pill);
  *   - the same in a room (repaintReactions, which rxnToggle calls with the route's answer);
- *   - a reader back in the conversation is not moved when the newest row grows (CONTROL against an over-eager pin).
+ *   - a reader back in the conversation is not moved when the newest row grows (CONTROL against an over-eager pin);
+ *   - with the engine's own scroll anchoring off (the Mac's WebKit back to 13.5 has none), a row growing ABOVE a reader
+ *     back in the conversation does not move the message they are on (review 1: the hold for a scrolled-back reader).
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-reactpin-11480.js
  */
@@ -85,10 +87,11 @@ const srv = http.createServer((req, res) => {
         const r = rows[rows.length - 1];
         const tb = t.getBoundingClientRect();
         const rb = r.getBoundingClientRect();
-        const pill = r.querySelector('.rxns button, .rxns .rxn');
+        // The 🔥 reaction pill itself, not the quick-react bar's 🔥 (review 1: that one is there before any reaction).
+        const pill = r.querySelector('.rxns button.rxn[data-emoji="🔥"]');
         const pb = pill ? pill.getBoundingClientRect() : null;
         return { mid: r.getAttribute('data-mid'), height: Math.round(rb.height), below: Math.round(rb.bottom - tb.bottom),
-          pillBelow: pb ? Math.round(pb.bottom - tb.bottom) : null, pill: !!pill && /🔥/.test(r.querySelector('.rxns').textContent),
+          pillBelow: pb ? Math.round(pb.bottom - tb.bottom) : null, pill: !!pill,
           gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), top: Math.round(t.scrollTop) };
       }, id);
 
@@ -98,7 +101,7 @@ const srv = http.createServer((req, res) => {
         return dmRxnToggle('claudebot', rows[rows.length - 1].querySelector('.rxns'), '🔥'); });
       await page.waitForTimeout(150);
       const dmAfter = await newest('d-dmthread');
-      chk(dmBefore.gap <= 4 && dmBefore.below <= 1, 'CONTROL ' + tag + ': opened at the newest message, the whole row in view', JSON.stringify(dmBefore));
+      chk(dmBefore.gap <= 4 && dmBefore.below <= 1 && !dmBefore.pill, 'CONTROL ' + tag + ': opened at the newest message, the whole row in view', JSON.stringify(dmBefore));
       chk(dmAfter.pill && dmAfter.height > dmBefore.height + 10 && dmAfter.mid === dmBefore.mid, 'CONTROL ' + tag + ': the reaction landed on the newest row and grew it', JSON.stringify([dmBefore.height, dmAfter]));
       chk(dmAfter.below <= 1 && dmAfter.pillBelow !== null && dmAfter.pillBelow <= 0 && dmAfter.gap <= 4,
         '#11480 ' + tag + ': after reacting, the newest message and its reaction are fully in view, not under the composer', JSON.stringify(dmAfter));
@@ -112,6 +115,31 @@ const srv = http.createServer((req, res) => {
       await page.waitForTimeout(150);
       const backAfter = await newest('d-dmthread');
       chk(Math.abs(backAfter.top - backBefore.top) <= 1 && backAfter.gap > 100, '#11480 ' + tag + ': a reader back in the conversation stays where they were when the newest row grows', JSON.stringify([backBefore.top, backAfter.top, backAfter.gap]));
+
+      // --- With the engine's anchoring off, a row growing ABOVE a reader back in the conversation does not move them.
+      await page.addStyleTag({ content: '#d-dmthread, #d-dmthread * { overflow-anchor: none !important; }' });
+      await page.evaluate(() => { const t = document.getElementById('d-dmthread'); t.scrollTop = 1500; t.dispatchEvent(new Event('scroll')); });
+      await page.waitForTimeout(80);
+      const held = await page.evaluate(() => {
+        const t = document.getElementById('d-dmthread'); const tb = t.getBoundingClientRect().top;
+        const rows = [...t.querySelectorAll('[data-mid]')];
+        // The reader is on the first message that starts in view (the one the hold keeps); the row above it is cut off at
+        // the top of the view and grows at its bottom, between its words and the message the reader is on.
+        const i = rows.findIndex((x) => x.getBoundingClientRect().top - tb >= 0);
+        return { on: rows[i].getAttribute('data-mid'), above: rows[i - 1].getAttribute('data-mid'), at: Math.round(rows[i].getBoundingClientRect().top - tb),
+          aboveTop: Math.round(rows[i - 1].getBoundingClientRect().top - tb) };
+      });
+      const grow = await page.evaluate((h) => {
+        const t = document.getElementById('d-dmthread');
+        const a = t.querySelector('[data-mid="' + h.above + '"]'); const before = a.offsetHeight;
+        repaintReactions(a.querySelector('.rxns'), ['🔥', '👍', '🎉', '❤️', '😂', '🙏', '👀', '✅'].map((emoji) => ({ emoji, who: ['you'] })));
+        return { before, after: a.offsetHeight };
+      }, held);
+      await page.waitForTimeout(150);
+      const heldAfter = await page.evaluate((h) => { const t = document.getElementById('d-dmthread');
+        return Math.round(t.querySelector('[data-mid="' + h.on + '"]').getBoundingClientRect().top - t.getBoundingClientRect().top); }, held);
+      chk(held.aboveTop < 0 && grow.after > grow.before + 10, 'CONTROL ' + tag + ': the row above the reader, cut off at the top of the view, grew (anchoring off)', JSON.stringify([held, grow]));
+      chk(Math.abs(heldAfter - held.at) <= 2, '#11480 ' + tag + ': a row growing above a reader back in the conversation leaves the message they are on (' + held.on + ') where it was', JSON.stringify([held.at, heldAfter]));
 
       // --- A project room: real room rows, painted as paintRoom paints them; the newest post gets a reaction.
       await page.addStyleTag({ content: '#pj-room { display: block !important; height: 500px !important; max-height: 500px !important; min-height: 0 !important; overflow-y: auto !important; flex: none !important; }' });
@@ -129,7 +157,7 @@ const srv = http.createServer((req, res) => {
         repaintReactions(rows[rows.length - 1].querySelector('.rxns'), [{ emoji: '🔥', who: ['you'] }]); });
       await page.waitForTimeout(150);
       const roomAfter = await newest('pj-room');
-      chk(roomBefore.gap <= 4 && roomAfter.pill && roomAfter.height > roomBefore.height + 10, 'CONTROL ' + tag + ': in the room, at the newest post, the reaction grew it', JSON.stringify([roomBefore, roomAfter.height]));
+      chk(roomBefore.gap <= 4 && !roomBefore.pill && roomAfter.pill && roomAfter.height > roomBefore.height + 10, 'CONTROL ' + tag + ': in the room, at the newest post, the reaction grew it', JSON.stringify([roomBefore, roomAfter.height]));
       chk(roomAfter.below <= 1 && roomAfter.pillBelow !== null && roomAfter.pillBelow <= 0 && roomAfter.gap <= 4,
         '#11480 ' + tag + ': in the room, the newest post and its reaction are fully in view after reacting', JSON.stringify(roomAfter));
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
