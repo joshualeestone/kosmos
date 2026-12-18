@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: photomark-10471
-diff_hash: 30be5ee332902f61ce0f673eb3080017efb584305294488fec221df38796c579
-validation: local only (12-11 07:4x after rounds 11-12: ios/LogicTests run.sh 3171/3171, ChatFiles.swift parses; the simulator build is CI's)
+diff_hash: bc636a587d52fccabbe2b8e8f30cd511c456eeff39d445315912e2babb79a855
+validation: passed (12-18 after the rebase onto main: the pre-pr sequence; all 31 ios/LogicTests runners; node attachment tests 108/108; the simulator build is CI's)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-11T13:39:06Z
-iterations: 12
+timestamp: 2026-12-18T04:58:09Z
+iterations: 13
 converged: true
 ---
 
@@ -74,6 +74,16 @@ No BLOCKER or MAJOR; ready. Three NITs recorded in the plan.
 - [WARNING] a copy whose name the Mac cut past 160 characters loses " (marked)" and offers Mark again --> DEFERRED: a copy of a copy, as every copy could before this port; the limit is written beside isMarkedName
 - [NIT] the keep-while-marking comment overstated the Cancel path --> FIXED: reworded
 - [NIT] x2 (offerMark defaults to true; no test for the view condition) --> DEFERRED: both callers pass it; view code, review only
+
+#### Iteration 13 (after the rebase onto main, 12-18)
+**Reviewer model:** opus
+**Head reviewed:** the rebased branch. Two conflicts were resolved by hand, each keeping both sides: the exports line in engine/attachments.js (main added withPresence and rowWithPresence, the branch added marksFor) and the imports in ios/Kosmos/ChatFiles.swift (main added QuickLook, the branch PencilKit). The reviewer was asked to check the fit with main's new code in those places.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+- [NIT] wireNote's copy-alone branch would say a legacy copy-of-copy's original is "not attached here" when it is; marksFor never makes such a record --> no change
+- [NIT] MarkHistory drew/replace share a body; forget() only from LogicTests --> no change
+- [NIT] MarkSheet rebuilds a PKCanvasView each re-render while the cover is up --> no change
+- [NIT] the photo's VoiceOver label is "Picture", not its name --> no change
+**Converged** - no new actionable findings.
 
 ## Untested (needs an iPhone)
 Each stroke is one Undo; draw, Clear, Undo restores; turning the phone mid-drawing keeps the marks on the photo; a
