@@ -549,6 +549,7 @@ private fun RoomRow(p: AgentsPalette, row: Rooms.Row, first: Boolean, last: Bool
         Column(horizontalAlignment = align, modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
             if (row.unverified) Text(Rooms.unverifiedLine, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
             Rooms.silenceLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
+            Rooms.missedLine(row)?.let { Text(it, color = p.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) }
             if (last && time != null) Text(time, color = p.secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }

@@ -386,6 +386,8 @@ object Rooms {
         val given: List<String> = emptyList(),
         val waiting: List<String> = emptyList(),
         val missed: List<String> = emptyList(),
+        /** The same agents as [missed], by their shown names, for the line under the post ([missedLine]). */
+        val missedNames: List<String> = emptyList(),
         val refusal: Refusal? = null,
         /** kosmos#8046 (audit item 1): a post's link preview (server.js withPreviews; never on an outside row, #3311). */
         val preview: LinkPreview.Preview? = null,
@@ -472,7 +474,8 @@ object Rooms {
                     rows += Row(id, at, Kind.POST, if (byPerson) null else row["from"] as? String, byPerson, words, unanswered = silentFor(id),
                         preview = LinkPreview.parse(row["preview"]), atRaw = atRaw,
                         corrects = correctionId(row["corrects"], id), replacedBy = correctionId(row["replacedBy"], id))
-                        .copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]))
+                        .copy(given = strings(row["given"]), waiting = strings(row["waiting"]), missed = strings(row["missed"]),
+                            missedNames = strings(row["missed"]).map(::shown))
                 }
                 "external" -> {
                     val words = row["text"] as? String ?: return@forEach
@@ -718,6 +721,7 @@ object Rooms {
         shownText(r),
         unverifiedLine.takeIf { r.unverified },
         silenceLine(r),
+        missedLine(r),
         time,
     ).filter { it.isNotBlank() }.reduceOrNull { said, next -> said + (if (said.trimEnd().last() in ".!?") " " else ". ") + next }
         .orEmpty()   // a blank row from the Mac says nothing rather than throwing in composition
@@ -725,6 +729,14 @@ object Rooms {
     /** The iPhone's line under a post (RoomBubble): one sentence per name, as given. */
     fun silenceLine(r: Row): String? =
         if (r.unanswered.isEmpty()) null else r.unanswered.joinToString(" ") { "$it has not answered here yet." }
+
+    /**
+     * kosmos#11317: under the person's own post that never reached an agent (the Mac's `missed`, after a day), the board's
+     * pjWaitingTag words. Read from every read of the room, so it stays after a restart, unlike the line under the box.
+     */
+    fun missedLine(r: Row): String? =
+        if (!r.byPerson || r.missedNames.isEmpty()) null
+        else "This did not reach " + joinNames(r.missedNames) + " within a day. Post it again if it still matters."
 
     /** An empty room, in the iPhone's words. */
     const val emptyRoom = "Nothing here yet. Post below and everyone on this project receives it; use @name to hand someone a request."
@@ -993,7 +1005,8 @@ object Rooms {
      * One read of the room, for the line under the box ([shown]). A follower whose line is no longer the one shown (a newer
      * post, a refusal) is dropped; an empty box (the person typed over the note) is not a newer line. A read that does not
      * hold the post changes nothing. An agent that reaches `given`, or leaves the record, is dropped quietly; only one in
-     * `missed` is said, as the board says it (pjHeldSayNext): "This did not reach X within a day."
+     * `missed` is said, in the board's words (pjHeldSayNext): "This did not reach X within a day." Unlike the board, the
+     * line keeps naming an agent missed at an earlier read.
      */
     fun heldStep(track: HeldSay?, shown: String?, rows: List<Row>, names: Map<String, String>): HeldStep {
         if (track == null || (shown != null && shown != track.said)) return HeldStep(null, shown, false)
