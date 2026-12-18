@@ -49,12 +49,15 @@ function chk(ok, label, extra) {
 
 const HOME = path.join(os.tmpdir(), 'aw-acct11389-home');
 const GROK_GONE = path.join(HOME, '.grok-work2');
-const KEY = 'xai-' + 'Zq7'.repeat(20);   // a fixture key: never a real one
+const GEM_GONE = path.join(HOME, '.gemini-work5');
+const KEY = 'xai-' + 'Zq7'.repeat(20);   // fixture keys: never real ones
+const GKEY = 'AIza' + 'Qw3'.repeat(12);
 const listed = {
   provider: 'xai', providerName: 'Grok', dir: path.join(HOME, '.grok-work1'), label: 'work1', name: 'Main key',
   isDefault: false, email: null, authMode: 'apikey', keyTail: 'ab12', agents: [],
   connection: { state: 'connected', badge: 'working', because: 'xAI confirmed this key works' },
 };
+// Shapes as engine/signedoutaccounts.js signedOutRows builds them (connectionOf's words).
 const lapsed = [
   { provider: 'xai', providerName: 'Grok', dir: GROK_GONE, label: 'work2', name: 'Research key', isDefault: false, email: null,
     authMode: null, keyTail: null, signedOut: true, unreadable: false, folderUnsure: false, sharedKey: false, usedBy: ['Ada'],
@@ -64,7 +67,10 @@ const lapsed = [
     connection: { state: 'unknown', badge: 'unlisted', because: 'a sign-in or key file is in its folder, but Kosmos could not read it or does not look in that folder, and Bea uses it.' } },
   { provider: 'openai', providerName: 'OpenAI', dir: path.join(HOME, '.codex-work4'), label: 'work4', name: 'Codex gone', isDefault: false, email: null,
     authMode: null, keyTail: null, signedOut: true, unreadable: false, folderUnsure: false, sharedKey: false, usedBy: ['Cal'],
-    connection: { state: 'none', badge: 'signed_out', because: 'its sign-in or key is no longer on this computer, and Cal uses it.' } },
+    connection: { state: 'none', badge: 'signed_out', because: 'its sign-in or key is no longer on this computer, and Cal uses it. To fix it, add the key or sign in again in Settings > AI Models.' } },
+  { provider: 'google', providerName: 'Gemini', dir: GEM_GONE, label: 'work5', name: 'Studio key', isDefault: false, email: null,
+    authMode: null, keyTail: null, signedOut: true, unreadable: false, folderUnsure: false, sharedKey: false, usedBy: ['Dee', 'Eli'],
+    connection: { state: 'none', badge: 'signed_out', because: 'its sign-in or key is no longer on this computer, and Dee, Eli use it. To fix it, add the key or sign in again in Settings > AI Models.' } },
 ];
 
 (async () => {
@@ -110,62 +116,118 @@ const lapsed = [
         name: g.querySelector('.acct-prov-name').textContent.trim(),
         count: g.querySelector('.acct-prov-count').textContent.trim(),
         text: g.textContent.replace(/\s+/g, ' '),
-        lapsed: [...g.querySelectorAll('[data-lapsed-row]')].map((x) => ({ text: x.textContent.replace(/\s+/g, ' '), hasButton: !!x.querySelector('[data-replace-key]') })),
+        lapsed: [...g.querySelectorAll('[data-lapsed-row]')].map((x) => {
+          const b = x.querySelector('[data-replace-key]');
+          const lab = x.querySelector('.acct-replace label');
+          return { text: x.textContent.replace(/\s+/g, ' '), hasButton: !!b, button: b ? b.textContent.trim() : null,
+            expanded: b ? b.getAttribute('aria-expanded') : null, controls: b && b.getAttribute('aria-controls') ? !!document.getElementById(b.getAttribute('aria-controls')) : false,
+            route: b ? b.getAttribute('data-replace-route') : null, label: lab ? lab.textContent.trim() : null };
+        }),
       }));
-      return { groups, panelHidden: (() => { const p = document.querySelector('[data-replace-for]'); return p ? p.hidden : null; })() };
+      const ids = [...document.querySelectorAll('#set-accounts [id]')].map((x) => x.id);
+      return { groups, dupIds: ids.filter((v, i) => ids.indexOf(v) !== i),
+        panelHidden: [...document.querySelectorAll('[data-replace-for]')].every((p) => p.hidden) };
     });
     const grok = seen.groups.find((g) => g.name === 'Grok');
     const gem = seen.groups.find((g) => g.name === 'Gemini');
-    chk(grok && grok.lapsed.length === 1 && /Research key/.test(grok.lapsed[0].text), 'the lapsed Grok account is drawn in the Grok group', grok && JSON.stringify(grok.lapsed));
+    const gl = grok && grok.lapsed[0];
+    chk(grok && grok.lapsed.length === 1 && /Research key/.test(gl.text), 'the lapsed Grok account is drawn in the Grok group', grok && JSON.stringify(grok.lapsed));
     chk(grok && /Main key/.test(grok.text) && grok.count === '2 accounts', 'it sits beside the listed Grok account, and the group counts both', grok && grok.count);
-    chk(grok && grok.lapsed[0] && /Key missing/.test(grok.lapsed[0].text) && /Ada uses it/.test(grok.lapsed[0].text), 'it says its key is missing and names the agent that uses it');
-    chk(grok && grok.lapsed[0] && !/To fix it/.test(grok.lapsed[0].text), 'it does not tell the person to go to the page they are on');
-    chk(grok && grok.lapsed[0] && grok.lapsed[0].hasButton, 'the lapsed Grok account has Replace key');
-    chk(gem && gem.lapsed.length === 1 && !gem.lapsed[0].hasButton && /Could not be checked/.test(gem.lapsed[0].text), 'an unreadable Gemini folder says it could not be checked and has no Replace key', gem && JSON.stringify(gem.lapsed));
+    chk(gl && /Sign-in or key missing/.test(gl.text) && /Grok account/.test(gl.text) && !/API key account/.test(gl.text),
+      'a lapsed Grok row says sign-in or key missing, and does not claim it was a key account (it may have been a sign-in)', gl && gl.text);
+    chk(gl && (gl.text.match(/Ada uses it/g) || []).length === 1, 'the agent that uses it is named once, not twice', gl && gl.text);
+    chk(gl && !/To fix it/.test(gl.text), 'it does not tell the person to go to the page they are on');
+    chk(gl && gl.hasButton && gl.button === 'Add a new key' && gl.expanded === 'false' && gl.controls && gl.route === 'grok' && /New xAI key/.test(gl.label),
+      'the lapsed Grok row has Add a new key (collapsed, controlling its panel), for the Grok route and an xAI key', gl && JSON.stringify(gl));
+    const gk = gem && gem.lapsed.find((x) => /Studio key/.test(x.text));
+    const gu = gem && gem.lapsed.find((x) => /work3/.test(x.text));
+    chk(gk && /API key account/.test(gk.text) && /Key missing/.test(gk.text) && /Dee, Eli use it/.test(gk.text) && gk.route === 'gemini' && /New Google AI Studio key/.test(gk.label),
+      'a lapsed Gemini key row is an API key account, its key missing, for the Gemini route and a Google AI Studio key', gk && JSON.stringify(gk));
+    chk(gu && !gu.hasButton && /Could not be checked/.test(gu.text) && /Gemini account/.test(gu.text) && /^.*A sign-in or key file is in its folder/.test(gu.text),
+      'an unreadable Gemini folder says it could not be checked, as a sentence, and has no button', gu && JSON.stringify(gu));
     chk(!seen.groups.some((g) => /Codex gone/.test(g.text)), 'a lapsed Codex sign-in is not drawn (keys only)');
-    chk(seen.panelHidden === true, 'the key field is hidden until Replace key');
+    chk(seen.panelHidden === true, 'every key field is hidden until its button is pressed');
+    chk(seen.dupIds.length === 0, 'no id is used twice in the list', JSON.stringify(seen.dupIds));
 
-    await page.click('[data-replace-key]');
-    const open = await page.evaluate(() => {
-      const p = document.querySelector('[data-replace-for]');
+    const G = '[data-lapsed-row="grok"]';
+    await page.click(G + ' [data-replace-key]');
+    const open = await page.evaluate((g) => {
+      const p = document.querySelector(g + ' [data-replace-for]');
       const f = p && p.querySelector('[data-replace-field]');
-      return { hidden: p ? p.hidden : null, type: f ? f.type : null, focused: document.activeElement === f };
-    });
-    chk(open.hidden === false && open.type === 'password', 'Replace key opens a password field', JSON.stringify(open));
+      return { hidden: p ? p.hidden : null, type: f ? f.type : null, focused: document.activeElement === f,
+        expanded: document.querySelector(g + ' [data-replace-key]').getAttribute('aria-expanded'),
+        busyEmpty: acctListBusy(document.getElementById('set-accounts')) };
+    }, G);
+    chk(open.hidden === false && open.type === 'password' && open.focused && open.expanded === 'true', 'Add a new key opens a focused password field', JSON.stringify(open));
+    chk(open.busyEmpty === false, 'an open, empty field does not hold the list still (follow-up reads still run)');
 
-    await page.click('[data-replace-save]');
+    await page.click(G + ' [data-replace-save]');
     await page.waitForTimeout(200);
-    const emptySay = await page.evaluate(() => document.querySelector('[data-replace-msg]').textContent);
+    const emptySay = await page.evaluate((g) => document.querySelector(g + ' [data-replace-msg]').textContent, G);
     chk(posts.length === 0 && /Paste the new key first/.test(emptySay), 'an empty Save sends nothing and asks for the key', emptySay);
 
-    answer = { status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'xAI did not accept that key, so nothing was changed' }) };
-    await page.fill('[data-replace-field]', KEY);
-    await page.click('[data-replace-save]');
-    await page.waitForFunction(() => /did not accept/.test(document.querySelector('[data-replace-msg]').textContent), null, { timeout: 5000 }).catch(() => {});
-    const refused = await page.evaluate(() => ({ say: document.querySelector('[data-replace-msg]').textContent, kept: document.querySelector('[data-replace-field]').value.length }));
-    chk(/did not accept that key/.test(refused.say) && refused.kept === KEY.length, 'a refused key shows the board\'s sentence and keeps the field', JSON.stringify(refused));
+    await page.fill(G + ' [data-replace-field]', KEY);
+    const busyTyped = await page.evaluate(() => acctListBusy(document.getElementById('set-accounts')));
+    chk(busyTyped === true, 'a typed key holds the list still, so a background read cannot wipe it');
+    // A follow-up read while the key is typed: the row (and the typed key) must survive it.
+    await page.evaluate(() => { window.__kfield = document.querySelector('[data-lapsed-row="grok"] [data-replace-field]'); acctFollowUp(1); });
+    await page.waitForTimeout(7000);   // ACCT_FOLLOWUP.ms (3.5 s) plus the read: long enough for an unguarded rebuild to land
+    const survived = await page.evaluate(() => window.__kfield.isConnected && window.__kfield.value.length);
+    chk(survived === KEY.length, 'a background follow-up read leaves the typed key where it is', String(survived));
+
+    // The route's real refusals are lowercase clauses with no full stop (server.js, grokaccounts).
+    answer = { status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'xAI did not accept this key' }) };
+    await page.click(G + ' [data-replace-save]');
+    await page.waitForFunction((g) => /did not accept/.test(document.querySelector(g + ' [data-replace-msg]').textContent), G, { timeout: 5000 }).catch(() => {});
+    const refused = await page.evaluate((g) => ({ say: document.querySelector(g + ' [data-replace-msg]').textContent, kept: document.querySelector(g + ' [data-replace-field]').value.length,
+      focused: document.activeElement === document.querySelector(g + ' [data-replace-field]') }), G);
+    chk(refused.say === 'xAI did not accept this key.' && refused.kept === KEY.length && refused.focused,
+      'a refusal is shown as a sentence (brand spelling kept), the key stays, and focus returns to the field', JSON.stringify(refused));
+    answer = { status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'that is too short to be a key' }) };
+    await page.click(G + ' [data-replace-save]');
+    await page.waitForFunction((g) => /too short/.test(document.querySelector(g + ' [data-replace-msg]').textContent), G, { timeout: 5000 }).catch(() => {});
+    const short = await page.evaluate((g) => document.querySelector(g + ' [data-replace-msg]').textContent, G);
+    chk(short === 'That is too short to be a key.', 'a lowercase refusal is capitalized and given its full stop', short);
 
     answer = { status: 200, contentType: 'application/json', body: JSON.stringify({ account: { dir: GROK_GONE, name: 'Research key', connection: { state: 'connected' } }, because: 'The new key is saved. Agents on this account use it from their next turn.' }) };
     const before = posts.length;
-    await page.click('[data-replace-save]');
+    await page.evaluate(() => { window.__kfield = document.querySelector('[data-lapsed-row="grok"] [data-replace-field]'); });
+    await page.click(G + ' [data-replace-save]');
     await page.waitForFunction(() => /new key is saved/.test((document.getElementById('set-accounts-msg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     const sent = posts[before] ? JSON.parse(posts[before].body) : null;
     chk(sent && /\/api\/accounts\/grok\/key$/.test(posts[before].url) && sent.dir === GROK_GONE && sent.key === KEY && Object.keys(sent).length === 2,
       'Save sends exactly { dir, key } to the Grok key route', sent ? JSON.stringify(Object.keys(sent)) + ' ' + posts[before].url : 'no request');
     const after = await page.evaluate((k) => ({
       say: (document.getElementById('set-accounts-msg') || {}).textContent || '',
-      inText: document.body.innerText.includes(k),
+      oldField: window.__kfield.value,   // the field the key was typed in, emptied by the save itself (not by the repaint)
       inField: [...document.querySelectorAll('input')].some((i) => i.value === k),
+      focusList: document.activeElement === document.getElementById('set-accounts'),
     }), KEY);
-    chk(/new key is saved/.test(after.say) && !/not yet known/.test(after.say), 'the board\'s sentence is shown after the save', after.say);
-    chk(!after.inText && !after.inField, 'the key is not left in the page or any field');
+    chk(/new key is saved/.test(after.say) && !/not yet known/.test(after.say), 'the board\'s sentence is shown on the list\'s status line after the save', after.say);
+    chk(after.oldField === '' && !after.inField, 'the save empties the field it was typed in, and no field holds the key', JSON.stringify({ oldField: after.oldField.length, inField: after.inField }));
+    chk(after.focusList, 'focus lands on the list, not lost to the page');
+
+    // Gemini: Enter saves, to the Gemini route, and an unconfirmed key says so.
+    const GM = '[data-lapsed-row="gemini"]';
+    await page.waitForFunction((g) => !!document.querySelector(g + ' [data-replace-key]'), GM, { timeout: 8000 }).catch(() => {});
+    answer = { status: 200, contentType: 'application/json', body: JSON.stringify({ account: { dir: GEM_GONE, name: 'Studio key', connection: { state: 'unknown' } }, because: 'The new key is saved. Agents on this account use it from their next turn.' }) };
+    const before2 = posts.length;
+    await page.click(GM + ' [data-replace-key]');
+    await page.fill(GM + ' [data-replace-field]', GKEY);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /not yet known/.test((document.getElementById('set-accounts-msg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    const sent2 = posts[before2] ? JSON.parse(posts[before2].body) : null;
+    chk(posts.length === before2 + 1 && sent2 && /\/api\/accounts\/gemini\/key$/.test(posts[before2].url) && sent2.dir === GEM_GONE && sent2.key === GKEY,
+      'Enter saves a Gemini key, once, to the Gemini key route', posts.length - before2 + ' ' + (posts[before2] && posts[before2].url));
+    const say2 = await page.evaluate(() => (document.getElementById('set-accounts-msg') || {}).textContent || '');
+    chk(/not yet known to work/.test(say2), 'a key the provider did not confirm is said to be not yet known to work', say2);
 
     withLapsed = false;
     await page.evaluate(() => paintAccounts());
     await page.waitForTimeout(800);
     const none = await page.evaluate(() => document.querySelectorAll('#set-accounts [data-lapsed-row], #set-accounts [data-replace-key]').length);
     const grokStill = await page.evaluate(() => [...document.querySelectorAll('#set-accounts .acct-prov-name')].some((x) => x.textContent.trim() === 'Grok'));
-    chk(none === 0 && grokStill, 'CONTROL: with no lapsed accounts, no Replace key row is drawn (the Grok group is still there)');
+    chk(none === 0 && grokStill, 'CONTROL: with no lapsed accounts, no Add a new key row is drawn (the Grok group is still there)');
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {
     await browser.close();

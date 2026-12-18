@@ -960,6 +960,7 @@ body:has(#panel-settings:not([hidden]) #s-sec-accounts:not([hidden])) #login-adv
   padding: var(--space-4) var(--space-5); border-radius: var(--radius-control);
   border: 0.5px solid var(--border-strong); background: var(--field-fill); color: var(--label); }
 .acct-replace p { flex-basis: 100%; margin: 0; }
+.acct-replace [data-replace-save][disabled] { opacity: .7; cursor: default; text-decoration: none; }
 .acct-actions > button:not(:first-child) { border-left: 1px solid var(--k-rule); margin-left: 10px; padding-left: 10px; }
 .acct-remove.armed { font-weight: 600; color: var(--danger, #b3261e); }
 /* kosmos#5960: the rollback copy's Remove, armed on its first press, is the same one-press-from-gone state. */
@@ -33674,59 +33675,76 @@ function accountGroupsHtml(list, rowHtml) {
   }).join('');
 }
 
-/* kosmos#11389 slice 2b: a Gemini or Grok account an agent uses whose key is gone. The board sends it apart
-   (unlistedAccounts, #5948) so no picker offers it; Settings draws it in its provider's group with a Replace key
-   button, which puts a new key on THAT folder (POST /api/accounts/{gemini,grok}/key), so its agents keep their
+/* kosmos#11389 slice 2b: a Gemini or Grok account an agent uses whose key or sign-in is gone. The board sends it
+   apart (unlistedAccounts, #5948) so no picker offers it; Settings draws it in its provider's group with an Add a new
+   key button, which puts a new key on THAT folder (POST /api/accounts/{gemini,grok}/key), so its agents keep their
    account and its name. Only a folder Kosmos could look in gets the button: an unreadable one may still hold a
-   sign-in, which the route refuses anyway. The rows are drawn only: they never join the list the pickers,
-   auto-balance or the usage lines read. */
+   sign-in, which the route refuses anyway. A lapsed Grok row may have been a sign-in (its auth.json is gone too): the
+   route lets a key take over a folder with nothing left in it (decided in slice 2a), so the row does not claim it was
+   a key account. The rows are drawn only: they never join the list the pickers, auto-balance or the usage lines read. */
 const ACCT_LAPSED_ROUTE = { google: 'gemini', xai: 'grok' };
+/* The board's clause as a sentence, through #1199's one helper, except that a clause opening on a brand spelled
+   lowercase-then-capital ("xAI did not accept this key") keeps its spelling: only the full stop is added. */
+function acctReplaceSentence(t) {
+  const s = typeof t === 'string' ? t.trim() : '';
+  if (/^[a-z][A-Z]/.test(s)) return s + (/[.!?]$/.test(s) ? '' : '.');
+  return asSentence(s);
+}
 function acctLapsedRows(unlisted) {
   return (Array.isArray(unlisted) ? unlisted : [])
     .filter((r) => r && typeof r === 'object' && typeof r.dir === 'string' && r.dir && ACCT_LAPSED_ROUTE[r.provider])
-    .map((r) => ({ ...r, lapsed: true }));
+    .map((r, i) => ({ ...r, lapsed: true, lapsedIndex: i }));
 }
 function acctLapsedRowHtml(a) {
   const route = ACCT_LAPSED_ROUTE[a.provider];
+  const isGrok = route === 'grok';
   const who = a.name || a.label || (a.providerName || 'This account');
   const users = Array.isArray(a.usedBy) && a.usedBy.length
     ? (a.usedBy.length === 1 ? a.usedBy[0] + ' uses it.' : a.usedBy.slice(0, 3).join(', ') + (a.usedBy.length > 3 ? ' and ' + (a.usedBy.length - 3) + ' more' : '') + ' use it.')
     : '';
   const canReplace = !a.unreadable && !a.folderUnsure;
-  /* The board's own sentence, without its "To fix it ... in Settings > AI Models" tail: this IS that place. */
-  const why = String((a.connection && a.connection.because) || '').replace(/\s*To fix it,[^.]*\.\s*$/, '');
-  const because = why ? asSentence(why) : '';   // the board's clause, shown as a sentence (#1199's one helper)
-  /* A row that can be replaced carries its why in the pill (the screen reader's copy in .vh); one that cannot shows it
+  /* The board's own sentence, without its "To fix it ... in Settings > AI Models" tail (this IS that place) and
+     without its ", and Ada uses it" tail (the row's tag already names who uses it, so it is not said twice). */
+  const why = String((a.connection && a.connection.because) || '')
+    .replace(/\s*To fix it,[^.]*\.\s*$/, '')
+    .replace(/,? and [^,.]+(?:,[^,.]+)*(?: and \d+ more)? uses? it\.?\s*$/, '');
+  const because = why ? acctReplaceSentence(why) : '';   // the board's clause, shown as a sentence (#1199's one helper)
+  const missing = isGrok ? 'Sign-in or key missing' : 'Key missing';
+  /* A row that can take a key carries its why in the pill (the screen reader's copy in .vh); one that cannot shows it
      as a visible line instead, so the pill there says no more than its word (read once, not twice). */
   const pill = canReplace && a.connection && a.connection.badge === 'signed_out'
-    ? '<span class="acct-none" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>Key missing<span class="vh"> (' + esc(because) + ')</span></span>'
+    ? '<span class="acct-none" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>' + missing + '<span class="vh"> (' + esc(because) + ')</span></span>'
     : canReplace
       ? '<span class="acct-unknown" title="' + esc(because) + '"><span class="dot" aria-hidden="true"></span>Could not be checked<span class="vh"> (' + esc(because) + ')</span></span>'
       : '<span class="acct-unknown"><span class="dot" aria-hidden="true"></span>Could not be checked</span>';
-  const fieldId = 'acct-replace-key-' + route + '-' + String(a.label || '').replace(/[^A-Za-z0-9_-]/g, '_');
-  /* "API key account" only where that is known: a folder Kosmos could not read may hold a Grok sign-in. */
+  // Unique per row (two folders can share a basename under different parents).
+  const fieldId = 'acct-replace-key-' + route + '-' + a.lapsedIndex;
+  const panelId = 'acct-replace-panel-' + route + '-' + a.lapsedIndex;
+  /* "API key account" only where that is known: a Gemini folder holds only a key; a Grok one may have held a sign-in. */
+  const tag = canReplace && !isGrok ? 'API key account' : (a.providerName || 'This') + ' account';
   return '<div class="acct-box" data-lapsed-row="' + esc(route) + '"><div class="acct-box-top"><div class="acct-who"><b>' + esc(who) + '</b>'
-    + '<span class="acct-tag"> ' + (canReplace ? 'API key account' : esc((a.providerName || 'This') + ' account')) + (users ? ', ' + esc(users) : '') + '</span></div>'
+    + '<span class="acct-tag"> ' + esc(tag) + (users ? ', ' + esc(users) : '') + '</span></div>'
     + pill + '</div>'
     + (canReplace
       ? '<div class="acct-actions"><button class="acct-reauth" type="button" data-replace-key="' + esc(a.dir) + '" data-replace-route="' + esc(route) + '"'
-        + ' aria-label="' + esc('Replace key (' + who + ')') + '">Replace key</button></div>'
-        + '<div class="acct-replace" data-replace-for="' + esc(a.dir) + '" hidden>'
-        + '<label for="' + esc(fieldId) + '">New ' + esc(route === 'grok' ? 'xAI' : 'Google AI Studio') + ' key</label> '
-        + '<input id="' + esc(fieldId) + '" type="password" autocomplete="off" spellcheck="false" data-replace-field="1"> '
+        + ' aria-expanded="false" aria-controls="' + esc(panelId) + '" aria-label="' + esc('Add a new key (' + who + ')') + '">Add a new key</button></div>'
+        + '<div class="acct-replace" id="' + esc(panelId) + '" data-replace-for="' + esc(a.dir) + '" hidden>'
+        + '<label for="' + esc(fieldId) + '">New ' + (isGrok ? 'xAI' : 'Google AI Studio') + ' key</label> '
+        + '<input id="' + esc(fieldId) + '" type="password" autocomplete="new-password" spellcheck="false" data-replace-field="1"> '
         + '<button type="button" class="acct-reauth" data-replace-save="1">Save key</button>'
         + '<p class="dhint" role="status" data-replace-msg="1"></p></div>'
       : '<p class="dhint">' + esc(because) + '</p>')
     + '</div>';
 }
-/* Wires the Replace key rows after a repaint. The answer belongs to the row it was asked in: a repaint while the
-   provider checks the key replaces the row, so the sentence goes to the list's own status line instead. */
+/* Wires the Add a new key rows after a repaint. A sentence for a row that a repaint has since replaced goes to the
+   list's own status line (#set-accounts-msg), like every other account action's. */
 function acctWireLapsedRows(box) {
-  for (const btn of box.querySelectorAll('[data-replace-key]')) {
+  for (const row of box.querySelectorAll('[data-lapsed-row]')) {
+    const btn = row.querySelector('[data-replace-key]');
+    const panel = row.querySelector('[data-replace-for]');
+    if (!btn || !panel) continue;
     const dir = btn.getAttribute('data-replace-key');
     const route = btn.getAttribute('data-replace-route');
-    const panel = [...box.querySelectorAll('[data-replace-for]')].find((x) => x.getAttribute('data-replace-for') === dir);
-    if (!panel) continue;
     const field = panel.querySelector('[data-replace-field]');
     const save = panel.querySelector('[data-replace-save]');
     const say = panel.querySelector('[data-replace-msg]');
@@ -33735,11 +33753,24 @@ function acctWireLapsedRows(box) {
       btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
       if (!panel.hidden) field.focus();
     });
+    /* The list's status line: every writer cancels the pending write first (the ONE TIMER rule below), and a line
+       after the whole list is scrolled to and the list focused, since a disabled Save already dropped focus. */
+    const listSay = (text) => {
+      const msg = document.getElementById('set-accounts-msg');
+      if (!msg) return;
+      acctCancelSay();
+      msg.textContent = text;
+      if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+      const acctBox = document.getElementById('set-accounts');
+      if (acctBox && acctBox.focus) acctBox.focus({ preventScroll: true });
+    };
     const send = async () => {
+      if (save.disabled) return;   // Enter while a save is in flight: one request, one provider check
       const key = field.value.trim();
       if (!key) { say.textContent = 'Paste the new key first.'; field.focus(); return; }
       save.disabled = true;
       say.textContent = 'Checking the key with ' + (route === 'grok' ? 'xAI' : 'Google') + '…';
+      const nothing = 'We could not put that key on the account, so nothing was changed.';
       try {
         const res = await fetch('/api/accounts/' + route + '/key', {
           method: 'POST',
@@ -33747,17 +33778,18 @@ function acctWireLapsedRows(box) {
           body: JSON.stringify({ dir, key }),
         });
         const out = await res.json().catch(() => null);
-        if (!res.ok) throw new Error((out && out.error) || 'We could not put that key on the account, so nothing was changed.');
+        if (!res.ok) throw new Error((out && typeof out.error === 'string' && out.error) ? acctReplaceSentence(out.error) : nothing);
         field.value = '';
-        const done = (out && out.because) || 'The new key is saved.';
+        const done = (out && typeof out.because === 'string' && out.because) || 'The new key is saved.';
         const unchecked = out && out.account && out.account.connection && out.account.connection.state !== 'connected'
           ? ' The provider did not confirm it just now, so it is not yet known to work.' : '';
         say.textContent = done + unchecked;
         await paintAccounts();
-        const msg = document.getElementById('set-accounts-msg');
-        if (msg) msg.textContent = done + unchecked;
+        listSay(done + unchecked);
       } catch (err) {
-        if (say.isConnected) say.textContent = String((err && err.message) || 'We could not put that key on the account, so nothing was changed.');
+        const text = String((err && err.message) || nothing);
+        if (say.isConnected) { say.textContent = text; save.disabled = false; field.focus(); }
+        else listSay(text);   // the row was repainted meanwhile: say it where the person can still see it
       } finally {
         save.disabled = false;
       }
@@ -33803,7 +33835,9 @@ let acctAgyFollowUntil = 0;   // when following a pending Antigravity reading st
 /* Never rebuild the list under the person's hands (review round 2): a Check now in flight (its button disabled) or a
    half-pressed Disconnect or Delete. Focus alone is not busy (round 4: a button keeps focus after its answer, and the
    row then kept saying "checking" long after its check had ended). */
-function acctListBusy(box) { return !!(box && box.querySelector('.acct-check:disabled, [data-agy-check]:disabled, .armed, .acct-replace:not([hidden])')); }   // #9796: the Gemini row's Check now too; #11389: an open Replace key (a half-typed key must survive a background re-read)
+/* #11389: an Add a new key panel holds the list still only while it has something to lose (a typed key, or its save in
+   flight); an open, empty one does not, so it cannot hold up the follow-up reads and five-hour lines. */
+function acctListBusy(box) { return !!(box && (box.querySelector('.acct-check:disabled, [data-agy-check]:disabled, .armed, [data-replace-save]:disabled') || (typeof box.querySelectorAll === 'function' && [...box.querySelectorAll('.acct-replace:not([hidden]) [data-replace-field]')].some((f) => f.value !== '')))); }   // #9796: the Gemini row's Check now too. ONE LINE: web.agy-row-3998 lifts its first line.
 /* The next follow-up read, `n` of at most ACCT_FOLLOWUP.max. One that finds the list busy waits a turn, still counted,
    and none reads if the list has been painted again meanwhile. */
 function acctFollowUp(n, busy) {
