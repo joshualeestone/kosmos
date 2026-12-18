@@ -10,9 +10,9 @@
 # WHAT GREEN CERTIFIES: those classes passed, every expected test ran (ui-sample.sh's count), on the runtime the
 # "which runtime" step names. It does NOT certify iOS versions older than that runtime: GitHub's image does not carry
 # them, so the versions between iOS 16 and it stay undrawn (written on #9932).
-# Below iOS 18 it certifies a little less (kosmos#11440): the 2 checks that call knownToFailBelowIOS18() are excused (each
-# prints a UI-NOTE saying so, and the end-pull trace is not printed for them). The drag fix (kosmos#11349) took the other
-# 13 excuses out, so EndPullUITests' two "does nothing" pulls can fail again. The other checks are real.
+# Below iOS 18 it certifies a little less (kosmos#11440): the one check that calls knownToFailBelowIOS18() (a room jump)
+# is excused, and prints a UI-NOTE saying so. The drag fix (kosmos#11349) took 13 excuses out and #11440's rest slack
+# a 14th (the second end pull), so every EndPullUITests check can fail again. The other checks are real.
 #
 # Hosted Macs only: no credential of ours, sample data only (no account, no real messages).
 
