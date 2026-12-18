@@ -37,7 +37,9 @@ function stored(scope, owner, { ageMs = WEEK + DAY, fileAgeMs = ageMs, marks } =
   fs.utimesSync(dir, t, t);
   return { id, dir, scope, owner: store.safeKey(owner) };
 }
-const movedTo = (f) => path.join(attachments.UNSENT_ROOT, new Date().toISOString().slice(0, 10), f.scope, f.owner, f.id);
+// Review 1: one clock for the sweep and the path it is checked against, so a run across midnight UTC cannot fail.
+const NOW = Date.now();
+const movedTo = (f) => path.join(attachments.UNSENT_ROOT, new Date(NOW).toISOString().slice(0, 10), f.scope, f.owner, f.id);
 function clean() {
   for (const p of [attachments.ROOT, attachments.UNSENT_ROOT, ...attachments.NAME_HOLDERS.map((h) => path.join(store.ROOT, h))]) fs.rmSync(p, { recursive: true, force: true });
 }
@@ -51,7 +53,7 @@ test('kosmos#11488: a week-old file no message names is moved out whole, and rea
   clean();
   const f = stored('agent', 'Ada');
   assert.ok(attachments.read(f.id), 'control: it is an attachment before the sweep');
-  assert.equal(attachments.sweepUnnamed(), 1);
+  assert.equal(attachments.sweepUnnamed(NOW), 1);
   assert.equal(fs.existsSync(f.dir), false);
   assert.equal(fs.readFileSync(path.join(movedTo(f), 'photo.png'), 'utf8'), 'png bytes ' + f.id, 'moved, not deleted');
   assert.equal(attachments.read(f.id), null);
@@ -85,9 +87,11 @@ test('kosmos#11488: the original of a marked copy stays while the copy does', ()
   clean();
   const orig = stored('agent', 'Ada');
   const copy = stored('agent', 'Ada', { marks: orig.id });
+  const control = stored('agent', 'Ada');   // review 1: unnamed, so a sweep that moves nothing cannot pass
   put('chats/direct..ada.json', JSON.stringify({ messages: [{ attachment: { id: copy.id } }] }));
-  assert.equal(attachments.sweepUnnamed(), 0);
+  assert.equal(attachments.sweepUnnamed(), 1);
   assert.ok(fs.existsSync(orig.dir) && fs.existsSync(copy.dir));
+  assert.equal(fs.existsSync(control.dir), false);
 });
 
 test('kosmos#11488: a file younger than a week by its record or by its files stays; a folder with no record is not this sweep\'s', () => {
@@ -139,4 +143,42 @@ test('kosmos#11488: NAME_HOLDERS are the places those modules write', () => {
 test('kosmos#11488: the board runs the sweep after start and daily', () => {
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(server, /setTimeout\(\(\) => \{\s*try \{ attachments\.sweepUnnamed\(\); \}[\s\S]{0,200}24 \* 60 \* 60 \* 1000\)\.unref\(\);\s*\}, 10 \* 60 \* 1000\)\.unref\(\);/);
+});
+
+test('kosmos#11488 review 1: a file looked up for a send is kept by a sweep that runs before its row is written', () => {
+  clean();
+  const f = stored('agent', 'Ada');
+  const got = attachments.resolveForMessage({ attachment: f.id }, 'agent', 'Ada', 'not this conversation');
+  assert.ok(got.ok, 'control: it is the conversation\'s own file');
+  assert.equal(attachments.sweepUnnamed(), 0, 'its row is not written yet, and it is kept anyway');
+  assert.ok(fs.existsSync(f.dir));
+  const other = stored('agent', 'Ada');   // CONTROL: not looked up
+  assert.equal(attachments.sweepUnnamed(), 1);
+  assert.equal(fs.existsSync(other.dir), false);
+});
+
+test('kosmos#11488 review 1: sending a file the sweep moved says why, and asks for it again', () => {
+  clean();
+  const f = stored('agent', 'Ada');
+  assert.equal(attachments.sweepUnnamed(), 1);
+  const got = attachments.resolveForMessage({ attachment: f.id }, 'agent', 'Ada', 'not this conversation');
+  assert.deepEqual(got, { ok: false, because: attachments.SWEPT_UNSENT });
+  const mine = attachments.resolveForMessage({ attachment: f.id }, 'agent', 'Bea', 'not this conversation');
+  assert.equal(mine.because, 'not this conversation', 'another conversation is not told about it');
+  const never = attachments.resolveForMessage({ attachment: 'a'.repeat(24) }, 'agent', 'Ada', 'not this conversation');
+  assert.equal(never.because, 'not this conversation', 'control: an id never stored gets the usual refusal');
+});
+
+test('kosmos#11488 review 1: the places that build a message\'s file fields are the ones NAME_HOLDERS was checked against', () => {
+  // A new caller of rowField or rowFields keeps a message's files somewhere: check that place is in NAME_HOLDERS (or
+  // add it), then update this count. server.js: agent replies, agent room posts, direct messages (held, duplicate and
+  // sent), the upload answer, room posts, task messages; gifs.js: the /giphy answer; tasks.js: a comment.
+  const files = ['server.js', ...fs.readdirSync(path.join(__dirname, 'engine')).filter((n) => n.endsWith('.js') && !n.endsWith('.test.js')).map((n) => 'engine/' + n)];
+  const got = {};
+  for (const f of files) {
+    if (f === 'engine/attachments.js') continue;
+    const c = (fs.readFileSync(path.join(__dirname, f), 'utf8').match(/\browFields?\(/g) || []).length;
+    if (c) got[f] = c;
+  }
+  assert.deepEqual(got, { 'server.js': 9, 'engine/gifs.js': 1, 'engine/tasks.js': 1 });
 });
