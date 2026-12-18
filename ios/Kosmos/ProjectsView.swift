@@ -88,20 +88,9 @@ final class RoomStore: ObservableObject {
         var kept = false
     }
     @Published private(set) var pending: [String: [Pending]] = [:]
-    // kosmos#10858 review 3: any other write of a room's line ends that room's held-post watch (heldSay), so a miss found
-    // later never comes back after the person has seen another line there, even one already cleared.
-    @Published private(set) var notes: [String: String] = [:] {
-        didSet {
-            guard !heldWriting else { return }
-            for k in Set(oldValue.keys).union(notes.keys) where oldValue[k] != notes[k] { heldSay[k] = nil }
-        }
-    }
-    // kosmos#10858: per room, the kept post held for an agent, watched by the room's reads for a miss (Board.roomHeldNext).
-    private var heldSay: [String: Board.HeldSay] = [:]
-    private var heldWriting = false   // true while heldSayCheck writes the line itself
-    // kosmos#10858 review 2: the line under the box when the held line wrote it, so the room can tell it from a line about
-    // a post that did not go (the search's "sent while searching" line stays beside a held line).
-    @Published private(set) var heldLine: [String: String] = [:]
+    // kosmos#11470: a post held for an agent and never given says so under the post itself (Board.roomMissedLine), on every
+    // read of the room, so the line under the box no longer watches for it.
+    @Published private(set) var notes: [String: String] = [:]
     // Words a post that did not go hands back to the box, by project, kept here (the board's PJ_ROOM_DRAFTS) so they
     // survive leaving the room before the answer comes; the room takes them when its box is empty.
     // kosmos#8246: `refused` when the computer said no; a post not confirmed (it may have gone) is not.
@@ -143,7 +132,7 @@ final class RoomStore: ObservableObject {
     // that was in the air when it moved is dropped (each read checks `same`).
     func reset() {
         list = nil; listState = .reaching
-        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]; heldSay = [:]; heldLine = [:]
+        rows = [:]; older = [:]; roomFailed = []; roomPartial = []; loadingOlder = []; olderFailed = []; pending = [:]; notes = [:]
         archivedCount = [:]; archive = [:]; archiveNote = [:]; archiveNoteId = [:]; archiveOpens = [:]; archiveRefreshing = []; archiveRefreshFailed = [:]   // kosmos#7365 slice 3c
         returned = [:]; kept = [:]; drafts = [:]; needsFailed = [:]; ownCompare = [:]; ownSeq = [:]; ownAsk = [:]
         held = [:]; roomReads = [:]; roomLanded = [:]; reopenedAt = [:]; spokeAt = [:]; spokeBaseline = []; cameBack = [:]   // kosmos#7072 review 1: another account or computer's holds go too
@@ -212,14 +201,6 @@ final class RoomStore: ObservableObject {
     // not drawn before this visit's read lands, a read still in the air is dropped (a newer seq), and it asks at once.
     func enterOwnCompare(_ project: String) { ownCompare[project] = nil; ownSeq[project, default: 0] += 1; ownAsk[project] = nil }
     func ownSealLine(_ project: String) -> String? { Board.ownSealLine(ownCompare[project]?.compare, fedShown: client.fedShown) }
-
-    // kosmos#10858: after a read of the room, a held post that did not reach an agent within a day says so, while it is
-    // still watched (see `notes`).
-    private func heldSayCheck(_ project: String, rows: [Board.RoomRow]) {
-        let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)
-        heldSay[project] = step.track
-        if step.changed { heldWriting = true; notes[project] = step.line; heldWriting = false; heldLine[project] = step.line }
-    }
 
     // The newest page, merged into what is shown (a post written late can land inside it; ios/README.md).
     // True when the read landed. A read cancelled (the room left, a member's chat pushed over it) is no answer, never
@@ -342,7 +323,6 @@ final class RoomStore: ObservableObject {
         // kosmos#10664 review 3: a post gone from the middle (deleted, or now hidden) is not a drop of earlier pages.
         if Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil) { dropped[project, default: 0] &+= 1 }
         rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
-        heldSayCheck(project, rows: page.rows)
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }
         // A read that started before a pin, Unpin or Undo was answered does not put back what that answer changed.
@@ -524,7 +504,6 @@ final class RoomStore: ObservableObject {
         guard !item.text.isEmpty else { return }
         for f in files { client.unattach(f.id, for: Board.roomAttachKey(project)) }
         notes[project] = nil   // the last post's line goes at the next press, as on the board
-        heldLine[project] = nil
         pending[project, default: []].append(item)
         #if DEBUG
         if Self.sample {
@@ -551,7 +530,6 @@ final class RoomStore: ObservableObject {
         #endif
         let epoch = client.chatEpoch
         let result: Board.RoomPostResult
-        var answerBody: Data? = nil   // kosmos#10858: the kept post's delivery, for the held line
         if let sure = Board.roomPostRefusedBeforeSending(text: item.text, connected: client.macURL != nil) {
             // Nothing was sent, so it is Not posted, never Not confirmed.
             result = sure
@@ -559,7 +537,6 @@ final class RoomStore: ObservableObject {
             let answer = await client.throughMac { Board.roomPostRequest(mac: $0, project: project, text: item.text, replyTo: replyTo?.id,
                                                                          attachments: files.map(\.id), captions: Board.captions(of: files)) }
             guard same(epoch) else { return }
-            answerBody = answer?.0
             // No answer because the connection went between the check and the send: nothing left, so Not posted.
             result = answer == nil && client.macURL == nil
                 ? (Board.roomPostRefusedBeforeSending(text: item.text, connected: false) ?? .unsure)
@@ -571,11 +548,9 @@ final class RoomStore: ObservableObject {
             // A read that shows the post settles its bubble (inside loadRoom). Once a re-read has landed, the bubble
             // goes even if it did not match (the board's #6168: kept is kept); a re-read that failed leaves it, so a
             // kept post never disappears while the room cannot be read.
-            // kosmos#10858 (Josh 12-18, #11466): a post held for an agent is said as one that reached everyone; the room's
-            // reads watch it for an agent it never reached within a day.
+            // kosmos#10858 (Josh 12-18, #11466): a post held for an agent is said as one that reached everyone; one it never
+            // reached within a day says so under the post (kosmos#11470).
             notes[project] = note
-            heldLine[project] = nil
-            heldSay[project] = Board.roomHeldSay(body: answerBody, note: note, names: names)   // after the line: see `notes`
             if await loadRoom(project) { pending[project]?.removeAll { $0.id == item.id } }
         case .refused, .unsure:
             let settledByRead = pending[project]?.contains(where: { $0.id == item.id }) != true
@@ -805,11 +780,6 @@ final class RoomStore: ObservableObject {
             if case .deleted(let t) = result { told = t }
             deletedPosts[project, default: []].insert(row.id)
             rows[project]?.removeAll { $0.id == row.id }
-            // kosmos#10858 review 2: a deleted post's held line goes with it, rather than waiting on a read that cannot find it.
-            if let t = heldSay[project], t.id == row.id {
-                heldSay[project] = nil
-                if notes[project] == t.said { notes[project] = nil; heldLine[project] = nil }
-            }
             // Review 1: only when there is something to say, so the room's "not confirmed" line is kept otherwise.
             if let note = result == .gone ? Board.deleteGoneNote : Board.deletedNote(told: told, names: names) {
                 notes[project] = note; deleteNotes[project] = note

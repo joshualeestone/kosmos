@@ -2907,62 +2907,17 @@ do {
           && store.contains("Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil)"),
           "kosmos#10664: a post gone from a plain re-read is not a drop for the list; an archive move still is")
 }
-section("kosmos#10858 (Josh 12-18, #11466): a post held for an agent says nothing of the wait; one it never got says so")
+section("kosmos#10858 (Josh 12-18, #11466) and kosmos#11470: a held post says nothing of the wait; one never given says so under the post")
 do {
     let nm = ["dana": "Dana", "eli": "Eli", "gus": "Gus"]
-    func answer(_ outcomes: String, id: String = "m9") -> Data {
-        Data(#"{"delivery":{"state":"placed","id":"\#(id)","outcomes":\#(outcomes)}}"#.utf8)
-    }
-    func row(_ given: [String], _ waiting: [String], _ missed: [String], id: String = "m9") -> [Board.RoomRow] {
-        var r = Board.RoomRow(id: id, atRaw: nil, at: nil, kind: .post, from: nil, byPerson: true, text: "x")
-        r.given = given; r.waiting = waiting; r.missed = missed
-        return [r]
-    }
-    check(Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"placed"}"#), note: nil, names: nm) == nil,
-          "a post that reached everyone has nothing to watch")
-    let one = Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"held"}"#), note: nil, names: nm)
-    check(one?.said == "" && one?.held == ["eli"], "a held post says what a placed one says: nothing: \(one?.said ?? "nil")")
-    check(Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: "Note.", names: nm)?.said == "Note.", "only its @-word note")
     check(Board.roomReceipt(["dana": "placed", "eli": "held"], names: nm) == "", "the receipt counts held as placed")
     check(Board.roomReceipt(["dana": "could_not", "eli": "held"], names: nm) == "Placed with Eli. Dana could not be reached.",
           "CONTROL: beside a failure, the held agent is named with the placed ones")
-    if let t = one {
-        check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
-        let given = Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm)
-        check(given?.text == t.said && given?.track == nil, "given: nothing new is said, and the watching ends")
-        // Off the record (a board that keeps no delivery record for it): nothing will ever change, so the watching ends
-        // with the line as it is, as for a given post.
-        let offRecord = Board.roomHeldNext(t, rows: row([], [], []), names: nm)
-        check(offRecord?.text == t.said && offRecord?.track == nil, "off the record: nothing new is said, and the watching ends")
-        check(Board.roomHeldNext(t, rows: row([], [], ["eli"], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
-        let lost = Board.roomHeldNext(t, rows: row([], [], ["eli"]), names: nm)
-        check(lost?.text == "Posted, not to everyone. This did not reach Eli within a day." && lost?.track == nil,
-              "CONTROL: missed is said, as the post says it: \(lost?.text ?? "nil")")
-        let quiet = Board.roomHeldStep(t, shown: nil, rows: row(["eli"], [], []), names: nm)
-        check(!quiet.changed && quiet.line == nil && quiet.track == nil, "under the box, a post that got there says nothing, and is no longer watched")
-        let missed = Board.roomHeldStep(t, shown: nil, rows: row([], [], ["eli"]), names: nm)
-        check(missed.changed && missed.line == lost?.text, "a miss is said under the box, where the post left no line")
-        let newer = Board.roomHeldStep(t, shown: "Not posted. Something else.", rows: row([], [], ["eli"]), names: nm)
-        check(newer.track == nil && !newer.changed && newer.line == "Not posted. Something else.", "a newer line under the box is never replaced by an older post's news")
-    } else { check(false, "a held post produced no watch") }
-    if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held","dana":"could_not"}"#), note: nil, names: nm) {
-        let half = Board.roomHeldNext(two, rows: row(["eli"], [], ["gus"]), names: nm)
-        check(half?.text == "Posted, not to everyone. This did not reach Gus within a day. Placed with Eli. Dana could not be reached.",
-              "one got it, one missed, the failure kept: \(half?.text ?? "nil")")
-    } else { check(false, "a mixed post produced no watch") }
-    if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: nil, names: nm) {
-        check(Board.roomHeldNext(two, rows: row(["eli"], ["gus"], []), names: nm) == nil, "one given, one still waiting: nothing is said")
-    } else { check(false, "two held produced no watch") }
-    if let three = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held","dana":"could_not"}"#), note: nil, names: nm) {
-        let first = Board.roomHeldNext(three, rows: row([], ["gus"], ["eli"]), names: nm)
-        check(first?.text == "Posted, not to everyone. This did not reach Eli within a day. Placed with Gus. Dana could not be reached." && first?.track?.held == ["gus"],
-              "the first miss is said and the other is still watched: \(first?.text ?? "nil")")
-        let second = first?.track.flatMap { Board.roomHeldNext($0, rows: row([], [], ["eli", "gus"]), names: nm) }
-        check(second?.text == "Posted, not to everyone. This did not reach Eli and Gus within a day. Dana could not be reached." && second?.track == nil,
-              "kosmos#10858 review 4: a later miss still names the earlier one, never as placed: \(second?.text ?? "nil")")
-    } else { check(false, "three produced no watch") }
-    let none = Board.roomHeldStep(nil, shown: "x", rows: [], names: nm)
-    check(none.track == nil && none.line == "x" && !none.changed, "no tracker: nothing happens")
+    check(Board.roomMissedLine([]) == nil, "a post that reached everyone it was held for draws no line")
+    check(Board.roomMissedLine(["Eli"]) == "This did not reach Eli within a day. Post it again if it still matters.",
+          "kosmos#11470: one never given, in the board's words (pjWaitingTag): \(Board.roomMissedLine(["Eli"]) ?? "nil")")
+    check(Board.roomMissedLine(["Eli", "Gus", "Dana"]) == "This did not reach Eli, Gus and Dana within a day. Post it again if it still matters.",
+          "several are joined as the board joins them")
     func posted(_ json: String) -> Board.RoomPostResult { Board.roomPostResult(status: 200, body: Data(json.utf8)) }
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","noteIsHeld":true}}"#) == .posted(note: nil),
           "a note said under the post is not said again under the box (noteIsHeld)")
@@ -2972,27 +2927,17 @@ do {
           "an empty ambiguousNote with a pageNote says the pageNote, as the board does")
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":""}}"#) == .posted(note: nil),
           "an empty pageNote says nothing (no empty footnote)")
+    let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana","zed"]}]}"#.utf8), names: nm)
+    check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"],
+          "a post row's given and waiting are read, as session names")
+    check(parsed?.rows.first?.missed == ["Dana", "zed"], "kosmos#11470: missed is read as names shown (an unknown session as itself): \(parsed?.rows.first?.missed ?? [])")
+    // RoomView and RoomStore are not in this build, so the drawing and the removal are pinned by their text.
     let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
-    check(Board.keepSearchLine(note: "Posted, not to everyone. This did not reach Eli within a day.",
-                               heldLine: "Posted, not to everyone. This did not reach Eli within a day."), "the held line keeps the search line")
-    check(!Board.keepSearchLine(note: "Not posted. No.", heldLine: "Posted, not to everyone. This did not reach Eli within a day."),
-          "a refusal after a held line (a stale marker) replaces the search line")
-    check(!Board.keepSearchLine(note: nil, heldLine: "x") && !Board.keepSearchLine(note: "x", heldLine: nil), "no line, or no held line: nothing kept")
-    check(view.contains("if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }")
-          && view.contains("if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {"),
-          "review 2/3: both places in the room ask keepSearchLine")
-    check(view.contains(".onChange(of: store.heldLine[project.id]) { line in if visible, let line, !line.isEmpty { Self.say(line) } }"),
-          "review 4: the held line is spoken, and only while the room is the screen shown")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
-    check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
-    check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
-    check(store.contains("guard !heldWriting else { return }") && store.contains("where oldValue[k] != notes[k] { heldSay[k] = nil }")
-          && store.contains("heldWriting = true; notes[project] = step.line; heldWriting = false"),
-          "kosmos#10858 review 3: any other write of the room's line ends the watch; the watch's own write does not")
-    check(store.contains("notes[project] = note\n            heldLine[project] = nil\n            heldSay[project] = Board.roomHeldSay("), "kosmos#10858: a held post leaves only its note under the box, and nothing is spoken")
-    let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"#.utf8), names: nm)
-    check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"] && parsed?.rows.first?.missed == ["dana"],
-          "a post row's given, waiting and missed are read")
+    check(view.contains("if mine, let missedLine = Board.roomMissedLine(row.missed) {"),
+          "kosmos#11470: the line is drawn under the person's own post only, from the room's read")
+    check(!view.isEmpty && !store.isEmpty && !view.contains("heldLine") && !store.contains("heldLine") && !store.contains("heldSay"),
+          "kosmos#11470: the line under the box no longer watches for a miss, so it is never said twice")
 }
 // kosmos#10515: an outside row under the owner's label (invited_as), as the board's xWho and pjRoomFilterRows.
 do {
