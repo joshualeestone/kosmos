@@ -37,6 +37,7 @@ const HOLDS = {
   'webhooks.json': 'your webhooks',
   'instruction-adds.json': 'what you added to your agents\' instructions',
   'agent-stars.json': 'the agents you starred',
+  'agent-notify.json': 'the agents you muted',
   'federation.json': 'the computers this Kosmos is joined with',
   'first-run.json': 'that setup is finished',
   'agent-language.json': 'the language your agents write to you in',
@@ -313,7 +314,7 @@ function atStart(opts, write) {
    decides what may be offered; this one decides what Kosmos copies on its own and keeps). A store not named here is not
    copied. Why the others are not, in .claude/plans/crashcheck-8863.md; the forget kinds are pinned by a test. */
 const LAST_GOOD_FILES = new Set(['settings.json', 'projects.json', 'you.json', 'instruction-adds.json', 'agent-stars.json',
-  'first-run.json', 'agent-language.json', 'autoupdate.json']);
+  'agent-notify.json', 'first-run.json', 'agent-language.json', 'autoupdate.json']);
 const LAST_GOOD_FOLDERS = new Set(['profiles', 'catalogue']);
 
 /* kosmos#8863: where the last good copy of `file` lives, or null for a store that gets none. */
