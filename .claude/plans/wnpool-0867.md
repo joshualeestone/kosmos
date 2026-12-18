@@ -22,4 +22,4 @@ Left out, and why:
 - #11479, #11481, #11431: tools and tests.
 - Later merges (to 23:18Z): #11489 file-store cleanup, #11450 account folder names, #11451 Claude Code cursor reading, #11141 tmux reads: correct behind the scenes, nothing to see; #11215 and #11236 Android; the rest tests and tools.
 
-Final list read 2026-12-18 17:25 CST, merges through #11237 (23:18Z).
+Final list read 2026-12-18 18:00 CST, merges through #11321 (23:34Z); #11321, #11222 and #11306 are Android, iPhone and a triage tool.
