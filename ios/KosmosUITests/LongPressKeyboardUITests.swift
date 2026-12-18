@@ -139,7 +139,8 @@ final class LongPressKeyboardUITests: XCTestCase {
     func testRoomKeyboardStaysAndPanelOpens() throws {
         // The long sample room: plain posts fill the list, so one sits clear of the banner on any phone (in the short room the last
         // posts are under it on a small phone, and a post's frame runs past its bubble to the lines under it).
-        let app = try launch(["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_ROOM_LONG": "220"])
+        let app = try launch(["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue", "KOSMOS_SAMPLE_ROOM_LONG": "220",
+                              "KOSMOS_SAMPLE_ROOMLIST": "1"])   // DIAGNOSTIC ONLY kosmos#11440: the room list people get, not the old one
         let field = app.textBoxes(matching: NSPredicate(format: "label == 'Post to everyone on this project'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 30), "no room message box")
         let post = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Post 219 of 220.")).firstMatch
