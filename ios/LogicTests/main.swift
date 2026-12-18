@@ -2945,12 +2945,19 @@ section("muting an agent from the phone (kosmos#11485)")
         check(w.muteWriteBodies.last?.contains("\"notify\":\"muted\"") == true && w.muteWriteBodies.last?.contains("\"name\":\"wes\"") == true, "it sends the agent and the level")
         // The row has not caught up yet (it still says nothing): the press holds for the hold window, then the row decides.
         check(c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds - 1)), "a poll that has not caught up does not undo the press inside the hold")
-        check(!c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)), "after the hold the row decides (CONTROL: this row says not muted)")
+        check(c.agents.first { $0.session == "wes" }?.muted == true && c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)),
+              "the row takes the saved level, so the end of the hold changes nothing on screen")
+        check(c.agents.first { $0.session == "dana" }?.muted == false, "CONTROL: another agent's row is not touched")
         w.muteWriteAnswer = (500, #"{"error":"we could not save that setting"}"#)
         await c.toggleMute("wes")
         check(c.muteNote?.hasPrefix("Notifications cannot be changed right now") == true && c.muteNoteAgent == "wes",
               "an unmute that did not save says why, about that agent")
-        check(c.isMuted("wes", now: Date().addingTimeInterval(1)), "and it goes back to muted, though the row (which lags the earlier mute) says otherwise")
+        check(c.isMuted("wes", now: Date().addingTimeInterval(1)), "and it goes back to muted")
+        // A 200 whose list does not have what was pressed is not a quiet success.
+        w.muteWriteAnswer = (200, #"{"muted":[],"ok":true}"#)
+        await c.toggleMute("dana")
+        check(!c.isMuted("dana") && c.muteNote == "That agent could not be muted. Try again in a moment." && c.muteNoteAgent == "dana",
+              "a save the computer answered without the agent in its list says it did not mute")
     }
 
 section("starring from the phone (kosmos#7034)")

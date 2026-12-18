@@ -389,13 +389,20 @@ final class BoardClient: ObservableObject {
         defer { if epoch == chatEpoch { muting.remove(session) } }
         muteNote = nil
         muteNoteAgent = nil
-        muteHeld[session] = (want, Date())
+        holdMute(session, want)
         let answer = await throughMac { Board.muteWriteRequest(mac: $0, name: session, muted: want) }
         guard epoch == chatEpoch, shownMac?.address == mac.address else { return }   // another computer or account now
         if let answer, answer.1.statusCode == 200, let names = Board.parseMuted(answer.0) {
-            muteHeld[session] = (names.contains(session), Date())
+            let now = names.contains(session)
+            holdMute(session, now)
+            // The row takes the saved level too, so the end of the hold shows the same thing until the next poll.
+            agents = agents.map { a in var a = a; if a.session == session { a.muted = now }; return a }
+            if now != want {   // the computer answered, but its list does not have what was pressed
+                muteNote = Board.muteFailure(muted: want, status: 200, data: nil)
+                muteNoteAgent = session
+            }
         } else {
-            muteHeld[session] = (!want, Date())   // back to the level it had, held so a lagging row cannot undo that either
+            holdMute(session, !want)   // back to the level it had, held so a lagging row cannot undo that either
             muteNote = Board.muteFailure(muted: want, status: answer?.1.statusCode ?? 0, data: answer?.0)
             muteNoteAgent = session
         }
@@ -412,6 +419,18 @@ final class BoardClient: ObservableObject {
         sortEpoch += 1   // review 1: Today re-takes its order too, so a star moves the agent there as well
     }
     func clearStarNote() { starNote = nil; starNoteAgent = nil }
+    func clearMuteNote() { muteNote = nil; muteNoteAgent = nil }
+    // Holds a level, and drops the hold when its time is up so the screen redraws from the row (isMuted reads the clock,
+    // which publishes nothing).
+    private func holdMute(_ session: String, _ muted: Bool) {
+        let at = Date()
+        muteHeld[session] = (muted, at)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.muteHoldSeconds * 1_000_000_000))
+            guard let self, self.muteHeld[session]?.at == at else { return }
+            self.muteHeld[session] = nil
+        }
+    }
 
     // kosmos#7421: the Agents list's order, applied where the list is re-sorted (opening it, a pull), never on a live update,
     // so rows do not move under the person's thumb. `sortProjects` is By project's key (each agent's first project).
