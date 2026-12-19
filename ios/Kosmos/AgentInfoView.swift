@@ -48,6 +48,7 @@ struct AgentInfoView: View {
     // kosmos#11536: the line shown while the agent is asked for, then writes, its handoff; nil when nothing is waiting.
     @State private var handoffWaiting: String?
     @State private var handoffWait: (key: String, number: Int)?   // the wait this page shows
+    @State private var pointing = false   // restarted after a handoff, and the fresh session not yet pointed at it
     @State private var pageID = UUID()
     // kosmos#8626: the provider switch. The accounts are /api/accounts (nil until read, the board's ACCOUNTS_LOADED;
     // accountsFailed is its ACCOUNTS_UNREADABLE), Claude's models ride the /api/roles read the page already makes.
@@ -110,9 +111,9 @@ struct AgentInfoView: View {
         // saved but not started stays, as it is still true.
         .dotsRefresh { if let l = switchLine, l.ok || l.text == Board.switchUnknown { switchLine = nil }; await load() }
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
-        .onDisappear { if handoffWaiting != nil { leaveHandoff() } }
+        .onDisappear { if handoffWaiting != nil { leaveHandoff() } else { keepAwake(false) } }
         // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
-        .onChange(of: handoffWaiting != nil) { waiting in keepAwake(waiting) }
+        .onChange(of: handoffWaiting != nil || pointing) { waiting in keepAwake(waiting) }
         .filesQuickLook(filesOpener, client: client)   // kosmos#7679: once, here, never on a Section's rows
         .confirmationDialog(asking.map { Board.freshConfirm($0, name: live.name).title } ?? "",
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
@@ -665,6 +666,8 @@ struct AgentInfoView: View {
             UIAccessibility.post(notification: .announcement, argument: line)
         }
         restartLine = nil
+        // From before the ask: a phone put away while the ask is in the air may read its answer an hour later.
+        let began = Date()
         handoffWaiting = Board.handoffAsking(shown)
         UIAccessibility.post(notification: .announcement, argument: Board.handoffAsking(shown))
         let res = await client.throughMac { $0.host == host ? Board.handoffAskRequest(mac: $0, session: session) : nil }
@@ -673,7 +676,6 @@ struct AgentInfoView: View {
         guard let ask = asked.ask else { end(asked.sentence ?? Board.handoffNotWritten(shown, checked: false)); return }
         handoffWaiting = Board.handoffWriting(shown)
         UIAccessibility.post(notification: .announcement, argument: Board.handoffWriting(shown))
-        let began = Date()
         var missed = 0
         while true {
             do { try await Task.sleep(nanoseconds: UInt64(Board.handoffPoll * 1_000_000_000)) } catch { break }
@@ -707,6 +709,8 @@ struct AgentInfoView: View {
         // A newer restart of this agent (from another page) owns the wait and its line; this page lets go of its hold.
         let superseded = { restartBusy = false; restartLine = nil }
         restartBusy = true
+        pointing = handoff != nil
+        defer { pointing = false }
         handoffWait = nil
         handoffWaiting = nil
         restartLine = nil
