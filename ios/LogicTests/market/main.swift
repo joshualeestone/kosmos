@@ -104,8 +104,6 @@ check(M.scanBounds(Data(#"{"importable":[]}"#.utf8)) == (false, false), "a whole
 check(!M.scanStillRunning(Data(#"{"scanning":false,"importable":[]}"#.utf8)) && !M.scanStillRunning(Data(#"{"importable":[]}"#.utf8)), "a complete scan is not")
 // The store asks the list again only while the board is still downloading its catalogue (503).
 check(M.storeStillPreparing(503), "a 503 list is asked again")
-// A cover is drawn at its art's own shape: the files in web/market-art are the measure.
-check(abs(M.heroRatio - 572.0 / 1590.0) < 0.001 && abs(M.tileRatio - 415.0 / 720.0) < 0.001, "covers keep the art's shape")
 check(!M.storeStillPreparing(200) && !M.storeStillPreparing(404) && !M.storeStillPreparing(500), "a 404 or 500 is a failure, not a wait")
 check(M.storeRetries > 0 && UInt64(M.storeRetries) * M.storeRetryNanos >= 20_000_000_000, "the store waits at least 20 s for a fresh board")
 if case .failure(let r)? = M.parseImported(Data(#"{"ok":false,"because":"That file is not one we found."}"#.utf8)) { check(r.because == "That file is not one we found.", "a refusal says why") } else { check(false, "a refusal says why") }

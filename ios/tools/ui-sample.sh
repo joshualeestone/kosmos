@@ -308,7 +308,7 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons.
   classes="$classes DesignShotsUITests:16"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
-  #   agent's page with its caution above Add, Add opening Set up), light and dark, kept as design shots. This arm only,
+  #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.
   classes="$classes MarketplaceUITests:1"
 fi

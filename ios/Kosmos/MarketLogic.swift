@@ -154,10 +154,11 @@ enum Market {
     static func storeStillPreparing(_ status: Int) -> Bool { status == 503 }
     static let storeRetries = 15
     static let storeRetryNanos: UInt64 = 2_000_000_000
-    /// The art's own shapes (web/market-art: a hero is 1590 x 572, a tile 720 x 415), so a cover shows its whole picture:
-    /// a hero drawn in a tile's shape lost both ends of its headline.
+    /// The art's usual shapes (web/market-art, measured 12-19: 37 of 45 heroes are 1590 x 572, 41 of 44 tiles 720 x 402).
+    /// A hero drawn in a tile's shape lost both ends of its headline. A hero is drawn whole (fit), so one of another
+    /// shape (accounts-payable's is 1590 x 326) gets a band rather than a cut headline; a tile fills its card.
     static let heroRatio: CGFloat = 572.0 / 1590.0
-    static let tileRatio: CGFloat = 415.0 / 720.0
+    static let tileRatio: CGFloat = 402.0 / 720.0
     static let scanRetries = 4                         // the desktop's MAX: about 2 s at 500 ms
     static let scanRetryNanos: UInt64 = 500_000_000
     static func parseFound(_ data: Data) -> [Found]? {

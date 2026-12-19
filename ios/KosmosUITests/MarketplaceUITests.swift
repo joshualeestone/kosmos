@@ -68,11 +68,11 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.buttons["market-build-team"].exists || app.descendants(matching: .any)["market-build-team"].exists, "\(look): no Build my own team")
             noModule(app, "\(look) Teams")
             shot(app, "teams-" + look)
-            // Splinter (12-19): the page's foot, Build my own team, Build a swarm and Import existing agent under them.
-            let importRow = app.descendants(matching: .any)["market-import"]
+            // Splinter (12-19): the page's foot, Build my own team (and Build a swarm, on a board with swarms), then Import.
+            let importRow = app.buttons["market-import"]
             for _ in 0..<8 where !(importRow.exists && importRow.frame.maxY < app.frame.maxY - 40) { app.swipeUp() }
-            XCTAssertTrue(importRow.exists && importRow.frame.maxY < app.frame.maxY, "\(look): Import existing agent is not on the page")
-            let buildRow = app.descendants(matching: .any)["market-build-team"]
+            XCTAssertTrue(importRow.exists && importRow.frame.maxY < app.frame.maxY - 40, "\(look): Import existing agent is not on the page")
+            let buildRow = app.buttons["market-build-team"]
             XCTAssertLessThan(buildRow.frame.minY, importRow.frame.minY, "\(look): Import is not under Build my own team")
             shot(app, "foot-" + look)
             app.terminate()

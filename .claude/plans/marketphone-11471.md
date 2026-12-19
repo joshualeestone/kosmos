@@ -73,8 +73,9 @@ main once that branch merges.
 - ios/LogicTests/market (run-market.sh, in ios.yml) covers the switch, the real layout file, which art is asked for,
   the list, Discover's order and titles, both sides' sections (More, Other, one-word names), the absent word Module,
   and import's parsing.
-- Mona Lisa's design review (12-19): covers are drawn at their art's own shape (a hero 1590 x 572, wider at 320 pt;
-  a tile 720 x 415), so a hero no longer loses both ends of its headline; a shelf's title lines up with its covers,
+- Mona Lisa's design review (12-19): covers are drawn at their art's usual shape (measured: 37 of 45 heroes are
+  1590 x 572, 41 of 44 tiles 720 x 402); a hero is drawn whole, wider at 320 pt, so it no longer loses both ends of its
+  headline, and a hero of another shape (accounts-payable's is 1590 x 326) gets a band rather than a cut; a shelf's title lines up with its covers,
   while a grouped list's title stays inset; cover rows run to the screen's edges, so a cut cover reads as more to swipe.
   The shots use a small DEBUG sample list; a real board lists its whole catalogue, as the desktop does.
 - ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
