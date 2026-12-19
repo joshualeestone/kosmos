@@ -98,8 +98,11 @@ final class DesignShotsUITests: XCTestCase {
     // Send, Shuffle and Cancel. The GIF is the sample's own drawing (KOSMOS_SAMPLE_GIPHY), so no Mac and no GIPHY.
     func testGiphyPreviewAboveTheBox() throws {
         try gate()
-        for dark in [false, true] {
-            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIPHY": "1"], dark: dark)
+        // kosmos#11505 (Mona Lisa, 12-18): the largest text size too, where the three buttons stack, so its picture shows
+        // whether the card still fits above the keyboard.
+        for (dark, largest) in [(false, false), (true, false), (false, true)] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIPHY": "1"], dark: dark,
+                             arguments: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
             let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
             XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
             box.tap()
@@ -111,7 +114,10 @@ final class DesignShotsUITests: XCTestCase {
             let only = app.staticTexts["Only you can see this"]
             XCTAssertTrue(only.waitForExistence(timeout: 10), "the preview did not open")
             XCTAssertTrue(app.buttons["giphy-send"].exists && app.buttons["giphy-shuffle"].exists && app.buttons["giphy-cancel"].exists, "the preview's three buttons")
-            XCTAssertTrue(app.staticTexts["Powered by GIPHY"].exists, "GIPHY's line")
+            // kosmos#11505: GIPHY's mark (its words for VoiceOver) and the creator's credit, as the computer shows them.
+            let mark = app.descendants(matching: .any)["giphy-attribution"]
+            XCTAssertTrue(mark.exists && mark.label == "Powered by GIPHY", "GIPHY's mark, read as its words")
+            XCTAssertEqual(app.staticTexts["giphy-creator"].label, "by sample-creator", "the creator's credit")
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: app.buttons["giphy-send"])
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Send waits for a picture that never came")
             let posted = app.collectionViews["chat-list-uikit"].descendants(matching: .any)
@@ -128,8 +134,64 @@ final class DesignShotsUITests: XCTestCase {
             }
             let pic = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'GIF for' OR label BEGINSWITH 'GIF: '")).firstMatch
             XCTAssertTrue(pic.exists, "no picture in the preview")
-            XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
-            keep(app, "11478-giphy-preview", dark: dark)
+            guard largest else {
+                XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
+                // The control for the largest pass's "not drawn": at the ordinary size the line is drawn as text.
+                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                              "the line under the buttons is not drawn at the ordinary size")
+                keep(app, "11478-giphy-preview", dark: dark)
+                app.terminate()
+                continue
+            }
+            // kosmos#11505 (Mona Lisa, 12-18), at the largest size: the keyboard went away as the preview opened, the GIF is in
+            // view above Send, and "Showing a GIF for ..." (which repeats the buttons) is not drawn.
+            let away = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+            XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 5), .completed, "the keyboard stayed up at the largest text size")
+            // The bottom of the conversation's header (its bar, and the name in it), measured rather than guessed per phone.
+            let header = max(app.navigationBars.firstMatch.frame.maxY, app.buttons["chat-title"].frame.maxY)
+            XCTAssertGreaterThan(header, 0, "no conversation header to measure from")
+            // What is in view ends at Send's top, or, when the card opened scrolling (allowed on an SE), at the scroll area's
+            // bottom, which sits a gap above Send: XCUITest does not clip a frame to its scroll view.
+            let sendTop = app.buttons["giphy-send"].frame.minY
+            let scroll = app.descendants(matching: .any)["giphy-scroll"]
+            let visibleBottom = scroll.exists ? min(sendTop, scroll.frame.maxY) : sendTop
+            XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
+            XCTAssertLessThanOrEqual(pic.frame.maxY, visibleBottom, "the GIF reaches below what is in view above Send")
+            XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt at the largest size")   // Mona Lisa, 12-19 (a 4:3 sample)
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                           "the line repeating the buttons is drawn at the largest size")
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                          "the line repeating the buttons is gone for VoiceOver too, not only from the screen")
+            // Mona Lisa (12-19): the credit and GIPHY's mark are in view with the GIF as the card opens, above Send.
+            for (what, el) in [("the creator line", app.staticTexts["giphy-creator"]),
+                               ("GIPHY's mark", app.descendants(matching: .any)["giphy-attribution"])] {
+                XCTAssertTrue(el.exists, "\(what) is missing at the largest size")
+                XCTAssertGreaterThanOrEqual(el.frame.minY, header, "\(what) starts above the screen")
+                XCTAssertLessThanOrEqual(el.frame.maxY, visibleBottom, "\(what) is not in view above Send as the card opens")
+            }
+            // On a phone the size of an SE the compact card may still open scrolling, with the GIF, the credit and the mark in view
+            // above Send (asserted above): Mona Lisa ruled that fine to ship (12-19). A taller phone opens it whole.
+            if app.windows.firstMatch.frame.height >= 700 {
+                XCTAssertFalse(scroll.exists, "the card opened scrolled, not whole")
+            }
+            keep(app, "11478-giphy-preview-largest", dark: dark)
+            // A tap on the box brings the keyboard back; the card then scrolls above its buttons, which stay whole above the box.
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard did not come back")
+            Thread.sleep(forTimeInterval: 1.0)
+            for id in ["giphy-send", "giphy-shuffle", "giphy-cancel"] {
+                let b = app.buttons[id].frame
+                XCTAssertGreaterThanOrEqual(b.height, 44, "\(id) is under 44 pt tall")
+                XCTAssertGreaterThanOrEqual(b.minY, header, "\(id) is above the screen with the keyboard back")
+                XCTAssertLessThanOrEqual(b.maxY, box.frame.minY + 0.5, "\(id) is behind the box with the keyboard back")
+            }
+            // On a phone the size of an SE the card cannot fit whole with the keyboard back, so it must be scrolling there. This
+            // also shows the scroll area is found by its identifier, which the in-view bound above relies on.
+            if app.windows.firstMatch.frame.height < 700 {
+                XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back on a small phone")
+                XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt in the scrolling card")
+            }
+            keep(app, "11478-giphy-preview-largest-typing", dark: dark)
             app.terminate()
         }
     }

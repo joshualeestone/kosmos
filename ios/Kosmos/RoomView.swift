@@ -2711,6 +2711,9 @@ struct RoomView: View {
             lastSent = (draft, Date())   // kosmos#7348, as a post: a keyboard putting the command back late is cleared again
             draft = ""; replyMention = nil
             giphySession = UUID()
+            // kosmos#11505 (Mona Lisa, 12-18): at the accessibility text sizes the keyboard goes away as the preview opens, so the
+            // card has the room to show its GIF and buttons; nothing needs typing then, and a tap on the box brings it back.
+            if typeSize.isAccessibilitySize { typing = false }
             giphyWords = words
             return
         }

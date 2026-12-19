@@ -80,16 +80,16 @@ check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, g
       && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
       && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }"),
       "ChatView: the blank check stands down under an open GIF preview, and looks again when it closes")
-check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).frame(minHeight: 30) }"),
+check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).padding(.vertical, 4).frame(minHeight: 30) }"),
       "GiphyPreview: Send's label is the card colour, readable on the dark mode's light fill")
 // Mona's review (12-18), as the computer's preview on a phone (#10648): the three buttons are 44 pt tall (a 30 pt label inside
 // the bordered styles' 7 pt above and below), side by side only when their words fit, and the conversation says whether the
 // keyboard is up, so the picture is smaller then.
 let preview = code("GiphyPreview")
-check(preview.contains("Text(\"Shuffle\").frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").frame(minHeight: 30)")
+check(preview.contains("Text(\"Shuffle\").padding(.vertical, 4).frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").padding(.vertical, 4).frame(minHeight: 30)")
       && !preview.contains("Button(\"Shuffle\")") && !preview.contains("Button(\"Cancel\")"),
       "GiphyPreview: Shuffle and Cancel are 44 pt tall, as Send")
-check(preview.contains("ViewThatFits(in: .horizontal) {\n                HStack(spacing: 8) { buttons }\n                VStack(alignment: .leading, spacing: 8) { buttons }"),
+check(preview.contains("ViewThatFits(in: .horizontal) {\n            HStack(spacing: 8) { buttons }\n            VStack(alignment: .leading, spacing: gap) { buttons }"),
       "GiphyPreview: the buttons stack when their words do not fit in one row")
 check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight:")
       && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen,")
@@ -244,6 +244,51 @@ do {
     let gFound: Giphy.Gif? = { if case .gif(let x) = Giphy.found(status: 200, data: one) { return x }; return nil }()
     let g = gFound ?? Giphy.Gif(id: "", title: "", preview: "", width: 0, height: 0, sendURL: "")
     check(gFound != nil && g.preview.hasPrefix("/api/gifs/image?url=") && g.width == 200 && g.sendURL == "https://media.giphy.com/b.gif", "a found GIF is read")
+    // kosmos#11505: GIPHY's creator credit, by the board's rule (engine/gifs.js userOf), shown as the computer shows it.
+    check(Giphy.user("dana_k") == "dana_k" && Giphy.user("A-1") == "A-1" && Giphy.user(String(repeating: "a", count: 50)).count == 50,
+          "a username GIPHY names is kept")
+    check(Giphy.user("@all") == "" && Giphy.user("a.b") == "" && Giphy.user("a b") == "" && Giphy.user("_a") == "" && Giphy.user("a__b") == ""
+          && Giphy.user("a-_b") == "" && Giphy.user(String(repeating: "a", count: 51)) == "" && Giphy.user(nil) == "" && Giphy.user(7) == ""
+          && Giphy.user("dana\n") == "" && Giphy.user("a\nb") == "" && Giphy.user("\u{e9}") == "",
+          "anything else is left out, never cleaned")
+    check(Giphy.creatorLine("dana_k") == "by dana_k" && Giphy.creatorLine("") == nil, "the creator's line, only when GIPHY names one")
+    let previewView = code("GiphyPreview")
+    check(previewView.contains("if let by = gif.flatMap({ Giphy.creatorLine($0.user) }) {")
+          && previewView.contains("Image(colorScheme == .dark ? \"GiphyMarkDark\" : \"GiphyMarkLight\")")
+          && previewView.contains(".accessibilityLabel(Giphy.attribution)")
+          && !previewView.contains("Text(Giphy.attribution)"),
+          "GiphyPreview shows the creator's line and GIPHY's mark (read as its words), not the words as text")
+    // Mona Lisa (12-19): never under 72 pt, a 16:9 GIF included, and the widest still leaves the mark room on an SE.
+    check(min(Giphy.scrollingPictureHeight, Giphy.compactPictureWidth * 9 / 16) >= 72
+          && Giphy.compactPictureHeight >= Giphy.scrollingPictureHeight && Giphy.compactPictureWidth + 8 + 120 <= 375 - 56,
+          "a 16:9 GIF stays 72 pt or more beside the mark, and the row fits inside an iPhone SE's card")
+    // Mona Lisa (12-18), the largest text sizes on a small phone: the keyboard goes as the preview opens, the card falls back to
+    // scrolling above whole buttons, the credit wraps, and the line that repeats the buttons is left to VoiceOver.
+    check(code("ChatView").contains("if typeSize.isAccessibilitySize { composerFocused = false }\n            giphyWords = words")
+          && code("RoomView").contains("if typeSize.isAccessibilitySize { typing = false }\n            giphyWords = words"),
+          "both conversations put the keyboard away as a preview opens at the accessibility sizes")
+    check(previewView.contains("ViewThatFits(in: .vertical) {") && previewView.contains("ScrollView {")
+          && previewView.contains("@ViewBuilder private func top(capped: Bool, compactPicture: Double? = nil) -> some View {")
+          && previewView.contains("                top(capped: true, compactPicture: Giphy.compactPictureHeight)\n                buttonRow(gap: 6)")
+          && previewView.contains("                        top(capped: true, compactPicture: Giphy.scrollingPictureHeight)")
+          && previewView.contains("let wide = maxWidth.map { min($0, capped * ratio) } ?? capped * 4 / 3")
+          && previewView.contains("let tall = maxWidth == nil ? capped : min(capped, wide / ratio)")
+          && previewView.contains(".frame(maxWidth: CGFloat(wide), maxHeight: CGFloat(tall), alignment: .leading)")
+          && previewView.contains("HStack(alignment: .bottom, spacing: 8) {\n                gifView(maxHeight: compactPicture, maxWidth: Giphy.compactPictureWidth)\n                mark\n            }\n            credit")
+          && previewView.contains(".dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))")
+          && previewView.contains("                top(capped: false)\n                buttonRow(gap: 8)")
+          && previewView.contains("                top(capped: true)\n                buttonRow(gap: 8)")
+          && previewView.contains(".accessibilityIdentifier(\"giphy-scroll\")\n                buttonRow(gap: 6)")
+          && previewView.contains("private var lineRepeatsButtons: Bool { typeSize.isAccessibilitySize && line == Giphy.showing(words) }")
+          && previewView.contains("if let line, !lineRepeatsButtons {") && previewView.contains("if let line, lineRepeatsButtons { Color.clear")
+          && previewView.contains("Text(by).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)"),
+          "GiphyPreview: scrolls above its buttons when too tall, wraps the credit, and draws no repeat of the buttons at the largest sizes")
+    check(boardPage.contains("from.textContent = body.gif.user ? 'by ' + body.gif.user : '';"), "the computer's creator line is the same words")
+    let withUser = Data(#"{"ok":true,"gif":{"id":"a","title":"","user":"dana_k","preview":{"src":"/api/gifs/image?url=x","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
+    let gUser: String = { if case .gif(let x) = Giphy.found(status: 200, data: withUser) { return x.user }; return "?" }()
+    let withBad = Data(#"{"ok":true,"gif":{"id":"a","user":"@all","preview":{"src":"/api/gifs/image?url=x","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
+    let gBad: String = { if case .gif(let x) = Giphy.found(status: 200, data: withBad) { return x.user }; return "?" }()
+    check(gUser == "dana_k" && gBad == "" && g.user == "", "the board's creator is read, a bad one is left out, and none is none")
     check(Giphy.found(status: 200, data: Data(#"{"ok":true,"gif":null}"#.utf8)) == Giphy.Found.none, "nothing (more) found")
     check(Giphy.found(status: 409, data: Data(#"{"ok":false,"because":"GIF search is off"}"#.utf8)) == .refused("GIF search is off"), "the board's reason")
     check(Giphy.found(status: 404, data: Data("<!doctype html>".utf8)) == .unanswered && Giphy.found(status: nil, data: nil) == .unanswered, "an older board's page, or no answer")
@@ -255,6 +300,10 @@ do {
     let ab = a?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     check(a?.url?.absoluteString == "https://studio.kosmosplus.com/api/project/spring%20catalogue/gif" && a?.httpMethod == "POST"
           && ab?["url"] as? String == g.sendURL && ab?["words"] as? String == "high five", "Send copies the GIF into the conversation")
+    var gc = g; gc.user = "dana_k"
+    let cb = Giphy.attachRequest(mac: mac, scope: .agent, owner: "cleo", gif: gc, words: "x")?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(cb?["user"] as? String == "dana_k" && ab?["user"] as? String == "", "kosmos#11505: Send carries the creator, so the board puts the credit in the message")
+    check(boardPage.contains("JSON.stringify({ url: st.gif.send.url, words, user: st.gif.user || '' })"), "the computer's Send carries it the same way")
     check(Giphy.attachRequest(mac: mac, scope: .agent, owner: "cleo", gif: g, words: "x")?.url?.path == "/api/agent/cleo/gif" && Giphy.attachRequest(mac: mac, scope: .agent, owner: "", gif: g, words: "x") == nil,
           "an agent's chat too; no owner, no request")
     check(boardPage.contains("fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif'"), "the computer's page copies by the same route")
