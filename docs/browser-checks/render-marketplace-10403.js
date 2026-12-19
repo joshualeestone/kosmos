@@ -138,6 +138,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
           if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
+          if (window.__rolesFail) return enc({ error: 'x' }, 503);
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__rolesPart ? [] : (window.__moreRoles || [])),
             own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in
         }
@@ -871,6 +872,14 @@ const screen = (page) => page.evaluate(() => {
       await p.evaluate(() => { window.__rolesPart = false; window.__teamsFail = ''; }); await p.click('#mk-msg-act'); await p.waitForTimeout(300);
       const found = await p.evaluate(() => ({ msg: document.getElementById('mk-msg').textContent, keys: [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join() }));
       chk(/could not load/.test(lost.msg) && lost.act === 'Try again' && !found.msg && found.keys === 'csv-cleaner,role:books1', `${name}: #11471 Try again brings back the agents with a face as well`, JSON.stringify([lost, found]));
+      // Review 4. No agent at all: no category to press, so the Single agents side says so on Discover, and Try again asks for them.
+      await p.evaluate(() => { window.__rolesFail = true; ROLES = null; MARKET_ROLES_ASKED = false; MARKET_MODULES = []; openCreate(); }); await p.waitForTimeout(250);
+      const dTeams = await say(); await p.click('#mk-switch [data-mode="single"]'); await p.waitForTimeout(50); const dNone = await say();
+      const dCats = await p.evaluate(() => document.querySelectorAll('#mk-side [data-side^="c:"]').length);
+      await p.evaluate(() => { window.__rolesFail = false; window.__holdRoles = new Promise((res) => { window.__rolesGo = res; }); }); await p.click('#mk-msg-act'); await p.waitForTimeout(50);
+      const dWait = await say(); await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(250); const dBack = await say();
+      chk(!dTeams.msg && dCats === 0 && /could not load the ready-made agents/.test(dNone.msg) && dNone.act === 'Try again' && dWait.msg === 'Loading the agents...' && !dBack.msg, `${name}: #11471 with no agent at all the Single agents side says so on Discover, and Try again brings them`, JSON.stringify([dTeams, dCats, dNone, dWait, dBack]));
+      await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; });
       // A list that arrives late leaves the person in the category they chose meanwhile, and Back names the right place after a build begun there.
       await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); openCreate(); }); await p.waitForTimeout(250);
       await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Suppliers"]'); await p.focus('#mk-list [data-key="role:contracts"]');
