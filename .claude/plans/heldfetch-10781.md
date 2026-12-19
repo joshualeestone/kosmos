@@ -1,6 +1,6 @@
 # kosmos#10781 slice 2a: a board fetches the checked Claude Code into its held folder (switched off)
 
-Stacked on slice 1 (heldclaude-10781, PR #10811). Card: https://github.com/joshualeestone/kosmos/issues/10781
+Builds on slice 1 (PR #10811, merged). Card: https://github.com/joshualeestone/kosmos/issues/10781
 
 ## Finished looks like
 

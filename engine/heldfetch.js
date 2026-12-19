@@ -5,12 +5,13 @@
 
    The passed file only CHOOSES a version: {"version":"2.1.351"}. Everything about the program itself comes from Claude
    Code's own download host, the one the watch and the installer use: that version's manifest gives the sha256 and the
-   size for this computer, and the program is downloaded beside it. The URLs are a constant host, a digits-and-dots
-   version and a platform from a fixed list. On a Mac the program must also be signed by Anthropic's team.
+   size for this computer, and the program is downloaded beside it. Those two URLs are a constant host, a digits-and-dots
+   version and a platform from a fixed list, and refuse redirects. The passed file is asked of our own address and
+   follows its redirects (it only names a version). On a Mac the program must also be signed by Anthropic's team.
 
    A refresh never moves `current` to an older version, keeps the new version, the one it replaced and any an agent
-   started on, and puts a program in place only by renaming a whole, checked download into it. Each refresh writes refresh.json (when, which version, done or why
-   not). */
+   started on, and puts a program in place only by renaming a whole, checked download into it. Each refresh writes
+   refresh.json (when, which version, done or why not). */
 
 const fs = require('node:fs');
 const path = require('node:path');
