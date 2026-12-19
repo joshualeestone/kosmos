@@ -70,6 +70,9 @@ const FLOOR = 10;
    names the routes it sends; pins are source text (comments excluded) that ties those routes to the code. method is
    what the request sets: a literal, none (GET), or 'variable', in which case callers lists every caller's method. */
 const SITES = [
+  // kosmos#11471: the marketplace's art, a file the board serves, asked for only for a key and piece its layout names.
+  { file: 'ios/Kosmos/MarketLogic.swift', text: 'var r = URLRequest(url: URL(string: "/market-art/\\(key)-\\(piece).webp", relativeTo: mac)!.absoluteURL)', method: 'GET',
+    routes: ['GET /market-art/month-end-close-hero.webp'], pins: ['["hero", "tile", "icon"].contains(piece)'] },
   // kosmos#11478: /giphy's picture, accepted only as the board's /api/gifs/image?url= path the search returned.
   { file: 'ios/Kosmos/ComposerLogic.swift', text: 'let r = URLRequest(url: u.absoluteURL)', method: 'GET',
     routes: ['GET /api/gifs/image'], pins: ['static let imagePrefix = "/api/gifs/image?url="'] },
