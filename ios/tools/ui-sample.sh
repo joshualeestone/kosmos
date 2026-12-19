@@ -661,22 +661,25 @@ launch_words='Timed out while launching application|Failed to get background ass
 # from a test that hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the
 # result bundles decide. launch_hung is true only when, in every bundle of this run that holds the test, each failed
 # try's messages are all the launch words or the allowance; and, across those bundles, at least one try was stopped at
-# the allowance and at least one timed out launching ("Timed out while launching application"); and in each try's
-# activities, any allowance stop is a DIRECT child of "Launch <app>" inside the try's first step after its setup, with
-# no allowance stop anywhere else in that try. Not direct means the launch had got further (an "idle" wait, where the
+# the allowance and at least one timed out launching ("Timed out while launching application"); and in the activities,
+# every try that shows an allowance stop shows it only as a DIRECT child of "Launch <app>" inside its first step after
+# its setup, and at least as many tries show one as there are allowance messages (counted, not paired try by try: the
+# messages themselves already had to be launch failures or the allowance). Not direct means the launch had got further (an "idle" wait, where the
 # app's own start can be what hangs; launchhang review 2), and a later launch means a step had run (review 1). A bundle
 # that does not hold the test is skipped; one that cannot be read, or anything else, is false, and false is always the
 # safe answer (a real red). So these read as real reds on purpose: a launch from inside "Set Up" (only the first step
 # after it is the launch), a try with two allowance messages, and an unreadable first bundle even if the other could
-# decide. Uncached on purpose: it runs only for a red test with an allowance stop, once in the relaunch decision and
-# once in the summary.
+# decide. Accepted risk, bounded: an app that truly deadlocks inside its own launch, after a first try that timed out
+# launching, also matches; it gets one new simulator and stays red if it hangs again. Uncached on purpose: it runs only
+# for a red test with an allowance stop, once in the relaunch decision and once in the summary, and reads the whole
+# run's tests answer each time (a second or so for a large one).
 launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
     # </dev/null: the callers read their test names from a here-document on stdin.
-    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "$tj" "$aj"; return 1; }
+    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "${tj:?}" "${aj:?}"; return 1; }
     xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
@@ -736,10 +739,10 @@ launch_hung() {   # $1 a test (Class.test)
       6) stop=1 ;;
       5) words=1 ;;
       4|7) ;;
-      *) rm -f "$tj" "$aj"; return 1 ;;
+      *) rm -f "${tj:?}" "${aj:?}"; return 1 ;;
     esac
   done
-  rm -f "$tj" "$aj"
+  rm -f "${tj:?}" "${aj:?}"
   [ "$stop" = 1 ] && [ "$words" = 1 ]
 }
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
