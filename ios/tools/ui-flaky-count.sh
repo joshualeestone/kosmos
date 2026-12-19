@@ -15,8 +15,10 @@
 # with the same start time, so a job is counted once by its name and start time, and one that never got a runner is not
 # counted. The job word "all-ui" reads the four UI jobs together ("ui tests ..." and "uikit list ..." halves).
 # A job whose simulator never started is a red with no test named.
+# kosmos#11527: a job log that cannot be read is counted and said on stderr with gh's error; when jobs ran and NO log could
+# be read it ends 3, since its lines would count nothing. Ends 1 when the list of runs cannot be read, 2 on a wrong word.
 set -u
-R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/2}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs"' EXIT
+R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/2}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs" "$T.err"' EXIT
 case "$A" in
   every|latest) ;;
   *) echo "ui-flaky-count: the fourth word is every or latest, not \"$A\"" >&2; exit 2 ;;
@@ -27,7 +29,7 @@ case "$W" in
   main) set -- --branch main ;;
   *) echo "ui-flaky-count: the third word is all, prs or main, not \"$W\"" >&2; exit 2 ;;
 esac
-ran=0; red=0; none=0; asked=0; nojob=0; apierr=0; skipped=0; neverran=0; jobsread=0
+ran=0; red=0; none=0; asked=0; nojob=0; apierr=0; skipped=0; neverran=0; jobsread=0; unread=0; why=""
 # Finished runs only: a queued or running one has no log, and on a busy night the newest N are all such.
 # One line a run: its id, then its branch (a tab between; a branch name holds no tab or newline).
 gh run list --repo "$R" --workflow ios.yml --status completed ${1+"$@"} --limit "$N" --json databaseId,headBranch --jq '.[] | [.databaseId, .headBranch] | @tsv' > "$T.runs" \
@@ -50,7 +52,20 @@ while IFS="$(printf '\t')" read -r id br; do
     # Cancelled in the queue: it never had a runner, so it never ran a test.
     { [ "$runner" = - ] || [ "$started" = - ]; } && { neverran=$((neverran + 1)); continue; }
     jobsread=$((jobsread + 1))
-    out="$(gh api "repos/$R/actions/jobs/$job/logs" 2>/dev/null)" || continue
+    # kosmos#11527: gh 2.100 refuses a response with colour codes ("pass --allow-escape-sequences to output it anyway") and
+    # every UI job log has them, so each read failed and was skipped unsaid: 82 jobs, 0 verdicts, exit 0. As in
+    # tools/ci-tree-reuse.sh (kosmos#9526), the flag is passed only when gh's error asks for it (an older gh has neither).
+    # A log that still cannot be read is counted and said, with gh's first error line.
+    out="$(gh api "repos/$R/actions/jobs/$job/logs" 2>"$T.err")"; rc=$?
+    if [ "$rc" -ne 0 ] && grep -qF -- '--allow-escape-sequences' "$T.err"; then
+      out="$(gh api "repos/$R/actions/jobs/$job/logs" --allow-escape-sequences 2>"$T.err")"; rc=$?
+    fi
+    if [ "$rc" -ne 0 ]; then
+      unread=$((unread + 1))
+      # Cut and without control bytes: a colour code in gh's error must not reach the terminal.
+      [ -n "$why" ] || why="$(grep -m1 . "$T.err" | sed -E $'s/\033\\[[0-9;]*[A-Za-z]//g' | tr -d '\000-\037\177' | cut -c1-200)"
+      continue
+    fi
     # Anchored on the log's timestamp: the step's own script, echoed in the log, also holds these words.
     printf '%s\n' "$out" | grep -q -E '^[^ ]+ (PASS|FAIL)  ui-sample:' || { none=$((none + 1)); continue; }
     ran=$((ran + 1))
@@ -64,10 +79,14 @@ while IFS="$(printf '\t')" read -r id br; do
   done <<< "$mine"
 done < "$T.runs"
 JL="$J"; NJ="no job named \"$J\""; [ "$J" = all-ui ] && { JL="the four UI jobs"; NJ="none of the four UI jobs"; }
-echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, stopped early, or a failed build); the rest had a log that could not be read"
+echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, stopped early, or a failed build); $unread whose log could not be read"
+[ "$unread" -gt 0 ] && echo "ui-flaky-count: $unread of $jobsread job logs could not be read, so this count leaves them out; gh said: ${why:-nothing}" >&2
 [ "$neverran" -gt 0 ] && echo "$neverran jobs never started (cancelled in the queue) and are not counted"
 [ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$JL\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
 [ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had $NJ (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
 # "<times> <FLAKY|STILLRED|RELAUNCHED|NOTE> <what> (on <n> branches)", most often first.
 awk -F'\t' '{ n[$1]++; if (!seen[$1 FS $2]++) b[$1]++ } END { for (k in n) printf "%4d %s (on %d branch%s)\n", n[k], k, b[k], (b[k] == 1 ? "" : "es") }' "$T" | sort -k1,1nr -k2
+# kosmos#11527: jobs ran and not one log was read, so the lines above count nothing. Never a 0 that reads as no flakes.
+[ "$jobsread" -gt 0 ] && [ "$unread" -eq "$jobsread" ] && { echo "ui-flaky-count: no job log could be read, so there is no count" >&2; exit 3; }
+exit 0

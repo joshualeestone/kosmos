@@ -55,7 +55,16 @@ case "$2" in
   repos/joshualeestone/kosmos/actions/runs/*/jobs\?filter=all\&per_page=100) id="${2#*/runs/}"; id="${id%%/*}"; jq -r "$4" "$WORLD/jobs-$id.json" ;;
   repos/joshualeestone/kosmos/actions/runs/*/jobs\?filter=latest\&per_page=100) id="${2#*/runs/}"; id="${id%%/*}"
     jq '(.jobs | map(.run_attempt) | max) as $m | .jobs |= map(select(.run_attempt == $m))' "$WORLD/jobs-$id.json" | jq -r "$4" ;;
-  repos/joshualeestone/kosmos/actions/jobs/*/logs) id="${2#*/jobs/}"; id="${id%%/*}"; cat "$WORLD/log-$id" ;;
+  # kosmos#11527: as GitHub and gh 2.100 answer. A log that is not there is a 404. gh refuses to print one with colour
+  # codes unless --allow-escape-sequences is given; an older gh (OLD_GH) has no such check and does not know the flag.
+  repos/joshualeestone/kosmos/actions/jobs/*/logs) id="${2#*/jobs/}"; id="${id%%/*}"; f="$WORLD/log-$id"
+    printf '%s\n' "${@:3}" | grep -q -- '--allow-escape-sequences' && esc=1 || esc=0
+    [ "$esc" = 1 ] && [ -n "${OLD_GH:-}" ] && { echo "unknown flag: --allow-escape-sequences" >&2; exit 1; }
+    [ -e "$f" ] || { echo "HTTP 404: Not Found (https://api.github.com/$2)" >&2; exit 1; }
+    if [ "$esc" = 0 ] && [ -z "${OLD_GH:-}" ] && grep -q "$(printf '\033')" "$f"; then
+      echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1
+    fi
+    cat "$f" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -154,6 +163,34 @@ ncount() { : > "$T/n/calls"; WORLD="$T/n" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" ba
   && pass "a failed build is no verdict, a simulator that never started is a red, an unreadable log is neither" || fail "no result: $(cat "$T/out" "$T/err")"
 has '^1 jobs in 5 runs skipped ' && ! grep -q 'jobs/411/logs' "$T/n/calls" && pass "a skipped job is said and not read" || fail "skipped: $(cat "$T/out")"
 has '^1 of 5 runs: their job list could not be read$' && pass "a run whose job list cannot be read is said" || fail "job list: $(cat "$T/out")"
+
+# kosmos#11527: gh 2.100 refuses every UI job log (they carry colour codes), and each refusal was skipped unsaid: 82 jobs,
+# 0 verdicts, exit 0. Run 61's log has colour codes and a FLAKY line; run 62's has neither.
+mkdir -p "$T/e"; printf '61\tcolour\tpull_request\tcompleted\n62\tplain\tpull_request\tcompleted\n' > "$T/e/runs.tsv"
+ejob() { printf '{"jobs":[{"id":%s,"name":"%s","conclusion":"success","runner_name":"r1","started_at":"2026-12-06T01:00:00Z","run_attempt":1}]}\n' "$2" "$J" > "$T/e/jobs-$1.json"; }
+ejob 61 611; ejob 62 621
+printf '%s\n' "2026-12-06T01:00:00Z $(printf '\033')[36;1mecho the step's script$(printf '\033')[0m" "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" \
+  "2026-12-06T01:00:02Z FLAKY Coloured.testOnce: failed once" > "$T/e/log-611"
+printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY Plain.testOnce: failed once" > "$T/e/log-621"
+ecount() { : > "$T/e/calls"; WORLD="$T/e" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" "$@" > "$T/out" 2> "$T/err"; echo $?; }
+[ "$(ecount 10 "$J")" = 0 ] && has '^ +1 FLAKY Coloured\.testOnce \(on 1 branch\)$' && has '^ +1 FLAKY Plain\.testOnce \(on 1 branch\)$' \
+  && has '2 jobs that ran: 2 with a verdict, 0 red; 0 with no verdict .*; 0 whose log could not be read$' && [ ! -s "$T/err" ] \
+  && pass "a log with colour codes is read: gh is asked again with --allow-escape-sequences, as its error says" || fail "colour: rc and $(cat "$T/out" "$T/err")"
+grep -q -E 'jobs/611/logs --allow-escape-sequences' "$T/e/calls" && ! grep -q -E 'jobs/621/logs --allow-escape-sequences' "$T/e/calls" \
+  && pass "the flag is passed only after gh asked for it, never on a log gh printed" || fail "flag use: $(cat "$T/e/calls")"
+[ "$(OLD_GH=1 ecount 10 "$J")" = 0 ] && has 'Coloured\.testOnce' && has 'Plain\.testOnce' && ! grep -q -- '--allow-escape-sequences' "$T/e/calls" \
+  && pass "an older gh that prints every log and does not know the flag is never given it" || fail "old gh: $(cat "$T/out" "$T/err") calls: $(cat "$T/e/calls")"
+# No log at all can be read: two jobs ran, both logs 404. The lines would count nothing, so it ends 3 and says why.
+rm -f "$T/e/log-611" "$T/e/log-621"
+[ "$(ecount 10 "$J")" = 3 ] && has '2 jobs that ran: 0 with a verdict, 0 red; 0 with no verdict .*; 2 whose log could not be read$' \
+  && grep -q '^ui-flaky-count: 2 of 2 job logs could not be read, so this count leaves them out; gh said: HTTP 404: Not Found' "$T/err" \
+  && grep -q '^ui-flaky-count: no job log could be read, so there is no count$' "$T/err" \
+  && pass "no log readable: ends 3 and names gh's error (never a 0 that reads as no flakes)" || fail "none readable: $(cat "$T/out" "$T/err")"
+# One of two unreadable: still a count, ends 0, and says how many it left out.
+printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" > "$T/e/log-621"
+[ "$(ecount 10 "$J")" = 0 ] && has '2 jobs that ran: 1 with a verdict, 0 red; 0 with no verdict .*; 1 whose log could not be read$' \
+  && grep -q '^ui-flaky-count: 1 of 2 job logs could not be read' "$T/err" && ! grep -q 'there is no count' "$T/err" \
+  && pass "one log of two unreadable: the count stands, ends 0, and says the one it left out" || fail "one unreadable: $(cat "$T/out" "$T/err")"
 
 [ "$fails" = 0 ] && { echo "all passed"; exit 0; }
 echo "$fails failed"; exit 1
