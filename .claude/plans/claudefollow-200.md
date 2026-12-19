@@ -17,3 +17,6 @@ The 0.8.67 cut went red: GET /api/agent/<name>/claude-follow answered 404 for an
 
 ## Weakest premise
 That nothing reads the GET 404 as "no such agent". No CLI uses the route (searched origin/main). The page handles the two differently: a non-ok answer returned early and kept whatever row was drawn, offered:false hides it. So an agent whose job disappears while its panel is open now loses a stale switch instead of keeping it.
+
+## Review notes
+- Iteration 2 (deferred): a job file that cannot be read (readJob throws) is treated as no job, so its GET now hides the switch where the 404 left a drawn row standing. Kept: a POST for it is refused 404 anyway, so the hidden row is the truthful one, and the next paint redraws it once the file reads.
