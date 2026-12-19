@@ -179,7 +179,10 @@ function keptNote(e) {
     : e && e.signin ? 'kept for you while you were signed out'   // #5948
     : e && e.input ? 'kept for you while your input box held text not yet sent'   // #6774
     : 'kept for you while you were out of usage';
-  return ' [' + why + '; sent ' + (e && e.at) + back + ']';
+  // kosmos#11563: a task line with newer kept lines on the same task behind it says how many, so it is not acted on alone.
+  const n = e && Number.isSafeInteger(e.newer) && e.newer > 0 ? e.newer : 0;
+  const newer = n ? '; ' + n + (n === 1 ? ' newer message on this task follows it' : ' newer messages on this task follow it') : '';
+  return ' [' + why + '; sent ' + (e && e.at) + newer + back + ']';
 }
 /* kosmos#8016: whether `e`'s recipient has sent its sender a `kosmos msg` since `e` was sent, from the message log's rows.
    Only an agent's kept message (no kind) with a named sender. A row counts when it answers this message by id
@@ -208,6 +211,20 @@ function asTyped(e, wroteSince, maxText) {
     if (!e || e.kind || !e.from || typeof wroteSince !== 'function' || !Number.isFinite(maxText)) return e;
     if (wroteSince(e) !== true) return e;
     const te = { ...e, wroteBack: true };
+    return String(te.envelope).length + keptNote(te).length <= maxText ? te : e;
+  } catch { return e; }
+}
+/* kosmos#11563: the task line as it is typed: with `newer`, the count of kept task lines for the same task after it in
+   the agent's file (any sender), when there are some and the line still fits `maxText` with the longer note (as asTyped:
+   a line too long to type would hold the agent's whole queue behind it). Anything else, or a doubt: the entry as it was. */
+function withNewer(e, entries, maxText) {
+  try {
+    if (!e || e.kind !== TASK_KIND || !e.projectId || !Number.isSafeInteger(e.task) || !Array.isArray(entries) || !Number.isFinite(maxText)) return e;
+    const at = entries.findIndex((x) => x && x.id === e.id);
+    if (at < 0) return e;
+    const n = entries.slice(at + 1).filter((x) => x && x.kind === TASK_KIND && x.projectId === e.projectId && x.task === e.task).length;
+    if (!n) return e;
+    const te = { ...e, newer: n };
     return String(te.envelope).length + keptNote(te).length <= maxText ? te : e;
   } catch { return e; }
 }
@@ -345,7 +362,7 @@ async function flushOnce(roster, { deliver, isReleased, resolveCard, DELIVERY, o
         typing.set(e.id, Date.now());
         let v;
         // kosmos#8016: read just before typing, so a reply written while it waited is known.
-        const te = asTyped(e, wroteSince, maxText);
+        const te = withNewer(asTyped(e, wroteSince, maxText), kept.entries, maxText);   // kosmos#11563
         try { v = await deliver(name, te.envelope + keptNote(te), roster, te); } catch { v = null; } finally { typing.delete(e.id); }
         const state = v && v.state;
         if (state !== DELIVERY.PLACED && state !== DELIVERY.UNCONFIRMED) {
@@ -449,4 +466,4 @@ function sweepHooks({ chat, messages }) {
 
 function resetForTests() { done.clear(); typing.clear(); rowFixes.clear(); toldStill.clear(); limitedSeen.clear(); stillTriedAt.clear(); stillInFlight.clear(); flushingSince = 0; }
 
-module.exports = { heldForAgent, wroteBackSince, asTyped, heldWhy, heldBehindInput, heldInputToSay, isFlushing, HELD_INPUT_RESAY_MS, deliveredLine, HELD_INPUT_SAY_MS, TASK_KIND, keptNote, isTyping, isDone, addOrWhy, readEntries, resetForTests, add, has, keptByKey, list, remove, names, flush, fileFor, dir, DROP_AFTER_MS, INPUT_DROP_AFTER_MS, STILL_HELD_TELL_MS, STILL_RETRY_MS, dropAfter, forgetTold, MAX_KEPT, MAX_PER_SENDER, PER_RUN, CLAIM_STALE_MS, sweepHooks, setRow, claim, release, settle, forgetRow, hasRowFix, rowFixFor };
+module.exports = { heldForAgent, wroteBackSince, asTyped, withNewer, heldWhy, heldBehindInput, heldInputToSay, isFlushing, HELD_INPUT_RESAY_MS, deliveredLine, HELD_INPUT_SAY_MS, TASK_KIND, keptNote, isTyping, isDone, addOrWhy, readEntries, resetForTests, add, has, keptByKey, list, remove, names, flush, fileFor, dir, DROP_AFTER_MS, INPUT_DROP_AFTER_MS, STILL_HELD_TELL_MS, STILL_RETRY_MS, dropAfter, forgetTold, MAX_KEPT, MAX_PER_SENDER, PER_RUN, CLAIM_STALE_MS, sweepHooks, setRow, claim, release, settle, forgetRow, hasRowFix, rowFixFor };
