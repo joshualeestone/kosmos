@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketfront-11471
-diff_hash: 62bfb4eed30c9660ac70219170fac37a971cd13836162dcc5d64a73f9e427cad
+diff_hash: 6f4b7881a397edf4f4315faec052158c3c0aecf3b55985a872ee14d2631c1723
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T20:52:58Z
+timestamp: 2026-12-19T23:29:19Z
 iterations: 8
 converged: true
 ---
@@ -69,4 +69,5 @@ converged: true
 - Store check in Chromium and WebKit: 545 checks, 0 fail
 - The 42 other browser checks this page change touches: all pass
 - Repo guards and every page test: 6,876 tests, 6,664 pass, 212 skipped, 0 fail
-- Pre-PR validation at this base: 664 test files and the gates, 6,062 tests pass, 0 fail. CI runs the rest
+- Rebased onto main after #11545 merged: all 16 commits unchanged (range-diff)
+- Pre-PR validation at this base: 663 test files and the gates, 5,686 tests pass, 0 fail. CI runs the rest
