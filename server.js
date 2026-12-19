@@ -14708,6 +14708,37 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#10781 slice 4a: one agent's "always use your own Claude Code" choice. GET -> { offered, on }: offered is
+     whether the hold is on (the choice means nothing without it); POST { on } sets it, refused (409) while the hold is
+     off and for an agent this board does not have. Reads are guarded like the model route's; writes by crossSiteWrite,
+     which runs before every route. */
+  const hfol = pathname.match(/^\/api\/agent\/([^/]+)\/claude-follow$/);
+  if (hfol && (req.method === 'GET' || req.method === 'POST')) {
+    if (req.method === 'GET') {
+      const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read this' : null);
+      if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    }
+    const name = decodeSegment(hfol[1]);
+    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    const heldc = require('./engine/heldclaude');
+    let job = null;
+    try { job = create.readJob(name); } catch { job = null; }
+    if (!job) { sendJson(res, 404, { error: 'this computer has no agent by that name' }); return; }
+    const state = () => { let offered = false; try { offered = heldc.isOn(heldc.root()); } catch { offered = false; } return { offered, on: offered && heldc.follows(name) }; };
+    if (req.method === 'GET') { sendJson(res, 200, state()); return; }
+    readBody(req)
+      .then((raw) => {
+        let body = null;
+        try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+        if (!body || typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'send on: true or false' }); return; }
+        if (!state().offered) { sendJson(res, 409, { error: 'Kosmos is not keeping its own copy of Claude Code on this computer, so there is nothing to choose' }); return; }
+        if (!heldc.setFollow(name, body.on)) { sendJson(res, 500, { error: 'the choice could not be saved on this computer' }); return; }
+        sendJson(res, 200, { ...state(), next: 'Takes effect the next time this agent starts.' });
+      })
+      .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || 'we could not read that request') }));
+    return;
+  }
+
   const mdl = pathname.match(/^\/api\/agent\/([^/]+)\/model$/);
   /* kosmos#8666: what `kosmos agent model "<name>"` lists: the model the agent's job starts it on and the models it can
      switch to, from create.modelChoices, which refuses for exactly the reasons setModel (POST below) does. Claude's list
