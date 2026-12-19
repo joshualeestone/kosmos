@@ -862,6 +862,7 @@ struct ContentView: View {
 
     // kosmos#7252: the board page, under the Today tab while it is on, or over the tabs while it is off.
     private func showBoardPage() {
+        NotificationCenter.default.post(name: AgentInfoView.boardCovers, object: nil)   // kosmos#11536: a wait nobody can see restarts nothing
         todayBoard = true
         if AppTabs.todayTab { tab = .today }
     }

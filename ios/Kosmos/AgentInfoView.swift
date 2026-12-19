@@ -111,7 +111,11 @@ struct AgentInfoView: View {
         // saved but not started stays, as it is still true.
         .dotsRefresh { if let l = switchLine, l.ok || l.text == Board.switchUnknown { switchLine = nil }; await load() }
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
-        .onAppear { if handoffWaiting != nil || pointing { keepAwake(true) } }   // back from a page opened over this one
+        .onAppear {
+            if handoffWaiting != nil || pointing { keepAwake(true) }   // back from a page opened over this one
+            if let line = AgentInfoView.unseen.removeValue(forKey: restartKey), restartLine == nil { restartLine = (line, true) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AgentInfoView.boardCovers)) { _ in if handoffWaiting != nil { leaveHandoff() } }
         .onDisappear { if handoffWaiting != nil { leaveHandoff() } else { keepAwake(false) } }
         // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
         .onChange(of: handoffWaiting != nil || pointing) { waiting in keepAwake(waiting) }
@@ -305,7 +309,7 @@ struct AgentInfoView: View {
                     Text(handoffWaiting).font(.footnote).foregroundColor(Palette.secondary)
                 }
                 Button(Board.restartKeep) {
-                    leaveHandoff()
+                    leaveHandoff(seen: true)
                     if let line = restartLine?.text { UIAccessibility.post(notification: .announcement, argument: line) }
                 }
             }
@@ -634,12 +638,18 @@ struct AgentInfoView: View {
         UIApplication.shared.isIdleTimerDisabled = !AgentInfoView.awake.isEmpty
     }
 
+    // ContentView draws the board over the whole app, and this page never hears that it disappeared.
+    static let boardCovers = Notification.Name("kosmos.boardCovers")
+    // Said to a page that was already closed, so kept for the next time this agent's page opens.
+    @MainActor private static var unseen: [String: String] = [:]
+
     // The wait is over with no restart. A newer number is what stops it, wherever it has got to.
-    @MainActor private func leaveHandoff() {
+    @MainActor private func leaveHandoff(seen: Bool = false) {
         // Another page's wait may have taken over, and may still restart it: then this page says nothing of the kind.
         if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number {
             AgentInfoView.handoffTokens[w.key] = w.number + 1
             restartLine = (Board.handoffLeft(live.name), true)
+            if !seen { AgentInfoView.unseen[w.key] = restartLine?.text }
         }
         handoffWait = nil
         handoffWaiting = nil
@@ -654,6 +664,7 @@ struct AgentInfoView: View {
         AgentInfoView.handoffTokens[key] = mine
         let restarts = AgentInfoView.restartTokens[key]
         handoffWait = (key, mine)
+        AgentInfoView.unseen[key] = nil
         // Until it is left, a newer wait takes over, or a restart of this agent begins anywhere in the app.
         let wanted = { AgentInfoView.handoffTokens[key] == mine && AgentInfoView.restartTokens[key] == restarts }
         // Overtaken from another page: this page stops showing the wait, unless it already shows a newer one.
@@ -691,7 +702,7 @@ struct AgentInfoView: View {
             case .tooLate: end(Board.handoffTooLate(shown)); return
             case .gaveUp: end(Board.handoffNotWritten(shown, checked: fresh != nil)); return
             case .restart:
-                guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown)); return }
+                guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown, ask.path)); return }
                 // Committed from here: restart() takes its own number and holds the page, as a plain Restart does.
                 await restart(after: ask)
                 return
@@ -707,6 +718,7 @@ struct AgentInfoView: View {
         let key = restartKey
         let mine = (AgentInfoView.restartTokens[key] ?? 0) + 1
         AgentInfoView.restartTokens[key] = mine
+        AgentInfoView.unseen[key] = nil
         let current = { AgentInfoView.restartTokens[key] == mine }
         // A newer restart of this agent (from another page) owns the wait and its line; this page lets go of its hold.
         let superseded = { restartBusy = false; restartLine = nil }
