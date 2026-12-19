@@ -1,16 +1,32 @@
-# allowwait-11526: the Allow list UI test waits longer after Skip, and says what it saw (kosmos#11526)
+# allowwait-11526: the Allow list UI test survives one tap that iOS cancels (kosmos#11526)
 
 `AllowListUITests.testEveryComputerIsListedAndAskedOneByOne` missed its 5 s wait once, on 2026-12-19, and passed on the
-retry. I read the UI job logs of the last 56 finished ios.yml runs (2026-12-17 to 12-19): 42 tries, 1 failed.
+retry. In the last 56 finished ios.yml runs I read (2026-12-17 to 12-19) that was 1 of 42 tries.
 
-What is not known: whether the screen was slow or the tap was lost. The job ended green, so no result bundle was kept.
-Slowness alone does not settle it: one try took 74 s in all and passed, against 54 s for the one that failed.
+## What happens, measured
 
-The change, in the test only:
-- Wait up to 20 s instead of 5. A passing run is no slower, because the wait ends when the label changes.
-- One tap only. Rejected: tapping again, which would hide a Skip button that really needs two taps.
-- On a failure, the message gives the words of both rows. The sample list changes both in one step, so "10102026" still
-  asked after 20 s means Skip did not act (broken, or the tap was lost) or the app stalled. The test cannot tell which.
+- A longer wait alone does not fix it: on hosted Macs (run 50489887806) the test failed once in three runs with a 20 s
+  wait, and neither row had changed.
+- A probe (run 50497193135) recorded every touch the app's windows received. In 121 taps, 1 was lost. That tap reached the
+  app, in the right place, and iOS cancelled it 0.1 s later (touch phase "cancelled", not "ended"), so the button rightly
+  did nothing. The app stood still for 4.1 s just after. The next tap worked.
 
-Weakest premise: that a longer wait helps at all. It does not if the tap was lost, and then the test fails again after
-20 s with both rows unchanged.
+So the tap is lost to an overloaded simulator, not to Skip. No app change.
+
+## The change, in the test only
+
+- One spare tap for the whole test, both appearances together, used only while both rows are unchanged. A Skip that needs
+  two taps needs them in light and in dark, so it still fails.
+- The wait is 20 s instead of 5. A passing run is no slower.
+- The log says when the spare was used, and a failure gives the words of both rows.
+
+## Rejected
+
+- A second tap whenever the first does nothing: it would hide a Skip that needs two.
+- Leaving it to the runner's retry: that passes too, but repeats the whole test and says nothing of why.
+
+## Weakest premise
+
+That the cancel comes from the simulator and not from something the app does. One cancelled touch was recorded, on a
+starved Mac, with no app event beside it. A fault that loses a tap only now and then would be hidden by the spare, as it
+already is by the retry; the log line is there so it can be counted.
