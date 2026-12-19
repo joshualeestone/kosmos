@@ -400,7 +400,7 @@ struct MarketImportView: View {
                         }
                     }
                 } else if failed {
-                    HStack { Text(Market.Words.unread).foregroundColor(Palette.secondary); Spacer()
+                    HStack { Text(Market.Words.scanFailed).foregroundColor(Palette.secondary); Spacer()
                         Button(Market.Words.tryAgain) { Task { await scan() } } }
                 } else {
                     HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
@@ -431,7 +431,7 @@ struct MarketImportView: View {
         defer { busy = nil }
         said[f.file] = nil
         let got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
-        guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.unread; return }
+        guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.scanFailed; return }
         switch answer {
         case .success(let a): if !imported(a) { said[f.file] = Market.Words.cannotOpen }
         case .failure(let r): said[f.file] = r.because

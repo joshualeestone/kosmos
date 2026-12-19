@@ -24,7 +24,6 @@ enum Market {
         static let buildSwarm = "Build a swarm"
         static let importAgent = "Import existing agent"
         static let add = "Add this agent"
-        static let addTeam = "Add this team"
         static let unread = "Kosmos could not read the marketplace from your computer."
         static let tryAgain = "Try again"
         static let empty = "Nothing here yet."
@@ -35,6 +34,7 @@ enum Market {
         static let noName = "An agent file with no name in it"
         static let addToKosmos = "Add to Kosmos"
         static let cannotImport = "That is not an agent file Kosmos can bring in."
+        static let scanFailed = "Kosmos could not look for agent files on your computer."
         static let cannotOpen = "Kosmos could not open the agent setup for this file. Try again."
         static let howItStarts = "How it starts"
     }
