@@ -790,15 +790,20 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
     # allowance is a real red, whatever the bundles say (a relaunch run can leave no bundle of its own).
     printf '%s\n' "$lines" | grep -v -E "$launch_words|exceeded execution time allowance" | grep -q . && return 1
     # kosmos#11514: a relaunch run that left no result.xcresult has only the log to show what its tries did, and the
-    # bundles would decide from the first run alone. So each try that failed after the relaunch mark must have carried
-    # an error line or an allowance line there; one that failed with neither (a crash) is a real red.
+    # bundles would decide from the first run alone. So after the relaunch mark, try by try (a try runs from its
+    # "started" line to the next), a try that failed ("failed" or stopped at its allowance) must have carried an error
+    # line or the allowance line; one that failed with neither (a crash) makes the test a real red.
     if [ ! -d "$work/result.xcresult" ] && grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
-      local after ftries flines
-      after="$(awk -v m="$relaunch_mark" 'f; $0 == m { f = 1 }' "$log")"
-      ftries="$(printf '%s\n' "$after" | grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed")"
-      flines="$(printf '%s\n' "$after" | grep -c -E -e "error: -\[KosmosUITests\.${1%%.*} ${1##*.}\] : " \
-        -e "Test Case '-\[KosmosUITests\.${1%%.*} ${1##*.}\]' exceeded execution time allowance")"
-      [ "$flines" -ge "$ftries" ] || return 1
+      local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'"
+      awk -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
+        -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
+        function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
+        !on { if ($0 == m) on = 1; next }
+        index($0, s) == 1 { done_try(); next }
+        index($0, x) == 1 { failed = 1; said = 1; next }
+        index($0, fl) == 1 { failed = 1; next }
+        index($0, e) { said = 1 }
+        END { done_try(); exit bad }' "$log" || return 1
     fi
     launch_hung "$1"; return
   fi
