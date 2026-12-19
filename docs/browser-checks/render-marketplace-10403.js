@@ -139,7 +139,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/roles')) {
           if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__moreRoles || []),
-            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: true } });
+            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in
         }
         // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
         if (u.includes('/api/history')) return enc({ readable: false });
@@ -738,7 +738,7 @@ const screen = (page) => page.evaluate(() => {
       const teams = await col();
       chk(teams.on === 'Teams' && teams.foot === 'Build my own team|Import existing agent', `${name}: #11471 New Agent opens on Teams, with Build my own team and Import under it`, JSON.stringify(teams));
       const row = await p.evaluate(() => [...document.querySelectorAll('#mk-list [data-shelf="modules"] .mk-tile')].map((t) => t.dataset.key));
-      chk(row[0] === 'csv-cleaner' && row.includes('role:pm') && row.includes('role:contracts'), `${name}: #11471 Discover's Single agents row mixes the faces and the ready-made roles`, row.join());
+      chk(row[0] === 'csv-cleaner' && row.includes('role:pm') && row.includes('role:contracts'), `${name}: #11471 Discover's Single agents row leads with the faces, and ready-made roles fill it`, row.join());
       await p.click('#mk-switch [data-mode="single"]');
       const single = await col();
       // "New section" is not in the page's table and must still be listed; an empty category is not.
@@ -816,6 +816,48 @@ const screen = (page) => page.evaluate(() => {
       await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(200);
       const after = await p.evaluate(() => ({ cats: [...document.querySelectorAll('#mk-side [data-side]')].map((e) => e.textContent).join('|'), kept: document.activeElement.dataset.scratch === 'single' }));
       chk(before === 'Discover|Business|Finance' && /Operations\|Finance\|Suppliers/.test(after.cats) && after.kept, `${name}: #11471 roles that arrive late join the column, and the keyboard stays put`, JSON.stringify([before, after]));
+      // Review 1. Adding an agent with a face resets the form; Back still finds the switch and the list saying the same.
+      await p.evaluate(() => { window.__settingDelay = null; openCreate(); }); await p.waitForTimeout(250);
+      await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Finance"]');
+      await p.click('#mk-list [data-key="csv-cleaner"]'); await p.waitForTimeout(250);
+      await p.click('#mk-add'); await p.waitForTimeout(400);
+      const left = await p.evaluate(() => document.getElementById('cstep-marketteam').hidden);
+      await p.evaluate(() => { const b = ['gs-back', 'tc-back'].map((i) => document.getElementById(i)).find((e) => e.offsetParent); b.click(); }); await p.waitForTimeout(300);
+      if (await p.evaluate(() => document.getElementById('cstep-market').hidden)) { await p.click('#mk-back'); await p.waitForTimeout(250); }
+      const agree = await p.evaluate(() => ({ title: document.getElementById('cstep-market-title').textContent, on: [...document.querySelectorAll('#mk-switch [aria-pressed="true"]')].map((b) => b.dataset.mode).join(),
+        cur: [...document.querySelectorAll('#mk-side [aria-current]')].map((b) => b.dataset.side).join() }));
+      chk(left && agree.title === 'Finance' && agree.on === 'single' && agree.cur === 'c:Finance', `${name}: #11471 Back from adding an agent with a face: the switch, the column and the list agree`, JSON.stringify([left, agree]));
+      // The column is there while the teams are still being read, and the keyboard stays on it when they arrive.
+      await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); openCreate(); }); await p.waitForTimeout(250);
+      const wait2 = await p.evaluate(() => ({ foot: [...document.querySelectorAll('#mk-side .mk-scratch')].map((e) => e.textContent).join('|'), msg: document.getElementById('mk-msg').textContent, focus: document.activeElement.id }));
+      await p.focus('#mk-side [data-import]');
+      await p.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(250);
+      const come = await p.evaluate(() => ({ cats: document.querySelectorAll('#mk-side [data-side^="g:"]').length, kept: document.activeElement.hasAttribute('data-import'), tiles: document.querySelectorAll('#mk-list .mk-tile').length, msg: document.getElementById('mk-msg').textContent }));
+      chk(wait2.foot === 'Build my own team|Import existing agent' && wait2.msg === 'Loading the teams...' && wait2.focus === 'cstep-market-title' && come.cats > 1 && come.kept && come.tiles > 3 && !come.msg,
+        `${name}: #11471 build and import do not wait for the teams, and the keyboard stays put when they arrive`, JSON.stringify([wait2, come]));
+      // Every button at the foot is on screen at a laptop's height; the categories scroll, and hold their place when redrawn.
+      const was = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 560 });
+      await p.evaluate(() => { const c = []; for (let i = 0; i < 12; i++) c.push({ key: 'x' + i, label: 'X' + i, blurb: 'x', group: 'Extra ' + i, firstAction: 'x' }); ROLES = ROLES.filter((x) => !/^x\d/.test(x.key)).concat(c); MARKET_SIDE = 'single'; paintMarketplace(); window.scrollTo(0, 0); });
+      const tall = await p.evaluate(() => { const box = document.querySelector('#mk-side .mk-cats'); box.scrollTop = 120; const at = box.scrollTop, scrolls = box.scrollHeight > box.clientHeight + 50; paintMarketplace();
+        return { scrolls, at, kept: document.querySelector('#mk-side .mk-cats').scrollTop, foot: [...document.querySelectorAll('#mk-side .mk-scratch')].map((b) => Math.round(b.getBoundingClientRect().bottom)) }; });
+      chk(tall.scrolls && tall.foot.length === 2 && tall.foot.every((b) => b <= 560) && tall.at > 0 && tall.kept === tall.at, `${name}: #11471 on a short window the build and import buttons stay on screen and the categories scroll`, JSON.stringify(tall));
+      await p.setViewportSize({ width: 390, height: 844 });
+      const tops = await p.evaluate(() => [...document.querySelectorAll('#mk-side button')].map((b) => Math.round(b.getBoundingClientRect().top)));
+      chk(new Set(tops).size === 1 && tops.length > 12, `${name}: #11471 on a phone the categories and the buttons are one straight row`, tops.join());
+      await p.setViewportSize(was);
+      // Agents that could not be downloaded: said on the Single agents lists, with the way out; nowhere when all are in.
+      await p.evaluate(() => { window.__rolesPart = true; ROLES = null; MARKET_ROLES_READING = false; openCreate(); }); await p.waitForTimeout(250);
+      const say = () => p.evaluate(() => ({ msg: document.getElementById('mk-msg').textContent, act: document.getElementById('mk-msg-act').hidden ? '' : document.getElementById('mk-msg-act').textContent, rows: document.querySelectorAll('#mk-list .mk-tile').length }));
+      const disc = await say();
+      await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Finance"]');
+      const part = await say();
+      await p.evaluate(() => { window.__rolesPart = false; }); await p.click('#mk-msg-act'); await p.waitForTimeout(250);
+      const whole = await say();
+      chk(!disc.msg && part.msg === 'Kosmos could not load all the ready-made agents. Check this computer is online, then try again.' && part.act === 'Try again' && !whole.msg && !whole.act && whole.rows >= part.rows, `${name}: #11471 agents that did not download are said, and Try again brings them`, JSON.stringify([disc, part, whole]));
+      // Team pressed on the choice before the answer is in: Back's words follow the answer.
+      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 400; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
+      const b1 = await p.textContent('#create-path-back'); await p.waitForTimeout(600); const b2 = await p.textContent('#create-path-back');
+      chk(b1 === '\u2190 Choose another kind' && b2 === '\u2190 Marketplace', `${name}: #11471 the Team step's Back names the marketplace once it is known to be on`, JSON.stringify([b1, b2]));
       chk(sd.errs.length === 0, `${name}: #11471 no page errors`, sd.errs.join(' | '));
       await sd.browser.close();
     }

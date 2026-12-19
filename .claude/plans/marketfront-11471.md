@@ -7,7 +7,8 @@ the iPhone half and the shared web/market-layout.json (marketlayout-11471); this
 - New Agent opens the marketplace on Discover. The choice of three stays only where the marketplace is off, or its setting
   cannot be read.
 - A Teams | Single agents switch heads the left column, Teams first. It changes the categories and the build button;
-  Discover is the same page either way, and mixes both.
+  Discover is the same page either way. Its Single agents row shows the agents with a face, as in
+  Josh's pictures; ready-made roles fill it only when there are fewer than six.
 - Every category is one word, in smaller text, under Business and Personal. The catalogue keeps its own headings.
 - Build my own team (or agent), Build a swarm where swarms are on, and Import existing agent at the foot.
 - A single agent has its own page: what it does, how it starts, Add this agent.
@@ -23,6 +24,9 @@ the iPhone half and the shared web/market-layout.json (marketlayout-11471); this
 - **The word Module is gone** from everything a person reads.
 - **The page keeps its own tables** rather than fetching market-layout.json, so the store never waits on one more
   request. A test holds the two equal.
+
+- **Agents that could not be downloaded are said** on the Single agents lists, with Try again. On Discover nothing is said.
+- **Build and Import do not wait for the list of teams**, and stay on screen on a short window: only the categories scroll.
 
 ## Weakest premise
 That people find a single agent through the switch. It leaves Discover as it is, so on a phone the change is in the row
