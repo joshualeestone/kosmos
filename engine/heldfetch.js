@@ -195,7 +195,7 @@ function note(r, out, now) {
   // to it nor ends it.
   if (!out.done && out.why !== WHY.HAVE) {
     const prev = !last || last.done || last.why === WHY.HAVE ? 0
-      : Number.isFinite(Number(last.failing)) && last.failing !== undefined ? Number(last.failing)
+      : typeof last.failing === 'number' && Number.isFinite(last.failing) ? last.failing
         : (QUIET.has(last.why) ? 0 : Number(last.attempts) || 1);
     out = { ...out, failing: QUIET.has(out.why) ? prev : prev + 1 };
   }

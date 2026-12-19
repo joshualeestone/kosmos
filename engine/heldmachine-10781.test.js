@@ -70,7 +70,7 @@ test('each outcome of the last check, in plain words, with how long ago', { skip
   assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Last result, 1 hour ago: could not get a newer one (it did not work).');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', was: '2.1.353' }), 'Last result, 1 hour ago: moved to a newer one.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 7 }), 'Last result, 1 hour ago: could not read the list of tested versions; Kosmos still moves to a newer Claude Code once it has been out for 3 days.');
-  assert.strictEqual(d({ at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 2 }), 'Last result, 1 hour ago: could not get 2.1.360 (Anthropic has not published it yet, or its details could not be read), 2 times in a row.');
+  assert.strictEqual(d({ at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 2 }), 'Last result, 1 hour ago: could not get 2.1.360 (Anthropic has not published it yet, or its details could not be read).');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which was missing or damaged.');
 });
 
