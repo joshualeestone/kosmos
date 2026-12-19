@@ -30,8 +30,9 @@ it"), and "Write a handoff, then restart" asks for a new handoff, so it does not
   archived projects (as describe's activeMembershipCount does). Paused projects still get the note.
 - server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` (seams `tell` and `told` after `send`; `told`
   defaults to a module-level map, so the timer's pinned call is unchanged) calls it for each prompt marked `tell`, with
-  the card's display name (its session name when the card has none). An agent whose fresh fill is under the threshold
-  (it handed off since the reading) gets no note, and its climb stays untold.
+  the card's display name (its session name when the card has none). No note, and the climb stays untold (so a later
+  prompt of the same climb can tell), for an agent the fresh reading no longer lists, one whose fresh fill is under the
+  threshold (it handed off since the reading), and one whose rooms took no note (no project yet, or every write failed).
 - A room note is read in the room (the room view, `kosmos room`); it is not typed into any agent's session, so it wakes
   nobody, the full agent included.
 
@@ -55,6 +56,9 @@ person except the ring.
 - The band record (`autohandoffBands`) lives in the board process. After a board restart an agent still over the
   threshold is a first again: it is prompted again (as before this change) and its rooms get a second note. Persisting
   the bands would change the prompt's own behaviour too, which this card does not ask for.
+- An unreadable fill (null) ends no climb, for the told map as for the bands: clearing on null would re-tell an agent
+  whose reading blinks out mid-climb. A restarted session reads low once it is readable, and that low reading ends the
+  climb.
 
 ## Not changed
 
