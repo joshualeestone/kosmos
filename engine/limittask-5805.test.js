@@ -471,10 +471,10 @@ test('#11563: a kept task line says how many newer lines on the same task follow
     assert.equal((await limitqueue.flush(board.agents, limitqueue.sweepHooks({ chat, messages }))).length, 4);
     const typed = tmux.pastedTo('casey');
     assert.equal(typed.length, 4);
-    assert.ok(typed[0].includes('"draft one"') && /; sent [^\]]*; 2 newer messages on this task follow it\]$/.test(typed[0]), typed[0]);
-    assert.ok(typed[1].includes('"other task"') && !/newer message/.test(typed[1]), 'a lone line on its task says nothing: ' + typed[1]);
-    assert.ok(typed[2].includes('"draft two"') && /; 1 newer message on this task follows it\]$/.test(typed[2]), typed[2]);
-    assert.ok(typed[3].includes('"draft three"') && !/newer message/.test(typed[3]), 'the newest says nothing: ' + typed[3]);
+    assert.ok(typed[0].includes('"draft one"') && /; sent [^\]]*; 2 newer lines on this task are kept behind it\]$/.test(typed[0]), typed[0]);
+    assert.ok(typed[1].includes('"other task"') && !/newer line/.test(typed[1]), 'a lone line on its task says nothing: ' + typed[1]);
+    assert.ok(typed[2].includes('"draft two"') && /; 1 newer line on this task is kept behind it\]$/.test(typed[2]), typed[2]);
+    assert.ok(typed[3].includes('"draft three"') && !/newer line/.test(typed[3]), 'the newest says nothing: ' + typed[3]);
   });
 });
 
@@ -486,6 +486,11 @@ test('#11563: the count is left off when the longer line would not fit, so it ne
   const tight = 100 + limitqueue.keptNote(e).length + 5;
   assert.equal(limitqueue.withNewer(e, [e, behind], tight).newer, undefined, 'too long with the count: typed as it was');
   assert.equal(limitqueue.withNewer({ ...e, projectId: undefined }, [e, behind], 1000).newer, undefined, 'a line with no task (an older entry) is not counted');
+  const other = { ...behind, id: 'c', projectId: 'q' };
+  assert.equal(limitqueue.withNewer(e, [e, other], 1000).newer, undefined, 'the same task number in another project is another task');
+  assert.equal(limitqueue.withNewer(e, [e, other, behind], 1000).newer, 1, 'CONTROL: the same project\'s is counted beside it');
+  assert.equal(limitqueue.withNewer(e, [e, behind], 1000, new Set(['b'])).newer, undefined, 'one already typed or dropped this run, still in the file, is not coming');
+  assert.equal(limitqueue.withNewer(e, [e, behind], 1000, new Set(['x'])).newer, 1, 'CONTROL: another id in that set changes nothing');
 });
 
 test('#11563: the count includes lines left for the next sweep when a run is capped', async () => {
@@ -498,7 +503,7 @@ test('#11563: the count includes lines left for the next sweep when a run is cap
   await withFleet(undefined, 'idle', async (board, tmux) => {
     assert.equal((await limitqueue.flush(board.agents, limitqueue.sweepHooks({ chat, messages }))).length, limitqueue.PER_RUN, 'CONTROL: capped');
     const typed = tmux.pastedTo('casey');
-    assert.ok(new RegExp('; ' + (n - 1) + ' newer messages on this task follow it\\]$').test(typed[0]), typed[0]);
-    assert.ok(/; 1 newer message on this task follows it\]$/.test(typed[limitqueue.PER_RUN - 1]), 'the last of the run still has one behind it: ' + typed[limitqueue.PER_RUN - 1]);
+    assert.ok(new RegExp('; ' + (n - 1) + ' newer lines on this task are kept behind it\\]$').test(typed[0]), typed[0]);
+    assert.ok(/; 1 newer line on this task is kept behind it\]$/.test(typed[limitqueue.PER_RUN - 1]), 'the last of the run still has one behind it: ' + typed[limitqueue.PER_RUN - 1]);
   });
 });

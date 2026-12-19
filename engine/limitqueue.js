@@ -180,8 +180,9 @@ function keptNote(e) {
     : e && e.input ? 'kept for you while your input box held text not yet sent'   // #6774
     : 'kept for you while you were out of usage';
   // kosmos#11563: a task line with newer kept lines on the same task behind it says how many, so it is not acted on alone.
+  // "Kept behind it" is what is true when it is typed; when (or whether) those are typed is not promised.
   const n = e && Number.isSafeInteger(e.newer) && e.newer > 0 ? e.newer : 0;
-  const newer = n ? '; ' + n + (n === 1 ? ' newer message on this task follows it' : ' newer messages on this task follow it') : '';
+  const newer = n ? '; ' + n + (n === 1 ? ' newer line on this task is kept behind it' : ' newer lines on this task are kept behind it') : '';
   return ' [' + why + '; sent ' + (e && e.at) + newer + back + ']';
 }
 /* kosmos#8016: whether `e`'s recipient has sent its sender a `kosmos msg` since `e` was sent, from the message log's rows.
@@ -218,14 +219,14 @@ function asTyped(e, wroteSince, maxText) {
    sender, a built notice included: it is news about the task too) come after it in the agent's file. Only when there
    are some, and only when the line still fits `maxText` with the longer note (as asTyped: a line too long to type would
    hold the agent's whole queue behind it). Otherwise, or on any doubt, the entry as it was. */
-function withNewer(e, entries, maxText) {
+function withNewer(e, entries, maxText, gone = done) {
   try {
     if (!e || e.kind !== TASK_KIND || !e.projectId || !Number.isSafeInteger(e.task) || !Array.isArray(entries) || !Number.isFinite(maxText)) return e;
     const at = entries.findIndex((x) => x && x.id === e.id);
     if (at < 0) return e;
     // Still coming: every later entry in the file (one claimed by another path too), except one already typed or
     // dropped this run (`done`) whose removal from the file failed.
-    const n = entries.slice(at + 1).filter((x) => x && x.kind === TASK_KIND && x.projectId === e.projectId && x.task === e.task && !done.has(x.id)).length;
+    const n = entries.slice(at + 1).filter((x) => x && x.kind === TASK_KIND && x.projectId === e.projectId && x.task === e.task && !gone.has(x.id)).length;
     if (!n) return e;
     const te = { ...e, newer: n };
     return String(te.envelope).length + keptNote(te).length <= maxText ? te : e;

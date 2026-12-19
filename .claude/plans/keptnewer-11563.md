@@ -6,8 +6,8 @@ lines on the same task already waiting behind it.
 
 ## Decision
 A marker, not a new ordering. When a kept task line is typed, its kept note says how many kept task lines for the
-same task (any sender) are still behind it in the agent's file: "[kept for you while ...; sent <time>; 2 newer messages
-on this task follow it]". The last carries none.
+same task (any sender) are still behind it in the agent's file: "[kept for you while ...; sent <time>; 2 newer lines
+on this task are kept behind it]". The last carries none.
 
 ## Change
 - `engine/limitqueue.js`: withNewer(e, entries, maxText) counts the kept task lines for the same project and task
@@ -15,7 +15,7 @@ on this task follow it]". The last carries none.
   "written to since" clause, the count is left off when the longer line would not fit chat's limit, so a line never
   becomes too long to type and holds the queue. Entries with no task (kept before #5842) are not counted.
 - Tests (`engine/limittask-5805.test.js`): four kept lines (three on task 12, one on task 13 between them), typed in
-  one sweep: 2, nothing, 1, nothing; and withNewer's fit and no-task cases. Mutation (withNewer bypassed): 1 red.
+  one sweep: 2, nothing, 1, nothing; and withNewer's fit and no-task cases. Mutation (withNewer bypassed): 2 red; (the project match dropped): 1 red; (the `done` exclusion dropped): 1 red.
 
 ## Iteration 1 (review)
 - messages.js laterRoom (#6065's reserved room for text added to a kept line later) now also measures a task line's
@@ -29,6 +29,12 @@ on this task follow it]". The last carries none.
 ## Iteration 2 (review)
 - The room test reworded and retitled to say what it can catch (above); the withNewer comment rewrapped and the count's
   comment says an entry claimed by another path is still counted, since it is still coming.
+
+## Iteration 3 (review)
+- Wording: "N newer lines on this task are kept behind it". It is true when the line is typed and promises nothing
+  about when, or whether, those are typed (a later one can still be dropped); "line" also fits a built notice.
+- withNewer takes the set of entries already typed or dropped (default: the run's own), so a test can pin that
+  exclusion; new cases pin it and the project match, each with a control.
 
 ## Rejected
 - Newest first: a correction often makes sense only after what it corrects.
