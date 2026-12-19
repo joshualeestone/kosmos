@@ -20,5 +20,8 @@ once at "the row's value at the default" (main), once at "two taps on minus did 
 
 ## Weakest premise
 
-That the lost step is a tap that did not take, not the app dropping a step it received. If a next failure names "one tap on
-minus did not read 100%" with the row at 112.5%, the tap did not take; if the row reads something else, the app is in question.
+That the lost step is a tap that did not take, not the app dropping a step it received; the two read the same. So the retries
+are logged: "TEXTSIZE retap" (a minus tap tried again) and "TEXTSIZE reset try N" / "TEXTSIZE reset took N tries". The
+after-merge count reads those lines as well as FLAKY lines; retaps that keep appearing would put the app's step handling in
+question even with every run green. A failure reading another size ("a tap on minus from 112.5% did not read 100% (default)
+(the row reads 87.5%)") points at the app or a late-applied first tap, not a lost tap.
