@@ -78,6 +78,8 @@ main once that branch merges.
   headline, and a hero of another shape (accounts-payable's is 1590 x 326) gets a band rather than a cut; a shelf's title lines up with its covers,
   while a grouped list's title stays inset; cover rows run to the screen's edges, so a cut cover reads as more to swipe.
   The shots use a small DEBUG sample list; a real board lists its whole catalogue, as the desktop does.
+  Add this agent is the app's own main button (ink tint, card-coloured label, as Sign in again), not a blue one
+  (Mona Lisa m16898; the blue was 2.6 to 1 in dark, kosmos#11550).
 - ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
   layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the caution sits
   above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.
