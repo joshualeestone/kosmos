@@ -36598,6 +36598,7 @@ async function paintAccounts(opts) {
    is right. */
 let ACCT_FLOW_TIMER = null;
 let ACCT_FLOW_LAST = null;
+let ACCT_FLOW_SEQ = 0;   // kosmos#11265: Stop bumps it, so a poll answer requested before the Stop is dropped (first run's FR_CONN_SEQ)
 const ACCT_FLOW_SAY = {
   'downloading': 'Getting the sign-in ready…',
   'installing': 'Getting the sign-in ready…',
@@ -36771,10 +36772,13 @@ function acctFlowPaint(st) {
 function acctFlowWatch() {
   if (ACCT_FLOW_TIMER) return;
   ACCT_FLOW_TIMER = setInterval(async () => {
+    const seq = ACCT_FLOW_SEQ;
     try {
       const res = await fetch('/api/connect', { cache: 'no-store' });
       if (!res.ok) return; // a missed poll is not a verdict
-      acctFlowPaint(await res.json());
+      const st = await res.json();
+      if (seq !== ACCT_FLOW_SEQ) return;
+      acctFlowPaint(st);
     } catch { /* next tick */ }
   }, 1000);
 }
@@ -43060,9 +43064,11 @@ document.getElementById('acct-code-go').addEventListener('click', async () => {
 document.getElementById('acct-claude-copy').addEventListener('click', acctClaudeCopyLink);
 document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
+  ACCT_FLOW_SEQ += 1;
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
     const st = res.ok ? await res.json().catch(() => null) : null;
+    ACCT_FLOW_SEQ += 1;   // and one sent while the Stop was on its way
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked.

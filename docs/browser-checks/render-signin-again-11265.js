@@ -64,6 +64,7 @@ function chk(ok, label, extra) {
     let cancelRefused = false;  // true: another Kosmos window owns the sign-in, so the engine answers with its live phase
     let cancelErrors = false;   // true: the engine stops the sign-in but answers 500 (it failed tidying up)
     let pollsHeld = false;      // true: polls answer 503, which the page treats as a missed poll (no verdict)
+    let staleNext = null;       // set to a function: the next poll's answer is held, with the phase it read, until released
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
     await p.route('**/api/connect/cancel', (route) => {
       if (cancelFails) return route.abort();
@@ -72,9 +73,12 @@ function chk(ok, label, extra) {
       if (cancelEnds) phase = 'idle';
       return route.fulfill({ json: { phase: 'idle' } });   // the engine's own answer to a stop
     });
-    await p.route(/\/api\/connect(\?.*)?$/, (route) => (pollsHeld
-      ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
-      : route.fulfill({ json: { phase } })));
+    await p.route(/\/api\/connect(\?.*)?$/, (route) => {
+      if (staleNext) { const take = staleNext; staleNext = null; return take(route, phase); }
+      return pollsHeld
+        ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
+        : route.fulfill({ json: { phase } });
+    });
     await p.route('**/api/first-run', async (route) => {
       try {
         const res = await route.fetch();
@@ -189,6 +193,32 @@ function chk(ok, label, extra) {
     chk(await codeVal() === '', 'arm 3a3: and the ended sign-in empties the field', JSON.stringify(await codeVal()));
     const settled = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(settled, 'arm 3a3: and once the poll shows it ended, the note says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
+    cancelErrors = false;
+
+    // Arm 3a4: a poll answered with the live step BEFORE the Stop is read only after the error answer. The page must
+    // drop it: read as current, it cleared the could-not-confirm line, and the ended poll after it then had no line to
+    // turn into Stopped, so the note went blank (the 12-18 "empty note" failures). The order is forced here, not raced.
+    chk(await startToCode(), 'arm 3a4 setup: a new sign-in reaches the code step');
+    await p.fill('#acct-code', '555555');
+    let releaseStale = null;
+    const captured = new Promise((ok) => {
+      staleNext = (route, readPhase) => { releaseStale = () => route.fulfill({ json: { phase: readPhase } }); ok(readPhase); };
+    });
+    const staleRead = await Promise.race([captured, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
+    chk(staleRead === 'signin-awaiting-code', 'arm 3a4 control: a poll read the live code step before Stop', JSON.stringify(staleRead));
+    pollsHeld = true;
+    await p.waitForTimeout(1500);
+    cancelErrors = true;
+    await p.click('#acct-cancel');
+    const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
+    if (releaseStale) await releaseStale();
+    await p.waitForTimeout(500);
+    chk(/could not confirm/.test(await p.textContent('#acct-add-note')), 'arm 3a4: the pre-Stop answer does not clear that line', JSON.stringify(await p.textContent('#acct-add-note')));
+    pollsHeld = false;
+    const settled4 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(settled4, 'arm 3a4: and the ended poll then says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
+    chk(await codeVal() === '', 'arm 3a4: and the field is empty', JSON.stringify(await codeVal()));
     cancelErrors = false;
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
