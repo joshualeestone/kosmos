@@ -157,12 +157,12 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                           "the line repeating the buttons is gone for VoiceOver too, not only from the screen")
             // Mona Lisa (12-19): the credit and GIPHY's mark are in view with the GIF as the card opens, above Send, unscrolled.
-            let send = app.buttons["giphy-send"].frame
+            let sendTop = app.buttons["giphy-send"].frame.minY
             for (what, el) in [("the creator line", app.staticTexts["giphy-creator"]),
                                ("GIPHY's mark", app.descendants(matching: .any)["giphy-attribution"])] {
                 XCTAssertTrue(el.exists, "\(what) is missing at the largest size")
                 XCTAssertGreaterThanOrEqual(el.frame.minY, header, "\(what) starts above the screen")
-                XCTAssertLessThanOrEqual(el.frame.maxY, send.minY, "\(what) is not in view above Send as the card opens")
+                XCTAssertLessThanOrEqual(el.frame.maxY, sendTop, "\(what) is not in view above Send as the card opens")
             }
             XCTAssertFalse(app.descendants(matching: .any)["giphy-scroll"].exists, "the card opened scrolled, not whole")
             keep(app, "11478-giphy-preview-largest", dark: dark)
