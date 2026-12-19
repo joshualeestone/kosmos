@@ -2,8 +2,8 @@
 
 /**
  * The marketplace switch (kosmos#10403, slice B): with it on, New Agent opens the marketplace
- * (kosmos#11471); with it off, it asks what to create, as before. Set by `kosmos marketplace on|off`, read each
- * time New Agent opens (GET /api/marketplace-setting), so a change needs no restart.
+ * (kosmos#11471); with it off, it asks what to create, as before. Set by `kosmos marketplace on|off` and by
+ * Settings > Advanced, read each time New Agent opens (GET /api/marketplace-setting), so a change needs no restart.
  *
  * Its own file under the one data root, modelled on engine/communityswitch.js. As there, no file reads ON
  * (kosmos#11111; it read OFF while the marketplace was being built). One difference on purpose: a failed read is not
