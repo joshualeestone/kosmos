@@ -193,6 +193,20 @@ test('kosmos#11532: a failed fresh read or an unreadable fill tells nobody, as i
   assert.equal(climb.size, 0, 'an untold climb was kept as told');
 });
 
+test('kosmos#11532: a card with no name is told namelessly, and a tell that throws costs the other agents nothing', async () => {
+  const calls = [];
+  const climb = new Map();
+  const nameless = Object.assign({}, card('a', 90));
+  delete nameless.name;
+  const h = harness([card('a', 90), card('b', 92)], [nameless, card('b', 92)]);
+  const tell = (session, name) => { calls.push([session, name]); if (session === S.a) throw new Error('rooms'); return 1; };
+  await tick(new Map(), new Map(), h.read, h.fresh, ON, h.send, tell, climb);
+  assert.equal(h.seen.sent.length, 2, 'control: both prompts were sent');
+  assert.deepEqual(calls, [[S.a, ''], [S.b, BASE.b.name]], 'a nameless card was told by its session name, or b was skipped');
+  assert.equal(climb.has(S.a), false, 'a climb whose tell threw was kept as told');
+  assert.equal(climb.has(S.b), true);
+});
+
 test('kosmos#11532: the tick defaults to the real tell and its own told map', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold\)/);

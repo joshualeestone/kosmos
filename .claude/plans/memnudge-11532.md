@@ -70,6 +70,10 @@ person except the ring.
 - An agent that leaves the board while its climb is told keeps its mark in that board process (as its band does), so a
   new agent given the same session name while still over the threshold is not told. Clearing marks for agents missing
   from a reading would re-tell every agent caught mid-restart, which is far more common.
+- How often the board-restart repeat fires: once per board restart, in each room, for each agent still over the
+  threshold (an update day with several restarts repeats it each time). Same as the handoff prompt itself.
+- Turning auto-save off mid-climb freezes the told mark with the bands (no sweep runs while it is off), so a climb
+  that starts again before auto-save is turned back on is not told. Needs a settings toggle mid-climb; same as bands.
 
 ## Not changed
 
