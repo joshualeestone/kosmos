@@ -36598,7 +36598,7 @@ async function paintAccounts(opts) {
    is right. */
 let ACCT_FLOW_TIMER = null;
 let ACCT_FLOW_LAST = null;
-let ACCT_FLOW_SEQ = 0;   // kosmos#11265: Stop bumps it, so a poll answer requested before the Stop is dropped (first run's FR_CONN_SEQ)
+let ACCT_FLOW_SEQ = 0;   // kosmos#11265: bumped by Stop; acctFlowWatch drops a live-step answer requested before it
 const ACCT_FLOW_SAY = {
   'downloading': 'Getting the sign-in ready…',
   'installing': 'Getting the sign-in ready…',
@@ -36777,7 +36777,7 @@ function acctFlowWatch() {
       const res = await fetch('/api/connect', { cache: 'no-store' });
       if (!res.ok) return; // a missed poll is not a verdict
       const st = await res.json();
-      if (seq !== ACCT_FLOW_SEQ) return;
+      if (seq !== ACCT_FLOW_SEQ && st && frConnActive(st.phase)) return;
       acctFlowPaint(st);
     } catch { /* next tick */ }
   }, 1000);

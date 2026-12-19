@@ -179,7 +179,8 @@ function chk(ok, label, extra) {
 
     // Arm 3a3: the engine stops the sign-in but answers with an error. The box claims nothing it cannot know (not
     // "still waiting"), and the poll then shows the sign-in has ended, which empties the field.
-    // Polls are held from just before Stop until the error answer's words have been read.
+    // Polls are held from just before Stop until the error answer's words have been read (arm 3a4 covers the page's
+    // own guard against a pre-Stop answer; this hold keeps 3a3 about the error answer alone).
     cancelErrors = true;
     pollsHeld = true;
     await p.waitForTimeout(1500);   // any poll answered before the hold (live phase) is read before Stop is pressed
@@ -212,14 +213,42 @@ function chk(ok, label, extra) {
     await p.click('#acct-cancel');
     const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
+    const staleRead4 = p.waitForResponse((res) => /\/api\/connect(\?.*)?$/.test(res.url()) && res.status() === 200, { timeout: 15000 }).then(() => true, () => false);
     if (releaseStale) await releaseStale();
-    await p.waitForTimeout(500);
+    chk(await staleRead4, 'arm 3a4 control: the held pre-Stop answer reached the page');
+    await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     chk(/could not confirm/.test(await p.textContent('#acct-add-note')), 'arm 3a4: the pre-Stop answer does not clear that line', JSON.stringify(await p.textContent('#acct-add-note')));
     pollsHeld = false;
     const settled4 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(settled4, 'arm 3a4: and the ended poll then says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
     chk(await codeVal() === '', 'arm 3a4: and the field is empty', JSON.stringify(await codeVal()));
     cancelErrors = false;
+
+    // Arm 3a5: the guard drops only a pre-Stop answer that shows the sign-in still running. A sign-in that finished in
+    // the same moment the person pressed Stop answers connected, and that answer still lands: Connected, not a blank or
+    // a false Stopped.
+    chk(await startToCode(), 'arm 3a5 setup: a new sign-in reaches the code step');
+    let releaseDone = null;
+    const captured5 = new Promise((ok) => {
+      staleNext = (route) => { releaseDone = () => route.fulfill({ json: { phase: 'connected' } }); ok(true); };
+    });
+    const held5 = await Promise.race([captured5, new Promise((ok) => setTimeout(() => ok(false), 5000))]);
+    staleNext = null;
+    chk(held5, 'arm 3a5 control: a poll was held before Stop');
+    pollsHeld = true;
+    await p.waitForTimeout(1500);
+    await p.click('#acct-cancel');
+    const stopped5 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(stopped5, 'arm 3a5 control: the Stop was answered first', JSON.stringify(await p.textContent('#acct-add-note')));
+    const read5 = p.waitForResponse((res) => /\/api\/connect(\?.*)?$/.test(res.url()) && res.status() === 200, { timeout: 15000 }).then(() => true, () => false);
+    if (releaseDone) await releaseDone();
+    chk(await read5, 'arm 3a5 control: the held answer reached the page');
+    const connected5 = await p.waitForFunction(() => /Connected/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(connected5, 'arm 3a5: a pre-Stop connected answer still says Connected', JSON.stringify(await p.textContent('#acct-add-note')));
+    pollsHeld = false;
+    await p.click('#acct-success-close').catch(() => {});
+    await p.waitForTimeout(300);
+    await openFor('/sandbox/accounts/bea', 'bea@example.com');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
     // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live

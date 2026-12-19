@@ -9,17 +9,22 @@ The cancel stub set phase=idle as Stop landed. A poll could read idle and repain
 ## Second cause, found in review (a product race)
 The 12-18 failures were of two kinds: a note reading "Stopped" (the idle poll above), and an EMPTY note. The empty one was the page: a poll answered with the live code step before Stop, read after the error answer, cleared the could-not-confirm line (the live-phase branch of acctFlowPaint), and the ended poll after it then had no line to turn into Stopped. acctFlowWatch had no guard against stale answers; first run's frConnWatch has FR_CONN_SEQ.
 
-Fix: ACCT_FLOW_SEQ. The Stop handler bumps it before sending and again after the answer; acctFlowWatch drops an answer whose sequence changed while it was in flight. That also removes the idle-poll ordering, since any poll requested before the Stop's answer is dropped.
+Fix: ACCT_FLOW_SEQ. The Stop handler bumps it before sending and again after the answer; acctFlowWatch drops an answer whose sequence changed while it was in flight AND which shows the sign-in still running (frConnActive). Only live-step answers are dropped: a sign-in that finished as Stop was pressed answers connected, and a blanket drop would have told the person "Stopped" for a sign-in that connected (review iteration 3). Stale idle answers still paint, which is harmless: the Stop handler's answer and the next poll settle the note.
+
+Not done here: first run's FR_CONN_SEQ also bumps on start and on every poll. acctAddStart does not, so a slow idle poll from an earlier flow could still land after a new start. That hole predates this branch; it is not this card's defect.
+
+New arm 3a5 holds a pre-Stop poll, answers the Stop first, then releases the held poll as connected, and expects Connected.
 
 New arm 3a4 forces the stale order every run: it holds one pre-Stop poll (which read the live step), presses Stop with an error answer, releases the held poll, and expects the line kept and then Stopped. On main's page it fails both of those every time with an empty note.
 
 ## Change to the check
+- A `staleNext` hook: the next poll's answer is held (with the phase it read) until the arm releases it. Arms 3a4 and 3a5 use it.
 - A `pollsHeld` flag: while set, GET /api/connect answers 503, which acctFlowWatch treats as a missed poll (`if (!res.ok) return;`).
 - Arm 3a3 sets it, waits 1.5 s so any poll answered before the hold is read, presses Stop, reads the line, then releases the polls and checks ended / empty field / Stopped as before.
 
 ## Rejected
 - Longer timeouts or retries: still a race.
-- Changing web/index.html to keep the line longer: changes shipped behaviour for a test.
+- Changing web/index.html to keep the line longer: changes shipped behaviour for a test. (The page change on this branch is for the separate product race below, not to suit the check.)
 
 ## Measured
 - Hold only (b76a81a24c): 10 of 10 clean (57 passes each); control (product says "still waiting" on an error answer) fails the three 3a3 assertions.
