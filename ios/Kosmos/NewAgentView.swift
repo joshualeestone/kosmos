@@ -1470,7 +1470,7 @@ extension NewAgentView {
         draft.roleKey = "own"
         draft.name = a.name
         draft.label = a.label
-        lastLabel = a.label
+        lastLabel = ""   // so the role screen's Continue (fillLabel) keeps the file's title rather than Describe it yourself's blank
         draft.ownWords = a.instructions
         draft.jobWords = ""
         draft.ownFull = true
