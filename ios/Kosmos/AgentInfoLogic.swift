@@ -942,8 +942,8 @@ extension Board {
         checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running and tell it to carry on?"
                 : "Kosmos could not tell whether \(shown) wrote its handoff, so it was not restarted. It may have stopped work, so tell it to carry on."
     }
-    static func handoffTooLate(_ shown: String) -> String {
-        "\(shown) wrote its handoff, but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again. If not, tell it to carry on."
+    static func handoffTooLate(_ shown: String, _ path: String) -> String {
+        "\(shown) wrote its handoff\(handoffAt(path)), but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again. If not, tell it to carry on."
     }
     static func handoffLeft(_ shown: String) -> String {
         "Not restarted. \(shown) may have stopped work to write its handoff, so tell it to carry on."
