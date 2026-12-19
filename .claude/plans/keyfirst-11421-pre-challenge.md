@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyfirst-11421
-diff_hash: 939be886bc3e51313cf7e1c5091445e2253c446d0458477f6df9f0a17f8031d1
+diff_hash: 95f6f3b968eb26b1a2e57f2b7fd28ecd4e5c18eba64cad1ec48d502be6eed2c9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T00:23:26Z
+timestamp: 2026-12-19T06:08:38Z
 iterations: 4
 converged: true
 ---
@@ -86,6 +86,11 @@ same.
 - The route test has a control, and it fails on the old order (iteration 3).
 - The tests that described the old undo behaviour were rewritten, not deleted (iteration 3).
 
+### Rebase onto main 96a9e39e8f (resolved by hand, re-read)
+PR #11495 went CONFLICTING when main's #10781 slice (commit bb9ace191b) added its own entry at the top of `ALL_SKIP_OK` in `tools/windows-tests.js`, the same place as this branch's entry. Resolution: both entries kept, main's first, nothing else touched. One blind reader (Opus 5.5) read the resolved hunk: no BLOCKER, no WARNING, no CONVENTION, no NIT. It found the object loads, has 114 unique keys, and the only difference from main is this branch's three lines, byte-identical to b9613a4a91 (the rebased 7bf1b0447d); both entries carry their file's own skip reason. Local after the rebase: `engine/windows-tests-1777.test.js` 31/31, `tools.windows-tests-args-9411.test.js` 6/6, `tools.windows-tests-schtasks-7247.test.js` 37/37.
+- [STRENGTH] tools/windows-tests.js:262 resolved hunk keeps both entries intact (rebase reader, Opus 5.5)
+
 ### Validation
+After the rebase, on 7c9cfef1fe (base 96a9e39e8f): scoped pre-PR, not the full suite, 120 test files and the gates, 1577 tests, 1520 passed, 0 failed, 57 skipped; the subdir audit passed.
 The fix in 7bf1b0447d changes only the Windows list. Validation run again on 285063e1f0 (code identical to 7bf1b0447d): scoped pre-PR, not the full suite, 120 test files and the gates, 1577 tests, 1520 passed, 0 failed, 57 skipped; the subdir audit passed.
 The earlier run, on the code before that fix: Scoped pre-PR run on b7b2fb9063 (this is not the full suite): 85 test files and the gates, 900 tests, 899 passed, 0 failed, 1 skipped. The subdir audit passed. Own test files: `engine/openaiaccounts.test.js` 87 of 87, `server.keyfirst-11421.test.js` 1 of 1, `server.slotinuse-11414.test.js` 10 of 10.
