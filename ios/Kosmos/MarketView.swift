@@ -355,11 +355,12 @@ struct MarketAgentView: View {
                 if let caution = item.caution {
                     Text(caution).font(.subheadline).foregroundColor(Palette.askedWord).accessibilityIdentifier("market-caution")
                 }
+                // Mona Lisa (m16898): the app's own main button, the card colour on ink, as Turn on notifications and
+                // Sign in again (16 to 1 in dark; a white label on the light blue was 2.6 to 1, kosmos#11550).
                 Button(action: add) {
-                    Text(Market.Words.add).font(.headline).foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.built))
+                    Text(Market.Words.add).font(.headline).foregroundColor(Palette.card).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.primary)
                 .accessibilityIdentifier("market-add")
                 if let start, !NewProject.trimmed(start).isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
