@@ -1073,7 +1073,7 @@ if [ -z "$adopt" ]; then
     case "$CLAUDE" in */claude-held/*) _scr="$(runs_file screen)" ;; esac
     case "$_scr" in *"'"*|*"#"*|*";"*|*%*|*\\*) _scr="" ;; esac   # same folder as the died file, checked the same way
     _cap=""
-    [ -z "$_scr" ] || _cap="if [ -z '#{pane_dead_signal}' ] && [ '#{pane_dead_status}' = 1 ]; then ( umask 077; '$TMUX_BIN' capture-pane -p -J -S -5 -t '$_p' > '$_scr.tmp' && awk 'NF' '$_scr.tmp' | tail -n 12 > '$_scr'; rm -f '$_scr.tmp' ) >/dev/null 2>&1; fi; "
+    [ -z "$_scr" ] || _cap="if [ -z '#{pane_dead_signal}' ] && [ '#{pane_dead_status}' = 1 ]; then ( umask 077; '$TMUX_BIN' capture-pane -p -J -S -5 -t '$_p' > '$_scr.tmp' && rm -f '$_scr' && awk 'NF' '$_scr.tmp' | tail -n 12 > '$_scr'; rm -f '$_scr.tmp' ) >/dev/null 2>&1; fi; "
     _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; ${_cap}'$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
     _q="'$(printf '%s' "$_inner" | sed "s/'/'\\\\''/g")'"
     "$TMUX_BIN" set-hook -p -t "$_p" pane-died "run-shell $_q" 2>/dev/null \
