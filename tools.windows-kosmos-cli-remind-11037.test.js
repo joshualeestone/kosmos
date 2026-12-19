@@ -113,6 +113,6 @@ test('#11037 Windows: an unknown option is named; a word starting -- past -- or 
 test('#11558 Windows: remind --help points a reminder about one task at kosmos task wake --at', async () => {
   const r = await run(['remind', '--help'], ok);
   assert.equal(r.code, 0);
-  assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at <time>, up to a year ahead; the board shows it there/);
+  assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at "YYYY-MM-DD HH:MM" \(local time on this computer, no zone, up to a year ahead\); the board shows it on the task and its holder is told once\)/);
   assert.deepEqual(r.calls, []);
 });

@@ -160,6 +160,6 @@ test('#11558 kosmos remind --help points a reminder about one task at kosmos tas
   withBoard(answerOk, async (port, hits) => {
     const r = await runCli(['remind', '--help'], envFor(port));
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at <time>, up to a year ahead; the board shows it there/);
+    assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at "YYYY-MM-DD HH:MM" \(local time on this computer, no zone, up to a year ahead\); the board shows it on the task and its holder is told once\)/);
     assert.deepEqual(hits.filter((h) => h.url.startsWith('/api/remind')), []);
   }));
