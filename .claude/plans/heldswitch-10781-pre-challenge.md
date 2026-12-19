@@ -2,26 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldswitch-10781
-diff_hash: eba1cd659d42363532be854f679055147f2fd978d1e26799cfb8b7510f4588e2
+diff_hash: 92ebff62cb1908defbe1baa88a3a9bce28400f228de18affc62f7710e19af896
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T07:17:45Z
-iterations: 8
+timestamp: 2026-12-19T07:31:37Z
+iterations: 9
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. The loop reached the 8-round cap this fleet sets with no BLOCKER open. Round 8 raised one WARNING about a code path nothing calls (a second heldfetch.start), deferred below; a round 9 is earned only by an open BLOCKER.
-**Total findings:** 46 (0 BLOCKERs, 19 WARNINGs, 3 CONVENTIONs, 24 NITs)
-**Fixed:** 18 actionable | **Deferred:** 4 actionable | **Asked (awaiting user):** 0
+**Iterations:** 9
+**Converged:** No. The loop reached the 8-round cap this fleet sets with no BLOCKER open. Round 8 raised one WARNING about a code path nothing calls (a second heldfetch.start), deferred below; a round 9 is earned only by an open BLOCKER. Iteration 9 is the blind round on the rebase onto main once slice 4a (#11513) merged, and on the sentence for agents that chose their own copy (Mona Lisa m16772).
+**Total findings:** 51 (0 BLOCKERs, 22 WARNINGs, 3 CONVENTIONs, 26 NITs)
+**Fixed:** 21 actionable | **Deferred:** 5 actionable | **Asked (awaiting user):** 0
 
 Scope: this branch is stacked on heldmachine-10781 (kosmos#10781 slice 3c, PR #11509); every reviewer was pointed at `origin/heldmachine-10781...HEAD`. The diff hash is over `origin/main...HEAD`, as the gate computes it.
 
 Design review: Mona Lisa approved the layout and the words (m16762, m16765; card comment 7862544417). Her word changes are in: title "Use Kosmos's copy", spoken name "Use Kosmos's copy of Claude Code", the hint, and the just-turned-on sentence without "now".
 
-Validation: passed at every iteration's commit; last at fb9be818ed, hash eba1cd659d42, clean tree.
+Validation: passed at every iteration's commit; last at 634c88e901 (after the rebase), hash 92ebff62cb19, clean tree.
 
 ### Per-Iteration Breakdown
 
@@ -95,6 +95,17 @@ Validation: passed at every iteration's commit; last at fb9be818ed, hash eba1cd6
 - [WARNING] engine/heldfetch.js:419 - a second start() with other options would leave kick and the timer on different once functions --> DEFERRED: nothing calls start twice (one caller, server.js board start); a change after the last round would go unreviewed
 - [NIT] a long comment line; the calm window also covers a missing refresh.json for another reason; the hint shows in both positions --> left
 
+#### Iteration 9 (after the rebase onto main, once slice 4a merged)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 3 of the above (the tests written for the iteration 4 and follower fixes)
+The rebase conflicted only in engine/heldclaude.js module.exports (both slices added names; both kept). Commit 737eb25225 adds Mona Lisa's sentence for agents set to use their own copy, only where the row says Kosmos's copy. The reviewer confirmed the sentence meets that rule in every branch and that 4a and 4b do not collide (separate routes, setOn writes only settings.json, so 4a choices survive the hold going off and on).
+- [WARNING] engine/heldmachine-10781.test.js:258 - the hold-off check had no follower, so it could not fail --> FIXED (634c88e901; a perturbation adding the line to the hold-off row now fails)
+- [WARNING] engine/heldmachine-10781.test.js:239 - the calm row and the repeated "?" row with a follower were untested --> FIXED (634c88e901; removing the line from the calm row now fails)
+- [WARNING] engine/heldfetch-10781.test.js:96 - the timer's own first pass could satisfy the kick test --> FIXED (634c88e901; the first pass runs out first, with a control; kick without the fresh pass now fails)
+- [NIT] engine/machine.js:2556 - an agent in the trash still counts as following --> DEFERRED (wording edge only; 4a keeps the name so Put back restores the choice)
+- [NIT] engine/heldfetch.js:150 - a second start() call --> DEFERRED (same as iteration 8)
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -119,6 +130,10 @@ Validation: passed at every iteration's commit; last at fb9be818ed, hash eba1cd6
 | 18 | 8 | WARNING | engine/heldfetch.js:419 | BRANCH | second start() mismatch | DEFERRED | no second caller |
 | 19 | 2 | NIT | engine/heldclaude.js:73 | BRANCH | whole-file write | DEFERRED | file holds only the switch |
 | 20 | 5 | NIT | server.heldswitch test | BRANCH | no 500/HEAD test | DEFERRED | mirrors keep-awake |
+| 21 | 9 | WARNING | engine/heldmachine-10781.test.js:258 | SELF | hold-off check could not fail | FIXED | 634c88e901 |
+| 22 | 9 | WARNING | engine/heldmachine-10781.test.js:239 | SELF | calm and repeated rows untested with a follower | FIXED | 634c88e901 |
+| 23 | 9 | WARNING | engine/heldfetch-10781.test.js:96 | SELF | first pass could satisfy the kick test | FIXED | 634c88e901 |
+| 24 | 9 | NIT | engine/machine.js:2556 | BRANCH | trashed agent counts as following | DEFERRED | wording edge |
 
 ### NITs (non-blocking, across all iterations)
 - Focus returns to the page after a switch repaints; shared with the keep-awake and sign-in switches (iterations 4, 7)
