@@ -37030,7 +37030,7 @@ async function acctAddStart(installConfirmed) {
       if (go) { go.disabled = false; go.focus(); }
       return;
     }
-    ACCT_FLOW_START += 1;   // the first bump covers polls asked before the start; this one, any asked while it was out
+    ACCT_FLOW_START += 1;   // the first bump covers polls asked before the start; this one, any read after its answer
     const started = out && out.phase ? out : { phase: 'signin-launching' };
     acctFlowPaint(started);
     // #4275: poll only a flow that is still going; an ended one has nothing to watch.

@@ -355,6 +355,7 @@ async function lateAfterNewStart(heldPhase) {
   assert.equal(h.timers.size, 1, 'setup: the new sign-in is polled');
   release();
   await inFlight;
+  h.connect = connect;   // the arms set what the next poll reads
   return h;
 }
 
@@ -362,9 +363,10 @@ test('kosmos#11529: an idle answer from the earlier sign-in does not end the new
   const h = await lateAfterNewStart('idle');
   assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the new sign-in lost its panel');
   assert.equal(h.timers.size, 1, 'the new sign-in lost its poll');
-  await h.tick();                     // the next answer, asked now, is read as current
-  assert.equal(h.document.getElementById('acct-flow').hidden, false);
-  assert.equal(h.polls.n >= 2, true);
+  h.connect.phase = 'idle';           // the next answer, asked now, is read as current: it ends the flow
+  await h.tick();
+  assert.equal(h.document.getElementById('acct-flow').hidden, true, 'a fresh answer after the start was dropped too');
+  assert.equal(h.timers.size, 0);
 });
 
 test('kosmos#11529: a connected answer from the earlier sign-in does not claim the new one connected', async () => {
@@ -392,6 +394,7 @@ async function lateAfterRefusedStop(heldPhase, { stop = true } = {}) {
   h.page.forgetLast();
   release();
   await inFlight;
+  h.connect = connect;   // the arms set what the next poll reads
   return h;
 }
 
@@ -399,10 +402,10 @@ test('kosmos#11529: an idle answer asked for before a refused Stop does not end 
   const h = await lateAfterRefusedStop('idle');
   assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the live sign-in lost its panel');
   assert.equal(h.timers.size, 1, 'the live sign-in lost its poll');
-  const before = h.polls.n;
-  await h.tick();                     // the next answer (live) is read and keeps it
-  assert.equal(h.polls.n, before + 1);
-  assert.equal(h.document.getElementById('acct-flow').hidden, false);
+  h.connect.phase = 'idle';           // the next answer, asked after the Stop, is read as current: it ends the flow
+  await h.tick();
+  assert.equal(h.document.getElementById('acct-flow').hidden, true, 'a fresh answer after the Stop was dropped too');
+  assert.equal(h.timers.size, 0);
 });
 
 test('kosmos#11529 CONTROL: with no Stop, the same held idle answer ends the flow', async () => {
@@ -412,7 +415,8 @@ test('kosmos#11529 CONTROL: with no Stop, the same held idle answer ends the flo
 });
 
 test('kosmos#11529: a start bumps ACCT_FLOW_START (not the Stop counter) before its request and again after the answer', () => {
-  const body = lift(SCRIPT, 'acctAddStart');
+  // Comments stripped, so a comment naming the bump cannot satisfy the pin.
+  const body = lift(SCRIPT, 'acctAddStart').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   const req = body.indexOf("fetch('/api/connect/start'");
   const first = body.indexOf('ACCT_FLOW_START += 1');
   const second = body.indexOf('ACCT_FLOW_START += 1', first + 1);
