@@ -306,7 +306,7 @@ struct AgentInfoView: View {
                 }
                 Button(Board.restartKeep) {
                     leaveHandoff()
-                    UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
+                    if let line = restartLine?.text { UIAccessibility.post(notification: .announcement, argument: line) }
                 }
             }
             if let restartLine {
@@ -723,7 +723,7 @@ struct AgentInfoView: View {
         guard said.ok else {
             restartBusy = false
             let why = said.sentence ?? "We could not restart them."
-            restartLine = (handoff.map { res == nil ? Board.handoffRestartUnknown(shown, $0.path) : Board.handoffRestartRefused(why) } ?? why, false)
+            restartLine = (handoff.map { Board.handoffRestartLine(shown, $0.path, status: res?.1.statusCode ?? 0, body: res?.0) } ?? why, false)
             UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
             return
         }
