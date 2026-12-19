@@ -64,21 +64,33 @@ function turnMark(row) {
 
 function iso(ms) { return new Date(ms).toISOString(); }
 
-/* kosmos#11533: the colleague's own question or block, for the sender: which of the two, since when, whether it still
-   stands, and for a block the short label it gave (`on`, as in kosmos report blocked --on <label>). Never the words of a
-   question, nor a block's explanation: those are written to the person, and an agent does not read another agent's
-   (clilists.js has the same rule for agent list). The label is masked for secrets, put on one line and cut short, and
-   holds no quote or backslash (the bash CLI lifts the sentence with sed). */
+/* kosmos#11533: the wait standing for a colleague, for the sender: a question or a block, since when, whether it still
+   stands, and for a block its short label (`on`: what the agent gave kosmos report blocked --on, or what the report hook
+   wrote for a provider stop). Never the words of a question, nor a block's explanation: those are written to the person,
+   and an agent does not read another agent's (clilists.js has the same rule for agent list). kosmos agent check prints
+   this too, to whoever ran it. The label is another agent's text inside Kosmos's sentence, so it is masked for secrets,
+   put on one line, cut short, kept inside square brackets it cannot close, and holds no quote or backslash (the bash
+   CLI lifts the sentence with sed). */
 const ON_MAX = 80;
 function waitOn(row) {
   if (!row || row.state !== 'blocked' || typeof row.on !== 'string') return '';
-  const clean = secretmask.mask(row.on).text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/["\\]/g, "'").replace(/\s+/g, ' ').trim();
+  const clean = secretmask.mask(row.on).text.replace(/\p{Cf}/gu, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    .replace(/["\\]/g, "'").replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim();
   return clean.length > ON_MAX ? cutUnits(clean, ON_MAX - 3).trimEnd() + '...' : clean;
 }
+/* One wait said again, or a new one? A block is the same only from the same writer on the same label, so a label is never
+   given another block's time (selfreport.latestOf, kosmos#11383); an automatic one that changes kind is one outage, as
+   there. A question's words are not told, so any question said straight after another keeps the first one's time. */
+function sameWait(was, row) {
+  if (!was || was.state !== row.state) return false;
+  if (row.state === 'needs_you') return true;
+  return was.by === row.by && (row.by === 'auto' || was.on === row.on);
+}
 function waitWords(name, w) {
-  return name + (w.standing ? ' has ' : ' had ') + (w.kind === 'question' ? 'a question of its own for its person' : 'a block of its own' + (w.on ? ' (on: ' + w.on + ')' : ''))
-    + (w.standing ? ' standing since ' + w.since : ' standing from ' + w.since + ' until ' + w.until)
-    + ', and while one stands its turn reports are not recorded';
+  const what = w.kind === 'question' ? 'a question of its own for its person'
+    : (w.auto ? 'a block Kosmos recorded for it' : 'a block of its own') + (w.on ? ' [' + w.on + ']' : '');
+  return name + (w.standing ? ' has ' : ' had ') + what + (w.standing ? ' standing since ' : ' standing from ') + w.since + (w.orEarlier ? ' or earlier' : '')
+    + (w.standing ? '' : ' until ' + w.until) + ', and while one stands its turn reports are not recorded';
 }
 
 /**
@@ -227,9 +239,9 @@ function status(id, o) {
        working or idle that was recorded at all, since the guard refuses those while a wait stands (the hook's
        turn-end idle is what clears a provider block, #6209). */
     else waiting = false;
-    /* Said again in the same state, it is one wait, since the first time, with its newest label. One that ended before
-       the message arrived is never named: waitStood is then false unless a later one stood. */
-    if (waiting) wait = { state: row.state, since: was && wait && wait.state === row.state ? wait.since : row.at, on: row.on };
+    /* One that ended before the message arrived is never named: waitStood is then false unless a later one stood. One
+       already standing at the first row of a cut history may have begun before it. */
+    if (waiting) wait = { state: row.state, by: row.by, on: row.on, ...(was && sameWait(wait, row) ? { since: wait.since, orEarlier: wait.orEarlier } : { since: row.at, orEarlier: hist.truncated === true && row === hist[0] }) };
     else if (was && wait) wait.until = row.at;
     if (row.at >= sentAt && waiting) waitStood = true;
     const mark = turnMark(row);
@@ -250,11 +262,13 @@ function status(id, o) {
   if (waiting || waitStood) {
     // waitStanding (kosmos#9496): this unknown is about a wait Kosmos DOES hold for the agent, for a reader that groups unknowns.
     const on = waitOn(wait);
-    const told = { kind: wait.state === 'needs_you' ? 'question' : 'block', since: iso(wait.since), standing: waiting, ...(waiting ? {} : { until: iso(wait.until) }), ...(on ? { on } : {}) };
+    const told = { kind: wait.state === 'needs_you' ? 'question' : 'block', ...(wait.by === 'auto' ? { auto: true } : {}), since: iso(wait.since), ...(wait.orEarlier ? { orEarlier: true } : {}),
+      standing: waiting, ...(waiting ? {} : { until: iso(wait.until) }), ...(on ? { on } : {}) };
     /* kosmos#11533, the weaker fact: its turns leave no marks, but the message record still shows what it sent. Only a
-       time is told, never what or to whom. A row it sent after this one arrived means it has worked since. */
-    const lastSent = rows.reduce((t, r) => (r && (r.kind === 'message' || r.kind === 'post' || r.kind === 'group') && typeof r.from === 'string'
-      && canon(r.from) === to && Date.parse(r.at || '') > Math.max(t, sentAt) ? Date.parse(r.at) : t), 0);
+       time is told, never what or to whom. A row kept in the outbox while this Kosmos was closed is dated when it was
+       delivered, not when the agent sent it, so it says nothing here. The time is read first: canon reads the roster. */
+    const lastSent = rows.reduce((t, r) => (r && (r.kind === 'message' || r.kind === 'post' || r.kind === 'group') && r.fromOutbox !== true
+      && Date.parse(r.at || '') > Math.max(t, sentAt) && typeof r.from === 'string' && canon(r.from) === to ? Date.parse(r.at) : t), 0);
     return { ...base, status: STATUS.UNKNOWN, waitStanding: true, wait: told, ...(lastSent ? { sentSince: iso(lastSent) } : {}), because: waitWords(name, told) };
   }
   if (started !== null) return { ...base, status: STATUS.READING, turnStartedAt: iso(started) };
@@ -316,7 +330,7 @@ function sentenceOf(s) {
       return 'Message ' + s.id + ' has not been typed to ' + who + ' (its record reads ' + (s.delivery || 'unknown') + ').';
     default:
       return 'Kosmos cannot tell whether ' + who + ' read message ' + s.id + ': ' + (s.because || 'its report history cannot say') + '.'
-        + (s.sentSince ? ' It sent another message or post at ' + s.sentSince + ', after yours arrived, so it has been working since.' : '');
+        + (s.sentSince ? ' It sent another message or post at ' + s.sentSince + ', after yours arrived, so it was working then.' : '');
   }
 }
 
