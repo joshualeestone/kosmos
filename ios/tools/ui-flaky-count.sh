@@ -55,7 +55,7 @@ while IFS="$(printf '\t')" read -r id br; do
     # kosmos#11527: gh 2.100 refuses a response with colour codes ("pass --allow-escape-sequences to output it anyway") and
     # every UI job log has them, so each read failed and was skipped unsaid: 82 jobs, 0 verdicts, exit 0. As in
     # tools/ci-tree-reuse.sh (kosmos#9526), the flag is passed only once gh's error has asked for it (an older gh has neither),
-    # and from then on for every log of this count, so each log is downloaded once, not refused and fetched again.
+    # and from then on for every log of this count.
     # A log that still cannot be read is counted and said, with gh's first error line.
     out="$(gh api "repos/$R/actions/jobs/$job/logs" ${esc:+"$esc"} 2>"$T.err")"; rc=$?
     if [ "$rc" -ne 0 ] && [ -z "$esc" ] && grep -qF -- '--allow-escape-sequences' "$T.err"; then
