@@ -1801,7 +1801,7 @@ async function helpBubble11315(page, data, { members, back, open }) {
   await page.waitForTimeout(1800);   // one tick: the bubble takes its place against what is now under it
 }
 
-/* kosmos#10781 slice 4a: the agent panel's "Always use your own Claude Code" switch under Runs on. The hold is off on
+/* kosmos#10781 slice 4a: the agent panel's "Use your own Claude Code" switch at the end of Runs on. The hold is off on
    every board, so GET /api/agent/<name>/claude-follow is stubbed as offered, with the switch off or on. */
 function heldFollowShot(on) {
   return async (page, data) => {
