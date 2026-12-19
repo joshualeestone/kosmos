@@ -2508,8 +2508,7 @@ function check(opts) {
    and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
    `checks`: a check that keeps failing leaves the agents on the person's own Claude Code, so it has no bearing on
    whether an agent runs, and the first-run counts must not say it does. null (no row) on a board that never holds. */
-const HELD_REPEATS = 3;                     // the same failure this many times in a row asks for attention
-const HELD_STALE_MS = 24 * 60 * 60 * 1000;  // the board checks every 6 hours; a day without one asks for attention
+const HELD_REPEATS = 3;   // the same failure this many times in a row asks for attention
 const HELD_FAILED = {
   'passed-file-unreadable': 'the list of tested versions could not be read',
   'passed-file-not-understood': 'the list of tested versions could not be understood',
@@ -2521,6 +2520,9 @@ const HELD_FAILED = {
   'does-not-start-here': 'it did not start on this computer',
   'could-not-write': 'it could not be saved on this computer',
 };
+// Our own tested-versions list failing does not stop the board moving (the 3-day limit still applies), so it never
+// asks for attention.
+const HELD_OURS = new Set(['passed-file-unreadable', 'passed-file-not-understood']);
 function heldAgo(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return 'just now';
@@ -2530,39 +2532,49 @@ function heldAgo(ms) {
   return Math.floor(h / 24) + ' days ago';
 }
 function heldClaudeCheck(opts = {}) {
-  let held, fetch;
-  try { held = require('./heldclaude'); fetch = require('./heldfetch'); } catch { return null; }
-  const r = opts.heldRoot || held.root();
-  let s;
-  try { s = held.summary({ root: r }); } catch { return null; }
-  if (!s) return null;
-  const now = typeof opts.now === 'number' ? opts.now : Date.now();
-  const v = held.currentVersion(r);
-  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-  const copies = s.held + s.own === 0
-    ? 'No agent has started since the hold went on.'
-    : (s.held ? plural(s.held, 'agent runs', 'agents run') + ' the held copy of Claude Code' + (v ? ' (' + v + ')' : '') : '')
-      + (s.held && s.own ? ', ' : '')
-      + (s.own ? plural(s.own, 'agent runs', 'agents run') + ' your own' : '') + '.';
-  const n = fetch.lastNote(r);
-  const at = n ? Date.parse(n.at) : NaN;
-  if (!n || !Number.isFinite(at)) {
-    return { key: 'claude-held', state: STATE.UNKNOWN, title: 'Claude Code for your agents',
-      detail: copies + ' The board has not checked for a newer Claude Code yet.' };
-  }
-  const when = 'Checked ' + heldAgo(Math.max(0, now - at)) + ': ';
-  let what;
-  if (n.done && n.why === 'hold-limit') what = 'moved to ' + n.version + ', the newest for 3 days.';
-  else if (n.done && n.why === 'required-update') what = 'moved to ' + n.version + ' because Anthropic required it.';
-  else if (n.done) what = 'moved to ' + n.version + '.';
-  else if (n.why === 'already-held') what = 'up to date.';
-  else if (n.why === 'hold-off') what = 'the hold is off.';
-  else what = 'could not get ' + (n.version || 'a newer one') + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
-    + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-  const repeated = !n.done && Number(n.attempts) >= HELD_REPEATS;
-  const stale = now - at > HELD_STALE_MS && held.isOn(r);
-  return { key: 'claude-held', state: repeated || stale ? STATE.ATTENTION : STATE.OK, title: 'Claude Code for your agents',
-    detail: copies + ' ' + when + what + (stale ? ' That was over a day ago; the board checks every 6 hours.' : '') };
+  try {
+    const held = require('./heldclaude');
+    const fetch = require('./heldfetch');
+    const r = opts.heldRoot || held.root();
+    const s = held.summary({ root: r });
+    if (!s) return null;
+    const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());
+    const v = held.currentVersion(r);
+    const plural = (k, one, many) => k + ' ' + (k === 1 ? one : many);
+    const copies = s.held + s.own === 0
+      ? 'No agent has started since the hold went on.'
+      : s.held
+        ? plural(s.held, 'agent runs', 'agents run') + ' the held copy of Claude Code' + (v ? ' (' + v + ')' : '')
+          + (s.own ? ', ' + plural(s.own, 'agent runs', 'agents run') + ' your own' : '') + '.'
+        : plural(s.own, 'agent runs', 'agents run') + ' your own copy of Claude Code.';
+    const title = 'Claude Code for your agents';
+    if (!held.isOn(r)) {
+      return { key: 'claude-held', state: STATE.OK, title,
+        detail: copies + ' The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
+    }
+    const n = fetch.lastNote(r);
+    const at = n ? Date.parse(n.at) : NaN;
+    if (!n || !Number.isFinite(at)) {
+      return { key: 'claude-held', state: STATE.UNKNOWN, title, detail: copies + ' The board has not checked for a newer Claude Code yet.' };
+    }
+    const days = Math.round(fetch.LIMIT_MS / 86400000);
+    const every = Math.round(fetch.EVERY_MS / 3600000);
+    const ver = n.version || 'a newer one';
+    let what;
+    if (n.done && n.why === 'hold-limit') what = 'moved to ' + ver + ', the newest for ' + days + ' days.';
+    else if (n.done && n.why === 'required-update') what = 'moved to ' + ver + ' because Anthropic required it.';
+    else if (n.done) what = 'moved to ' + ver + '.';
+    else if (n.why === 'already-held') what = 'up to date.';
+    else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
+      + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
+    const repeated = !n.done && !HELD_OURS.has(n.why) && Number(n.attempts) >= HELD_REPEATS;
+    // A version waiting out its day after a lasting failure is checked without a new note, so a day and one more check
+    // can pass with nothing written; only past that is the board's checking itself late.
+    const stale = now - at > fetch.RETRY_MS + fetch.EVERY_MS;
+    return { key: 'claude-held', state: repeated || stale ? STATE.ATTENTION : STATE.OK, title,
+      detail: copies + ' Checked ' + heldAgo(Math.max(0, now - at)) + ': ' + what
+        + (stale ? ' That was over a day ago; the board checks every ' + every + ' hours.' : '') };
+  } catch { return null; }
 }
 
 /* linuxCached, linuxLid, linuxHasBattery and __clearLinuxReadingsForTests are exported for engine/machine.linux-8384.test.js. */
