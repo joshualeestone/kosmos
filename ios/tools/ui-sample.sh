@@ -685,14 +685,14 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
 # ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac the
 # process ended is xcrun's; anything it started may outlive it, writing to a file this script removes anyway. Once a
-# read has ended on a signal (the watchdog's, or the tool's own crash), xcresult_gave_up is 1 and launch_hung answers
+# read has ended with status 128 or more (the watchdog's signal, a crash, or such an exit code), xcresult_gave_up is 1 and launch_hung answers
 # false at once for the rest of the run (review 5: otherwise every red test with an allowance stop would wait out the
 # limit again).
 xcresult_gave_up=0
 xcresult_give_up() {   # said once, so a reader can tell bundles skipped from bundles read (review 7)
   [ "$xcresult_gave_up" = 1 ] && return
   xcresult_gave_up=1
-  echo "ui-sample: xcresulttool ended on a signal (its time limit, or a crash): the result bundles are not read again in this run, so a test stopped at its allowance stays a real red (kosmos#11514)"
+  echo "ui-sample: xcresulttool ended with status 128 or more (its time limit, a crash or such an exit code): the result bundles are not read again in this run, so a test stopped at its allowance stays a real red (kosmos#11514)"
 }
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
@@ -709,9 +709,10 @@ launch_hung() {   # $1 a test (Class.test)
   [ "$xcresult_gave_up" = 1 ] && return 1
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
+    [ "$xcresult_gave_up" = 1 ] && { rm -f "${tj:?}" "${aj:?}"; return 1; }   # review 8: also between bundles
     [ -d "$b" ] || continue
     # </dev/null: the callers read their test names from a here-document on stdin.
-    # A status of 128 or more: the read ended on a signal.
+    # A status of 128 or more: a signal, or an exit code that high; either way the bundles are not read again.
     with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null \
       || { [ $? -ge 128 ] && xcresult_give_up; rm -f "${tj:?}" "${aj:?}"; return 1; }
     with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null \

@@ -223,13 +223,14 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
 });
 
 // The FAIL summary, run with the block's functions and a log, as the script reaches it.
-function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null, launch1 = null, noBundle = false } = {}) {
+function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null, launch1 = null, noBundle = false, hangLaunch1 = [], env = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirs-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, logText);
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   writeBundle(dir, bundle);
   writeBundle(dir, launch1, 'result-launch1.xcresult');
+  for (const h of hangLaunch1) fs.writeFileSync(path.join(dir, 'result-launch1.xcresult', 'fx-hang-' + h), '');
   if (noBundle) fs.rmSync(path.join(dir, 'result.xcresult'), { recursive: true });
   const b = block();
   const fns = b.slice(b.indexOf('launch_words='), b.indexOf('relaunched=""'));
@@ -240,8 +241,9 @@ function failSummary(logText, { retried = '', relaunched = '', relaunchedTests =
     'retried=' + JSON.stringify(retried), 'relaunched=' + JSON.stringify(relaunched), 'relaunched_tests=' + JSON.stringify(relaunchedTests),
     summary(),
   ].join('\n');
-  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, actions ? { GITHUB_ACTIONS: 'true' } : {}) });
-  return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr };
+  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env: Object.assign({}, CLEAN_ENV, env, actions ? { GITHUB_ACTIONS: 'true' } : {}) });
+  const xc = fs.existsSync(path.join(dir, 'xc.txt')) ? fs.readFileSync(path.join(dir, 'xc.txt'), 'utf8').split('\n').filter(Boolean) : [];
+  return { out: r.stdout.split('\n').filter(Boolean), err: r.stderr, xc };
 }
 
 test('#10478: a test still red only because the app never launched is named as that, apart from a failed check', MAC_ONLY, () => {
@@ -474,9 +476,11 @@ test('#11514 item 1: after a relaunch, a try that failed there with no line is a
 
 test('#11514 item 2: tries nested under a node between them and the test are found, and judged the same way', MAC_ONLY, () => {
   const nest = (x, loose) => { const c = x.tests.testNodes[0].children[0].children[0].children[0];
-    c.children = [{ nodeType: 'Test Case Run', name: 'Run 1', children: c.children.concat(loose ? [{ nodeType: 'Failure Message', name: loose }] : []) }]; return x; };
+    c.children = [{ nodeType: 'Test Case Run', name: 'Run 1', result: 'Failed', children: c.children.concat(loose ? [{ nodeType: 'Failure Message', name: loose }] : []) }]; return x; };
   const hung = () => bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: nest(hung()) }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
+  // Review 8: a launch or allowance message repeated on the node between, beside its tries, is allowed.
+  for (const loose of [LAUNCH, HANG]) assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: nest(hung(), loose) }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', loose);
   for (const [name, bundle] of [
     ['a failed check on the node between', nest(hung(), CHECK)],
     ['a failed check in a nested try', nest(bundleFor(A, [{ words: LAUNCH }, { words: CHECK }, { words: HANG, inLaunch: true }]))],
@@ -528,6 +532,15 @@ test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, an
   assert.deepEqual(r2.xc, ['XC tests'], r2.xc.join('\n'));
   // Review 7: said once, so a reader can tell the bundles were skipped.
   assert.equal(r2.out.filter((l) => l.includes('the result bundles are not read again in this run')).length, 1, r2.out.join('\n'));
+  // Review 8: a hang in the first bundle's activities read stops the reads there: the relaunch bundle is not read.
+  const l1 = failSummary(hungLog(A) + MARK + '\n' + neverLaunched(A), { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]),
+    bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]), hangLaunch1: ['activities'], env: { UI_SAMPLE_XCRESULT_LIMIT: '2' } });
+  assert.deepEqual(l1.xc, ['XC tests', 'XC activities'], l1.xc.join('\n'));
+  assert.ok(!l1.out.some((l) => l.includes('APP DID NOT LAUNCH')), l1.out.join('\n'));
+  // The control: the same bundles, not hanging, are both read (and named, from the stop in the relaunch bundle).
+  const l1c = failSummary(hungLog(A) + MARK + '\n' + neverLaunched(A), { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]),
+    bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]), env: { UI_SAMPLE_XCRESULT_LIMIT: '2' } });
+  assert.deepEqual(l1c.xc, ['XC tests', 'XC activities', 'XC tests', 'XC activities'], l1c.xc.join('\n'));
   // The control: the same bundle, not hanging, is read and relaunched under the same limit.
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });
