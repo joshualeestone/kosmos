@@ -356,6 +356,9 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
     ['a launch timeout and a retry that passed', bundleFor(A, [{ words: LAUNCH }, null])],
     // Review 3: a stop in the launch, but the only launch failure is the background assertion, not the timeout.
     ['a stop beside a background-assertion failure, no timeout', bundleFor(A, [{ words: 'Failed to get background assertion for target app with pid 4242' }, { words: HANG, inLaunch: true }])],
+    // Review 5: a failure message on the test itself, beside its tries, that is a failed check.
+    ['a failed check on the test beside its tries', (() => { const x = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+      x.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Failure Message', name: CHECK }); return x; })()],
     ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: HANG }, { words: HANG }], [
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
   ]) {
@@ -399,4 +402,13 @@ test('#10478 launchhang review 1: after a relaunch, both bundles are read: a han
   // Neither bundle shows a stop: not decided here (the words rule is for tests with no allowance stop).
   const none = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]), bundle: bundleFor(A, [{ words: LAUNCH }, { words: ASSERTION }]) });
   assert.ok(!none.out.some((l) => l.includes('APP DID NOT LAUNCH')), none.out.join('\n'));
+});
+
+test('#10478 launchhang review 5: a test run once, with its messages on the test itself, is read the same way', MAC_ONLY, () => {
+  const one = (words) => { const x = bundleFor(A, [{ words: LAUNCH }], [[STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }]]);
+    const c = x.tests.testNodes[0].children[0].children[0].children[0]; c.children = words.map((w) => ({ nodeType: 'Failure Message', name: w })); return x; };
+  const log = [tc(A, 'started'), err(A, LAUNCH), "Test Case '-[KosmosUITests." + A.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes.", tc(A, 'failed', '420.1')].join('\n') + '\n';
+  assert.ok(failSummary(log, { bundle: one([LAUNCH, HANG]) }).out.includes('APP DID NOT LAUNCH ' + A));
+  // Its control: the same one try with a failed check among its messages.
+  assert.ok(!failSummary(log, { bundle: one([LAUNCH, HANG, CHECK]) }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
 });
