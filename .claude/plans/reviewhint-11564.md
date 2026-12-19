@@ -21,7 +21,7 @@ replies do not repeat it.
   restart forgets and the line is said once more (the safe direction).
 - Tests (`server.task-final-word-6066.test.js`): the first message since the mark carries the line (control), a later
   reply does not, the task still waits (control); and a wait switched to a review after the agent already wrote still
-  says it once. Mutation (the memory check removed): 2 red.
+  says it once. Mutation (the memory check removed): 3 red, all three #11564 tests; (the mark time out of the key): 1 red.
 
 ## Iteration 1 (review)
 The first build counted the agent's messages after the conversation's last "built" row. Two faults: a wait switched
