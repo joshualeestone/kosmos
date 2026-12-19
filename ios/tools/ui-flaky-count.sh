@@ -29,7 +29,7 @@ case "$W" in
   main) set -- --branch main ;;
   *) echo "ui-flaky-count: the third word is all, prs or main, not \"$W\"" >&2; exit 2 ;;
 esac
-ran=0; red=0; none=0; asked=0; nojob=0; apierr=0; skipped=0; neverran=0; jobsread=0; unread=0; why=""
+ran=0; red=0; none=0; asked=0; nojob=0; apierr=0; skipped=0; neverran=0; jobsread=0; unread=0; why=""; esc=""
 # Finished runs only: a queued or running one has no log, and on a busy night the newest N are all such.
 # One line a run: its id, then its branch (a tab between; a branch name holds no tab or newline).
 gh run list --repo "$R" --workflow ios.yml --status completed ${1+"$@"} --limit "$N" --json databaseId,headBranch --jq '.[] | [.databaseId, .headBranch] | @tsv' > "$T.runs" \
@@ -54,11 +54,13 @@ while IFS="$(printf '\t')" read -r id br; do
     jobsread=$((jobsread + 1))
     # kosmos#11527: gh 2.100 refuses a response with colour codes ("pass --allow-escape-sequences to output it anyway") and
     # every UI job log has them, so each read failed and was skipped unsaid: 82 jobs, 0 verdicts, exit 0. As in
-    # tools/ci-tree-reuse.sh (kosmos#9526), the flag is passed only when gh's error asks for it (an older gh has neither).
+    # tools/ci-tree-reuse.sh (kosmos#9526), the flag is passed only once gh's error has asked for it (an older gh has neither),
+    # and from then on for every log of this count, so each log is downloaded once, not refused and fetched again.
     # A log that still cannot be read is counted and said, with gh's first error line.
-    out="$(gh api "repos/$R/actions/jobs/$job/logs" 2>"$T.err")"; rc=$?
-    if [ "$rc" -ne 0 ] && grep -qF -- '--allow-escape-sequences' "$T.err"; then
-      out="$(gh api "repos/$R/actions/jobs/$job/logs" --allow-escape-sequences 2>"$T.err")"; rc=$?
+    out="$(gh api "repos/$R/actions/jobs/$job/logs" ${esc:+"$esc"} 2>"$T.err")"; rc=$?
+    if [ "$rc" -ne 0 ] && [ -z "$esc" ] && grep -qF -- '--allow-escape-sequences' "$T.err"; then
+      esc=--allow-escape-sequences
+      out="$(gh api "repos/$R/actions/jobs/$job/logs" "$esc" 2>"$T.err")"; rc=$?
     fi
     if [ "$rc" -ne 0 ]; then
       unread=$((unread + 1))
