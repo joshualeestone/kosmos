@@ -805,9 +805,9 @@ tries_carried_lines() {   # $1 a test (Class.test): false when a try of it faile
     function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
     !on { if ($0 == m) on = 1; next }
     index($0, s) { done_try(); next }
-    index($0, x) { failed = 1; said = 1; next }
-    index($0, fl) { failed = 1; done_try(); next }
-    index($0, e) { said = 1 }
+    index($0, x) { said = 1; next }
+    index($0, fl) { if (failed) done_try(); failed = 1; next }
+    index($0, e) { if (failed && said) done_try(); said = 1 }
     END { done_try(); exit bad }' "$log"
 }
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
@@ -815,7 +815,8 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
-  # kosmos#11514, kosmos#11523: the log is read try by try (a try ends at its "failed" line, or at the next "started"), from the
+  # kosmos#11514, kosmos#11523: the log is read try by try (a try ends at the next "started", at a second "failed", or at an error
+  # line after the try already failed and carried one), from the
   # relaunch mark when there is one and from the top when there is not: a try that failed ("failed" or stopped at its
   # allowance) must have carried an error line or the allowance line, and one that failed with neither (a crash) makes
   # the test a real red. A try with no result line at all (killed, #11064) is not counted as failed by this rule.
@@ -841,7 +842,11 @@ if [ "$rc" -ne 0 ]; then
   if [ "$nred" -gt 0 ]; then
     while IFS= read -r t; do
       # kosmos#11523: said, so a refusal on this rule shows in the log rather than only as a missing relaunch.
-      if ! tries_carried_lines "$t"; then echo "ui-sample: $t: a try failed with no error line, so it is a real red and is not run again (kosmos#11523)"; allgone=0; continue; fi
+      tries_carried_lines "$t"; tcl=$?
+      if [ "$tcl" -ne 0 ]; then
+        [ "$tcl" -eq 1 ] && echo "ui-sample: $t: a try failed with no error line, so it is a real red and is not run again (kosmos#11523)"
+        allgone=0; continue
+      fi
       launch_only "$t" || allgone=0
     done <<EOF
 $red
