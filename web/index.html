@@ -36598,7 +36598,7 @@ async function paintAccounts(opts) {
    is right. */
 let ACCT_FLOW_TIMER = null;
 let ACCT_FLOW_LAST = null;
-let ACCT_FLOW_SEQ = 0;   // kosmos#11265: bumped by Stop; acctFlowWatch drops a live-step answer requested before it
+let ACCT_FLOW_SEQ = 0;   // kosmos#11265: Stop bumps it before sending and after its answer; acctFlowWatch drops a live-step answer when a bump landed while that poll was out
 const ACCT_FLOW_SAY = {
   'downloading': 'Getting the sign-in ready…',
   'installing': 'Getting the sign-in ready…',
@@ -43068,7 +43068,7 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
     const st = res.ok ? await res.json().catch(() => null) : null;
-    ACCT_FLOW_SEQ += 1;   // the first bump covers polls asked before the Stop; this one, polls asked while it was out
+    ACCT_FLOW_SEQ += 1;   // a poll that answers after this bump, asked before it, is dropped too if it shows a live step
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked.
