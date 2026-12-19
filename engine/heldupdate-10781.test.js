@@ -36,6 +36,16 @@ test('the refusal screen gives the version asked for, also when a narrow pane wr
   assert.strictEqual(held.screenRequires(REFUSAL.replace('A newer version (2.1.360', 'A newer\nversion\n(2.1.360').replace('or higher) is', 'or\nhigher) is')), '2.1.360');
 });
 
+test('the refusal counts only as the last thing on the screen, and only for the held version that was started', () => {
+  assert.strictEqual(held.screenRequires(REFUSAL, '2.1.353'), '2.1.360');   // control
+  assert.strictEqual(held.screenRequires(REFUSAL, '2.1.341'), null, 'a refusal of another version (shown by the agent\'s own work)');
+  const quoted = REFUSAL + Array.from({ length: 13 }, (_, i) => 'later work line ' + i).join('\n') + '\n';
+  assert.strictEqual(held.screenRequires(quoted, '2.1.353'), null, 'the words higher up the screen, with the agent\'s work after them');
+  const blanks = REFUSAL + '\n\n\n\n\n\n\n\n\n\n\n\n\n\n';
+  assert.strictEqual(held.screenRequires(blanks, '2.1.353'), '2.1.360', 'blank lines after it do not push it out');
+  assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.1.353 or'), '2.1.353'), null, 'an ask at the refused version is not an ask');
+});
+
 test('anything else gives nothing: half the screen, an organisation minimum, a version that is not one', () => {
   assert.strictEqual(held.screenRequires('A newer version (2.1.360 or higher) is required to continue.'), null);   // no "needs an update."
   assert.strictEqual(held.screenRequires('It looks like your version of Claude Code (2.1.353) needs an update.'), null);
@@ -73,11 +83,20 @@ test('the record keeps the higher ask, takes only plain versions, and is not wri
 test('the supervisor\'s call: the dead pane\'s screen on stdin records the ask; any other screen records nothing', HOLD_OFFERED, () => {
   const cli = path.join(__dirname, 'heldclaude.js');
   const r = board('cli');
-  execFileSync(process.execPath, [cli, 'required', r], { input: 'Worked for 3m\n' });
+  held.record('ag', { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: r });
+  execFileSync(process.execPath, [cli, 'required', 'ag', r], { input: 'Worked for 3m\n' });
   assert.strictEqual(held.requiredVersion(r), null);   // control
-  execFileSync(process.execPath, [cli, 'required', r], { input: 'some output above\n' + REFUSAL });
+  execFileSync(process.execPath, [cli, 'required', 'ag', r], { input: 'some output above\n' + REFUSAL });
   assert.strictEqual(held.requiredVersion(r), '2.1.360');
+  const own = board('cli-own');
+  held.record('ag', { copy: 'own', version: '2.1.353', why: held.WHY.BELOW_REQUIRED }, { root: own });
+  execFileSync(process.execPath, [cli, 'required', 'ag', own], { input: REFUSAL });
+  assert.strictEqual(held.requiredVersion(own), null, 'an agent whose last start was the person\'s own copy is not about the held one');
+  const none = board('cli-none');
+  execFileSync(process.execPath, [cli, 'required', 'ag', none], { input: REFUSAL });
+  assert.strictEqual(held.requiredVersion(none), null, 'no record of the start, nothing decided');
   const rel = board('cli-rel');
-  execFileSync(process.execPath, [cli, 'required', 'relative/folder'], { input: REFUSAL, cwd: path.dirname(rel) });
+  held.record('ag', { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: rel });
+  execFileSync(process.execPath, [cli, 'required', 'ag', 'relative/folder'], { input: REFUSAL, cwd: path.dirname(rel) });
   assert.strictEqual(held.requiredVersion(rel), null);   // a folder that is not absolute is never used
 });
