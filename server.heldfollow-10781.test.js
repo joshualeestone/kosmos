@@ -26,6 +26,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_SYSTEMD_DIR = nodePath.join(process.env.AGENT_WORKFORCE_LAUNCH, 'systemd', 'user');
 process.env.AGENT_WORKFORCE_PROJECTS = nodePath.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = nodePath.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_TRASH = nodePath.join(SANDBOX, 'trash');   // Delete what is left moves files here, never the real Trash
 const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
 for (const b of [CLAUDE_BIN, TMUX_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -40,6 +41,7 @@ const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
 create.setRunner(fakeRun);
 require('./engine/remove').setRunner(fakeRun);
+require('./engine/delete-leftover').setRunner(fakeRun);
 
 function born(name, runner = 'claude') {
   fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
@@ -62,6 +64,7 @@ test.after(() => {
   try { server.close(); } catch { /* the port is going away anyway */ }
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
+  require('./engine/delete-leftover').setRunner(null);
 });
 const get = async (name) => { const r = await fetch(base + '/api/agent/' + encodeURIComponent(name) + '/claude-follow'); return { status: r.status, body: await r.json() }; };
 const post = async (name, body) => {
@@ -116,7 +119,7 @@ test('an agent that does not run Claude Code is never offered the choice, and se
 function pagePaint() {
   const vm = require('node:vm');
   const html = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
-  const i = html.indexOf('let FOLLOW_PAINT = 0, FOLLOW_SAVING = null;');
+  const i = html.indexOf('let FOLLOW_PAINT = 0;');
   const j = html.indexOf('\nasync function paintModelPicker', i);
   assert.ok(i >= 0 && j > i, 'paintFollowRow is in the page');
   const el = (extra) => Object.assign({ hidden: true, disabled: false, textContent: '', onclick: null, attrs: {},
@@ -158,6 +161,19 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   await btn.onclick();
   assert.equal(ctx.posts.length, before, 'a second press while saving sends nothing');
   release(); await first; ctx.fetch = slow;
+  // One agent's save in flight never blocks another agent's switch.
+  let holdA; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  ctx.fetch = async (u, o) => { if (o && o.method === 'POST' && u.includes('/ava/')) await new Promise((ok) => { holdA = ok; }); return slow(u, o); };
+  const aSaving = btn.onclick();
+  const bo = card('bo'); ctx.CURRENT = bo;
+  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  await ctx.paintFollowRow(bo);
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'another agent\'s switch is not marked busy');
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  await btn.onclick();
+  assert.ok(ctx.posts.at(-1).url.includes('/bo/'), 'and it saves');
+  holdA(); await aSaving; ctx.fetch = slow; ctx.CURRENT = ava;
+  ctx.answers.push({ status: 200, body: { offered: true, on: false } }); await ctx.paintFollowRow(ava);
   // A save that lands after the panel has moved to another agent leaves that agent's switch and words alone.
   let late; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
   ctx.fetch = async (u, o) => { await new Promise((ok) => { late = ok; }); return slow(u, o); };
@@ -226,12 +242,25 @@ test('#10781 4a: the real removal keeps the choice, so Put back brings the agent
   assert.ok(out && out.ok !== false, 'fixture: the removal ran: ' + JSON.stringify(out));
   assert.equal(held.read('rem'), null, 'CONTROL: the removal did run heldclaude\'s forget (the record is gone)');
   assert.equal(held.follows('rem'), true, 'the choice is still there for Put back');
+  const gone = require('./engine/delete-leftover').del('rem', { unchecked: true, platform: 'darwin', typed: 'rem' });
+  assert.ok(gone && gone.outcome !== 'refused', 'fixture: Delete what is left ran: ' + JSON.stringify(gone));
+  assert.equal(held.follows('rem'), false, 'deleting what is left clears the choice');
+});
+
+test('#10781 4a: a new agent that takes a name does not inherit an old choice for it', { skip: HOLD_OFFERED }, async () => {
+  hold(true);
+  assert.equal(held.setFollow('neo', true), true, 'a choice left under the name (its old agent gone outside Kosmos)');
+  assert.equal(held.setFollow('kept', true), true);
+  const out = await create.createAgent({ name: 'neo', role: 'ea' });
+  assert.ok(create.readJob('neo'), 'fixture: the agent was made: ' + JSON.stringify(out && (out.outcome || out.because)));
+  assert.equal(held.follows('neo'), false, 'the new agent starts with no choice');
+  assert.equal(held.follows('kept'), true, 'CONTROL: another name\'s choice is untouched');
 });
 
 test('#10781 4a: a save that fails is a 500; another website\'s read is refused; a world session\'s name is not an agent here', { skip: HOLD_OFFERED }, async () => {
   hold(true);
   born('wes');
-  fs.rmSync(nodePath.join(R, 'follow.json'), { force: true });   // left by the removal test above
+  fs.rmSync(nodePath.join(R, 'follow.json'), { force: true });   // left by an earlier test
   fs.mkdirSync(nodePath.join(R, 'follow.json'), { recursive: true });   // a folder where the file goes: the save fails
   try {
     const p = await post('wes', { on: true });
