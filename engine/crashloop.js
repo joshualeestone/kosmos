@@ -108,10 +108,11 @@ function noteDeliberate(sessionName, now = Date.now()) {
 function diedFileFor(sessionName) { return path.join(dir(), store.safeKey(sessionName) + '.died'); }
 
 /* Review 1: the agent was removed, or a new one is being made under its name: its runs go with it, so a new agent
-   never inherits "Keeps stopping" from the last one; nor (kosmos#8988) the last one's death as its restart line. */
+   never inherits "Keeps stopping" from the last one; nor (kosmos#8988) the last one's death as its restart line; nor
+   (kosmos#10781 slice 3b) the screen a held start kept, which holds its last lines (bin/agent-supervisor.sh). */
 function forget(sessionName) {
   let ok = true;
-  for (const f of [fileFor(sessionName), diedFileFor(sessionName)]) {
+  for (const f of [fileFor(sessionName), diedFileFor(sessionName), path.join(dir(), store.safeKey(sessionName) + '.screen')]) {
     try { fs.rmSync(f, { force: true }); } catch { ok = false; }
   }
   return ok;

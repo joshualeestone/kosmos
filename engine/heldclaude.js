@@ -93,7 +93,7 @@ const REFUSED = /needs an update\. A newer version \((\d+\.\d+\.\d+) or higher\)
 const TAIL = 12;
 function screenRequires(text, held) {
   const lines = String(text == null ? '' : text).split('\n').filter((l) => l.trim());
-  const flat = lines.slice(-TAIL).join(' ').replace(/\s+/g, ' ');   // a narrow pane wraps the lines anywhere
+  const flat = lines.slice(-TAIL).join(' ').replace(/\s+/g, ' ');   // the refusal is several lines; tmux -J has joined wrapped ones
   const m = flat.match(REFUSED);
   if (!m) return null;
   if (held !== undefined) {
@@ -102,17 +102,18 @@ function screenRequires(text, held) {
   }
   return cmp(m[1], held || '0') > 0 ? m[1] : null;   // an ask at or below the version refused is not an ask
 }
-/* The version Anthropic last asked for, or null (none, unreadable, or not a plain version). */
+const THREE = /^\d+\.\d+\.\d+$/;   // Claude Code's versions: the only shape heldfetch can fetch
+/* The version Anthropic last asked for, or null (none, unreadable, or not a three-part version). */
 function requiredVersion(r) {
   try {
     const v = String(JSON.parse(fs.readFileSync(path.join(r, 'required.json'), 'utf8')).version);
-    return VERSION.test(v) ? v : null;
+    return THREE.test(v) ? v : null;
   } catch { return null; }
 }
 /* Records it, keeping the higher of this and any earlier ask. Only while the hold is on: a board that never holds
    gains no files. -> true when written or already recorded. */
 function markRequired(r, v, now = Date.now()) {
-  if (!/^\d+\.\d+\.\d+$/.test(String(v)) || !isOn(r)) return false;   // three parts: the only shape heldfetch can fetch
+  if (!THREE.test(String(v)) || !isOn(r)) return false;
   const had = requiredVersion(r);
   if (had && cmp(had, v) >= 0) return true;
   try { save(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(now).toISOString() }) + '\n', 0o600); return true; }

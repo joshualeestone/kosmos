@@ -597,3 +597,12 @@ test('#10781 3b: an ask whose version is not offered yet is kept (agents stay of
   const again = await refresh(r, stand({ latest: null, passed: { version: '2.1.353' }, manifestFor: MAN('2.1.360') }));
   assert.equal(again.why, hf.WHY.REQUIRED, 'once offered, it is fetched');
 });
+
+test('#10781 3b: a passed version high enough but failing for a lasting reason is passed over, like latest', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '2.1.360');
+  const bad = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.361' }, manifestFor: MAN('2.1.361') }), { verify: () => false });
+  assert.deepEqual([bad.why, bad.version], [hf.WHY.UNSIGNED, '2.1.361'], 'CONTROL: the passed version was tried and failed');
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.361' }, manifestFor: MAN('2.1.362') }));
+  assert.deepEqual([out.done, out.why, out.version], [true, hf.WHY.REQUIRED, '2.1.362'], JSON.stringify(out));
+});
