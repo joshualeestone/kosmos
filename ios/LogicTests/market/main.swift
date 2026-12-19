@@ -102,6 +102,10 @@ check(M.scanStillRunning(Data(#"{"scanning":true,"importable":[]}"#.utf8)), "a p
 check(M.scanBounds(Data(#"{"importable":[],"bounded":{"importable":true,"tccUnavailable":true}}"#.utf8)) == (true, true), "what the scan could not cover is said")
 check(M.scanBounds(Data(#"{"importable":[]}"#.utf8)) == (false, false), "a whole scan says nothing more")
 check(!M.scanStillRunning(Data(#"{"scanning":false,"importable":[]}"#.utf8)) && !M.scanStillRunning(Data(#"{"importable":[]}"#.utf8)), "a complete scan is not")
+// The store asks the list again only while the board is still downloading its catalogue (503).
+check(M.storeStillPreparing(503), "a 503 list is asked again")
+check(!M.storeStillPreparing(200) && !M.storeStillPreparing(404) && !M.storeStillPreparing(500), "a 404 or 500 is a failure, not a wait")
+check(M.storeRetries > 0 && UInt64(M.storeRetries) * M.storeRetryNanos >= 20_000_000_000, "the store waits at least 20 s for a fresh board")
 if case .failure(let r)? = M.parseImported(Data(#"{"ok":false,"because":"That file is not one we found."}"#.utf8)) { check(r.because == "That file is not one we found.", "a refusal says why") } else { check(false, "a refusal says why") }
 if case .success(let a)? = M.parseImported(Data(#"{"ok":true,"name":"ada","displayName":"Ada","instructions":"You are Ada.","provider":"OpenAI"}"#.utf8)) {
     check(a.name == "ada" && a.label == "Ada" && a.instructions == "You are Ada." && a.provider == "openai", "an import's fields")
