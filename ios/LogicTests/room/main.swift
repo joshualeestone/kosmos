@@ -3412,6 +3412,12 @@ do {
     check(marks(newest(sent, page([post(1)], ok: false))) == ["m1": "m5"], "not even when its copy of the post carries none")
     let after = earlier(page([post(0, "dana")], older: 3), newest(overlap, page([], ok: false)))
     check(marks(after) == ["m1": "m9"], "nor does the read after it lose the board's own mark: \(marks(after))")
+    // Review 2: the board joined m3 to m4 (m3 corrects m2, m4 corrects m1, neither held). An ok:false read brings m3 without
+    // the board's word; the next good read, which does not bring m3, must still have it.
+    let partial = newest(joined, page([post(3, corrects: 2), post(4, corrects: 1)], older: 5, ok: false))
+    check(marks(partial) == ["m3": "m4"], "an ok:false copy without the board's word keeps the mark: \(marks(partial))")
+    let good = newest(partial, page([post(4, corrects: 1), post(5, "dana")], older: 8))
+    check(marks(good) == ["m3": "m4"], "and the good read after it, without m3, still has it: \(marks(good))")
     // The archive: the board's mark as sent, its post in the live room
     check(marks(Board.mergeEarlier(page([post(1, by: 90)]).rows, under: page([post(2, by: 91)]).rows)) == ["m1": "m90", "m2": "m91"], "an archive page's marks stay as sent")
 
