@@ -463,6 +463,35 @@ test('#10781 3a: after a failed refresh a newer passed version is not traded for
   assert.deepEqual([out.why, held.currentVersion(r)], [hf.WHY.DONE, '2.1.358'], 'the older limit version was fetched instead: ' + JSON.stringify(out));
 });
 
+test('#10781 3a: a version out 3 days that cannot be had gives way to latest', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const st = () => stand({ latest: '2.1.358', manifestFor: { '2.1.358': MANIFEST('2.1.358') }, manifestStatus: 404 });   // 2.1.355 was pulled
+  assert.deepEqual(Object.values((({ why, version }) => ({ why, version }))(await refresh(r, st()))), [hf.WHY.NO_MANIFEST, '2.1.355'], 'CONTROL: the first try is the version out 3 days');
+  const out = await refresh(r, st(), { now: NOW + 1 });
+  assert.equal(out.why, hf.WHY.LIMIT, 'a pulled version out 3 days held the board: ' + JSON.stringify(out));
+  assert.equal(held.currentVersion(r), '2.1.358');
+});
+
+test('#10781 3a: a held program whose repair keeps failing is rescued by a due limit', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351' });   // its program is gone
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const st = () => stand({ latest: '2.1.356', manifestFor: { '2.1.356': MANIFEST('2.1.356') }, manifestStatus: 404 });
+  const first = await refresh(r, st());
+  assert.deepEqual([first.why, first.version], [hf.WHY.NO_MANIFEST, '2.1.351'], 'CONTROL: the repair is tried first');
+  const out = await refresh(r, st(), { now: NOW + 1 });
+  assert.equal(out.why, hf.WHY.LIMIT, 'a failing repair held the board: ' + JSON.stringify(out));
+  assert.equal(held.currentVersion(r), '2.1.356');
+});
+
+test('#10781 3a: a lasting-failure record dated in the future does not hold a version', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const at = new Date(NOW + 30 * DAY).toISOString();
+  fs.writeFileSync(path.join(r, 'refresh.json'), JSON.stringify({ at, done: false, why: hf.WHY.CHECKSUM, version: '2.1.351', lasting: { version: '2.1.351', why: hf.WHY.CHECKSUM, at }, lastingBy: { '2.1.351': { why: hf.WHY.CHECKSUM, at } } }));
+  const out = await refresh(r, stand());
+  assert.equal(out.done, true, 'a future-dated wait held the version: ' + JSON.stringify(out));
+});
+
 test('#10781 3a: with the hold off, latest is never asked', async () => {
   const r = board({ on: false, current: '2.1.351', versions: ['2.1.351'] });
   const s = stand({ latest: '2.1.400' });
