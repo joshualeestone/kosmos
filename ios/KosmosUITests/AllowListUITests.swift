@@ -23,6 +23,7 @@ final class AllowListUITests: XCTestCase {
     private func said(_ row: XCUIElement) -> String { row.exists ? "'\(row.label)'" : "a row is missing" }
 
     func testEveryComputerIsListedAndAskedOneByOne() {
+        var spareTaps = 1   // for both appearances together (kosmos#11526, at the tap)
         for dark in [false, true] {
             let app = launch(dark: dark)
             let look = dark ? "dark" : "light"
@@ -53,13 +54,22 @@ final class AllowListUITests: XCTestCase {
             skip.tap()
             let next = app.descendants(matching: .any)["allow-row-Studio Mac"]
             let asked = app.descendants(matching: .any)["allow-row-10102026"]
-            let moved = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac."), object: next)
-            // kosmos#11526: 5 s was missed once in 42 tries, and the log could not say why. One tap only, since a second
-            // would hide a Skip that needs two. Both rows change together, so 10102026 still asked after 20 s means
-            // Skip did not act (broken, or the tap was lost) or the app stalled; the test cannot tell which.
-            let done = XCTWaiter().wait(for: [moved], timeout: 20) == .completed
-            XCTAssertTrue(done, "\(look): the asking did not move on 20 s after one tap on Skip. 10102026: \(said(asked)). Studio Mac: \(said(next)).")
+            func moved() -> Bool {
+                XCTWaiter().wait(for: [XCTNSPredicateExpectation(
+                    predicate: NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac."), object: next)], timeout: 20) == .completed
+            }
+            // kosmos#11526: on an overloaded simulator iOS can cancel a tap after it has reached the app (1 of 121 recorded
+            // on a hosted Mac), and Skip then rightly does nothing. So one tap may be made again, in the whole test: a Skip
+            // that needs two taps needs them in both appearances, and still fails. Only while both rows are unchanged, so a
+            // tap that did work is never followed by one on the next computer's Skip.
+            var done = moved()
+            if !done, spareTaps > 0, asked.exists, asked.label == rows["10102026"], next.exists, next.label == rows["Studio Mac"] {
+                spareTaps -= 1
+                print("AllowListUITests: \(look): nothing moved 20 s after a tap on Skip; tapping once more")
+                skip.tap()
+                done = moved()
+            }
+            XCTAssertTrue(done, "\(look): the asking did not move on 20 s after a tap on Skip (\(spareTaps) spare left). 10102026: \(said(asked)). Studio Mac: \(said(next)).")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-10102026"].label, "10102026, Skipped",
                            "\(look): the skipped computer is not marked Skipped")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-Attic"].label, "Attic, Offline, ask later",
