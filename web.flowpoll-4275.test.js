@@ -38,7 +38,7 @@ function el(id) {
  * interval and fetch faked. `connect` is what GET /api/connect answers; `start` is
  * what POST /api/connect/start answers.
  */
-function harness({ start, connect, cloud = false, words = false }) {
+function harness({ start, connect, cloud = false, words = false, gate = {} }) {
   const els = new Map();
   const document = {
     activeElement: null,
@@ -49,7 +49,12 @@ function harness({ start, connect, cloud = false, words = false }) {
   const polls = { n: 0 };
   const fetch = async (url) => {
     if (url === '/api/connect/start') return { ok: true, json: async () => start };
-    if (url === '/api/connect') { polls.n += 1; return { ok: true, json: async () => connect }; }
+    if (url === '/api/connect') {
+      polls.n += 1;
+      const snap = { ...connect };   // what the engine said when the poll was asked
+      if (gate.hold) await gate.hold;   // kosmos#11265: a test can hold an answer in flight
+      return { ok: true, json: async () => snap };
+    }
     throw new Error('unexpected fetch ' + url);
   };
   const setInterval = (fn) => { const id = nextId++; timers.set(id, fn); return id; };
@@ -67,7 +72,8 @@ function harness({ start, connect, cloud = false, words = false }) {
     lift(SCRIPT, 'signinOpensNoBrowserHere'),
     lift(SCRIPT, 'acctClaudePaintUrl'),
     lift(SCRIPT, 'acctFlowPaint'), lift(SCRIPT, 'acctFlowWatch'), lift(SCRIPT, 'acctAddStart'),
-    'return { acctAddStart, acctFlowWatch, acctFlowPaint };',
+    // kosmos#11265: what the Stop handler leaves behind (its two writes are pinned by source below).
+    'return { acctAddStart, acctFlowWatch, acctFlowPaint, bumpSeq: () => { ACCT_FLOW_SEQ += 1; }, forgetLast: () => { ACCT_FLOW_LAST = null; } };',
   ].join('\n');
   const page = new Function(
     'document', 'fetch', 'setInterval', 'clearInterval', 'ACCT_FLOW_SAY', 'acctPick', 'acctClaudeShowSub',
@@ -243,4 +249,65 @@ test('kosmos#4903 S5 review 1: a link that arrives on the SAME phase still lands
   assert.equal(row().hidden, true, 'review 2: the link stayed while Claude was finishing (a second press starts a second sign-in)');
   h.page.acctFlowPaint({ phase: 'connected', url: 'https://claude.com/oauth?state=two' });
   assert.equal(row().hidden, true, 'the link stayed after the sign-in ended');
+});
+
+/* kosmos#11265: a poll answer asked for before a Stop and read after it. A live-step answer is dropped (read as current,
+   it cleared the could-not-confirm line); a connected one still lands. */
+const UNSURE = 'Kosmos could not confirm the sign-in stopped. What shows here next is where it really is.';
+async function heldPoll({ answer, bump }) {
+  const gate = {};
+  const connect = { phase: 'signin-awaiting-code' };
+  const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
+  await h.page.acctAddStart(true);
+  assert.equal(h.timers.size, 1, 'the live sign-in is polled');
+  let release;
+  gate.hold = new Promise((ok) => { release = ok; });
+  const inFlight = h.tick();          // asked now, answered later
+  await new Promise((ok) => setImmediate(ok));
+  gate.hold = null;
+  Object.assign(connect, answer);     // the engine moves on; the held answer keeps what it read
+  if (bump) h.page.bumpSeq();
+  h.page.forgetLast();                // the Stop handler resets the key in both cases
+  h.document.getElementById('acct-add-note').textContent = UNSURE;
+  release();
+  await inFlight;
+  return h;
+}
+
+test('kosmos#11265: a live-step answer asked for before a Stop does not clear the could-not-confirm line', async () => {
+  const h = await heldPoll({ answer: { phase: 'idle' }, bump: true });
+  assert.equal(h.document.getElementById('acct-add-note').textContent, UNSURE);
+});
+
+test('kosmos#11265 CONTROL: without the Stop, the same held answer is read as current and clears the line', async () => {
+  const h = await heldPoll({ answer: { phase: 'idle' }, bump: false });
+  assert.equal(h.document.getElementById('acct-add-note').textContent, '');
+});
+
+test('kosmos#11265: a connected answer asked for before a Stop still lands', async () => {
+  const gate = {};
+  const connect = { phase: 'signin-awaiting-code' };
+  const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
+  await h.page.acctAddStart(true);
+  connect.phase = 'connected';        // asked after the sign-in finished, answered after the Stop
+  let release;
+  gate.hold = new Promise((ok) => { release = ok; });
+  const inFlight = h.tick();
+  await new Promise((ok) => setImmediate(ok));
+  gate.hold = null;
+  h.page.bumpSeq();
+  h.page.forgetLast();
+  release();
+  await inFlight;
+  assert.match(h.document.getElementById('acct-add-note').innerHTML, /Connected/);
+});
+
+test('kosmos#11265: the Stop handler bumps ACCT_FLOW_SEQ before sending and again after the answer', () => {
+  const at = SCRIPT.indexOf("getElementById('acct-cancel').addEventListener");
+  assert.ok(at > 0, 'the Stop handler was not found');
+  const body = SCRIPT.slice(at, SCRIPT.indexOf('\n});', at));
+  const send = body.indexOf("fetch('/api/connect/cancel'");
+  const bumps = [...body.matchAll(/ACCT_FLOW_SEQ \+= 1/g)].map((m) => m.index);
+  assert.equal(bumps.length, 2, 'expected two bumps, found ' + bumps.length);
+  assert.ok(bumps[0] < send && bumps[1] > send, 'one bump before the request and one after it');
 });

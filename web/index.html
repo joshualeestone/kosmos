@@ -43068,7 +43068,7 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
     const st = res.ok ? await res.json().catch(() => null) : null;
-    ACCT_FLOW_SEQ += 1;
+    ACCT_FLOW_SEQ += 1;   // the first bump covers polls asked before the Stop; this one, polls asked while it was out
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked.

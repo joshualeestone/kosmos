@@ -245,9 +245,9 @@ function chk(ok, label, extra) {
     chk(await read5, 'arm 3a5 control: the held answer reached the page');
     const connected5 = await p.waitForFunction(() => /Connected/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(connected5, 'arm 3a5: a pre-Stop connected answer still says Connected', JSON.stringify(await p.textContent('#acct-add-note')));
-    pollsHeld = false;
     await p.click('#acct-success-close').catch(() => {});
     await p.waitForTimeout(300);
+    pollsHeld = false;   // here, not inside the arm, so a failed 3a5 assertion cannot leave later arms' polls held
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
