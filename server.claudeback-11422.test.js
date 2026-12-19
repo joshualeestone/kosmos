@@ -32,6 +32,9 @@ const accounts = require('./engine/accounts');
 const connect = require('./engine/connect');
 const runners = require('./engine/runners');
 const { start, server } = require('./server');
+const { skipOnWin32 } = require('./test-support/skip-on-win32');
+// accounts.prepareDir links the history with a plain symlink, which needs elevation on Windows; the arms that set a folder up skip there.
+const NEEDS_SYMLINK = skipOnWin32('accounts.prepareDir links the shared history with a plain symlink, which needs elevation on the Windows runner');
 
 const realResolveBin = runners.resolveBin;
 let base;
@@ -68,7 +71,7 @@ function claudeFolder(name, config = { hasCompletedOnboarding: true }, home = HO
   const dir = path.join(home, name);
   fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
   fs.mkdirSync(dir, { recursive: true });
-  fs.symlinkSync(path.join(HOME, '.claude', 'projects'), path.join(dir, 'projects'));
+  fs.symlinkSync(path.join(HOME, '.claude', 'projects'), path.join(dir, 'projects'), 'junction');   // a junction needs no elevation on Windows
   fs.writeFileSync(path.join(dir, '.claude.json'), typeof config === 'string' ? config : JSON.stringify(config));
   CLEAN.push(dir);
   return dir;
@@ -122,7 +125,7 @@ test('#11422 the folder is found however the page spells it, and signed in to un
   const dir = claudeFolder('.claude-work11');
   agentOn('back-eleven', 'claude', dir);
   const alias = path.join(mk('spelled'), 'work11');
-  fs.symlinkSync(dir, alias);
+  fs.symlinkSync(dir, alias, 'junction');
   CLEAN.push(path.dirname(alias));
   const r = await signIn(alias);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -161,7 +164,7 @@ test('#11422 a folder Kosmos does not look in is not offered a sign-in that woul
   assert.equal((await signIn(dir)).status, 400);
 });
 
-test('#11422 an account folder that is gone is set up again, sharing this computer\'s history, before the sign-in', async () => {
+test('#11422 an account folder that is gone is set up again, sharing this computer\'s history, before the sign-in', { skip: NEEDS_SYMLINK }, async () => {
   const dir = claudeFolder('.claude-work6');
   agentOn('back-gone', 'claude', dir);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -170,7 +173,7 @@ test('#11422 an account folder that is gone is set up again, sharing this comput
   assert.equal(accounts.sharesMemory(dir, false), true);
 });
 
-test('#11422 a folder that lost only its link to the history gets it back before the sign-in', async () => {
+test('#11422 a folder that lost only its link to the history gets it back before the sign-in', { skip: NEEDS_SYMLINK }, async () => {
   const dir = claudeFolder('.claude-work7');
   agentOn('back-nolink', 'claude', dir);
   fs.rmSync(path.join(dir, 'projects'));
@@ -179,7 +182,7 @@ test('#11422 a folder that lost only its link to the history gets it back before
   assert.equal(accounts.sharesMemory(dir, false), true);
 });
 
-test('#11422 a folder named in a way Kosmos would not name one is set up itself, never the account its name resembles', async () => {
+test('#11422 a folder named in a way Kosmos would not name one is set up itself, never the account its name resembles', { skip: NEEDS_SYMLINK }, async () => {
   const other = claudeFolder('.claude-my-work', { oauthAccount: { emailAddress: 'other@example.com' } });
   const dir = claudeFolder('.claude-my_work');
   agentOn('back-oddname', 'claude', dir);
