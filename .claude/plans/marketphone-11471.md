@@ -13,7 +13,8 @@ main once that branch merges.
   screen and just take them straight to the agent marketplace"). The store then reads the layout (GET /api/market/layout)
   and the list (GET /api/teams/seeded?modules=1) together, under its loading mark. Otherwise the first screen stays the
   existing chooser (What would you like to create?). That covers a switch that is off (the default until #11111), an
-  older board, and an unread switch. Until the switch is on, the only change a person sees is
+  older board, and an unread switch. A board that has the switch but predates the layout route answers 404 for the
+  layout: that is an older board too, so the store gives way to the chooser rather than a failure Try again cannot mend. Until the switch is on, the only change a person sees is
   a short loading mark (at most 4 s, usually one quick read) before the chooser.
 - The marketplace (MarketView.swift), drawn as the approved pictures (Files, marketplace-11471-iphone):
   - a large "New agent" title, and a Teams | Single agents switch;
@@ -43,7 +44,7 @@ main once that branch merges.
   for the store. After 4 s, or once the switch is off or unread, it shows the chooser for that sheet, and a later answer
   does not replace it.
 - With the switch on, a fresh board answers 503 for the list while it downloads its catalogue: the store asks again
-  every 2 s for about 30 s (Market.storeRetries), still loading. If the layout or the list cannot be read, the store
+  every 2 s for about 30 s (Market.storeRetries), still loading, once the layout has read. If the layout or the list cannot be read, the store
   says "Kosmos could not load the agent marketplace." with Try again. Rejected: falling back to the chooser (Josh
   wants that screen gone). Weakest premise: 30 s covers a catalogue download on a slow link; past that the person
   presses Try again.
