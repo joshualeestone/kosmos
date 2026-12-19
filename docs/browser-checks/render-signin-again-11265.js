@@ -37,6 +37,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 
 const SHOTS = process.env.SHOTS || '';
+const HOLD_SETTLE_MS = 1500;   // after holding polls: a poll answered just before the hold is read first (they come each second)
 const fail = [];
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
@@ -63,6 +64,7 @@ function chk(ok, label, extra) {
     let cancelFails = false;    // true: the stop request never reaches Kosmos
     let cancelRefused = false;  // true: another Kosmos window owns the sign-in, so the engine answers with its live phase
     let cancelErrors = false;   // true: the engine stops the sign-in but answers 500 (it failed tidying up)
+    let pollsHeld = false;      // true: polls answer 503, which the page treats as a missed poll (no verdict)
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
     await p.route('**/api/connect/cancel', (route) => {
       if (cancelFails) return route.abort();
@@ -71,7 +73,9 @@ function chk(ok, label, extra) {
       if (cancelEnds) phase = 'idle';
       return route.fulfill({ json: { phase: 'idle' } });   // the engine's own answer to a stop
     });
-    await p.route(/\/api\/connect(\?.*)?$/, (route) => route.fulfill({ json: { phase } }));
+    await p.route(/\/api\/connect(\?.*)?$/, (route) => (pollsHeld
+      ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
+      : route.fulfill({ json: { phase } })));
     await p.route('**/api/first-run', async (route) => {
       try {
         const res = await route.fetch();
@@ -172,11 +176,16 @@ function chk(ok, label, extra) {
 
     // Arm 3a3: the engine stops the sign-in but answers with an error. The box claims nothing it cannot know (not
     // "still waiting"), and the poll then shows the sign-in has ended, which empties the field.
+    // kosmos#11265: polls are held from just before Stop until the error answer's words have been read. Otherwise a poll
+    // that reads the ended sign-in first rightly turns the line into Stopped before it is read (the 0.8.67 re-cut red).
     cancelErrors = true;
+    pollsHeld = true;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
     await p.click('#acct-cancel');
     const unsureSaid = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsureSaid, 'arm 3a3: an error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
     chk(!/still waiting/.test(await p.textContent('#acct-add-note')), 'arm 3a3: and does not say the sign-in is still waiting');
+    pollsHeld = false;
     chk(await flowGone(), 'arm 3a3: the next poll shows the sign-in ended');
     chk(await codeVal() === '', 'arm 3a3: and the ended sign-in empties the field', JSON.stringify(await codeVal()));
     const settled = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
