@@ -15,8 +15,8 @@
 # with the same start time, so a job is counted once by its name and start time, and one that never got a runner is not
 # counted. The job word "all-ui" reads the four UI jobs together ("ui tests ..." and "uikit list ..." halves).
 # A job whose simulator never started is a red with no test named.
-# kosmos#11527: a job log that cannot be read is counted and said on stderr with gh's error; when jobs ran and NO log could
-# be read it ends 3, since its lines would count nothing. Ends 1 when the list of runs cannot be read, 2 on a wrong word.
+# kosmos#11527: a job log that cannot be read is counted and said on stderr with gh's error; it ends 3 when jobs ran and NO
+# log could be read, or runs were listed and NO job list could be read, since its lines would count nothing. Ends 1 when the list of runs cannot be read, 2 on a wrong word.
 set -u
 R=joshualeestone/kosmos; N="${1:-10}"; J="${2:-ui tests (sample board) 1/2}"; W="${3:-all}"; A="${4:-every}"; T="$(mktemp)"; trap 'rm -f "$T" "$T.runs" "$T.err"' EXIT
 case "$A" in
@@ -82,13 +82,15 @@ while IFS="$(printf '\t')" read -r id br; do
 done < "$T.runs"
 JL="$J"; NJ="no job named \"$J\""; [ "$J" = all-ui ] && { JL="the four UI jobs"; NJ="none of the four UI jobs"; }
 echo "$W, $A attempt: asked $N, read $((asked - apierr)) runs; $jobsread jobs that ran: $ran with a verdict, $red red; $none with no verdict (cancelled, timed out, stopped early, or a failed build); $unread whose log could not be read"
-[ "$unread" -gt 0 ] && echo "ui-flaky-count: $unread of $jobsread job logs could not be read, so this count leaves them out; gh said: ${why:-nothing}" >&2
+[ "$unread" -gt 0 ] && echo "ui-flaky-count: $unread of $jobsread job logs could not be read, so this count leaves them out; gh said, for the first: ${why:-nothing}" >&2
 [ "$neverran" -gt 0 ] && echo "$neverran jobs never started (cancelled in the queue) and are not counted"
 [ "$skipped" -gt 0 ] && echo "$skipped jobs in $asked runs skipped \"$JL\" (not tested in that run: uibuild did not succeed, kosmos#8993)"
 [ "$nojob" -gt 0 ] && echo "$nojob of $asked runs had $NJ (a run from before a split, or one whose halves never started and so may not be listed by name: uibuild did not succeed or did not run, or main skipped a tree its pull request run had tested, kosmos#9889)"
 [ "$apierr" -gt 0 ] && echo "$apierr of $asked runs: their job list could not be read"
 # "<times> <FLAKY|STILLRED|RELAUNCHED|NOTE> <what> (on <n> branches)", most often first.
 awk -F'\t' '{ n[$1]++; if (!seen[$1 FS $2]++) b[$1]++ } END { for (k in n) printf "%4d %s (on %d branch%s)\n", n[k], k, b[k], (b[k] == 1 ? "" : "es") }' "$T" | sort -k1,1nr -k2
-# kosmos#11527: jobs ran and not one log was read, so the lines above count nothing. Never a 0 that reads as no flakes.
+# kosmos#11527: nothing was read, so the lines above count nothing: jobs ran and not one log was read, or runs were
+# listed and not one job list was read.
 [ "$jobsread" -gt 0 ] && [ "$unread" -eq "$jobsread" ] && { echo "ui-flaky-count: no job log could be read, so there is no count" >&2; exit 3; }
+[ "$asked" -gt 0 ] && [ "$apierr" -eq "$asked" ] && { echo "ui-flaky-count: no run's job list could be read, so there is no count" >&2; exit 3; }
 exit 0
