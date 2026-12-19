@@ -261,6 +261,9 @@ const HOST_BRANCH_EXCLUDED = {
 const ALL_SKIP_OK = {
   // kosmos#10781 slice 3b: all 4 tests skip on Windows (windows shard 1, run 50444494213, PR #11506).
   'supervisor.heldupdate-10781.test.js': 'it runs the supervisor (bin/agent-supervisor.sh) and a real tmux through /bin/bash, which Windows does not have; the hold is not offered on Windows in this slice',
+  // kosmos#11421: its one test skips on Windows (windows shard 4 on PR #11495). The order it guards (nothing is made before
+  // OpenAI answers) runs here in engine/openaiaccounts.test.js, whose #11421 tests use a node stand-in codex.
+  'server.keyfirst-11421.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: the stand-in codex is a shell script, which Windows cannot run by name',
   // kosmos#11389: all 7 tests skip on Windows (windows shard 3 on PR #11462); the Windows CLI's own arms are
   // tools.windows-kosmos-cli-accountkey-11389.test.js, which runs here.
   'cli.accountkey-11389.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
