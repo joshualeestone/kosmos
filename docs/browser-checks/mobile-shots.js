@@ -260,12 +260,14 @@ async function marketEnter11471(page) {
 async function rolesStub11471(page) {
   const extra = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'market-11471', 'roles.json'), 'utf8')).roles;
   await page.route((u) => new URL(u).pathname === '/api/roles', async (r) => {
-    const resp = await r.fetch();
-    const body = await resp.json();
-    const have = new Set((body.roles || []).map((x) => x.key));
-    body.roles = (body.roles || []).concat(extra.filter((x) => !have.has(x.key)).map((x) => ({ ...x, instructions: '' })));
-    body.catalogue = { ...body.catalogue, loaded: true };   // this board downloaded nothing, and the page rightly says so when told
-    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
+    try {
+      const resp = await r.fetch();
+      const body = await resp.json();
+      const have = new Set((body.roles || []).map((x) => x.key));
+      body.roles = (body.roles || []).concat(extra.filter((x) => !have.has(x.key)).map((x) => ({ ...x, instructions: '' })));
+      body.catalogue = { ...body.catalogue, loaded: true };   // this board downloaded nothing, and the page rightly says so when told
+      await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    } catch { await r.abort().catch(() => {}); }   // the page closed while this was read
   });
 }
 /* A store picture with a message on it ("could not load") is not the design: the shot fails instead. */
