@@ -155,7 +155,8 @@ test('failures that alternate between two versions still ask for attention after
   const third = row(r);
   assert.strictEqual(fetch.lastNote(r).attempts, 1, 'the same-failure count restarted with the other version');
   assert.strictEqual(third.state, 'attention', 'three failures in a row, whatever the version');
-  fetch.note(r, { done: false, why: 'already-held', version: '2.1.353' }, at(1));
-  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(0));
-  assert.strictEqual(row(r).state, 'ok', 'nothing to fetch in between ended the streak');
+  fetch.note(r, { done: false, why: 'already-held', version: '2.1.353' }, at(2));
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(1));
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.362' }, at(0));
+  assert.strictEqual(row(r).state, 'ok', 'nothing to fetch in between ended the streak: two failures since');
 });
