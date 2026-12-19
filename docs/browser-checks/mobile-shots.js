@@ -3589,6 +3589,23 @@ const SCREENS = [
     await page.$eval('[data-start-at-sign-in]', (el) => el.closest('.setrow').scrollIntoView({ block: 'center' }));
     await page.mouse.move(1, 1);
   } },
+  /* kosmos#10781 slice 3c: Settings, Computer, the "Claude Code for your agents" row (engine/machine.js heldClaudeCheck),
+     its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's shape: one ordinary
+     check above it, then the row as ok (after a 3-day move) and as attention (the same failure 3 times in a row). */
+  ...[['ok', { key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
+      detail: '3 agents run the held copy of Claude Code (2.1.362), 1 agent runs your own. Checked 2 hours ago: moved to 2.1.362, the newest for 3 days.' }],
+    ['attention', { key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
+      detail: '4 agents run the held copy of Claude Code (2.1.353). Checked 1 hour ago: could not get 2.1.360 (the download did not finish), 3 times in a row.' }]]
+    .map(([tag, held]) => ({ name: 'settings-claude-held-' + tag + '-10781', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+      const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
+        detail: 'Kosmos starts when you sign in, and your agents come back on their own.' }], attention: 0, unknown: 0, heldClaude: held };
+      await page.route('**/api/machine', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {}));
+      await at(page, '?tab=settings&sec=mac');
+      await page.evaluate(async () => { await refreshMachineRows(); });
+      await page.waitForFunction(() => /Claude Code for your agents/.test((document.getElementById('set-machine') || {}).textContent || ''), null, { timeout: 8000 });
+      await page.$eval('#set-machine', (el) => el.scrollIntoView({ block: 'center' }));
+      await page.mouse.move(1, 1);
+    } })),
   /* kosmos#6254: Settings, This Mac, Phone notifications with the master on and connected, so the per-kind switch
      rows show (needs you, replied, a post naming you, work ready, other room posts), with replied OFF so On and Off
      both appear. Only /api/phone-notify is stubbed, in the shape render-push-718.js uses. */
