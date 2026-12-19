@@ -1,7 +1,7 @@
 'use strict';
 /* kosmos#10781 slice 1: agents can run Claude Code from Kosmos's OWN copy, held at a version our screen check passed,
-   instead of the person's ~/.local/bin/claude. Switched off: nothing in this slice turns the hold on or downloads a
-   copy, so until a later slice does, every agent runs exactly what it runs today.
+   instead of the person's ~/.local/bin/claude. Off unless a person turns it on (setOn, slice 4b's
+   switch on Settings > Computer); while off every agent runs exactly what it runs today.
 
    The held folder, inside this install's data root:
      claude-held/settings.json      {"on": true} turns the hold on for this board (absent or unreadable: off); written by setOn

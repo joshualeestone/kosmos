@@ -3,7 +3,7 @@ require('../test-support/tmpscope-outside-home');   // first: every mkdtemp in t
 
 /*
  * kosmos#10781 slice 3c: the Computer page's "Claude Code for your agents" row (engine/machine.js heldClaudeCheck):
- * which copy the agents run and how the board's last check for a newer one went. Hidden on a board that never holds.
+ * which copy the agents run and how the board's last check for a newer one went. Not shown on Windows.
  */
 
 const test = require('node:test');
@@ -51,7 +51,7 @@ test('slice 4b: off with nothing held is a row carrying the switch, off; never a
   }
   assert.strictEqual(rowOn(board({ on: false }), 'win32'), null, 'not offered on Windows');
   assert.strictEqual(rowOn(board({ on: true, held: 1 }), 'win32'), null, 'CONTROL: not even with a settings file saying on');
-  if (process.platform !== 'win32') assert.deepStrictEqual(rowOn(board({ on: true, held: 1 }), 'darwin').hold, { on: true }, 'CONTROL: on is reported as on (the hold itself reads the host platform)');
+  assert.deepStrictEqual(rowOn(board({ on: true, held: 1 }), 'darwin').hold, { on: true }, 'CONTROL: on is reported as on');
 });
 
 test('the row is its own report field: an attention row is not counted by the first-run counts', { skip: HOLD_OFFERED }, () => {
@@ -217,4 +217,14 @@ test('a download the server refused is not the connection: the "?" row, no advic
   assert.strictEqual(d(null).state, 'attention', 'CONTROL: no answer from the server is the connection');
   assert.deepStrictEqual([d(404).state, d(404).detail], ['unknown', 'Kosmos could not get a newer version: Anthropic\'s server did not send it.' + KEEP]);
   assert.strictEqual(d(403).state, 'unknown');
+});
+
+test('slice 4b: just turned on, before the first check writes anything, the row is calm until a download could have finished', { skip: HOLD_OFFERED }, () => {
+  const fresh = (h) => { const r = oldHold(board({ held: 0 }), h); fs.rmSync(path.join(r, 'current')); return r; };
+  const got = row(fresh(1));
+  assert.deepStrictEqual([got.state, got.detail], ['ok', 'Kosmos is getting its own copy of Claude Code now. Your agents use yours until it is ready.']);
+  assert.strictEqual(row(fresh(4)).state, 'unknown', 'CONTROL: past the longest a download may take, the "?" row again');
+  const unread = fresh(1);
+  fs.writeFileSync(path.join(unread, 'refresh.json'), 'not json');
+  assert.strictEqual(row(unread).state, 'unknown', 'a result Kosmos cannot read is never read as "getting it now"');
 });
