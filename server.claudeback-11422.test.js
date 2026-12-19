@@ -118,6 +118,19 @@ test('#11422 a signed-out folder no agent uses is not listed, and is still refus
   assert.equal(r.body.error, 'we do not know that account on this computer');
 });
 
+test('#11422 a walk that could not read every agent does not call a folder unknown', async () => {
+  const dir = claudeFolder('.claude-work9');
+  agentOn('back-nine', 'claude', path.join(HOME, '.claude-work10'));
+  const real = create.readJob;
+  create.readJob = (n) => { if (n === 'back-nine') throw new Error('unreadable'); return real(n); };
+  let r;
+  try { r = await signIn(dir); } finally { create.readJob = real; }
+  assert.equal(r.status, 503, JSON.stringify(r.body));
+  assert.match(r.body.error, /could not check every account/);
+  const control = await signIn(dir);
+  assert.equal(control.status, 400, 'CONTROL: with every agent read, a folder no agent uses is unknown');
+});
+
 test('#11422 a settings file that cannot be read is never said to be signed out, nor signed in to', async () => {
   const dir = claudeFolder('.claude-work4', '{ half');
   agentOn('back-torn', 'claude', dir);
