@@ -3329,6 +3329,107 @@ do {
           "the pin strip says a pinned post was replaced")
     check(page.contains("'<i>Replaced by a later message:</i> '"), "the board's strip still says so (web/index.html, kosmos#11171)")
 }
+section("kosmos#11248: an earlier post already loaded is marked when its correction arrives")
+do {
+    // A post: its number (its minute too), sender, what it corrects, and the mark the board sent on it.
+    func post(_ n: Int, _ from: String = "eli", corrects: Int? = nil, by: Int? = nil) -> String {
+        let at = String(format: "2026-12-16T%02d:%02d:00.000Z", 10 + n / 60, n % 60)
+        return #"{"kind":"post","id":"m\#(n)","key":"\#(at)|1","text":"post \#(n)","at":"\#(at)","#
+            + (from == "you" ? #""operator":true"# : #""from":"\#(from)""#)
+            + (corrects.map { #","corrects":"m\#($0)""# } ?? "") + (by.map { #","replacedBy":"m\#($0)""# } ?? "") + "}"
+    }
+    func page(_ posts: [String], older: Int = 0, ok: Bool = true) -> Board.RoomPage {
+        Board.parseRoom(Data((#"{"ok":\#(ok),"olderCount":\#(older),"olderCursor":"c","rows":["# + posts.joined(separator: ",") + "]}").utf8))!
+    }
+    // The store's own two steps (RoomStore.loadRoom and loadOlder; the source check below holds it to them).
+    func newest(_ shown: [Board.RoomRow], _ p: Board.RoomPage) -> [Board.RoomRow] {
+        Board.withCorrections(Board.refreshRoom(shown, older: (5, "c"), page: p).rows, newest: true, unread: p.unread, before: shown)
+    }
+    func earlier(_ p: Board.RoomPage, _ shown: [Board.RoomRow]) -> [Board.RoomRow] {
+        Board.withCorrections(Board.mergeEarlier(p.rows, under: shown), newest: false, unread: p.unread, before: shown)
+    }
+    func marks(_ rows: [Board.RoomRow]) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: rows.compactMap { r in r.replacedBy.map { (r.id, $0) } })
+    }
+    let held = page([post(1), post(2, "dana"), post(3), post(4, "dana")], older: 5).rows
+    check(held.count == 4 && marks(held).isEmpty && page([post(1)], older: 5).olderCount == 5, "the fixture: four posts, none marked, earlier ones exist")
+
+    // (a) and the sender rule
+    let p5 = page([post(4, "dana"), post(5, corrects: 1)], older: 8)
+    let a = newest(held, p5)
+    check(!p5.rows.contains { $0.id == "m1" } && marks(a) == ["m1": "m5"], "the correction comes on a newest page without the earlier post: marked: \(marks(a))")
+    check(marks(newest(held, page([post(4, "dana"), post(5, corrects: 2)], older: 8))).isEmpty, "a corrects naming another agent's post marks nothing")
+    let mine = page([post(1, "you"), post(2, "dana")], older: 5).rows
+    check(marks(newest(mine, page([post(2, "dana"), post(3, corrects: 1)], older: 6))).isEmpty, "nor one naming the person's own post")
+    check(marks(newest(mine, page([post(2, "dana"), post(3, "you", corrects: 1)], older: 6))).isEmpty, "nor one on the person's own post")
+    check(marks(newest(held, page([post(3, corrects: 4), post(4, "dana"), post(5, "dana")], older: 7))).isEmpty
+          && marks(Board.withCorrections(page([post(3, corrects: 4), post(4)], older: 5).rows, newest: true)).isEmpty, "nor one naming a later post")
+
+    // (c) several corrections, however chained
+    let two = newest(a, page([post(4, "dana"), post(5, corrects: 1), post(6, corrects: 1)], older: 8))
+    check(marks(two) == ["m1": "m6", "m5": "m6"], "two corrections of one post: the newest stands: \(marks(two))")
+    let chain = newest(a, page([post(5, corrects: 1), post(6, corrects: 5)], older: 9))
+    check(marks(chain) == ["m1": "m6", "m5": "m6"], "a correction of the correction: the same: \(marks(chain))")
+    let ten = newest(held, page([post(4, "dana"), post(9, corrects: 1), post(10, corrects: 1)], older: 8))
+    check(marks(ten) == ["m1": "m10", "m9": "m10"], "newest by number, not as text: \(marks(ten))")
+
+    // (d) the correction goes
+    let gone = newest(two, page([post(4, "dana"), post(5, corrects: 1)], older: 8))
+    check(marks(gone) == ["m1": "m5"], "the newest correction gone: the mark moves to the one left: \(marks(gone))")
+    check(marks(newest(gone, page([post(4, "dana")], older: 8))).isEmpty, "none left: no mark")
+    let sent = earlier(page([post(1, by: 5)], older: 4), page([post(4, "dana"), post(5)], older: 8).rows)
+    check(marks(sent) == ["m1": "m5"], "the board's own mark is kept while the post it names is held")
+    check(marks(newest(sent, page([post(4, "dana")], older: 8))).isEmpty, "and goes with that post")
+
+    // (e) the first post not held
+    let late = page([post(2, corrects: 1), post(4, "dana")], older: 5).rows
+    check(marks(newest(late, page([post(4, "dana"), post(5, corrects: 1)], older: 8))) == ["m2": "m5"], "two posts of one agent naming a post not held are one family")
+    check(marks(newest(late, page([post(4, "dana"), post(5, "dana", corrects: 1)], older: 8))).isEmpty, "never when the two are from different agents")
+    let gap = page([post(3, corrects: 2), post(4, corrects: 1)], older: 5).rows
+    check(marks(Board.withCorrections(gap, newest: true)).isEmpty, "two different posts not held: no guess")
+    check(marks(earlier(page([post(1), post(2, corrects: 1)], older: 3), gap)) == ["m1": "m4", "m2": "m4", "m3": "m4"], "and the whole family once they load")
+    // The board joined two families the phone cannot (m3 corrects m2, m4 corrects m1), then m4 is corrected too.
+    let joined = page([post(3, corrects: 2, by: 4), post(4, corrects: 1)], older: 5).rows
+    let on = newest(joined, page([post(4, corrects: 1), post(9, corrects: 4)], older: 8))
+    check(marks(on) == ["m3": "m9", "m4": "m9"], "a mark never points at a post itself replaced: \(marks(on))")
+    // Kano's close case: m4 is not held either.
+    let bare = page([post(3, corrects: 2, by: 4), post(5, "dana")], older: 5).rows
+    let past = newest(bare, page([post(5, "dana"), post(9, corrects: 4)], older: 8))
+    check(marks(past) == ["m3": "m9"], "the board's post is not held, but a later one corrects it: that one: \(marks(past))")
+    check(marks(newest(past, page([post(5, "dana"), post(9, corrects: 4), post(10, "dana")], older: 8))) == ["m3": "m9"], "and still at the next read")
+    check(marks(newest(past, page([post(5, "dana")], older: 8))).isEmpty, "until that one goes too")
+    check(marks(newest(bare, page([post(5, "dana"), post(9, "dana", corrects: 4)], older: 8))).isEmpty, "never one of another agent's")
+
+    // An earlier page
+    let overlap = earlier(page([post(1, by: 9), post(2, "dana")], older: 4), held)
+    check(marks(overlap) == ["m1": "m9"], "an earlier page's mark reaches a post already shown, and one naming a post newer than any held is kept")
+    check(marks(newest(overlap, page([post(4, "dana")], older: 8))).isEmpty, "until the next newest read does not bring that post")
+    check(marks(earlier(page([post(1, by: 3)], older: 4), page([post(2, "dana"), post(4)], older: 5).rows)).isEmpty, "one naming a post that should be held and is not: gone")
+    check(overlap.count == held.count && overlap.first { $0.id == "m1" }?.text == "post 1", "and no post is added or changed by it")
+
+    // A read the computer could not answer
+    check(marks(newest(a, page([], ok: false))) == ["m1": "m5"], "an ok:false read takes no mark off")
+    check(marks(newest(sent, page([post(1)], ok: false))) == ["m1": "m5"], "not even when its copy of the post carries none")
+    let after = earlier(page([post(0, "dana")], older: 3), newest(overlap, page([], ok: false)))
+    check(marks(after) == ["m1": "m9"], "nor does the read after it lose the board's own mark: \(marks(after))")
+    // Review 2: the board joined m3 to m4 (m3 corrects m2, m4 corrects m1, neither held). An ok:false read brings m3 without
+    // the board's word; the next good read, which does not bring m3, must still have it.
+    let partial = newest(joined, page([post(3, corrects: 2), post(4, corrects: 1)], older: 5, ok: false))
+    check(marks(partial) == ["m3": "m4"], "an ok:false copy without the board's word keeps the mark: \(marks(partial))")
+    let good = newest(partial, page([post(4, corrects: 1), post(5, "dana")], older: 8))
+    check(marks(good) == ["m3": "m4"], "and the good read after it, without m3, still has it: \(marks(good))")
+    // A mark worked out from a correction (no board's word on the post) stays through an ok:false read whose rows lack it.
+    let lost = Board.withCorrections(page([post(1)], ok: false).rows, newest: true, unread: true, before: a)
+    check(marks(lost) == ["m1": "m5"], "a worked-out mark shown before stays when an ok:false read lacks its correction: \(marks(lost))")
+    // The archive: the board's mark as sent, its post in the live room
+    check(marks(Board.mergeEarlier(page([post(1, by: 90)]).rows, under: page([post(2, by: 91)]).rows)) == ["m1": "m90", "m2": "m91"], "an archive page's marks stay as sent")
+
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.contains("rows[project] = Board.withCorrections(Board.withoutDeleted(fresh.rows, hiddenIn(project)), newest: true, unread: page.unread, before: rows[project])")
+          && store.contains("rows[project] = Board.withCorrections(Board.withoutDeleted(Board.mergeEarlier(page.rows, under: rows[project] ?? []), hiddenIn(project)),\n                                              newest: false, unread: page.unread, before: rows[project])")
+          && store.contains("now.rows = Board.withoutDeleted(Board.mergeEarlier(page.rows, under: now.rows), hiddenIn(project))"),
+          "the room works its marks out at each read, newest and earlier; the archive keeps the board's")
+}
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

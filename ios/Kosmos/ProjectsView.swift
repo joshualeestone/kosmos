@@ -269,7 +269,7 @@ final class RoomStore: ObservableObject {
                 let start = full.count - Self.pageSize
                 let page = Array(full[start...])
                 if let shown = rows[project], !shown.isEmpty, let kept = older[project] {
-                    rows[project] = Board.mergeRoom(shown, with: page)
+                    rows[project] = Board.withCorrections(Board.mergeRoom(shown, with: page), newest: true)
                     older[project] = kept
                 } else {
                     rows[project] = page
@@ -325,7 +325,8 @@ final class RoomStore: ObservableObject {
         if stamped.baselined { spokeBaseline.insert(project) }
         // kosmos#10664 review 3: a post gone from the middle (deleted, or now hidden) is not a drop of earlier pages.
         if Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil) { dropped[project, default: 0] &+= 1 }
-        rows[project] = Board.withoutDeleted(fresh.rows, hiddenIn(project))
+        // kosmos#11248: marks worked out from every post now held, before the rows they replace are let go.
+        rows[project] = Board.withCorrections(Board.withoutDeleted(fresh.rows, hiddenIn(project)), newest: true, unread: page.unread, before: rows[project])
         older[project] = fresh.older
         if newest { archivedCount[project] = page.archivedCount }
         // A read that started before a pin, Unpin or Undo was answered does not put back what that answer changed.
@@ -417,7 +418,7 @@ final class RoomStore: ObservableObject {
         guard let answer, answer.1.statusCode == 200, let page = Board.parseRoom(answer.0, names: names) else {
             now.olderFailed = true; archive[project] = now; return
         }
-        now.rows = Board.withoutDeleted(Board.mergeRoom(page.rows, with: now.rows), hiddenIn(project))
+        now.rows = Board.withoutDeleted(Board.mergeEarlier(page.rows, under: now.rows), hiddenIn(project))
         now.older = (page.olderCount, page.olderCursor)
         archive[project] = now
     }
@@ -439,7 +440,7 @@ final class RoomStore: ObservableObject {
             guard older[project]?.cursor == cursor, !Task.isCancelled else { return false }
             let full = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? Self.sampleRoom).utf8), names: names)?.rows ?? [], hiddenIn(project))
             let start = max(0, min(end, full.count) - Self.pageSize)
-            rows[project] = Board.mergeRoom(rows[project] ?? [], with: Array(full[start..<min(end, full.count)]))
+            rows[project] = Board.withCorrections(Board.mergeRoom(rows[project] ?? [], with: Array(full[start..<min(end, full.count)])), newest: false)
             older[project] = (start, start > 0 ? "sample-\(start)" : nil)
             return false
         }
@@ -476,7 +477,8 @@ final class RoomStore: ObservableObject {
             else if retried { olderFailed.insert(project) }
             return false
         }
-        rows[project] = Board.withoutDeleted(Board.mergeRoom(page.rows, with: rows[project] ?? []), hiddenIn(project))
+        rows[project] = Board.withCorrections(Board.withoutDeleted(Board.mergeEarlier(page.rows, under: rows[project] ?? []), hiddenIn(project)),
+                                              newest: false, unread: page.unread, before: rows[project])
         older[project] = (page.olderCount, page.olderCursor)
         archivedCount[project] = page.archivedCount
         return false
