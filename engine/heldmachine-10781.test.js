@@ -18,6 +18,7 @@ const machine = require('./machine');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'heldmachine-10781-'));
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'LaunchAgents');   // machine.check() reads login items; never the real ones
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');              // nor the real data folder
 const NOW = Date.parse('2026-12-19T12:00:00Z');
 const HOUR = 3600000;
 let n = 0;
@@ -58,15 +59,17 @@ test('it says how many agents run which copy', { skip: HOLD_OFFERED }, () => {
 
 test('each outcome of the last check, in plain words, with how long ago', { skip: HOLD_OFFERED }, () => {
   const d = (note) => row(board({ held: 1, note })).detail.replace(/^.*?(?=Last result, )/, '');
-  assert.strictEqual(d({ at: ago(2), done: false, why: 'already-held' }), 'Last result, 2 hours ago: up to date.');
+  assert.strictEqual(d({ at: ago(2), done: false, why: 'already-held' }), 'Last result, 2 hours ago: nothing to move to yet.');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358' }), 'Last result, 1 hour ago: moved to 2.1.358.');
-  assert.strictEqual(d({ at: ago(0), done: true, why: 'hold-limit', version: '2.1.362' }), 'Last result, just now: moved to 2.1.362, the newest for 3 days.');
+  assert.strictEqual(d({ at: ago(0), done: true, why: 'hold-limit', version: '2.1.362' }), 'Last result, just now: moved to 2.1.362; a newer Claude Code had been out for 3 days.');
   assert.strictEqual(d({ at: ago(3), done: true, why: 'required-update', version: '2.1.360' }), 'Last result, 3 hours ago: moved to 2.1.360 because Anthropic required it.');
   assert.strictEqual(d({ at: ago(5), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 1 }), 'Last result, 5 hours ago: could not get 2.1.360 (it was not signed by Anthropic).');
   assert.strictEqual(d({ at: ago(5), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 }), 'Last result, 5 hours ago: could not get 2.1.360 (the download did not finish), 2 times in a row.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Last result, 1 hour ago: could not get a newer one (it did not work).');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched' }), 'Last result, 1 hour ago: moved to a newer one.');
-  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which had been damaged.');
+  assert.strictEqual(d({ at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 7 }), 'Last result, 1 hour ago: could not read the list of tested versions; the 3-day rule still applies.');
+  assert.strictEqual(d({ at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 2 }), 'Last result, 1 hour ago: could not get 2.1.360 (Anthropic has not published it yet, or its details could not be read), 2 times in a row.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which was missing or damaged.');
 });
 
 test('attention when the same failure repeats 3 times, or nothing written for a day and one more check; unknown before the first check', { skip: HOLD_OFFERED }, () => {
@@ -75,15 +78,24 @@ test('attention when the same failure repeats 3 times, or nothing written for a 
   assert.strictEqual(rep3.state, 'attention');
   assert.match(rep3.detail, /^Needs a look\. /, 'the words say it (the page hides the mark from screen readers)');
   assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 9 } })).state, 'ok', 'our own list failing never asks for attention');
+  assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 9 } })).state, 'ok', 'a version not published yet never asks for attention');
   const ok32 = row(board({ held: 1, note: { at: ago(32), done: false, why: 'already-held' } }));
   assert.strictEqual(ok32.state, 'ok', 'CONTROL: 32 hours (a day\'s wait, a check and a long download) is not yet');
   assert.doesNotMatch(ok32.detail, /Needs a look/);
   const stale = row(board({ held: 1, note: { at: ago(34), done: false, why: 'already-held' } }));
   assert.strictEqual(stale.state, 'attention');
-  assert.match(stale.detail, /^Needs a look\. .*Nothing newer has been recorded for over a day; the board checks every 6 hours\.$/);
+  assert.match(stale.detail, /^Needs a look\. .*Nothing newer has been recorded for over a day; the board checks every 6 hours\. This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again\.$/);
   const first = row(board({ held: 1 }));
   assert.strictEqual(first.state, 'unknown');
-  assert.match(first.detail, /^Not checked yet\. .*The board has not checked for a newer Claude Code yet\.$/);
+  assert.match(first.detail, /^Not checked yet\. .*The board has not recorded a check for a newer Claude Code yet\.$/);
+  const never = board({ held: 1 });
+  fs.utimesSync(path.join(never, 'settings.json'), new Date(NOW - 40 * HOUR), new Date(NOW - 40 * HOUR));
+  const neverRow = row(never);
+  assert.strictEqual(neverRow.state, 'attention', 'the hold on for over a day with nothing recorded');
+  assert.match(neverRow.detail, /^Needs a look\. .*has not recorded a check .*restarting Kosmos starts the checks again\.$/);
+  const corrupt = board({ held: 1 });
+  fs.writeFileSync(path.join(corrupt, 'refresh.json'), '{ not json');
+  assert.match(row(corrupt).detail, /The board's last result could not be read\.$/);
   assert.strictEqual(row(board({ held: 1, note: { at: 'not a time', done: false, why: 'already-held' } })).state, 'unknown');
 });
 
