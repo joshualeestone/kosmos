@@ -36598,7 +36598,8 @@ async function paintAccounts(opts) {
    is right. */
 let ACCT_FLOW_TIMER = null;
 let ACCT_FLOW_LAST = null;
-let ACCT_FLOW_SEQ = 0;   // kosmos#11265: Stop bumps it before sending and after its answer; acctFlowWatch drops a live-step answer when a bump landed while that poll was out
+let ACCT_FLOW_SEQ = 0;     // kosmos#11265, #11529: Stop bumps it before sending and after its answer; acctFlowWatch drops an answer when a bump landed while that poll was out, unless it says connected
+let ACCT_FLOW_START = 0;   // kosmos#11529: bumped by a start; acctFlowWatch drops every answer asked for before it
 const ACCT_FLOW_SAY = {
   'downloading': 'Getting the sign-in ready…',
   'installing': 'Getting the sign-in ready…',
@@ -36773,11 +36774,13 @@ function acctFlowWatch() {
   if (ACCT_FLOW_TIMER) return;
   ACCT_FLOW_TIMER = setInterval(async () => {
     const seq = ACCT_FLOW_SEQ;
+    const started = ACCT_FLOW_START;
     try {
       const res = await fetch('/api/connect', { cache: 'no-store' });
       if (!res.ok) return; // a missed poll is not a verdict
       const st = await res.json();
-      if (seq !== ACCT_FLOW_SEQ && st && frConnActive(st.phase)) return;
+      if (started !== ACCT_FLOW_START) return;
+      if (seq !== ACCT_FLOW_SEQ && !(st && st.phase === 'connected')) return;
       acctFlowPaint(st);
     } catch { /* next tick */ }
   }, 1000);
@@ -36982,6 +36985,7 @@ async function acctAddStart(installConfirmed) {
   btn.disabled = true;
   note.textContent = '';
   ACCT_FLOW_LAST = null;
+  ACCT_FLOW_START += 1;
   if (typeof forgetClaudeSignInReturn === 'function') forgetClaudeSignInReturn();   // kosmos#8728: a new start clears an older Claude note
   const reauthDir = ACCT_REAUTH_DIR;   // kosmos#8728: read before any await; a refusal's note uses it
   try {
@@ -37026,6 +37030,7 @@ async function acctAddStart(installConfirmed) {
       if (go) { go.disabled = false; go.focus(); }
       return;
     }
+    ACCT_FLOW_START += 1;   // the first bump covers polls asked before the start; this one, any read after its answer
     const started = out && out.phase ? out : { phase: 'signin-launching' };
     acctFlowPaint(started);
     // #4275: poll only a flow that is still going; an ended one has nothing to watch.
@@ -43068,7 +43073,7 @@ document.getElementById('acct-cancel').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/connect/cancel', { method: 'POST' });
     const st = res.ok ? await res.json().catch(() => null) : null;
-    ACCT_FLOW_SEQ += 1;   // a poll that answers after this bump, asked before it, is dropped too if it shows a live step
+    ACCT_FLOW_SEQ += 1;   // a poll that answers after this bump, asked before it, is dropped too unless it says connected
     /* The receipt is said here, not left to the poll: cancel lands the
        engine on idle, which paints nothing, and a person who just pressed
        the one exit they could find needs to see that it worked.
