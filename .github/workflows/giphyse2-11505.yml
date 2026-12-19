@@ -1,0 +1,35 @@
+# kosmos#11505, Mona Lisa (12-18, m16739): the /giphy preview on the smallest iPhone the app supports
+# (iOS 16: the iPhone SE, 667 pt tall), with the keyboard up. CI draws its design shots on the smallest CURRENT phone, so
+# this one-off run swaps the UI script's phone for the SE and runs only the design-shot class. A scratch branch, never merged.
+name: giphy-se-11505
+on:
+  push:
+    branches: [giphyse2-11505]
+permissions:
+  contents: read
+jobs:
+  se:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The smallest supported iPhone (an SE) in place of the smallest current one
+        run: |
+          xcrun simctl list devicetypes | grep -i 'iPhone SE' || true
+          t="$(xcrun simctl list devicetypes | sed -n 's/.*(\(com\.apple\.CoreSimulator\.SimDeviceType\.iPhone-SE-[0-9a-z-]*\))$/\1/p' | sort -V | tail -1)"
+          [ -n "$t" ] || { echo "::error::no iPhone SE simulator type on this runner"; exit 1; }
+          echo "using $t"
+          T="$t" perl -0pi -e 's/(no iPhone simulator type found" >&2; exit 1; \}\n)/$1dtype="$ENV{T}"\n/' ios/tools/ui-sample.sh
+          grep -n "^dtype=\"$t\"" ios/tools/ui-sample.sh
+      - name: The design shots on the SE
+        run: |
+          UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" ios/tools/ui-sample.sh --uikit --only DesignShotsUITests 2>&1 | tee "$RUNNER_TEMP/ui-sample.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: se-design-shots
+          path: ${{ runner.temp }}/design-shots
+          if-no-files-found: error
+          retention-days: 7
