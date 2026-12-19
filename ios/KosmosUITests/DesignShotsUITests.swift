@@ -183,12 +183,11 @@ final class DesignShotsUITests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(b.minY, header, "\(id) is above the screen with the keyboard back")
                 XCTAssertLessThanOrEqual(b.maxY, box.frame.minY + 0.5, "\(id) is behind the box with the keyboard back")
             }
-            // On a phone the size of an SE the card cannot fit whole with the keyboard back, so it must be scrolling there. This
-            // also shows the scroll area is found by its identifier, which the in-view bound above relies on.
-            if app.windows.firstMatch.frame.height < 700 {
-                XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back on a small phone")
-                XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt in the scrolling card")
-            }
+            // With the keyboard back the card scrolls on every phone (the CI phone already scrolls with it away, run 50497783760).
+            // This also shows the scroll area is found by its identifier, which the in-view bound above relies on: lost, the bound
+            // would quietly fall back to Send's top.
+            XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back")
+            XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt in the scrolling card")
             keep(app, "11478-giphy-preview-largest-typing", dark: dark)
             app.terminate()
         }
