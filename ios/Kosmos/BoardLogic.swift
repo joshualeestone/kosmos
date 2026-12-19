@@ -781,6 +781,9 @@ enum Board {
         var boardSeesIt = false
         // kosmos#8955: what it said it is part way through (/api/status commitments), for the restart dialog's cost line.
         var commitments: Commitments? = nil
+        // kosmos#11485: the person muted this agent's notifications (the row's notify, sent only when "muted"). An older
+        // Mac sends none, and then it is not muted.
+        var muted = false
         var id: String { session }
     }
 
@@ -1346,7 +1349,8 @@ enum Board {
                          profileRole: ((row["profile"] as? [String: Any])?["role"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 },
                          deliveryStall: row["deliveryStall"] is [String: Any] || (row["deliveryStall"] as? Bool) == true,
                          boardSeesIt: (row["isAgentSession"] as? Bool) == true && (row["isNamedOurs"] as? Bool) == true && state != "stopped",
-                         commitments: Board.parseCommitments(row["commitments"]))
+                         commitments: Board.parseCommitments(row["commitments"]),
+                         muted: (row["notify"] as? String) == "muted")
         }
     }
 
@@ -1718,6 +1722,33 @@ enum Board {
         r.httpBody = body
         r.timeoutInterval = starsTimeout
         return r
+    }
+
+    // kosmos#11485: mute or unmute one agent's notifications, as the desktop's bell does (PUT /api/agent-notify
+    // { name, notify }); the answer is the list now muted ({ muted, ok }).
+    static func muteWriteRequest(mac: URL, name: String, muted: Bool) -> URLRequest? {
+        guard let body = try? JSONSerialization.data(withJSONObject: ["name": name, "notify": muted ? "muted" : "all"]) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/agent-notify", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "PUT"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.httpBody = body
+        r.timeoutInterval = starsTimeout
+        return r
+    }
+    // The answer's list, or nil for one not in that shape.
+    static func parseMuted(_ data: Data) -> Set<String>? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any], obj["ok"] as? Bool == true,
+              let names = obj["muted"] as? [String] else { return nil }
+        return Set(names)
+    }
+    // The words when a mute does not save, by the board's answer (server.js PUT /api/agent-notify).
+    static func muteFailure(muted: Bool, status: Int, data: Data?) -> String {
+        let error = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["error"] as? String
+        if status == 400, error == "too many muted agents" { return "That could not be saved: 500 agents are muted already. Unmute one first." }
+        if status == 500 { return "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents." }
+        if status == 404 || status == 405 { return "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again." }   // an older computer
+        return muted ? "That agent could not be muted. Try again in a moment." : "That agent could not be unmuted. Try again in a moment."
     }
 
     // The board's words when a star does not save (web/index.html STAR_MSG and saveStar), by its answer: a refusal no

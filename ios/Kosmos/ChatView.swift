@@ -428,6 +428,21 @@ struct ChatView: View {
                                   systemImage: starred ? "star.slash" : "star.fill")   // the Agents row's own
                         }
                     }
+                    // kosmos#11485: mute this agent's notifications, the desktop chat header's bell in words. The same
+                    // setting on the computer; a save that fails says so here and in the banner above the chat.
+                    if client.canMute {
+                        let muted = client.isMuted(agent.session)
+                        Button {
+                            Task {
+                                let ran = !client.muting.contains(agent.session)   // a press while a save is out does nothing
+                                await client.toggleMute(agent.session)
+                                if ran, let note = client.muteNote, client.muteNoteAgent == agent.session { UIAccessibility.post(notification: .announcement, argument: note) }
+                            }
+                        } label: {
+                            Label(client.muting.contains(agent.session) ? "Saving\u{2026}" : (muted ? "Unmute notifications" : "Mute notifications"),
+                                  systemImage: muted ? "bell" : "bell.slash")
+                        }
+                    }
                     Button {
                         // With the row already open it only puts the cursor back in the field.
                         let opening = !searchOpen
@@ -444,8 +459,8 @@ struct ChatView: View {
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .menuOrder(.fixed)
-                // The menu's items are drawn by the system, which reads each item's own title (Unstar, Search this chat,
-                // Profile and AI settings); the agent they are about is this button's own words.
+                // The menu's items are drawn by the system, which reads each item's own title (Unstar, Mute
+                // notifications, Search this chat, Profile and AI settings); the agent they are about is this button's own words.
                 .accessibilityLabel("More for \(shown.name)")
                 .accessibilityIdentifier("chat-more")
             }
@@ -652,8 +667,9 @@ struct ChatView: View {
             let state = Board.chatStateLine(shown, cardShown: thread.map { Board.chatSaysTheAsk($0, agent: shown) } ?? true)
             // Review 2: a star note the chat cannot dismiss never hides the state; both are said, the note first.
             let note = client.starNoteAgent == agent.session ? client.starNote : nil
+            let muteNote = client.muteNoteAgent == agent.session ? client.muteNote : nil   // kosmos#11485: the same for a mute
             // Review 3: a refused press's words first, as before, and the state still under them.
-            let both = [refusal, note, state].compactMap { $0 }
+            let both = [refusal, note, muteNote, state].compactMap { $0 }
             return both.isEmpty ? nil : both.joined(separator: "\n")
         }
         if let refusal { return refusal }   // as before: a refused press's words outrank the not-answering line

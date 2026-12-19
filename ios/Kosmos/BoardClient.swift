@@ -368,6 +368,57 @@ final class BoardClient: ObservableObject {
             starNoteAgent = session
         }
     }
+    // kosmos#11485: muting one agent's notifications from the phone, as the desktop's bell does. The level shows at once
+    // and is held for muteHoldSeconds, so a poll the computer answered before the save does not flip it back (the
+    // desktop's AGENT_MUTE_HOLD_MS); after that the agent's row decides. One save at a time per agent; a save that fails
+    // goes back, with the words why.
+    @Published private(set) var muting: Set<String> = []
+    @Published private(set) var muteNote: String?
+    @Published private(set) var muteNoteAgent: String?
+    @Published private(set) var muteHeld: [String: (muted: Bool, at: Date)] = [:]
+    nonisolated static let muteHoldSeconds: TimeInterval = 8
+    // The menu offers a mute only with a computer shown.
+    var canMute: Bool { shownMac != nil }
+    // The level a failed press asked for; a later list showing it means the save landed after all, and the note goes.
+    private var muteNoteWanted: Bool?
+    private func clearMuteNoteIfLanded() {
+        guard let want = muteNoteWanted, let session = muteNoteAgent,
+              agents.first(where: { $0.session == session })?.muted == want else { return }
+        clearMuteNote()
+    }
+    func isMuted(_ session: String, now: Date = Date()) -> Bool {
+        if let h = muteHeld[session], now.timeIntervalSince(h.at) < Self.muteHoldSeconds { return h.muted }
+        return agents.first { $0.session == session }?.muted == true
+    }
+    func toggleMute(_ session: String) async {
+        guard let mac = shownMac, !muting.contains(session) else { return }
+        let want = !isMuted(session)
+        let epoch = chatEpoch
+        muting.insert(session)
+        defer { if epoch == chatEpoch { muting.remove(session) } }
+        clearMuteNote()
+        holdMute(session, want)
+        let answer = await throughMac { Board.muteWriteRequest(mac: $0, name: session, muted: want) }
+        guard epoch == chatEpoch, shownMac?.address == mac.address else { return }   // another computer or account now
+        if let answer, answer.1.statusCode == 200, let names = Board.parseMuted(answer.0) {
+            let now = names.contains(session)
+            holdMute(session, now)
+            // The row takes the saved level too.
+            agents = agents.map { a in var a = a; if a.session == session { a.muted = now }; return a }
+            if now != want {   // the computer answered, but its list does not have what was pressed
+                muteNote = Board.muteFailure(muted: want, status: 200, data: nil)
+                muteNoteAgent = session
+                muteNoteWanted = want
+            }
+        } else {
+            // No answer, or one that cannot be read: whether it saved is unknown. Show the level it had, and let the row
+            // (after the hold) say what the computer holds.
+            holdMute(session, !want)
+            muteNote = Board.muteFailure(muted: want, status: answer?.1.statusCode ?? 0, data: answer?.0)
+            muteNoteAgent = session
+            muteNoteWanted = want
+        }
+    }
     // Whether a re-sort's stars read may be taken: no press began or ended since it began, and none is out now.
     func starsReadStillGood(since events: Int) -> Bool { events == starEvents && starring.isEmpty }
     private func showStars(setting session: String, on: Bool, mac: String) {
@@ -380,6 +431,19 @@ final class BoardClient: ObservableObject {
         sortEpoch += 1   // review 1: Today re-takes its order too, so a star moves the agent there as well
     }
     func clearStarNote() { starNote = nil; starNoteAgent = nil }
+    func clearMuteNote() { muteNote = nil; muteNoteAgent = nil; muteNoteWanted = nil }
+    // Holds a level, and drops the hold when its time is up so the screen redraws from the row (isMuted reads the clock,
+    // which publishes nothing).
+    private func holdMute(_ session: String, _ muted: Bool) {
+        let at = Date()
+        muteHeld[session] = (muted, at)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.muteHoldSeconds * 1_000_000_000))
+            guard let self, self.muteHeld[session]?.at == at else { return }
+            self.muteHeld[session] = nil
+            self.clearMuteNoteIfLanded()
+        }
+    }
 
     // kosmos#7421: the Agents list's order, applied where the list is re-sorted (opening it, a pull), never on a live update,
     // so rows do not move under the person's thumb. `sortProjects` is By project's key (each agent's first project).
@@ -609,7 +673,7 @@ final class BoardClient: ObservableObject {
                     let before = self.agents.map(\.session)
                     let next = Board.agentOrder(Board.sorted(Board.parseAgents(Data(turned.utf8)) ?? []), sort: self.agentSort, projects: self.sortProjects, stars: self.shownStars)
                     let after = next.map(\.session)
-                    self.agents = next
+                    self.agents = Self.sampleMuted(next)
                     self.waitingCount = Board.waitingCount(Data(turned.utf8))
                     self.sampleFlipOrder = (before != after && before.sorted() == after.sorted()) ? "moved" : "stayed"
                     self.sampleFlipped = true
@@ -697,6 +761,7 @@ final class BoardClient: ObservableObject {
             let sample = sampleWithDanaAsSet(rawSample)
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
+            agents = Self.sampleMuted(agents)
             waitingCount = Board.waitingCount(Data(sample.utf8))
             // kosmos#8954: KOSMOS_SAMPLE_FIRSTAGENT (NewAgentPicker.sampleFirstAgent) is a computer with no agents yet.
             if NewAgentPicker.sampleFirstAgent != nil { agents = []; waitingCount = 0 }
@@ -1939,6 +2004,7 @@ final class BoardClient: ObservableObject {
         starNote = nil   // kosmos#7034: a star note was about the other computer's list
         starBurst = nil   // kosmos#8706: and so was a burst
         starring = []   // kosmos#7034 review 3: a save still out was for the other computer; its answer is dropped
+        muting = []; muteHeld = [:]; clearMuteNote()   // kosmos#11485: the same, for mutes
         pending = [:]
         sortProjects = [:]   // kosmos#7421: By project's names were the other computer's or account's
         pressing = []
@@ -2033,6 +2099,11 @@ final class BoardClient: ObservableObject {
     /// picking up a message is. Only with KOSMOS_SAMPLE_SEND_SLOW, which is what paces that send.
     static let sampleSendWorks = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SEND_WORKS"] == "1" && sampleSendSlow != nil
     private var sampleAgentsJSON = ""
+    // kosmos#11485: KOSMOS_SAMPLE_MUTED=<agent,agent> mutes those sample agents, for the mute's design shots only.
+    private static func sampleMuted(_ rows: [Board.Agent]) -> [Board.Agent] {
+        guard let muted = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MUTED"].map({ Set($0.split(separator: ",").map(String.init)) }) else { return rows }
+        return rows.map { a in var a = a; if muted.contains(a.session) { a.muted = true }; return a }
+    }
     private var sampleDanaPickedUp = false
     private func sampleWithDanaAsSet(_ json: String) -> String {
         guard Self.sampleSendWorks, !sampleDanaPickedUp else { return json }
@@ -2053,7 +2124,7 @@ final class BoardClient: ObservableObject {
         if Self.sampleSendSlow != nil {
             if Self.sampleSendWorks, !sampleDanaPickedUp, session == "dana" {
                 sampleDanaPickedUp = true
-                agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sampleAgentsJSON.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
+                agents = Self.sampleMuted(Board.agentOrder(Board.sorted(Board.parseAgents(Data(sampleAgentsJSON.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars))
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, let now = self.sampleThreads[session] else { return }
@@ -3061,6 +3132,7 @@ final class BoardClient: ObservableObject {
             // kosmos#7677: this computer's kept pictures, in place before its first list in a run is shown.
             if picturesLoadedFor != mac.address.lowercased() { loadKeptPictures(mac.address) }
             agents = sorting ? Board.agentOrder(rows, sort: agentSort, projects: sortProjects, stars: known) : Board.keepingOrder(agents, with: rows, stars: known, sort: agentSort, projects: sortProjects)
+            clearMuteNoteIfLanded()   // kosmos#11485
             dropPicturesNotListed()   // kosmos#7677 review 1
             waitingCount = Board.waitingCount(data)   // kosmos#7030: the Today tab's badge, the Dock's number
             if let n = Board.iconBadge(fromStatus: data) { showIconBadge(n) }   // kosmos#9745: the same number on the app icon

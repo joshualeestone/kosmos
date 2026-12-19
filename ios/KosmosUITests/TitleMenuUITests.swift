@@ -1,7 +1,7 @@
 import XCTest
 
 // kosmos#10800 (Josh 12-11 07:59, option 2 of the drawing): the agent chat's bar has the name only (a gold star before it
-// when starred) and one "..." menu: Star or Unstar, Search this chat, Profile and AI settings. The project room's bar has
+// when starred) and one "..." menu: Star or Unstar, Mute or Unmute notifications (kosmos#11485), Search this chat, Profile and AI settings. The project room's bar has
 // the same menu with Search this room and Project info. A state the title no longer says is a line in the chat.
 // Screenshots, closed and open, are the design shots (the simulator's appearance, light or dark, is set before the run).
 final class TitleMenuUITests: XCTestCase {
@@ -48,7 +48,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
         openMore(more)
-        for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
+        for item in ["Unstar", "Mute notifications", "Search this chat", "Profile and AI settings"] {
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
         }
         shot(app, "chat open")
@@ -56,7 +56,28 @@ final class TitleMenuUITests: XCTestCase {
         app.buttons["Search this chat"].tap()
         XCTAssertTrue(app.textFields["Search this conversation"].firstMatch.waitForExistence(timeout: 5), "Search this chat opened no field")
     }
-    // Before this computer's stars are known there is no star item (and the menu still has the other two).
+    // kosmos#11485: a muted agent's menu offers Unmute, and the Agents list shows its bell-slash (said as "notifications
+    // muted"); another agent's row does not. KOSMOS_SAMPLE_MUTED mutes sample agents. Screenshots, menu open and the list, are the design shots.
+    func testAMutedAgentsMenuOffersUnmute() throws {
+        let app = launch(["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_MUTED": "dana"])
+        let more = BarMenu.chatMore(app)
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open")
+        openMore(more)
+        XCTAssertTrue(app.buttons["Unmute notifications"].waitForExistence(timeout: 5), "a muted agent's menu has no Unmute notifications")
+        XCTAssertFalse(app.buttons["Mute notifications"].exists, "a muted agent's menu still offers Mute")
+        shot(app, "11485 muted menu")
+    }
+    func testAMutedAgentsRowSaysSo() throws {
+        let app = launch(["KOSMOS_SAMPLE_MUTED": "dana"])   // the sample opens on the Agents list
+        let list = app.collectionViews.matching(identifier: "agents-list").firstMatch
+        let dana = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Dana")).firstMatch
+        let cleo = list.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Cleo")).firstMatch
+        XCTAssertTrue(dana.waitForExistence(timeout: 30), "Dana's row is not showing")
+        XCTAssertTrue(dana.label.contains("notifications muted"), "Dana's row does not say it is muted: \(dana.label)")
+        XCTAssertTrue(cleo.waitForExistence(timeout: 5) && !cleo.label.contains("notifications muted"), "CONTROL: an unmuted agent's row says muted: \(cleo.label)")
+        shot(app, "11485 muted list")
+    }
+    // Before this computer's stars are known there is no star item (and the menu still has its other items).
     func testNoStarItemUntilTheStarsAreKnown() throws {
         let app = launch(["KOSMOS_SAMPLE_OPEN": "dana"])
         let more = BarMenu.chatMore(app)

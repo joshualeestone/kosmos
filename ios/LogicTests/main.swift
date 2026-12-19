@@ -2570,6 +2570,9 @@ final class FakeBoardWorld {
     var starWriteAnswer: (Int, String)? = nil
     var starWriteBodies: [String] = []
     var starWriteYields = 0   // review 2: hold a star's save this many turns
+    // kosmos#11485: the answer to a mute pressed on the phone (PUT /api/agent-notify), and the bodies it carried.
+    var muteWriteAnswer: (Int, String)? = nil
+    var muteWriteBodies: [String] = []
     // Each stars read waits the first count's yields before it answers; empty: none.
     var starsYields: [Int] = []
     // Each status read waits the first count's yields before it is sent; statusStarted counts the status reads begun.
@@ -2715,6 +2718,9 @@ final class FakeBoardWorld {
                 return starWriteAnswer.map { answer($0.0, $0.1) }
             }
             return starsAnswer.map { answer($0.0, $0.1) }
+        case "/api/agent-notify":
+            if r.httpMethod == "PUT" { muteWriteBodies.append(r.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? "") }
+            return muteWriteAnswer.map { answer($0.0, $0.1) }
         case "/api/you":
             return youAnswer.map { answer($0.0, $0.1) }
         case "/api/you/avatar":
@@ -2909,6 +2915,62 @@ do {
     let pic = Board.parseAgents(Data(#"{"agents":[{"sessionName":"d","name":"D","state":"idle","hasAvatar":true,"avatarVer":3}]}"#.utf8))?.first
     check(pic?.hasAvatar == true && pic?.avatarVer == "3", "the picture flag and version are read from the snapshot")
 }
+
+section("muting an agent from the phone (kosmos#11485)")
+    do {
+        // The row: muted only when the computer says "muted"; absent (an older computer) or anything else is not.
+        let rows = Board.parseAgents(Data(#"{"agents":[{"sessionName":"a","name":"A","state":"idle","notify":"muted"},{"sessionName":"b","name":"B","state":"idle"},{"sessionName":"c","name":"C","state":"idle","notify":"all"}]}"#.utf8)) ?? []
+        check(rows.map(\.muted) == [true, false, false], "a row is muted only when it says notify muted")
+        let mac = URL(string: "https://studio.kosmosplus.com/")!
+        let put = Board.muteWriteRequest(mac: mac, name: "wes", muted: true)
+        let sent = put?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        check(put?.httpMethod == "PUT" && put?.url?.absoluteString == "https://studio.kosmosplus.com/api/agent-notify" && sent?["name"] as? String == "wes" && sent?["notify"] as? String == "muted",
+              "a mute is the desktop's own write: PUT /api/agent-notify { name, notify: muted }")
+        let unput = Board.muteWriteRequest(mac: mac, name: "wes", muted: false)
+        check((unput?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["notify"] as? String == "all", "an unmute sends notify all")
+        check(Board.parseMuted(Data(#"{"muted":["wes"],"ok":true}"#.utf8)) == ["wes"] && Board.parseMuted(Data(#"{"muted":["wes"],"ok":false}"#.utf8)) == nil
+              && Board.parseMuted(Data("not json".utf8)) == nil, "the answer's list is read only from an ok answer in its shape")
+        check(Board.muteFailure(muted: true, status: 400, data: Data(#"{"error":"too many muted agents"}"#.utf8)).contains("500 agents are muted already")
+              && Board.muteFailure(muted: true, status: 500, data: nil).hasPrefix("Notifications cannot be changed right now")
+              && Board.muteFailure(muted: false, status: 502, data: nil) == "That agent could not be unmuted. Try again in a moment."
+              && Board.muteFailure(muted: true, status: 404, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet")
+              && Board.muteFailure(muted: true, status: 405, data: nil).hasPrefix("This computer's Kosmos cannot mute an agent yet"),
+              "a mute that did not save says why, and asks for a retry only where one can help")
+        let (c, w, _, _) = make("kmu1")
+        w.statusDefault = (200, #"{"agents":[{"sessionName":"dana","name":"Dana","state":"working"},{"sessionName":"wes","name":"Wes","state":"working"}]}"#)
+        c.start()
+        let ok = await settle { isLive(c) }
+        check(ok && !c.isMuted("wes") && !c.isMuted("dana") && c.canMute, "premise: nobody muted, and there is a computer to save on")
+        w.muteWriteAnswer = (200, #"{"muted":["wes"],"ok":true}"#)
+        await c.toggleMute("wes")
+        check(c.isMuted("wes") && !c.isMuted("dana") && c.muteNote == nil, "a mute pressed on the phone saves and shows, for that agent only")
+        check(w.muteWriteBodies.last?.contains("\"notify\":\"muted\"") == true && w.muteWriteBodies.last?.contains("\"name\":\"wes\"") == true, "it sends the agent and the level")
+        check(c.agents.first { $0.session == "wes" }?.muted == true && c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)),
+              "the row takes the saved level, so the end of the hold changes nothing on screen")
+        check(c.agents.first { $0.session == "dana" }?.muted == false, "CONTROL: another agent's row is not touched")
+        // A poll the computer answered before the save lands now (its rows say nothing of wes): the hold keeps the press.
+        await c.refreshNow()
+        check(c.agents.first { $0.session == "wes" }?.muted == false, "premise: the late poll's row says not muted")
+        check(c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds - 1)), "a poll that has not caught up does not undo the press inside the hold")
+        check(!c.isMuted("wes", now: Date().addingTimeInterval(BoardClient.muteHoldSeconds + 1)), "after the hold the row decides (CONTROL: that row says not muted)")
+        w.muteWriteAnswer = (500, #"{"error":"we could not save that setting"}"#)
+        await c.toggleMute("wes")
+        check(c.muteNote?.hasPrefix("Notifications cannot be changed right now") == true && c.muteNoteAgent == "wes",
+              "an unmute that did not save says why, about that agent")
+        check(c.isMuted("wes", now: Date().addingTimeInterval(1)), "and it goes back to muted")
+        // A 200 whose list does not have what was pressed is not a quiet success.
+        w.muteWriteAnswer = (200, #"{"muted":[],"ok":true}"#)
+        await c.toggleMute("dana")
+        check(!c.isMuted("dana") && c.muteNote == "That agent could not be muted. Try again in a moment." && c.muteNoteAgent == "dana",
+              "a save the computer answered without the agent in its list says it did not mute")
+        // The note stays while the list agrees it did not mute (the earlier failed unmute of wes leaves nothing behind)...
+        await c.refreshNow()
+        check(c.muteNoteAgent == "dana" && c.muteNote != nil, "a list still showing dana not muted keeps the note")
+        // ...and goes when a later list shows dana muted after all (the save landed).
+        w.statusDefault = (200, #"{"agents":[{"sessionName":"dana","name":"Dana","state":"working","notify":"muted"},{"sessionName":"wes","name":"Wes","state":"working"}]}"#)
+        await c.refreshNow()
+        check(c.muteNote == nil && c.muteNoteAgent == nil, "a list showing the level the failed press asked for clears its note")
+    }
 
 section("starring from the phone (kosmos#7034)")
     do {
