@@ -53,7 +53,7 @@ final class TitleMenuUITests: XCTestCase {
         }
         shot(app, "chat open")
         // (Its save is BoardClient.toggleStar, unchanged; the sample has no computer, so a press here saves nothing.)
-        app.buttons["Search this chat"].tap()
+        BarMenu.tapItem(app.buttons["Search this chat"].firstMatch, named: "Search this chat")
         XCTAssertTrue(app.textFields["Search this conversation"].firstMatch.waitForExistence(timeout: 5), "Search this chat opened no field")
     }
     // Before this computer's stars are known there is no star item (and the menu still has the other two).
@@ -92,7 +92,7 @@ final class TitleMenuUITests: XCTestCase {
         more.tap()
         XCTAssertTrue(app.buttons["Search this room"].waitForExistence(timeout: 5) && app.buttons["Project info"].exists, "the room's menu is not search and Project info")
         shot(app, "room open")
-        app.buttons["Project info"].tap()
+        BarMenu.tapItem(app.buttons["Project info"].firstMatch, named: "Project info")
         XCTAssertTrue(app.staticTexts["What it is for"].waitForExistence(timeout: 10), "Project info did not open the project's page")
     }
 
