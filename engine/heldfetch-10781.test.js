@@ -267,12 +267,11 @@ test('#10781 2a: on a Mac the signature check is the default, elsewhere none', (
 
 test('#10781 2a: this computer\'s build name, from a fixed list', () => {
   assert.equal(hf.platformKey('darwin', 'arm64'), 'darwin-arm64');
-  assert.equal(hf.platformKey('linux', 'x64', '2.39'), 'linux-x64');
-  assert.equal(hf.platformKey('linux', 'x64', null), null, 'a Linux that cannot say whether it has glibc would get a program that may not start');
+  assert.equal(hf.platformKey('linux', 'x64', false), 'linux-x64');
   assert.equal(hf.platformKey('win32', 'x64'), null, 'the hold is not offered on Windows');
-  assert.equal(hf.platformKey('linux', 'x64', false), 'linux-x64-musl', 'a report that positively has no glibc');
+  assert.equal(hf.platformKey('linux', 'x64', true), 'linux-x64-musl');
 
-  assert.equal(hf.platformKey('linux', 'ia32', '2.39'), null);
+  assert.equal(hf.platformKey('linux', 'ia32', false), null);
 });
 
 test('#10781 2a: the board starts the refresh timer, off Windows only', () => {

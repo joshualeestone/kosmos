@@ -14,7 +14,9 @@ Builds on slice 1 (PR #10811, merged). Card: https://github.com/joshualeestone/k
   passed version below the held one changes nothing, except that a held version whose program is gone is fetched
   again. A download that fails, a wrong size or checksum, or a missing signature changes nothing. A
   temp folder a stopped refresh leaves is removed by a later refresh once it is 30 minutes old.
-- Each refresh writes `claude-held/refresh.json` (when, which version, done or why not), so slice 3 can show it.
+- A refresh's outcome goes in `claude-held/refresh.json` (when, which version, done or why not), so slice 3 can show it.
+  Not while the hold is off, nor while a lasting failure waits out its day: then the last refresh.json stays as it was,
+  so slice 3 must show its time beside it.
 - While the hold is OFF (everyone today) the board never reads the passed file and never downloads anything.
 
 ## Not in this slice
@@ -42,8 +44,9 @@ Builds on slice 1 (PR #10811, merged). Card: https://github.com/joshualeestone/k
   at `<version>/claude`; `current` is written atomically after the rename.
 - A new module (engine/heldfetch.js) rather than growing heldclaude.js, which the supervisor runs at every start.
 
-- What "checked" means rests on the passed file (review 7): it is the trust root for which version runs, read over https
-  only (a redirect is allowed, since slice 2b may serve it from a bucket, but never off https). It can only name a
+- What "checked" means rests on the passed file (review 7): it is the trust root for which version runs, asked over https
+  and followed through redirects (slice 2b may serve it from a bucket); only the final address is checked to be https, so a
+  plain-http hop in between is not seen. That needs our own address to redirect through http. It can only name a
   released version. On Linux the bytes are run once (`--version`) after only the manifest's checksum, from the same host
   as the program; a compromise of Anthropic's download host is outside what this slice defends.
 - A version that failed for a lasting reason (checksum, signature, will not start, no build here) is downloaded again
