@@ -292,6 +292,10 @@ async function refreshOnce(opts) {
     try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ }
   };
   let aboveLatest = false;
+  // An expired or unreadable record (requiredVersion gives null) is removed too, while it still reads that way.
+  if (!need && fs.existsSync(path.join(r, 'required.json')) && !heldclaude.requiredVersion(r)) {
+    try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ }
+  }
   if (need && cur && cmp(cur, need) >= 0) dropNeed(cur);
   else if (need) {
     let to = !want.why && cmp(want.version, need) >= 0 && !stuck(want.version) ? want.version : null;

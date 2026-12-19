@@ -561,7 +561,7 @@ test('#10781 3b: the passed version is taken when it is high enough; the version
 
 test('#10781 3b: once the held version is at or above the ask, the record goes and the refresh is ordinary again', { skip: HOLD_OFFERED }, async () => {
   const r = board({ current: '2.1.360', versions: ['2.1.360'] });
-  fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date(0).toISOString() }));
+  fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date().toISOString() }));
   const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.360' } }));
   assert.equal(out.why, hf.WHY.HAVE);
   assert.equal(fs.existsSync(path.join(r, 'required.json')), false);
@@ -635,4 +635,13 @@ test('#10781 3b: a higher ask recorded while a refresh runs survives that refres
   const out = await refresh(r, { get });
   assert.deepEqual([out.why, out.version], [hf.WHY.NO_MANIFEST, '999.0.0'], 'CONTROL: the drop path was taken');
   assert.equal(held.requiredVersion(r), '999.1.0');
+});
+
+test('#10781 3b: a refresh removes an expired ask', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  const f = path.join(r, 'required.json');
+  fs.writeFileSync(f, JSON.stringify({ version: '2.1.360', at: new Date(Date.now() - 8 * 86400000).toISOString() }));
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' } }));
+  assert.notEqual(out.why, hf.WHY.REQUIRED, 'CONTROL: the expired ask was not acted on');
+  assert.equal(fs.existsSync(f), false);
 });
