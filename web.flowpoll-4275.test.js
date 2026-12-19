@@ -421,6 +421,7 @@ test('kosmos#11529: a start bumps ACCT_FLOW_START (not the Stop counter) before 
   const first = body.indexOf('ACCT_FLOW_START += 1');
   const second = body.indexOf('ACCT_FLOW_START += 1', first + 1);
   assert.ok(first > 0 && first < req, 'acctAddStart must bump ACCT_FLOW_START before the start request');
-  assert.ok(second > req && second < body.indexOf('acctFlowWatch()'), 'and again after the answer, before the poll starts');
+  assert.ok(second > body.indexOf('needsInstallConfirm') && second < body.indexOf('acctFlowPaint(started)'),
+    'and again after the answer, past its early returns and before the start is painted');
   assert.equal(body.includes('ACCT_FLOW_SEQ += 1'), false, 'a start must not bump the Stop counter');
 });
