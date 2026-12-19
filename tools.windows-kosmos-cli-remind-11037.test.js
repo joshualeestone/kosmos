@@ -108,3 +108,11 @@ test('#11037 Windows: an unknown option is named; a word starting -- past -- or 
   assert.equal(good.code, 0, good.err);
   assert.equal(good.calls[0].body.text, '--5 more --soon');
 });
+
+/* kosmos#11558: the same pointer as the Mac and Linux CLI's help (cli.remind-11037.test.js). */
+test('#11558 Windows: remind --help points a reminder about one task at kosmos task wake --at', async () => {
+  const r = await run(['remind', '--help'], ok);
+  assert.equal(r.code, 0);
+  assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at <time>, up to a year ahead; the board shows it there/);
+  assert.deepEqual(r.calls, []);
+});

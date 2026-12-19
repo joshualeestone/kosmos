@@ -4903,7 +4903,7 @@ cmd_reply_channel() {
 #   kosmos remind cancel r12
 # --stdin reads the text from standard input instead.
 remind_usage() {
-  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns; a question or blocker of your own does not normally hold it; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input)'
+  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns; a question or blocker of your own does not normally hold it; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input. A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at <time>, up to a year ahead; the board shows it there and whoever holds the task is told)'
 }
 cmd_remind() {
   local sub="${1:-}" _tok="" _bt _n body ans rc=0 when_k="" when_v="" text="" use_stdin=0 id=""

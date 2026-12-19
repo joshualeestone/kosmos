@@ -153,3 +153,13 @@ test('kosmos remind: an unknown option is named; a word starting -- past -- or w
     assert.equal(ok.code, 0, ok.out);
     assert.equal(JSON.parse(posts(hits)[0].body).text, '--5 more --soon');
   }));
+
+/* kosmos#11558: a reminder about one task belongs on the task (kosmos task wake --at, #8669), where the board shows it
+   and the task's holder is told; the help says so, and sends nothing. */
+test('#11558 kosmos remind --help points a reminder about one task at kosmos task wake --at', { skip: SKIP_POSIX_SHELL }, () =>
+  withBoard(answerOk, async (port, hits) => {
+    const r = await runCli(['remind', '--help'], envFor(port));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at <time>, up to a year ahead; the board shows it there/);
+    assert.deepEqual(hits.filter((h) => h.url.startsWith('/api/remind')), []);
+  }));
