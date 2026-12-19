@@ -28,6 +28,7 @@
  * console session.
  */
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const { chromium } = require('playwright');
 
 const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17340';
@@ -50,6 +51,7 @@ function seed() {
   const b = await chromium.launch({ headless: process.env.HEADED === '0' });
   for (const theme of ['light', 'dark']) {
     const pg = await b.newPage({ viewport: { width: 1500, height: 1000 }, colorScheme: theme });
+    await marketplaceOff(pg);
     const errs = [];
     pg.on('pageerror', (e) => errs.push(e.message));
     pg.on('console', (m) => {

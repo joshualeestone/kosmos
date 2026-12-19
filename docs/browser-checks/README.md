@@ -1006,6 +1006,10 @@ lists the checks that still do).
 waits until it has closed. One look after load is a race on a slow machine; `tools.browser-checks-firstrun-9519.test.js`
 refuses a new one.
 
+### `lib-marketplace-off.js` is a library, not a check
+
+kosmos#11111: the marketplace is on unless it is set off, and New Agent then opens on it. A check about the plain choice of three calls `await marketplaceOff(page)` before its first `goto`, so that page reads the setting as off.
+
 ### `lib-phone.js` is a library, not a check
 
 kosmos#9783: what a check must pass to open a PHONE. Since #9608 the board's phone is narrow AND touch, so a page

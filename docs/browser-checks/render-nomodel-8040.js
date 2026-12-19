@@ -7,6 +7,7 @@
  * picker. The line was inside the step that got hidden; now it shows where the person is looking.
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-nomodel-8040.js
  * Sandboxed roots, removed on exit; kills only what it starts. The key is a made-up string and reaches nothing. */
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -92,6 +93,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
   try {
     for (const [size, viewport] of [['800-tall window', { width: 1280, height: 800 }], ['phone', { width: 390, height: 700 }]]) {
       const p = await b.newPage({ viewport, ...(viewport.width <= 640 ? PHONE : {}) });   // kosmos#9783: the 'phone' pass is a phone (touch)
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));   // past the guided setup, which this does not walk
 
@@ -367,6 +369,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
     // The kept form has an end: 30 minutes from the link. Past that a New agent starts plain, with the mark still set.
     {
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       claudeHere();
@@ -428,6 +431,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
       const CLAUDE = { dir: '/nowhere/claude-kept', email: 'claude@example.com', isDefault: true, memoryShared: true, offerable: true, connection: { state: 'connected', badge: 'signed_in' } };
       const open = async () => {
         const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+        await marketplaceOff(p);
         p.on('pageerror', (e) => errs.push(String(e)));
         await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
         return p;
@@ -513,6 +517,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
     // A refused key's words that land late say nothing once the person has left the key step.
     {
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       claudeHere();
@@ -620,6 +625,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
     // The consolidated layout (#2842, #3053): the link and the return stay in it, with the rails.
     {
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       claudeHere();
@@ -657,6 +663,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
     // kosmos#8051 item 1: Start over, the way out of a kept form.
     {
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       claudeHere();
@@ -683,6 +690,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
     // for whatever route is added, by driving the role step's own Continue.
     {
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       claudeHere();
@@ -706,6 +714,7 @@ const FAKE_KEY = 'sk-ant-fake-8040-not-a-real-key-000000000000';
       const A = { dir: '/nowhere/claude-a-8051', email: 'a@example.com', isDefault: true, memoryShared: true, offerable: true, connection: { state: 'connected', badge: 'signed_in' } };
       const B = { dir: '/nowhere/claude-b-8051', email: 'b@example.com', isDefault: false, memoryShared: true, offerable: true, connection: { state: 'connected', badge: 'signed_in' } };
       const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+      await marketplaceOff(p);
       p.on('pageerror', (e) => errs.push(String(e)));
       await p.route('**/api/first-run', (r) => r.fulfill({ json: { done: true } }));
       await p.route(/\/api\/accounts(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { accounts: [A, B] } }) : r.continue()));

@@ -21,6 +21,7 @@
  */
 'use strict';
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const playwright = require('playwright');
 const { closeQuietly } = require('./lib-close-quietly.js');   // #6022: a poll in flight at close must not crash the check
 
@@ -52,6 +53,7 @@ const MADE = {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
   const page = await ctx.newPage();
+  await marketplaceOff(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message)));
 
