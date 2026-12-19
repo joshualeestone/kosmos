@@ -463,6 +463,8 @@ test('#11514 item 2: tries nested under a node between them and the test are fou
   for (const [name, bundle] of [
     ['a failed check on the node between', nest(hung(), CHECK)],
     ['a failed check in a nested try', nest(bundleFor(A, [{ words: LAUNCH }, { words: CHECK }, { words: HANG, inLaunch: true }]))],
+    // Review 2: a sibling run that failed with no try and no message below it (a crash).
+    ['a failed run beside them with nothing below it', (() => { const x = nest(hung()); x.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Test Case Run', name: 'Run 2', result: 'Failed', children: [] }); return x; })()],
   ]) {
     assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle }).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', name);
   }
