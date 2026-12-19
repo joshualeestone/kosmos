@@ -4920,6 +4920,53 @@ function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
 }
 
 /**
+ * kosmos#11534: when a wait read off the SCREEN began, for a Claude agent stopped on a permission or confirmation
+ * question it never reported (so waitingSinceFrom has no askedAt). The time of the transcript's last assistant entry:
+ * the question is drawn when that entry (the tool call it asks about) is written, and Claude Code writes no assistant
+ * entry while it waits. Null when there is none, or it is unparseable or ahead of the clock. Pure over the text.
+ */
+function screenWaitStartFrom(tailText, nowMs = Date.now()) {
+  const lines = String(tailText == null ? '' : tailText).split('\n');
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (!lines[i].includes('"assistant"')) continue;
+    let e;
+    try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
+    if (!e || e.type !== 'assistant' || typeof e.timestamp !== 'string') continue;
+    const at = Date.parse(e.timestamp);
+    return Number.isFinite(at) && at <= nowMs ? new Date(at).toISOString() : null;
+  }
+  return null;
+}
+
+const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
+const screenWaitRead = new Map();   // transcript path -> { mtimeMs, size, at }: read again only when the file changes
+
+/** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (transcriptFor), or null. */
+function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
+  let file = null;
+  try { file = transcriptFor(agentName, exactSession); } catch { file = null; }
+  if (!file) return null;
+  let st;
+  try { st = fs.statSync(file); } catch { return null; }
+  let hit = screenWaitRead.get(file);
+  if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
+    let text = '';
+    try {
+      const fd = fs.openSync(file, 'r');
+      try {
+        const len = Math.min(st.size, SCREEN_WAIT_TAIL_BYTES);
+        const buf = Buffer.alloc(len);
+        fs.readSync(fd, buf, 0, len, st.size - len);
+        text = buf.toString('utf8');
+      } finally { fs.closeSync(fd); }
+    } catch { return null; }
+    hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity) };
+    screenWaitRead.set(file, hit);
+  }
+  return hit.at !== null && Date.parse(hit.at) <= nowMs ? hit.at : null;
+}
+
+/**
  * #1884. Claude Code's FRIENDLY (non-JSON) auth-failure line, the shape a real
  * external tester was stuck on, 2026-09-02. Their pane, verbatim:
  *
@@ -12189,6 +12236,13 @@ function snapshot() {
       });
       activeWhileWaiting = activeWhileWaitingFrom(status.state, fresh, waitReport.found === true ? Date.parse(waitReport.at || '') : NaN);
       waitingSince = waitingSinceFrom(waitReport, status.state, now);
+      /* kosmos#11534: a question on the screen now that the agent never reported (a permission or confirmation
+         question) is dated from its Claude transcript, so it shows how long it has waited. Claude panes only. */
+      if (waitingSince === null && tied && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane && !isMusePane
+        && status.state === STATE.NEEDS_YOU
+        && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow) {
+        waitingSince = screenWaitStart(pane.name, pane.session, now);
+      }
     }
     /* Read once: the card carries it, and #3564's swarm field is computed from it. */
     const rowProfile = tied ? store.readProfile(pane.name) : null;
@@ -12824,6 +12878,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
+  screenWaitStartFrom, screenWaitStart,   // kosmos#11534: a screen-read question's start, from the transcript
   waitingTotal,   // #3996: the Dock badge's number
   waitingBadgeOn, // #4025: the switch for it
   /* #1500: exported so discover.foundCodex can honour the same refusal.
