@@ -52,12 +52,18 @@ const ok = (t) => tc(t, 'started') + '\n' + tc(t, 'passed', '12.3') + '\n';
 // launchhang: the cold simulator's retry hung INSIDE the launch until the 7-minute allowance stopped it, as in run
 // 49083655211 (12-13). `failedLine` false is the 11-10 shape, where the stopped try prints no "failed" line.
 const HANG = 'Test exceeded execution time allowance of 7 minutes';
+const STARTED = { title: 'Start Test at 2026-12-13 10:44:24.064', childActivities: [{ title: 'kXCTAttachmentScreenRecording' }] };
+const SETUP = { title: 'Set Up' };
+const OPEN_EMPTY = { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app' }] };
+// A first try that timed out in the launch, as the activities show it.
+const LAUNCHED_STEP_FAIL = [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: LAUNCH }] }] }];
 const hungLog = (t, failedLine = true) => [tc(t, 'started'), err(t, LAUNCH), tc(t, 'failed', '65.846'), tc(t, 'started'),
   "Test Case '-[KosmosUITests." + t.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes."]
   .concat(failedLine ? [tc(t, 'failed', '420.712')] : []).join('\n') + '\n';
 // What `xcrun xcresulttool get test-results tests` and `... activities --test-id` answer for test t, shaped like that
 // run's bundle: each try is { words, inLaunch } (null for a try that passed; words '' for a try with no message).
-function bundleFor(t, tries) {
+// `acts`, when given, replaces the activities of each try (one array per try).
+function bundleFor(t, tries, acts) {
   const [cls, name] = t.split('.');
   const id = cls + '/' + name + '()';
   const reps = tries.map((m, i) => ({ nodeType: 'Repetition', name: i ? 'Retry ' + i : 'First Run', nodeIdentifier: String(i + 1),
@@ -70,16 +76,18 @@ function bundleFor(t, tries) {
     if (m && m.words && !m.inLaunch) acts.push({ title: 'Tap "AI policies" Button', childActivities: [{ title: m.words }] });
     return { activities: acts };
   };
-  return { tests, activities: { testIdentifier: id, testRuns: tries.map(runOf) } };
+  return { tests, activities: { testIdentifier: id, testRuns: acts ? acts.map((a) => ({ activities: a })) : tries.map(runOf) } };
 }
 // The fake xcrun: xcresulttool answers from the fixture (or fails, as an unreadable bundle does), and is kept out of
 // sim.txt, which records only what is done to simulators.
-const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests) f="$work/fx-tests.json" ;; activities) f="$work/fx-activities.json" ;; *) return 1 ;; esac; '
+// Each bundle folder holds its own two answers ($6 is the --path), so a run with two bundles reads each one's.
+const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
   + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
-function writeBundle(dir, bundle) {
+function writeBundle(dir, bundle, name = 'result.xcresult') {
   if (!bundle) return;
-  fs.writeFileSync(path.join(dir, 'fx-tests.json'), JSON.stringify(bundle.tests));
-  fs.writeFileSync(path.join(dir, 'fx-activities.json'), JSON.stringify(bundle.activities));
+  fs.mkdirSync(path.join(dir, name), { recursive: true });
+  fs.writeFileSync(path.join(dir, name, 'fx-tests.json'), JSON.stringify(bundle.tests));
+  fs.writeFileSync(path.join(dir, name, 'fx-activities.json'), JSON.stringify(bundle.activities));
 }
 
 // Each run is [what xcodebuild writes to the log, its exit code]; the first has happened when the block starts, as in the
@@ -207,12 +215,13 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
 });
 
 // The FAIL summary, run with the block's functions and a log, as the script reaches it.
-function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null } = {}) {
+function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null, launch1 = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirs-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, logText);
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   writeBundle(dir, bundle);
+  writeBundle(dir, launch1, 'result-launch1.xcresult');
   const b = block();
   const fns = b.slice(b.indexOf('launch_words='), b.indexOf('relaunched=""'));
   const sh = [
@@ -309,6 +318,10 @@ test('#10478 launchhang: a retry that hung inside the launch until its allowance
     // The bundle is read, never a simulator touched for it.
     assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -relaunch']);
   }
+  // A stop nested deeper inside the launch counts too.
+  assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
+    [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: 'Wait for io.kosmos.app to idle', childActivities: [{ title: HANG }] }] }] }]]) }).last,
+    'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
   // Both tries hung in the launch (no timeout words at all): never launched either.
   assert.equal(run([[hungLog(A).replace(err(A, LAUNCH) + '\n', ''), 65], [ok(A), 0]], { bundle: bundleFor(A, [{ words: HANG, inLaunch: true }, { words: HANG, inLaunch: true }]) }).last,
     'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
@@ -323,6 +336,13 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
     ['a try that failed with no message', bundleFor(A, [{ words: LAUNCH }, { words: '' }])],
     ['the bundle does not hold this test', bundleFor(B, [{ words: LAUNCH }, { words: HANG, inLaunch: true }])],
     ['no try stopped at the allowance in the bundle', bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }])],
+    // Review 1: a later launch in the same test (several tests launch the app again): a step had already run.
+    ['the stop came in a later launch, after a step', bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
+      [SETUP, STARTED, OPEN_EMPTY, { title: 'Tap "AI policies" Button' }, { title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }]])],
+    ['one stop inside the launch and one outside it', bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
+      [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }, { title: 'Tap "AI policies" Button', childActivities: [{ title: HANG }] }]])],
+    ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: HANG }, { words: HANG }], [
+      [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
   ]) {
     const r = run([[hungLog(A), 65], again], { bundle });
     assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', name + ': ' + r.out.join('\n'));
@@ -339,4 +359,17 @@ test('#10478 launchhang: still red after it, the test is named APP DID NOT LAUNC
     const c = failSummary(hungLog(A), { bundle });
     assert.ok(!c.out.some((l) => l.includes('APP DID NOT LAUNCH')), c.out.join('\n'));
   }
+});
+
+test('#10478 launchhang review 1: after a relaunch, both bundles are read: a hang in the first and launch failures in the second is still APP DID NOT LAUNCH', MAC_ONLY, () => {
+  const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  const log = hungLog(A) + MARK + '\n' + neverLaunched(A);
+  const both = failSummary(log, { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: LAUNCH }, { words: ASSERTION }]) });
+  assert.ok(both.out.includes('APP DID NOT LAUNCH ' + A), both.out.join('\n'));
+  // The control: a failed check on the new simulator is a real red, whatever the first bundle says.
+  const real = failSummary(hungLog(A) + MARK + '\n' + red(A, CHECK), { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: CHECK }, { words: CHECK }]) });
+  assert.ok(!real.out.some((l) => l.includes('APP DID NOT LAUNCH')), real.out.join('\n'));
+  // Neither bundle shows a stop: not decided here (the words rule is for tests with no allowance stop).
+  const none = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]), bundle: bundleFor(A, [{ words: LAUNCH }, { words: ASSERTION }]) });
+  assert.ok(!none.out.some((l) => l.includes('APP DID NOT LAUNCH')), none.out.join('\n'));
 });

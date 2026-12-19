@@ -26,7 +26,11 @@ Launch io.kosmos.app", the retry's only message "Test exceeded execution time al
 - Controls that stay real reds: no bundle, a hang after the launch, a failed check beside the hang, a try with no
   message, the test missing from the bundle, no allowance try in the bundle.
 - Summary: APP DID NOT LAUNCH only when the bundle shows the hang in the launch.
-- Real data: the helper on the 12-13 bundle itself says yes for that test, no for a passing test and a missing one.
+- Real data, a one-off check by hand (not in the repo: the bundle is a 7-day CI artifact): the helper run on the 12-13
+  bundle itself said yes for that test, no for a passing test and for a missing one, before and after review round 1.
+- Review round 1: the stop counts only inside "Launch <app>" in the try's first step after setup (several tests launch
+  the app again later); after a relaunch, a bundle whose tries failed with launch words alone is consistent; fixtures
+  for a later launch, a stop inside and outside, two stops with one inside, a nested stop, and the two-bundle summary.
 
 ## Weakest premise
 Three sightings of this shape, all a first test on a cold simulator. It cannot be caused here (no simulator on the fleet
