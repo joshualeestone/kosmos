@@ -43,6 +43,14 @@ function pasteId(id) { return /^[A-Za-z0-9._-]{1,80}$/.test(id) && /[^.]/.test(i
 // A webhook's words are outside text (kosmos#1307): its task is named by number only.
 const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
+/* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is the agent's answer "in use until that day":
+   the wake tells the holder on that day, so this line does not ask before it. A wake on a pull request, branch or file
+   names no day, and is not that answer. */
+function wakeLater(t, now) {
+  const w = t && t.wake;
+  return !!(w && w.kind === 'at' && !t.wakeMet && Number.isFinite(w.at) && w.at > now);
+}
+
 /** One item per agent and project owed a line now. `projects` as projects.readAll() gives them. `o`: { told (a Set, the
  * lines sent whose mark could not be saved: toldKey), seenAt (tests) }. */
 function owed(projects, now = Date.now(), o = {}) {
@@ -60,7 +68,7 @@ function owed(projects, now = Date.now(), o = {}) {
       if (!t || typeof t.number !== 'number' || t.repeat || t.builtByPerson === true || t.builtWaitingOn === 'release') continue;
       const at = typeof t.builtAt === 'string' ? Date.parse(t.builtAt) : NaN;
       if (!Number.isFinite(at) || now - at < UNSEEN_DAYS * DAY_MS) continue;
-      if (tasks.progressOf(t).closed || tasks.isOnHold(t)) continue;
+      if (tasks.progressOf(t).closed || tasks.isOnHold(t) || wakeLater(t, now)) continue;
       const parent = t.parent ? tasks.byNumber(p, t.parent) : null;
       if (parent && !tasks.progressOf(parent).closed) continue;
       const told = t.builtUnseenTold && t.builtUnseenTold.at === t.builtAt && Array.isArray(t.builtUnseenTold.who) ? t.builtUnseenTold.who : [];
@@ -105,7 +113,8 @@ function tellText(item) {
     const x = list[0];
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
       + (x.review ? 'It waits on a review and you are on it: review it, or say on the task who should. '
-        : 'If it still needs their look, tell them in one line what to check. ')
+        : 'If it still needs their look, tell them in one line what to check. '
+          + 'If it is in use until a known date, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): Kosmos tells you then and asks nothing about it before. ')
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -115,6 +124,7 @@ function tellText(item) {
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
+    + 'One in use until a known date can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and Kosmos asks nothing about it before then. '
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';
 }
@@ -161,4 +171,4 @@ function sweep(o) {
   } });
 }
 
-module.exports = { owed, tellText, markTold, sweep, UNSEEN_DAYS };
+module.exports = { owed, tellText, markTold, sweep, wakeLater, UNSEEN_DAYS };

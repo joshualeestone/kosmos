@@ -296,3 +296,34 @@ test('review 1: a line that cannot be delivered is tried three times, also while
   for (let i = 0; i < 5; i += 1) run(busy, { book: new Map(), deliver: () => ({ state: 'x', busy: true }) });
   assert.equal(stored(busy, b).builtUnseenTold, undefined, 'a busy agent spends no try');
 });
+
+/* kosmos#11559: work in use until a known date is answered once with a timed wake (kosmos task wake --at); the line
+   then waits for that day, and says how to give one. */
+test('#11559: a timed wake still to come keeps the line back; a past one, or a wake with no day, does not', () => {
+  const later = project(); const n1 = built(later);
+  assert.deepEqual(owedTo(later), [[REX, [n1]]], 'CONTROL');
+  tasks.setWake(later, n1, { kind: 'at', at: NOW() + 5 * DAY }, { by: REX });
+  assert.deepEqual(owedTo(later), [], 'a wake in five days');
+  const past = project(); const n2 = built(past);
+  patch(past, n2, { wake: { kind: 'at', at: NOW() - DAY, setAt: ago(3) } });
+  assert.deepEqual(owedTo(past), [[REX, [n2]]], 'a wake whose day has passed');
+  const met = project(); const n3 = built(met);
+  patch(met, n3, { wake: { kind: 'at', at: NOW() + 5 * DAY, setAt: ago(3) }, wakeMet: { at: ago(1), words: 'the time came' } });
+  assert.deepEqual(owedTo(met), [[REX, [n3]]], 'a wake already met');
+  const pr = project(); const n4 = built(pr);
+  patch(pr, n4, { wake: { kind: 'pr', repo: 'octo/hello', number: 12, setAt: ago(3) } });
+  assert.deepEqual(owedTo(pr), [[REX, [n4]]], 'a wake on a pull request names no day');
+});
+
+test('#11559: the line says how to give a date, for one task and for several, and not to a reviewer', () => {
+  const one = project(); const n = built(one);
+  const sent = run(one);
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].text.includes('If it is in use until a known date, give it that date (kosmos task wake ' + one + ' ' + n + ' --at "YYYY-MM-DD HH:MM"): Kosmos tells you then and asks nothing about it before.'), sent[0].text);
+  const many = project(); built(many); built(many);
+  const both = run(many);
+  assert.equal(both.length, 1);
+  assert.ok(both[0].text.includes('One in use until a known date can be given that date (kosmos task wake ' + many + ' <task-number> --at "YYYY-MM-DD HH:MM")'), both[0].text);
+  const rv = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, review: true, askPerson: true }] });
+  assert.ok(!rv.includes('task wake'), rv);
+});
