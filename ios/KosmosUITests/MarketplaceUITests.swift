@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// kosmos#11471: New agent opens the marketplace when the board's switch is on. Drawn from the sample
 /// (KOSMOS_SAMPLE_NEWAGENT=market..., a Debug build) with the repo's own web/market-layout.json and web/market-art, read
@@ -15,7 +16,7 @@ final class MarketplaceUITests: XCTestCase {
     private func launch(_ screen: String, dark: Bool) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_NEWAGENT": screen, "KOSMOS_SAMPLE_MARKET_DIR": webDir]
-        app.launchArguments += ["-AppleInterfaceStyle", dark ? "Dark" : "Light"]
+        app.launchEnvironment["KOSMOS_SAMPLE_THEME"] = dark ? "dark" : "light"   // as DesignShotsUITests: the system's own setting did nothing on CI
         app.launch()
         return app
     }
@@ -24,6 +25,30 @@ final class MarketplaceUITests: XCTestCase {
     private func noModule(_ app: XCUIApplication, _ screen: String) {
         let module = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "module"))
         XCTAssertEqual(module.count, 0, "\(screen): the word Module is shown")
+    }
+
+    /// The mean brightness of the picture's top half, 0 to 1, as DesignShotsUITests reads it, so a shot named dark is dark.
+    private func brightness(_ image: UIImage) -> CGFloat? {
+        guard let whole = image.cgImage, whole.height >= 2,
+              let cg = whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: whole.height / 2)),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let n = 16
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        guard let ctx = CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        var sum: CGFloat = 0
+        for i in 0..<(n * n) { sum += 0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2]) }
+        return sum / CGFloat(n * n) / 255
+    }
+
+    /// Checked on the Finance page, a list on the ground colour; the other screens open on pictures, whose own colours
+    /// would decide the reading.
+    private func assertTheme(_ app: XCUIApplication, dark: Bool, _ screen: String) {
+        guard let b = brightness(app.screenshot().image) else { return XCTFail("\(screen): the picture could not be read") }
+        if dark { XCTAssertLessThan(b, 0.5, "\(screen): the picture named dark is not dark (mean brightness \(b))") }
+        else { XCTAssertGreaterThan(b, 0.5, "\(screen): the picture named light is not light (mean brightness \(b))") }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
@@ -54,6 +79,7 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["market-item-role:bookkeeper"].waitForExistence(timeout: 20), "\(look): the Finance page does not list the Bookkeeper")
             XCTAssertTrue(app.descendants(matching: .any)["market-item-invoice-reader"].exists, "\(look): the Finance page does not list its single agents")
             noModule(app, "\(look) Finance")
+            assertTheme(app, dark: dark, "\(look) Finance")
             shot(app, "finance-" + look)
             app.terminate()
 
