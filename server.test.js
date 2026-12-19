@@ -7281,6 +7281,43 @@ test('the reveal-app route opens Finder through the engine and honours nothing f
   }
 });
 
+test('kosmos#11471: GET /api/market/layout serves web/market-layout.json, and the file holds together', async () => {
+  const file = JSON.parse(fs.readFileSync(nodePath.join(__dirname, 'web', 'market-layout.json'), 'utf8'));
+  const r = await fetch(base + '/api/market/layout');
+  assert.equal(r.status, 200);
+  assert.equal((r.headers.get('content-type') || '').split(';')[0], 'application/json');
+  assert.deepEqual(await r.json(), file, 'the route serves the file as it is');
+  const head = await req('/api/market/layout', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.body.length, 0, 'HEAD carried a body');
+  // The shelves: unique ids, a kind the clients draw, keys only where a kind lists teams by name.
+  const ids = file.shelves.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length, 'a shelf id is used twice');
+  for (const s of file.shelves) {
+    assert.ok(['heroes', 'pairs', 'threes', 'rows', 'top', 'modules'].includes(s.kind), s.id + ': unknown kind ' + s.kind);
+    if (['heroes', 'pairs', 'threes', 'rows'].includes(s.kind)) assert.ok(Array.isArray(s.keys) && s.keys.length > 0, s.id + ' names no teams');
+    if (s.kind === 'top') assert.ok(typeof s.group === 'string' && s.group, s.id + ' names no heading');
+  }
+  // Every team the art table names has its cover and tile in web/market-art/, and its icon exactly when the table says so.
+  const artDir = nodePath.join(__dirname, 'web', 'market-art');
+  for (const [key, a] of Object.entries(file.art)) {
+    for (const piece of ['hero', 'tile']) assert.ok(fs.existsSync(nodePath.join(artDir, key + '-' + piece + '.webp')), key + ' has no ' + piece);
+    assert.equal(fs.existsSync(nodePath.join(artDir, key + '-icon.webp')), a.icon === true, key + ': icon ' + a.icon);
+    assert.equal(typeof a.dark, 'boolean', key + ': dark');
+  }
+  // Josh 12-18: every category name a person reads is one word.
+  for (const [heading, word] of Object.entries(file.teamWords)) assert.match(word, /^[A-Z][a-z]+$/, heading + ' -> ' + word);
+  const names = file.singleCategories.map((c) => c.name);
+  assert.equal(new Set(names).size, names.length, 'a single-agent category name is used twice');
+  const icons = ['megaphone', 'people', 'coins', 'compass', 'gear', 'chip', 'house', 'folder', 'heart', 'star', 'chart', 'shield', 'book', 'calendar', 'briefcase', 'pen'];
+  for (const c of file.singleCategories) {
+    assert.match(c.name, /^[A-Z][a-z]+$/, c.name);
+    assert.ok(c.kind === 0 || c.kind === 1, c.name + ': kind');
+    assert.ok(icons.includes(c.look.icon), c.name + ': icon ' + c.look.icon);
+    assert.ok(Array.isArray(c.groups) && c.groups.length > 0, c.name + ' has no role sections');
+  }
+});
+
 test('kosmos#11093: the marketplace art is served as WebP, and no other path under /market-art/ gets the page', async () => {
   const r = await fetch(base + '/market-art/month-end-close-hero.webp');
   assert.equal(r.status, 200);
