@@ -3591,11 +3591,14 @@ const SCREENS = [
   } },
   /* kosmos#10781 slice 3c: Settings, Computer, the "Claude Code for your agents" row (engine/machine.js heldClaudeCheck),
      its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's shape: one ordinary
-     check above it, then the row as ok (after a 3-day move) and as attention (the same failure 3 times in a row). */
+     check above it, then the row in the engine's words as ok, as attention (a download that keeps failing, which the
+     person can act on) and as "?" (a failure they cannot act on). */
   ...[['ok', { key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
-      detail: '3 agents last started on a held copy of Claude Code, 1 agent on your own. Kosmos keeps 2.1.362 for your agents. Last result, 2 hours ago: moved to 2.1.362; a newer Claude Code had been out for 3 days.' }],
+      detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.' }],
     ['attention', { key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
-      detail: 'Needs a look. 4 agents last started on a held copy of Claude Code. Kosmos keeps 2.1.353 for your agents. Last result, 1 hour ago: could not get 2.1.360 (the download did not finish), 3 times in a row.' }]]
+      detail: 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Your agents keep working on 2.1.353.' }],
+    ['cannot', { key: 'claude-held', state: 'unknown', title: 'Claude Code for your agents',
+      detail: 'Kosmos could not get a newer version: it was not signed by Anthropic. Your agents keep working on 2.1.353.' }]]
     .map(([tag, held]) => ({ name: 'settings-claude-held-' + tag + '-10781', owner: 'Angel', noServiceWorker: true, go: async (page) => {
       const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
         detail: 'Kosmos starts when you sign in, and your agents come back on their own.' }], attention: 0, unknown: 0, heldClaude: held };

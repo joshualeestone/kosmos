@@ -636,7 +636,7 @@ test('CONVENTION 5 (win32-signin-web-copy): the Windows sign-in stuck reasons st
 
 function machineRows(platform, report) {
   return runPage(platform, ['esc', 'chkRow', 'machineRows'], 'machineRows(REPORT)', {
-    CHK_CLASS: { ok: 'ok', attention: 'att', unknown: 'unk' }, CHK_MARK: { ok: '✓', attention: '!', unknown: '?' }, REPORT: report,
+    CHK_CLASS: { ok: 'ok', attention: 'chk-att', unknown: 'unk' }, CHK_MARK: { ok: '✓', attention: '!', unknown: '?' }, REPORT: report,
   });
 }
 

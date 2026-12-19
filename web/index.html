@@ -4403,7 +4403,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
    #17191c card surface in dark): 5.27:1 light, 6.27:1 dark -- both clear
    the 3:1 floor a status glyph needs, the same discipline the gold comment
    below already holds itself to. */
-.chk.att .chk-m  { background: rgba(179,38,30,.13); border-color: rgba(179,38,30,.45); color: #b3261e; }
+.chk.chk-att .chk-m  { background: rgba(179,38,30,.13); border-color: rgba(179,38,30,.45); color: #b3261e; }
 .chk.unk .chk-m  { background: rgba(20,22,26,.04); color: var(--k-ink-2); }
 
 /* The brand gold comes back in dark, where the light darkening would hurt.
@@ -4411,7 +4411,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
    #9c741b is 3.47 there. .att's red gets the same dark-mode treatment. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .chk.ok .chk-m { color: var(--gold-deep); }
-  :root:not([data-theme="light"]) .chk.att .chk-m { background: rgba(255,140,130,.13); border-color: rgba(255,140,130,.5); color: #ff8c82; }
+  :root:not([data-theme="light"]) .chk.chk-att .chk-m { background: rgba(255,140,130,.13); border-color: rgba(255,140,130,.5); color: #ff8c82; }
 }
 .chk-t { font-size: 1rem; font-weight: 600; margin-bottom: 2px; }
 .chk-d { font-size: .9375rem; color: var(--k-ink-2); line-height: 1.5; }
@@ -12080,7 +12080,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    row ("This Mac goes to sleep after 1 minute") read as another checkmark
    at a glance, easy to skim past and hit Continue -- it shared .ok's exact
    gold above, told apart only by the glyph shape. (First attempt at this
-   fix edited `.chk.att .chk-m`, a same-looking but entirely different
+   fix edited `.chk.chk-att .chk-m`, a same-looking but entirely different
    component that paints Settings > This Mac, never this wizard screen --
    caught in challenge-loop iteration 2 by tracing which function actually
    renders `#fr-checks`. That fix is kept too, since it's a real instance
@@ -12093,7 +12093,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    red already used everywhere else in this file for attention/failed
    states, not var(--warn-ink) (an amber, and a token this subtree doesn't
    use). No dark-mode split needed: #firstrun pins white in every theme, so
-   there's only one ground to measure against here (unlike .chk.att above,
+   there's only one ground to measure against here (unlike .chk.chk-att above,
    where I had to learn that the hard way). Measured: #b3261e on its own
    13%-tint over white is 5.27:1, clearing the 3:1 floor a status glyph
    needs. */
@@ -12983,7 +12983,7 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 :root[data-theme="dark"] .astar.on, :root[data-theme="dark"] .astar.on:hover { color: var(--gold-bright); }
 
 :root[data-theme="dark"] .chk.ok .chk-m { color: var(--gold-deep); }
-:root[data-theme="dark"] .chk.att .chk-m { background: rgba(255,140,130,.13); border-color: rgba(255,140,130,.5); color: #ff8c82; }
+:root[data-theme="dark"] .chk.chk-att .chk-m { background: rgba(255,140,130,.13); border-color: rgba(255,140,130,.5); color: #ff8c82; }
 
 :root[data-theme="dark"] body:not(.plus-active) .msg p, :root[data-theme="dark"] body:not(.plus-active) .msg.you p { color: #ffffff; }
 :root[data-theme="dark"] body:not(.consolidated):not(.plus-active) .pjmid .thread { background: #000000; }
@@ -31735,7 +31735,9 @@ function showTab(tab) {
    or unk, and a fetch failure paints the honest could-not-look row rather
    than leaving "Checking…" up forever (a loading line that outlives its
    fetch reads as a hang). */
-const CHK_CLASS = { ok: 'ok', attention: 'att', unknown: 'unk' };
+/* kosmos#10781: the attention class is `chk-att`, never `att`, which is the chat attachment card's class (its border,
+   centring and width landed on every attention row here). */
+const CHK_CLASS = { ok: 'ok', attention: 'chk-att', unknown: 'unk' };
 const CHK_MARK = { ok: '✓', attention: '!', unknown: '?' };
 function chkRow(c, extraHtml) {
   const cls = CHK_CLASS[c.state] || 'unk';

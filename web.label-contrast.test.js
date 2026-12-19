@@ -216,9 +216,9 @@ test('the attention glyph clears 3:1 in BOTH themes', () => {
   assert.ok(ratio(tick.dark, ground.dark) > ratio(tick.light, ground.dark),
     'the light glyph colour reads better on the DARK ground, so the light fix was applied globally');
 
-  assert.match(PAGE, /\.chk\.att \.chk-m[^}]*color:\s*#b3261e/, 'the light glyph colour is not declared');
-  for (const sel of ['\\:root\\:not\\(\\[data-theme="light"\\]\\) \\.chk\\.att \\.chk-m',
-    '\\:root\\[data-theme="dark"\\] \\.chk\\.att \\.chk-m']) {
+  assert.match(PAGE, /\.chk\.chk-att \.chk-m[^}]*color:\s*#b3261e/, 'the light glyph colour is not declared');
+  for (const sel of ['\\:root\\:not\\(\\[data-theme="light"\\]\\) \\.chk\\.chk-att \\.chk-m',
+    '\\:root\\[data-theme="dark"\\] \\.chk\\.chk-att \\.chk-m']) {
     const re = new RegExp(sel.replace(/\\\\/g, '\\') + '[^}]*#ff8c82');
     assert.match(PAGE, re, 'a dark rule for the glyph is missing or no longer uses the dark attention red: ' + sel);
   }
@@ -274,7 +274,7 @@ test('the one state pill whose SHAPE carries meaning clears 3:1 in both themes, 
 /**
  * The FIRST-RUN "!" glyph -- the screen Josh's screenshot was actually of.
  *
- * 🛑 NOT THE SAME COMPONENT AS THE `.chk.att` TEST ABOVE. That one paints
+ * 🛑 NOT THE SAME COMPONENT AS THE `.chk.chk-att` TEST ABOVE. That one paints
  * Settings > This Mac (`chkRow()` into `#set-machine`); this one paints the
  * first-run wizard's own machine-check step (`frCheckRow()` into
  * `#fr-checks`, both inside `#firstrun`). Two near-identical-looking

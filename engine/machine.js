@@ -2509,105 +2509,64 @@ function check(opts) {
    `checks`: a check that keeps failing leaves the agents on the person's own Claude Code, so it has no bearing on
    whether an agent runs, and the first-run counts must not say it does. null (no row) on a board that never holds, and
    also when its files cannot be read at all (an optional row never takes the page down). */
-const HELD_REPEATS = 3;   // the same failure this many times in a row asks for attention
-// Plain words for each reason heldfetch can record, keyed by its own names: a renamed reason leaves no row,
-// which this row's tests see.
+const HELD_REPEATS = 3;   // this many failures in a row is no longer a passing hiccup
+// Plain words for each reason heldfetch can record, keyed by its own names: a renamed reason leaves no row, which this
+// row's tests see. `todo` is what the person can do about it; a reason without one gets the "?" row, never "Needs a look".
 const HELD_FAILED_BY = {
-  NO_MANIFEST: 'Anthropic has not published it yet, or its details could not be read',
-  NO_PLATFORM: 'there is no build for this computer',
-  DOWNLOAD: 'the download did not finish',
-  CHECKSUM: 'the download did not match what Anthropic published',
-  UNSIGNED: 'it was not signed by Anthropic',
-  WONT_RUN: 'it did not start on this computer',
-  WRITE: 'it could not be saved on this computer',
+  NO_PLATFORM: { words: 'there is no build for this computer' },
+  DOWNLOAD: { words: 'the download did not finish', todo: 'Check this computer\'s internet connection.' },
+  CHECKSUM: { words: 'the download did not match what Anthropic published' },
+  UNSIGNED: { words: 'it was not signed by Anthropic' },
+  WONT_RUN: { words: 'it did not start on this computer' },
+  WRITE: { words: 'it could not be saved on this computer', todo: 'Check that this computer has free space.' },
 };
-function heldAgo(ms) {
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return 'just now';
-  if (m < 60) return m + (m === 1 ? ' minute ago' : ' minutes ago');
-  const h = Math.floor(m / 60);
-  if (h < 48) return h + (h === 1 ? ' hour ago' : ' hours ago');
-  return Math.floor(h / 24) + ' days ago';
-}
 function heldClaudeCheck(opts = {}) {
   try {
     const held = require('./heldclaude');
     const fetch = require('./heldfetch');
-    const failedWords = {};
-    for (const [k, words] of Object.entries(HELD_FAILED_BY)) {
+    const failed = {};
+    for (const [k, f] of Object.entries(HELD_FAILED_BY)) {
       if (!fetch.WHY[k]) throw new Error('heldfetch has no reason ' + k);
-      failedWords[fetch.WHY[k]] = words;
+      failed[fetch.WHY[k]] = f;
     }
-    // Our own tested-versions list failing does not stop the 3-day move, so it gets its own sentence below.
-    const ours = new Set([fetch.WHY.NO_PASSED, fetch.WHY.BAD_PASSED]);
     const r = opts.heldRoot || held.root();
-    const s = held.summary({ root: r });
-    if (!s) return null;
+    if (!held.summary({ root: r })) return null;
     const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());
     const v = held.currentVersion(r);
-    const plural = (k, one, many) => k + ' ' + (k === 1 ? one : many);
-    // No version beside the count: an agent keeps the program it started with until it restarts, so after a move
-    // agents can run different held versions. The board's own held version is said on its own.
-    const copies = (s.held + s.own === 0
-      ? 'No agent has a start recorded yet.'
-      : s.held
-        ? plural(s.held, 'agent', 'agents') + ' last started on a held copy of Claude Code'
-          + (s.own ? ', ' + plural(s.own, 'agent', 'agents') + ' on your own' : '') + '.'
-        : plural(s.own, 'agent', 'agents') + ' last started on your own copy of Claude Code.')
-      + (v ? ' Kosmos keeps ' + v + ' for your agents.' : '');
     const title = 'Claude Code for your agents';
-    if (!held.isOn(r)) {
-      return { key: 'claude-held', state: STATE.OK, title,
-        detail: copies + ' The hold is off, so Kosmos no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
-    }
+    const row = (state, detail) => ({ key: 'claude-held', state, title, detail });
+    if (!held.isOn(r)) return row(STATE.OK, 'Each agent goes back to your own copy of Claude Code when it next starts.');
+    // An agent keeps the program it started with, and new starts get the held one, so after a failure they keep this.
+    const keepOn = v ? ' Your agents keep working on ' + v + '.' : '';
+    const fine = v ? 'Kosmos keeps its own copy of Claude Code for your agents, now version ' + v + '. Yours is left alone.'
+      : 'Kosmos has not got its own copy of Claude Code yet, so your agents use yours.';
     // A version waiting out its day after a lasting failure is checked without writing a result, so a day, one more
-    // check and the longest a download may take can pass with nothing written (the seconds of checking after a download
-    // are not counted). Only past that is anything late. The time shown is the last RESULT's, never "checked", for the
-    // same reason.
+    // check and the longest a download may take can pass with nothing written. Only past that is anything late.
     const late = fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
-    const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
-    const n = fetch.lastNote(r);
-    const at = n ? Date.parse(n.at) : NaN;
-    // When the hold's settings were last saved (turning it on saves them): a result from before that says nothing about
-    // lateness. Any other save of that file also restarts this clock.
+    const stale = 'Needs a look. Kosmos has not looked for a newer version in over a day. If this computer has been on all that time, restart Kosmos.';
+    // When the hold's settings were last saved (turning it on saves them). Any other save of that file also restarts
+    // this clock; a result from before it says nothing about this time.
     let since = NaN;
     try { since = fs.statSync(path.join(r, 'settings.json')).mtimeMs; } catch { /* unknown */ }
+    const n = fetch.lastNote(r);
+    const at = n ? Date.parse(n.at) : NaN;
     if (!n || !Number.isFinite(at)) {
-      const exists = fs.existsSync(path.join(r, 'refresh.json'));
-      const tooLong = Number.isFinite(since) && now - since > late;
-      const lead = tooLong ? 'Needs a look. ' : exists ? 'Could not read the last result. ' : 'Not checked yet. ';
-      const said = exists ? (tooLong ? ' Kosmos could not read its last result.' : '') : ' Kosmos has not recorded a check for a newer Claude Code yet.';
-      return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
-        detail: lead + copies + said + (tooLong ? lateWords : '') };
+      if (Number.isFinite(since) && now - since > late) return row(STATE.ATTENTION, stale);
+      return row(STATE.UNKNOWN, fs.existsSync(path.join(r, 'refresh.json'))
+        ? 'Kosmos could not read when it last looked for a newer version.'
+        : 'Kosmos has not looked for a newer version yet.');
     }
-    const days = Math.round(fetch.LIMIT_MS / 86400000);
-    const every = Math.round(fetch.EVERY_MS / 3600000);
-    const ver = n.version || 'a newer one';
-    let what;
-    if (!fetch.WHY.LIMIT || !fetch.WHY.REQUIRED) throw new Error('heldfetch reasons renamed');
-    if (n.done && n.why === fetch.WHY.LIMIT) what = 'moved to ' + ver + '; a newer Claude Code had been out for ' + days + ' days.';
-    else if (n.done && n.why === fetch.WHY.REQUIRED) what = 'moved to ' + ver + ' because Anthropic required it.';
-    else if (n.done && n.repaired) what = 'put back ' + ver + ', which was missing or damaged.';
-    else if (n.done && !n.was) what = 'got ' + ver + '.';
-    else if (n.done) what = 'moved to ' + ver + '.';
-    else if (n.why === fetch.WHY.HAVE) what = 'nothing to move to yet.';
-    else if (ours.has(n.why)) what = 'could not read the list of tested versions; Kosmos still moves to a newer Claude Code once it has been out for ' + days + ' days.';
-    else what = 'could not get ' + ver + ' (' + (failedWords[n.why] || 'it did not work') + ')'
-      // A quiet failure's own count is left out: the streak sentence below gives the one count that matters.
-      + (Number(n.attempts) > 1 && !fetch.QUIET.has(n.why) ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-    // A result from before the hold last went on says nothing about this time: its streak does not count.
     const current = !(Number.isFinite(since) && at < since);
+    // The streak stands through a quiet result (it neither adds nor ends it), so a quiet last result keeps it.
     const failing = current ? Number(n.failing) || 0 : 0;
     const same = current && !fetch.QUIET.has(n.why) ? Number(n.attempts) || 0 : 0;
-    // The streak stands through a quiet result (it neither adds nor ends it), so a quiet last result keeps attention.
     const repeated = !n.done && Math.max(same, failing) >= HELD_REPEATS;
-    if (repeated && same < HELD_REPEATS) what += ' Kosmos has failed to get a newer one ' + failing + ' times in a row.';
-    const stale = now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late;
-    const attention = repeated || stale;
-    // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.
-    return { key: 'claude-held', state: attention ? STATE.ATTENTION : STATE.OK, title,
-      detail: (attention ? 'Needs a look. ' : '') + copies + ' Last result, ' + heldAgo(Math.max(0, now - at)) + ': ' + what
-        + (stale ? ' Nothing newer has been recorded for over a day; Kosmos checks every ' + every + ' hours.' + lateWords : '') };
+    const f = repeated && !fetch.QUIET.has(n.why) ? failed[n.why] || { words: 'it did not work' } : null;
+    if (f && f.todo) return row(STATE.ATTENTION, 'Needs a look. Kosmos could not get a newer version: ' + f.words + '. ' + f.todo + keepOn);
+    if (now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late) return row(STATE.ATTENTION, stale);
+    if (f) return row(STATE.UNKNOWN, 'Kosmos could not get a newer version: ' + f.words + '.' + keepOn);
+    if (repeated) return row(STATE.UNKNOWN, 'Kosmos has not been able to get a newer version lately.' + keepOn);
+    return row(STATE.OK, fine);
   } catch { return null; }
 }
 

@@ -24,7 +24,7 @@ const SCRIPT = page.scriptOf(PAGE);
 const LAYER = page.liftAll(SCRIPT, page.PLATFORM_COPY_FNS);
 const ROW_FNS = ['esc', 'chkRow', 'machineRows'];
 const CLICK_FNS = [...ROW_FNS, 'wireMachineRows', 'startAtSignInClick', 'startAtSignInRecoverySaid', 'keepAwakeClick', 'machineSwitchClick', 'refreshMachineRows'];
-const CHK = { CHK_CLASS: { ok: 'ok', attention: 'att', unknown: 'unk' }, CHK_MARK: { ok: '✓', attention: '!', unknown: '?' } };
+const CHK = { CHK_CLASS: { ok: 'ok', attention: 'chk-att', unknown: 'unk' }, CHK_MARK: { ok: '✓', attention: '!', unknown: '?' } };
 
 function docFor(platform, byId) {
   return {
