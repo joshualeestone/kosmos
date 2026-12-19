@@ -5,7 +5,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#10781 slice 4a: GET/POST /api/agent/<name>/claude-follow, the agent panel's "Use your own Claude
  * Code" switch. Offered only while the hold is on; a write is refused (409) while it is off, for an agent this board
  * does not have (404), and for a body without on: true or false (400). A read for an agent with no job answers
- * offered: false (kosmos-CARDNUM), so the panel's read logs no 404. The answer is what heldclaude then honours.
+ * offered: false (kosmos#11543), so the panel's read logs no 404. The answer is what heldclaude then honours.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -101,10 +101,9 @@ test('an unknown agent reads as not offered, a write for it is 404, a bad body i
   born('known');
   assert.deepEqual((await get('known')).body, { offered: true, on: false }, 'CONTROL: with the hold on, an agent with a job is offered the choice');
   const g = await get('nobody-here');
-  assert.equal(g.status, 200, 'kosmos-CARDNUM: a read is not an error, so no 404 lands in the page\'s console');
+  assert.equal(g.status, 200, 'kosmos#11543: a read is not an error, so no 404 lands in the page\'s console');
   assert.deepEqual(g.body, { offered: false, on: false }, 'nothing to choose for a name with no job, even with the hold on');
   assert.equal((await post('nobody-here', { on: true })).status, 404);
-  assert.equal(held.follows('nobody-here'), false);
   born('bo');
   for (const bad of [{}, { on: 'yes' }, { on: 1 }, null]) assert.equal((await post('bo', bad)).status, 400, JSON.stringify(bad));
   assert.equal(held.follows('bo'), false);

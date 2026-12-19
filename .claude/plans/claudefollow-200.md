@@ -1,4 +1,4 @@
-# claudefollow-200: the claude-follow read answers "nothing to choose" for an agent with no job (kosmos-CARDNUM)
+# claudefollow-200: the claude-follow read answers "nothing to choose" for an agent with no job (kosmos#11543)
 
 ## Finished looks like
 An agent page whose agent has no job on this computer logs no console error from the "Use your own Claude Code" switch read, the switch stays hidden, and render-thread passes without the #11537 exemption.
