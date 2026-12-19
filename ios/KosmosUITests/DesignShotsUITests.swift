@@ -154,9 +154,9 @@ final class DesignShotsUITests: XCTestCase {
             // bottom, which sits a gap above Send: XCUITest does not clip a frame to its scroll view.
             let sendTop = app.buttons["giphy-send"].frame.minY
             let scroll = app.descendants(matching: .any)["giphy-scroll"]
-            let inView = scroll.exists ? min(sendTop, scroll.frame.maxY) : sendTop
+            let visibleBottom = scroll.exists ? min(sendTop, scroll.frame.maxY) : sendTop
             XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
-            XCTAssertLessThanOrEqual(pic.frame.maxY, inView, "the GIF reaches below what is in view above Send")
+            XCTAssertLessThanOrEqual(pic.frame.maxY, visibleBottom, "the GIF reaches below what is in view above Send")
             XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt at the largest size")   // Mona Lisa, 12-19 (a 4:3 sample)
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                            "the line repeating the buttons is drawn at the largest size")
@@ -167,7 +167,7 @@ final class DesignShotsUITests: XCTestCase {
                                ("GIPHY's mark", app.descendants(matching: .any)["giphy-attribution"])] {
                 XCTAssertTrue(el.exists, "\(what) is missing at the largest size")
                 XCTAssertGreaterThanOrEqual(el.frame.minY, header, "\(what) starts above the screen")
-                XCTAssertLessThanOrEqual(el.frame.maxY, inView, "\(what) is not in view above Send as the card opens")
+                XCTAssertLessThanOrEqual(el.frame.maxY, visibleBottom, "\(what) is not in view above Send as the card opens")
             }
             // On a phone the size of an SE the compact card may still open scrolling, with the GIF, the credit and the mark in view
             // above Send (asserted above): Mona Lisa ruled that fine to ship (12-19). A taller phone opens it whole.
