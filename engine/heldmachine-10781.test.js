@@ -42,7 +42,7 @@ test('no row on a board that never holds (every board today)', () => {
 
 test('the row is its own report field: an attention row is not counted by the first-run counts', { skip: HOLD_OFFERED }, () => {
   const r = board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3 } });
-  const report = machine.check({ heldRoot: r, now: NOW });
+  const report = machine.check({ heldRoot: r, now: NOW, pmset: '', runner: () => ({ ok: false, stdout: '', stderr: '' }) });   // the host's own readings never enter
   assert.strictEqual(report.heldClaude && report.heldClaude.state, 'attention', 'CONTROL: the row is there, asking for attention');
   assert.ok(!report.checks.some((c) => c.key === 'claude-held'), 'not one of the checks');
   assert.strictEqual(report.attention, report.checks.filter((c) => c.state === 'attention').length, 'the count is of the checks alone');
@@ -50,35 +50,40 @@ test('the row is its own report field: an attention row is not counted by the fi
 
 test('it says how many agents run which copy', { skip: HOLD_OFFERED }, () => {
   const note = { at: ago(1), done: false, why: 'already-held' };
-  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents run the held copy of Claude Code \(2\.1\.353\), 1 agent runs your own\. /);
-  assert.match(row(board({ held: 1, note })).detail, /^1 agent runs the held copy of Claude Code \(2\.1\.353\)\. /);
-  assert.match(row(board({ own: 2, note })).detail, /^2 agents run your own copy of Claude Code\. /);
+  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents run a held copy of Claude Code, 1 agent runs your own\. The board holds 2\.1\.353\. /);
+  assert.match(row(board({ held: 1, note })).detail, /^1 agent runs a held copy of Claude Code\. The board holds 2\.1\.353\. /);
+  assert.match(row(board({ own: 2, note })).detail, /^2 agents run your own copy of Claude Code\. The board holds 2\.1\.353\. /);
   assert.match(row(board({ note })).detail, /^No agent has started since the hold went on\. /);
 });
 
 test('each outcome of the last check, in plain words, with how long ago', { skip: HOLD_OFFERED }, () => {
-  const d = (note) => row(board({ held: 1, note })).detail.replace(/^.*?\. /, '');
-  assert.strictEqual(d({ at: ago(2), done: false, why: 'already-held' }), 'Checked 2 hours ago: up to date.');
-  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358' }), 'Checked 1 hour ago: moved to 2.1.358.');
-  assert.strictEqual(d({ at: ago(0), done: true, why: 'hold-limit', version: '2.1.362' }), 'Checked just now: moved to 2.1.362, the newest for 3 days.');
-  assert.strictEqual(d({ at: ago(3), done: true, why: 'required-update', version: '2.1.360' }), 'Checked 3 hours ago: moved to 2.1.360 because Anthropic required it.');
-  assert.strictEqual(d({ at: ago(5), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 1 }), 'Checked 5 hours ago: could not get 2.1.360 (it was not signed by Anthropic).');
-  assert.strictEqual(d({ at: ago(5), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 }), 'Checked 5 hours ago: could not get 2.1.360 (the download did not finish), 2 times in a row.');
-  assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Checked 1 hour ago: could not get a newer one (it did not work).');
-  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched' }), 'Checked 1 hour ago: moved to a newer one.');
+  const d = (note) => row(board({ held: 1, note })).detail.replace(/^.*?(?=Last result, )/, '');
+  assert.strictEqual(d({ at: ago(2), done: false, why: 'already-held' }), 'Last result, 2 hours ago: up to date.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358' }), 'Last result, 1 hour ago: moved to 2.1.358.');
+  assert.strictEqual(d({ at: ago(0), done: true, why: 'hold-limit', version: '2.1.362' }), 'Last result, just now: moved to 2.1.362, the newest for 3 days.');
+  assert.strictEqual(d({ at: ago(3), done: true, why: 'required-update', version: '2.1.360' }), 'Last result, 3 hours ago: moved to 2.1.360 because Anthropic required it.');
+  assert.strictEqual(d({ at: ago(5), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 1 }), 'Last result, 5 hours ago: could not get 2.1.360 (it was not signed by Anthropic).');
+  assert.strictEqual(d({ at: ago(5), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 }), 'Last result, 5 hours ago: could not get 2.1.360 (the download did not finish), 2 times in a row.');
+  assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Last result, 1 hour ago: could not get a newer one (it did not work).');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched' }), 'Last result, 1 hour ago: moved to a newer one.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which had been damaged.');
 });
 
 test('attention when the same failure repeats 3 times, or nothing written for a day and one more check; unknown before the first check', { skip: HOLD_OFFERED }, () => {
   assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 } })).state, 'ok', 'CONTROL: twice is not yet');
-  assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3 } })).state, 'attention');
+  const rep3 = row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3 } }));
+  assert.strictEqual(rep3.state, 'attention');
+  assert.match(rep3.detail, /^Needs a look\. /, 'the words say it (the page hides the mark from screen readers)');
   assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 9 } })).state, 'ok', 'our own list failing never asks for attention');
-  assert.strictEqual(row(board({ held: 1, note: { at: ago(29), done: false, why: 'already-held' } })).state, 'ok', 'CONTROL: 29 hours (a day\'s wait plus a check) is not yet');
-  const stale = row(board({ held: 1, note: { at: ago(31), done: false, why: 'already-held' } }));
+  const ok32 = row(board({ held: 1, note: { at: ago(32), done: false, why: 'already-held' } }));
+  assert.strictEqual(ok32.state, 'ok', 'CONTROL: 32 hours (a day\'s wait, a check and a long download) is not yet');
+  assert.doesNotMatch(ok32.detail, /Needs a look/);
+  const stale = row(board({ held: 1, note: { at: ago(34), done: false, why: 'already-held' } }));
   assert.strictEqual(stale.state, 'attention');
-  assert.match(stale.detail, /That was over a day ago; the board checks every 6 hours\.$/);
+  assert.match(stale.detail, /^Needs a look\. .*Nothing newer has been recorded for over a day; the board checks every 6 hours\.$/);
   const first = row(board({ held: 1 }));
   assert.strictEqual(first.state, 'unknown');
-  assert.match(first.detail, /The board has not checked for a newer Claude Code yet\.$/);
+  assert.match(first.detail, /^Not checked yet\. .*The board has not checked for a newer Claude Code yet\.$/);
   assert.strictEqual(row(board({ held: 1, note: { at: 'not a time', done: false, why: 'already-held' } })).state, 'unknown');
 });
 
@@ -88,5 +93,5 @@ test('with the hold off but an agent still on a held copy, the row says checking
   assert.ok(got, 'an agent still runs a held copy');
   assert.strictEqual(got.state, 'ok');
   assert.match(got.detail, /The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts\.$/);
-  assert.doesNotMatch(got.detail, /Checked/);
+  assert.doesNotMatch(got.detail, /Last result/);
 });

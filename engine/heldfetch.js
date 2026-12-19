@@ -414,4 +414,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { lastNote, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { lastNote, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
