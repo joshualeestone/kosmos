@@ -19,6 +19,9 @@ final class AllowListUITests: XCTestCase {
         return app
     }
 
+    /// A row's own words for a failure message; reading the label of a row that is not there would fail on its own.
+    private func said(_ row: XCUIElement) -> String { row.exists ? "'\(row.label)'" : "a row is missing" }
+
     func testEveryComputerIsListedAndAskedOneByOne() {
         for dark in [false, true] {
             let app = launch(dark: dark)
@@ -49,9 +52,13 @@ final class AllowListUITests: XCTestCase {
 
             skip.tap()
             let next = app.descendants(matching: .any)["allow-row-Studio Mac"]
-            let moved = NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac.")
-            expectation(for: moved, evaluatedWith: next)
-            waitForExpectations(timeout: 5)
+            let asked = app.descendants(matching: .any)["allow-row-10102026"]
+            let moved = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac."), object: next)
+            // kosmos#11526: 5 s was missed once in 42 tries, and the log could not say why. One tap only, since a second
+            // would hide a Skip that needs two. The message tells a lost tap (10102026 still asked) from a slow screen.
+            XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 20), .completed,
+                           "\(look): 20 s after one tap on Skip: \(said(asked)); \(said(next))")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-10102026"].label, "10102026, Skipped",
                            "\(look): the skipped computer is not marked Skipped")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-Attic"].label, "Attic, Offline, ask later",
