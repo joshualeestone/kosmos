@@ -231,3 +231,25 @@ test('slice 4b: just turned on, before the first check writes anything, the row 
   fs.writeFileSync(path.join(unread, 'refresh.json'), 'not json');
   assert.strictEqual(row(unread).state, 'unknown', 'a result Kosmos cannot read is never read as "getting it"');
 });
+
+test('slice 4b: agents set to use the person\'s own copy (slice 4a) are named only where the row says Kosmos\'s copy', { skip: HOLD_OFFERED }, () => {
+  const ALSO = ' Agents you set to use your own copy still do.';
+  const follow = (r, names) => { fs.writeFileSync(path.join(r, 'follow.json'), JSON.stringify({ agents: names })); return r; };
+  const ok = { at: ago(1), done: false, why: 'already-held' };
+  assert.strictEqual(row(board({ held: 1, note: ok })).detail, FINE, 'CONTROL: nobody follows, no sentence');
+  assert.strictEqual(row(follow(board({ held: 1, note: ok }), [])).detail, FINE, 'an empty list is nobody');
+  const f = follow(board({ held: 1, note: ok }), ['alice']);
+  assert.deepStrictEqual(held.followList(f), ['alice'], 'CONTROL: the engine reads the follower');
+  assert.strictEqual(row(f).detail, FINE + ALSO);
+  const failing = follow(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3 } }), ['alice']);
+  assert.strictEqual(row(failing).detail, 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection.' + KEEP + ALSO);
+  // Rows that already say every agent uses the person's own copy carry no extra line.
+  const gone = follow(board({ held: 1, note: ok }), ['alice']); fs.unlinkSync(path.join(gone, '2.1.353', 'claude'));
+  assert.doesNotMatch(row(gone).detail, /still do/);
+  const below = follow(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3 } }), ['alice']);
+  fs.writeFileSync(path.join(below, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date().toISOString() }));
+  assert.match(row(below).detail, /Meanwhile your agents use your own copy of Claude Code\.$/);
+  const getting = oldHold(follow(board({ held: 0 }), ['alice']), 1); fs.unlinkSync(path.join(getting, '2.1.353', 'claude'));
+  assert.strictEqual(row(getting).detail, 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.');
+  assert.doesNotMatch(row(board({ on: false, held: 1 })).detail, /still do/, 'the hold off: no line');
+});

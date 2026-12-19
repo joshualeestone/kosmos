@@ -308,7 +308,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { follows, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, offered, setOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { follows, followList, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, offered, setOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no

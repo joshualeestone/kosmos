@@ -2546,13 +2546,16 @@ function heldClaudeCheck(opts = {}) {
     const onHeld = next.copy === 'held';
     if (!hold.on) return row(STATE.OK, 'Each agent goes back to your own copy of Claude Code when it next starts.');
     // An agent keeps the program it started with, and new starts get what pick gives, so after a failure they keep this.
-    const keepOn = onHeld ? ' Your agents keep working on ' + v + '.' : ' Meanwhile your agents use your own copy of Claude Code.';
+    // Mona Lisa m16772: agents set (slice 4a) to use the person's own copy are named only where the row says agents are on
+    // Kosmos's copy; the rows that already say your copy are true of every agent.
+    const alsoOwn = onHeld && held.followList(r).length ? ' Agents you set to use your own copy still do.' : '';
+    const keepOn = onHeld ? ' Your agents keep working on ' + v + '.' + alsoOwn : ' Meanwhile your agents use your own copy of Claude Code.';
     const ownBecause = {
       [held.WHY.MISSING]: 'Kosmos\'s own copy of Claude Code is missing or damaged, so your agents use yours until it is put back.',
       [held.WHY.NOT_RUNNABLE]: 'Kosmos\'s own copy of Claude Code is missing or damaged, so your agents use yours until it is put back.',
       [held.WHY.BELOW_REQUIRED]: 'Anthropic now requires a newer Claude Code than Kosmos keeps, so your agents use yours until Kosmos gets it.',
     };
-    const fine = onHeld ? 'Kosmos keeps its own copy of Claude Code for your agents, now version ' + v + '. Yours is left alone.'
+    const fine = onHeld ? 'Kosmos keeps its own copy of Claude Code for your agents, now version ' + v + '. Yours is left alone.' + alsoOwn
       : ownBecause[next.why] || 'Kosmos has not got its own copy of Claude Code yet, so your agents use yours.';
     // A version waiting out its day after a lasting failure is checked without writing a result, so a day, one more
     // check and the longest a download may take can pass with nothing written. Only past that is anything late.
