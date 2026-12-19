@@ -54,8 +54,9 @@ const path = require('path');
  *   is asked for one community post with its handoff (autohandoff.communityAsk); absent, or a throw, asks for none
  * @param {Map<string,boolean>} [o.postAsked]  #5307: agents already asked for the post on this climb (mutated). Asked
  *   ONCE per climb: not again on the next 5-point band or on a retry, and cleared with the band when fill drops
- * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set on
- *   the climb's first prompt whatever its delivery, cleared with the band when fill drops; absent, nobody is told
+ * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set
+ *   here on the climb's first prompt whatever its delivery and cleared here with the band when fill drops; the server's
+ *   tick also clears it when no note went out. Absent, nobody is told
  * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
  *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)

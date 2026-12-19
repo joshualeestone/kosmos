@@ -62,6 +62,9 @@ person except the ring.
 - An unreadable fill (null) ends no climb, for the told map as for the bands: clearing on null would re-tell an agent
   whose reading blinks out mid-climb. A restarted session reads low once it is readable, and that low reading ends the
   climb.
+- An agent that leaves the board while its climb is told keeps its mark in that board process (as its band does), so a
+  new agent given the same session name while still over the threshold is not told. Clearing marks for agents missing
+  from a reading would re-tell every agent caught mid-restart, which is far more common.
 
 ## Not changed
 
