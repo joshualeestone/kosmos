@@ -881,20 +881,15 @@ extension Board {
         return r
     }
 
-    // The baseline as the route takes it back. The time must come back exactly as it was sent: one rounded down makes an
-    // OLD handoff read as newly written, and the agent is restarted with nothing saved. JSONDecoder reads the number to
-    // the nearest Double and Swift prints the shortest text that reads back as that Double, as the board's String() does.
-    // A missing, null or odd baseline is nil: "" means "there was no file", which any old handoff would satisfy.
-    private struct AskedBaseline: Decodable {
-        let text: String?
-        enum Key: String, CodingKey { case baseline }
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: Key.self)
-            if let s = try? c.decode(String.self, forKey: .baseline) { text = s.isEmpty ? "" : nil; return }
-            guard let n = try? c.decode(Double.self, forKey: .baseline), n.isFinite, n >= 0 else { text = nil; return }
-            let said = "\(n)"
-            text = said.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") } ? said : nil
-        }
+    // The baseline as the route takes it back: the very digits that came, never turned into a number and back. A time
+    // rounded down by any amount makes an OLD handoff read as newly written, and the agent is restarted with nothing
+    // saved. A missing, null or odd baseline is nil: "" means "there was no file", which any old handoff would satisfy.
+    static func askedBaseline(_ body: Data) -> String? {
+        guard let text = String(data: body, encoding: .utf8),
+              let re = try? NSRegularExpression(pattern: #""baseline"\s*:\s*(?:""|([0-9]+(?:\.[0-9]+)?))\s*[,}]"#) else { return nil }
+        let found = re.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard found.count == 1 else { return nil }
+        return Range(found[0].range(at: 1), in: text).map { String(text[$0]) } ?? ""
     }
     // The ask's answer: what to wait for, or the board's sentence for why not (handoffAskRefusal).
     static func handoffAsked(_ shown: String, status: Int, body: Data?) -> (ask: HandoffAsk?, sentence: String?) {
@@ -904,8 +899,9 @@ extension Board {
         let out = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let delivery = out?["delivery"] as? [String: Any]
         if status == 401 || status == 403, delivery == nil { return (nil, phoneShutOut) }
-        if (200..<300).contains(status), (delivery?["state"] as? String) == "placed",
-           let baseline = body.flatMap({ try? JSONDecoder().decode(AskedBaseline.self, from: $0) })?.text {
+        if (200..<300).contains(status), (delivery?["state"] as? String) == "placed" {
+            // Asked, but nothing to tell a new handoff by: never "we could not ask", as the agent was asked.
+            guard let baseline = body.flatMap(askedBaseline) else { return (nil, handoffNotWritten(shown, checked: false)) }
             return (HandoffAsk(baseline: baseline, path: out?["handoffPath"] as? String ?? ""), nil)
         }
         if status == 409, let out, delivery == nil {
@@ -923,15 +919,19 @@ extension Board {
         return body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["fresh"] as? Bool
     }
     enum HandoffStep: Equatable { case keepWaiting, restart, tooLate, gaveUp }
-    static func handoffStep(fresh: Bool?, waited: TimeInterval) -> HandoffStep {
+    // `missed`: looks in a row the computer did not answer, this one included. A phone waking up often misses its first,
+    // so past the two minutes it still looks a few times before giving up.
+    static let handoffMissesAllowed = 5
+    static func handoffStep(fresh: Bool?, waited: TimeInterval, missed: Int) -> HandoffStep {
         if fresh == true { return waited <= handoffLateAfter ? .restart : .tooLate }
-        return waited < handoffWait ? .keepWaiting : .gaveUp
+        if waited < handoffWait { return .keepWaiting }
+        return fresh == nil && missed < handoffMissesAllowed ? .keepWaiting : .gaveUp
     }
 
     static func handoffAsking(_ shown: String) -> String { "Asking \(shown) to write a handoff\u{2026}" }
     // The phone's own second sentence: the board's dialog is in the way until it is done, this page is not.
     static func handoffWriting(_ shown: String) -> String { "\(shown) is writing its handoff\u{2026} Keep this page open until it restarts." }
-    // `checked`: the computer answered at least one look. With none, "has not finished" would be a guess.
+    // `checked`: the computer answered the last look. If it did not, "has not finished" would be a guess.
     static func handoffNotWritten(_ shown: String, checked: Bool) -> String {
         checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running?"
                 : "We could not reach Kosmos to see whether \(shown) wrote its handoff, so it was not restarted."

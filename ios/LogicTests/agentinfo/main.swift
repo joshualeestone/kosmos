@@ -408,18 +408,21 @@ check(placed(#""""#) == Board.HandoffAsk(baseline: "", path: "/h/cleo.md"), "no 
 // The time must survive the trip: rounded down by any amount, the OLD handoff reads as new and nothing is saved.
 for t in ["1766160123456.789", "1766160123456.7891", "1766160123456.1235", "1766160000000", "1734567890123.4567", "1766160123456.0002", "0"] {
     let back = placed(t)?.baseline ?? "none"
-    check(Double(back) == Double(t) && back.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil, "the time \(t) goes back unrounded, in the shape the route takes: \(back)")
+    check(back == t, "the time \(t) goes back digit for digit: \(back)")
 }
 for bad in ["null", "-1", "true", #""17""#, "{}", "1e300"] { check(placed(bad) == nil, "a baseline of \(bad) waits for nothing, never as no file") }
-check(asked(200, #"{"delivery":{"state":"placed"},"handoffPath":"/h/cleo.md"}"#).ask == nil, "a missing baseline waits for nothing")
+check(asked(200, #"{"delivery":{"state":"placed"},"handoffPath":"/h/cleo.md"}"#) == (nil, Board.handoffNotWritten("Cleo", checked: false)), "a missing baseline waits for nothing, and never says it was not asked")
+check(asked(200, #"{"delivery":{"state":"placed","because":"it said \"baseline\":5,"},"handoffPath":"/h/cleo.md","baseline":7.25}"#).ask?.baseline == "7.25", "words quoted inside the answer are not its baseline")
 check(asked(200, #"{"delivery":{"state":"unconfirmed"},"baseline":""}"#) == (nil, "We could not ask Cleo to write a handoff. You can Restart without one, or leave it running."), "an unconfirmed ask is not an ask")
 check(asked(409, #"{"delivery":{"state":"could_not","because":"it is at a question"},"baseline":""}"#).sentence == "We could not ask Cleo to write a handoff (it is at a question). You can Restart without one, or leave it running.", "a refused delivery: its reason, never not running")
 check(asked(409, #"{"error":"this agent is not running"}"#).sentence == "Cleo is not running, so there is no session to write a handoff. You can Restart without one, or leave it running.", "no session")
 check(asked(409, #"{"error":"x","because":"unreadable","retry":true}"#).sentence == "Kosmos could not check which agents are running, so it did not ask Cleo for a handoff. Try again in a moment.", "an unreadable roster is not a stopped agent")
 check(asked(0, nil).sentence == "We could not reach Kosmos to ask Cleo for a handoff. You can Restart without one, or leave it running." && asked(403, "<html>").sentence == Board.phoneShutOut && asked(404, "<html>").sentence?.hasPrefix("We could not ask Cleo") == true, "no answer, not let in, and a board too old to know the route")
 check(Board.handoffFresh(status: 200, body: j(#"{"fresh":true}"#)) == true && Board.handoffFresh(status: 200, body: j(#"{"fresh":false}"#)) == false && Board.handoffFresh(status: 409, body: j(#"{"fresh":true}"#)) == nil && Board.handoffFresh(status: 200, body: j("<html>")) == nil, "only the computer's own yes is a yes")
-check(Board.handoffStep(fresh: false, waited: 3) == .keepWaiting && Board.handoffStep(fresh: nil, waited: 119) == .keepWaiting && Board.handoffStep(fresh: false, waited: 120) == .gaveUp && Board.handoffStep(fresh: nil, waited: 500) == .gaveUp, "waits two minutes, then asks the person")
-check(Board.handoffStep(fresh: true, waited: 3) == .restart && Board.handoffStep(fresh: true, waited: 123) == .restart && Board.handoffStep(fresh: true, waited: 3600) == .tooLate, "written: restart; first seen an hour later, after the phone was put away: restart nothing")
+func step(_ fresh: Bool?, _ waited: TimeInterval, _ missed: Int = 0) -> Board.HandoffStep { Board.handoffStep(fresh: fresh, waited: waited, missed: missed) }
+check(step(false, 3) == .keepWaiting && step(nil, 119, 40) == .keepWaiting && step(false, 120) == .gaveUp, "waits two minutes, then asks the person")
+check(step(nil, 500, 1) == .keepWaiting && step(nil, 500, 4) == .keepWaiting && step(nil, 500, 5) == .gaveUp, "a phone waking up after the two minutes misses a few looks before it gives up")
+check(step(true, 3) == .restart && step(true, 123) == .restart && step(true, 3600) == .tooLate, "written: restart; first seen an hour later, after the phone was put away: restart nothing")
 check(Board.handoffNotWritten("Cleo", checked: true) == "Cleo has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running?" && !Board.handoffNotWritten("Cleo", checked: false).contains("has not finished"), "with no look answered, it does not claim the handoff is unfinished")
 func pick(_ status: Int, _ s: String) -> String { Board.pickupLine("/h/cleo.md", status: status, body: j(s)) }
 check(pick(200, #"{"delivery":{"state":"placed"}}"#) == "Restarted, and pointed the fresh session at its handoff to pick up where it left off.", "pointed, when placed")
@@ -437,6 +440,8 @@ check(!Board.boardOnlyFooter.contains("handoff"), "the board row no longer sends
 let askAt = infoView.range(of: "Button(Board.handoffGo) { Task { await handoffThenRestart() } }"), goAt = infoView.range(of: "Button(Board.restartGo(live.name)) { Task { await restart() } }")
 check(askAt != nil && goAt != nil && askAt!.lowerBound < goAt!.lowerBound, "the dialog offers the handoff first, then the plain restart")
 check(infoView.contains(".onDisappear { if handoffWaiting != nil { leaveHandoff() } }") && infoView.contains("restartBusy || handoffWaiting != nil || removeBusy || removed"), "leaving the page ends the wait, and the wait holds the page's other controls")
+check(infoView.contains(".onChange(of: handoffWaiting != nil) { waiting in UIApplication.shared.isIdleTimerDisabled = waiting }") && infoView.contains("UIApplication.shared.isIdleTimerDisabled = false"), "the phone does not lock itself during the wait, and may again after it")
+check(infoView.contains("AgentInfoView.handoffTokens[key] == mine && AgentInfoView.restartTokens[key] == restarts"), "asking for a handoff does not stop an earlier restart's hello, and any restart ends the wait")
 check(infoView.components(separatedBy: "guard wanted() else { letGo(); return }").count - 1 == 3 && infoView.components(separatedBy: "$0.host == host ? Board.handoff").count - 1 == 3 && infoView.contains("guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown)); return }"), "every step checks it is still wanted, and on the computer it began on")
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
