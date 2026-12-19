@@ -23,7 +23,7 @@ const crypto = require('node:crypto');
 const heldclaude = require('./heldclaude');
 
 const HOST = 'https://downloads.claude.ai/claude-code-releases';
-const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // the version the kosmos#10779 watch has checked; served since slice 2b
+const PASSED_URL = 'https://installkosmos.com/dist/claude-passed.json';   // the version the kosmos#10779 watch has checked
 const EVERY_MS = 6 * 60 * 60 * 1000;
 const SMALL = 256 * 1024;                   // the passed file and the manifest are a few hundred bytes
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
