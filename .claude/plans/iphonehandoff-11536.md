@@ -17,7 +17,7 @@ iPhone's Restart had only the plain one, which comes back with nothing in memory
   times. A time rounded down would make an old handoff read as new, and the agent would be restarted with nothing saved.
   A missing or odd time stops the flow; it is never read as "there was no file".
 - **A handoff first seen late restarts nothing.** iOS stops the app while it is put away. If the first look at a written
-  handoff comes more than 15 s after the two minutes, the agent may have moved on since, so the person is told and chooses.
+  handoff comes more than 30 s after the two minutes, the agent may have moved on since, so the person is told and chooses.
 - **The phone does not lock itself during the wait**, since the person is asked to keep the page open with nothing to touch.
 - **A phone waking up may miss its first looks**, so past the two minutes it looks five times before giving up.
 - **Only the computer it began on.** The phone can switch computers during the wait; every request checks.
@@ -31,7 +31,7 @@ iPhone's Restart had only the plain one, which comes back with nothing in memory
 
 ## Weakest premise
 
-That people keep the page open for up to two minutes. If they mostly put the phone away, they will meet the "while Kosmos
-was closed" line, and the wait should then run on the computer instead of the phone.
+That people keep the page open for up to two minutes. If they mostly put the phone away, they will meet the "only
+saw it much later" line, and the wait should then run on the computer instead of the phone.
 
 Android has no restart of any kind yet.

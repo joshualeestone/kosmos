@@ -850,7 +850,7 @@ extension Board {
     static let handoffPoll: TimeInterval = 3     // HANDOFF_POLL_MS
     // The phone's own: iOS stops the app while it is put away, so a look can come long after the wait ended. A handoff
     // first seen that late may be older than work the agent has done since, so it restarts nothing.
-    static let handoffLateAfter: TimeInterval = handoffWait + 15
+    static let handoffLateAfter: TimeInterval = handoffWait + 30   // a last look may take 15 s to be answered
 
     struct HandoffAsk: Equatable {
         let baseline: String   // exactly what the status route takes back: "" (no file then) or the file's time
@@ -937,7 +937,7 @@ extension Board {
                 : "We could not reach Kosmos to see whether \(shown) wrote its handoff, so it was not restarted."
     }
     static func handoffTooLate(_ shown: String) -> String {
-        "\(shown) wrote its handoff while Kosmos was closed on this phone, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again."
+        "\(shown) wrote its handoff, but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again."
     }
     // The agent was told a restart is coming and to stop work, so leaving it running needs a word to it.
     static func handoffLeft(_ shown: String) -> String {
