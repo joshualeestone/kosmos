@@ -277,12 +277,12 @@ async function refreshOnce(opts) {
   const last = lastNote(r);
   const held = last && last.lasting;
   const waits = (v) => Boolean(held && held.version === v && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS);
-  if (waits(want.version)) {
-    // A passed version that keeps failing must not hold the board for ever: the limit still applies (slice 3a review 2).
-    const newest = !want.limit && cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, opts.latestUrl) : null;
-    if (!newest || newest === want.version || waits(newest)) return { done: false, why: held.why, version: want.version, waiting: true };
-    want = { version: newest, limit: true };
+  // A passed version that failed last time, for any reason, must not hold the board for ever: the limit still applies.
+  if (!want.limit && cur && curWhole && VERSION.test(cur) && last && last.done === false && last.version === want.version) {
+    const newest = await overLimit(get, r, cur, now, opts.latestUrl);
+    if (newest && newest !== want.version && !waits(newest)) want = { version: newest, limit: true };
   }
+  if (waits(want.version)) return { done: false, why: held.why, version: want.version, waiting: true };
   const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
