@@ -957,6 +957,13 @@ extension Board {
         "The handoff was written, but Kosmos did not say whether \(shown) restarted. If it did, tell it to read its handoff"
             + (path.isEmpty ? "." : " at \(path).") + " If not, try Restart again."
     }
+    // Why a restart after a written handoff did not go through. An error with no answer of Kosmos's own (something in
+    // between gave up waiting) says no more about the restart than silence does.
+    static func handoffRestartLine(_ shown: String, _ path: String, status: Int, body: Data?) -> String {
+        let spoke = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } != nil
+        if status == 0 || (status >= 500 && !spoke) { return handoffRestartUnknown(shown, path) }
+        return handoffRestartRefused(restartResult(status: status, body: body).sentence ?? "We could not restart them.")
+    }
     // The computer refused the restart after the handoff was written: its reason, then what the agent needs.
     static func handoffRestartRefused(_ why: String) -> String { why + " The handoff was written. If you leave it running, tell it to carry on." }
     static let handoffPointing = "Restarted. Pointing the fresh session at its handoff\u{2026}"
