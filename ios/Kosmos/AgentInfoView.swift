@@ -44,7 +44,10 @@ struct AgentInfoView: View {
     @State private var removeLine: (text: String, ok: Bool)?
     @State private var removed = false
     // kosmos#8955 review 2: while a restart or removal runs, or once it is removed, nothing else on the page acts on it.
-    private var actionsHeld: Bool { restartBusy || removeBusy || removed }
+    private var actionsHeld: Bool { restartBusy || handoffWaiting != nil || removeBusy || removed }
+    // kosmos#11536: the line shown while the agent is asked for, then writes, its handoff; nil when nothing is waiting.
+    @State private var handoffWaiting: String?
+    @State private var handoffWait: (key: String, number: Int)?   // the wait this page shows
     // kosmos#8626: the provider switch. The accounts are /api/accounts (nil until read, the board's ACCOUNTS_LOADED;
     // accountsFailed is its ACCOUNTS_UNREADABLE), Claude's models ride the /api/roles read the page already makes.
     @State private var accountRows: [[String: Any]]?
@@ -105,6 +108,8 @@ struct AgentInfoView: View {
         // Review 6: a refresh clears a success or a "cannot tell" line (the refresh answers it); a refusal or a switch
         // saved but not started stays, as it is still true.
         .dotsRefresh { if let l = switchLine, l.ok || l.text == Board.switchUnknown { switchLine = nil }; await load() }
+        // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
+        .onDisappear { if handoffWaiting != nil { leaveHandoff() } }
         .filesQuickLook(filesOpener, client: client)   // kosmos#7679: once, here, never on a Section's rows
         .confirmationDialog(asking.map { Board.freshConfirm($0, name: live.name).title } ?? "",
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
@@ -281,11 +286,25 @@ struct AgentInfoView: View {
                 .accessibilityLabel("Fresh start: " + Board.restartLabel(live.name))
                 // kosmos#8955: the board's restart dialog (openRestartModal), on its own button.
                 .confirmationDialog(Board.restartTitle(live.name), isPresented: $restartAsking, titleVisibility: .visible) {
+                    // kosmos#11536: first, as the one that keeps the agent's place.
+                    Button(Board.handoffGo) { Task { await handoffThenRestart() } }
                     Button(Board.restartGo(live.name)) { Task { await restart() } }
                     Button(Board.restartKeep, role: .cancel) {}
                 } message: {
                     Text(Board.restartMessage(live.name, live.commitments))
                 }
+            if let handoffWaiting {
+                HStack(spacing: 10) {
+                    ProgressView().accessibilityHidden(true)
+                    Text(handoffWaiting).font(.footnote).foregroundColor(Palette.secondary)
+                }
+                Button(Board.restartKeep) {
+                    leaveHandoff()
+                    let line = Board.handoffLeft(live.name)
+                    restartLine = (line, true)
+                    UIAccessibility.post(notification: .announcement, argument: line)
+                }
+            }
             if let restartLine {
                 Text(restartLine.text).font(.footnote).foregroundColor(restartLine.ok ? Palette.secondary : Palette.dangerWord)
             }
@@ -598,27 +617,93 @@ struct AgentInfoView: View {
     // one started before it, and only the newest sends the hello.
     @MainActor private static var restartTokens: [String: Int] = [:]
 
-    @MainActor private func restart() async {
+    private var restartKey: String { (client.macURL?.host ?? "") + "|" + agent.session }   // the same name on another computer is another agent
+
+    // kosmos#11536: the wait is over with no restart. A newer number is what stops it, wherever it has got to.
+    @MainActor private func leaveHandoff() {
+        if let w = handoffWait, AgentInfoView.restartTokens[w.key] == w.number { AgentInfoView.restartTokens[w.key] = w.number + 1 }
+        handoffWait = nil
+        handoffWaiting = nil
+    }
+
+    @MainActor private func handoffThenRestart() async {
         let session = agent.session
-        let key = (client.macURL?.host ?? "") + "|" + session   // the same name on another computer is another agent
+        let shown = live.name
+        let key = restartKey
+        let mine = (AgentInfoView.restartTokens[key] ?? 0) + 1
+        AgentInfoView.restartTokens[key] = mine
+        handoffWait = (key, mine)
+        let wanted = { AgentInfoView.restartTokens[key] == mine }
+        // Overtaken from another page: this page stops showing the wait, unless it already shows a newer one.
+        let letGo = { if handoffWait?.number == mine { handoffWait = nil; handoffWaiting = nil } }
+        // Only ever the computer it began on: another one's agent of the same name is not asked, read or restarted. With
+        // no computer for a moment (the phone waking up), a look goes unanswered and the wait goes on.
+        let host = client.macURL?.host
+        let end = { (line: String) in
+            handoffWait = nil
+            handoffWaiting = nil
+            restartLine = (line, false)
+            UIAccessibility.post(notification: .announcement, argument: line)
+        }
+        restartLine = nil
+        handoffWaiting = Board.handoffAsking(shown)
+        UIAccessibility.post(notification: .announcement, argument: Board.handoffAsking(shown))
+        let res = await client.throughMac { $0.host == host ? Board.handoffAskRequest(mac: $0, session: session) : nil }
+        guard wanted() else { letGo(); return }
+        let asked = Board.handoffAsked(shown, status: res?.1.statusCode ?? 0, body: res?.0)
+        guard let ask = asked.ask else { end(asked.sentence ?? Board.handoffNotWritten(shown, checked: false)); return }
+        handoffWaiting = Board.handoffWriting(shown)
+        UIAccessibility.post(notification: .announcement, argument: Board.handoffWriting(shown))
+        let began = Date()
+        var checked = false
+        while true {
+            do { try await Task.sleep(nanoseconds: UInt64(Board.handoffPoll * 1_000_000_000)) } catch { break }
+            guard wanted() else { letGo(); return }
+            let r = await client.throughMac { $0.host == host ? Board.handoffStatusRequest(mac: $0, session: session, baseline: ask.baseline) : nil }
+            guard wanted() else { letGo(); return }
+            let fresh = Board.handoffFresh(status: r?.1.statusCode ?? 0, body: r?.0)
+            if fresh != nil { checked = true }
+            switch Board.handoffStep(fresh: fresh, waited: Date().timeIntervalSince(began)) {
+            case .keepWaiting: continue
+            case .tooLate: end(Board.handoffTooLate(shown)); return
+            case .gaveUp: end(Board.handoffNotWritten(shown, checked: checked)); return
+            case .restart:
+                guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown)); return }
+                // Committed from here: restart() takes its own number and holds the page, as a plain Restart does.
+                await restart(after: ask)
+                return
+            }
+        }
+        letGo()
+    }
+
+    // `after`: the handoff just written, when there is one, so the fresh session is pointed at it instead of greeted.
+    @MainActor private func restart(after handoff: Board.HandoffAsk? = nil) async {
+        let session = agent.session
+        let shown = live.name
+        let key = restartKey
         let mine = (AgentInfoView.restartTokens[key] ?? 0) + 1
         AgentInfoView.restartTokens[key] = mine
         let current = { AgentInfoView.restartTokens[key] == mine }
         // A newer restart of this agent (from another page) owns the wait and its line; this page lets go of its hold.
         let superseded = { restartBusy = false; restartLine = nil }
         restartBusy = true
+        handoffWait = nil
+        handoffWaiting = nil
         restartLine = nil
+        let host = client.macURL?.host
         let res = await client.throughMac { Board.restartRequest(mac: $0, session: session) }
         let said = Board.restartResult(status: res?.1.statusCode ?? 0, body: res?.0)
         guard current() else { superseded(); return }
         guard said.ok else {
             restartBusy = false
-            restartLine = (said.sentence ?? "We could not restart them.", false)
+            restartLine = (handoff != nil && res == nil ? Board.handoffRestartFailed(shown) : said.sentence ?? "We could not restart them.", false)
             UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
             return
         }
-        restartLine = (Board.restartWaking, true)
-        UIAccessibility.post(notification: .announcement, argument: Board.restartWaking)
+        let waking = handoff == nil ? Board.restartWaking : Board.handoffPointing
+        restartLine = (waking, true)
+        UIAccessibility.post(notification: .announcement, argument: waking)
         // restartReadyWait: its own read of /api/status (not the list's refresh, which re-sorts the Agents list and can
         // reconnect), seen down, then up, within the window; otherwise the person says hello themselves. A read that
         // fails counts as not ready, as the board's does.
@@ -633,8 +718,11 @@ struct AgentInfoView: View {
             let agents = r.flatMap { $0.1.statusCode == 200 ? Board.parseAgents($0.0) : nil } ?? []
             if Board.readyStep(agents.first { $0.session == session }, sawUnready: &sawUnready) { ready = true; break }
         }
-        var line = Board.restartManual
-        if ready {
+        var line = handoff.map { Board.handoffManual($0.path) } ?? Board.restartManual
+        if ready, let handoff {
+            let r = await client.throughMac { $0.host == host ? Board.handoffPickupRequest(mac: $0, session: session) : nil }
+            line = Board.pickupLine(handoff.path, status: r?.1.statusCode ?? 0, body: r?.0)
+        } else if ready {
             let r = await client.throughMac { Board.wakeHelloRequest(mac: $0, session: session) }
             line = Board.wakeLine(status: r?.1.statusCode ?? 0, body: r?.0)
         }
@@ -821,6 +909,8 @@ struct AgentInfoView: View {
                                         loses: ["Its place on the board", "Starting again on its own, until you put it back"],
                                         keeps: ["Its folder, on this computer", "Its instructions", "Everything it has written"]))
         switch ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_INFO"] { case "ai": part = .ai; case "files": part = .files; default: break }
+        // kosmos#11536: KOSMOS_SAMPLE_HANDOFF=waiting draws the wait for a handoff, for the shots and the UI test.
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HANDOFF"] == "waiting" { handoffWaiting = Board.handoffWriting(live.name) }
         // kosmos#8626: KOSMOS_SAMPLE_SWITCH=openai (or google, xai) opens AI Settings with that provider picked, for the
         // store screen that shows a switch.
         if let s = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SWITCH"].flatMap(Board.SwitchProvider.init(rawValue:)) {

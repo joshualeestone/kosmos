@@ -51,8 +51,20 @@ final class AgentActionsUITests: XCTestCase {
         // iOS 26 and later draw this as a popover with no cancel button: a tap outside it is "Leave it running" (the
         // page's other dialogs, Compact and Clear, close the same way).
         XCTAssertTrue(app.buttons["Restart Dana"].exists, "the dialog's answer does not name the agent")
+        // kosmos#11536: the handoff is offered, above the plain restart.
+        let handoff = app.buttons["Write a handoff, then restart"]
+        XCTAssertTrue(handoff.exists, "the dialog does not offer a handoff first")
+        XCTAssertLessThan(handoff.frame.minY, app.buttons["Restart Dana"].frame.minY, "the plain restart is above the handoff")
         leaveRunning(app, "Leave it running")
         XCTAssertTrue(restartTitle.waitForNonExistence(timeout: 5), "Leave it running did not close the dialog")
+        // Chosen, with no computer to ask: it says so, and offers Restart again rather than restarting.
+        let refused = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'We could not reach Kosmos to ask Dana for a handoff.'")).firstMatch
+        XCTAssertFalse(refused.exists, "CONTROL: the refusal showed before the handoff was chosen")
+        restart.tap()
+        XCTAssertTrue(handoff.waitForExistence(timeout: 5), "Restart did not ask again")
+        handoff.tap()
+        XCTAssertTrue(refused.waitForExistence(timeout: 10), "an ask that reached no computer was not reported")
+        XCTAssertTrue(restart.isEnabled, "Restart stayed off after the ask failed")
 
         // Remove, at the foot of the page, below the fresh start.
         let remove = app.buttons["Remove this agent\u{2026}"]
@@ -78,5 +90,25 @@ final class AgentActionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Remove Dana"].exists, "the removal's answer does not name the agent")
         leaveRunning(app, "Leave Dana running")
         XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Leave it running did not close the removal dialog")
+
+        // kosmos#11536: while the agent writes its handoff the page says so, holds Restart, and can be told to leave it.
+        app.terminate()
+        app.launchEnvironment["KOSMOS_SAMPLE_HANDOFF"] = "waiting"
+        app.launch()
+        if !app.staticTexts["Runs on"].waitForExistence(timeout: 10) {
+            BarMenu.choose(app, more: BarMenu.chatMore(app), item: "Profile and AI settings")
+            let ai = app.buttons["AI Settings"]
+            if ai.waitForExistence(timeout: 5) { ai.tap() }
+        }
+        let waiting = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Dana is writing its handoff'")).firstMatch
+        let keep = app.buttons["Leave it running"]
+        untilDone(4, { keep.exists && keep.isHittable }) { app.swipeUp() }
+        XCTAssertTrue(waiting.exists && keep.exists && keep.isHittable, "the wait does not show, or cannot be left")
+        XCTAssertFalse(restart.isEnabled, "Restart can be pressed during the wait")
+        shot(app, "agent-handoff-waiting")
+        keep.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Not restarted. Dana may have stopped work'")).firstMatch.waitForExistence(timeout: 5), "leaving it running says nothing")
+        XCTAssertFalse(waiting.exists, "the wait still shows after it was left")
+        XCTAssertTrue(restart.isEnabled, "Restart stayed off after the wait was left")
     }
 }
