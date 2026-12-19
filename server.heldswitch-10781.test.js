@@ -41,6 +41,9 @@ let port = 0;
 test.before(async () => {
   kickBeforeStart = realKick();   // before the board starts its timer
   heldfetch.kick = () => { kicked += 1; return null; };
+  const realStart = heldfetch.start;
+  heldfetch.start = () => ({ once: () => null, stop: () => {} });   // the board's own timer never runs here, so nothing is fetched
+  test.after(() => { heldfetch.start = realStart; });
   const minted = require('./engine/sendertoken').mint('heldswitch-agent');
   assert.ok(minted.ok, 'could not mint an agent token: ' + minted.because);
   agentToken = minted.token;   // the route looks it up at call time; never a real fetch here

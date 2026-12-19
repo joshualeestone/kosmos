@@ -2536,7 +2536,7 @@ function heldClaudeCheck(opts = {}) {
     if (!held.offered(platformOf(opts))) return null;
     const r = opts.heldRoot || held.root();
     const title = 'Claude Code for your agents';
-    const hold = { on: held.isOn(r) };
+    const hold = { on: held.isOn(r, platformOf(opts)) };
     const row = (state, detail) => ({ key: 'claude-held', state, title, detail, hold });
     if (!held.summary({ root: r })) return row(STATE.OK, 'Your agents use your own copy of Claude Code.');
     const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());
@@ -2567,6 +2567,10 @@ function heldClaudeCheck(opts = {}) {
     const at = n ? Date.parse(n.at) : NaN;
     if (!n || !Number.isFinite(at)) {
       if (Number.isFinite(since) && now - since > late) return row(STATE.ATTENTION, stale);
+      // Slice 4b: just turned on, the first check has written nothing yet. Calm until a download could have finished.
+      if (!onHeld && Number.isFinite(since) && now - since >= 0 && now - since <= fetch.LONGEST_MS && !fs.existsSync(path.join(r, 'refresh.json'))) {
+        return row(STATE.OK, 'Kosmos is getting its own copy of Claude Code now. Your agents use yours until it is ready.');
+      }
       return row(STATE.UNKNOWN, fs.existsSync(path.join(r, 'refresh.json'))
         ? 'Kosmos could not read when it last looked for a newer version.'
         : 'Kosmos has not looked for a newer version yet.');
