@@ -2,20 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: memnudge-11532
-diff_hash: 7754561d807c6442ad63e5932b593885d3c02518adcb89d1cdf94f8cd93f1a8f
+diff_hash: 630d3befd912a2f9a13215e9b354172499ba7a14c6423e804d4a7d35423224ad
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T16:18:04Z
-iterations: 8
+timestamp: 2026-12-19T23:57:05Z
+iterations: 9
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the 8-round review cap, a standing rule from Splinter (2026-10-22: review loops cap at 8 rounds, past 8 only with a BLOCKER, leftovers to a follow-up card). Round 8 raised one WARNING and no BLOCKER; that WARNING was fixed (709bbabb5c) and the final validation passed on the result.
-**Total findings:** 21 in the ledger (0 BLOCKERs, 19 WARNINGs, 0 CONVENTIONs, 2 NITs acted on as findings) plus 28 other NITs
-**Fixed:** 12 | **Deferred:** 9 | **Asked (awaiting user):** 0
+**Iterations:** 9
+**Converged:** No. Round 8 was the review cap, a standing rule from Splinter (2026-10-22: review loops cap at 8 rounds, past 8 only with a BLOCKER, leftovers to a follow-up card). Two minutes after that proof was written, the note's words were changed for Mona Lisa's design review, so the code in the PR was not the code reviewed. The merge pool refused it, and Baron Draxum asked for a review of the code as it stands. Round 9 read the whole branch, rebased on main 3db24b89de, and raised no BLOCKER and nothing that changed the code. Full validation then passed on 804960ef64.
+
+Commit ids in rounds 1 to 8 are from before the rebase.
+**Total findings:** 22 in the ledger (0 BLOCKERs, 20 WARNINGs, 0 CONVENTIONs, 2 NITs acted on as findings) plus 30 other NITs
+**Fixed:** 12 | **Deferred:** 10 | **Asked (awaiting user):** 0
 **Self-generated:** not recorded per finding this loop (the 6c-bis blame lookup was not run); several round 3 to 8 findings were in this loop's own comments and wording, and were fixed by deleting or narrowing the claim.
 
 ### Per-Iteration Breakdown
@@ -90,6 +92,16 @@ converged: false
 - [NIT] no test for a throwing tell --> added (c54bab3811)
 - [NIT] auto-save toggled mid-climb freezes told; restart repeat frequency --> recorded in the plan (c54bab3811)
 
+#### Iteration 9 (after the design-review wording change and the rebase)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Duplicates of prior findings:** 2 (a board restart re-notes, ledger 2; the exact-signature source pin, listed as a NIT since round 1 and raised here as a CONVENTION)
+- [WARNING] server.js tick: when no room took the note, every later prompt of the climb tries again --> DEFERRED: that is round 3's fix working (ledger 7); each try is a pure read and no write, and a project joined mid-climb is then told
+- [NIT] the told mark is set in one file and undone in another --> left; the docblock says so
+- [NIT] the plan said a nameless card is told by its session name, which the code does not do --> fixed in the plan (804960ef64)
+- The author also fixed a plan paragraph that explained the note's old words (5c59510316)
+- The reviewer checked every label in the new note against web/index.html: AI Settings, Fresh start, Restart, and "Write a handoff, then restart"
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Description | Status | Resolution |
@@ -113,6 +125,7 @@ converged: false
 | 17 | 7 | WARNING | autohandoff-sweep.js note | agents see a person's instruction | DEFERRED | notes are information |
 | 18 | 7 | WARNING | server.js tick | throw mid-rooms re-tells | DEFERRED | only idsFor throws |
 | 19 | 8 | WARNING | server.js tick | nameless card told by session name | FIXED | 709bbabb5c |
+| 22 | 9 | WARNING | server.js tick | a tell that reached no room is retried each prompt | DEFERRED | by design, see 7 |
 | 20 | 3 | NIT-promoted | server.js tick | comment claimed "was asked" | FIXED | 8c3692e5db |
 | 21 | 5 | NIT-promoted | two comments overclaimed | FIXED | 7f243db5db |
 
