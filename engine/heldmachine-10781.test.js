@@ -251,5 +251,9 @@ test('slice 4b: agents set to use the person\'s own copy (slice 4a) are named on
   assert.match(row(below).detail, /Meanwhile your agents use your own copy of Claude Code\.$/);
   const getting = oldHold(follow(board({ held: 0 }), ['alice']), 1); fs.unlinkSync(path.join(getting, '2.1.353', 'claude'));
   assert.strictEqual(row(getting).detail, 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.');
-  assert.doesNotMatch(row(board({ on: false, held: 1 })).detail, /still do/, 'the hold off: no line');
+  assert.doesNotMatch(row(follow(board({ on: false, held: 1 }), ['alice'])).detail, /still do/, 'the hold off: no line, even with a follower');
+  const calm = oldHold(follow(board({ held: 1 }), ['alice']), 1);   // just turned on again, a usable copy kept, nothing written yet
+  assert.deepStrictEqual([row(calm).state, row(calm).detail], ['ok', FINE + ALSO], 'the calm row says Kosmos\'s copy, so it names them');
+  const lately = follow(board({ held: 1, note: { at: ago(1), done: false, why: 'manifest-unreadable', failing: 3 } }), ['alice']);
+  assert.deepStrictEqual([row(lately).state, row(lately).detail], ['unknown', 'Kosmos has not been able to get a newer version lately.' + KEEP + ALSO]);
 });

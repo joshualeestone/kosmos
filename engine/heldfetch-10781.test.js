@@ -654,6 +654,8 @@ test('#10781 4b: kick after the hold is turned on runs a fresh refresh, even whi
   assert.equal(hf.kick(), null, 'CONTROL: before the timer starts, kick does nothing');
   const t = hf.start({ root: r, get, key: KEY, every: 2 ** 31 - 1 });
   try {
+    await new Promise((d) => setTimeout(d, 20));   // the timer's own first pass runs and ends here, with the hold off
+    assert.equal(calls, 0, 'CONTROL: with the hold off a pass fetches nothing, so any fetch below is the kick\'s');
     const first = t.once();   // the timer's pass: it reads the switch, off, before it is turned on
     held.setOn(true, { root: r });
     await hf.kick();
