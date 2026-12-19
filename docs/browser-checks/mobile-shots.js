@@ -3593,9 +3593,9 @@ const SCREENS = [
      its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's shape: one ordinary
      check above it, then the row as ok (after a 3-day move) and as attention (the same failure 3 times in a row). */
   ...[['ok', { key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
-      detail: '3 agents run a held copy of Claude Code, 1 agent runs your own. The board holds 2.1.362. Last result, 2 hours ago: moved to 2.1.362; a newer Claude Code had been out for 3 days.' }],
+      detail: '3 agents last started on a held copy of Claude Code, 1 agent on your own. The board holds 2.1.362. Last result, 2 hours ago: moved to 2.1.362; a newer Claude Code had been out for 3 days.' }],
     ['attention', { key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
-      detail: 'Needs a look. 4 agents run a held copy of Claude Code. The board holds 2.1.353. Last result, 1 hour ago: could not get 2.1.360 (the download did not finish), 3 times in a row.' }]]
+      detail: 'Needs a look. 4 agents last started on a held copy of Claude Code. The board holds 2.1.353. Last result, 1 hour ago: could not get 2.1.360 (the download did not finish), 3 times in a row.' }]]
     .map(([tag, held]) => ({ name: 'settings-claude-held-' + tag + '-10781', owner: 'Angel', noServiceWorker: true, go: async (page) => {
       const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
         detail: 'Kosmos starts when you sign in, and your agents come back on their own.' }], attention: 0, unknown: 0, heldClaude: held };
