@@ -12,6 +12,7 @@
      claude-held/refresh.json       the last fetch of a checked version, and .fetch-* while one downloads (engine/heldfetch.js)
      claude-held/newer.json         when a newer Claude Code than the held one was first seen (heldfetch.js, the 3-day limit)
      claude-held/required.json      the version Anthropic asked for when it refused a held copy (slice 3b, markRequired)
+     claude-held/follow.json        the agents that use the person's own copy even with the hold on (slice 4a, setFollow)
 
    🛑 The updater is kept off in two layers. The supervisor sets DISABLE_AUTOUPDATER=1 on every pane whose program lives
    in a claude-held folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path; and every held start is given
@@ -216,7 +217,8 @@ function noUpdateSettings(r, name, other) {
 function forget(name, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
-  // A removed agent's choice goes with it (whatever the hold's state, so a name never lingers). Only on removal
+  // A removed agent's choice goes with it (whatever the hold's state, so a name never lingers). The choice belongs to
+  // the name, shared by its named worlds (pick), so removing an agent of that name in any world clears it. Only on removal
   // (opts.removed): a start with the hold off also calls forget, and that must keep the choice for when it is on again.
   if (opts.removed) try {
     const r = opts.root || root();

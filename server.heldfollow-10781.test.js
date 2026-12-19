@@ -25,6 +25,7 @@ process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_SYSTEMD_DIR = nodePath.join(process.env.AGENT_WORKFORCE_LAUNCH, 'systemd', 'user');
 process.env.AGENT_WORKFORCE_PROJECTS = nodePath.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = nodePath.join(SANDBOX, 'claude.json');
 const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
 for (const b of [CLAUDE_BIN, TMUX_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -106,7 +107,9 @@ test('an agent that does not run Claude Code is never offered the choice, and se
   born('cody', 'codex');
   assert.equal(create.readJob('cody').runner, 'codex', 'fixture: the job reads as a Codex agent');
   assert.deepEqual((await get('cody')).body, { offered: false, on: false });
-  assert.equal((await post('cody', { on: true })).status, 409);
+  const refused = await post('cody', { on: true });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /does not run Claude Code/, 'the refusal names the real reason, not the hold');
   assert.equal(held.follows('cody'), false);
 });
 
@@ -162,6 +165,13 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   ctx.answers.push({ status: 409, body: { error: 'nothing to choose' } });
   await btn.onclick();
   assert.equal(msg.textContent, 'Not saved: nothing to choose.');
+  const net = ctx.fetch; ctx.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await btn.onclick();
+  assert.equal(msg.textContent, 'Not saved: the choice could not be saved.', 'a network failure gets plain words, never the browser\'s');
+  ctx.fetch = net; ctx.answers.push({ status: 200, body: null });
+  await btn.onclick();
+  assert.equal(msg.textContent, 'Not saved: the choice could not be saved.', 'an unreadable answer is not taken as saved');
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'and the switch is usable again');
   assert.equal(btn.attrs['aria-checked'], 'true', 'a refusal leaves the switch as it was');
   const codex = card('cody');
   assert.equal(codex.runner, 'codex', 'fixture: the Codex card says so');
@@ -182,4 +192,16 @@ test('#10781 4a: removing the agent through the real removal clears its choice',
   const out = require('./engine/remove').remove('rem', { force: true });
   assert.ok(out && out.ok !== false, 'fixture: the removal ran: ' + JSON.stringify(out));
   assert.equal(held.follows('rem'), false);
+});
+
+test('#10781 4a: the switch starts hidden, as a labelled and described switch with a status line', () => {
+  const html = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const row = html.match(/<div class="setrow" id="d-follow-row"[^>]*>/);
+  assert.ok(row, 'the row is in the page');
+  assert.match(row[0], /\shidden[\s>]/, 'hidden until the board says it is offered, so no board shows it today');
+  const btn = html.match(/<button[^>]*id="d-follow-toggle"[^>]*>/);
+  assert.ok(btn && /role="switch"/.test(btn[0]) && /aria-labelledby="d-follow-label"/.test(btn[0]) && /aria-describedby="d-follow-hint"/.test(btn[0]), 'a named, described switch');
+  assert.match(html, /<p[^>]*id="d-follow-hint"/, 'its description exists');
+  assert.match(html, /<p[^>]*id="d-follow-msg"[^>]*role="status"/, 'its status line is announced');
+  assert.match(html, /await paintModelPicker\(CURRENT\); \} catch \{[^}]*\}\n\s*try \{ if \(CURRENT && CURRENT\.sessionName === forAgent\) await paintFollowRow\(CURRENT\);/, 'a provider switch redraws the switch beside the model picker, so it follows the new runner');
 });

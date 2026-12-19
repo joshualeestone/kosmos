@@ -69208,10 +69208,11 @@ async function paintFollowRow(a) {
       const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: want }) });
       out = await res.json().catch(() => null);
-      if (!res.ok) throw new Error((out && out.error) || 'the choice could not be saved');
+      if (!res.ok || !out) { out = { error: (out && out.error) || '' }; throw out; }
     } catch (e) {
       btn.removeAttribute('aria-disabled');
-      if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.message) || 'the choice could not be saved') + '.';
+      // Only the server's own sentence is shown; a network failure gets the plain one.
+      if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.error) || 'the choice could not be saved') + '.';
       return;
     }
     btn.removeAttribute('aria-disabled');
@@ -71375,6 +71376,7 @@ async function changeProviderNow(say, how) {
       accountsDropped();
       try { await paintAccountPicker(CURRENT); } catch { /* the switch's own sentence is the answer */ }
       try { if (CURRENT && CURRENT.sessionName === forAgent) await paintModelPicker(CURRENT); } catch { /* same */ }
+      try { if (CURRENT && CURRENT.sessionName === forAgent) await paintFollowRow(CURRENT); } catch { /* same: the switch follows the new runner (kosmos#10781) */ }
     }
     sel.value = '';
     /* ⚠️ A PROGRAMMATIC `value =` FIRES NO `change` EVENT, so nothing rebuilt the

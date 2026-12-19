@@ -14733,6 +14733,7 @@ const server = http.createServer(async (req, res) => {
         let body = null;
         try { body = JSON.parse(raw || 'null'); } catch { body = null; }
         if (!body || typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'send on: true or false' }); return; }
+        if (!claude) { sendJson(res, 409, { error: 'this agent does not run Claude Code, so there is nothing to choose' }); return; }
         if (!state().offered) { sendJson(res, 409, { error: 'Kosmos is not keeping its own copy of Claude Code on this computer, so there is nothing to choose' }); return; }
         if (!heldc.setFollow(name, body.on)) { sendJson(res, 500, { error: 'the choice could not be saved on this computer' }); return; }
         sendJson(res, 200, { ...state(), next: 'Takes effect the next time this agent starts.' });
