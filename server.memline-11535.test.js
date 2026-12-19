@@ -98,7 +98,7 @@ test('#11535 an agent at or over the threshold ends its conversation with one Ko
   assert.equal(line[0].at, null);
   assert.equal(line[0].from, null);
   assert.equal(line[0].text, chat.memoryNearFullText('dana'));
-  assert.match(line[0].text, /^dana’s memory is nearly full\. .*open AI Settings, press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
+  assert.match(line[0].text, /^dana’s memory is nearly full\. .*open AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
   // Read twice: derived, so still one, and never stored.
   assert.equal(memLines(await thread('dana')).length, 1);
   assert.ok(!chat.readThread(chat.DIRECT, 'dana').messages.some((m) => String((m && m.id) || '').startsWith('kosmos-memory:')), 'the line was stored');
@@ -123,13 +123,15 @@ test('#11535 an agent at or over the threshold ends its conversation with one Ko
   assert.equal(memLines(await thread('dana')).length, 0, 'the line stayed after the fill dropped');
 });
 
-test('#11535 CONTROLS: under the threshold, at a question, stopped, and no fill known', async () => {
+test('#11535 CONTROLS: under the threshold, at a question, and stopped (an unknown fill is covered in engine/chat.memline-11535.test.js)', async () => {
   fill('low', 500000);
   assert.ok((await percentOf('low')) < 85, 'the staging is wrong: low should read under 85%');
   assert.equal(memLines(await thread('low')).length, 0, 'an agent under the threshold got the line');
   fill('ask', 900000);
+  assert.ok((await percentOf('ask')) >= 85, 'the staging is wrong: ask should read at or over 85%, so its zero is about the question');
   assert.equal(memLines(await thread('ask')).length, 0, 'an agent at a question got the line');
   fill('gone', 900000);
+  assert.ok((await percentOf('gone')) >= 85, 'the staging is wrong: gone should read at or over 85%, so its zero is about the state');
   assert.equal(memLines(await thread('gone')).length, 0, 'a stopped agent got "start it fresh"');
   // The positive control in this same harness, so the zeros above are about the state, not the staging.
   fill('dana', 900000);
