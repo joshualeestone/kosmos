@@ -28,6 +28,13 @@ to a review writes no row at all (tasks.js setBuilt, waitsOnly), so the count an
 never came; and the count was taken after the deliveries were awaited, so a second quick message made both miss it.
 Replaced by the keyed memory above, which also drops the per-message read of the conversation.
 
+## Iteration 2 (review)
+- Deferred: a review wait cleared and set again on the SAME mark (a wait-only correction keeps builtAt) is the same
+  key, so the line is not said again. The agent already heard it on this very mark; a new mark says it again.
+- Deferred: the key is spent when the line is built, even if the sender never reads the answer. A send that fails
+  before the answer still throws first; the rest is the weakest premise below.
+- Taken: the comment rewrapped; a Set in place of a Map whose values were never read; a test comment corrected.
+
 ## Rejected
 - Reached-the-builder (above). Guessing a review from the words (#9515). Rewording only: it already says "If this was
   the review"; the issue is that it appeared on every reply.

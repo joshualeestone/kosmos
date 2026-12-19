@@ -166,7 +166,7 @@ test('#9515: a reviewer writing in a task that waits on a review is told how to 
 /* kosmos#11564: the line is said once per agent per mark, so a later reply (to a colleague, not a review) does not carry it. */
 test('#11564: an agent hears the review line on its first message since the mark, not on its replies after', async () => {
   const work = tasks.create(projectId, { sentence: 'Draft the summary', who: 'lead' }, roster);
-  await say(work.number, { text: 'Watching this one.', from_pane: target('rev') });   // before the mark: not counted
+  await say(work.number, { text: 'Watching this one.', from_pane: target('rev') });   // before the mark: no line, nothing remembered
   mark(work.number, 'lead', { waitingOn: 'review' });
   const first = await say(work.number, { text: 'Which version is current?', from_pane: target('rev') });
   assert.match(first.summary, REVIEW, 'CONTROL: the first message since the mark carries the line');
