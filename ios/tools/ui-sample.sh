@@ -670,7 +670,9 @@ launch_words='Timed out while launching application|Failed to get background ass
 # safe answer (a real red). So these read as real reds on purpose: a launch from inside "Set Up" (only the first step
 # after it is the launch), a try with two allowance messages, and an unreadable first bundle even if the other could
 # decide. Accepted risk, bounded: an app that truly deadlocks inside its own launch, after a first try that timed out
-# launching, also matches; it gets one new simulator and stays red if it hangs again. Uncached on purpose: it runs only
+# launching, also matches; it gets one new simulator and stays red if it hangs again, but is then named APP DID NOT
+# LAUNCH (a launch timeout, not a failed check), which points at the simulator rather than the app.
+# Uncached on purpose: it runs only
 # for a red test with an allowance stop, once in the relaunch decision and once in the summary, and reads the whole
 # run's tests answer each time (a second or so for a large one).
 launch_hung() {   # $1 a test (Class.test)
@@ -687,7 +689,7 @@ launch_hung() {   # $1 a test (Class.test)
     perl -MJSON::PP -e '
       $SIG{__DIE__} = sub { exit 3 };   # any unexpected error is the safe answer, never an exit code that means something
       my ($id, $tf, $af, $lw) = @ARGV;
-      my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; my $j = eval { decode_json(<$h>) }; return $j };
+      my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; return decode_json(<$h>) };   # bad JSON dies: exit 3
       my $t = $rd->($tf) or exit 3;
       my $case; my $find; $find = sub { my $n = shift; return if $case;
         if (($n->{nodeType} // "") eq "Test Case" && ($n->{nodeIdentifier} // "") eq $id) { $case = $n; return }
