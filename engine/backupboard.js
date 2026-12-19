@@ -25,7 +25,8 @@
  * Slice 2: the person's settings and "About you" (SETTINGS_FILES, SETTINGS_FOLDERS), under their own words line
  * (wordsNameSettings). Not here: agent profiles (each names its folder and accounts on this computer). Never here: keys,
  * sign-ins, pairing, board.token, agent permissions (an old copy must not bring back one taken away), the community
- * and marketplace switches (a restored "on" would post from a computer not signed in), the backup's own state, this
+ * switch (a restored "on" would post from a computer not signed in), the marketplace switch (it says how New Agent opens on this
+ * computer, so a restored board starts at the default, on since kosmos#11111, and the person turns it off again there), the backup's own state, this
  * computer's own state (onboarding flags, keep-awake, updates), shared rooms' links (bound to this account and computer).
  */
 const fs = require('node:fs');

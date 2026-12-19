@@ -293,7 +293,7 @@ const USAGE = {
   'whats-new': 'Usage: kosmos whats-new [--since <version>] [--json]   (what changed in each version, and which fixes need your agents restarted)',
   // kosmos#8309: as install/kosmos (#8299). It reads two files beside this command and sends nothing.
   version: 'Usage: kosmos version   (also --version or -v: the version of this Kosmos and the build it was made from; sends nothing)',
-  marketplace: 'Usage: kosmos marketplace on|off|status   (on: New Agent opens the marketplace; off: it asks what you want to create)',   // kosmos#11131
+  marketplace: 'Usage: kosmos marketplace on|off|status   (on, the default: Create a Team of Agents opens the marketplace; off: it opens the Team step)',   // kosmos#11131
   language: 'Usage: kosmos language   (the language your agents write to you in, and where Settings > Automatic read it on this computer)',
   images: 'Usage: kosmos images --how   (how to make or change a picture with what is connected here)\n'
     + '       kosmos images make --request-file <file> --to <new file>.png [--picture <file>] [--agreed]   (make or change one with the OpenAI account connected here; without --agreed it only checks and sends nothing. Exit 0 saved, 4 ask the person first, 2 a mistake in the command, 1 anything else)',   // kosmos#10695
@@ -6377,7 +6377,7 @@ const DESCRIBE = {
   images: 'how to make or change a picture with what is connected here (--how)',
   accounts: 'list the provider accounts and whether each is signed in',
   language: 'the language agents write to you in, and where Automatic read it',
-  marketplace: 'turn the marketplace on or off, or see which (on: New Agent opens it)',
+  marketplace: 'turn the team marketplace on or off, or see which (on, the default: Create a Team of Agents opens it)',
   connect: 'connect an outside service with its token',
   'whats-new': 'what changed in each version, and which fixes need your agents restarted',
   version: 'say which version and build of Kosmos this is (also --version or -v)',

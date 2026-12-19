@@ -1,11 +1,12 @@
 // Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead createStart createBacks marketPlace marketSingleCats marketSingles marketRolePage marketOpenRole marketReadRoles mk-switch mk-side mkd-caution mkd-about openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
- * kosmos#10403 slice B, kosmos#11471: New Agent opens the marketplace while `kosmos marketplace on`.
+ * kosmos#10403 slice B, kosmos#11471: New Agent opens the marketplace, on unless `kosmos marketplace off` (on by default
+ * since kosmos#11111).
  *
  * HERMETIC (file://, fetch stubbed, as render-teamsort-5021). The real page, opened the person's way (openCreate).
  * On chromium and webkit:
- *   - switch OFF, and a switch that cannot be read: the Team card opens the Team step exactly as before;
+ *   - switch OFF, and one that was off and then cannot be read: the Team card opens the Team step exactly as before;
  *   - switch ON: the marketplace, a from-scratch tile first, a Featured row, then one section per heading, every team
  *     once in its section, the "Workflow included" tag on exactly the teams that have a workflow;
  *   - the filter shows only those teams and drops the Featured row;
@@ -89,7 +90,7 @@ async function run(engine, setting, viewport, opts) {
     const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark', deviceScaleFactor: opts.dark } : {}) });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.addInitScript(([teams, detail, setting, mods, noTeams, moreRoles]) => {
+    await page.addInitScript(([teams, detail, setting, mods, noTeams, moreRoles, settingDelay]) => {
       window.__moreRoles = moreRoles;
       if (noTeams) window.__noTeams = true;
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
@@ -102,7 +103,9 @@ async function run(engine, setting, viewport, opts) {
           // 'off-slow' answers off after the Team step is already open; __settingDelay slows a later answer.
           const wait = window.__settingDelay != null ? window.__settingDelay : (setting === 'off-slow' ? 900 : 0);
           if (wait) await new Promise((r) => setTimeout(r, wait));
-          return now === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
+          // 'off-broken': off when the page started, then not readable (kosmos#11111: never seen off, it would be on).
+          window.__settingReads = (window.__settingReads || 0) + 1;
+          return now === 'broken' || (now === 'off-broken' && window.__settingReads > 1) ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
         }
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) {
@@ -146,9 +149,11 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
-    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams), opts && opts.roles ? ROLES_11471 : null]);
+      if (settingDelay) window.__settingDelay = settingDelay;   // kosmos#11111: the first answer arrives after the first list read
+    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams), opts && opts.roles ? ROLES_11471 : null, (opts && opts.settingDelay) || 0]);
     // kosmos#11113: opts.tabCreate boots the page on /?tab=create, the deep link that does not go through openCreate.
     await page.goto(opts && opts.tabCreate ? PAGE + '?tab=create' : PAGE);
+    if (setting === 'off-broken') await page.waitForFunction(() => MARKET_SEEN === false);
     await page.evaluate(async (tabCreate) => {
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
@@ -166,6 +171,7 @@ async function run(engine, setting, viewport, opts) {
 }
 /* kosmos#11471: where the marketplace is on, New Agent opens on it; where it is off, the Team card is pressed. */
 async function toTeams(page) {
+  await page.waitForFunction(() => document.getElementById('cstep-kind').hidden || !document.getElementById('cstep-kind').classList.contains('nak-wait'), null, { timeout: 5000 });
   if (await page.evaluate(() => document.getElementById('cstep-market').hidden)) await page.click('#cstep-kind [data-path="team"]');
 }
 /* kosmos#11471: the choice is blank until the setting is in, two seconds at most. Waited out first: a click retried every half second could land after the answer. */
@@ -184,7 +190,7 @@ const screen = (page) => page.evaluate(() => {
 (async () => {
   let ran = 0;
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
-    for (const setting of ['off', 'broken', 'off-slow']) {
+    for (const setting of ['off', 'off-broken', 'off-slow']) {
       const { page, browser, errs } = await run(engine, setting);
       chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the Team card opens the Team step as before`);
       chk(!(await shown(page, 'cstep-market')), `${name}: switch ${setting}: no marketplace`);
@@ -226,6 +232,10 @@ const screen = (page) => page.evaluate(() => {
       await browser.close();
     }
 
+    // kosmos#11111: on is the default, so a setting that cannot be read on the very first open still opens the store.
+    const unread = await run(engine, 'broken');
+    chk(await shown(unread.page, 'cstep-market') && !(await shown(unread.page, 'cstep-kind')), `${name}: #11111 a first open whose setting cannot be read opens the marketplace`);
+    await unread.browser.close();
     const { page, browser, errs } = await run(engine, 'on');
     chk(await shown(page, 'cstep-market'), `${name}: switch on: New Agent opens the marketplace itself, with no choice in front of it (#11471)`);
     chk(!(await shown(page, 'cstep-team')), `${name}: switch on: not the Team step`);
@@ -1207,6 +1217,16 @@ const screen = (page) => page.evaluate(() => {
       chk(await shown(kf.page, 'cstep-market'), `${name}: #11113 a kept form opened again reads the switch again (switched on since: the marketplace)`);
       chk(kf.errs.length === 0, `${name}: #11113 no page errors (kept form)`, kf.errs.join(' | '));
       await kf.browser.close();
+    }
+    /* kosmos#11111: on is the board's default, so a first answer of on that lands after the team list was read must not
+       mark that list stale (the board read it switched on). The first answer is slowed past the first list read. */
+    {
+      const fresh = await run(engine, 'on', null, { settingDelay: 2600 });   // the store opens after two seconds, and reads the list
+      await fresh.page.waitForTimeout(1200);
+      const first = await fresh.page.evaluate(() => ({ stale: SEEDED_STALE, seen: MARKET_SEEN, reads: window.__listReads || 0 }));
+      chk(first.reads === 1 && first.seen === true && first.stale === false, `${name}: a first answer of on keeps the team list read before it`, JSON.stringify(first));
+      chk(fresh.errs.length === 0, `${name}: #11111 no page errors (a first answer of on)`, fresh.errs.join(' | '));
+      await fresh.browser.close();
     }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what

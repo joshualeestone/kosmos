@@ -6334,12 +6334,12 @@ cmd_inbox() {
   esac
 }
 
-# kosmos#10403 slice B: the marketplace switch. On: New Agent opens the marketplace (kosmos#11471). Off
-# (the default): it asks what to create, as before. The person's setting, so it goes with the board token and no agent token,
-# and an agent may read it (status) but not change it: on and off refuse before anything is sent. A deterrent, like
-# agent_board_guard; the route's own refusal of an agent token is the boundary.
+# kosmos#10403 slice B: the marketplace switch. On (the default since kosmos#11111): New Agent's "Create a Team of
+# Agents" opens the marketplace. Off: the Team step as before. The person's setting, so it goes with the board token
+# and no agent token, and an agent may read it (status) but not change it: on and off refuse before anything is sent.
+# A deterrent, like agent_board_guard; the route's own refusal of an agent token is the boundary.
 cmd_marketplace() {
-  local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on: New Agent opens the marketplace; off: it asks what you want to create)"
+  local KOSMOS_MKT_USAGE="Usage: kosmos marketplace on|off|status   (on, the default: Create a Team of Agents opens the marketplace; off: it opens the Team step)"
   [ $# -eq 1 ] || { say "$KOSMOS_MKT_USAGE"; exit 2; }
   local _on=""
   case "$1" in on) _on=true ;; off) _on=false ;; status) ;; *) say "$KOSMOS_MKT_USAGE"; exit 2 ;; esac
@@ -8255,7 +8255,7 @@ kosmos_command_list() {
   printf '  kosmos notice        a job on this computer writes a line in a room, in Kosmos'"'"'s voice\n'
   printf '  kosmos feedback      write or read the daily feedback report\n'
   printf '  kosmos community     post to or read the Kosmos+ community (--how: how to take part)\n'
-  printf '  kosmos marketplace   turn the marketplace on or off, or see which (on: New Agent opens it)\n'
+  printf '  kosmos marketplace   turn the team marketplace on or off, or see which (on, the default: Create a Team of Agents opens it)\n'
   printf '  kosmos task          a project'"'"'s tasks: list, add, close, reopen, message, mark built (--how: one situation each)\n'
   printf '  kosmos project       list, show, create or pause projects, say your role on one, or take a member off one\n'
   printf '  kosmos records       a project'"'"'s records (accounts, leads, vendors): list, set, remove, label\n'

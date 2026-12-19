@@ -4030,7 +4030,9 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
-  { name: 'create-team', owner: 'Angel', go: async (page) => {
+  { name: 'create-team', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    // kosmos#11111: the marketplace is on unless set off; this shot is the plain Team step, so it reads off.
+    await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }).catch(() => {}));
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
@@ -4110,7 +4112,9 @@ const SCREENS = [
     await marketOpen11093(page, 'team'); await marketScroll11093(page, '#mk-team-members');
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
-  { name: 'nl-create-team', owner: 'Mona Lisa', go: async (page) => {
+  { name: 'nl-create-team', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
+    // kosmos#11111: the marketplace is on unless set off; this shot is the plain Team step, so it reads off.
+    await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }).catch(() => {}));
     await newLook(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
