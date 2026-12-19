@@ -87,5 +87,5 @@ same.
 - The tests that described the old undo behaviour were rewritten, not deleted (iteration 3).
 
 ### Validation
-The fix in 7bf1b0447d changes only the Windows list. Its three tests pass locally (above), and CI's windows job runs it.
-Scoped pre-PR run on b7b2fb9063 (this is not the full suite): 85 test files and the gates, 900 tests, 899 passed, 0 failed, 1 skipped. The subdir audit passed. Own test files: `engine/openaiaccounts.test.js` 87 of 87, `server.keyfirst-11421.test.js` 1 of 1, `server.slotinuse-11414.test.js` 10 of 10.
+The fix in 7bf1b0447d changes only the Windows list. Validation run again on 285063e1f0 (code identical to 7bf1b0447d): scoped pre-PR, not the full suite, 120 test files and the gates, 1577 tests, 1520 passed, 0 failed, 57 skipped; the subdir audit passed.
+The earlier run, on the code before that fix: Scoped pre-PR run on b7b2fb9063 (this is not the full suite): 85 test files and the gates, 900 tests, 899 passed, 0 failed, 1 skipped. The subdir audit passed. Own test files: `engine/openaiaccounts.test.js` 87 of 87, `server.keyfirst-11421.test.js` 1 of 1, `server.slotinuse-11414.test.js` 10 of 10.
