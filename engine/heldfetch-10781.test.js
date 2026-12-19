@@ -34,13 +34,14 @@ function board({ on = true, current = null, versions = [] } = {}) {
 }
 const MANIFEST = (v = '2.1.351', extra = {}) => ({ version: v, platforms: { [KEY]: { checksum: SHA, size: PROGRAM.length, ...extra } } });
 // A stand-in fetch: the passed file, Claude Code's manifest and the program, as given; every URL asked is kept.
-function stand({ passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null, stall = false } = {}) {
+function stand({ latest = null, passed = { version: '2.1.351' }, passedStatus = 200, manifest = MANIFEST(), manifestStatus = 200, program = PROGRAM, programStatus = 200, throws = false, programThrows = false, cutAfter = null, stall = false } = {}) {
   const asked = [];
   const body = (text) => (async function* () { yield Buffer.from(text); })();
   const get = async (url, o = {}) => {
     asked.push(url);
     if (url !== hf.PASSED_URL && o.redirect !== 'error') throw new Error('a request to Claude Code\'s host would follow a redirect: ' + url);
     if (throws) throw new Error('offline');
+    if (url === `${hf.HOST}/latest`) return latest === null ? { ok: false, status: 404, body: body('') } : { ok: true, status: 200, body: body(latest) };   // slice 3a
     if (url === hf.PASSED_URL) return { ok: passedStatus === 200, status: passedStatus, body: body(typeof passed === 'string' ? passed : JSON.stringify(passed)) };
     if (url.endsWith('/manifest.json')) return { ok: manifestStatus === 200, status: manifestStatus, body: body(JSON.stringify(manifest)) };
     if (programThrows) throw new Error('reset');
@@ -103,7 +104,7 @@ test('#10781 2a: never older, and the same version only when its program is gone
   const s1 = stand();
   assert.equal((await refresh(newer, s1)).why, hf.WHY.HAVE);
   assert.equal(held.currentVersion(newer), '2.1.352', 'a refresh moved the hold to an older version');
-  assert.equal(s1.asked.length, 1, 'an older passed version was downloaded');
+  assert.deepEqual(s1.asked, [hf.PASSED_URL, `${hf.HOST}/latest`], 'an older passed version was downloaded');
   const same = board({ current: '2.1.351', versions: ['2.1.351'] });
   assert.equal((await refresh(same, stand())).why, hf.WHY.HAVE, 'CONTROL: the held version, whole, is not fetched again');
   const gone = board({ current: '2.1.351' });   // `current` names it, its program is not there
@@ -277,4 +278,74 @@ test('#10781 2a: this computer\'s build name, from a fixed list', () => {
 test('#10781 2a: the board starts the refresh timer, off Windows only', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(src, /if \(process\.platform !== 'win32'\) \{ try \{ require\('\.\/engine\/heldfetch'\)\.start\(\); \}/, 'the board does not start the held-copy refresh');
+});
+
+/* kosmos#10781 slice 3a: the 3-day limit. NOW is the refresh helper's clock; DAY steps it. */
+const NOW = 1765000000000;
+const DAY = 24 * 60 * 60 * 1000;
+const newerOf = (r) => { try { return JSON.parse(fs.readFileSync(path.join(r, 'newer.json'), 'utf8')); } catch { return null; } };
+
+test('#10781 3a: a newer Claude Code is only noted for 3 days, then the newest is fetched and said', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  const s1 = stand({ latest: '2.1.355\n', manifest: MANIFEST('2.1.355') });
+  assert.equal((await refresh(r, s1)).why, hf.WHY.HAVE, 'day 0: the board moved before the 3 days');
+  assert.deepEqual(s1.asked, [hf.PASSED_URL, `${hf.HOST}/latest`]);
+  assert.deepEqual(newerOf(r), { version: '2.1.355', since: new Date(NOW).toISOString() }, 'the first sighting was not recorded');
+  const s2 = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
+  assert.equal((await refresh(r, s2, { now: NOW + 3 * DAY - 1 })).why, hf.WHY.HAVE, 'CONTROL: one millisecond short of 3 days moved the board');
+  assert.equal(newerOf(r).since, new Date(NOW).toISOString(), 'a newer newest restarted the 3 days');
+  const s3 = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
+  const out = await refresh(r, s3, { now: NOW + 3 * DAY });
+  assert.equal(out.done, true, JSON.stringify(out));
+  assert.equal(held.currentVersion(r), '2.1.356', 'the limit did not move to the newest');
+  assert.deepEqual(s3.asked, [hf.PASSED_URL, `${hf.HOST}/latest`, `${hf.HOST}/2.1.356/manifest.json`, `${hf.HOST}/2.1.356/${KEY}/claude`], 'the newest was not fetched through the checked path');
+  assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.LIMIT, version: '2.1.356', was: '2.1.351', passed: '2.1.351' });
+  assert.ok(fs.existsSync(path.join(r, '2.1.351', 'claude')), 'the version it replaced was not kept');
+  const s4 = stand({ latest: '2.1.356' });
+  assert.equal((await refresh(r, s4, { now: NOW + 3 * DAY + 1 })).why, hf.WHY.HAVE);
+  assert.equal(newerOf(r), null, 'newer.json outlived current catching up');
+});
+
+test('#10781 3a: an unreadable or not-newer latest moves nothing and starts no count', { skip: HOLD_OFFERED }, async () => {
+  for (const [label, latest] of [['missing', null], ['junk', 'v2.1.400 beta'], ['older', '2.1.340'], ['the same', '2.1.351']]) {
+    const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+    const s = stand({ latest });
+    assert.equal((await refresh(r, s, { now: NOW + 10 * DAY })).why, hf.WHY.HAVE, label);
+    assert.equal(held.currentVersion(r), '2.1.351', label + ': the hold moved');
+    assert.equal(newerOf(r), null, label + ': a count was started');
+    assert.equal(s.asked.some((u) => u.endsWith('/manifest.json')), false, label + ': a manifest was asked for');
+  }
+  // An unreadable latest keeps a sighting already recorded: a day offline does not restart the 3 days.
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  await refresh(r, stand({ latest: '2.1.355' }));
+  await refresh(r, stand({ latest: null }), { now: NOW + DAY });
+  assert.equal(newerOf(r).since, new Date(NOW).toISOString(), 'an unreadable latest forgot the first sighting');
+});
+
+test('#10781 3a: a passed version above the held one wins on day 0, and asks nothing of latest', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  const s = stand({ latest: '2.1.360' });
+  const out = await refresh(r, s);
+  assert.equal(out.why, hf.WHY.DONE, JSON.stringify(out));
+  assert.equal(held.currentVersion(r), '2.1.351');
+  assert.equal(s.asked.includes(`${hf.HOST}/latest`), false, 'latest was read though the passed version moved the board');
+});
+
+test('#10781 3a: a newest that fails its checks waits a day like any version, and the hold stays', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const bad = stand({ latest: '2.1.356', manifest: { version: '2.1.356', platforms: { [KEY]: { checksum: 'f'.repeat(64), size: PROGRAM.length } } } });
+  assert.equal((await refresh(r, bad)).why, hf.WHY.CHECKSUM);
+  assert.equal(held.currentVersion(r), '2.1.351', 'a newest with the wrong bytes was put in place');
+  const again = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
+  const out = await refresh(r, again, { now: NOW + DAY - 1 });
+  assert.equal(out.waiting, true, 'CONTROL: the failed newest was fetched again within its day');
+});
+
+test('#10781 3a: with the hold off, latest is never asked', async () => {
+  const r = board({ on: false, current: '2.1.351', versions: ['2.1.351'] });
+  const s = stand({ latest: '2.1.400' });
+  assert.equal((await refresh(r, s, { now: NOW + 30 * DAY })).why, hf.WHY.OFF);
+  assert.deepEqual(s.asked, []);
+  assert.equal(newerOf(r), null);
 });

@@ -26,6 +26,7 @@ const SMALL = 256 * 1024;                   // the passed file and the manifest 
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
 const IDLE_MS = 60 * 1000;                  // a download that receives nothing for this long is given up
 const LONGEST_MS = 3 * 60 * 60 * 1000;     // and any download, however slow, after this long
+const LIMIT_MS = 3 * 24 * 60 * 60 * 1000;   // kosmos#10781 slice 3a: the longest a board stays behind the newest Claude Code
 const RETRY_MS = 24 * 60 * 60 * 1000;      // a version that failed for a reason that will not pass by itself: tried again after
 const STALE_MS = 30 * 60 * 1000;            // a temp folder untouched this long: its download was given up (IDLE_MS)
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;
@@ -46,6 +47,7 @@ const WHY = {
   UNSIGNED: 'not-signed-by-anthropic',
   WONT_RUN: 'does-not-start-here',      // checked, but `claude --version` did not answer on this computer
   WRITE: 'could-not-write',
+  LIMIT: 'hold-limit',                  // fetched the newest Claude Code: a newer one than held was out 3 days (slice 3a)
 };
 
 const parts = (v) => v.split('.').map(Number);
@@ -253,9 +255,14 @@ async function refreshOnce(opts) {
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
+  const passedVersion = want.version;
   if (cur && cmp(want.version, cur) <= 0) {
-    if (curWhole || !VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
-    want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
+    if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+    if (curWhole) {
+      const newest = await overLimit(get, r, cur, now, opts.latestUrl);
+      if (!newest) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+      want.version = newest; want.limit = true;
+    } else want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
   }
   // A version that failed for a lasting reason (wrong bytes, unsigned, will not start, no build here) is not downloaded
   // again for a day; refresh.json keeps that attempt, so the day counts from it.
@@ -291,12 +298,36 @@ async function refreshOnce(opts) {
     else { fs.renameSync(tmp, dest); tmp = null; }
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
     prune(r, [want.version, ...(cur ? [cur] : [])]);
+    if (want.limit) return note(r, { done: true, why: WHY.LIMIT, version: want.version, was: cur, passed: passedVersion }, now);
     return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null, repaired: want.version === cur }, now);
   } catch {
     return note(r, { done: false, why: WHY.WRITE, version: want.version }, now);
   } finally {
     if (tmp) { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* swept by a later refresh */ } }
   }
+}
+
+/* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's newest version above the held
+   one; the 3 days count from then. Returns the newest version once that is 3 days old, else null. */
+const newerFile = (r) => path.join(r, 'newer.json');
+function readNewer(r) {
+  try {
+    const j = JSON.parse(fs.readFileSync(newerFile(r), 'utf8'));
+    if (j && typeof j.version === 'string' && VERSION.test(j.version) && typeof j.since === 'string' && Number.isFinite(Date.parse(j.since))) return j;
+  } catch { /* none, or not ours */ }
+  return null;
+}
+async function overLimit(get, r, cur, now, url) {
+  const latest = await getSmall(get, url || `${HOST}/latest`);
+  const v = typeof latest.text === 'string' ? latest.text.trim() : '';
+  if (!VERSION.test(v)) return null;   // unreadable: nothing moves, and a first sighting already recorded is kept
+  if (cmp(v, cur) <= 0) { try { fs.rmSync(newerFile(r), { force: true }); } catch { /* removed by a later refresh */ } return null; }
+  let seen = readNewer(r);
+  if (!seen || cmp(seen.version, cur) <= 0) {
+    seen = { version: v, since: new Date(now).toISOString() };
+    heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600);
+  }
+  return now - Date.parse(seen.since) >= LIMIT_MS ? v : null;
 }
 
 /* The board's timer: a refresh now and every 6 hours, one at a time. While the hold is off each one reads only the switch. */
@@ -312,4 +343,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
