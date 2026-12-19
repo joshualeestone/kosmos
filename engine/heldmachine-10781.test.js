@@ -189,6 +189,7 @@ test('the design shots show the engine\'s own words', { skip: HOLD_OFFERED }, ()
     row(at(board({ held: 1, note: { at: ago(2), done: true, why: 'hold-limit', version: '2.1.362' } }), '2.1.362')).detail,
     row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3 } })).detail,
     row(board({ held: 1, note: { at: ago(1), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 3, failing: 3 } })).detail,
+    rowOn(board({ on: false }), 'darwin').detail,   // slice 4b: the hold off
   ];
   for (const w of words) assert.ok(shots.includes(w.replace(/'/g, "\\'")), 'the shots carry: ' + w);
 });
