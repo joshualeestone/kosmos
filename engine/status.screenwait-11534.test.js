@@ -69,6 +69,10 @@ test('kosmos#11534 screenWaitStartFrom: a pending tool call dates the wait; a fi
   assert.equal(status.screenWaitStartFrom(text([...WAITING, line({ type: 'assistant', isSidechain: true, timestamp: '2026-12-18T01:00:00.000Z', message: { content: [{ type: 'text', text: 'x' }] } })]), now), ASKED);
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), call('2026-12-19T15:00:30Z', 't1')]), now), null, 'ahead of the clock');
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), call('yesterday', 't1')]), now), null);
+  // The end of a longer file: the turn's start must be in it, or an older pending call could be cut off.
+  assert.equal(status.screenWaitStartFrom(text(WAITING), now, false), ASKED, 'the turn start is in the tail');
+  assert.equal(status.screenWaitStartFrom(text(pair.slice(3, 4)), now, false), null, "a tail with no turn start: a pending call may lie before the cut");
+  assert.equal(status.screenWaitStartFrom(text(pair.slice(3, 4)), now), '2026-12-17T09:15:01.000Z', 'CONTROL: the same lines as a whole file');
   assert.equal(status.screenWaitStartFrom('', now), null);
   assert.equal(status.screenWaitStartFrom(null, now), null);
 });
@@ -151,12 +155,20 @@ test('kosmos#11534: a menu opened over a finished turn is not dated from its las
 });
 
 test("kosmos#11534: a new session with no file yet is not dated from the previous session's file", () => {
-  plantTranscript('swfresh-discord', WAITING);   // the previous session, stopped on a prompt
+  /* The previous session's file where the folder fallback finds it: under the agent's own folder, saying that folder. */
+  const dir = require('./create').workerDir('swfresh');
+  const flat = String(require('./trust').canonicalOnDisk(dir)).replace(/[^A-Za-z0-9]/g, '-');
+  const old = path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', flat);
+  fs.mkdirSync(old, { recursive: true });
+  fs.writeFileSync(path.join(old, 'sess-old.jsonl'), [line({ type: 'summary', cwd: dir }), ...WAITING].join('\n') + '\n');
   const reg = path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'agent-registry', 'swfresh-discord_0.0.json');
+  fs.rmSync(reg, { force: true });
+  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), ASKED,
+    'PRE-CONTROL: with no registry the folder fallback finds the old file');
+  fs.mkdirSync(path.dirname(reg), { recursive: true });
   fs.writeFileSync(reg, JSON.stringify({ session_name: 'swfresh-discord', session_id: 'sess-new' }));
-  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), null);
-  fs.writeFileSync(reg, JSON.stringify({ session_name: 'swfresh-discord', session_id: 'sess-swfresh-discord' }));
-  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), ASKED, 'CONTROL: its own file is read');
+  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), null,
+    'the registry names a session with no file yet: no age, not the old file');
 });
 
 test('kosmos#11534: the transcript is read again only when it changes', () => {
