@@ -60,12 +60,13 @@ final class AllowListUITests: XCTestCase {
             }
             // kosmos#11526: on an overloaded simulator iOS can cancel a tap after it has reached the app (1 of 121 recorded
             // on a hosted Mac), and Skip then rightly does nothing. So one tap may be made again, in the whole test: a Skip
-            // that needs two taps needs them in both appearances, and still fails. Only while both rows are unchanged, so a
-            // tap that did work is never followed by one on the next computer's Skip.
+            // that always needs two taps needs them in both appearances, and still fails. One that loses a single tap a
+            // run passes, and only the UI-NOTE shows it (ui-sample.sh prints it, ui-flaky-count.sh counts it). Only while
+            // both rows are unchanged, so a tap that did work is never followed by one on the next computer's Skip.
             var done = moved()
             if !done, spareTaps > 0, asked.exists, asked.label == rows["10102026"], next.exists, next.label == rows["Studio Mac"] {
                 spareTaps -= 1
-                print("AllowListUITests: \(look): nothing moved 20 s after a tap on Skip; tapping once more")
+                print("UI-NOTE kosmos#11526 \(look): nothing moved 20 s after a tap on Skip; tapping once more")
                 skip.tap()
                 done = moved()
             }
