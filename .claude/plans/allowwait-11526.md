@@ -11,14 +11,15 @@ retry. In the last 56 finished ios.yml runs I read (2026-12-17 to 12-19) that wa
   app, in the right place, and iOS cancelled it 0.1 s later (touch phase "cancelled", not "ended"), so the button rightly
   did nothing. The app stood still for 4.1 s just after. The next tap worked.
 
-So the tap is lost to an overloaded simulator, not to Skip. No app change.
+So Skip never got a finished tap. The likely cause is the overloaded simulator. No app change.
 
 ## The change, in the test only
 
-- One spare tap for the whole test, both appearances together, used only while both rows are unchanged. A Skip that needs
-  two taps needs them in light and in dark, so it still fails.
+- One spare tap for the whole test, both appearances together, used only while both rows are unchanged. A Skip that always
+  needs two taps needs them in light and in dark, so it still fails.
 - The wait is 20 s instead of 5. A passing run is no slower.
-- The log says when the spare was used, and a failure gives the words of both rows.
+- A run that used the spare prints a UI-NOTE for this card, which ui-sample.sh keeps in the CI log and ui-flaky-count.sh
+  counts. A failure gives the words of both rows.
 
 ## Rejected
 
@@ -27,6 +28,9 @@ So the tap is lost to an overloaded simulator, not to Skip. No app change.
 
 ## Weakest premise
 
-That the cancel comes from the simulator and not from something the app does. One cancelled touch was recorded, on a
-starved Mac, with no app event beside it. A fault that loses a tap only now and then would be hidden by the spare, as it
-already is by the retry; the log line is there so it can be counted.
+That the cancel comes from the simulator and not from something the app does. One cancelled touch was recorded, and the
+probe saw only touches, stalls and Skip's action, so it does not show what caused the cancel.
+
+What the spare would hide: any fault that costs one tap in a run, such as a Skip that needs two taps in only one
+appearance, or one that loses the first tap after install. Before, the first failed both tries and the second was marked
+FLAKY; now both pass, and the UI-NOTE is the only sign. If it shows in nearly every run, look for a real fault.
