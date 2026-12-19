@@ -116,7 +116,9 @@ struct NewAgentView: View {
         NavigationStack(path: $path) {
             rootScreen
                 .navigationTitle(marketShown ? Market.Words.title : "")
-                .navigationBarTitleDisplayMode(marketShown ? .large : .inline)
+                // Inline always (Mona Lisa m16932): a large title under kosmosSolidTopBar() is hidden at rest and leaves an
+                // empty band (run 50541253207); every screen with the solid bar has the small centred title (kosmos#7343).
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 .navigationDestination(for: Step.self) { step in
                     switch step {
