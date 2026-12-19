@@ -98,9 +98,9 @@ test('#11422 CONTROL: signed in again, it is an ordinary account and no longer l
 });
 
 test('#11422 a folder offered Sign in again is one the account list takes back once the sign-in lands', async () => {
-  const dir = claudeFolder('.claude-work6');
-  agentOn('back-six', 'claude', dir);
-  agentOn('back-six-codex', 'codex', path.join(HOME, '.codex-work6'));   // another provider's agent beside it
+  const dir = claudeFolder('.claude-work8');
+  agentOn('back-eight', 'claude', dir);
+  agentOn('back-eight-codex', 'codex', path.join(HOME, '.codex-work8'));   // another provider's agent beside it
   assert.equal((await rowsFor(dir)).length, 1, 'CONTROL: signed out, it is offered');
   assert.equal((await signIn(dir)).status, 200);
   assert.ok(!accounts.list().some((a) => a.dir === dir), 'CONTROL: not on the list before the sign-in finishes');

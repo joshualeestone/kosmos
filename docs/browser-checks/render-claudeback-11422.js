@@ -139,6 +139,8 @@ const useAccount = (name, dir) => {
         const t = await words(g);
         chk(/Ada and 2 other agents use this account and cannot work until you sign in again\./.test(t), size + ' ' + colorScheme + ': more agents are counted', t.slice(0, 160));
         chk(await v.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), size + ' ' + colorScheme + ': nothing runs off the side');
+        const head = await words(g.locator('xpath=ancestor::section[1]').locator('.acct-prov-count'));
+        chk(head === '1 account, 1 needs attention', size + ' ' + colorScheme + ': the group heading counts it as needing attention, not as an account', head);
         if (SHOTS) { await g.scrollIntoViewIfNeeded(); await v.p.screenshot({ path: path.join(SHOTS, 'row-' + size + '-' + colorScheme + '.png') }); }
         await g.locator('[data-reauth]').click();
         const dialog = v.p.locator('#acct-add-dialog');
@@ -173,6 +175,8 @@ const useAccount = (name, dir) => {
     await toAccounts(back.p);
     const t = await words(row(back.p, GONE));
     chk(/^second@example\.com/.test(t) && !/until you sign in again/.test(t), 'CONTROL: signed in again, it is an ordinary row', t.slice(0, 120));
+    const head = await words(row(back.p, GONE).locator('xpath=ancestor::section[1]').locator('.acct-prov-count'));
+    chk(head === '2 accounts', 'CONTROL: signed in again, the heading counts it as an account', head);
     chk(errors.length === 0, 'no page errors', errors.join(' | '));
   } finally { await browser.close(); }
   console.log(fail.length ? 'FAILED ' + fail.length : 'ALL PASS');
