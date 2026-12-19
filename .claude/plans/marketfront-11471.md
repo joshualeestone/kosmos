@@ -25,8 +25,9 @@ the iPhone half and the shared web/market-layout.json (marketlayout-11471); this
 - **The page keeps its own tables** rather than fetching market-layout.json, so the store never waits on one more
   request. A test holds the two equal.
 
-- **Agents that could not be downloaded are said** on the Single agents lists, with Try again. Discover says it only on the Single agents side
-  when there is no agent at all, as there is then no category to press.
+- **Agents that could not be downloaded are said** on the Single agents lists, with Try again. Discover says it only on the Single agents side,
+  when there is no agent at all or the read that brings the agents with a face failed. Only a computer that could not
+  download is told to check it is online.
 - **Build and Import do not wait for the list of teams**, and stay on screen on a short window: only the categories scroll.
 
 ## Weakest premise
