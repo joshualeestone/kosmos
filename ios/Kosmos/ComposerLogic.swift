@@ -199,7 +199,7 @@ enum Giphy {
     /// then letters, digits, _ and -, at most 50, and no "__" or "-_". Anything else is left out, never cleaned.
     static func user(_ v: Any?) -> String {
         guard let s = v as? String, (1...50).contains(s.count),
-              s.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]*$", options: .regularExpression) != nil,
+              s.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]*$", options: .regularExpression) == s.startIndex..<s.endIndex,   // the whole name: ICU's $ also matches before a final newline
               !s.contains("__"), !s.contains("-_") else { return "" }
         return s
     }
