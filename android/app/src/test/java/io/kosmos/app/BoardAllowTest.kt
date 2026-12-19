@@ -42,6 +42,8 @@ class BoardAllowTest {
         assertNull("the coordinator itself is not a computer", Board.macURL("login.kosmosplus.com", host))
         assertNull("another domain", Board.macURL("evil.example.com", host))
         assertNull("a deeper name", Board.macURL("a.b.kosmosplus.com", host))
+        assertEquals("the control: the Kelvin sign lowercases to k", "k", "\u212A".lowercase())
+        assertNull("a lookalike letter is refused before lowercasing", Board.macURL("\u212Aosmos.kosmosplus.com", host))
     }
 
     @Test fun parseMacsAsTheIPhone() {

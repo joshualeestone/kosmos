@@ -45,6 +45,8 @@
  * gap (a getter or Proxy that shows clean bytes here and a leak on a later read).
  */
 
+const { hasByteRun } = require('./byteruns');
+
 /* The complete set of fields a candidate post may carry. An unexpected field is
    a fail-closed finding, because the whole minimization argument is that the
    shape is closed: a free-form extra is exactly the room a secret would ride in.
@@ -177,6 +179,8 @@ const PATTERNS = Object.freeze([
       const runs = s.match(/\d(?:[ -]?\d){12,18}/g);
       return !!runs && runs.some((r) => { const d = r.replace(/[^0-9]/g, ''); return d.length >= 13 && d.length <= 19 && luhn(d); });
     }, why: 'card number (Luhn-valid)' },
+  // A long run of byte numbers (engine/byteruns.js says what counts as one).
+  { cls: 'secret_token', fn: hasByteRun, why: 'long run of byte numbers' },
   // A long, mixed, high-entropy run that is not a known prefix. Conservative on
   // purpose: >= 32 chars with at least three character classes. A 40-char git
   // sha (one class, hex) does NOT trip this; a random API token does. Because we

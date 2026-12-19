@@ -291,21 +291,22 @@ if [ "$RUNNER" = claude ]; then PATH="$(with_tool_dirs "$PATH")"; export PATH; f
 _AGY_TRUSTED=""; _AGY_HOOKED=""; _AGY_PANE=""; _AGY_BRIDGE=""
 
 # ⚠️ TWO SPELLINGS OF THE SAME SESSION, and which commands take which was
-# MEASURED on tmux 3.6a rather than assumed, because assuming it broke the claim
-# on a real agent:
+# MEASURED rather than assumed, because assuming it broke the claim on a real
+# agent (tmux 3.6a; kosmos#10819 measured them on 3.6a, and again on 3.5a and 3.7c):
 #
-#   has-session, kill-session,
-#   list-panes                : accept "=name" (exact) -- USE IT. Their default
-#                               resolution falls back to a PREFIX match, so
-#                               "kill-session -t sam" will happily kill
+#   has-session, kill-session : "$TARGET" (=name) is exact. A bare name falls back
+#                               to a PREFIX match: "kill-session -t sam" killed
 #                               samantha-discord. Measured, by killing one.
-#   set-option, show-options  : REJECT "=name" outright ("no such session:
-#                               =name"). They take the plain name.
-#
-# The two plain-name commands prefix-match too, but both run only when an exact
-# session of this name is known to exist -- inside the loop that has-session
-# guarded, or after new-session made it -- and tmux prefers an exact match over
-# a prefix. Also measured.
+#   everything else here      : "$TARGET:" (=name:) -- list-panes, show-options,
+#                               set-option. =name WITHOUT the colon is NOT exact
+#                               for list-panes (kosmos#10819): with no session
+#                               "sam", `list-panes -s -t =sam` lists samantha's
+#                               panes, or the panes of any window named sam, and
+#                               show-options / set-option reject =name outright.
+#                               With the colon all three answer "can't find
+#                               session" once sam is gone, so a pane read in the
+#                               moment the session closes reads nothing, never a
+#                               neighbour's program. The bare name is never a -t target.
 TARGET="=$SESSION"
 
 say() {
@@ -331,6 +332,23 @@ runs_file() {
 held_dir() {
   if [ -n "${AGENT_WORKFORCE_DATA:-}" ]; then printf '%s' "$AGENT_WORKFORCE_DATA/Kosmos/claude-held"
   else printf '%s' "$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/claude-held"; fi
+}
+# kosmos#10781 slice 3b: the last held start's kept screen (arm_death_record), handed to heldclaude.js required when
+# that start exited with status 1 (Claude Code's refusal does), which records the version Anthropic asked for when the
+# screen is its refusal of that held version, so the pick below it starts the person's own copy rather than the refused
+# one. The file is removed at the agent's next start whatever it held, and with the agent (engine/crashloop.js forget); an agent never started again keeps it, private, until then.
+held_refusal() {
+  local _scr _died=""
+  _scr="$(runs_file screen)" || return 0
+  [ -f "$_scr" ] || return 0
+  _died="$(died_file)"
+  if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ] && [ -n "$_died" ] && [ -f "$_died" ]; then
+    case "$(cat "$_died" 2>/dev/null)" in
+      *" status 1") "$NODE_BIN" "$_eng/heldclaude.js" required "$SESSION" "$(held_dir)" < "$_scr" >/dev/null 2>&1 || true ;;
+    esac
+  fi
+  rm -f -- "${_scr:?}"
+  return 0
 }
 # #5154 (bounded retries, slice A): one line per run of this agent, so the board can tell a crash LOOP (runs that end
 # on their own within minutes, again and again) from a healthy agent. The log above is trimmed at every start, so it
@@ -394,7 +412,7 @@ agent_dead() {
     # end_dead_session ends what a person's other panes leave.
     for _look in 1 2; do
       for _where in here all; do
-        if [ "$_where" = here ]; then _s="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1
+        if [ "$_where" = here ]; then _s="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1
         else _s="$("$TMUX_BIN" list-panes -a -F '#{pane_id} #{pane_dead}' 2>/dev/null)" || return 1; fi
         [ -n "$_s" ] || return 1
         while IFS= read -r _l; do
@@ -408,7 +426,7 @@ EOF
     return 0
   fi
   # No known pane (an older launch, another runner): every pane dead, in a session that is ours.
-  session_all_dead && [ "$("$TMUX_BIN" show-options -t "$SESSION" -v @kosmos_agent 2>/dev/null)" = "$SESSION" ]
+  session_all_dead && [ "$("$TMUX_BIN" show-options -t "$TARGET:" -v @kosmos_agent 2>/dev/null)" = "$SESSION" ]
 }
 # End the dead agent's session, as the next launch and the wait loop do (the hook closes only its pane): its own pane by id first, since a session a person grouped with it (or a
 # window linked elsewhere) shares that pane and would keep it, dead, after a kill-session.
@@ -428,7 +446,7 @@ end_dead_agent() {
 # Every pane of this session is dead (see agent_dead).
 session_all_dead() {
   local _d _l
-  _d="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_dead}' 2>/dev/null)" || return 1
+  _d="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_dead}' 2>/dev/null)" || return 1
   [ -n "$_d" ] || return 1
   while IFS= read -r _l; do [ "$_l" = 1 ] || return 1; done <<EOF
 $_d
@@ -441,7 +459,7 @@ record_dead_pane() {
   local _f _line _p _all _l
   _f="$(died_file)"; [ -n "$_f" ] || return 0
   _p="$(agent_pane_id)"
-  _all="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id} #{pane_dead} #{pane_dead_time} #{?pane_dead_signal,signal,status} #{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' 2>/dev/null)"
+  _all="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id} #{pane_dead} #{pane_dead_time} #{?pane_dead_signal,signal,status} #{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' 2>/dev/null)"
   _line=""
   while IFS= read -r _l; do
     if [ -n "$_p" ]; then case "$_l" in "$_p 1 "*) _line="${_l#"$_p 1 "}"; break ;; esac
@@ -499,7 +517,7 @@ ESCALATE_SECS="${AGENT_WORKFORCE_WAIT_ESCALATE_SECS:-600}"
 case "${AGENT_WORKFORCE_GONE_RECHECK_SECS:-}" in ''|*[!0-9]*|????*) GONE_RECHECK_SECS=2 ;; *) GONE_RECHECK_SECS="$AGENT_WORKFORCE_GONE_RECHECK_SECS" ;; esac
 _kosmos_supervisor_tmux   # #2955: before the first look, so every look below reads the live server
 while "$TMUX_BIN" has-session -t "$TARGET" 2>/dev/null; do
-  if [ "$("$TMUX_BIN" show-options -t "$SESSION" -v @kosmos_agent 2>/dev/null)" = "$SESSION" ]; then
+  if [ "$("$TMUX_BIN" show-options -t "$TARGET:" -v @kosmos_agent 2>/dev/null)" = "$SESSION" ]; then
     # Ours -- but do not throw away a HEALTHY one. This file can be run by hand,
     # and an unconditional kill meant doing so destroyed the live agent and
     # everything it remembered.
@@ -520,7 +538,7 @@ while "$TMUX_BIN" has-session -t "$TARGET" 2>/dev/null; do
       end_dead_agent
       break
     fi
-    panes=$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_current_command}' 2>/dev/null)
+    panes=$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_current_command}' 2>/dev/null)
     if [ -z "$panes" ]; then
       say "could not read what is running in $SESSION -- leaving it alone"
       adopt=1
@@ -582,7 +600,7 @@ EOF
   # because a silent timeout is the same defect with a shorter duration.
   waited=$((waited + POLL_SECS))
   if [ "$ESCALATE_SECS" -gt 0 ] 2>/dev/null && [ "$waited" -ge "$ESCALATE_SECS" ] && [ $((waited % ESCALATE_SECS)) -lt "$POLL_SECS" ]; then
-    holder=$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_current_command}' 2>/dev/null | tr '\n' ' ')
+    holder=$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_current_command}' 2>/dev/null | tr '\n' ' ')
     say "STILL WAITING after $((waited / 60)) minutes: the session name $SESSION is held by a session we did not create (running: ${holder:-unreadable}). $SESSION cannot start until that session ends. If it is a leftover, close or kill it by hand; we will not, because it may be somebody's real work."
   fi
 done
@@ -1025,7 +1043,7 @@ if [ -z "$adopt" ]; then
   # no Enter, so that agent goes deaf). Its kill-pane runs in that shell, on this server's own socket ($TMUX).
   arm_death_record() {
     [ "$RUNNER" = claude ] || return 0
-    local _f _inner _q _sid _p
+    local _f _inner _q _sid _p _scr="" _cap
     _f="$(died_file)"; [ -n "$_f" ] || return 0
     # A quote cannot ride the hook's quoting, run-shell reads a # as a format, and a ; or \ is tmux's own syntax: no
     # record for such a path or name, as before.
@@ -1036,14 +1054,27 @@ if [ -z "$adopt" ]; then
       say "$SESSION: how it stops will not be recorded, since its session's id could not be read (a launch without a UTF-8 LANG reads none)"
       return 0
     fi
-    _p="$("$TMUX_BIN" list-panes -s -t "$TARGET" -F '#{pane_id}' 2>/dev/null)"
+    _p="$("$TMUX_BIN" list-panes -s -t "$TARGET:" -F '#{pane_id}' 2>/dev/null)"
     case "$_p" in %[0-9]*) ;; *) return 0 ;; esac
     case "$_p" in *[!%0-9]*) return 0 ;; esac   # exactly one pane at launch, or nothing is armed
     "$TMUX_BIN" set-option -t "$_sid" @kosmos_agent_pane "$_p" 2>/dev/null || return 0
     "$TMUX_BIN" set-option -p -t "$_p" remain-on-exit on 2>/dev/null || return 0
     # A pane whose death tmux has not finished filling in writes nothing and is left for the supervisor (record_dead_pane
     # looks again a second later).
-    _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; '$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
+    # kosmos#10781 slice 3b: a pane running a held copy that exits with status 1 (as Claude Code's refusal does) also
+    # keeps the last 12 non-blank lines of its visible screen and the 5 lines above it (<key>.screen, beside the died
+    # file, private), read before the pane is closed; 12 is heldclaude.js's TAIL, the only lines its match reads. Any
+    # status-1 exit is kept this way, refusal or not. Measured: the refusal's first line can scroll just above the
+    # visible screen as the pane dies.
+    # Claude Code prints Anthropic's refusal ("is required to continue") and exits, so the screen is gone by the time
+    # anything else could look; the next start hands it to heldclaude.js required and removes it (held_refusal). Only
+    # for a held copy: no other agent's screen is ever written down. Captured to a .tmp first, so a capture that loses
+    # the race with the supervisor closing the pane leaves no file.
+    case "$CLAUDE" in */claude-held/*) _scr="$(runs_file screen)" ;; esac
+    case "$_scr" in *"'"*|*"#"*|*";"*|*%*|*\\*) _scr="" ;; esac   # same folder as the died file, checked the same way
+    _cap=""
+    [ -z "$_scr" ] || _cap="if [ -z '#{pane_dead_signal}' ] && [ '#{pane_dead_status}' = 1 ]; then ( umask 077; '$TMUX_BIN' capture-pane -p -J -S -5 -t '$_p' > '$_scr.tmp' && rm -f '$_scr' && awk 'NF' '$_scr.tmp' | tail -n 12 > '$_scr'; rm -f '$_scr.tmp' ) >/dev/null 2>&1; fi; "
+    _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; ${_cap}'$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
     _q="'$(printf '%s' "$_inner" | sed "s/'/'\\\\''/g")'"
     "$TMUX_BIN" set-hook -p -t "$_p" pane-died "run-shell $_q" 2>/dev/null \
       || { "$TMUX_BIN" set-option -pu -t "$_p" remain-on-exit 2>/dev/null   # back to what it was (a person's own setting)
@@ -2162,6 +2193,7 @@ if [ -z "$adopt" ]; then
     # settings file that turns it on (the person's or the project's). It is the agent's own --settings (PERM_ARGS) with
     # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
     HELD_ARGS=()
+    held_refusal
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
       # The merge takes the agent's own --settings file only in the shape (--settings <file>), or none: any other shape is
       # told to the pick (odd), which then starts the person's own copy, writes nothing and says held-args-unexpected.
@@ -2201,27 +2233,22 @@ if [ -z "$adopt" ]; then
   fi
 fi
 
-# The claim. `set-option` cannot take the `=exact` form, and it is safe here
-# because an exact session of this name has just been made or just been seen.
-# ⚠️ One narrow race survives that argument: on the adopt path, if the session
-# dies between the check above and this line, tmux falls back to PREFIX
-# resolution and could stamp this claim onto a longer-named stranger's session.
-# It cannot lead to a kill -- every destructive target is `=`-anchored -- but
-# the board would read that session as a claimed agent. Named rather than fixed,
-# because the fix is a tmux feature that does not exist.
+# The claim, on "$TARGET:" (=name:, exact for set-option: kosmos#10819). A session
+# that died since the check above gets no claim, and it never lands on a
+# longer-named session.
 #
 # Without it this agent is anonymous on the board after every
 # restart, whatever it was when it was created: no name, no role, no model, and
 # no editable instructions. It is a tmux user option, so it dies with the
 # session -- which is exactly why it is trustworthy, and exactly why it has to
 # be set at every start rather than once at creation.
-"$TMUX_BIN" set-option -t "$SESSION" @kosmos_agent "$SESSION" \
+"$TMUX_BIN" set-option -t "$TARGET:" @kosmos_agent "$SESSION" \
   || say "could not claim $SESSION -- the board will not recognise it"
 # The runner rides beside the claim (#245), for the same reason and with the
 # same lifetime: pane_current_command cannot say which runner this is (the
 # npm-installed codex fronts as `node`), so the process that KNOWS records
 # it, and the board reads a fact instead of inferring one.
-"$TMUX_BIN" set-option -t "$SESSION" @kosmos_runner "$RUNNER" \
+"$TMUX_BIN" set-option -t "$TARGET:" @kosmos_runner "$RUNNER" \
   || say "could not record $SESSION's runner -- the board will read it as claude"
 # #4530: which run's sender token this session holds, so the supervisor that sees it end
 # can retire that token even when it is not the one that launched it (a supervisor

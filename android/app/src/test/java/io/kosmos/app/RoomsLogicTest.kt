@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 
 /**
  * kosmos#8046 rooms: the Projects list's and the room's rules, with the iPhone's vectors (ios/LogicTests/room/main.swift
@@ -122,6 +123,28 @@ class RoomsLogicTest {
         Rooms.Page(rows, older, if (older > 0) "c" else null, false, partial = partial)
     private fun reread(shown: List<Row>, page: Rooms.Page) = Rooms.refresh(shown, Rooms.Older(0, null), page).first.map { it.id }
 
+    @Test fun thePlaceAfterARefusedOneIsInTheMacsOrder() {
+        fun at(vararg places: String?) = places.mapIndexed { i, p -> timed("r$i", minute(1)).copy(place = p) }
+        val t = "2026-10-22T15:00:01"
+        assertEquals("a later time, and the number as a number: 9 before 10", "$t.500Z|9",
+            Rooms.placeAfter(at("$t.000Z|3", "$t.900Z|0", "$t.500Z|10", "$t.500Z|9"), "$t.000Z|2"))
+        assertNull("never a higher number at the refused time", Rooms.placeAfter(at("$t.000Z|3"), "$t.000Z|2"))
+        assertEquals("the time as text: .300Z is before Z", "${t}Z|0", Rooms.placeAfter(at("${t}Z|0"), "$t.300Z|0"))
+        assertNull("so the other way round there is none", Rooms.placeAfter(at("$t.300Z|0"), "${t}Z|0"))
+        assertNull("the refused place itself is not after it", Rooms.placeAfter(at("$t.000Z|1"), "$t.000Z|1"))
+        assertNull("rows with no place, or a malformed one", Rooms.placeAfter(at(null, "x", "$t.900Z|", "$t.900Z|1234567", "yesterday|0"), "$t.000Z|1"))
+        assertNull("a refused place this cannot compare", Rooms.placeAfter(at("$t.000Z|1"), "yesterday|0"))
+    }
+
+    @Test fun aLostPlaceIsTakenFromAReadableNewestPageOnly() {
+        val shown = ms(1, 2, 3, 4)
+        val old = Rooms.Older(7, "old")
+        fun place(lost: Boolean, partial: Boolean) = Rooms.refresh(shown, old, newest(ms(3, 4), 2, partial), lost).second
+        assertEquals(Rooms.Older(2, "c"), place(lost = true, partial = false))
+        assertEquals("not lost: the older place stays", old, place(lost = false, partial = false))
+        assertEquals("a page the Mac could not read whole is not trusted for it", old, place(lost = true, partial = true))
+    }
+
     @Test fun aRowTheNewestPageLacksGoes() {
         val shown = ms(1, 2, 3, 4, 5, 6)
         assertEquals("inside the page's span but absent goes (m4, and m6 the newest); older rows stay",
@@ -187,6 +210,15 @@ class RoomsLogicTest {
         assertEquals(5, page.rows.size)
         assertTrue(page.rows.all { it.atRaw == at })
         assertTrue("and each goes once the whole room lacks it", reread(page.rows, newest(emptyList(), 0)).isEmpty())
+    }
+
+    @Test fun everyKindOfRowKeepsItsPlace() {
+        val at = minute(1)
+        val bodies = listOf("\"kind\":\"post\",\"id\":\"m1\",\"text\":\"a\"", "\"kind\":\"external\",\"id\":\"e1\",\"text\":\"a\"",
+            "\"kind\":\"note\",\"text\":\"a\"", "\"kind\":\"valve\"", "\"kind\":\"refused\",\"from\":\"dana\"")
+            .mapIndexed { i, b -> """{$b,"at":"$at","key":"$at|$i"}""" }
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[${bodies.joinToString(",")}],"olderCount":0}"""))!!
+        assertEquals((0..4).map { "$at|$it" }, page.rows.map { it.place })
     }
 
     @Test fun theListFollowsAnArrivalNeverADeletion() {
@@ -526,6 +558,46 @@ class RoomsLogicTest {
         assertEquals("a short one is whole", "abc", Rooms.utf16Prefix("abc", 300))
     }
 
+    /** web/index.html, found from wherever Gradle runs the tests (android/app or the repo). */
+    private fun boardPage(): String {
+        var d: File? = File("").absoluteFile
+        while (d != null) {
+            val f = File(d, "web/index.html")
+            if (f.isFile) return f.readText()
+            d = d.parentFile
+        }
+        error("web/index.html not found above " + File("").absolutePath)
+    }
+
+    /** kosmos#11213: a reason the board words and the app does not reads as "Kosmos needs you to look at it." */
+    @Test fun theNoticeHasEveryReasonTheBoardWordsInItsWords() {
+        val html = boardPage()
+        val start = html.indexOf("const PJ_NEEDS_WHY = {")
+        assertTrue("PJ_NEEDS_WHY is in web/index.html", start >= 0)
+        val lines = html.substring(start, html.indexOf("\n};", start)).lines().drop(1).map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("//") }
+        val entry = Regex("^(\\w+): \\['([^']+)', '([^']+)'\\],.*$")
+        val board = lines.associate { line ->
+            val m = entry.find(line) ?: error("a PJ_NEEDS_WHY line this test cannot read: $line")
+            m.groupValues[1] to (m.groupValues[2] to m.groupValues[3])
+        }
+        assertEquals("one reason per line", lines.size, board.size)
+        assertEquals("reasons the board words and the app does not", emptySet<String>(), board.keys - Rooms.needsWhy.keys)
+        assertEquals("the same reasons, words and buttons", board, Rooms.needsWhy)
+    }
+
+    /** kosmos#11213: the row itself, for the two reasons that fell to the general line. */
+    @Test fun stuckMessagesAndARefusedCommandSaySo() {
+        val json = """{"projects":[{"id":"spring","name":"Spring","agents":[
+            {"sessionName":"dana","name":"Dana","needsYouHere":"delivery_stall","needsYouKey":"delivery_stall"},
+            {"sessionName":"eli","name":"Eli","needsYouHere":"kos_refused","needsYouKey":"kos_refused"}]}]}"""
+        val rows = Rooms.needsNotice(Rooms.parseProjects(BoardJson.parse(json))!!.projects.single().needs)!!.rows
+        assertEquals(listOf(
+            Rooms.NeedsRow("dana", "Dana", "Messages sent to it are not getting through. Open it to see what it shows.", "Open", "delivery_stall"),
+            Rooms.NeedsRow("eli", "Eli", "A permission rule refused one of its kosmos commands. If the rule is yours, allow kosmos in its permission settings.", "Open", "kos_refused"),
+        ), rows)
+    }
+
     @Test fun dismissTellsTheMacWhoAndWhy() {
         val r = Rooms.needsDismissRequest(needsMac, "spring", "cleo", "question:Which cover?", "abc123")!!
         assertEquals("POST", r.method)
@@ -674,5 +746,60 @@ class RoomsLogicTest {
         assertTrue(html.contains("aria-label=\"Replaced by a later message. Go to it\""))
         assertTrue(html.contains("', the earlier message this corrects. Go to it'"))
         assertTrue(html.contains("'<span class=\"msg-alsoans\">Corrects' + (was ? ':' : ' an earlier message') + '</span>'"))
+    }
+
+    // kosmos#11317 under Josh's #11466 ruling: a post held for an agent says nothing (a held agent counts as placed). One
+    // that never reaches an agent is said under the post itself (missedLine), as the board does since #10858, and nowhere
+    // else: the board no longer says anything under the box about it.
+    private val heldNames = mapOf("dana" to "Dana", "eli" to "Eli", "gus" to "Gus")
+    private fun heldAnswer(delivery: String) =
+        (Rooms.postResult(200, BoardJson.parse("""{"delivery":{"state":"placed",$delivery}}""")) as PostResult.Posted)
+
+    @Test fun aPostHeldForAnAgentSaysNothing() {
+        assertEquals(PostResult.Posted(null), heldAnswer(""""id":"m9","outcomes":{"dana":"placed","eli":"held"}"""))
+        assertEquals("only the post's own note, never a word about the hold", PostResult.Posted("Note."),
+            heldAnswer(""""id":"m9","outcomes":{"eli":"held","gus":"held"},"ambiguousNote":"Note.""""))
+    }
+
+    /** The board's own answer for a held post (server.js, kosmos#10782) also says the hold in `ambiguousNote`, for a phone
+     *  that reads only that: marked noteIsHeld, it is not said; its own wording for a page (pageNote) is preferred. */
+    @Test fun theBoardsOwnHeldNoteIsNotSaid() {
+        val own = "Posted. Eli has not got it yet: Kosmos passes it on as soon as it can, usually once you have answered what is on its screen."
+        assertNull(heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"$own","noteIsHeld":true""").note)
+        assertEquals("Two match.",
+            heldAnswer(""""id":"m9","outcomes":{"eli":"held"},"ambiguousNote":"Two match. Eli has not got it yet: Kosmos passes it on.","pageNote":"Two match."""").note)
+    }
+
+    @Test fun aNoteSaidUnderThePostIsNotSaidAgainAndThePagesWordingWins() {
+        assertNull(heldAnswer(""""outcomes":{},"ambiguousNote":"A.","noteIsHeld":true""").note)
+        assertEquals("B.", heldAnswer(""""outcomes":{},"ambiguousNote":"A.","pageNote":"B."""").note)
+        assertEquals("B.", heldAnswer(""""outcomes":{},"ambiguousNote":"","pageNote":"B."""").note)
+        assertNull(heldAnswer(""""outcomes":{},"ambiguousNote":"A.","pageNote":""""").note)
+    }
+
+    /** `missed` is read; the board's `given` and `waiting` beside it are ignored, as nothing here says them. */
+    @Test fun aPostRowsMissedIsRead() {
+        val row = Rooms.parseRoom(BoardJson.parse("""{"rows":[{"kind":"post","id":"m9","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"""))!!.rows[0]
+        assertEquals(listOf("dana"), row.missed)
+    }
+
+    @Test fun aPostThatNeverReachedAnAgentSaysSoUnderItOnEveryRead() {
+        val page = Rooms.parseRoom(BoardJson.parse("""{"rows":[
+            {"kind":"post","id":"m9","operator":true,"text":"hi","missed":["eli","gus"]},
+            {"kind":"post","id":"m10","operator":true,"text":"again","waiting":["eli"]},
+            {"kind":"post","id":"m11","from":"dana","text":"mine","missed":["eli"]}]}"""), heldNames)!!
+        val said = "This did not reach Eli and Gus within a day. Post it again if it still matters."
+        assertEquals(said, Rooms.missedLine(page.rows[0]))
+        assertNull("still waiting: nothing said", Rooms.missedLine(page.rows[1]))
+        assertNull("only under the person's own post", Rooms.missedLine(page.rows[2]))
+        assertTrue("TalkBack hears it with the post", Rooms.spoken(page.rows[0], "You", "10:00").contains(said))
+        assertFalse(Rooms.spoken(page.rows[1], "You", "10:00").contains("did not reach"))
+    }
+
+    /** The page's own words for a post that never reached an agent (pjWaitingTag, kosmos#10858), so a change there fails here too. */
+    @Test fun theDidNotReachWordsAreThePages() {
+        val html = listOf("web/index.html", "../web/index.html", "../../web/index.html")
+            .map { java.io.File(System.getProperty("user.dir")!!, it) }.first { it.exists() }.readText()
+        assertTrue(html.contains("esc('This did not reach ' + pjJoinNames(missed.map((n) => pjNameOf(p, n))) + ' within a day. Post it again if it still matters.')"))
     }
 }

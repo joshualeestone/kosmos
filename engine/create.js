@@ -7191,6 +7191,7 @@ function createAgentInner(opts) {
      hides nothing; while a create that ends PARTIAL leaves a launch file (so a card), which must not inherit it. */
   try { require('./disruption').clear(name); } catch { /* best-effort */ }
   try { require('./crashloop').forget(name); } catch { /* #5154: a new agent never inherits an old loop */ }
+  try { require('./heldclaude').dropFollow(name); } catch { /* kosmos#10781: nor, as far as the file can be changed, an old agent's choice of Claude Code */ }
   try { require('./observed').forgetAgent(name); } catch { /* #5959 slice 2: nor the old name's last-seen time */ }
   try { require('./stuckterminal').forget(name); } catch { /* #5154 slice C: nor an old stuck-terminal episode's clock */ }
   try { require('./toolloop').forget(name); } catch { /* #6071: nor a run of repeated tool failures */ }

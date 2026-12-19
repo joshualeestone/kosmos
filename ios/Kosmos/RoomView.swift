@@ -246,13 +246,6 @@ struct RoomView: View {
                     }
             } else if let note = store.notes[project.id] {
                 Text(note).font(.footnote).foregroundColor(Palette.secondary).padding(.horizontal, 16).padding(.top, 4)
-                // kosmos#10858 review 2: a held line is about where the post went, not whether it did, so the search's
-                // line stays under it.
-                if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {
-                    Text(Board.chatSentWhileSearching).font(.footnote).foregroundColor(Palette.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4)
-                        .onAppear { Self.say(Board.chatSentWhileSearching) }
-                }
             } else if sentWhileSearching {
                 // Below the post's own line: a post that did not go says so instead.
                 Text(Board.chatSentWhileSearching).font(.footnote).foregroundColor(Palette.secondary)
@@ -426,10 +419,8 @@ struct RoomView: View {
         .onChange(of: searching && shownRows.isEmpty) { empty in if !empty { spokeEmpty = false } }
         // A post that did not go says so on its own line; the search's line is not about it.
         .onChange(of: store.notes[project.id] != nil) { now in
-            if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }   // kosmos#10858
+            if now { sentWhileSearching = false; hiddenBySearch = false }
         }
-        // kosmos#10858 review 3: the held line and each change to it are spoken, as the board's pjRoomAnnounce says them.
-        .onChange(of: store.heldLine[project.id]) { line in if visible, let line, !line.isEmpty { Self.say(line) } }
         // Leaving an empty field puts it away; one with words stays.
         .onChange(of: searchFocused) { now in if !now && !searching && searchOpen { putSearchAway() } }
         // kosmos#7072: a hold that appears while the room is on screen is said aloud, as the board's paint does.
@@ -1537,12 +1528,14 @@ struct RoomView: View {
     // land above; one page at a time.
     // A page that changed nothing (the store was already loading, or it merged to the same rows) tells the list nothing, so a
     // reader still at the top is asked once more a second later, as the chat's one-second backstop; never more than once.
+    // kosmos#11153: a read dropped because a re-read moved the place meanwhile loaded nothing, so it does not use that ask up:
+    // a second move in a row left the reader at the top with nothing reading and no Try again.
     private func loadOlderUIKit(again: Bool = true) {
         guard visible, uikitShowing, !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
         roomOlderLoading = true
         roomLandingHold = true
         Task {
-            await store.loadOlder(project.id)
+            let movedOn = await store.loadOlder(project.id)
             roomOlderLoading = false
             roomLandings &+= 1
             let mine = roomLandings
@@ -1550,8 +1543,8 @@ struct RoomView: View {
                 // A landing that changed no ids sends no top reading: the hold ends here, for this landing only (review 6).
                 guard roomLandings == mine, !roomOlderLoading else { return }
                 roomLandingHold = false
-                guard again else { return }
-                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: false) }
+                guard again || movedOn else { return }
+                if olderShowing && settledAtBottom && !store.olderFailed.contains(project.id) { loadOlderUIKit(again: again && movedOn) }
             }
         }
     }
@@ -2761,6 +2754,12 @@ struct RoomBubble: View {
                     .accessibilityLabel(Board.linkPreviewSpoken(preview))
                 }
                 if !row.reactions.isEmpty { reactions }
+                // kosmos#11470: under the person's own post, an agent Kosmos held it for and never gave it to within a day,
+                // in the board's words. Part of the post's one VoiceOver element, read with it.
+                if mine, let missedLine = Board.roomMissedLine(row.missed) {
+                    Text(missedLine).font(.footnote).foregroundColor(Palette.secondary)
+                        .multilineTextAlignment(.trailing)
+                }
                 if !row.unanswered.isEmpty {
                     // Already shown names (parseRoom maps them), so never mapped a second time here.
                     Text(row.unanswered.map { "\($0) has not answered here yet." }.joined(separator: " "))

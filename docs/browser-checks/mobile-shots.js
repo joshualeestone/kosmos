@@ -467,7 +467,7 @@ const GIF_SHOT_10648 = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1,
   0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
 async function giphyStubs10648(page) {
   await page.route('**/api/gifs/search', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-    ok: true, attribution: 'Powered by GIPHY', gif: { id: 'shot', title: 'high five',
+    ok: true, attribution: 'Powered by GIPHY', gif: { id: 'shot', title: 'high five', user: 'dancing_cat',   // #10648: the creator line shows
       preview: { src: '/api/gifs/image?url=' + encodeURIComponent('https://media1.giphy.com/media/shot/200.gif'), width: 200, height: 150 },
       send: { url: 'https://media1.giphy.com/media/shot/giphy-downsized.gif', width: 480, height: 360 } } }) }).catch(() => {}));
   await page.route((u) => u.pathname === '/api/gifs/image', (r) => r.fulfill({ status: 200, contentType: 'image/gif', body: GIF_SHOT_10648 }).catch(() => {}));
@@ -1801,7 +1801,26 @@ async function helpBubble11315(page, data, { members, back, open }) {
   await page.waitForTimeout(1800);   // one tick: the bubble takes its place against what is now under it
 }
 
+/* kosmos#10781 slice 4a: the agent panel's "Use your own Claude Code" switch at the end of Runs on. The hold is off on
+   every board, so GET /api/agent/<name>/claude-follow is stubbed as offered, with the switch off or on. */
+function heldFollowShot(on) {
+  return async (page, data) => {
+    await page.route('**/api/agent/*/claude-follow', (r) => (r.request().method() === 'GET'
+      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offered: true, on }) })
+      : r.continue()).catch(() => {}));
+    await at(page, '?tab=detail&agent=' + data.chatAgent);
+    await page.locator('#d-nav button[data-go="model"]').first().click({ timeout: 5000 });
+    await page.waitForSelector('#d-follow-row:not([hidden])', { timeout: 12000 });
+    await page.waitForFunction((want) => (document.getElementById('d-follow-toggle') || {}).getAttribute('aria-checked') === String(want), on, { timeout: 5000 });
+    await page.$eval('#d-follow-row', (el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(1, 1);
+  };
+}
+
 const SCREENS = [
+  /* kosmos#10781 slice 4a: the follow-the-newest switch, off and on (heldFollowShot). */
+  { name: 'agent-claude-follow-off-10781', owner: 'Angel', noServiceWorker: true, go: heldFollowShot(false) },
+  { name: 'agent-claude-follow-on-10781', owner: 'Angel', noServiceWorker: true, go: heldFollowShot(true) },
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
   // kosmos#10934 (Mona Lisa's design review): the App Store badge at the bottom left of the desktop app with the pointer on
@@ -2383,6 +2402,8 @@ const SCREENS = [
   { name: 'agent-giphy-preview-10648', owner: 'Angel', noServiceWorker: true, go: (page, data) => giphyChatPreviewGo(page, data) },
   { name: 'agent-reply-files-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyFilesGo(page, data) },
   { name: 'agent-reply-options-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyOptionsGo(page, data) },
+  // #10648: the same preview on Kosmos+'s navy surface (body.plus-active), where the dark-ground GIPHY mark shows in both themes.
+  { name: 'room-giphy-preview-plus-10648', owner: 'Angel', noServiceWorker: true, go: async (page, data) => { await giphyPreviewGo(page, data); await page.evaluate(() => document.body.classList.add('plus-active')); await page.waitForTimeout(200); } },
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
@@ -2438,6 +2459,11 @@ const SCREENS = [
     await openTab(page, 'projects');
     await page.waitForSelector('#pj-list.asgrid .pjtally', { state: 'visible', timeout: 8000 });
     await page.mouse.move(1, 1);
+  } },
+  { name: 'project-live', owner: 'Mona Lisa', go: async (page, data) => {
+    await SCREENS.find((x) => x.name === 'project-room').go(page, data);
+    await page.click('#pj-live-sw [data-live="1"]');
+    await page.waitForSelector('#pj-live .tlv-lane', { state: 'visible', timeout: 8000 });
   } },
   { name: 'project-room', owner: 'Kano', go: async (page, data) => {
     freshCommitments();
@@ -2615,6 +2641,38 @@ const SCREENS = [
     await page.keyboard.press('Escape').catch(() => {});
   } },
   /* kosmos#7614: the person's own direct message: its bar holds "..." alone, and the menu ends with Delete message. */
+  /* kosmos#11480: a reaction added to the newest message, at the newest message. Before the fix the reaction and the
+     message's bottom sat under the composer; after it they are in view. The react route is answered as it answers. */
+  { name: 'reactpin-11480', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
+    await page.route('**/thread/react', async (r) => {
+      try { await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, reactions: [{ emoji: '\u{1F525}', who: ['you'], count: 1, mine: true }] }) }); } catch { /* teardown (#6022) */ }
+    });
+    await page.route('**/thread*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET' || /\/thread\/react/.test(r.request().url())) { await r.fallback(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const now = Date.now();
+        body.messages = (Array.isArray(body.messages) ? body.messages : []).concat([
+          { at: new Date(now - 180e3).toISOString(), text: 'Can you send me the draft when it is ready?', delivery: { state: 'placed' } },
+          { from: data.chatAgent, at: new Date(now - 60e3).toISOString(), text: 'Done. The draft is in your Files, under Catalogue, with the cover you picked.' },
+        ]);
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'agent-chat').go(page, data);
+    const last = page.locator('#d-dmthread [data-mid]').last();
+    await last.waitFor({ state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.getElementById('d-dmthread'); t.scrollTop = t.scrollHeight; t.dispatchEvent(new Event('scroll')); });
+    await page.waitForTimeout(200);
+    await page.evaluate((agent) => {
+      const rows = document.querySelectorAll('#d-dmthread [data-mid]');
+      return dmRxnToggle(agent, rows[rows.length - 1].querySelector('.rxns'), '\u{1F525}');
+    }, data.chatAgent);
+    await page.waitForTimeout(400);
+  } },
   { name: 'dmmenu-7614', owner: 'Mona Lisa', noServiceWorker: true, go: async (page, data) => {
     await page.route('**/thread*', async (r) => {
       try {

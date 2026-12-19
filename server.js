@@ -4602,7 +4602,8 @@ function claudeAgentsByAccount({ readRoster = null } = {}) {
    logged or echoed back -- the response carries the label + the live verdict only. */
 /* #3566: the exclusive-create marker a label-less add holds on its slot while the key is checked. */
 const { CLAIM_FILE, CLAIM_STALE_MS } = require('./engine/accountclaim');
-/* kosmos#11412: the `inUse` question a label-less add asks before taking an existing keyless work folder. A lapsed key
+/* kosmos#11412: the `inUse` question a label-less add asks before taking an existing work folder that holds no key or
+   sign-in (#11414: every provider asks it, after its own sign-out). A lapsed key
    account is such a folder and its agents still name it, so a new key there would quietly run those agents on another
    person's key. One walk per request, read only when a keyless folder comes up; a walk that could not read everything
    counts every such folder as used (a fresh slot is still free).
@@ -14707,6 +14708,40 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#10781 slice 4a: one agent's "use your own Claude Code" choice. GET -> { offered, on }: offered is
+     whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it,
+     refused 409 while it is not offered and 404 for an agent this board does not have (or one in a named world, which
+     create.readJob does not read; the same lookup the model route makes). Reads are guarded like the model route's; writes by crossSiteWrite,
+     which runs before every route. */
+  const hfol = pathname.match(/^\/api\/agent\/([^/]+)\/claude-follow$/);
+  if (hfol && (req.method === 'GET' || req.method === 'POST')) {
+    if (req.method === 'GET') {
+      const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can read this' : null);
+      if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    }
+    const name = decodeSegment(hfol[1]);
+    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    const heldc = require('./engine/heldclaude');
+    let job = null;
+    try { job = create.readJob(name); } catch { job = null; }
+    if (!job) { sendJson(res, 404, { error: 'this computer has no agent by that name' }); return; }
+    const claude = !job.runner || job.runner === 'claude';
+    const state = () => { let offered = false; try { offered = claude && heldc.isOn(heldc.root()); } catch { offered = false; } return { offered, on: offered && heldc.follows(name) }; };
+    if (req.method === 'GET') { sendJson(res, 200, state()); return; }
+    readBody(req)
+      .then((raw) => {
+        let body = null;
+        try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+        if (!body || typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'send on: true or false' }); return; }
+        if (!claude) { sendJson(res, 409, { error: 'this agent does not run Claude Code, so there is nothing to choose' }); return; }
+        if (!state().offered) { sendJson(res, 409, { error: 'Kosmos is not keeping its own copy of Claude Code on this computer, so there is nothing to choose' }); return; }
+        if (!heldc.setFollow(name, body.on)) { sendJson(res, 500, { error: 'the choice could not be saved on this computer' }); return; }
+        sendJson(res, 200, state());
+      })
+      .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || 'we could not read that request') }));
+    return;
+  }
+
   const mdl = pathname.match(/^\/api\/agent\/([^/]+)\/model$/);
   /* kosmos#8666: what `kosmos agent model "<name>"` lists: the model the agent's job starts it on and the models it can
      switch to, from create.modelChoices, which refuses for exactly the reasons setModel (POST below) does. Claude's list
@@ -18852,6 +18887,7 @@ const server = http.createServer(async (req, res) => {
           key: body.key,
           label: body.label,
           codexBin: resolved.bin,
+          inUse: accountFolderInUse('codex'),   // kosmos#11414
         });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         sendJson(res, 200, { account: out.account });
@@ -18916,7 +18952,7 @@ const server = http.createServer(async (req, res) => {
           claudeAccounts.storeKey(prepared.dir, body.key);
           claudeAccounts.wireApiKeyHelper(settingsPath, prepared.dir);
         } catch {
-          // Anti-litter (mirrors openaiaccounts.addWithKeyLive's undo): take back the
+          // Anti-litter (mirrors openaiaccounts.addWithKey's own clean-up): take back the
           // sensitive artifacts we may have written, so a failed add leaves no orphaned
           // key file or dangling apiKeyHelper pointer behind.
           try { claudeAccounts.forgetKey(prepared.dir); } catch { /* best effort */ }
@@ -19278,6 +19314,7 @@ const server = http.createServer(async (req, res) => {
           mode: body.mode,
           codexBin: resolved.bin,
           reauthDir: typeof body.reauthDir === 'string' && body.reauthDir ? body.reauthDir : undefined,
+          inUse: accountFolderInUse('codex'),   // kosmos#11414
         });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         // Only the session + mode are known synchronously. authUrl (the browser
@@ -22586,7 +22623,7 @@ const server = http.createServer(async (req, res) => {
            birth), and run the same flow pointed at that directory. Anything
            else is exactly the call this route has always made. */
         if (body && body.another === true) {
-          const spot = accounts.nextWorkDir();
+          const spot = accounts.nextWorkDir(accountFolderInUse('claude'));   // kosmos#11414
           if (!spot) {
             sendJson(res, 500, { error: 'we could not find a free spot for another account' });
             return null;
@@ -24133,6 +24170,7 @@ const server = http.createServer(async (req, res) => {
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
+          runner: String(sender.card.runner || 'claude'),   // kosmos#11433: whose turn ended; read by the guard, not stored
           /* #900/#1949: an AUTOMATIC write, from a lifecycle hook rather than
              the agent choosing to say it. The machine's `idle` or `working` is
              refused over a standing waiting state; see selfreport.record. */
@@ -27488,7 +27526,7 @@ const server = http.createServer(async (req, res) => {
           ok: true,
           attribution: got.attribution,
           gif: got.gif && {
-            id: got.gif.id, title: got.gif.title,
+            id: got.gif.id, title: got.gif.title, user: got.gif.user,
             // The page draws the preview from the board's own address; the send address goes back on Send, rechecked.
             preview: { src: '/api/gifs/image?url=' + encodeURIComponent(got.gif.preview.url), width: got.gif.preview.width, height: got.gif.preview.height },
             send: { url: got.gif.send.url, width: got.gif.send.width, height: got.gif.send.height },
@@ -27533,7 +27571,7 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
-        const got = await gifs.attach(scope, owner, { url: body.url, words: body.words });
+        const got = await gifs.attach(scope, owner, { url: body.url, words: body.words, user: body.user });
         if (!got.ok) { sendJson(res, 409, { ok: false, because: got.because }); return; }
         // Review 20's rule from the upload route: a caller gone before the answer never hears the id, so take it back.
         if (res.destroyed || (req.socket && req.socket.destroyed)) {
@@ -29834,8 +29872,8 @@ const server = http.createServer(async (req, res) => {
          answer, and the ones it never reached. Read from what is kept now, not from the
          post's stored outcome, which stays `held` after it is told. Each agent's file is read once per request. */
       const heldByAgent = new Map();
-      /* kosmos#10827: and the ones it has been given since, so the page's status line can say "has it now" from a fact
-         rather than from a name leaving `waiting` (a post taken off the record leaves it too, without being given). */
+      /* kosmos#10827: and the ones it has been given since (a post taken off the record leaves `waiting` too, without
+         being given). Since #11466 the iPhone parses `given` and neither it nor the board page acts on it. */
       const personHeldOf = (m) => {
         const waiting = [];
         const missed = [];
@@ -30622,16 +30660,6 @@ const server = http.createServer(async (req, res) => {
           replyTo,
         }, roster, members);
         federateOut(found.id, delivery, true);
-        /* kosmos#10782: the iPhone shows `ambiguousNote` under its box and nothing under the post, so a post kept back
-           says so there; `noteIsHeld` lets this page leave it out, which says it under the post itself. */
-        const keptFor = Object.keys((delivery && delivery.outcomes) || {}).filter((n) => personhold.stateOf(n, found.id, delivery.id));
-        if (keptFor.length) {
-          const names = keptFor.map((n) => { const c = chat.resolveCard(roster, n); return (c && c.name) || n; });
-          const other = delivery.ambiguousNote;   // this page shows that one under the composer, as ever
-          delivery.ambiguousNote = (other ? other + ' ' : 'Posted. ') + (names.length === 1 ? names[0] + ' has not got it yet' : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' have not got it yet')
-            + ': Kosmos passes it on as soon as it can, usually once you have answered what is on its screen.';
-          if (other) delivery.pageNote = other; else delivery.noteIsHeld = true;
-        }
         sendJson(res, 200, { delivery });
         for (const n of Object.keys((delivery && delivery.outcomes) || {})) if (delivery.outcomes[n] === roomhold.HELD) tellPersonHeld(n, roster);   // kosmos#10782
       })
@@ -35448,6 +35476,16 @@ function start(port = PORT) {
   // Fast only for a day: a marker that stays unclear that long (Kosmos+ switched off, say) falls back to the hourly pass.
   // Each of these asks also restarts the hourly clock (orgEnrollRefresh records when it asked).
   setInterval(() => { try { const oe = require('./engine/orgenroll'); const age = oe.joinUnknownAge(); if (oe.joinUnknown() && age !== null && age < 24 * 60 * 60 * 1000) orgEnrollRefresh();   /* an unreadable time: the hourly pass */ } catch { /* best effort */ } }, ORG_UNSURE_MS).unref();
+  /* kosmos#11488: finished files no message ever named, moved out a week on (attachments.sweepUnnamed). Placed
+     after the org lines: server.orgenroll-5531.test.js reads the first 4000 characters of start(). It reads the
+     chats and the room log, so ten minutes after start, not during it, and daily after that. */
+  setTimeout(() => {
+    try { attachments.sweepUnnamed(); } catch { /* best effort */ }
+    setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
+  }, 10 * 60 * 1000).unref();
+  /* kosmos#10781 slice 2a: while the hold is on, fetch the Claude Code our watch checked, now and every 6 hours. While
+     it is off (every board until a person is given the setting) a refresh reads only the switch. Not on Windows. */
+  if (process.platform !== 'win32') { try { require('./engine/heldfetch').start(); } catch { /* the held copy stays as it is */ } }
   // kosmos#9655 slice B: when Kosmos was not running, so a repeating task's missed run can say so (engine/boardup.js).
   try { const up = require('./engine/boardup'); up.atStart(); up.startBeating(); } catch { /* best effort */ }
   /* kosmos#7404: a personal backup's own tick, the same hour, idle unless personalbackup.mayBackUp says yes. */

@@ -1006,7 +1006,7 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     let FR_CONN_LAST = null;
     let FR_STEP = 3;
     const __els = {};
-    const document = { getElementById: (id) => (__els[id] = __els[id] || { innerHTML: '', textContent: '', style: {}, onclick: null, onkeydown: null }) };
+    const document = { querySelector: () => null, getElementById: (id) => (__els[id] = __els[id] || { innerHTML: '', textContent: '', style: {}, onclick: null, onkeydown: null }) };
     const frConnPaintProgress = ${realProgress.toString()};
     const frConnPaintUrl = ${realPaintUrl.toString()};
     let __actions = null;
@@ -1031,6 +1031,14 @@ function connectHarness(st, { cloud = false, words = false } = {}) {
     const frInterruptionIsNews = ${pageFunction('frInterruptionIsNews').toString()};
     const frOtherOpenForm = ${pageFunction('frOtherOpenForm').toString()};
     const frMayMoveToClaude = ${pageFunction('frMayMoveToClaude').toString()};
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false;   // kosmos#11324
+    let FR_CONN_PAINTS = 0, FR_CLAUDE_OWN_CODE = false, FR_CLAUDE_OWED_CODE = null;   // kosmos#11424
+    const frOpenFormLine = () => null;
+    function frSawClaude() {}
+    function frClaudeInView() { return false; }
+    const frHoldClaude = ${pageFunction('frHoldClaude').toString()};
+    const frOwesClaude = ${pageFunction('frOwesClaude').toString()};
+    const frRevealClaude = ${pageFunction('frRevealClaude').toString()};
     function frConnRevealCode() { __reveals += 1; }   // kosmos#8783: counted here; the real one is tested on its own below
     globalThis.__els = __els;
     globalThis.__actions = () => __actions;
@@ -2057,7 +2065,7 @@ test('kosmos#8783: the late link (a tick after the code step) brings the box int
     + 'function onCloudMachine() { return true; }\n' + pageFunction('signinOpensNoBrowserHere').toString() + '\n'
     + script.match(/const CLOUD_SIGNIN_SAY = \{[^}]*\};/)[0] + '\n' + pageFunction('frCloudSigninDetail').toString() + '\n'
     + 'const document = { getElementById: (id) => globalThis.__els8783[id] || null };\n'
-    + 'function frConnRevealCode() { globalThis.__rv(); }');
+    + 'function frRevealClaude() { globalThis.__rv(); }');   // kosmos#11324: the link asks the rule, which is tested on its own
   const st = { phase: 'signin-awaiting-code' };
   paintUrl('https://claude.ai/oauth/a', st);
   assert.equal(reveals, 1, 'the link arrived and the box was not brought into view');
@@ -2086,6 +2094,86 @@ test('kosmos#8783: frConnRevealCode scrolls the whole sign-in box, then the fiel
   const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const fn = raw.slice(raw.indexOf('function frConnRevealCode()'), raw.indexOf('\n}\n', raw.indexOf('function frConnRevealCode()')));
   assert.doesNotMatch(fn, /\.focus\(/, 'the field must not be focused (the keyboard covers the sign-in link)');
+});
+
+test('kosmos#11324: what Claude\'s box could not show while another form was open is shown once, after it closes, if it still says the same', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const fns = ['frRevealClaude', 'frHoldClaude', 'frRevealClaudeLine', 'frClaudeStillSays', 'frOwesClaude', 'frSawClaude', 'frPayClaude', 'frMayMoveToClaude', 'frOtherOpenForm'].map((n) => {
+    const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
+    return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  }).join('\n');
+  const w = new Function(`
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'stuck|a', FR_STEP = 5;
+    const w = { msg: { textContent: '' }, lineMoves: 0, scrolls: new Set(), moves: 0, open: true, setup: true, box: false, watching: 0, changed: null, frames: [], form: { textContent: '' } };
+    const pane = { querySelector: () => (w.open ? {} : null) };
+    const body = { addEventListener: (_, f) => w.scrolls.add(f), removeEventListener: (_, f) => w.scrolls.delete(f) };
+    const document = { querySelector: () => body, getElementById: (id) => (id === 'fr-sub-msg' ? w.msg : id === 'fr-pane-5' ? pane : id === 'firstrun' ? { hidden: !w.setup } : null) };
+    class MutationObserver { constructor(f) { w.changed = f; } observe() { w.watching += 1; } disconnect() { w.watching -= 1; w.changed = null; } }
+    const requestAnimationFrame = (f) => { w.frames.push(f); };
+    const frCollapseProviders = () => {};
+    const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
+    const frRevealReason = (el) => { if (el === w.msg) w.lineMoves += 1; };
+    const frClaudeInView = () => w.box;
+    const frOpenFormLine = () => (w.open ? { el: w.form, said: w.form.textContent } : null);
+    function frConnRevealCode() { w.moves += 1; }
+    ${fns}
+    w.reveal = frRevealClaude; w.line = frRevealClaudeLine; w.pressed = () => { frCollapseProviders.opening = true; }; w.answered = () => { frCollapseProviders.opening = false; }; w.owed = () => FR_CLAUDE_OWED; w.says = (t) => { FR_CONN_LAST = t; }; w.step = (n) => { FR_STEP = n; if (n !== 5) FR_CLAUDE_OWED_LEFT = true; };
+    w.frame = () => { for (const f of w.frames.splice(0)) f(); };
+    w.close = () => { w.open = false; if (w.changed) w.changed(); w.frame(); };
+    return w;`);
+  const held = () => { const x = w(); x.reveal(); x.frame(); return x; };
+
+  let x = held();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [0, 'stuck|a', 1], 'with a form open the page must not move, and the box is owed');
+  x.reveal(); x.frame();
+  assert.equal(x.watching, 1, 'one watch, however often it is held back');
+  x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'the form closed: shown once, and nothing is watched any more');
+
+  x = held(); x.changed(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'one panel gave way to the next: a form is still open');
+
+  x = held(); x.says('signin-completing|'); x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [0, null, 0], 'the box says something else by now: nothing to show');
+
+  x = held(); x.step(6); x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'closed by leaving the step: not seen, so still owed for coming back');
+  x.step(5); x.changed(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'back on the step before the board answered: the box is empty, so that is not showing it');
+  x.reveal();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'the answer drew the box: shown, once');
+
+  x = held(); x.form.textContent = 'Grok is connected'; x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'the form closed because it is done: the page stays with that line, and the box is still owed');
+  x = w(); x.form.textContent = 'That key was refused'; x.reveal(); x.frame(); x.close();
+  assert.equal(x.moves, 1, 'CONTROL: a line that was there before does not hold it back');
+
+  x = held(); x.box = true; for (const f of [...x.scrolls]) f(); x.box = false; x.close();
+  assert.deepEqual([x.moves, x.owed(), x.watching, x.scrolls.size], [0, null, 0, 0], 'the person scrolled to it by themselves: seen, so never moved to, and nothing is watched any more');
+  assert.match(raw.slice(raw.indexOf('function frGo(step)'), raw.indexOf('function frGo(step)') + 4000), /if \(step !== 5\) FR_CLAUDE_OWED_LEFT = true;/, 'frGo no longer notes that the step was left');
+
+  x = held(); x.pressed(); x.close();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'another provider was pressed and its form is still on its way: not closed, so nothing moves');
+  x.answered(); x.open = true; x.changed(); x.frame(); x.close();
+  assert.deepEqual([x.moves, x.owed()], [1, null], 'that form came and was closed: shown once');
+
+  x = w(); x.open = false; x.pressed(); x.reveal(); x.frame();
+  assert.deepEqual([x.moves, x.owed()], [0, 'stuck|a'], 'a failure that lands while the next form is on its way waits too');
+
+  x = w(); x.msg.textContent = 'Claude needs a download first.'; x.line(); x.frame();
+  assert.equal(x.owed(), 'line|Claude needs a download first.', 'a line written while a form is open is owed too');
+  x.close();
+  assert.deepEqual([x.lineMoves, x.moves, x.owed()], [1, 0, null], 'and the line itself is shown once');
+  x = w(); x.msg.textContent = 'a'; x.line(); x.frame(); x.msg.textContent = ''; x.close();
+  assert.deepEqual([x.lineMoves, x.owed()], [0, null], 'a line that is gone is not shown');
+  x = w(); x.open = false; x.msg.textContent = 'a'; x.line(); x.frame();
+  assert.deepEqual([x.lineMoves, x.owed()], [0, null], 'CONTROL: no other form open: as before');
+
+  x = w(); x.box = true; x.reveal(); x.frame(); x.close();
+  assert.equal(x.moves, 0, 'it was in view beside the form: seen, so never moved to');
+
+  x = w(); x.open = false; x.reveal();
+  assert.deepEqual([x.moves, x.owed(), x.watching], [1, null, 0], 'CONTROL: no other form open: the page moves at once, as before');
 });
 
 test('kosmos#8783: the wizard body fades its bottom edge only while content sits below (Mona Lisa\'s design)', () => {
@@ -2121,4 +2209,135 @@ test('kosmos#8783: the wizard body fades its bottom edge only while content sits
   const short = { scrollHeight: 400, clientHeight: 500, scrollTop: 0, dataset: {}, addEventListener() {} };
   run({ querySelector: () => short }, { addEventListener() {} }, undefined, undefined, (f) => f());
   assert.equal(short.dataset.edge, '', 'CONTROL: nothing to scroll, no fade');
+});
+
+test('kosmos#11424: an answer to "Use code" comes into view with another form open, once, unless the person is in that form', async () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const fns = ['frRevealClaude', 'frClaudeOwnCode', 'frClaudeOwnCodeEnd', 'frMayMoveToClaude', 'frOtherOpenForm', 'frOwesClaude', 'frHoldClaude', 'frProviderPressed', 'frInOtherOpenForm'].map((n) => {
+    const at = raw.indexOf(`function ${n}(`); assert.ok(at > 0, `${n} is gone`);
+    return raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  }).join('\n');
+  const submitAt = raw.indexOf('async function frConnSubmitCode()'); assert.ok(submitAt > 0, 'frConnSubmitCode is gone');
+  const submit = raw.slice(submitAt, raw.indexOf('\n}\n', submitAt) + 2);
+  const settleAt = raw.indexOf('async function frConnSettle()'); assert.ok(settleAt > 0, 'frConnSettle is gone');
+  const settle = raw.slice(settleAt, raw.indexOf('\n}\n', settleAt) + 2);
+  assert.match(raw, /addEventListener\('click', frClaudeOwnCodeEnd, true\)/, 'a press in another form ends it (a click: a touch scroll that starts there is not one)');
+  assert.doesNotMatch(raw, /addEventListener\('pointerdown', frClaudeOwnCodeEnd/, 'not on pointerdown');
+  assert.match(raw, /addEventListener\('focusin', frClaudeOwnCodeEnd, true\)/, 'the cursor moving into another form ends it');
+  const w = new Function(`
+    let FR_CLAUDE_OWED = null, FR_CLAUDE_OWED_WATCH = null, FR_CLAUDE_OWED_LINE = null, FR_CLAUDE_OWED_LEFT = false, FR_CONN_LAST = 'signin-awaiting-code|no', FR_STEP = 5, FR_CLAUDE_OWN_CODE = false, FR_CONN_PAINTS = 1, FR_CLAUDE_OWN_AT = 0;
+    const w = { moves: 0, open: true, at: null };
+    const field = {}, form = { contains: (el) => el === field };
+    const other = { contains: () => false };
+    const pane = { querySelector: () => (w.open ? (w.two ? other : form) : null), querySelectorAll: () => (w.open ? (w.two ? [other, form] : [form]) : []) };
+    const input = { value: 'the-code' }, line = { textContent: '' };
+    let reply = null;
+    const fetch = () => new Promise((ok, no) => { reply = { ok, no }; });
+    const frRecheck = async () => true;
+    const body = { addEventListener() {}, removeEventListener() {} };
+    const setup = { hidden: false };
+    const document = { get activeElement() { return w.at; }, querySelector: () => body, getElementById: (id) => ({ 'fr-pane-5': pane, firstrun: setup, 'fr-conn-code': input, 'fr-sub-msg': line })[id] || null };
+    const MutationObserver = undefined;
+    const frames = [];
+    const requestAnimationFrame = (f) => frames.push(f);
+    const frCollapseProviders = () => {};
+    const frOpenFormLine = () => null;
+    const frSawClaude = () => {};
+    const frClaudeInView = () => false;
+    function frConnRevealCode() { w.moves += 1; }
+    ${fns}
+    ${submit}
+    ${settle}
+    w.press = () => { FR_CLAUDE_OWN_CODE = true; };
+    w.frame = () => { for (const f of frames.splice(0)) f(); };
+    w.key = (k) => { FR_CONN_LAST = k; FR_CONN_PAINTS += 1; };
+    w.sending = () => { w.sent = frConnSubmitCode(); };
+    w.received = async () => { reply.ok({ ok: true, json: async () => ({}) }); await w.sent; };
+    w.refused = async () => { reply.ok({ ok: false, json: async () => ({ error: 'no' }) }); await w.sent; };
+    w.lost = async () => { reply.no(new Error('offline')); await w.sent; };
+    w.mark = () => FR_CLAUDE_OWN_CODE; w.settle = frConnSettle;
+    w.reveal = frRevealClaude; w.end = (target) => frClaudeOwnCodeEnd({ target }); w.field = field; w.owed = () => FR_CLAUDE_OWED;
+    w.pressed = (opening) => frProviderPressed(opening); w.answered = () => { frCollapseProviders.opening = false; }; w.close = () => { setup.hidden = true; }; w.reopen = () => { setup.hidden = false; }; w.opening = () => { frCollapseProviders.opening = true; };
+    return w;`);
+
+  let x = w(); x.reveal();
+  assert.deepEqual([x.moves, x.owed()], [0, 'signin-awaiting-code|no'], 'CONTROL: with no press the page stays with the other form (kosmos#11324)');
+  x = w(); x.press(); x.reveal();
+  assert.deepEqual([x.moves, x.owed()], [1, null], "the refused code answers the person's own press: the field comes into view");
+  x.reveal();
+  assert.deepEqual([x.moves, x.owed()], [2, null], "the same paint's second reveal (its link, then the field) is the same answer: it moves and owes nothing");
+  x.frame(); x.reveal();
+  assert.equal(x.moves, 2, 'once: a reveal in a later paint holds back again');
+  x = w(); x.press(); x.at = x.field; x.reveal();
+  assert.equal(x.moves, 0, 'the cursor is in the other form: the page does not move');
+  x = w(); x.press(); x.end(x.field); x.reveal();
+  assert.equal(x.moves, 0, 'a press in the other form since "Use code" ends it');
+  x = w(); x.press(); x.end({}); x.reveal();
+  assert.equal(x.moves, 1, 'CONTROL: a press outside the other form leaves it');
+  x = w(); x.press(); x.pressed(true); x.answered(); x.reveal();
+  assert.equal(x.moves, 0, "a provider's Connect pressed since \"Use code\" ends it (the person moved on)");
+  x = w(); x.press(); x.answered(); x.opening(); x.reveal();
+  assert.equal(x.moves, 0, 'another form on its way: the mark does not lift that part of the guard');
+  x = w(); x.press(); x.key('signin-awaiting-code|'); x.reveal();
+  assert.equal(x.moves, 0, 'a repaint of the code step with no reason (its link arriving, say) is not the answer: it holds back');
+  x.key('signin-awaiting-code|that code did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'and does not use the mark: the refused code after it still moves');
+  x = w(); x.key('signin-awaiting-code|that code did not work'); x.sending(); await x.received(); x.reveal();
+  assert.equal(x.moves, 0, 'a second code: the first refusal, still on screen, is not its answer');
+  x.key('signin-completing|'); x.key('signin-awaiting-code|that code still did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'its own refusal is');
+  x = w(); x.press(); x.close(); x.reveal();
+  assert.equal(x.moves, 0, 'setup closed: the mark does not lift that part of the guard');
+  x.frame(); x.reopen(); x.reveal();
+  assert.equal(x.moves, 1, 'and a reveal refused there does not use the mark: shown again, the answer moves');
+  x = w(); x.sending(); x.reveal();
+  assert.equal(x.moves, 0, 'a reveal while the code is on its way does not move the page');
+  await x.received(); x.reveal();
+  assert.equal(x.moves, 0, 'what was on screen when the board took the code is not its answer');
+  x.key('signin-awaiting-code|that code did not work'); x.reveal();
+  assert.equal(x.moves, 1, 'nor did that use the mark: the refusal painted after the receipt moves');
+  x = w(); x.sending(); x.end(x.field); await x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
+  assert.equal(x.moves, 0, 'a press in the other form while the code is on its way ends it: the receipt does not bring it back');
+  x = w(); x.sending(); x.key('signin-completing|'); x.key('signin-awaiting-code|refused'); x.reveal();
+  assert.equal(x.moves, 0, 'a refusal painted before the receipt: the code is still on its way, so it holds back');
+  await x.received(); x.reveal();
+  assert.equal(x.moves, 1, 'and once the board has the code, that refusal is its answer: it comes into view');
+  x = w(); x.sending(); x.end({}); await x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
+  assert.equal(x.moves, 1, 'CONTROL: a press outside the other form while the code is on its way leaves it');
+  x = w(); x.sending(); assert.equal(x.mark(), 'sending', 'the press of "Use code" marks the code as on its way');
+  await x.refused(); assert.equal(x.mark(), false, 'a code the board answers with an error is not a mark');
+  x = w(); x.sending(); await x.lost(); assert.equal(x.mark(), false, 'nor is one that never reached it');
+  x = w(); x.sending(); await x.received(); assert.equal(x.mark(), true, 'CONTROL: one the board has is');
+  await x.settle(); assert.equal(x.mark(), false, 'the sign-in settling (connected, idle, cancelled) ends it');
+  x.key('signin-awaiting-code|refused'); x.reveal();
+  assert.equal(x.moves, 0, 'so a later sign-in no press started does not move the page');
+  x = w(); x.two = true; x.press(); x.at = x.field; x.reveal();
+  assert.equal(x.moves, 0, 'the cursor in a second open form holds back too, not only in the first');
+  x = w(); x.two = true; x.press(); x.end(x.field); x.reveal();
+  assert.equal(x.moves, 0, 'and a press in the second form ends the mark');
+  x = w(); x.two = true; x.press(); x.end({}); x.reveal();
+  assert.equal(x.moves, 1, 'CONTROL: two forms open, a press in neither leaves it');
+  const paintAt = raw.indexOf('function frPaintConnect(st) {'); assert.ok(paintAt > 0, 'frPaintConnect is gone');
+  const paint = raw.slice(paintAt, raw.indexOf('\n}\n', paintAt));
+  assert.match(paint, /if \(phase !== 'signin-awaiting-code' && phase !== 'signin-completing'\) FR_CLAUDE_OWN_CODE = false;/,
+    'the mark outlives `signin-completing` (the board says that before a refused code comes back) and ends once the sign-in is past the code');
+});
+
+test('kosmos#11424: a refused Cancel line counts as seen without the code step once the box no longer shows that step', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const at = raw.indexOf('function frClaudeInView('); assert.ok(at > 0, 'frClaudeInView is gone');
+  const src = raw.slice(at, raw.indexOf('\n}\n', at) + 2);
+  const view = (owedCode, last, seen) => new Function('owedCode', 'last', 'seen', `
+    const FR_CLAUDE_OWED_CODE = owedCode, FR_CONN_LAST = last;
+    const frClaudeOwedLine = () => true;
+    const document = { getElementById: (id) => ({ id }) };
+    const frClaudeSees = (el) => seen.includes(el.id);
+    ${src}
+    return frClaudeInView();`)(owedCode, last, seen);
+  const code = 'signin-awaiting-code|no';
+  assert.equal(view(code, code, ['fr-sub-msg']), false, 'CONTROL: the box still shows the code step, so the line alone is not the box seen');
+  assert.equal(view(code, code, ['fr-sub-msg', 'fr-sub']), true, 'CONTROL: the line and the code step both in view is seen');
+  assert.equal(view(code, 'connected|', ['fr-sub-msg']), true, 'the box has moved past that code step: the line alone is what is owed, and it is seen');
+  assert.equal(view(null, code, ['fr-sub-msg']), true, 'no code step kept: the line alone is seen');
+  assert.equal(view(code, 'connected|', []), false, 'CONTROL: nothing in view is not seen');
 });

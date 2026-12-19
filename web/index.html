@@ -4418,6 +4418,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 .setrow { display: flex; align-items: flex-start; justify-content: space-between;
           gap: 16px; padding: 10px 0; }
 .setrow b { font-size: .9375rem; }
+#d-follow-toggle[aria-disabled="true"] { opacity: .6; cursor: progress; }   /* kosmos#10781: saving */
 .setrow.off { opacity: .6; }
 .setrow.off .toggle { pointer-events: none; }
 /* #4545: the Recommender's guards. A left-aligned list in one hairline group under the switch
@@ -8557,12 +8558,24 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .gif-preview-only { margin: 0 0 8px; font-size: .75rem; color: var(--k-ink-2); }
 .gif-preview-pic { display: block; max-width: 100%; height: auto; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--k-bg); }
 .gif-preview-pic[hidden] { display: none; }
-.gif-preview-by { margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-from { margin: 4px 0 0; font-size: .75rem; color: var(--k-ink-2); }
+.gif-preview-from[hidden] { display: none; }
+.gif-preview-by { position: relative; margin: 6px 0 0; font-size: .75rem; color: var(--k-ink-2); }   /* relative: holds its .vh words */
+.gif-mark { display: block; width: 120px; height: auto; }   /* kosmos#10648: GIPHY's mark, light ground by default */
+.gif-mark-dark { display: none; margin-left: -5px; }   /* its file has a transparent margin: lines up with the creator line and Send (Mona Lisa) */
+/* Kosmos+ sets a navy surface in both themes; the light-ground mark is an opaque box, so the dark-ground one there. */
+body.plus-active .gif-mark-light { display: none; }
+body.plus-active .gif-mark-dark { display: block; }
 .gif-preview-acts { display: flex; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
 .gif-preview-msg { margin: 6px 0 0; min-height: 1.2em; font-size: .8125rem; color: var(--k-ink-2); }   /* always rendered, so its words are announced */
 /* Design review of #10723: on a phone the three buttons are 44 tall, as the agent chat's Post is; on a short screen the
    picture is capped lower, so the whole preview (its "Only you can see this" line first) fits above the box. */
 @media (pointer: coarse) { .gif-preview-acts .btn { min-height: 44px; } }
+/* kosmos#10648: on a dark ground, GIPHY's mark for dark backgrounds. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gif-mark-light { display: none; }
+  :root:not([data-theme="light"]) .gif-mark-dark { display: block; }
+}
 @media (max-height: 700px) and (pointer: coarse) { .gif-preview-pic { max-height: 96px; } }
 html.kosmos-keyboard-up .gif-preview-pic { max-height: 96px; }   /* the keyboard shrinks only the visual viewport, which max-height cannot see */
 .attach-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
@@ -11158,6 +11171,29 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --team-wash: 42%; } }
 #pj-one-team { display: grid; flex: none; }
 #pj-one-team[hidden] { display: none; }
+/* kosmos#11191: a team's project shows its work live: one lane per agent, and one for what waits on the person. */
+.tlv-sw { display: flex; gap: 4px; align-self: flex-start; padding: 3px; margin: 0 0 12px; border-radius: 10px; background: var(--k-sunk); }
+.tlv-sw[hidden], .tlv[hidden] { display: none; }
+.tlv-sw button { font: inherit; font-size: .8125rem; font-weight: 600; color: var(--k-ink-2); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.tlv-sw button[aria-pressed="true"] { background: var(--k-surface); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+.pjmid.show-live > *:not(.pjmidhead):not(.tlv-sw):not(.tlv) { display: none !important; }
+.pjmid.show-live .pjconvsearch, .pjmid.show-live .pjmidhead > .dlab { display: none !important; }   /* it searches and archives the messages; !important outweighs the narrow read-aloud row (kosmos#11191 review) */
+.tlv { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tlv-lane { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--k-rule); background: var(--k-surface); }
+.tlv-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tlv-who .tkface, .tlv-who img { flex: none; }
+.tlv-n { min-width: 0; }
+.tlv-n b { display: block; font-size: .9375rem; }
+.tlv-n small { display: block; font-size: .75rem; color: var(--k-ink-2); overflow-wrap: anywhere; }
+.tlv-st { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; color: var(--k-ink-2); margin-top: 2px; }
+.tlv-work { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.tlv-task { font: inherit; text-align: left; color: var(--k-ink); background: var(--k-sunk); border: 0; border-radius: 10px; padding: 9px 12px; min-height: 44px; max-width: 100%; cursor: pointer; overflow-wrap: anywhere; }
+.tlv-task small { display: block; font-size: .75rem; color: var(--k-ink-2); }
+.tlv-task b { display: block; font-size: .875rem; font-weight: 600; }
+.tlv-none { font-size: .8125rem; color: var(--k-ink-2); margin: 0; }
+.tlv-you { background: color-mix(in srgb, var(--k-gold, #e0ad3c) 16%, var(--k-surface)); border-color: color-mix(in srgb, var(--k-gold, #e0ad3c) 50%, var(--k-rule)); }
+.tlv-you .tlv-task { background: var(--k-surface); }
+@media (max-width: 700px) { .tlv-lane { grid-template-columns: minmax(0, 1fr); gap: 10px; } .tlv-sw button { min-height: 44px; } .tlv-task { width: 100%; } }
 @media (max-width: 560px) { :root[data-look="new"] #pj-one-team { display: none; } }   /* its one-line title has no room for both */
 .dteam { display: inline-flex; align-items: center; align-self: center; gap: 6px; font-size: .8125rem; color: var(--label-2); }
 .dteam[hidden] { display: none; }
@@ -11866,7 +11902,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 #firstrun .fr-code-row { scroll-margin-bottom: 44px; }   /* kosmos#8783: a reveal stops 44px above the edge, clear of the 32px fade */
 /* kosmos#11254: the lines that say why a provider could not be connected, for frRevealReason: clear of the same fade. */
 #fr-openai-msg, #fr-openai-confirm-msg, #fr-gemini-msg, #fr-gemini-confirm-msg, #fr-gemini-sub-code,
-#fr-grok-msg, #fr-grok-confirm-msg, #fr-muse-say { scroll-margin: 12px 0 44px; }
+#fr-grok-msg, #fr-grok-confirm-msg, #fr-muse-say, #fr-sub-msg { scroll-margin: 12px 0 44px; }
 #firstrun .fc-head { display: flex; align-items: center; gap: 12px; justify-content: center; margin-bottom: 26px; }
 #firstrun .fc-k { width: 42px; height: 42px; flex: 0 0 42px; display: block; border-radius: 10px; }
 #firstrun .fr-segs { gap: 8px; margin-bottom: 34px; }
@@ -12979,6 +13015,9 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (min-width: 960px) {
 :root[data-theme="dark"] body.consolidated:not(.plus-active) .pj3 > .pjmid { background: #000000; }
 }
+
+:root[data-theme="dark"] .gif-mark-light { display: none; }
+:root[data-theme="dark"] .gif-mark-dark { display: block; }
 
 :root[data-theme="dark"] .msg-av { background: rgba(245,245,244,.10); }
 
@@ -15170,6 +15209,15 @@ window.kosmosMeasureScrollbarWidth();
     </div>
     <p class="dhint d-current-hint" id="d-model-restart-hint" style="margin:12px 0 0;">Changing the model restarts the agent. It comes back with nothing in its memory, and anything it was part way through ends, including anything it agreed to and has not done yet. Its instructions and its files are untouched.</p>
     <p class="dhint d-current-hint" id="d-move-hint" style="margin:8px 0 0;">Moving it to another account takes everything it has done with it. Moving is how you take an agent off an account that is running out.</p>
+    <!-- kosmos#10781 slice 4a: this agent's "use your own Claude Code" choice, shown only while Kosmos keeps
+         its own copy (GET /api/agent/<name>/claude-follow says offered). Outside the model block, which
+         hides when the model cannot be changed here; this choice does not depend on that. -->
+    <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
+      <div><b id="d-follow-label">Use your own Claude Code</b>
+        <p class="dhint" id="d-follow-hint" style="margin:2px 0 0;">Your copy may get new versions sooner than the one Kosmos keeps. Takes effect the next time this agent starts.</p>
+        <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:6px 0 0;"></p></div>
+      <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label" aria-describedby="d-follow-hint"><i></i></button>
+    </div>
   </section>
   </section>
   <section class="dsec" id="d-sec-memory" data-sec="memory" tabindex="-1" aria-label="Memory" hidden>
@@ -19163,6 +19211,8 @@ window.kosmosMeasureScrollbarWidth();
         </div>
         </div>
       </div>
+      <div class="tlv-sw" id="pj-live-sw" role="group" aria-label="What this project shows" hidden><button type="button" data-live="0" aria-pressed="true">Messages</button><button type="button" data-live="1" aria-pressed="false">Work</button></div>
+      <div class="tlv" id="pj-live" hidden></div>
       <!-- THE ROOM (View D): this project's thread, drawn from the record
            by project alone. Every post carries who said it; posts you make
            here go to EVERYONE on the project, @-mentions arrive as
@@ -41554,8 +41604,9 @@ document.getElementById('fr-meta-connect').addEventListener('click', async () =>
   const msg = document.getElementById('fr-muse-msg');
   if (!flow.hidden) { frMuseCollapse(); btn.focus(); return; }   // a second press closes it, as aria-expanded says
   // Asked again first: someone who installed Muse Code after the last read is not told it is missing.
-  const step = FR_STEP;
+  const step = FR_STEP, mine = frProviderPressed(true);
   await frPaintMeta();
+  if (!frProviderAnswered(mine)) return;   // kosmos#11324: another provider's Connect was pressed during the read
   if (FR_STEP !== step || document.getElementById('firstrun').hidden) return;   // first run moved on during the read
   if (!MUSE_CREATE || !MUSE_CREATE.on || MUSE_CREATE.ready || btn.hidden) return;
   // #6004: without Muse Code the same panel opens on its Install step (FR_MUSE's reset reads MUSE_CREATE). A line
@@ -42346,6 +42397,8 @@ const keyedSubReady = (which) => typeof KEYED_SUB_START[which] === 'function'
    it once, when the failure appears, never on a repeat of the same status read. In Settings it does nothing: the
    sign-in drivers are shared with it. Claude's own box has frConnRevealCode. */
 function frRevealReason(line) {
+  // kosmos#11324: not away from Claude's code field while the person is in it (a slow answer about a key added before).
+  if (typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'fr-conn-code') return;
   if (!line || typeof line.closest !== 'function' || !line.closest('#firstrun .fr-body')
     || typeof line.scrollIntoView !== 'function' || typeof requestAnimationFrame !== 'function') return;
   requestAnimationFrame(() => {   // after the press's own focus moves and the rows that just closed
@@ -42411,6 +42464,7 @@ async function frKeyedConnect(which) {
   const btn = frK(which, 'connect');
   const msg = frK(which, 'msg');
   frCollapseProviders(which);
+  const press = frCollapseProviders.seq;
   /* Pressed again while its own panel is open: start clean, so the install step cannot appear
      beside a choice or key form still showing, and a sign-in in flight ends rather than polling
      on, hidden. */
@@ -42422,8 +42476,11 @@ async function frKeyedConnect(which) {
   // A fresh opening: no bar or progress left from an install that was being watched before.
   { const bar = frK(which, 'confirm-bar'); if (bar) bar.hidden = true; const cm = frK(which, 'confirm-msg'); if (cm) cm.textContent = ''; }
   const info = await keyedRunnerInfo(which);
+  if (which === 'google' && mine === FR_KEYED_GEN) await agyAsk();   // is the subscription offered here?
+  /* kosmos#11424: another provider's Connect was pressed during the read (Meta's, say): that one is what the person asked for
+     last, so this form does not open beside it. As ChatGPT's and Meta's do. */
+  if (!frProviderAnswered(press)) { if (mine === FR_KEYED_GEN) frKeyedCollapse(which); return; }
   if (mine !== FR_KEYED_GEN) return;
-  if (which === 'google') { await agyAsk(); if (mine !== FR_KEYED_GEN) return; }   // is the subscription offered here?
   FR_KEYED_KEY_NEEDS_INSTALL[which] = false;
   FR_KEYED_DOWNLOADED[which] = false;
   if (info && info.present) { frKeyedShowPick(which); return; }
@@ -49197,8 +49254,8 @@ function holdFloorOnResize(el) {
      An engine with scroll anchoring holds them on its own; a WebKit without it (the Mac app runs on the Mac's own
      WebKit, back to macOS 13.5) does not. So when a picture in the box loads or fails, a reader who is not at the newest
      message is put back on the message they were on, where they had it; when it is still there nothing is written (a
-     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is left to pinToBottom and the
-     resize hold above. Capture phase, because load and error do not bubble. Rows stamped data-mid are held: the direct
+     write mid-scroll can stop a trackpad's momentum). A reader at the newest message is kept there by the size
+     observer below (kosmos#11480), pinToBottom and the resize hold. Capture phase, because load and error do not bubble. Rows stamped data-mid are held: the direct
      conversation's (dmRow) and a project room's (pjRoomRow, #3743), so both boxes get it.
      web.picture-hold-11094.test.js and docs/browser-checks/render-dm-picture-hold-11094.js break each rule.
      ⚠️ HELD BY THE FIRST MESSAGE THAT STARTS IN VIEW, not threadAnchor's row cut off at the top: that row's own picture
@@ -49270,12 +49327,26 @@ function holdFloorOnResize(el) {
       if (seenSizes.has(e.target) && seenSizes.get(e.target) !== h) changed = true;
       seenSizes.set(e.target, h);
     }
-    if (changed) putReaderBack();
+    if (!changed) return;
+    /* kosmos#11480 (Josh 2026-12-18 11:59: "It popped up but it was hidden behind the black bar area and so was your
+       avatar. I couldn't see that I hit the reaction to it."): a row that grows in place (a reaction added, a reply
+       count, a delivery line) changes no box size, so the observer below never ran and the newest row's new height went
+       under the composer. A reader at the newest message follows it down; one reading back is held as before. */
+    if (el.__wasOnFloor !== false && el.clientHeight) {
+      /* At the floor means within THREAD_BOTTOM_SLACK of it, as everywhere in this hold, so a reader that close is taken
+         to the newest row as it grows. Written only when the floor moved away by a pixel or more: a write mid-scroll
+         can stop a trackpad's momentum (review 1). */
+      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) el.scrollTop = el.scrollHeight;
+      el.__wasOnFloor = true;
+      return;
+    }
+    putReaderBack();
   }) : null;
   el.__watchPictures = () => {
     if (!pictureSizes) return;
     pictureSizes.disconnect();
     el.querySelectorAll('img').forEach((im) => pictureSizes.observe(im));
+    el.querySelectorAll('[data-mid]').forEach((r) => pictureSizes.observe(r));   // kosmos#11480: and each row, for a row that grows
   };
   el.addEventListener('load', holdReader, true);
   el.addEventListener('error', holdReader, true);
@@ -51630,7 +51701,13 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   el.setAttribute('aria-label', 'GIF preview for ' + words + ', only you can see this');
   el.innerHTML = '<p class="gif-preview-only">Only you can see this</p>'
     + '<img class="gif-preview-pic" alt="" hidden>'
-    + '<p class="gif-preview-by">Powered by GIPHY</p>'
+    + '<p class="gif-preview-from" hidden></p>'
+    // kosmos#10648: GIPHY's terms ask for its logo with the words. The words stay as text for a screen reader (and for
+    // what the checks read); the two marks are GIPHY's own approved files, one for a light ground, one for a dark.
+    + '<p class="gif-preview-by"><span class="vh">Powered by GIPHY</span>'
+    + '<img class="gif-mark gif-mark-light" alt="" aria-hidden="true" width="120" height="25" src="data:image/png;base64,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">'
+    + '<img class="gif-mark gif-mark-dark" alt="" aria-hidden="true" width="120" height="16" src="data:image/png;base64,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">'
+    + '</p>'
     + '<div class="gif-preview-acts">'
     + '<button class="btn uprime" type="button" data-gif="send" disabled>Send</button>'
     + '<button class="btn" type="button" data-gif="shuffle" disabled>Shuffle</button>'
@@ -51664,7 +51741,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
   pic.addEventListener('error', () => {
     // Only the picture now shown: an error from one Shuffle already replaced is not this GIF's.
     if (st.gone || !st.gif || pic.getAttribute('src') !== st.gif.preview.src) return;
-    st.gif = null; st.failed = true; pic.hidden = true; settle();
+    st.gif = null; st.failed = true; pic.hidden = true; el.querySelector('.gif-preview-from').hidden = true; settle();
     say('That GIF did not load. Shuffle for another, or Cancel.');
   });
   const msg = el.querySelector('.gif-preview-msg');
@@ -51711,6 +51788,10 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
     pic.src = body.gif.preview.src;
     pic.width = body.gif.preview.width; pic.height = body.gif.preview.height;
     pic.alt = body.gif.title ? 'GIF: ' + body.gif.title : 'GIF for ' + words;
+    // kosmos#10648: GIPHY's creator credit, where GIPHY names one (text only, never markup).
+    const from = el.querySelector('.gif-preview-from');
+    from.textContent = body.gif.user ? 'by ' + body.gif.user : '';
+    from.hidden = !body.gif.user;
     pic.hidden = false;
     say('Showing a GIF for "' + words + '". Send, Shuffle or Cancel.');
     settle();
@@ -51735,7 +51816,7 @@ function gifPreviewOpen(key, input, scope, owner, words, send, blocked, current)
       say('Sending…');
       let body = null;
       try {
-        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words }) });
+        const r = await fetch('/api/' + scope + '/' + encodeURIComponent(owner) + '/gif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: st.gif.send.url, words, user: st.gif.user || '' }) });
         body = await r.json().catch(() => null);
       } catch { body = null; }
       st.sending = false;
@@ -53120,6 +53201,7 @@ function openDetail(sessionName, section, fromProject) {
      it needs a stub the test would then be asserting against instead of the
      page. Outside it, the same test keeps working and this keeps its real one. */
   paintModelPicker(a);
+  paintFollowRow(a);
   paintProviderPicker(a);
   paintAccountPicker(a);
   /* #4423: opening an agent SHOWS its saved choice, even when the list is the same as last time: without this, the
@@ -69097,6 +69179,64 @@ async function paintOpenaiDetailModel(a, forWhom) {
     }
   })();
 }
+/* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
+   Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
+let FOLLOW_PAINT = 0, FOLLOW_SHOWN = null; const FOLLOW_SAVING = new Set();   // the latest paint wins; each agent's save in flight survives a redraw
+// The busy mark always shows whether the agent on screen has a save in flight, whichever agent's save just ended.
+function followBusyMark(btn) {
+  if (CURRENT && FOLLOW_SAVING.has(CURRENT.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+}
+async function paintFollowRow(a) {
+  const row = document.getElementById('d-follow-row');
+  const btn = document.getElementById('d-follow-toggle');
+  const msg = document.getElementById('d-follow-msg');
+  if (!row || !btn) return;
+  const mine = ++FOLLOW_PAINT;
+  const forWhom = a && a.sessionName;
+  // Redrawing the agent already shown keeps its switch and words until the answer says otherwise.
+  if (!forWhom || forWhom !== FOLLOW_SHOWN || row.hidden) {
+    FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
+    if (a && FOLLOW_SAVING.has(a.sessionName)) { btn.setAttribute('aria-disabled', 'true'); if (msg) msg.textContent = 'Saving…'; } else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
+  }
+  if (!forWhom || (a.runner && a.runner !== 'claude')) { FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; return; }
+  let st = null;
+  try {
+    const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', { cache: 'no-store' });
+    st = res.ok ? await res.json() : null;
+  } catch { st = null; }
+  if (mine !== FOLLOW_PAINT || !CURRENT || CURRENT.sessionName !== forWhom || !st) return;
+  if (!st.offered) { FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; return; }
+  const show = (on) => { btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', String(!!on)); };
+  if (!FOLLOW_SAVING.has(forWhom)) show(st.on);
+  row.hidden = false; FOLLOW_SHOWN = forWhom;
+  // aria-disabled, not disabled, while saving: a disabled button drops keyboard focus.
+  btn.onclick = async () => {
+    if (FOLLOW_SAVING.has(forWhom)) return;
+    const want = btn.getAttribute('aria-checked') !== 'true';
+    FOLLOW_SAVING.add(forWhom);
+    btn.setAttribute('aria-disabled', 'true');
+    if (msg) msg.textContent = 'Saving…';
+    let out = null;
+    try {
+      const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: want }) });
+      out = await res.json().catch(() => null);
+      if (!res.ok || !out) { out = { error: (out && out.error) || '' }; throw out; }
+    } catch (e) {
+      FOLLOW_SAVING.delete(forWhom);
+      followBusyMark(btn);
+      // Only the server's own sentence is shown; a network failure gets the plain one.
+      if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.error) || 'the choice could not be saved') + '.';
+      return;
+    }
+    FOLLOW_SAVING.delete(forWhom);
+    followBusyMark(btn);
+    if (!CURRENT || CURRENT.sessionName !== forWhom) return;
+    show(out.on);
+    if (msg) msg.textContent = out.on ? 'Saved. This agent uses your own Claude Code from its next start.' : 'Saved. This agent uses Kosmos\'s copy from its next start.';
+  };
+}
+
 async function paintModelPicker(a) {
   const sel = document.getElementById('d-model');
   const go = document.getElementById('d-model-go');
@@ -71251,6 +71391,7 @@ async function changeProviderNow(say, how) {
       accountsDropped();
       try { await paintAccountPicker(CURRENT); } catch { /* the switch's own sentence is the answer */ }
       try { if (CURRENT && CURRENT.sessionName === forAgent) await paintModelPicker(CURRENT); } catch { /* same */ }
+      try { if (CURRENT && CURRENT.sessionName === forAgent) await paintFollowRow(CURRENT); } catch { /* same: the switch follows the new runner (kosmos#10781) */ }
     }
     sel.value = '';
     /* ⚠️ A PROGRAMMATIC `value =` FIRES NO `change` EVENT, so nothing rebuilt the
@@ -87118,6 +87259,90 @@ function pjPaintShared(p) {
   box.hidden = false;
 }
 
+/* kosmos#11191: the team's work, live. Everything here is read from what the board already knows: each agent's state and
+   the open tasks it holds on this project. A team carries no record of which step its work has reached, so nothing here
+   says one. `TLV_OPEN` is which project's work is showing; a different project opens on its messages. `TLV_ROOM` is
+   where the reader was in that project's messages, kept because a hidden room cannot be measured. */
+let TLV_OPEN = null;
+let TLV_ROOM = null;
+function teamLiveHtml(p) {
+  const open = (p.tasks || []).filter((t) => t && !(t.progress && t.progress.closed));
+  const holds = (t, who) => (Array.isArray(t.parts) ? t.parts : []).some((x) => x && x.who === who && !x.closedAt);
+  const task = (t, line) => '<button type="button" class="tlv-task" data-live-task="' + Number(t.number) + '"><small>' + esc(line) + '</small><b>' + esc(t.sentence || t.title || t.what || '') + '</b></button>';
+  const elsewhere = (t) => (t.builtWaitingOn === 'review' ? 'a review' : t.builtWaitingOn === 'release' ? 'a release' : '');   // a built task that does not wait on the person
+  // The engine's order (engine/tasks.js taskState): a hold says more than "built", and a paused project asks for no answers.
+  const forYou = (t) => (t.onHold === true ? t.onHoldForPerson === true && p.paused !== true : Boolean(t.builtAt) && !elsewhere(t));
+  const members = (p.agents || []).map((m) => memberWithOneState(m)).filter(Boolean);
+  const about = (t, who) => {
+    const others = who ? members.filter((m) => m.sessionName !== who && holds(t, m.sessionName)).map((m) => m.name) : [];
+    return 'Task ' + Number(t.number) + (t.onHold === true ? ' · on hold' : t.builtAt ? ' · built, waiting on ' + elsewhere(t) : '')
+      + (others.length ? ' · with ' + others.join(', ') : '');
+  };
+  const lanes = members.map((m) => {
+    const mine = open.filter((t) => holds(t, m.sessionName) && !forYou(t));
+    // The Members row's own reading (pjMember), never the raw card: that one can be old, or another window's.
+    const st = cardStOf(m).st, seen = memberPresent(m) || m.state === 'restarting';
+    const state = !seen ? GLYPH.unknown + esc(m.because || 'We cannot see this agent on this computer right now.')
+      : m.isNamedOurs === false ? untiedFlagHtml(m)
+      : (st === 'attn' && m.needsYouQuiet ? '' : GLYPH[st] || '') + esc(stateCopyOf(m).label + (m.state === 'unknown' && m.because ? ': ' + m.because : ''));
+    return '<div class="tlv-lane" data-live-agent="' + esc(m.sessionName) + '"><div class="tlv-who">' + tkFace(p, m.sessionName)
+      + '<span class="tlv-n"><b role="heading" aria-level="3">' + esc(m.name) + '</b>' + (m.roleHere || m.role ? '<small>' + esc(roleLine({ role: m.roleHere || m.role }, ROLE_TITLES)) + '</small>' : '')
+      + '<span class="tlv-st">' + state + '</span></span></div>'
+      + '<div class="tlv-work">' + (mine.length ? mine.map((t) => task(t, about(t, m.sessionName))).join('') : '<p class="tlv-none">No open task here.</p>') + '</div></div>';
+  });
+  // An open task in no lane above: nobody has it, or whoever has it is not on this project.
+  const loose = open.filter((t) => !forYou(t) && !members.some((m) => holds(t, m.sessionName)));
+  const timed = (t) => Boolean(t.repeat) && t.onHold !== true && p.paused !== true && !(t.parts || []).some((x) => x && x.who && !x.closedAt);   // the task card's rule
+  const group = (name, ts) => { if (ts.length) lanes.push('<div class="tlv-lane tlv-loose"><div class="tlv-who"><span class="tlv-n"><b role="heading" aria-level="3">' + name + '</b></span></div><div class="tlv-work">'
+    + ts.map((t) => task(t, about(t))).join('') + '</div></div>'); };
+  group('On a schedule', loose.filter(timed));
+  group('With nobody here', loose.filter((t) => !timed(t)));
+  const asks = members.filter((m) => typeof m.needsYouHere === 'string' && m.needsYouHere);
+  const yours = open.filter(forYou);
+  const you = asks.map((m) => '<button type="button" class="tlv-task" data-pn-open="' + esc(m.sessionName) + '"><small>' + esc(m.name) + (m.needsYouHere === 'question' ? ' is asking' : ' needs you') + '</small><b>'
+      + esc(m.stateReportedBy === 'agent' && m.because ? pjSaidWords(String(m.because)) : 'Open to see what it needs') + '</b></button>').join('')
+    + yours.map((t) => task(t, 'Task ' + Number(t.number) + (t.builtAt ? ' \u00b7 built, ready for you to check' : ' \u00b7 on hold until you answer'))).join('');
+  return '<div class="tlv-lane tlv-you"><div class="tlv-who"><span class="tlv-n"><b role="heading" aria-level="3">Waiting on you</b></span></div><div class="tlv-work">'
+    + (you || '<p class="tlv-none">Nothing is waiting on you here.</p>') + '</div></div>' + lanes.join('');
+}
+function paintTeamLive(p) {
+  const sw = document.getElementById('pj-live-sw'), box = document.getElementById('pj-live');
+  if (!sw || !box) return;
+  const team = Boolean(p && p.team), on = team && TLV_OPEN === p.id;
+  sw.hidden = !team; box.hidden = !on;
+  box.parentElement.classList.toggle('show-live', on);
+  sw.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.live === '1') === on)));
+  const fresh = on && Number(p.unread) > 0 ? Number(p.unread) : 0;   // what came in while the messages are out of sight
+  sw.querySelector('[data-live="0"]').textContent = 'Messages' + (fresh ? ' (' + fresh + ' new)' : '');
+  if (!on) return;
+  const html = teamLiveHtml(p);
+  if (box.__html === html) return;
+  const at = box.contains(document.activeElement) ? document.activeElement.dataset : null;   // a repaint keeps the keyboard's place
+  box.__html = html; box.innerHTML = html;
+  if (!at) return;
+  const back = [...box.querySelectorAll('button')].find((b) => (at.liveTask ? b.dataset.liveTask === at.liveTask : b.dataset.pnOpen === at.pnOpen));
+  if (back) back.focus();
+  else document.querySelector('#pj-live-sw [data-live="1"]').focus();   // its row left the list: the keyboard stays on Work, not lost to the page
+}
+document.getElementById('pj-live-sw').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-live]');
+  if (!b) return;
+  const room = document.getElementById('pj-room'), work = b.dataset.live === '1', was = TLV_OPEN === PJ_CURRENT;
+  if (work === was) return;
+  if (work) TLV_ROOM = { id: PJ_CURRENT, top: room.scrollTop, floor: room.scrollHeight - room.scrollTop - room.clientHeight <= THREAD_BOTTOM_SLACK };
+  TLV_OPEN = work ? PJ_CURRENT : null;
+  if (!work) pjMarkSeen(PJ_CURRENT);
+  paintTeamLive(pjById(PJ_CURRENT));
+  if (work) return;
+  const at = TLV_ROOM && TLV_ROOM.id === PJ_CURRENT && !TLV_ROOM.floor ? TLV_ROOM.top : room.scrollHeight;
+  TLV_ROOM = null;
+  room.scrollTop = at;
+});
+document.getElementById('pj-live').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-live-task]'), a = e.target.closest('[data-pn-open]');
+  if (t) openTaskPage(Number(t.dataset.liveTask));
+  else if (a) openDetail(a.dataset.pnOpen, undefined, PJ_CURRENT);
+});
 function paintOneProject() {
   const p = pjById(PJ_CURRENT);
   if (!p) { pjView('list'); PJ_CURRENT = null; pjMarkOpen(null); return; }
@@ -87213,6 +87438,7 @@ function paintOneProject() {
      direct children here was removed. The element, its placeSubProjects relocation,
      and its click delegate are gone. */
   paintProjectTasks(p);
+  paintTeamLive(p);   // kosmos#11191
   /* Agent-made projects say so (#327). `by` is the pane's agent when one was
      offered and resolved; otherwise the honest generic. Screen-made shows
      nothing: "made by you" under everything is furniture. */
@@ -90568,6 +90794,9 @@ function openProject(id) {
      survives Back because nothing but this function writes it. */
   const switching = PJ_LAST_OPENED !== id;
   PJ_LAST_OPENED = id;
+  /* kosmos#11191 review: a project opened again starts on its messages, so they are marked read here (pjMarkSeen skips
+     a project whose work is showing). Before pjMarkSeen, for that reason. */
+  if (fedEntering) { TLV_OPEN = null; TLV_ROOM = null; }
   pjMarkSeen(id);
   if (switching) { TK_LIST_HTML = null; }
   // Every arrival is a move, including re-opening the same project: a verdict
@@ -90785,19 +91014,11 @@ function pjWakeNotice(wake, project) {
 function pjClosingTag(m) {
   return m && m.closing === true ? '<span class="msg-t msg-closing">Posted as this agent\'s one summary while the room was held</span>' : '';
 }
-/* kosmos#10782: under the person's own post, an agent that has not been given it yet because its screen waits for an
-   answer, or that never was. The one exception to #3134 (no receipt in the room): without it the post looks received. */
+/* kosmos#10782: under the person's own post, an agent that never got it within a day. kosmos#10858 (Josh 12-18, #11466):
+   an agent it still waits for is not named; a wait goes by itself, or its agent's card shows what it waits for. */
 function pjWaitingTag(m, p) {
-  const line = (words) => '<span class="msg-t msg-closing">' + esc(words) + '</span>';
-  const w = m && Array.isArray(m.waiting) ? m.waiting : [];
-  const names = (x) => pjJoinNames(x.map((n) => pjNameOf(p, n)));
-  const asks = (n) => ((p && p.agents) || []).some((a) => a && a.sessionName === n && a.state === 'needs_you');
-  const asking = w.filter(asks);
-  const soon = w.filter((n) => !asks(n));   // closed a moment ago, or the agent is not running
   const missed = m && Array.isArray(m.missed) ? m.missed : [];
-  return (asking.length ? line('Waiting: ' + names(asking) + (asking.length === 1 ? ' needs an answer from you first, then gets this.' : ' need an answer from you first, then get this.')) : '')
-    + (soon.length ? line('Waiting to reach ' + names(soon) + '.') : '')
-    + (missed.length ? line('This did not reach ' + names(missed) + ' within a day. Post it again if it still matters.') : '');
+  return missed.length ? '<span class="msg-t msg-closing">' + esc('This did not reach ' + pjJoinNames(missed.map((n) => pjNameOf(p, n))) + ' within a day. Post it again if it still matters.') + '</span>' : '';
 }
 let PJ_JUMP_FOCUS = null;      // the post a jump focused, so a repaint can put focus back on it
 const PJ_HIDDEN_BY_SEARCH = 'That message is hidden by your search.';   // said by the jump, cleared by the search
@@ -91552,13 +91773,14 @@ function pjOldEnoughToJudge(at) {
 
 /** The receipt, in the operator's words, one clause per real state. */
 function pjReceiptSentence(outcomes, p) {
-  const groups = { placed: [], unconfirmed: [], could_not: [], held: [] };   // held: kosmos#10782
+  const groups = { placed: [], unconfirmed: [], could_not: [] };
   for (const [who, state] of Object.entries(outcomes || {})) {
     /* An UNKNOWN state lands in the not-confirmed clause: "could not be
        reached" is a definite failure claim that licenses a free re-send,
        which an unknown state does not -- and the pill's weight already
        reads unknown as unsure, so the sentence must agree with it. */
-    (groups[state] || groups.unconfirmed).push(pjNameOf(p, who));
+    // kosmos#10858 (Josh 12-18, #11466): an agent Kosmos holds the post for and gives it to itself counts as placed.
+    (groups[state === 'held' ? 'placed' : state] || groups.unconfirmed).push(pjNameOf(p, who));
   }
   const bits = [];
   /**
@@ -91579,14 +91801,13 @@ function pjReceiptSentence(outcomes, p) {
    * clause. (It used to also derive the "Nothing back from ..." #145 silence
    * signal; that sentence was removed for #3130, Josh 6.68.)
    */
-  const deliveryIsTheWholeStory = !groups.unconfirmed.length && !groups.could_not.length && !groups.held.length;
+  const deliveryIsTheWholeStory = !groups.unconfirmed.length && !groups.could_not.length;
   if (groups.placed.length && !deliveryIsTheWholeStory) {
     bits.push('Placed with ' + pjJoinNames(groups.placed) + '.');
   }
   if (groups.unconfirmed.length) {
     bits.push(pjJoinNames(groups.unconfirmed) + ' may have it; not confirmed, so it is not re-sent.');
   }
-  if (groups.held.length) bits.push(pjJoinNames(groups.held) + (groups.held.length === 1 ? ' has' : ' have') + ' not got it yet; Kosmos passes it on as soon as it can.');
   if (groups.could_not.length) bits.push(pjJoinNames(groups.could_not) + ' could not be reached.');
 
   /* #3130 (Josh 6.68): the "Nothing back from <agent>" / "Nothing back from any
@@ -94097,6 +94318,7 @@ function pjUnansweredLine(m, p, silent) {
    the person looks, not five seconds later. */
 function pjMarkSeen(id) {
   if (!id) return;
+  if (typeof TLV_OPEN !== 'undefined' && TLV_OPEN === id) return;   // kosmos#11191: its work is showing, so nobody is reading its messages
   const p = pjById(id);
   if (p && p.unread) { unreadEdgeBacklog('pj:' + id, p.unread); p.unread = 0; try { paintProjects(); } catch { /* the poll repaints */ } }   // #3743: the backlog arrives with the edge
   /* The body is read and dropped (#39's rule, the whats-new fetch has the
@@ -94659,7 +94881,6 @@ async function loadRoom() {
       body = await res.json();
       if (mine !== PJ_ROOM_GEN) return;
       if (!res.ok) throw new Error(body.error || 'we could not read the room');
-      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827 (guarded: tests lift loadRoom alone)
       body.__whole = true;   // a keystroke paints from this body only (review 7)
       if (typeof pjBlockedNoteSet === 'function') pjBlockedNoteSet(body);   // #8631 (guarded: tests lift loadRoom alone)
       if (typeof pjPinsSet === 'function') pjPinsSet(body);   // kosmos#11035 (guarded, as above)
@@ -94668,7 +94889,6 @@ async function loadRoom() {
       const win = PJ_WIN.gen;
       body = await pjWinRead(PJ_CURRENT, PJ_WIN_PAGE, null);
       if (mine !== PJ_ROOM_GEN || win !== PJ_WIN.gen) return;
-      if (typeof pjHeldSayCheck === 'function') pjHeldSayCheck(body.rows);   // kosmos#10827: before the returns below that paint nothing (guarded, as above)
       // #8631: the live part's line, set before the window decides whether to repaint; while the archive is showing, the
       // archive's own read sets it, and this one is kept for when the reader goes back to the room.
       if (typeof pjPinsSet === 'function') pjPinsSet(body);   // kosmos#11035: every read carries the pins, archive open or not
@@ -95018,14 +95238,13 @@ async function pjPostSend(attachment) {
     if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     /* #4653: an @-word that named two agents reached neither as a request; the engine's sentence
        stays under the composer (and is announced), so the person can re-send with the exact name. */
-    const ambig = typeof d.ambiguousNote === 'string' && d.noteIsHeld !== true ? (typeof d.pageNote === 'string' ? d.pageNote : d.ambiguousNote) : '';   // noteIsHeld: said under the post (kosmos#10782)
+    const ambig = typeof d.ambiguousNote === 'string' ? d.ambiguousNote : '';
     if (PJ_CURRENT === sentProject) { msg.textContent = ambig; PJ_AMBIG_NOTE = ambig; }
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */
     const allPlaced = Object.values(d.outcomes || {}).every((v) => v === 'placed' || v === 'held');
     const receipt = (allPlaced ? 'Posted. ' : 'Posted, not to everyone. ') + pjReceiptSentence(d.outcomes || {}, p) + (ambig ? ' ' + ambig : '');
     pjRoomAnnounce(receipt);
-    PJ_HELD_SAY = pjHeldSayFrom(sentProject, d, receipt, ambig);   // kosmos#10827: the room's reads take "has not got it yet" back
     if (PJ_CURRENT === sentProject) await loadRoom();
     /* #6168: kept. The read above normally drew the kept row in its place already; if it did not (the read failed, or
        the person left the project), the pending row goes now rather than lingering as "Sending…". */
@@ -95047,76 +95266,11 @@ async function pjPostSend(attachment) {
   }
 }
 
-/* kosmos#10827: "<agent> has not got it yet" is said once, when the post is answered, and nothing took it back: the post
-   reached the agent a moment later and the line still said it had not. So the page remembers the post the line is
-   about and which agents it named, and each room read (every 5 seconds while the room is open) reads that post's
-   `given`, `waiting` and `missed` lists (the /room route, kosmos#10782). An agent in `given` has it now; one in
-   `missed` is said as the post says it; one in none of them is no longer on record (taken off the project, say), so
-   its clause is only dropped, with nothing claimed about it.
-   ⚠️ Only while the line is still the one this receipt wrote: a later announcement (another post, a reply strip)
-   is never replaced by an older post's news. */
-let PJ_HELD_SAY = null;   // { project, id, held: [still waiting], outcomes, note, said: the line as last written }
-function pjHeldSayFrom(project, d, said, note) {
-  const outcomes = (d && d.outcomes) || {};
-  const held = Object.keys(outcomes).filter((n) => outcomes[n] === 'held');
-  if (!held.length || !d || typeof d.id !== 'string' || !d.id) return null;
-  return { project, id: d.id, held, outcomes: { ...outcomes }, note: typeof note === 'string' ? note : '', said };
-}
-/* Pure: what the line becomes after a read of `rows`, or null when nothing changed. `text` '' clears the line; `track`
-   null ends the watching. A read that does not hold the post (scrolled past the window) changes nothing. */
-function pjHeldSayNext(track, rows, p) {
-  if (!track || !Array.isArray(rows)) return null;
-  const row = rows.find((r) => r && r.kind === 'post' && r.id === track.id);
-  if (!row) return null;
-  const list = (k) => (Array.isArray(row[k]) ? row[k] : []);
-  const still = track.held.filter((n) => list('waiting').includes(n));
-  if (still.length === track.held.length) return null;
-  const names = (xs) => pjJoinNames(xs.map((n) => pjNameOf(p, n)));
-  const got = track.held.filter((n) => !still.includes(n) && list('given').includes(n));
-  const lost = track.held.filter((n) => !still.includes(n) && !got.includes(n) && list('missed').includes(n));
-  /* The rest of the post's own receipt stays (who could not be reached, an ambiguous @-word), recomputed without the
-     agents this read settled, so a mixed post keeps its failure clauses. */
-  const outcomes = Object.fromEntries(Object.entries(track.outcomes || {}).filter(([n]) => !track.held.includes(n) || still.includes(n)));
-  const whole = Object.values(outcomes).every((v) => v === 'placed' || v === 'held');
-  const rest = pjReceiptSentence(outcomes, p);
-  const bits = [];
-  /* The headline leads, as it did in the receipt; a post that missed an agent did not reach everyone either. */
-  if ((rest && !whole) || lost.length) bits.push('Posted, not to everyone.');
-  if (got.length) bits.push(names(got) + (got.length === 1 ? ' has it now.' : ' have it now.'));
-  if (lost.length) bits.push('This did not reach ' + names(lost) + ' within a day.');
-  if (rest) bits.push(rest);
-  if (track.note) bits.push(track.note);
-  const text = bits.join(' ');
-  return { text, track: still.length ? { ...track, held: still, said: text } : null };
-}
-function pjHeldSayCheck(rows) {
-  try {
-    const t = PJ_HELD_SAY;
-    if (!t || t.project !== PJ_CURRENT) return;   // another room is open: its line is that room's; back here, this one resumes
-    if (PJ_ROOM_SAY_LAST !== t.said) { PJ_HELD_SAY = null; return; }   // something newer was said; this one is over
-    const proj = pjById(t.project);
-    if (!proj) return;   // the project list is being replaced; the next read looks again
-    const next = pjHeldSayNext(t, rows, proj);
-    if (!next) return;
-    PJ_HELD_SAY = next.track;
-    if (next.text) { pjRoomAnnounce(next.text); return; }
-    /* Nothing true is left to say: the line goes quietly (an empty live region announces nothing). */
-    const say = document.getElementById('pj-room-say');
-    if (PJ_ROOM_SAY_TIMER) { clearTimeout(PJ_ROOM_SAY_TIMER); PJ_ROOM_SAY_TIMER = null; }
-    if (say) say.textContent = '';
-    PJ_ROOM_SAY_LAST = '';
-  } catch {
-    PJ_HELD_SAY = null;   // never let this line break the room's read; the room paints as before
-  }
-}
-
 /* The room's announcer: same repeat-still-announces contract as
    pjAnnounce (round 33 -- an identical second verdict must not read as
    "nothing happened"), on the room's own live region. */
 let PJ_ROOM_SAY_TIMER = null;
-let PJ_ROOM_SAY_LAST = null;   // kosmos#10827: what the announcer was last given, so a later line is never overwritten
-/* kosmos#10827: pjHeldSayCheck tells its own line from a newer one by PJ_ROOM_SAY_LAST, so anything that writes
-   #pj-room-say goes through here, or sets PJ_ROOM_SAY_LAST itself as pjHeldSayCheck's quiet clear does. */
+let PJ_ROOM_SAY_LAST = null;   // the line the announcer was last given (read by render-room-pins-11035)
 function pjRoomAnnounce(text) {
   const say = document.getElementById('pj-room-say');
   if (!say) return;
@@ -101547,6 +101701,7 @@ function frGo(step) {
   // person left. AFTER the clamps, so the bump and the paint branch agree about
   // what `step` is, against the named constant rather than a bare number.
   if (step !== FR_STEP_YOU) FR_YOU_GEN += 1;
+  if (step !== 5) FR_CLAUDE_OWED_LEFT = true;   // kosmos#11324
   // install-flow-9screen: leaving a gated screen (S2 Access, S3 Automation)
   // stops the permission-gate poll and invalidates any in-flight one (frGateStop
   // bumps FR_GATE_GEN), the same generation contract as above.
@@ -102221,6 +102376,7 @@ async function frRecheck() {
 
 let FR_CONN_TIMER = null;
 let FR_CONN_LAST = null;   // the last phase+reason painted, so repaints are on change
+let FR_CONN_PAINTS = 0;   // kosmos#11424: how many of those changes have painted, so an answer can be told from what was already shown
 let FR_CONN_SEQ = 0;       // drops out-of-order poll answers (slow response, newer already painted)
 
 function frConnActive(phase) {
@@ -102246,6 +102402,8 @@ async function frConnResume() {
     const st = await res.json();
     if (seq !== FR_CONN_SEQ) return;
     if (FR_STEP !== 5) return;
+    // kosmos#11324: a failure held back before the step was left, and the board now says something else: nothing to show.
+    if (FR_CLAUDE_OWED_LEFT && FR_CLAUDE_OWED !== st.phase + '|' + (st.because || '')) frOwesClaude(null);
     /**
      * ⚠️ A CONNECTED VERDICT OUTRANKS A STALE FAILURE RECORD. A stuck or
      * interrupted record persists on disk indefinitely, and somebody who
@@ -102413,6 +102571,10 @@ async function frConnectStart(opts) {
   const confirmed = (opts && opts.confirmed === true) || FR_CONN_CONFIRMED;
   if (!confirmed && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
   if (confirmed) FR_CONN_CONFIRMED = true;
+  /* kosmos#11324: a press of Claude's Connect is the person coming to Claude, so another provider's form closes here too, as it
+     does when the download question opens. A form that is open when the answer lands was opened after this press.
+     A ChatGPT sign-in under way is left alone: it finishes on OpenAI's page, and its step here is what says so. */
+  if (typeof frCollapseProviders === 'function') frCollapseProviders('claude', frOpenaiSubRunning());
   return frConnectStartConfirmed(confirmed, opts && opts.opener);
 }
 
@@ -102461,8 +102623,18 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
        ⇒ Ask now, with the placeholder cleared and the button live again, and the
        Confirm press re-enters the same path with the flag set. */
     if (st && st.needsInstallConfirm) {
-      if (sub) sub.innerHTML = '';
       next.disabled = false;
+      /* kosmos#11324: the question closes every other form. One opened since the press keeps its place (a key may be half
+         typed in it), and the next press of Connect asks. */
+      if (!frMayMoveToClaude()) {
+        frHoldOpenForm(() => {
+          if (sub) sub.innerHTML = '';
+          msg.textContent = 'Claude needs a download first. Press Connect to see what it is.';
+        });
+        frRevealClaudeLine();
+        return;
+      }
+      if (sub) sub.innerHTML = '';
       frClaudeConfirmOpen(opener);
       return;
     }
@@ -102474,15 +102646,18 @@ async function frConnectStartConfirmed(installConfirmed, opener) {
          as connected by itself, so a 'connected' here was not a login this click ran: it stays
          unverified (the shallow-file case #3326 guarded). FR_SUB_LOGIN_VERIFIED is set only by
          frConnWatch on a login it watched complete. */
-      if (sub) sub.innerHTML = ''; frConnSettle(); return;
+      frHoldOpenForm(() => { if (sub) sub.innerHTML = ''; }); frConnSettle(); return;
     }
     FR_CONN_LAST = null;
-    frPaintConnect(st);
+    frHoldOpenForm(() => frPaintConnect(st));   // kosmos#11324: another provider's form may have been opened since the press
     frConnWatch();
   } catch (err) {
-    if (sub) sub.innerHTML = '';   // #1550: drop the placeholder; the error line speaks
     next.disabled = false;
-    msg.textContent = 'We could not start connecting (' + err.message + ').';
+    frHoldOpenForm(() => {
+      if (sub) sub.innerHTML = '';   // #1550: drop the placeholder; the error line speaks
+      msg.textContent = 'We could not start connecting (' + err.message + ').';
+    });
+    frRevealClaudeLine();
   }
 }
 
@@ -102527,8 +102702,11 @@ async function frConnCancel() {
   if (refused) {
     // Say WHY the button did nothing, or it just reads as broken.
     const msg = document.getElementById('fr-sub-msg');
-    if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
-    frPaintConnect(refused);
+    frHoldOpenForm(() => {
+      frPaintConnect(refused);   // it clears the line below, so the reason is written after it
+      if (msg) msg.textContent = 'This sign-in is running under another Kosmos window on this computer, so cancel it there.';
+    });
+    frRevealClaudeLine();
     frConnWatch();
     return;
   }
@@ -102541,6 +102719,8 @@ async function frConnSubmitCode() {
   const msg = document.getElementById('fr-sub-msg');
   const code = ((input && input.value) || '').trim();
   if (!code) { msg.textContent = 'Paste the code first.'; return; }
+  FR_CLAUDE_OWN_CODE = 'sending';   // kosmos#11424: the mark once the board has it (below), unless the person moves on meanwhile
+  FR_CLAUDE_OWN_AT = FR_CONN_PAINTS;   // what is on screen now is not the answer; a refusal painted before the receipt is
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/connect/code', {
@@ -102549,11 +102729,14 @@ async function frConnSubmitCode() {
       body: JSON.stringify({ code }),
     });
     const got = await res.json();
-    if (!res.ok) { msg.textContent = got.error || 'That code was not accepted.'; return; }
+    if (!res.ok) { FR_CLAUDE_OWN_CODE = false; msg.textContent = got.error || 'That code was not accepted.'; return; }
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
+    // kosmos#11424: nothing shown while it was on its way used it.
+    if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true;
   } catch (err) {
+    FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
   } finally {
     if (btn) btn.disabled = false;
@@ -102568,6 +102751,7 @@ async function frConnSubmitCode() {
  * repainted verdict (or the person's next click) takes it from there.
  */
 async function frConnSettle() {
+  FR_CLAUDE_OWN_CODE = false;   // kosmos#11424: connected, idle or cancelled; frPaintConnect never sees these
   /* #3326: frConnSettle is NOT where FR_SUB_LOGIN_VERIFIED is set -- it is reached on
      cancel (frConnCancel) and idle (a second window cancelled) as well as on a real
      login, so setting the flag here would let a CANCELLED sign-in read as a verified
@@ -102629,6 +102813,9 @@ function frPaintConnect(st) {
   const box = document.getElementById('fr-sub');
   const msg = document.getElementById('fr-sub-msg');
   const phase = st && st.phase;
+  /* kosmos#11424: the sign-in moved past the code. Not on `signin-completing`: the board says that as soon
+     as it has typed the code, and a refused code comes back after it, as `signin-awaiting-code` with a reason. */
+  if (phase !== 'signin-awaiting-code' && phase !== 'signin-completing') FR_CLAUDE_OWN_CODE = false;
   /* kosmos#4903 S5 (review 3): the link this paint shows, decided ONCE for every path (the repeat-paint path below
      too, which runs every second): on a cloud machine none while Claude is finishing, since the link is the primary
      button there and the screen says it is finishing. The Mac keeps its fallback link, as before. */
@@ -102671,6 +102858,7 @@ function frPaintConnect(st) {
     return;
   }
   FR_CONN_LAST = paintKey;
+  FR_CONN_PAINTS += 1;
   // ⚠️ Announced in the HIDDEN live region, not fr-sub-msg: the visible panel
   // already says this in its title, and a visible copy said it twice.
   msg.textContent = '';
@@ -102765,8 +102953,9 @@ function frPaintConnect(st) {
        with nothing to say more is there (a customer's first setup, 11-19). Bring it into view, without focusing it:
        a focused field raises the keyboard over the sign-in link the person must open first. */
     /* Runs on every platform; it only moves anything where the wizard body scrolls (a phone). When the link is already
-       known, frConnPaintUrl above has revealed too: a second, harmless call (nearest does nothing once in view). */
-    frConnRevealCode();
+       known, frConnPaintUrl above has revealed too: a second call (nearest does nothing once in view). With another form open,
+       an answer to "Use code" counts for both calls of this paint (frClaudeOwnCode), so the second does not hold the box back. */
+    frRevealClaude();
     return;
   }
 
@@ -102888,8 +103077,9 @@ function frPaintConnect(st) {
           : '')))
     + '</div>';
     frActions({ label: 'Try again', go: (e) => frConnectStart({ opener: e && e.currentTarget }) }, { label: 'Continue anyway', go: () => frGo(frStepAfter(5)) });
-    // kosmos#11249: in a short window the reason sat below the body's fold. Not for an old failure met on arriving at the step.
-    if (!st.arriving) frConnRevealCode();
+    // kosmos#11249: in a short window the reason sat below the body's fold. Not for an old failure met on arriving at the step,
+    // unless it is one that was held back and not seen yet (kosmos#11324).
+    if (!st.arriving || FR_CLAUDE_OWED === paintKey) frRevealClaude();
     return;
   }
 
@@ -103007,14 +103197,142 @@ function frConnPaintUrl(url, st) {
         + '<a class="btn" href="' + esc(key) + '" target="_blank" rel="noopener">Open the sign-in page</a>';
   /* kosmos#8783: the link arrives a tick AFTER the code step was drawn (on a cloud machine the sign-in link,
      on a Mac the "Browser did not open?" fallback), and pushes the field down again; so the box is brought into view again now (each time this link's stamp changes: a new link, or where it opens; never on a repeat poll). */
-  if (key && document.getElementById('fr-conn-code')) frConnRevealCode();
+  if (key && document.getElementById('fr-conn-code')) frRevealClaude();
 }
 /* kosmos#11253: may the page move to Claude's box? Not while setup is closed (the poll outlives it, and nothing can scroll),
-   and not while another provider's form is open: a key half typed, or the reason one was just refused, would go out of view.
+   and not while another provider's form is open, or on its way after a press (kosmos#11324): a key half typed, or the reason one was just refused, would go out of view.
    By the form, not by where the cursor is: Safari gives a pressed button no focus. Claude's own install question does not count. */
 function frMayMoveToClaude() {
   const setup = document.getElementById('firstrun');
-  return !(setup && setup.hidden) && !frOtherOpenForm();
+  const coming = typeof frCollapseProviders === 'function' && frCollapseProviders.opening;
+  return !(setup && setup.hidden) && !coming && !frOtherOpenForm();
+}
+/* kosmos#11324: bring Claude's box into view because of something new in it (a failure, the code step, its link), or, while
+   frMayMoveToClaude says no, hold that back. What was held back is owed: it is brought into view once, when the other form
+   has closed or on coming back to the step, if the box still says the same then. A box that was in view anyway owes nothing. */
+let FR_CLAUDE_OWED = null;        // what the box said (FR_CONN_LAST) when it was held back
+let FR_CLAUDE_OWED_LINE = null;   // the open form's own line, and what it said then
+let FR_CLAUDE_OWED_LEFT = false;  // the step was left since: the box is drawn again from the board's answer, and that shows it
+let FR_CLAUDE_OWED_WATCH = null;  // watches the step's forms, only while something is owed
+/* kosmos#11424: what the box itself owed (FR_CLAUDE_OWED, a code step or a failure) when Claude's line (a refused Cancel) took its
+   place: still owed under that line, and seen only once the box's own part is in view as well as the line. */
+let FR_CLAUDE_OWED_CODE = null;
+/* kosmos#11424: "Use code" is the person working in Claude's box, so what answers it (a refused code) is brought into view with
+   another form open too, once. `'sending'` while the code is on its way (a reveal then does not use it), `true` once the board
+   has it, `'used'` until the next frame the browser draws (the paint that used it). A click or a focus in another provider's
+   form, from the press of "Use code" on, ends it; so does the cursor being in that form when the answer comes. */
+let FR_CLAUDE_OWN_CODE = false;
+let FR_CLAUDE_OWN_AT = 0;   // FR_CONN_PAINTS when "Use code" was pressed
+function frClaudeOwnCode() {
+  if (FR_CLAUDE_OWN_CODE !== true && FR_CLAUDE_OWN_CODE !== 'used') return false;   // none, or the code still on its way
+  /* The answer is the code step with a reason (engine/connect.js writes the refusal so), painted after "Use code" was pressed: an
+     earlier repaint does not use the mark, nor does the last refusal still on screen when a second code is sent. */
+  if (FR_CLAUDE_OWN_CODE === true && (FR_CONN_PAINTS === FR_CLAUDE_OWN_AT || !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST)))) return false;
+  const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
+  // It lifts only the open-form part of frMayMoveToClaude: not while setup is closed or another form is on its way (kept for later).
+  if ((setup && setup.hidden) || (typeof frCollapseProviders === 'function' && frCollapseProviders.opening)) return false;
+  /* Once means one paint: the refused code's own paint can reveal twice (its link, then the field), and both are the answer.
+     It ends on the next frame the browser draws. */
+  if (FR_CLAUDE_OWN_CODE === true) {
+    FR_CLAUDE_OWN_CODE = 'used';
+    requestAnimationFrame(() => { if (FR_CLAUDE_OWN_CODE === 'used') FR_CLAUDE_OWN_CODE = false; });
+  }
+  return !frInOtherOpenForm(typeof document !== 'undefined' && document.activeElement);
+}
+function frClaudeOwnCodeEnd(e) {
+  if (FR_CLAUDE_OWN_CODE && e && frInOtherOpenForm(e.target)) FR_CLAUDE_OWN_CODE = false;
+}
+// Every open form other than Claude's, not only the first (frOtherOpenForm).
+function frInOtherOpenForm(el) {
+  const step = el && document.getElementById('fr-pane-5');
+  if (!step || typeof step.querySelectorAll !== 'function') return false;
+  return Array.from(step.querySelectorAll('.fr-confirm:not([hidden]):not(#fr-claude-confirm)')).some((f) => f.contains(el));
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  // click, not pointerdown: on a phone a scroll that starts on the other form is a pointerdown too, and it is not going back to it.
+  document.addEventListener('click', frClaudeOwnCodeEnd, true);
+  document.addEventListener('focusin', frClaudeOwnCodeEnd, true);
+}
+function frRevealClaude() {
+  const left = typeof frLeftSignIn === 'function' && frLeftSignIn();   // left open by the press that asked for Claude: it holds nothing back
+  // Asked first, so the answer uses the mark even with no other form open: left unused, a later paint could take it.
+  const own = typeof frClaudeOwnCode === 'function' && frClaudeOwnCode();
+  if (frMayMoveToClaude() || left || own) { frOwesClaude(null); frConnRevealCode(); return; }
+  frHoldClaude(FR_CONN_LAST);
+}
+/* The same for Claude's own line under the box (why Connect or Cancel did nothing): owed while another form is open, and no
+   longer owed once the step is left. kosmos#11424, measured: a refused Cancel's line is gone on coming back (the box is drawn
+   again without it), but "We could not start connecting" stays there, under the box, until the next press. */
+function frRevealClaudeLine() {
+  const msg = document.getElementById('fr-sub-msg');
+  if (!msg || !msg.textContent || frMayMoveToClaude()) return;
+  const code = FR_CLAUDE_OWED !== null && !frClaudeOwedLine() ? FR_CLAUDE_OWED : FR_CLAUDE_OWED_CODE;
+  frHoldClaude('line|' + msg.textContent);
+  FR_CLAUDE_OWED_CODE = code;   // after: frHoldClaude's frOwesClaude clears it
+}
+function frHoldClaude(what) {
+  frOwesClaude(what);
+  requestAnimationFrame(() => { if (frClaudeInView()) frOwesClaude(null); });
+}
+const frClaudeOwedLine = () => String(FR_CLAUDE_OWED).startsWith('line|');
+function frClaudeStillSays() {
+  if (!frClaudeOwedLine()) return FR_CLAUDE_OWED === FR_CONN_LAST;
+  const msg = document.getElementById('fr-sub-msg');
+  return Boolean(msg) && FR_CLAUDE_OWED === 'line|' + msg.textContent;
+}
+function frOpenFormLine() {
+  const form = frOtherOpenForm();
+  const el = form && document.getElementById(String(form.id).split('-').slice(0, 2).join('-') + '-msg');   // fr-grok-flow: fr-grok-msg
+  return el ? { el, said: el.textContent.trim() } : null;
+}
+function frOwesClaude(what) {
+  if (what !== null && FR_CLAUDE_OWED === null) FR_CLAUDE_OWED_LINE = frOpenFormLine();
+  FR_CLAUDE_OWED = what;
+  FR_CLAUDE_OWED_CODE = null;
+  FR_CLAUDE_OWED_LEFT = false;
+  const step = document.getElementById('fr-pane-5'), body = document.querySelector('#firstrun .fr-body');
+  if (body) body[what === null ? 'removeEventListener' : 'addEventListener']('scroll', frSawClaude, { passive: true });
+  if (what === null) {
+    if (FR_CLAUDE_OWED_WATCH) { FR_CLAUDE_OWED_WATCH.disconnect(); FR_CLAUDE_OWED_WATCH = null; }
+  } else if (!FR_CLAUDE_OWED_WATCH && step && typeof MutationObserver === 'function') {
+    // On the next frame: a provider's next panel opens right after its last one closed, and that is still an open form.
+    FR_CLAUDE_OWED_WATCH = new MutationObserver(() => requestAnimationFrame(frPayClaude));
+    FR_CLAUDE_OWED_WATCH.observe(step, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+}
+/* The person scrolled to Claude's box by themselves: seen, so nothing is owed. */
+function frSawClaude() {
+  if (FR_CLAUDE_OWED !== null && !FR_CLAUDE_OWED_LEFT && frClaudeStillSays() && frClaudeInView()) frOwesClaude(null);
+}
+function frPayClaude() {
+  if (FR_CLAUDE_OWED === null || FR_CLAUDE_OWED_LEFT || FR_STEP !== 5) return;
+  if (frOtherOpenForm()) { FR_CLAUDE_OWED_LINE = frOpenFormLine(); return; }
+  if (!frMayMoveToClaude()) return;
+  const same = frClaudeStillSays(), line = frClaudeOwedLine();
+  /* The form closed because it is done ("Grok is connected"): that line is what the person is reading, so the page stays with
+     it and Claude's box waits for the next visit to the step. */
+  const now = FR_CLAUDE_OWED_LINE && FR_CLAUDE_OWED_LINE.el.textContent.trim();
+  if (same && now && now !== FR_CLAUDE_OWED_LINE.said) return;
+  // The box still says what was held back. FR_CLAUDE_OWED_CODE is never a 'line|' value (frRevealClaudeLine keeps only the box's).
+  const code = FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST;
+  frOwesClaude(null);
+  // The code step first, then the line under it: the line answers the press, so it is the one in view if both do not fit.
+  if (same && line) { if (code) frConnRevealCode(); frRevealReason(document.getElementById('fr-sub-msg')); }
+  else if (same) frConnRevealCode();
+}
+function frClaudeInView() {
+  const line = frClaudeOwedLine();
+  if (line && FR_CLAUDE_OWED_CODE !== null && FR_CLAUDE_OWED_CODE === FR_CONN_LAST && !frClaudeSees(document.getElementById('fr-sub'))) return false;   // kosmos#11424
+  return frClaudeSees(document.getElementById(line ? 'fr-sub-msg' : 'fr-sub'));
+}
+function frClaudeSees(box) {
+  const body = document.querySelector('#firstrun .fr-body');
+  if (!box || !body) return false;
+  const b = box.getBoundingClientRect(), v = body.getBoundingClientRect();
+  const fade = body.scrollHeight - body.clientHeight - body.scrollTop > 2 ? 32 : 0;
+  // All of it, or, for a box taller than the step's window, as much as the window holds.
+  const seen = Math.min(b.bottom, v.bottom - fade) - Math.max(b.top, v.top);
+  return b.height > 0 && seen >= Math.min(b.height, v.height - fade) - 1;
 }
 function frOtherOpenForm() {
   const step = document.getElementById('fr-pane-5');
@@ -103265,14 +103583,36 @@ let FR_CONFIRM_OPENER = null;
  * 🔑 It never closes the panel it is asked to keep, so an opener can call it
  * unconditionally before showing its own.
  */
-function frCollapseProviders(keep) {
+/* kosmos#11324: a provider's Connect waits for an answer before its form opens. `seq` counts the presses, so one that was
+   passed by a later press opens nothing; `opening` says the last one's form is still on its way. */
+function frProviderPressed(opening) {
+  frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1;
+  frCollapseProviders.opening = opening;
+  // kosmos#11424: a provider's Connect is the person moving on. (typeof: the unit tests lift this function without the page's `let`.)
+  if (typeof FR_CLAUDE_OWN_CODE !== 'undefined') FR_CLAUDE_OWN_CODE = false;
+  frCollapseProviders.left = false;
+  return frCollapseProviders.seq;
+}
+function frProviderAnswered(press) {   // true: still the last press
+  if (press !== frCollapseProviders.seq) return false;
+  frCollapseProviders.opening = false;
+  requestAnimationFrame(frPayClaude);   // when no form came of it
+  return true;
+}
+/* kosmos#11324: is a ChatGPT sign-in under way (asked for, or started and not over), and did the last press leave it open? */
+const frOpenaiSubRunning = () => Boolean(frOpenaiSubAbort.starting || ACCT_OPENAI_SUB_SESSION);
+const frLeftSignIn = () => Boolean(frCollapseProviders.left) && frOpenaiSubRunning();
+function frCollapseProviders(keep, leaveSignIn) {
+  frProviderPressed(Boolean(keep) && keep !== 'claude');
+  frCollapseProviders.left = Boolean(leaveSignIn);
+  if (keep === 'claude' && typeof frMuseCollapse === 'function') frMuseCollapse();   // a press of Claude's Connect closes Meta's form too
   // #3731: Gemini's and Grok's panels are part of the one-open-panel rule too.
   for (const which of ['google', 'xai']) if (keep !== which && typeof frKeyedCollapse === 'function') frKeyedCollapse(which);
   if (keep !== 'claude') {
     const box = document.getElementById('fr-claude-confirm');
     if (box && !box.hidden) frClaudeConfirmClose();
   }
-  if (keep !== 'openai') {
+  if (keep !== 'openai' && !leaveSignIn) {
     let shut = false;
     /* #2621: the picker and the subscription step are part of OpenAI's panel too, so
        collapsing OpenAI (e.g. the person clicks Claude's Connect) must hide them and
@@ -103296,7 +103636,9 @@ function frClaudeConfirmOpen(opener) {
   const t = document.getElementById('fr-claude-confirm-t');
   const btn = opener || document.getElementById('fr-llm-connect');
   if (!box) return;
-  frCollapseProviders('claude');
+  /* kosmos#11424: as Claude's Connect without a download does (#11324), the question leaves a ChatGPT sign-in under way alone:
+     it finishes on OpenAI's page, and stopping it would undo what the person is part way through there. */
+  frCollapseProviders('claude', typeof frOpenaiSubRunning === 'function' && frOpenaiSubRunning());
   FR_CONFIRM_OPENER = btn || null;
   if (t) t.textContent = frClaudeConfirmSentence();
   box.hidden = false;
@@ -103491,6 +103833,8 @@ function frOpenaiSubReset() {
    branch (frOpenaiChoose). Without this a late `connected` resolve would paint over whatever
    the person moved on to. Mirrors what Settings' acctPick does on switch-away. */
 function frOpenaiSubAbort() {
+  frOpenaiSubAbort.seq = (frOpenaiSubAbort.seq || 0) + 1;   // kosmos#11324: a start still on its way is over too
+  frOpenaiSubAbort.starting = frCollapseProviders.left = false;
   acctOpenaiSubStop();
   ACCT_OPENAI_SUB_SESSION = null;
   frOpenaiSubReset();
@@ -103591,6 +103935,18 @@ document.getElementById('fr-openai-pick-key').addEventListener('click', () => fr
 async function frOpenaiSubStart() {
   const go = document.getElementById('fr-openai-sub-go');
   const msg = document.getElementById('fr-openai-msg');
+  const mine = frOpenaiSubAbort.seq;
+  frOpenaiSubAbort.starting = true;
+  /* kosmos#11424: a sign-in started now is the person's own (its retry button passes no press), not one an earlier press of
+     Claude's Connect left alone, so that press's mark does not carry over to it. */
+  if (typeof frCollapseProviders === 'function') frCollapseProviders.left = false;
+  // kosmos#11324: its form was closed, or another way chosen, while the start was on its way: nothing to show, and nothing left running.
+  const over = (id) => {
+    if (mine === frOpenaiSubAbort.seq) return false;
+    if (id) frOpenaiSubCancelOnBoard(id);
+    if (msg && msg.textContent === 'Starting the sign-in…' && document.getElementById('fr-openai-sub-step').hidden) msg.textContent = '';
+    return true;
+  };
   if (go) go.disabled = true;
   if (msg) { msg.className = 'dhint'; msg.textContent = 'Starting the sign-in…'; }
   try {
@@ -103603,19 +103959,31 @@ async function frOpenaiSubStart() {
       body: JSON.stringify({ mode: 'browser' }),
     });
     const out = await res.json().catch(() => null);
+    if (over(out && out.sessionId)) return;
     if (!res.ok || !out || !out.sessionId) {
       throw new Error((out && (out.error || out.because)) || 'We could not start that sign-in.');
     }
     ACCT_OPENAI_SUB_SESSION = out.sessionId;
     ACCT_OPENAI_SUB_MODE = out.mode;
+    frOpenaiSubAbort.starting = false;
     frOpenaiSubShowStart(out);
     frOpenaiSubWatch();
   } catch (err) {
+    if (over(null)) return;
+    frOpenaiSubAbort.starting = false;
     /* #3335: the sign-in did not start. On the immediate-open path the manual Sign-in
        button is hidden, so re-show it here to leave a retry, and say why. */
     if (go) { go.hidden = false; go.disabled = false; }
     if (msg) { msg.className = 'dhint'; msg.textContent = String((err && err.message) || 'We could not start that sign-in.'); frRevealReason(msg); }
   }
+}
+async function frOpenaiSubCancelOnBoard(id) {
+  try {
+    await fetch('/api/accounts/openai/subscription/cancel', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: id }),
+    });
+  } catch { /* the child is torn down host-side regardless; nothing to show */ }
 }
 document.getElementById('fr-openai-sub-go').addEventListener('click', () => frOpenaiSubStart());
 document.getElementById('fr-openai-sub-cancel').addEventListener('click', async () => {
@@ -103623,14 +103991,7 @@ document.getElementById('fr-openai-sub-cancel').addEventListener('click', async 
   const id = ACCT_OPENAI_SUB_SESSION;
   ACCT_OPENAI_SUB_SESSION = null;
   const msg = document.getElementById('fr-openai-msg');
-  if (id) {
-    try {
-      await fetch('/api/accounts/openai/subscription/cancel', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sessionId: id }),
-      });
-    } catch { /* the child is torn down host-side regardless; nothing to show */ }
-  }
+  if (id) await frOpenaiSubCancelOnBoard(id);
   if (msg) { msg.className = 'dhint'; msg.textContent = ''; }
   frOpenaiSubReset();
   frOpenaiShowPick();   // back to the picker: try again, or switch to a key
@@ -103638,8 +103999,11 @@ document.getElementById('fr-openai-sub-cancel').addEventListener('click', async 
 document.getElementById('fr-openai-connect').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
   frCollapseProviders('openai');
+  const mine = frCollapseProviders.seq;
+  const present = await frOpenaiRunnerPresent();
+  if (!frProviderAnswered(mine)) return;
   btn.setAttribute('aria-expanded', 'true');
-  if (await frOpenaiRunnerPresent()) { frOpenaiShowPick(); return; }
+  if (present) { frOpenaiShowPick(); return; }
   document.getElementById('fr-openai-flow').hidden = true;
   const box = document.getElementById('fr-openai-confirm');
   box.hidden = false;
@@ -103679,6 +104043,8 @@ document.getElementById('fr-openai-confirm-go').addEventListener('click', async 
     const tick = setInterval(async () => {
       let o = null;
       try { o = ((await (await fetch('/api/runners', { cache: 'no-store' })).json()).runners || {}).openai || null; } catch { o = null; }
+      // kosmos#11324: the box was closed meanwhile (Claude's Connect, another provider's): the download goes on, nothing opens by itself.
+      if (document.getElementById('fr-openai-confirm').hidden) { clearInterval(tick); showBar(false); go.disabled = false; if (msg) msg.textContent = ''; return; }
       if (o && o.present) { clearInterval(tick); showBar(false); if (msg) msg.textContent = ''; frOpenaiShowPick(); return; }
       if (o && o.job && o.job.phase === 'failed') {
         clearInterval(tick); showBar(false); go.disabled = false;
@@ -103822,7 +104188,7 @@ document.getElementById('fr-openai-go').addEventListener('click', async () => {
     frPaintOpenai({ connected: true, authMode: 'apikey', keyTail: out && out.account && out.account.keyTail, justAdded: true });
   } catch (err) {
     msg.textContent = String((err && err.message) || 'We could not add that account.');
-    frRevealReason(msg);
+    if (!document.getElementById('fr-openai-flow').hidden) frRevealReason(msg);   // kosmos#11324: not once the form was closed
   } finally {
     // Same one-press guard as fr-llm-connect: harmless to re-enable on
     // success too, since frPaintOpenai has already hidden the whole form.

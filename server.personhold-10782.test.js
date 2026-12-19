@@ -64,6 +64,10 @@ test('#10782: kept, shown as waiting in the room, told once at the turn end, the
   try {
     const res = await (await fetch(base + '/api/project/' + id + '/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: '@leo the flour is late' }) })).json();
     assert.equal(res.delivery.state, 'placed', JSON.stringify(res));
+    // kosmos#10858 (Josh 12-18, #11466): held, and nothing in the answer says so (CONTROL: the outcome still records it)
+    assert.equal(res.delivery.outcomes.leo, 'held', JSON.stringify(res));
+    assert.doesNotMatch(JSON.stringify(res), /not got it yet|passes it on/, 'the answer carries no held-wait sentence');
+    assert.equal(res.delivery.noteIsHeld, undefined);
     assert.equal(pasted(), '', 'something was typed into the question');
     assert.deepEqual((await room()).waiting, ['leo']);
     assert.equal('given' in (await room()), false, 'kosmos#10827: said as given before it was told');
@@ -85,7 +89,7 @@ test('#10782: kept, shown as waiting in the room, told once at the turn end, the
     assert.equal('missed' in (await room()), false, 'it read the post and the room still says it was not reached');
     assert.deepEqual((await room()).given, ['leo'], 'kosmos#10827: reading the post in the room counts as given, and the room did not say so');
     // kosmos#10827: taken off the record without being given (the agent left the project, say): in none of the lists,
-    // so the page can say nothing about it rather than "has it now".
+    // so nothing is claimed about it.
     personhold.drop('leo', id, [res.delivery.id]);
     const off = await room();
     assert.deepEqual(['waiting' in off, 'missed' in off, 'given' in off], [false, false, false]);

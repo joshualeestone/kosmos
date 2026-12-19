@@ -1,6 +1,5 @@
 package io.kosmos.app.shell
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -81,9 +80,6 @@ class BoardWebViewClient(
 
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
-        // kosmos#8046 no-blue ruling: re-skin the coordinator's sign-in step in Kosmos colours (SignInTheme, scoped to it).
-        // Only on the coordinator's own pages: a Mac-hosted page carrying the same id is never re-skinned.
-        if (SignInTheme.appliesTo(url, coordinatorOrigin)) view.evaluateJavascript(SignInTheme.script, null)
         onPageUrl(url, mainFrameFailed)
         onMainFrameFinished()
     }
@@ -93,10 +89,6 @@ class BoardWebViewClient(
         // cannot do what the main frame may not. Refused ones are swallowed.
         if (!request.isForMainFrame) return !ShellLink.allowsSubframe(request.url.toString())
         val url = request.url.toString()
-        // kosmos#8046 hand-off: a tap on the sign-in page's "Open my Kosmos" link opens OpenAddressActivity, and nothing else.
-        if (request.hasGesture() && !request.isRedirect && ShellLink.handOffPackage(url) != null) {
-            return handOff(url)
-        }
         return when (BoardWebRouting.mainFrameDecision(url, coordinatorOrigin, request.hasGesture(), request.isRedirect)) {
             ShellLink.LinkDecision.IN_APP -> false            // let the WebView load it
             ShellLink.LinkDecision.EXTERNAL -> { openExternally(url); true }
@@ -127,27 +119,6 @@ class BoardWebViewClient(
         onMainFrameNotOk(request.url.toString())
         val failure = ShellLoad.classify(isOnline(), error.errorCode, request.url.host, coordinatorHost)
         onLoadFailure(failure, request.url.host)
-    }
-
-    companion object {
-        /** The activity the sign-in page's hand-off opens (AndroidManifest; io.kosmos.app.OpenAddressActivity). */
-        const val OPEN_ADDRESS_ACTIVITY = "io.kosmos.app.OpenAddressActivity"
-    }
-
-    /** Hands an intent:// link to OpenAddressActivity when it names this app; anything else is swallowed (true). */
-    private fun handOff(url: String): Boolean {
-        val pkg = ShellLink.handOffPackage(url)
-        if (pkg != context.packageName) return true
-        runCatching {
-            val intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-            intent.component = ComponentName(context.packageName, OPEN_ADDRESS_ACTIVITY)
-            // The page wrote this intent: none of its flags (URI grants among them), selector or clip data is kept.
-            intent.selector = null
-            intent.clipData = null
-            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            context.startActivity(intent)
-        }
-        return true
     }
 
     private fun openExternally(url: String) {

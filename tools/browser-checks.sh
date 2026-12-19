@@ -1129,6 +1129,10 @@ run_one "render-file-preview-4930" env ENGINES=chromium,webkit node docs/browser
 # Josh reported this in runs on WebKit.
 run_one "render-dm-picture-hold-11094" env ENGINES=chromium,webkit node docs/browser-checks/render-dm-picture-hold-11094.js
 
+# --- #11480: a reaction on the newest message stays above the composer ------
+# Needs no board, like #11094 above, and for the same reason runs both engines: the Mac app runs on WebKit.
+run_one "render-reactpin-11480" env ENGINES=chromium,webkit node docs/browser-checks/render-reactpin-11480.js
+
 # --- #4997: the same preview from the three Files lists ----------------------
 # Boots its OWN sandboxed board (temp data roots; the reveal/open runner and the PDF renderer stubbed in-process, so
 # nothing opens on the machine) because what it proves is the board's Files routes, which a stub cannot. Chromium

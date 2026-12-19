@@ -99,9 +99,7 @@ function pageScope(fetchImpl) {
              current: () => PJ_CURRENT, setCurrent: (id) => { PJ_CURRENT = id; },
              openProject, setProjects: (list) => { PROJECTS = list; },
              setLast: (cards) => { LAST = cards; },
-             pjHeldSayFrom, pjHeldSayNext, pjHeldSayCheck, pjRoomAnnounce, loadRoom,
-             heldSay: () => PJ_HELD_SAY, setHeldSay: (t) => { PJ_HELD_SAY = t; }, sayLast: () => PJ_ROOM_SAY_LAST,
-             setQuery: (q) => { PJ_ROOM_QUERY = q; } };`,
+             };`,
   )(document, window, {}, fetchImpl || (() => new Promise(() => {})), () => 0, () => 0, () => {},
     function EventSource() {}, window.location, window.localStorage);
   return Object.assign(api, { written });
@@ -286,9 +284,8 @@ test('#3134-followup (Josh 6.72): a room post renders NO inline delivery receipt
    * The inline delivery receipt ("Placed with X. Y could not be reached.") is
    * removed from the ROOM entirely -- for an agent's post AND the person's own,
    * whatever the outcomes. This SUPERSEDES the #3130 decision that kept the
-   * failure facts inline as "actionable"; pjReceiptSentence still exists and is
-   * still exercised for pjRoomAnnounce (see the tests above), it is just no longer
-   * rendered in the thread.
+   * failure facts inline as "actionable"; pjReceiptSentence still exists and feeds
+   * pjRoomAnnounce, it is just no longer rendered in the thread.
    *
    * ⚠️ NON-VACUOUS: the fixture is a partly-unreachable room (the `/room` route
    * shape when one recipient timed out) -- the exact case that DID draw a
@@ -686,84 +683,20 @@ test('#5800: switching rooms empties the hold strip, so the last room\'s notice 
   assert.equal(scope.written['pj-held'], '', 'the last room\'s hold notice stayed on screen under the next room');
 });
 
-test('kosmos#10782: the person\'s post says who it waits for and who never got it, and an ordinary post says nothing', () => {
+test('kosmos#10858 (Josh 12-18, #11466): a post held for an agent says nothing about the wait; one it never got says so', () => {
   const page = pageScope();
-  const p = { agents: [{ ...member('otto', 'Otto'), state: 'needs_you' }, { ...member('nils', 'Nils'), state: 'idle' }] };
+  const p = { agents: [{ ...member('otto', 'Otto'), state: 'needs_you' }, { ...member('nils', 'Nils'), state: 'idle' }, member('ida', 'Ida')] };
   const row = (extra) => page.pjRoomRow({ kind: 'post', id: 'm9', operator: true, text: 'the flour is late', at: '2026-12-11T10:00:00Z', to: ['otto', 'nils'], outcomes: { otto: 'held', nils: 'placed' }, ...extra }, p);
-  assert.match(row({ waiting: ['otto'] }), /Waiting: Otto needs an answer from you first, then gets this\./);
-  assert.match(row({ waiting: ['nils'] }), /Waiting to reach Nils\./);
-  assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\./);
+  // waiting for an agent whose screen asks the person something, or one closed a moment ago: nothing under the post
+  assert.doesNotMatch(row({ waiting: ['otto'] }), /Waiting|needs an answer|reach Otto/);
+  assert.doesNotMatch(row({ waiting: ['nils'] }), /Waiting|reach Nils/);
+  // CONTROL: a post that did not reach an agent within a day still says so, with what to do
+  assert.match(row({ missed: ['otto'] }), /This did not reach Otto within a day\. Post it again if it still matters\./);
   assert.doesNotMatch(row({}), /Waiting|did not reach/);
-  assert.match(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), /Placed with Nils\. Otto has not got it yet; Kosmos passes it on as soon as it can\./);
-});
-
-/* kosmos#10827: the line under the box said "Otto has not got it yet" a minute after Otto got the post, because
-   nothing took it back. The room's own reads now do, from the post's `given`, `waiting` and `missed` lists. */
-test('kosmos#10827: the held line is taken back once the post reaches the agent, and says nothing it cannot know', () => {
-  const page = pageScope();
-  const p = { agents: [member('otto', 'Otto'), member('nils', 'Nils'), member('ida', 'Ida')] };
-  const said = 'Posted. Placed with Nils. Otto has not got it yet; Kosmos passes it on as soon as it can.';
-  const track = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed' } }, said);
-  assert.deepEqual(track, { project: 'proj-1', id: 'm9', held: ['otto'], outcomes: { otto: 'held', nils: 'placed' }, note: '', said });
-  assert.equal(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { nils: 'placed' } }, 'Posted. '), null, 'nothing held, nothing to watch');
-  assert.equal(page.pjHeldSayFrom('proj-1', { id: null, outcomes: { otto: 'held' } }, said), null, 'no post id, nothing to find');
-  const post = (extra) => ({ kind: 'post', id: 'm9', operator: true, from: 'you', text: 'x', at: ago(1), outcomes: { otto: 'held', nils: 'placed' }, ...extra });
-  // CONTROL: still waiting, or the post not in this read: nothing changes
-  assert.equal(page.pjHeldSayNext(track, [post({ waiting: ['otto'] })], p), null);
-  assert.equal(page.pjHeldSayNext(track, [{ kind: 'post', id: 'm8', given: ['otto'] }], p), null);
-  // given: the line says so (the rest of an all-reached receipt is empty) and nothing is left to watch
-  assert.deepEqual(page.pjHeldSayNext(track, [post({ given: ['otto'] })], p), { text: 'Otto has it now.', track: null });
-  // off the record (removed from the project, say): no claim either way, the stale clause just goes
-  assert.deepEqual(page.pjHeldSayNext(track, [post({})], p), { text: '', track: null });
-  // missed: said as the post says it, never "has it now", and no longer "passes it on"
-  assert.deepEqual(page.pjHeldSayNext(track, [post({ missed: ['otto'] })], p), { text: 'Posted, not to everyone. This did not reach Otto within a day.', track: null });
-  // two held, one given: says who has it, keeps saying who still waits, keeps watching
-  const two = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', ida: 'held' } }, 'Posted. x');
-  const half = page.pjHeldSayNext(two, [post({ waiting: ['ida'], given: ['otto'] })], p);
-  assert.equal(half.text, 'Otto has it now. Ida has not got it yet; Kosmos passes it on as soon as it can.');
-  assert.deepEqual(half.track.held, ['ida']);
-  assert.equal(half.track.said, half.text, 'the next read compares against the line as now written');
-  // a mixed post keeps what else its receipt said: the failure clause and the headline, and the @-word note
-  const mixed = page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held', nils: 'placed', ida: 'could_not' } }, 'Posted, not to everyone. x', 'The @-word named two agents.');
-  assert.equal(page.pjHeldSayNext(mixed, [post({ given: ['otto'] })], p).text,
-    'Posted, not to everyone. Otto has it now. Placed with Nils. Ida could not be reached. The @-word named two agents.');
-});
-
-/* The page's room reads, both kinds: the window (an ordinary visit) and the whole room (a search is typed). */
-async function heldReadScope(query) {
-  const rows = [{ kind: 'post', id: 'm9', operator: true, from: 'you', to: ['otto'], text: 'x', at: ago(1), outcomes: { otto: 'held' }, given: ['otto'] }];
-  // only the room answers; the page's boot reads never settle, as in every other test here
-  const fetchImpl = (url) => (/\/api\/project\/proj-1\/room/.test(String(url))
-    ? Promise.resolve({ ok: true, status: 200, json: async () => ({ rows, olderCount: 0, olderCursor: null }) })
-    : new Promise(() => {}));
-  const page = pageScope(fetchImpl);
-  page.setProject({ id: 'proj-1', name: 'One', agents: [member('otto', 'Otto')] });
-  if (query) page.setQuery(query);
-  return page;
-}
-for (const [kind, query] of [['the window read', ''], ['a search read', 'x']]) {
-  test('kosmos#10827: ' + kind + ' takes the line back, and never one that a later announcement replaced', async () => {
-    const page = await heldReadScope(query);
-    const said = 'Posted. Otto has not got it yet; Kosmos passes it on as soon as it can.';
-    page.pjRoomAnnounce(said);
-    page.setHeldSay(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held' } }, said));
-    await page.loadRoom().catch(() => {});   // the stub has no layout; the check runs before any paint
-    assert.equal(page.sayLast(), 'Otto has it now.', 'the room read did not take the held line back');
-    assert.equal(page.heldSay(), null);
-    // a later announcement owns the line: an older post's news does not replace it
-    page.pjRoomAnnounce('Replying to Otto');
-    page.setHeldSay(page.pjHeldSayFrom('proj-1', { id: 'm9', outcomes: { otto: 'held' } }, said));
-    await page.loadRoom().catch(() => {});
-    assert.equal(page.sayLast(), 'Replying to Otto');
-    assert.equal(page.heldSay(), null);
-  });
-}
-
-test('kosmos#10827: a throw while checking never breaks the room read', () => {
-  const page = pageScope();
-  page.setProject({ id: 'proj-1', name: 'One', agents: [member('otto', 'Otto')] });
-  page.pjRoomAnnounce('said');
-  page.setHeldSay({ project: 'proj-1', id: 'm9', held: null, said: 'said' });   // held is not a list: filter throws
-  assert.doesNotThrow(() => page.pjHeldSayCheck([{ kind: 'post', id: 'm9', given: ['otto'] }]));
-  assert.equal(page.heldSay(), null);
+  // the line under the box: a held agent counts as placed
+  assert.equal(page.pjReceiptSentence({ otto: 'held', nils: 'placed' }, p), '', 'a post that reaches everyone, held or not, says nothing more');
+  assert.equal(page.pjReceiptSentence({ otto: 'held' }, p), '');
+  // CONTROL: beside a failure, the held agent is named with the placed ones, and the failure is said
+  assert.equal(page.pjReceiptSentence({ otto: 'held', nils: 'placed', ida: 'could_not' }, p), 'Placed with Otto and Nils. Ida could not be reached.');
+  assert.doesNotMatch(PAGE, /not got it yet|passes it on as soon as it can|has it now|pjHeldSay|PJ_HELD_SAY/, 'a held-wait line or its follow-up is still on the page');
 });

@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -292,6 +293,182 @@ class RoomsPollerTest {
         val moved = Rooms.roomAfterRead(shown, 2, room(postRow("m9", 9), olderCount = 3, cursor = "c3"), emptyMap(), 0L)
         assertEquals("premise: no overlap, so the rows were replaced and the cursor moved", "c3", moved.older?.cursor)
         assertFalse("one that moved the earlier page drops it", moved.olderFailed)
+    }
+
+    // MARK: kosmos#11154, the Mac refuses the earlier page's place because its row has gone
+
+    /** A Mac holding [live] (id to stored time, in its order) that cuts pages and checks cursors as server.js's room route. */
+    private class FakeMac(var live: List<Pair<String, String>>, val size: Int = 2) {
+        val cursors = mutableListOf<String?>()
+        var before: (String?) -> BoardReply? = { null }
+        private fun key(i: Int) = live[i].second + "|" + (i - live.indexOfFirst { it.second == live[i].second })
+        fun page(cursor: String?): BoardReply {
+            val end = if (cursor == null) live.size else live.indices.firstOrNull { key(it) == cursor }
+                ?: return BoardReply(400, mapOf("error" to "that place in the room is not one this room has"), contentType = "application/json")
+            val from = maxOf(0, end - size)
+            return BoardReply(200, mapOf("ok" to true, "olderCount" to from, "olderCursor" to if (from > 0 && from < end) key(from) else null,
+                "rows" to (from until end).map { mapOf("kind" to "post", "id" to live[it].first, "from" to "eli", "text" to live[it].first,
+                    "at" to live[it].second, "key" to key(it)) }), contentType = "application/json")
+        }
+        val send: suspend (BoardRequest) -> BoardReply = { r ->
+            val c = r.url.substringAfter("&cursor=", "").ifEmpty { null }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            cursors += c
+            before(c) ?: page(c)
+        }
+        fun drop(vararg ids: String) { live = live.filter { it.first !in ids } }
+    }
+    private fun minute(m: Int) = "2026-10-22T15:%02d:00.000Z".format(m)
+    private fun macOf(n: Int, size: Int = 2) = FakeMac((1..n).map { "m$it" to minute(it) }, size)
+    private fun readNewest(p: RoomsPoller, m: FakeMac) =
+        setRoom(p, Rooms.roomAfterRead(p.room.value!!, p.room.value!!.landed + 1, m.page(null), emptyMap(), 0L))
+    private fun opened(m: FakeMac) = RoomsPoller(m.send, { "tok" }, sleep = { yield() }).also { it.open("spring", emptyMap()); readNewest(it, m) }
+    private fun ids(p: RoomsPoller) = p.room.value!!.rows!!.map { it.id }
+
+    @Test fun earlierMessagesLoadAfterTheOldestShownPostIsDeleted() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        p.loadOlder(mac)
+        assertEquals("premise: an earlier page is loaded", listOf("m5", "m6", "m7", "m8"), ids(p))
+        m.drop("m5"); m.cursors.clear()
+        readNewest(p, m)
+        assertEquals("premise: the newest page cannot show that it went", minute(5) + "|0", p.room.value!!.older!!.cursor)
+        p.loadOlder(mac)
+        assertEquals("refused once, then read from the next shown row", listOf<String?>(minute(5) + "|0", minute(6) + "|0"), m.cursors)
+        assertEquals("nothing is skipped; the deleted post stays until the room is reopened", listOf("m3", "m4", "m5", "m6", "m7", "m8"), ids(p))
+        assertEquals("the page's own count", 2, p.room.value!!.older!!.count)
+        assertFalse(p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.loadingOlder)
+        p.loadOlder(mac)
+        assertEquals("and on to the start", (1..8).map { "m$it" }, ids(p))
+    }
+
+    @Test fun twoDeletedInARowAreBothSteppedPast() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        p.loadOlder(mac)
+        m.drop("m5", "m6"); m.cursors.clear()
+        p.loadOlder(mac)
+        assertEquals(listOf<String?>(minute(5) + "|0", minute(6) + "|0", minute(7) + "|0"), m.cursors)
+        assertEquals(listOf("m3", "m4", "m5", "m6", "m7", "m8"), ids(p))
+    }
+
+    @Test fun aRefusedTimeIsLeftForTheNextLaterOneAndNothingIsSkipped() = runBlocking {
+        // a (the oldest shown) and b share a time with x and y, not shown yet; a and b go.
+        val t = minute(3)
+        val m = FakeMac(listOf("x" to t, "y" to t, "a" to t, "b" to t, "n" to minute(5), "o" to minute(6)))
+        val p = opened(m)
+        p.loadOlder(mac)
+        assertEquals("premise: the place is inside the shared time", t + "|2", p.room.value!!.older!!.cursor)
+        m.drop("a", "b"); m.cursors.clear()
+        p.loadOlder(mac)
+        assertEquals("the next later time, not the same time again", listOf<String?>("$t|2", minute(5) + "|0"), m.cursors)
+        assertTrue("x and y, never shown before, are read", ids(p).containsAll(listOf("x", "y")))
+    }
+
+    @Test fun moreThanFiveGoneSaysTryAgainWhichGetsFurther() = runBlocking {
+        val m = macOf(20, size = 8)
+        val p = opened(m)
+        p.loadOlder(mac)
+        assertEquals("premise", "m5", ids(p).first())
+        m.drop(*(5..11).map { "m$it" }.toTypedArray()); m.cursors.clear()
+        val count = p.room.value!!.older!!.count
+        p.loadOlder(mac)
+        assertEquals("the refused read and five after it", (5..10).map { minute(it) + "|0" }, m.cursors)
+        assertTrue("then Try again", p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.loadingOlder)
+        assertEquals("a step moves the place, not the count", count, p.room.value!!.older!!.count)
+        m.cursors.clear()
+        p.loadOlder(mac)
+        assertEquals("Try again starts further on", listOf<String?>(minute(11) + "|0", minute(12) + "|0"), m.cursors)
+        assertFalse(p.room.value!!.olderFailed)
+        assertEquals((1..20).map { "m$it" }, ids(p))
+    }
+
+    @Test fun withNoLaterPlaceTheNextNewestReadGivesOne() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        // The refused place is after every row shown (a place of the last row's time that no longer exists).
+        setRoom(p, p.room.value!!.copy(older = Rooms.Older(4, minute(8) + "|9")))
+        p.loadOlder(mac)
+        assertTrue("Try again, for now", p.room.value!!.olderFailed)
+        assertEquals("the place is kept until a newest read", minute(8) + "|9", p.room.value!!.older!!.cursor)
+        readNewest(p, m)
+        assertEquals("that page's own count and place", Rooms.Older(6, minute(7) + "|0"), p.room.value!!.older)
+        assertFalse("so Try again is gone", p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.placeLost)
+        p.loadOlder(mac)
+        assertEquals(listOf("m5", "m6", "m7", "m8"), ids(p))
+    }
+
+    @Test fun anEarlierPageThatLandsEndsALostPlace() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        setRoom(p, p.room.value!!.copy(placeLost = true))
+        p.loadOlder(mac)
+        assertFalse("premise: the page landed", p.room.value!!.olderFailed)
+        assertFalse(p.room.value!!.placeLost)
+    }
+
+    @Test fun aRefreshThatMovesThePlaceDuringTheStepsStopsThem() = runBlocking {
+        val m = macOf(8)
+        val p = opened(m)
+        p.loadOlder(mac)
+        m.drop("m5"); m.cursors.clear()
+        m.before = { c ->
+            // While the second read is out, so much arrives that the newest page replaces the room.
+            if (c == minute(6) + "|0") { m.live = m.live + listOf("n1" to minute(30), "n2" to minute(31)); readNewest(p, m) }
+            null
+        }
+        p.loadOlder(mac)
+        assertEquals("no read after the one it landed during", 2, m.cursors.size)
+        assertEquals("the replaced room, with nothing of the old page in it", listOf("n1", "n2"), ids(p))
+        assertEquals(minute(30) + "|0", p.room.value!!.older!!.cursor)
+        assertFalse(p.room.value!!.loadingOlder)
+        assertFalse(p.room.value!!.olderFailed)
+    }
+
+    @Test fun anyOtherFailureKeepsThePlace() = runBlocking {
+        for (status in listOf(503, 502, 401, 404, 0)) {
+            val m = macOf(8)
+            val p = opened(m)
+            m.before = { BoardReply(status, null) }
+            p.loadOlder(mac)
+            assertEquals("$status: read once", 1, m.cursors.size)
+            assertEquals("$status: the same place", minute(7) + "|0", p.room.value!!.older!!.cursor)
+            assertTrue("$status: Try again", p.room.value!!.olderFailed)
+            assertFalse(p.room.value!!.placeLost)
+        }
+    }
+
+    @Test fun anotherRoomOrComputerDuringTheStepsStopsThem() = runBlocking {
+        val changes = mapOf<String, (RoomsPoller) -> Unit>(
+            "another room" to { p -> p.open("autumn", emptyMap()) },
+            "another computer" to { p -> p.macIs("https://other.kosmosplus.com/"); p.open("spring", emptyMap()) })
+        for ((what, change) in changes) {
+            val m = macOf(8)
+            val p = RoomsPoller(m.send, { "tok" }, sleep = { yield() })
+            p.macIs(mac); p.open("spring", emptyMap()); readNewest(p, m)
+            m.drop("m7")
+            m.before = { if (m.cursors.size == 2) change(p); null }
+            p.loadOlder(mac)
+            assertEquals("$what: no read after the one it changed during", 2, m.cursors.size)
+            assertNull("$what: nothing of the old room is put in it", p.room.value!!.rows)
+            assertFalse("$what: not left loading", p.room.value!!.loadingOlder)
+        }
+    }
+
+    @Test fun cancelledBetweenStepsItCanBeReadAgain() = runBlocking {
+        val m = macOf(8)
+        val second = CompletableDeferred<Unit>()
+        val p = RoomsPoller({ r -> if (m.cursors.size == 1) { second.complete(Unit); awaitCancellation() } else m.send(r) }, { "tok" }, sleep = { yield() })
+        p.open("spring", emptyMap()); readNewest(p, m)
+        m.drop("m7")
+        val job = launch { p.loadOlder(mac) }
+        withTimeout(5_000) { second.await() }
+        assertTrue("premise: still loading between steps", p.room.value!!.loadingOlder)
+        job.cancel(); job.join()
+        assertTrue(Rooms.canLoadOlder(p.room.value!!))
+        assertEquals("the moved place is kept", minute(8) + "|0", p.room.value!!.older!!.cursor)
     }
 
     @Test fun aNewestPageReadLandingLateChangesNothing() {
@@ -1356,5 +1533,50 @@ class RoomsPollerTest {
         assertTrue("the old run's late end leaves the new run's status current", Rooms.statusCurrent(p.status.value))
         assertEquals("and never applies its own answer", listOf("dana"), p.status.value.agents.map { it.session })
         second.cancelAndJoin()
+    }
+
+    // MARK: kosmos#11317, a post held for an agent (under Josh's #11466 ruling: nothing said unless it never reaches them)
+
+    private fun mine(id: String, standing: Map<String, List<String>> = emptyMap()) =
+        mapOf("kind" to "post", "id" to id, "operator" to true, "text" to "hello", "at" to "2026-10-22T15:09:00.000Z") + standing
+    private val heldReply = reply(mapOf("delivery" to mapOf("state" to "placed", "id" to "m9", "outcomes" to mapOf("eli" to "held"))))
+
+    /** The room "spring" read once, then "hello" posted and held for Eli; [test] scripts the reads after it. */
+    private fun withHeldPost(test: suspend (RoomsPoller, (BoardReply) -> Unit) -> Unit) = runBlocking {
+        var next = room(postRow("m1", 1))
+        val posts = ArrayDeque(listOf(heldReply))
+        val p = RoomsPoller({ r ->
+            when { r.url.endsWith("/seen") -> reply(mapOf("ok" to true)); r.method == "POST" -> posts.removeFirst(); else -> next }
+        }, { "tok" }, sleep = { awaitCancellation() })
+        p.open("spring", mapOf("eli" to "Eli"))
+        val job = launch { p.runRoom(mac) }
+        withTimeout(5_000) { while (p.room.value?.rows == null) yield() }
+        next = room(postRow("m1", 1), mine("m9", mapOf("waiting" to listOf("eli"))))
+        p.submit(mac, "spring", "hello")
+        test(p) { next = it; p.wake() }
+        job.cancelAndJoin()
+    }
+    /** Lets the read of [rows] rows land, then a few turns more, so a line it would write has been written. */
+    private suspend fun RoomsPoller.readIn(rows: Int) {
+        withTimeout(5_000) { while (room.value?.rows?.size != rows) yield() }
+        repeat(20) { yield() }
+    }
+
+    @Test fun aHeldPostSaysNothingAndReachingThemSaysNothing() = withHeldPost { p, read ->
+        assertEquals("nothing under the box for the hold", RoomsPoller.Box(), p.boxes.value["spring"])
+        p.readIn(2)
+        assertNull("a read while it still waits says nothing", p.boxes.value["spring"]?.line)
+        read(room(postRow("m1", 1), mine("m9", mapOf("given" to listOf("eli"))), mine("m10")))
+        p.readIn(3)
+        assertNull("reaching them says nothing", p.boxes.value["spring"]?.line)
+    }
+
+    /** As on the board since #10858: a post that never reached them is said under the post (Rooms.missedLine), not under the box. */
+    @Test fun aHeldPostThatNeverReachesThemSaysNothingUnderTheBox() = withHeldPost { p, read ->
+        p.readIn(2)
+        read(room(postRow("m1", 1), mine("m9", mapOf("missed" to listOf("eli"))), mine("m10")))
+        p.readIn(3)
+        assertNull("nothing under the box", p.boxes.value["spring"]?.line)
+        assertEquals("the miss is on the post", listOf("eli"), p.room.value!!.rows!!.first { it.id == "m9" }.missed)
     }
 }

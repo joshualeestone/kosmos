@@ -107,14 +107,33 @@ test('#6358: the proof really reads the rule: with no runtime it sends unproven 
   // A port nothing listens on: an install that can run the proof tries it and gets curl's "could not connect".
   // Called under `if`, as kosmos_curl's `|| return` does: the sourced CLI sets -e, and a bare non-zero would exit.
   return closedPort().then((port) => {
+    // kosmos#11431: a red here once read only "96 !== 7", and 96 comes from several steps. _kosmos_proof_fail is the one
+    // place every failed step passes its reason through, so here it is wrapped, after sourcing: the wrapper prints the
+    // reason on stdout, then runs the CLI's own copy, whose return is the code asserted.
     const proven = (h) => {
       const env = { ...process.env, KOSMOS_HOME: h, KOSMOS_PORT: String(port), AGENT_WORKFORCE_DATA: path.join(h, 'data') };
-      delete env.TMUX; delete env.TMUX_PANE;
+      delete env.TMUX; delete env.TMUX_PANE; delete env.KOSMOS_PROOF_DEBUG;
+      const script = `source "${CLI}"; _real=$(declare -f _kosmos_proof_fail) || { echo 'no _kosmos_proof_fail to report through: re-anchor this test'; echo 70; exit 0; }
+eval "_kosmos_proof_fail_real\${_real#_kosmos_proof_fail}"
+_kosmos_proof_fail() { printf 'the proof stopped (%s): %s\\n' "$1" "\${2-}"; _kosmos_proof_fail_real "$@"; }
+if kosmos_board_proven tok -m 2; then echo 0; else echo $?; fi`;
       try {
-        return Number(execFileSync('/bin/bash', ['-c', `source "${CLI}"; if kosmos_board_proven tok -m 2; then echo 0; else echo $?; fi`], { env, encoding: 'utf8', timeout: 20000 }).trim().split('\n').pop());
+        let out;
+        try { out = execFileSync('/bin/bash', ['-c', script], { env, encoding: 'utf8', timeout: 20000 }); } catch (e) {
+          e.message += '\nwhat it printed: ' + String(e.stdout || '').trim() + '\n' + String(e.stderr || '').trim();
+          throw e;
+        }
+        const lines = out.trim().split('\n');
+        const last = lines.pop();
+        const said = lines.join('\n') || '(no reason given)';
+        assert.match(last, /^\d+$/, 'the script ended without printing a code: ' + said);
+        return { code: Number(last), said };
       } finally { fs.rmSync(h, { recursive: true, force: true }); }
     };
-    assert.equal(proven(home({ app: true, proof: true })), 0, 'with no runtime the call is sent as before');
-    assert.equal(proven(home({ app: true, proof: true, node: true })), 7, 'CONTROL: a whole install tried the proof and could not connect');
+    const bare = proven(home({ app: true, proof: true }));
+    assert.equal(bare.code, 0, 'with no runtime the call is sent as before: ' + bare.said);
+    const whole = proven(home({ app: true, proof: true, node: true }));
+    assert.equal(whole.code, 7, 'CONTROL: a whole install tried the proof and could not connect: ' + whole.said);
+    assert.match(whole.said, /^the proof stopped \(7\): curl could not connect/m, 'the reason is reported, so a red names its step');
   });
 });

@@ -95,7 +95,9 @@ test.after(() => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
+let hand = null;   // the module's clock while a test moves it by hand (byHand, below); null: it runs on its own
 async function reply(who, text) {
+  if (hand !== null) hand += 10;   // two answers are never made at the same moment
   const r = await fetch(base + '/api/reply', { method: 'POST',
     headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint(who).token }, body: JSON.stringify({ text }) });
   assert.equal((await r.json()).kept, true, 'fixture: the reply was not kept');
@@ -352,49 +354,68 @@ test('a needs-you notice is never held', async () => {
 });
 
 /* kosmos#11242: a push already waiting when quiet hours start joins them, rather than going just after the start. */
-// Quiet hours that start `ms` from now on the module's clock and last an hour. Returns a function that ends them.
-function quietStartingIn(ms) {
-  const t = Date.now();
-  const h = new Date(t).getUTCHours();
-  store.writeSettings({ timezone: 'UTC', quietHours: { from: (h + 1) % 24, to: (h + 2) % 24 } });
-  const shift = Math.floor(t / 3600000) * 3600000 + 3600000 - ms - t;
-  phonenotify.setClock(() => Date.now() + shift);
-  return () => { phonenotify.setClock(() => Date.now() + shift + 3600000); phonenotify.quietRecheck(); };
-}
-/* kosmos#11434: quiet hours that start only when the test says so. Until begin() the module's clock runs from ten
-   minutes before their start, so replies made first cannot cross it however slowly they run (a timed start of one
-   second was crossed on a loaded Windows runner). The real timers a test still depends on (the gathering window, a
-   Mac hold) are checked by a fixture assertion before each begin(). Returns { begin, end }. */
-function quietStartingOnCue() {
-  const t = Date.now();
-  const h = new Date(t).getUTCHours();
-  store.writeSettings({ timezone: 'UTC', quietHours: { from: (h + 1) % 24, to: (h + 2) % 24 } });
-  const startAt = Math.floor(t / 3600000) * 3600000 + 3600000;
-  const before = startAt - 10 * 60 * 1000 - t;
-  phonenotify.setClock(() => Date.now() + before);
-  let offset = before;
-  return {
-    begin: () => { offset = startAt + 1 - Date.now(); phonenotify.setClock(() => Date.now() + offset); },
-    end: () => { phonenotify.setClock(() => Date.now() + offset + 3600000); phonenotify.quietRecheck(); },
+// The tests that use byHand send answers over HTTP first, and a busy machine can take any time over them. So nothing in
+// them races the real clock: the module's clock stands still until the test moves it, and the two waits that matter (the
+// gathering window's end, a Mac's hold) are long timers the test fires itself, which moves the clock to when they were due.
+const LATE_WINDOW = 40 * 60 * 1000;   // both end inside the hour of quiet, and neither comes by itself during a test
+const LATE_MAC_HOLD = 20 * 60 * 1000;
+async function byHand(fn) {
+  const realSetTimeout = global.setTimeout;
+  const realClearTimeout = global.clearTimeout;
+  let armed = [];
+  global.setTimeout = (cb, ms, ...args) => {
+    const timer = realSetTimeout(cb, ms, ...args);
+    if (ms > LATE_MAC_HOLD - 1000 && ms <= LATE_WINDOW) armed.push({ cb, ms, timer, due: hand + ms });
+    return timer;
   };
-}
-const LATE_WINDOW = 3000;  // the gathering window in the tests below, for the replies made before and after quiet.begin()
-async function lateWindow(fn) {
+  global.clearTimeout = (timer) => { armed = armed.filter((a) => a.timer !== timer); realClearTimeout(timer); };   // one the board cancelled is never fired
+  // Fires the one timer waiting for `ms` (less the moments between two answers), as if its time had come.
+  const fire = (ms, what) => {
+    const due = armed.filter((a) => a.ms > ms - 1000 && a.ms <= ms);
+    assert.equal(due.length, 1, 'fixture: not exactly one timer waits for ' + what);
+    clearTimeout(due[0].timer);
+    hand = Math.max(hand, due[0].due);
+    due[0].cb();
+  };
+  const hour = Math.floor(Date.now() / 3600000) * 3600000;
+  const at = (n) => new Date(hour + n * 3600000).getUTCHours();
+  hand = hour + 1800000;
+  phonenotify.setClock(() => hand);
   phonenotify.setReplyWindowForTests(LATE_WINDOW);
-  try { await fn(() => wait(LATE_WINDOW + 150)); } finally { phonenotify.setReplyWindowForTests(WINDOW); }
+  phonenotify.setMacHoldForTests(LATE_MAC_HOLD);
+  try {
+    await fn({
+      // Quiet hours over the next hour on the module's clock, which is now a minute before it.
+      quietAhead: () => { store.writeSettings({ timezone: 'UTC', quietHours: { from: at(1), to: at(2) } }); hand = hour + 3600000 - 60000; },
+      startQuiet: () => { hand = hour + 3600000 + 10; },
+      endQuiet: () => { hand = hour + 2 * 3600000 + 10; phonenotify.quietRecheck(); },
+      // Quiet hours over the hour the module's clock is in.
+      quietNow: () => store.writeSettings({ timezone: 'UTC', quietHours: { from: at(0), to: at(1) } }),
+      windowEnds: () => fire(LATE_WINDOW, 'the gathering window'),
+      macHoldEnds: () => fire(LATE_MAC_HOLD, 'the Mac'),
+    });
+  } finally {
+    global.setTimeout = realSetTimeout;
+    global.clearTimeout = realClearTimeout;
+    for (const a of armed) clearTimeout(a.timer);
+    hand = null;
+    phonenotify.setClock(null);
+    phonenotify.setReplyWindowForTests(WINDOW);
+    phonenotify.setMacHoldForTests(12 * 1000);
+  }
 }
 
-test('#11242: an answer gathered when quiet hours start waits for their end; CONTROL: without them it goes at the window\'s end', () => lateWindow(async (atEnd) => {
-  const quiet = quietStartingOnCue();
+test('#11242: an answer gathered when quiet hours start waits for their end; CONTROL: without them it goes at the window\'s end', () => byHand(async ({ quietAhead, startQuiet, endQuiet, windowEnds }) => {
+  quietAhead();
   const first = await reply('ada', 'On it');
   const second = await reply('ada', 'Done');
   assert.deepEqual(ids(), [first], 'fixture: the second was not gathered');
   assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun, so it was not gathered');
-  quiet.begin();
-  await atEnd();
+  startQuiet();
+  windowEnds();
   assert.deepEqual(ids(), [first], 'the gathered answer buzzed during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1);
-  quiet.end();
+  endQuiet();
   await wait(100);
   assert.deepEqual(ids(), [first, second], 'the gathered answer did not go when quiet hours ended');
 
@@ -403,98 +424,88 @@ test('#11242: an answer gathered when quiet hours start waits for their end; CON
   sent = [];
   const a = await reply('ada', 'On it');
   const b = await reply('ada', 'Done');
-  await atEnd();
+  assert.deepEqual(ids(), [a], 'CONTROL fixture: the second was not gathered');
+  windowEnds();
   assert.deepEqual(ids(), [a, b], 'CONTROL');
 }));
 
-test('#11242: an older answer that joins late goes neither before another agent\'s newer one, nor instead of it', () => lateWindow(async (atEnd) => {
-  const quiet = quietStartingOnCue();
+test('#11242: an older answer that joins late goes neither before another agent\'s newer one, nor instead of it', () => byHand(async ({ quietAhead, startQuiet, endQuiet, windowEnds }) => {
+  quietAhead();
   await reply('ada', 'On it');
   await reply('ada', 'Done');
   assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun, so it was not gathered');
-  assert.equal(ids().length, 1, 'fixture: the gathered answer went before quiet hours began');
-  quiet.begin();
+  startQuiet();
   const kai = await reply('kai', 'Made during quiet hours');
-  await atEnd();
+  windowEnds();
   assert.equal(phonenotify.quietHeldForTests(), 2, 'ada\'s gathered answer did not join');
   assert.equal(phonenotify.quietHolding(kai), true, 'the older answer became the one to go');
   sent = [];
-  quiet.end();
+  endQuiet();
   await wait(100);
   assert.deepEqual(ids(), [kai]);
 }));
 
-test('#11242: nor does it replace the same agent\'s newer one, and it is still counted', () => lateWindow(async (atEnd) => {
-  const quiet = quietStartingOnCue();
+test('#11242: nor does it replace the same agent\'s newer one, and it is still counted', () => byHand(async ({ quietAhead, startQuiet, endQuiet, windowEnds }) => {
+  quietAhead();
   await reply('ada', 'On it');
   await reply('ada', 'Nearly');
-  assert.equal(ids().length, 1, 'fixture: the gathered answer went before quiet hours began');
-  quiet.begin();
+  startQuiet();
   const newest = await reply('ada', 'Made during quiet hours');
   assert.equal(phonenotify.quietHeldForTests(), 1, 'fixture: the gathered one joined too early');
-  await atEnd();
+  windowEnds();
   assert.equal(phonenotify.quietHeldForTests(), 2);
   sent = [];
-  quiet.end();
+  endQuiet();
   await wait(100);
   assert.deepEqual(ids(), [newest]);
 }));
 
-test('#11242: an answer waiting for a Mac in use when quiet hours start waits for their end', async () => {
-  phonenotify.setMacHoldForTests(3000);
-  try {
-    const quiet = quietStartingOnCue();
-    phonenotify.macInUse();
-    const id = await reply('ada', 'Done');
-    assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
-    assert.deepEqual(ids(), [], 'fixture: the Mac hold ended before quiet hours began');
-    quiet.begin();
-    await until(() => phonenotify.quietHeldForTests() === 1, 8000);   // the Mac's hold ends inside quiet hours
-    assert.deepEqual(ids(), [], 'it buzzed during quiet hours');
-    assert.equal(phonenotify.quietHeldForTests(), 1);
-    phonenotify.resetMacForTests();   // the Mac is no longer in use
-    quiet.end();
-    await wait(100);
-    assert.deepEqual(ids(), [id]);
-  } finally { phonenotify.setMacHoldForTests(12 * 1000); }
-});
+test('#11242: an answer waiting for a Mac in use when quiet hours start waits for their end', () => byHand(async ({ quietAhead, startQuiet, endQuiet, macHoldEnds }) => {
+  quietAhead();
+  phonenotify.macInUse();
+  const id = await reply('ada', 'Done');
+  assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
+  startQuiet();
+  macHoldEnds();
+  assert.deepEqual(ids(), [], 'it buzzed during quiet hours');
+  assert.equal(phonenotify.quietHeldForTests(), 1);
+  phonenotify.resetMacForTests();   // the Mac is no longer in use
+  endQuiet();
+  await wait(100);
+  assert.deepEqual(ids(), [id]);
+}));
 
-test('#11242: an answer whose newer one already buzzed does not join, so it cannot take another agent\'s place', () => lateWindow(async (atEnd) => {
-  const HOLD = 2800;   // the Mac hold: under LATE_WINDOW + 150, so it ends before atEnd() returns
-  phonenotify.setMacHoldForTests(HOLD);
+test('#11242: an answer whose newer one already buzzed does not join, so it cannot take another agent\'s place', () => byHand(async ({ quietAhead, startQuiet, endQuiet, windowEnds, macHoldEnds }) => {
   try {
-    const quiet = quietStartingOnCue();
+    quietAhead();
     await reply('kai', 'On it');
     const kai = await reply('kai', 'Done');   // gathered
     phonenotify.macInUse();
-    const nearlyAt = Date.now();   // before the request: the server starts the hold while answering it
     await reply('ada', 'Nearly');   // waits for the Mac
     phonenotify.setGuideCheckForTests(() => true);   // the Mac can no longer show it
     const newer = await reply('ada', 'Done');
     assert.equal(ids().includes(newer), true, 'fixture: ada\'s newer answer did not buzz at once');
     assert.equal(phonenotify.quietHeldForTests(), 0, 'fixture: quiet hours had already begun');
-    assert.equal(ids().includes(kai), false, 'fixture: kai\'s gathered answer went before quiet hours began');
-    assert.ok(Date.now() - nearlyAt < HOLD, 'fixture: ada\'s older answer stopped waiting for the Mac before quiet hours began');
-    quiet.begin();
-    await atEnd();
+    startQuiet();
+    macHoldEnds();
+    windowEnds();
     assert.equal(phonenotify.quietHeldForTests(), 1, 'ada\'s older answer joined, or kai\'s did not');
     sent = [];
-    quiet.end();
+    endQuiet();
     await wait(100);
     assert.deepEqual(ids(), [kai]);
-  } finally { phonenotify.setGuideCheckForTests(null); phonenotify.setMacHoldForTests(12 * 1000); }
+  } finally { phonenotify.setGuideCheckForTests(null); }
 }));
 
-test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', () => lateWindow(async (atEnd) => {
+test('#11242: quiet hours switched on and off inside an agent\'s window: the push at their end is gathered, then goes once', () => byHand(async ({ quietNow, windowEnds }) => {
   const first = await reply('ada', 'On it');
   assert.deepEqual(ids(), [first]);
-  const h = hourNow();
-  store.writeSettings({ timezone: 'UTC', quietHours: { from: h, to: (h + 2) % 24 } });
+  quietNow();
   const second = await reply('ada', 'Done');
   assert.equal(phonenotify.quietHeldForTests(), 1);
   assert.equal((await quiet(null)).status, 200);
   assert.deepEqual(ids(), [first], 'the push at the end did not wait for the window');
-  await atEnd();
+  windowEnds();
   assert.deepEqual(ids(), [first, second]);
 }));
 
@@ -504,7 +515,7 @@ test('#11242: at the end, an answer dropped because the person wrote has the ico
   phonenotify.setPersonWroteAt((s) => (s === 'ada' ? wroteAda : null));
   phonenotify.setBadgeSource(() => { asked += 1; return 1; });
   try {
-    quietStartingIn(0);
+    quietEndingIn(AHEAD);
     await reply('ada', 'Done');
     await reply('kai', 'Also done');
     await wait(2600);   // the counts their holds asked for: BADGE_SETTLE_MS and a little

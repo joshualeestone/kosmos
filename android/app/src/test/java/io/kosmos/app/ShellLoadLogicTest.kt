@@ -63,6 +63,23 @@ class ShellLoadLogicTest {
         assertFalse("a two-label coordinator has no relay domain", ShellLoad.isMacHost("leo.kosmosplus.com", "kosmosplus.com"))
     }
 
+    /** The same table as iOS (ios/LogicTests/main.swift, the PushBridge tapURL cases), so both apps refuse the same hosts. */
+    @Test fun isMacHostRefusesLookalikes() {
+        for (ok in listOf("my-mac-2.kosmosplus.com", "a".repeat(63) + ".kosmosplus.com")) {
+            assertTrue(ok, ShellLoad.isMacHost(ok, coordinator))
+        }
+        val refused = listOf(
+            "evil.example.com", "hers.kosmosplus.com.evil.example", "evilkosmosplus.com", "evil-kosmosplus.com",
+            "hers.kosmosplus.com.evil.com", "kosmosplus.com", ".kosmosplus.com", "hers.kosmosplus.com/steal",
+            "hers.kosmosplus.com:8443", "https://hers.kosmosplus.com", "u@hers.kosmosplus.com", "-hers.kosmosplus.com",
+            "hers-.kosmosplus.com", "h\u0435rs.kosmosplus.com", "\u212Aosmos.kosmosplus.com", "xn--hrs-8cd.kosmosplus.com",
+            "hers.kosmosplus.com.", "javascript:alert(1)//.kosmosplus.com", "hers.kosmosplus.com#x", "hers kosmosplus.com",
+            "", "a".repeat(64) + ".kosmosplus.com",
+        )
+        for (h in refused) assertFalse("should refuse: $h", ShellLoad.isMacHost(h, coordinator))
+        assertFalse("an empty label in the coordinator", ShellLoad.isMacHost("hers.kosmosplus..com", "login.kosmosplus..com"))
+    }
+
     @Test fun otherComputerOffer() {
         assertTrue("a Mac not answering offers Choose another computer", ShellLoad.offersOtherComputer(LoadFailure.MAC_UNREACHABLE))
         assertFalse("offline: another computer would fail the same way", ShellLoad.offersOtherComputer(LoadFailure.OFFLINE))

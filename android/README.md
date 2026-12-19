@@ -5,7 +5,7 @@
 > inside it, the same hybrid the iPhone app ships. It keeps the app's identity, signing and Play listing. The Trusted Web
 > Activity described below (`KosmosLauncherActivity`) was removed in #11304, since nothing could start it any
 > more; the sections about it describe how the app worked before #8046 and the parts still shared
-> (the address rule, `OpenAddressActivity`, the icons, assetlinks). The plan and its decisions are in
+> (the icons, assetlinks). The plan and its decisions are in
 > `.claude/plans/android-shell-8046.md`.
 >
 > The Play policy reasoning in the next paragraphs (a TWA is not a "repackaged website") was written for the TWA. The
@@ -19,8 +19,8 @@ This was the Android store shell for Kosmos: a **Trusted Web Activity
 browser chrome, starting at the Kosmos+ sign-in page (`login.kosmosplus.com`). Almost all of it
 comes from `androidbrowserhelper` (a launcher activity and a notification
 delegation service) plus a few configuration values. The app code was
-`KosmosLauncherActivity` (removed in #11304), `OpenAddressActivity`, the address rule (`AddressChoice`) and
-`HandoffNonce`, which open the person's own board full
+`KosmosLauncherActivity` (removed in #11304), and `OpenAddressActivity` (removed in #11310),
+which opened the person's own board full
 screen after sign-in (see "Opening your own Kosmos" below).
 
 The reasoning for *why a TWA* (rather than a from-scratch native client or a
@@ -77,9 +77,7 @@ Android 12 and later also use the platform splash-screen attributes. The launche
 the `FileProvider` now shares only chat files (`ChatFileOpener`).
 
 The status and navigation bars match the board tokens: `#faf9f7` in light mode
-and `#0c0d0f` in dark mode. Both the activity theme and the colour scheme `OpenAddressActivity` gives
-its TWA read qualified colours, with separate, explicit dark resource IDs so
-Chrome receives `#0c0d0f` instead of reusing the light one. The navy page content does not change between the evidence panels. The mode
+and `#0c0d0f` in dark mode, read by the activity theme as qualified colours. The navy page content does not change between the evidence panels. The mode
 proof is the Android-controlled top and bottom bars switching from the light
 theme surface with dark controls to the near-black surface with light controls.
 
@@ -100,7 +98,7 @@ The 5 MB cap on an answer's body (`UrlBoardNet.send`) applies to every `send` ca
 
 The Projects tab draws the project list and one project's room natively, over the board WebView, ported from the iPhone app (ProjectsView, RoomView, BoardRoom). Its rules are in `board/RoomsLogic.kt` (pure, unit-tested in `RoomsLogicTest`), its read loops in `board/RoomsPoller.kt` (`RoomsPollerTest`), and its wiring in `rooms/RoomsHost.kt` and `rooms/RoomsScreen.kt`.
 
-- **Reading.** While the tab is up, the app is in front and the board page is not open over it, it reads the Mac's `/api/projects` every 5 s, and, while a room is open, that room's newest page beside it. A post wakes the room's one read loop rather than reading beside it. Earlier messages are read by the room's own cursor when the person reaches the top. A post deleted on the board, or one it now hides, leaves the open room at the next read when it is on the newest page (the last 50 rows); one further up, on an earlier page already loaded, stays until the room is opened again (kosmos#10664).
+- **Reading.** While the tab is up, the app is in front and the board page is not open over it, it reads the Mac's `/api/projects` every 5 s, and, while a room is open, that room's newest page beside it. A post wakes the room's one read loop rather than reading beside it. Earlier messages are read by the room's own cursor when the person reaches the top. A post deleted on the board, or one it now hides, leaves the open room at the next read when it is on the newest page (the last 50 rows); one further up, on an earlier page already loaded, stays until the room is opened again (kosmos#10664). If that one is the post the earlier messages are read from, the Mac refuses the place (400) and the app reads on from the next row it shows, at most 5 times a pull (kosmos#11154).
 - **Seen.** An open room tells the Mac it was read (`POST /api/project/<id>/seen`, as the iPhone and the board do) after its first read and again whenever a newer post arrives, which clears its unread count everywhere.
 - **The session.** The same gate session as the Agents tab, from the WebView's cookie jar. The list is drawn only once the Mac has answered with one.
 - **Hand-back.** As on the Agents tab: 401s under a list already shown end the session only after a 15 s grace (the room has the same grace); the gate's sign-in page ends it at once. Then the board page is loaded afresh under the tab, and the list comes back by itself once the Mac answers with one again.
@@ -168,8 +166,7 @@ compileSdk 36). No `JAVA_HOME` juggling is needed at the command line.
 Gradle cannot build on it: it starts, but its Groovy build-script compiler
 cannot read JDK-26 bytecode and dies with `Unsupported class file major version
 70` (70 == Java 26). Current Gradle/AGP top out around JDK 21-23. This module has
-only a little Java (`OpenAddressActivity`, `AddressChoice`,
-`HandoffNonce`, compiled for Java 17
+only a little Java (`HandoffNonce`, compiled for Java 17
 by the same daemon JDK), so the JDK that matters is the one **Gradle itself** runs
 on.
 
@@ -289,8 +286,8 @@ Which fingerprints go in that list:
   `docs/phone-push-go-live.md` "Artifact checks" shows the same file by hand. A mismatch
   means Play rotated the key, the wrong certificate was copied, or the login site serves
   an older list; stop the rollout in every case.
-  The same two keys must be on a person's own address too, which their Mac's
-  connector serves, so a new key reaches people only with a Mac release.
+  Each Mac's connector serves the same two keys on the person's own address, which the
+  browser-based app's full-screen open needed (removed in #11310).
 - Never the debug key in production: it is per-machine and public.
 
 Re-measure a fingerprint rather than copying it:
@@ -305,70 +302,33 @@ $ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner verify --print-certs <apk>
 `app/build.gradle` was chosen to mirror the old placeholder origin. It becomes the
 permanent Play identity at the first upload and cannot change afterwards.
 
-## Opening your own Kosmos (#2854)
+## Opening your own Kosmos (#2854, #11310)
 
-> **Written for the TWA app before #8046.** The launcher that gave the sign-in page its nonce was
-> removed in #11304, so the full-screen open below no longer has a nonce to match. What "Open my
-> Kosmos" does in the current app is open on #11310.
+With no saved session the app shows its own sign-in; with one it opens on its Agents tab, with
+the front door, `login.kosmosplus.com`, loaded in the WebView behind it. Nothing per-user
+is built into it. Each person's board lives on their own address, `<name>.kosmosplus.com`.
+Tapping "Open my Kosmos" on the sign-in page opens that address **inside the app**, in
+the same WebView: `ShellLink.isOurs` keeps the coordinator and the person's own Macs in
+the app, and sends any other site to the browser.
 
-The app starts at the front door, `login.kosmosplus.com`, and nothing per-user is
-built into it. But each person's board lives on their own address,
-`<name>.kosmosplus.com`, and a TWA trusts only the origin it was launched with, so
-following a link there from the sign-in page would show Chrome's URL bar.
+The host rule is `ShellLoad.isMacHost`, the same one-label rule as the iOS app and the
+board's `sw.js`: exactly one RFC 1123 label directly under the coordinator's domain,
+ASCII only, no punycode. The two apps also refuse the coordinator itself; `sw.js` cannot,
+because the board does not know it.
 
-So the sign-in page hands the address to the app instead. When it runs inside this
-app and the person taps "Open my Kosmos", it gets its usual short-lived handoff token
-and navigates to an `intent://` link for this package (scheme `kosmos-open`, extras
-`address`, `addresses`, `kst`, `nonce`, and `agent` after a notification tap).
-`OpenAddressActivity` receives it and launches a new
-TWA at `https://<name>.kosmosplus.com/#kst=<token>` with
-`setAdditionalTrustedOrigins` listing that address (and the account's other valid
-addresses). Chrome then verifies each one against its own
-`/.well-known/assetlinks.json`, which every Mac serves since kosmos-relay #161.
+**Removed in #11310.** The browser-based app could not show the board without an address
+bar unless the page handed the address back to it, so the page sent an `intent://` link
+(scheme `kosmos-open`) carrying a one-time code to `OpenAddressActivity`. The page hands
+off only when it holds that code. Nothing has given it one since the native shell, so the
+tap never reached that activity. The activity, its link and its address rule are gone; an
+`intent:` link in the WebView opens nothing, and the old saved code is deleted when the
+app starts (`OldHandoffNonce`).
 
-After a notification tap (#4171) the page also passes `agent`, the session id of the agent the
-notification was about, and the app opens the board's agent deep link instead,
-`https://<name>.kosmosplus.com/?tab=detail&agent=<session>#kst=<token>`, the same link web push and
-the iOS app open. The app checks the session against the same rule as `web/sw.js` `TAP_SESSION`
-(`^[a-z0-9][a-z0-9_-]{0,63}$`). One that fails is dropped and the board home opens: a bad agent
-never refuses the address. To try it by hand, add `--es agent <session>` to the `am start` below.
-
-Any web page or app can fire that intent, so the app binds it to its own launch:
-the old TWA launcher put a fresh per-launch nonce in the sign-in page's launch
-URL (`#kosmos-app=<hex>`), the page sent it back, and only a matching nonce opens the
-address as a TWA; any other choice opens in a plain Custom Tab. That launcher was removed
-in #11304, so nothing saves a nonce now. Adding the address as a
-trusted origin would not be enough: Chrome verifies a TWA's launch address against its
-own `assetlinks.json`, and every Mac's vouches for this app. The page hands off only
-when it holds a nonce, so an older app keeps the web behaviour.
-`AddressChoice` also checks every host with the same
-one-label rule as the iOS app and the board's `sw.js`: exactly one RFC 1123 label
-directly under the coordinator's domain, ASCII only, no punycode, never the
-coordinator itself. A chosen address that fails, or is not among the account's
-addresses, or comes with a malformed token, is ignored and the sign-in page stays as it was. The rule
-is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
-
-If Chrome refuses to follow the `intent://` link, the page notices it is still on
-screen after a moment, says so, and the next tap opens the address in the browser view
-with the URL bar.
-
-**Reported from a device on 2026-10-13** (a Play-installed copy, relayed on #4761):
-"Open my Kosmos" opened the board full screen with no URL bar. Not separately measured:
-`statements:list` for the phone owner's own address, and which release their Mac ran (not
-recorded). A stand-in, not the phone owner's address: Google's `statements:list` for the
-review account's address used on #2854 lists both keys (read 2026-12-05 UTC). An
-upload-key-signed copy showed the URL bar on an emulator on 2026-10-10 (#2854), although
-that address served both keys and Google reported it linked; the cause was not isolated,
-so a full-screen open is shown for a Play install only.
-
-**Not yet seen on a device:**
-- What Back does from the board, and whether repeated opens stack boards in the task.
-- Turning the phone while the board is opening opens it once, not twice.
-- An open without this app's nonce (for example `adb shell am start -a
-  android.intent.action.VIEW -d 'kosmos-open://open' --es address <name>.kosmosplus.com
-  --es addresses <name>.kosmosplus.com --es kst x`) shows a Custom Tab with the URL bar.
-- A refused open (the `kosmos-open` command above with `--es address evil.example.com`) does
-  nothing.
+**Seen on an Android 15 emulator** (2026-12-16, recorded on #11310): the tap opened the
+board in the app, also with an old code saved. That was the app's own link handling,
+session script and page bridge in a small test screen, with made-up account answers and
+the network off. Not yet seen: the same tap in the app's main screen with a signed-in
+account, on an emulator or a phone.
 
 ## Performance measurements
 
@@ -424,8 +384,6 @@ and delegation needs the coordinator to serve `assetlinks.json` (above).
 bar, because Chrome owns the tap: `notificationclick` runs in Chrome and calls
 `clients.openWindow`, which carries none of this app's nonce, so the address opens in plain Chrome
 (#4140). Measured on the API 35 Moto emulator on 2026-09-27. kosmos-relay #174 (merged, live with
-the next coordinator deploy and, for its Mac half, the next Mac release) sends the tap through this
-app instead: the sign-in page opens in the app, and "Open my Kosmos" hands the address and agent to
-`OpenAddressActivity`, which should open it full screen. The URL it opens is measured (#4171;
-`evidence/tap-agent-4171/`); a plain "Open my Kosmos" (no notification tap) was reported full screen
-from a Play-installed copy on 2026-10-13 (#4761).
+the next coordinator deploy and, for its Mac half, the next Mac release) sent the tap through the
+browser-based app instead: the sign-in page opened in that app, and "Open my Kosmos" handed the address
+and agent to `OpenAddressActivity` (#4171; `evidence/tap-agent-4171/`), which #11310 removed.

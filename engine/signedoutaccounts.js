@@ -136,7 +136,10 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
     const shown = r.usedBy.slice(0, SHOWN_AGENTS).join(', ')
       + (r.usedBy.length > SHOWN_AGENTS ? ' and ' + (r.usedBy.length - SHOWN_AGENTS) + ' more' : '');
     const who = shown + (r.usedBy.length === 1 ? ' uses' : ' use') + ' it';
-    const fix = ' To fix it, add the key or sign in again in Settings > AI Models.';
+    // kosmos#11414: a new account never takes a folder agents still use, so the way out that always works is the move.
+    const one = r.usedBy.length === 1;   // one agent is named; several are "them", each moved from its own page
+    const fix = ' To fix it, move ' + (one ? shown : 'them') + ' to another account, in AI Settings on '
+      + (one ? 'its' : 'each agent\u2019s') + ' page. You can add one in Settings > AI Models.';
     return {
       ...r,
       connection: connectionOf(r, who, fix),

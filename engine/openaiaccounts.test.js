@@ -95,11 +95,50 @@ test('what is not a key is refused before anything runs', () => {
 });
 
 /* ── add-time live validation (#1315) ────────────────────────────────────
-   addWithKeyLive = the local add (addWithKey) plus the SAME live check the
-   badge uses, so a dead key is refused at ENTRY rather than accepted and shown
-   not-connected later. The fetcher seam stands in for /v1/models; the walk
-   through addWithKey still uses FAKE_CODEX, so the key genuinely lands in
-   auth.json and checkLive reads it back. */
+   addWithKeyLive = the SAME live check the badge uses, then the local add
+   (addWithKey), so a dead key is refused at ENTRY rather than accepted and shown
+   not-connected later. The fetcher seam stands in for /v1/models; addWithKey
+   still uses FAKE_CODEX, so an accepted key genuinely lands in auth.json. */
+
+test('#11421: while OpenAI is asked, nothing is made and no account is listed', async () => {
+  const home = () => fs.readdirSync(SANDBOX).filter((n) => n.startsWith('.codex-')).sort();
+  const before = home();
+  const listed = openai.list().length;
+  let during = null;
+  openai.setFetcher(async () => { during = { home: home(), listed: openai.list().length }; return { status: 200, body: { data: [] } }; });
+  try {
+    const out = await openai.addWithKeyLive({ key: 'sk-proj-keyfirstkeyfirstKYF1', label: 'keyfirst', codexBin: FAKE_CODEX });
+    assert.equal(out.ok, true, out.because);
+    assert.deepEqual(during, { home: before, listed }, 'the account was there before OpenAI had answered');
+    assert.equal(openai.list().length, listed + 1, 'CONTROL: the accepted account is listed');
+  } finally { openai.setFetcher(null); }
+});
+
+test('#11421: a name taken while OpenAI is asked is refused, and the account that took it keeps its key', async () => {
+  const first = 'sk-proj-firstfirstfirstFRST';
+  openai.setFetcher(async () => {
+    assert.equal(openai.addWithKey({ key: first, label: 'raced', codexBin: FAKE_CODEX }).ok, true, 'CONTROL: the other add went in');
+    return { status: 200, body: { data: [] } };
+  });
+  try {
+    const out = await openai.addWithKeyLive({ key: 'sk-proj-secondsecondSCND', label: 'raced', codexBin: FAKE_CODEX });
+    assert.equal(out.ok, false);
+    assert.match(out.because, /already an OpenAI account by that name/);
+    assert.equal(JSON.parse(fs.readFileSync(nodePath.join(SANDBOX, '.codex-raced', 'auth.json'), 'utf8')).OPENAI_API_KEY, first);
+  } finally { openai.setFetcher(null); }
+});
+
+test('#11421: a refused key leaves a signed-out account exactly as it was, its typed name included', async () => {
+  const dir = nodePath.join(SANDBOX, '.codex-kept-name');
+  fs.mkdirSync(dir);
+  openai.writeName(dir, 'Kept Name');
+  openai.setFetcher(async () => ({ status: 401, body: { error: { code: 'invalid_api_key' } } }));
+  try {
+    const out = await openai.addWithKeyLive({ key: 'sk-proj-deadkeptnameDEAD', label: 'kept-name', codexBin: FAKE_CODEX });
+    assert.equal(out.ok, false);
+    assert.equal(openai.readName(dir), 'Kept Name');
+  } finally { openai.setFetcher(null); }
+});
 
 test('#1315: a key OpenAI positively rejects (invalid_api_key) is refused at add, and no account is left behind', async () => {
   const before = fs.readdirSync(SANDBOX).filter((n) => n.startsWith('.codex-')).sort();
@@ -210,6 +249,22 @@ test('#2140 accountModels CONTROL: a 200 with a chat model still returns ok (the
   assert.ok(out.models.some((m) => /gpt-4o/i.test((m && (m.label || m.arg || m.key)) || '')), 'the good path must still list the account model');
 });
 
+test('#11421: a key whose name is taken, or with no codex to store it, is refused without being sent to OpenAI', async () => {
+  const dir = nodePath.join(SANDBOX, '.codex-takenfirst');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(nodePath.join(dir, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"sk-first"}');
+  let asked = 0;
+  openai.setFetcher(async () => { asked += 1; return { status: 200, body: { data: [] } }; });
+  try {
+    const key = 'sk-proj-takenfirst0000000000';
+    const taken = await openai.addWithKeyLive({ key, label: 'takenfirst', codexBin: FAKE_CODEX });
+    assert.match(taken.because, /already an OpenAI account by that name/);
+    const noRunner = await openai.addWithKeyLive({ key, label: 'norunnerfirst', codexBin: nodePath.join(SANDBOX, 'no-such-codex') });
+    assert.match(noRunner.because, /could not find the OpenAI runner/);
+    assert.equal(asked, 0, 'a key that could not be added was sent to OpenAI');
+  } finally { openai.setFetcher(null); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('#1315: a locally-invalid add (bad shape) passes straight through and never asks OpenAI', async () => {
   let asked = false;
   openai.setFetcher(async () => { asked = true; return { status: 200, body: { data: [] } }; });
@@ -221,26 +276,23 @@ test('#1315: a locally-invalid add (bad shape) passes straight through and never
   } finally { openai.setFetcher(null); }
 });
 
-test('#1315: a key codex itself refuses locally is refused, and OpenAI is never asked', async () => {
-  let asked = false;
-  openai.setFetcher(async () => { asked = true; return { status: 200, body: { data: [] } }; });
+test('#1315: a key codex itself refuses locally is refused, and no account is left behind', async () => {
+  // #11421: OpenAI is asked first now, so codex's own refusal comes after a good answer.
+  const before = fs.readdirSync(SANDBOX).filter((n) => n.startsWith('.codex-')).sort();
+  openai.setFetcher(async () => ({ status: 200, body: { data: [] } }));
   try {
     // FAKE_CODEX exits non-zero on any key containing "bad".
     const out = await openai.addWithKeyLive({ key: 'sk-proj-this-is-a-bad-key-for-sure', label: 'localbad-add', codexBin: FAKE_CODEX });
     assert.equal(out.ok, false);
     assert.match(out.because, /did not accept that key/);
-    assert.equal(asked, false, 'the live check ran after the local add already failed');
+    assert.deepEqual(fs.readdirSync(SANDBOX).filter((n) => n.startsWith('.codex-')).sort(), before, 'a refused add littered a directory');
   } finally { openai.setFetcher(null); }
 });
 
-test('#1315: a live-rejected add into a PRE-EXISTING dir removes only its own auth.json, never the dir or its other contents', async () => {
-  /* 🛑 THE CLEANUP MUST HONOUR addWithKey's OWN GUARD. addWithKey removes the
-     whole directory on failure only when it CREATED it (madeDir); it can succeed
-     into a pre-existing `.codex-<label>` that merely lacked an auth.json and holds
-     other files. A live rejection must not recursively delete that directory.
-     Here: seed a pre-existing labelled dir with a decoy file (no auth.json), add
-     with a key OpenAI rejects, and assert the decoy + the dir survive and only the
-     auth.json this add wrote is gone. */
+test('#1315: a live-rejected add into a PRE-EXISTING dir leaves the dir and its contents alone', async () => {
+  /* A pre-existing `.codex-<label>` can lack an auth.json and hold other files. A
+     rejected key must leave it alone: the decoy and the dir survive, and no
+     auth.json appears. */
   const preDir = nodePath.join(SANDBOX, '.codex-preexisting');
   fs.mkdirSync(preDir, { recursive: true });
   const decoy = nodePath.join(preDir, 'keep-me.txt');
@@ -1188,20 +1240,18 @@ test('#2095: addWithKey with no label leaves name null (a work-slot account is n
   assert.equal(out.account.name, null, 'an auto-slotted account has no human-chosen name');
 });
 
-test('#2095: a live-rejected add into a REUSED auth-less dir cleans up the name sidecar (no stale-name leak)', async () => {
-  // Pre-create an auth-less labelled dir so addWithKey succeeds into it with
-  // madeDir=false (the undo path that removes files rather than the whole dir).
+test('#2095: a live-rejected add into a REUSED auth-less dir writes no name sidecar (no stale-name leak)', async () => {
+  // An auth-less labelled dir that is already there, so the add would go into it.
   const dir = nodePath.join(SANDBOX, '.codex-reusename');
   fs.mkdirSync(dir, { recursive: true });
   openai.setFetcher(async () => ({ status: 401, body: { error: { code: 'invalid_api_key' } } }));
   try {
     const out = await openai.addWithKeyLive({ key: 'sk-proj-deadnamedkeyDEAD', label: 'reusename', codexBin: FAKE_CODEX });
     assert.equal(out.ok, false);
-    // The load-bearing assertion: the name sidecar must be gone on undo. If it
-    // lingered, nextWorkDir would later reuse this auth-less slot and rowFor would
-    // read this dead account's typed name onto a DIFFERENT account.
-    assert.equal(fs.existsSync(nodePath.join(dir, '.kosmos-name')), false, 'the orphaned name file must be cleaned up on undo');
-    assert.equal(fs.existsSync(nodePath.join(dir, 'auth.json')), false, 'the auth.json must be cleaned up on undo');
+    // The load-bearing assertion: no name sidecar. If one were left, nextWorkDir would later reuse this auth-less slot
+    // and rowFor would read this dead account's typed name onto a DIFFERENT account.
+    assert.equal(fs.existsSync(nodePath.join(dir, '.kosmos-name')), false, 'a rejected key must leave no name file');
+    assert.equal(fs.existsSync(nodePath.join(dir, 'auth.json')), false, 'a rejected key must leave no auth.json');
     assert.equal(openai.readName(dir), null);
   } finally { openai.setFetcher(null); }
 });
@@ -1225,15 +1275,13 @@ test('#2095: the clamp is code-point-safe (an emoji at the boundary is not split
   assert.equal([...got].length, 120, 'clamped to exactly 120 code points (119 + the whole emoji)');
 });
 
-test('#2095: a made-dir live-rejection removes the whole dir including the name file (belt-and-suspenders)', async () => {
-  // The higher-stakes branch: addWithKey CREATED the dir (madeDir=true), so undo
-  // rmSyncs the whole dir recursively -- the name file goes with it.
+test('#2095: a live-rejected add under a new name leaves no dir and no name file', async () => {
   openai.setFetcher(async () => ({ status: 401, body: { error: { code: 'invalid_api_key' } } }));
   try {
     const out = await openai.addWithKeyLive({ key: 'sk-proj-madedirdeadMADE', label: 'madedirdead', codexBin: FAKE_CODEX });
     assert.equal(out.ok, false);
     const dir = nodePath.join(SANDBOX, '.codex-madedirdead');
-    assert.equal(fs.existsSync(dir), false, 'the whole made dir is gone, so no orphaned name file');
+    assert.equal(fs.existsSync(dir), false, 'no dir, so no orphaned name file');
     assert.equal(openai.readName(dir), null);
   } finally { openai.setFetcher(null); }
 });

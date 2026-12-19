@@ -49,7 +49,7 @@ test('#5948: a named account folder an agent uses, with no listed row, comes bac
   assert.deepEqual([r.provider, r.providerName, r.dir, r.label, r.signedOut], ['xai', 'Grok', H('.grok-work'), 'work', true]);
   assert.deepEqual(r.usedBy, ['Gk', 'Gk Two']);
   assert.deepEqual([r.connection.state, r.connection.badge], ['none', 'signed_out']);
-  assert.match(r.connection.because, /no longer on this computer, and Gk, Gk Two use it\. To fix it, add the key or sign in again in Settings > AI Models\.$/);
+  assert.match(r.connection.because, /no longer on this computer, and Gk, Gk Two use it\. To fix it, move them to another account, in AI Settings on each agent\u2019s page\. You can add one in Settings > AI Models\.$/);
 });
 
 test('#5948 CONTROLS: a listed folder, a default-account agent, a Claude agent and an unknown runner add nothing', () => {
@@ -74,7 +74,7 @@ test('#5948: a signed-out row carries the folder\'s chosen name, and a throwing 
 test('#5948: kosmos accounts prints the signed-out accounts after the listed ones; with none listed it no longer says none are set up', () => {
   const gone = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName);
   const both = answer(200, { accounts: [{ providerName: 'Claude', email: 'a@example.com', connection: { state: 'connected' } }], unlistedAccounts: gone });
-  assert.deepEqual(both.lines, ['Claude: a@example.com: signed in', 'Grok: work: not signed in: its sign-in or key is no longer on this computer, and Gk uses it. To fix it, add the key or sign in again in Settings > AI Models.']);
+  assert.deepEqual(both.lines, ['Claude: a@example.com: signed in', 'Grok: work: not signed in: its sign-in or key is no longer on this computer, and Gk uses it. To fix it, move Gk to another account, in AI Settings on its page. You can add one in Settings > AI Models.']);
   const only = answer(200, { accounts: [], unlistedAccounts: gone });
   assert.equal(only.lines.length, 1);
   assert.match(only.lines[0], /^Grok: work: not signed in/);

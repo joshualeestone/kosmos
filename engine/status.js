@@ -1795,7 +1795,18 @@ function capturePane(target, lines = CAPTURE_LINES) {
      a pane is split or a prompt is longer than its pane. */
   return sh(tmuxBin(), captureArgs(target, lines));
 }
-function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', target, '-S', `-${lines}`]; }
+/* kosmos#10819: a pane's target exactly as tmux must read it. A row's target is `<session>:<window>.<pane>`, and that
+   spelling falls back to a PREFIX match when no session has exactly that name (measured on tmux 3.5a and 3.7c): with
+   "sam" just closed, `capture-pane -t sam:0.0` reads "samantha"'s screen, or a window called sam in another session.
+   `=` in front makes it exact ("can't find session"), the form engine/chat.js has always sent. A target that is already
+   exact (`=...`) or an id (`%pane`, `@window`, `$session`) is left as it is. A bare session name gets `=name:`, since
+   pane commands reject `=name` ("can't find pane"). */
+function exactPane(target) {
+  const t = String(target);
+  if (/^=|^[%@$]\d+$/.test(t)) return t;
+  return t.includes(':') ? '=' + t : '=' + t + ':';
+}
+function captureArgs(target, lines) { return ['capture-pane', '-p', '-J', '-t', exactPane(target), '-S', `-${lines}`]; }
 
 /* ── #6249: text left in a Claude Code agent's input box ─────────────────── */
 /* kosmos#7693: one blocking capture per agent held the board's only thread for seconds on a busy computer, long enough that
@@ -1965,6 +1976,10 @@ function visibleWithoutDim(line, dimIn = false, state = null) {
 /* #6256 item 7: the rule under the box is found on the row's raw text (every escape removed, dim kept), so a theme
    that drew the rule dim still ends the box there rather than merging the footer into it. */
 const rawRow = (line) => String(line).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, '');
+/* kosmos#11430: where Claude Code draws its own cursor, the first letter of a suggestion in its empty box is drawn inverse,
+   with the rest dim right after it. That letter is the suggestion's. Only the box's first letter: further on it can be a
+   typed one, with a dim hint after it, and typed text must never be lost. */
+const CURSOR_ON_SUGGESTION = /^((?:\x1b\[[0-9;:]*m)*❯[ \u00a0](?:\x1b\[[0-9;:]*m)*\x1b\[(?:0;)?7m(?:\x1b\[[0-9;:]*m)*)[^\x1b](?=\x1b\[(?:0;)?2m)/u;
 /* kosmos#6436: { rows: true } also answers how many rows the box draws (a scrolled box draws the pane's most).
    kosmos#11311: a box with an end out of sight answers its visible rows, and "↓ 5 more" for rows hidden below, with `cut: true`. */
 function composerText(ansi, opts) {
@@ -1983,7 +1998,7 @@ function composerText(ansi, opts) {
   /* Review 2: the carry restarts at a row that begins with the box's ❯ (tmux would have written the dim-off before a
      ❯ drawn plain), so a dim run left open higher in the scrollback can never make typed text in the box read as empty
      (the dangerous direction: an empty-looking box is pasted into). */
-  const rows = lines.map((line) => visibleWithoutDim(line, rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
+  const rows = lines.map((line) => visibleWithoutDim(line.replace(CURSOR_ON_SUGGESTION, '$1'), rawRow(line).startsWith('\u276f') ? false : carry.dim, carry));
   let at = -1;
   for (let i = 0; i < rows.length; i += 1) if (rows[i].startsWith('❯ ') || rows[i] === '❯') at = i;
   if (at < 0) return { ok: false };
@@ -2087,14 +2102,14 @@ let ansiCapture = null;
 function setAnsiCapture(fn) { ansiCapture = typeof fn === 'function' ? fn : null; }
 function captureAnsi(target) {
   if (ansiCapture) return ansiCapture(target);
-  return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  return sh(tmuxBin(), ['capture-pane', '-e', '-p', '-t', exactPane(target), '-S', '-200']);
 }
 /* kosmos#9948: the pid of the process a pane runs, '' when it cannot be read. A restart puts a new one there, so a screen
    read under a different pid is the new session's, never the old one's last frame. Same seam as the capture. */
 let panePidRead = null;
 function setPanePidRead(fn) { panePidRead = typeof fn === 'function' ? fn : null; }
 function panePid(target) {
-  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const got = panePidRead ? panePidRead(target) : sh(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const pid = String(got == null ? '' : got).trim();
   return /^\d+$/.test(pid) ? pid : '';
 }
@@ -2102,13 +2117,13 @@ function panePid(target) {
    for the several-agents account move, which watches one new session after another. Same seams as the reads above. */
 async function captureAnsiAsync(target) {
   if (ansiCapture) return ansiCapture(target);
-  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', target, '-S', '-200']);
+  const got = await shDetailAsync(tmuxBin(), ['capture-pane', '-e', '-p', '-t', exactPane(target), '-S', '-200']);
   return got && got.ran && got.status === 0 ? got.out : null;
 }
 async function panePidAsync(target) {
   let got;
   if (panePidRead) got = panePidRead(target);
-  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
+  else { const r = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']); got = r && r.ran && r.status === 0 ? r.out : ''; }
   const pid = String(got == null ? '' : got).trim();
   return /^\d+$/.test(pid) ? pid : '';
 }
@@ -8336,7 +8351,7 @@ function rootFromPsEnv(text) {
    this pane (its `tmux` ends in the pane's id), and was written within two minutes of the process's start. */
 async function paneSessionReadAsync(target) {
   try {
-    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', String(target), '#{pane_pid} #{pane_id}']);
+    const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid} #{pane_id}']);
     if (!d.ran || d.status !== 0) return null;
     const [pid, paneId] = String(d.out).trim().split(/\s+/);
     if (!/^\d+$/.test(pid || '') || !/^%\d+$/.test(paneId || '')) return null;
@@ -11127,6 +11142,19 @@ function signInLineOld(pane, dir, now, liveAuth) {
   const at = require('./oldsigninline').refusedAt(proc);
   return at !== null && at < after;
 }
+/* kosmos#11433: the same moment (a re-check of a HEALTHY account under way) for an agent that has answered since: the last
+   thing its Stop hook said is that a turn ended, and a refused turn ends in StopFailure instead (measured, 2.1.351). So the
+   refusal still on its screen is from before that answer. A turn now under way says nothing, and the line stands. Nor does
+   a Stop count unless its transcript still ends in an answer: the report of a later refusal may have been lost. Which login
+   the process reads does not matter here: it has answered with it. */
+function answeredSinceRefusal(pane, dir, now, liveAuth) {
+  if (liveAuth !== require('./authprobe').UNCHECKED || String(pane.runner || 'claude') !== 'claude') return false;
+  if (!require('./authprobe').lastSettledHealthy(dir, now)) return false;
+  const last = selfreport.read(pane.name);
+  if (!(last.found === true && last.state === 'idle' && last.by === 'auto' && last.because === selfreport.TURN_END_TEXT)) return false;
+  const proc = paneLogin(pane, now);
+  return !!proc && require('./oldsigninline').answeredLast(proc);
+}
 /* The Claude process in this pane and the login it uses, { pid, ccd }, or null until known. Asked once per run of the agent
    (the instance the supervisor stamps on its session; none: never), one ask at a time, and again after PANE_LOGIN_RETRY_MS
    when it could not be told. */
@@ -11147,7 +11175,7 @@ function paneLogin(pane, now) {
 }
 async function readPaneLogin(target) {
   if (paneSource || process.platform === 'win32') return null;   // an injected roster has no real pane behind it
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const pid = d.ran && d.status === 0 ? String(d.out).trim() : '';
   if (!/^\d+$/.test(pid)) return null;
   const args = await shDetailAsync('ps', ['ww', '-o', 'command=', '-p', pid]);
@@ -11163,7 +11191,7 @@ async function readPaneLogin(target) {
 async function paneAccountRead(target) {
   if (paneSource || process.platform === 'win32') return { none: true };   // no real pane behind it
   const ok = (d) => d.ran && d.status === 0;
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   const panePid = ok(d) ? String(d.out).trim() : '';
   if (!/^\d+$/.test(panePid)) return null;
   const table = await shDetailAsync('ps', ['-eo', 'pid=,ppid=,command=']);   // runningas.js's own read
@@ -11199,7 +11227,7 @@ async function paneAccountRead(target) {
  * default account even when CCD is set: the #2129 class). kosmos#7194: pid says which process was read, for the
  * board log; the program's name is read from that pid only when a line is written (paneProgOf). */
 function paneCcdRead(target) {
-  const d = shDetail(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = shDetail(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   if (!d.ran || d.status !== 0) return { ccd: undefined, pid: null };
   const pid = String(d.out).trim();
   if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };
@@ -11235,7 +11263,7 @@ function envSeenInPs(text) {
 /* kosmos#9486 slice 3: the same read without holding the board, for GET /api/status's snapshot (12-01: a login-expiry
    display-message held it 1.3 s inside that snapshot). Same answers as paneCcdRead. */
 async function paneCcdReadAsync(target) {
-  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', exactPane(target), '#{pane_pid}']);
   if (!d.ran || d.status !== 0) return { ccd: undefined, pid: null };
   const pid = String(d.out).trim();
   if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };
@@ -11703,7 +11731,7 @@ function snapshot() {
          evidence about the login now, so while a re-check of a HEALTHY account is under way (UNCHECKED) it stays cleared: no
          card flicker, no refusal recorded. A check that says signed out, or could not tell, is the last one settled then,
          and stands. */
-      try { if (probedDir !== undefined && signInLineOld(pane, probedDir, now, liveAuth)) liveAuth = LIVE_AUTH_HEALTHY; } catch { /* the check's own answer stands: never the tick */ }
+      try { if (probedDir !== undefined && (signInLineOld(pane, probedDir, now, liveAuth) || answeredSinceRefusal(pane, probedDir, now, liveAuth))) liveAuth = LIVE_AUTH_HEALTHY; } catch { /* the check's own answer stands: never the tick */ }
       /* #7369 review 3: a Windows refusal is remembered as cleared only by a HEALTHY check that BEGAN after it (a cached
          HEALTHY from before a new sign-out must not hide it for good); reconcileReport reads this. */
       if (typeof scrapedStatus.authSince === 'string' && probedDir !== undefined) {

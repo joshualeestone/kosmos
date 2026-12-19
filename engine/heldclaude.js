@@ -8,6 +8,11 @@
      claude-held/current            the version to run, one line, digits and dots only
      claude-held/<version>/claude   that version's program
      claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
+     claude-held/no-update-settings.json, settings/<name>.json  the settings file a held start is given (noUpdateSettings)
+     claude-held/refresh.json       the last fetch of a checked version, and .fetch-* while one downloads (engine/heldfetch.js)
+     claude-held/newer.json         when a newer Claude Code than the held one was first seen (heldfetch.js, the 3-day limit)
+     claude-held/required.json      the version Anthropic asked for when it refused a held copy (slice 3b, markRequired)
+     claude-held/follow.json        the agents that use the person's own copy even with the hold on (slice 4a, setFollow)
 
    🛑 The updater is kept off in two layers. The supervisor sets DISABLE_AUTOUPDATER=1 on every pane whose program lives
    in a claude-held folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path; and every held start is given
@@ -43,7 +48,9 @@ const WHY = {
   FAILED: 'could-not-pick',           // the pick itself failed; the person's own copy started
   NO_SETTINGS: 'held-settings-not-written',  // the settings file that keeps the updater off could not be written
   ARGS_SHAPE: 'held-args-unexpected', // the agent's own arguments are in a shape the settings merge does not take
+  BELOW_REQUIRED: 'held-below-required',   // Anthropic refused the held version ("is required to continue"; slice 3b)
   UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
+  FOLLOW: 'follows-newest',           // the person chose, for this agent, their own Claude Code, which updates itself (slice 4a)
 };
 
 function root(env = process.env, platform = process.platform) {
@@ -65,6 +72,58 @@ function currentVersion(r) {
   return VERSION.test(v) ? v : null;   // never a path: a pointer like ../x cannot leave the folder
 }
 
+const parts = (v) => v.split('.').map(Number);
+function cmp(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+}
+
+/* kosmos#10781 slice 3b. Claude Code reads a minimum version from Anthropic at every start and, when it is older,
+   prints the lines below and exits with code 1 (measured on Claude Code 1.0.100's source; 2.1.353 carries the same
+   words). A held copy would then be started again and refused again, for as long as the hold lasts. So, when the
+   agent's pane-died hook kept its screen (bin/agent-supervisor.sh arm_death_record; a start whose hook never ran keeps
+   none, and is not caught), the next start hands it to `required`, which records the version asked for; the pick
+   then starts the person's own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
+     It looks like your version of Claude Code (2.1.353) needs an update.
+     A newer version (2.1.360 or higher) is required to continue.
+   Only this wording: an organisation's own minimum or maximum (requiredMinimumVersion, "required by your organization")
+   is a policy that moving up could break, so it is not read here. The refusal must be the last thing on the screen
+   (its lines among the last TAIL non-blank ones), and when `held` is given the version it names must be that one, so
+   the same words shown by the agent's own work (a diff, a test, this file) do not count. */
+const REFUSED = /version of Claude Code \((\d+\.\d+\.\d+)\) needs an update\. A newer version \((\d+\.\d+\.\d+) or higher\) is required to continue/g;
+const TAIL = 12;
+function screenRequires(text, held) {
+  const lines = String(text == null ? '' : text).split('\n').filter((l) => l.trim());
+  const flat = lines.slice(-TAIL).join(' ').replace(/\s+/g, ' ');   // the refusal is several lines; tmux -J has joined wrapped ones
+  const all = [...flat.matchAll(REFUSED)];
+  if (!all.length) return null;
+  const [, named, ask] = all[all.length - 1];   // the last refusal, its named and asked versions from the same message
+  if (held !== undefined && named !== held) return null;
+  return cmp(ask, held || '0') > 0 ? ask : null;
+}
+const THREE = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;   // heldfetch's VERSION: the only shape it can fetch
+/* The version Anthropic last asked for, or null (none, unreadable, or not a three-part version). */
+const REQUIRED_DAYS = 7;   // an ask older than this is not read: a real one is recorded again by the next refused start
+function requiredVersion(r, now = Date.now()) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(r, 'required.json'), 'utf8'));
+    const v = String(j.version);
+    const at = Date.parse(j.at);
+    if (!Number.isFinite(at) || now - at > REQUIRED_DAYS * 86400000) return null;
+    return THREE.test(v) ? v : null;
+  } catch { return null; }
+}
+/* Records it, keeping the higher of this and any earlier ask. Only while the hold is on: a board that never holds
+   gains no files. -> true when written or already recorded. */
+function markRequired(r, v, now = Date.now()) {
+  if (!THREE.test(String(v)) || !isOn(r)) return false;
+  const had = requiredVersion(r, now);
+  if (had && cmp(had, v) >= 0) return true;
+  try { save(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(now).toISOString() }) + '\n', 0o600); return true; }
+  catch { return false; }
+}
+
 // #1616: the fleet's one answer to "can this path be started" (a folder or a file with no exec bit is not).
 function runnable(p) {
   try { return require('./runners').isRunnable(p); } catch { return false; }
@@ -81,12 +140,47 @@ function save(f, text, mode) { require('./securewrite').writeSecret(f, text, mod
 function pick(own, opts = {}) {
   const r = opts.root || root();
   if (!isOn(r)) return { bin: own, copy: 'own', version: null, why: WHY.OFF };
+  // Before the held copy is looked at, so an agent that follows the newest never depends on it being usable.
+  // A named world's session (name+world) follows its agent's choice: the choice is made on the agent, not per world.
+  // An agent's own name never holds a '+' (create.NAME_RE), so the part before it is the agent.
+  if (opts.name && follows(String(opts.name).split('+')[0], { root: r })) return { bin: own, copy: 'own', version: null, why: WHY.FOLLOW };
   const v = currentVersion(r);
   if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
   const bin = path.join(r, v, 'claude');
   if (missing(bin)) return { bin: own, copy: 'own', version: v, why: WHY.MISSING };
   if (!runnable(bin)) return { bin: own, copy: 'own', version: v, why: WHY.NOT_RUNNABLE };
+  const need = requiredVersion(r);
+  if (need && cmp(v, need) < 0) return { bin: own, copy: 'own', version: v, why: WHY.BELOW_REQUIRED };
   return { bin, copy: 'held', version: v, why: WHY.HELD };
+}
+
+/* kosmos#10781 slice 4a: the agents the person chose to keep on their own Claude Code, in the held folder's
+   follow.json: { "agents": [names] }. */
+const FOLLOW_FILE = 'follow.json';
+function followList(r) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(r, FOLLOW_FILE), 'utf8'));
+    return Array.isArray(j.agents) ? j.agents.filter((n) => typeof n === 'string' && NAME.test(n)) : [];
+  } catch { return []; }
+}
+// An unreadable follow.json reads as nobody (followList), so the next write starts it afresh.
+// The one write, sorted. Read, change, write, with no lock.
+function writeFollow(r, names) {
+  if (!names.length) { fs.rmSync(path.join(r, FOLLOW_FILE), { force: true }); return; }
+  save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: [...names].sort() }) + '\n', 0o600);
+}
+function follows(name, opts = {}) {
+  return typeof name === 'string' && NAME.test(name) && followList(opts.root || root()).includes(name);
+}
+/* -> true when the file says what was asked (already so, or written); false for a bad name, the hold off, or a failed
+   save. Removing the last name removes the file. */
+function setFollow(name, on, opts = {}) {
+  const r = opts.root || root();
+  if (typeof name !== 'string' || !NAME.test(name) || !isOn(r)) return false;
+  const had = followList(r);
+  const next = on ? [...new Set([...had, name])] : had.filter((n) => n !== name);
+  if (next.length === had.length && next.every((n, i) => n === had[i])) return true;
+  try { writeFollow(r, next); return true; } catch { return false; }
 }
 
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
@@ -126,6 +220,18 @@ function forget(name, opts = {}) {
   if (!f) return false;
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
+}
+/* The agent's follow-the-newest choice goes (whatever the hold's state). Called when what is left of a removed agent
+   is deleted and when a new agent takes the name, never at removal itself, which Put back can undo. Best effort: false
+   when the file could not be changed. Exact names only, so a world session's name never clears its agent's choice. */
+function dropFollow(name, opts = {}) {
+  if (typeof name !== 'string' || !NAME.test(name)) return false;
+  try {
+    const r = opts.root || root();
+    const had = followList(r);
+    if (had.includes(name)) writeFollow(r, had.filter((n) => n !== name));
+    return true;
+  } catch { return false; }
 }
 /* Written at each start. Best effort: a start never fails over it. */
 function record(name, got, opts = {}) {
@@ -187,7 +293,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine };
+module.exports = { follows, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
@@ -200,6 +306,7 @@ if (require.main === module && process.argv[2] === 'pick') {
   if (!own) process.exit(0);
   const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
+  opts.name = name;   // slice 4a: pick honours this agent's follow-the-newest choice
   // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
   try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
   // The agent's own arguments in a shape the merge does not take (the supervisor says odd): own copy, nothing written.
@@ -209,4 +316,20 @@ if (require.main === module && process.argv[2] === 'pick') {
   if (got.copy === 'held' && !settings) got = { bin: own, copy: 'own', version: got.version, why: WHY.NO_SETTINGS };
   if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
   process.stdout.write('BIN ' + got.bin + '\n' + (settings ? 'SETTINGS ' + settings + '\n' : ''));
+}
+
+/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <agent> <held folder>
+   Records the version Anthropic asked for when the screen is its refusal of the held version this agent last started
+   (its record says so); silent either way. */
+if (require.main === module && process.argv[2] === 'required') {
+  const [, , , name, given] = process.argv;
+  if (given && path.isAbsolute(given)) {
+    const last = read(name, { root: given });
+    if (last && last.copy === 'held' && last.version) {
+      let text = '';
+      try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
+      const v = screenRequires(text, last.version);
+      if (v) markRequired(given, v);
+    }
+  }
 }

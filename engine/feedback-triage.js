@@ -330,6 +330,34 @@ function isFormQuestion(item) {
   return FORM_QUESTIONS.some((q) => { const qn = normalize(q); return qn === n || (qn.startsWith(n) && n.split(' ').length >= 3); });
 }
 
+/** When it was looked for. */
+const CLEAR_WHEN = '(?: (?:today|so far|yet|this time|this week))?';
+/** Where it was looked for. */
+const CLEAR_WHERE = '(?: (?:in|on|with) (?:kosmos|(?:the|this|my|our) (?:app|board|mac|computer|phone|browser|page|room|rooms)))?';
+/** One whole clause, start to end, saying that nothing failed. */
+const NOTHING_FAILED = new RegExp('^nothing(?: else)?(?:(?: that)? (?:i|we) (?:have )?(?:used|tried|opened|checked|touched|ran|did|saw)'
+  + CLEAR_WHERE + ')?' + CLEAR_WHEN + '(?: (?:is|was|has|has been|went|looks|looked|seems|seemed|appears|appeared))?'
+  + ' (?:broken|broke|wrong|failed|crashed)' + CLEAR_WHERE + CLEAR_WHEN + '$');
+/** Words that only point at other items. Never add a word that can describe a problem: it would hide a report. */
+const POINTER = new Set(['the', 'see', 'only', 'just', 'item', 'items', 'point', 'points', 'one', 'two', 'three', 'four', 'both',
+  'above', 'below', 'earlier']);
+/** A clause that points must say where: "Just one." may be the report. */
+const POINTS_WHERE = /\b(?:above|below|earlier)\b/;
+/** kosmos#9949, the shape of a line in a real day's digest, in made-up words: "Both points above. Nothing else we tried
+ *  on the board crashed." The problem word sits more than NEGATION_REACH words after "nothing", so it counted as a
+ *  problem. An item is read as all-clear here ONLY when every clause of it is such a statement, whole, or points at
+ *  other items (POINTER), with at least one statement. Any other words leave the item exactly as written: "Nothing we
+ *  tried crashed. The list jumps when I scroll." stays a candidate, and so does "Nothing we tried stopped the crash."
+ *  (the statement must END on its own problem word, or on a when or where after it). A constant pattern of optional
+ *  parts in a fixed order, so it cannot backtrack far. */
+function onlyNothingFailed(item) {
+  const s = String(item);
+  if (!READABLE.test(s)) return false;   // text the lists cannot judge, as for an answered label
+  const clauses = s.split(CLAUSE_BREAK).map((c) => normalize(c)).filter(Boolean);
+  return clauses.some((c) => NOTHING_FAILED.test(c))
+    && clauses.every((c) => NOTHING_FAILED.test(c) || (POINTS_WHERE.test(c) && c.split(' ').every((w) => POINTER.has(w))));
+}
+
 /**
  * Advisory signal/noise score for one item. Returns { score, reasons }.
  *
@@ -345,6 +373,7 @@ function classify(rawItem) {
     // Rewritten only when the item is nothing but such answers and scope words: a clean report, whatever its length.
     return { score: 0, reasons: ['reports that nothing was wrong'] };
   }
+  if (onlyNothingFailed(item)) return { score: 0, reasons: ['reports that nothing was wrong'] };
   const norm = normalize(item);
   const words = norm ? norm.split(' ') : [];
   const content = [...tokens(item)];

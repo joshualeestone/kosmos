@@ -61,6 +61,11 @@ object ChatHaptics {
         return send().also { if (!it) failed(view) }
     }
 
+    /** kosmos#10699, ChatHost's onAnswer: an answer pressed feels as a send does; a press that would send nothing, nothing. */
+    suspend fun answer(view: View, poller: ChatPoller, rowId: String, words: String) {
+        if (poller.canAnswer(rowId, words)) sending(view) { poller.answer(rowId, words) }
+    }
+
     /** ChatView.press: the firm tap only when [decides] and the answer is sure to have gone (not on the arming press, not
      *  when not sure, not when nothing went); the error buzz on any press refused. */
     fun pressed(view: View, result: Chat.PressResult?, decides: Boolean) = when {

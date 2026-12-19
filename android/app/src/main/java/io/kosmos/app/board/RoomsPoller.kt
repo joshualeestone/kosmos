@@ -434,21 +434,33 @@ class RoomsPoller(
      */
     fun wake() { wakeUp.trySend(Unit) }
 
-    /** The page before the oldest one shown, by the Mac's own cursor. Nothing when there is none or one is loading. */
+    /**
+     * The page before the oldest one shown, by the Mac's own cursor. Nothing when there is none or one is loading. A place
+     * the Mac refuses is stepped past and read again, at most [Rooms.olderSteps] times (kosmos#11154).
+     */
     suspend fun loadOlder(mac: String) {
         val state = _room.value ?: return
         if (!Rooms.canLoadOlder(state)) return
-        val cursor = state.older?.cursor ?: return
+        var cursor = state.older?.cursor ?: return
         val gen = macGen
         _room.value = state.copy(loadingOlder = true, olderFailed = false)
         var landed = false
         try {
-            // Thrown on the way: status 0, which olderAfterRead shows as Try again.
-            val reply = guarded { Rooms.roomRequest(mac, state.project, cookie(mac), cursor)?.let { send(it) } }
-            if (gen != macGen) return   // another computer meanwhile: this page is not its room's
-            val current = _room.value ?: return
-            if (current.project != state.project) return
-            _room.value = Rooms.olderAfterRead(current, cursor, reply, names)
+            var stepsLeft = Rooms.olderSteps
+            while (true) {
+                // Thrown on the way: status 0, which olderAfterRead shows as Try again.
+                val asked = cursor
+                val reply = guarded { Rooms.roomRequest(mac, state.project, cookie(mac), asked)?.let { send(it) } }
+                if (gen != macGen) return   // another computer meanwhile: this page is not its room's
+                val current = _room.value ?: return
+                if (current.project != state.project) return
+                val next = Rooms.olderAfterRead(current, asked, reply, names, stepsLeft)
+                _room.value = next
+                // Still loading only after a refused place that moved: read again from where it is now.
+                if (!next.loadingOlder) break
+                cursor = next.older?.cursor ?: break
+                stepsLeft--
+            }
             // An earlier page's posts are old, never news: known before the next newest read compares with them.
             knowRows(state.project, _room.value?.rows)
             landed = true
@@ -521,7 +533,7 @@ class RoomsPoller(
             }
         }
         val line = when (result) {
-            is Rooms.PostResult.Posted -> result.note
+            is Rooms.PostResult.Posted -> result.note   // a held agent counts as placed: nothing said (#11466 ruling)
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
             Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
         }?.let { if (gif && result !is Rooms.PostResult.Posted) Gifs.againLine(it) else it }

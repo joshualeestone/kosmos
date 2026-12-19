@@ -3971,8 +3971,8 @@ function limitHeldVerdict(sessionName, roster, now = Date.now()) {
    look. Released when the card no longer reads auth_failed (signed in again, or restarted).
    #7369: a Claude agent is held too, but ONLY on the other class of auth_failed: the one READ (the Mac's screen line,
    Windows' stream result; stateReported false), never the reported one. Two different clearing stories decide it:
-     - reported (StopFailure's "provider api (authentication_failed)"): within one run nothing writes the report that
-       ends it for Claude (plan signedout-5948.md, "Why not Claude"), so a hold would last a day. Still refused here.
+     - reported (StopFailure's "provider api (authentication_failed)"): within one run only a turn that ends well
+       ends it (kosmos#11433), and a held queue never gives it that turn, so a hold would last a day. Still refused here.
      - read: while the card reads it, status kicks authprobe (`claude auth status` for the agent's own account, async,
        30 s cache) and drops the auth_failed once that reads HEALTHY (reconcileReport, #1930), and a Windows turn that
        succeeds clears it at the source. So the release needs no turn, which a held queue would never give it.
@@ -3984,7 +3984,7 @@ function signinHeldVerdict(sessionName, roster, now = Date.now()) {
   const card = Array.isArray(roster) ? resolveCard(roster, sessionName) : null;
   if (!card || card.isNamedOurs !== true || card.state !== status.STATE.AUTH_FAILED) return null;
   if (String(card.runner || 'claude') === 'claude') {
-    if (card.stateReported === true) return null;   // the reported line: never cleared for Claude (above)
+    if (card.stateReported === true) return null;   // the reported line: cleared only by a turn (above)
     if (status.claudeSignedOutConfirmed(card.sessionName || sessionName) !== true) return null;   // review 1: the account check must say signed out
   } else if (card.stateReported !== true) {
     return null;   // The REPORTED state only (the seam line): a screen-read auth_failed has no clearing writer on these runners.

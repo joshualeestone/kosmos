@@ -329,6 +329,30 @@
       "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The shared asset lives at /Users/Shared/kosmos/icon.png."},
       "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"The shared asset lives at /Users/Shared/kosmos/icon.png."},
       "reason": null
+    },
+    {
+      "id": "long-run-of-byte-numbers",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It printed [109, 97, 100, 101, 45, 117, 112, 45, 107, 101, 121, 45, 102, 111, 114, 45, 116, 104, 105, 115, 45, 116, 101, 115, 116, 45, 111, 110, 108, 121, 45, 48, 48, 48, 48] and stopped."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "long-run-of-byte-numbers-over-lines",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It printed [\n  109,\n  97,\n  100,\n  101,\n  45,\n  117,\n  112,\n  45,\n  107,\n  101,\n  121,\n  45,\n  102,\n  111,\n  114,\n  45,\n  116,\n  104,\n  105,\n  115,\n  45,\n  116,\n  101,\n  115,\n  116,\n  45,\n  111,\n  110,\n  108,\n  121,\n  45,\n  48,\n  48,\n  48,\n  48\n]."},
+      "expected_output": null,
+      "reason": "secret_token"
+    },
+    {
+      "id": "short-list-of-numbers",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It printed [100, 101, 102] and stopped."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"It printed [100, 101, 102] and stopped."},
+      "reason": null
+    },
+    {
+      "id": "long-list-of-small-counts",
+      "input": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Per hour: 0, 0, 1, 3, 0, 2, 5, 9, 12, 4, 0, 0, 1, 0, 7, 2, 0, 0, 1, 3."},
+      "expected_output": {"agent":"PigeonPete","channel":"building","sub_channel":"shipping","title":"A test","body":"Per hour: 0, 0, 1, 3, 0, 2, 5, 9, 12, 4, 0, 0, 1, 0, 7, 2, 0, 0, 1, 3."},
+      "reason": null
     }
   ]
 }

@@ -58,13 +58,18 @@ extension Board {
         // Agents this post addressed that have not answered here yet (the route's `unanswered`).
         var unanswered: [String] = []
         // kosmos#10858 (the board's #10827): on the person's post, the agents Kosmos gave it to after holding it (`given`),
-        // still holds it for (`waiting`), and could not give it within a day (`missed`). Session names, as the route sends.
+        // still holds it for (`waiting`), and could not give it within a day (`missed`). Since kosmos#11470 only `missed` is
+        // drawn (roomMissedLine, under the post), as names shown; `given` and `waiting` are read, as session names, and
+        // nothing acts on them yet.
         var given: [String] = []
         var waiting: [String] = []
         var missed: [String] = []
         // A refusal's parts, kept so consecutive refusals fold into one line when the room is drawn (roomItems), after
         // every page is merged: folding per page made a second line whenever a page began inside a run.
         var refusal: Refusal? = nil
+        // kosmos#11153: the row's own place in the room (the route's `key`, "<at>|<k>", a cursor's own form); nil when the
+        // computer did not send it. Where earlier messages are read from once the place before it is refused (placeAfter).
+        var place: String? = nil
         // The sender key a run is grouped by: the person, an agent, an outside sender, or Kosmos (which never groups).
         var sender: String {
             switch kind {
@@ -310,6 +315,7 @@ extension Board {
         for r in raw {
             let at = r["at"] as? String
             let kind = r["kind"] as? String ?? ""
+            let had = rows.count
             // A Kosmos line carries no id; the computer's `key` (its exact place in the room) is its identity, so a
             // re-read page merges onto it instead of adding it twice. A page without keys (an older computer) falls back
             // to what the line says: its time, kind and words (kosmos#10063). Not its place on the page: the newest page
@@ -345,7 +351,7 @@ extension Board {
                 row.unanswered = (silent[id] ?? []).map(shown)
                 row.given = (r["given"] as? [Any] ?? []).compactMap { $0 as? String }
                 row.waiting = (r["waiting"] as? [Any] ?? []).compactMap { $0 as? String }
-                row.missed = (r["missed"] as? [Any] ?? []).compactMap { $0 as? String }
+                row.missed = (r["missed"] as? [Any] ?? []).compactMap { $0 as? String }.map(shown)
                 rows.append(row)
             case "external":
                 guard let text = r["text"] as? String else { continue }
@@ -374,6 +380,7 @@ extension Board {
             default:
                 continue   // a kind this build does not know is left out, never drawn as something it is not
             }
+            if rows.count > had { rows[rows.count - 1].place = r["key"] as? String }
         }
         let cursor = (obj["olderCursor"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         var page = RoomPage(rows: rows, olderCount: max(0, integer(obj["olderCount"]) ?? 0), olderCursor: cursor,
@@ -491,27 +498,83 @@ extension Board {
     // out of the comparison, and the list keeps the reader where the rows around it are.
     static func roomRowsDropped(before: [RoomRow]?, after: [RoomRow], merged page: RoomPage? = nil) -> Bool {
         guard var before, !before.isEmpty else { return false }
-        // Review 8: only on the merge path. A page sharing no row with what was shown (refreshRoom's replace) swaps the
-        // list out, which is a drop whatever withoutGone would say of the rows it replaced. The same condition as
-        // refreshRoom's, kosmos#10063's drawn-rows part included: a page with no row this build draws replaces nothing.
-        let ids = Set(before.map(\.id))
-        let replaced = page.map { $0.olderCount > 0 && !$0.rows.isEmpty && !$0.rows.contains { ids.contains($0.id) } } ?? false
-        if let page, !replaced { before = withoutGone(before, page: page) }
+        // Review 8: only on the merge path. A page sharing no row with what was shown swaps the list out (pageReplaces),
+        // which is a drop whatever withoutGone would say of the rows it replaced.
+        if let page, !pageReplaces(before, page: page) { before = withoutGone(before, page: page) }
         let now = Set(after.map { $0.id })
         return before.contains { !now.contains($0.id) }
     }
 
-    static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage)
+    // kosmos#10673: whether the newest page replaces the rows shown instead of merging onto them: it shares no row with
+    // them and the computer says older rows exist. The one place this rule is written; refreshRoom acts on it, and
+    // roomRowsDropped asks it what refreshRoom did.
+    // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
+    // Replacing with it cleared the room at every read; what is shown stays instead. A real gap behind such a page
+    // stays unseen until a later page has a row to draw.
+    static func pageReplaces(_ shown: [RoomRow], page: RoomPage) -> Bool {
+        guard page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty else { return false }
+        let ids = Set(shown.map(\.id))
+        return !page.rows.contains { ids.contains($0.id) }
+    }
+
+    // kosmos#11153: on a merge the older place is kept, except when its row can be one that went: the computer answers 400
+    // for a place naming no row, and "Try again" then failed until the room was reopened. The page's own count and place
+    // are taken when
+    // - the page is the whole live room (olderCount 0): nothing earlier is left to read;
+    // - rows went (withoutGone) and the page carries every row that stayed, so it reaches at least as far back; or
+    // - `refused` is the place kept: the computer refused it and no row shown has a later one (loadOlder).
+    // A place later than the one it replaces skips nothing unread: the read before it brings rows already shown again, and
+    // the merge is by id (a Kosmos line's id is its place, so one whose number moved shows twice, as withoutGone says).
+    // Not seen here: the oldest row shown went and earlier pages are loaded, as the newest page does not
+    // reach it. loadOlder recovers from that when the computer refuses the place (olderRefused).
+    static func refreshRoom(_ shown: [RoomRow]?, older: (count: Int, cursor: String?)?, page: RoomPage, refused: String? = nil)
         -> (rows: [RoomRow], older: (count: Int, cursor: String?)) {
-        guard let shown, let older else { return (page.rows, (page.olderCount, page.olderCursor)) }
-        let ids = Set(shown.map { $0.id })
-        // kosmos#10063: never for a page with no rows this build draws (every kind on it unknown, a newer computer).
-        // Replacing with it cleared the room at every read; what is shown stays instead. A real gap behind such a page
-        // stays unseen until a later page has a row to draw.
-        if page.olderCount > 0, !shown.isEmpty, !page.rows.isEmpty, !page.rows.contains(where: { ids.contains($0.id) }) {
-            return (page.rows, (page.olderCount, page.olderCursor))
+        let own = (count: page.olderCount, cursor: page.olderCursor)
+        guard let shown, let older else { return (page.rows, own) }
+        if pageReplaces(shown, page: page) { return (page.rows, own) }
+        let kept = withoutGone(shown, page: page)
+        let carried = Set(page.rows.map(\.id))
+        let whole = page.olderCount == 0 && !page.unread
+        let oldestWent = kept.count < shown.count && kept.allSatisfy { carried.contains($0.id) }
+        let stuck = refused != nil && refused == older.cursor && !page.unread
+        return (withSilence(mergeRoom(kept, with: page.rows), page.silent), whole || oldestWent || stuck ? own : older)
+    }
+
+    // kosmos#11153: how many places after a refused one a single pull reads before it says Try again.
+    static let olderSteps = 5
+
+    // kosmos#11153 (one rule for both phones; Android's, kosmos#11154, is placeAfter in RoomsLogic.kt): the place to read
+    // earlier messages from once the computer refused `refused`, because the row it named has gone: the oldest row shown with a LATER stored
+    // time, compared as text, the computer's own order. Never a higher number at the same time: the computer refuses
+    // "<at>|<k>" when it has no more than k rows of that time, so it refuses those too. Nothing is skipped, as the page
+    // before a later time holds every row of the refused one. nil when no row shown is later, or when a time is not in the
+    // one shape whose text order is the computer's (isoZ).
+    static func placeAfter(_ refused: String, in rows: [RoomRow]) -> String? {
+        guard let from = placeParts(refused) else { return nil }
+        var best: (place: String, time: String, k: Int)? = nil
+        for row in rows {
+            guard let place = row.place, let p = placeParts(place), p.time > from.time else { continue }
+            if let b = best, (b.time, b.k) <= (p.time, p.k) { continue }
+            best = (place, p.time, p.k)
         }
-        return (withSilence(mergeRoom(withoutGone(shown, page: page), with: page.rows), page.silent), older)
+        return best?.place
+    }
+    private static func placeParts(_ place: String) -> (time: String, k: Int)? {
+        guard let bar = place.lastIndex(of: "|") else { return nil }
+        let time = String(place[..<bar]), digits = place[place.index(after: bar)...]
+        guard isoZ(time), (1...6).contains(digits.utf8.count), digits.utf8.allSatisfy({ (48...57).contains($0) }), let k = Int(digits) else { return nil }
+        return (time, k)
+    }
+
+    // kosmos#11153: what an earlier-messages read does when the computer refuses the place it read from (a 400). `nth` is
+    // which refusal of this one pull it is, from 1. The place moves on EVERY refusal, the last one too, so Try again starts
+    // at a new place and gets further; only olderSteps more reads are made by themselves (loadOlder counts afresh in the one
+    // repeat it makes after an archive move). `place` nil: no row shown is
+    // later, so the place stays, and the newest page's next plain read gives a new one (refreshRoom's `refused`; a read that
+    // finds the archive moved can leave it to the one after).
+    static func olderRefused(_ cursor: String, nth: Int, rows: [RoomRow]) -> (place: String?, again: Bool) {
+        let next = placeAfter(cursor, in: rows)
+        return (next, next != nil && nth <= olderSteps)
     }
 
     // kosmos#10664: a merge only adds or replaces, so a row the computer stopped sending (a post deleted on the board, a
@@ -1493,96 +1556,11 @@ extension Board {
         return list.dropLast().joined(separator: ", ") + " and " + list.last!
     }
 
-    // kosmos#10858: the board's pjReceiptSentence, one clause per real state. "Placed with" only when it is not the whole
-    // story; an unknown state reads as not confirmed. Names in name order (the board keeps the answer's order, which a
-    // decoded dictionary does not).
-    static func roomReceipt(_ outcomes: [String: String], names: [String: String]) -> String {
-        var placed: [String] = [], unconfirmed: [String] = [], couldNot: [String] = [], held: [String] = []
-        for who in outcomes.keys.sorted() {
-            let n = names[who] ?? who
-            switch outcomes[who] {
-            case "placed": placed.append(n)
-            case "could_not": couldNot.append(n)
-            case "held": held.append(n)
-            default: unconfirmed.append(n)
-            }
-        }
-        var bits: [String] = []
-        if !placed.isEmpty, !(unconfirmed.isEmpty && couldNot.isEmpty && held.isEmpty) { bits.append("Placed with " + joinNames(placed) + ".") }
-        if !unconfirmed.isEmpty { bits.append(joinNames(unconfirmed) + " may have it; not confirmed, so it is not re-sent.") }
-        if !held.isEmpty { bits.append(joinNames(held) + (held.count == 1 ? " has" : " have") + " not got it yet; Kosmos passes it on as soon as it can.") }
-        if !couldNot.isEmpty { bits.append(joinNames(couldNot) + " could not be reached.") }
-        return bits.joined(separator: " ")
-    }
-
-    // kosmos#10858: a post the computer kept but holds for an agent (delivery.outcomes `held`, the board's #10782). The
-    // line under the box says so, and each later read of the room takes it back as the post reaches them (the board's
-    // pjHeldSayFrom/pjHeldSayNext, #10827). `said` is the line as last written, so a newer line is never replaced.
-    struct HeldSay: Equatable {
-        // nil: the answer named no post, so the line is said and not followed (the board's pjHeldSayFrom returns null then).
-        let id: String?
-        var held: [String]
-        let outcomes: [String: String]
-        let note: String
-        var said: String
-    }
-
-    // The line and its tracker for a kept post's answer, or nil when it held nobody (the line stays as before then).
-    static func roomHeldSay(body: Data?, note: String?, names: [String: String]) -> HeldSay? {
-        guard let obj = body.flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
-              let d = obj["delivery"] as? [String: Any] else { return nil }
-        let id = (d["id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        var outcomes: [String: String] = [:]
-        for (k, v) in d["outcomes"] as? [String: Any] ?? [:] { outcomes[k] = v as? String ?? "" }
-        let held = outcomes.keys.filter { outcomes[$0] == "held" }.sorted()
-        guard !held.isEmpty else { return nil }
-        let all = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
-        let n = note ?? ""
-        let said = (all ? "Posted. " : "Posted, not to everyone. ") + roomReceipt(outcomes, names: names) + (n.isEmpty ? "" : " " + n)
-        return HeldSay(id: id, held: held, outcomes: outcomes, note: n, said: said)
-    }
-
-    // kosmos#10858 review 3: the search's "sent while searching" line stays beside the line under the box only when that
-    // line is the held line (it says where the post went, not whether it did). Any other line replaces it.
-    static func keepSearchLine(note: String?, heldLine: String?) -> Bool {
-        guard let note, let heldLine else { return false }
-        return note == heldLine
-    }
-
-    // One read of the room, for the line under the box: the tracker to keep, the line to show, and whether it changed.
-    // A tracker whose line is no longer the one shown (a newer post, a refusal, a delete note) is dropped, never replaces
-    // it; a tracker with no post id is not followed.
-    static func roomHeldStep(_ track: HeldSay?, shown: String?, rows: [RoomRow], names: [String: String]) -> (track: HeldSay?, line: String?, changed: Bool) {
-        guard let track, track.id != nil else { return (nil, shown, false) }
-        guard shown == track.said else { return (nil, shown, false) }
-        guard let next = roomHeldNext(track, rows: rows, names: names) else { return (track, shown, false) }
-        return (next.track, next.text.isEmpty ? nil : next.text, true)
-    }
-
-    // What the line becomes after a read of `rows`, or nil when nothing changed. `text` "" clears the line; `track` nil
-    // ends the watching. A read that does not hold the post changes nothing. An agent in `given` has it now; in `missed`,
-    // it is said as the post says it; in none of the three (taken off the record), only its clause goes.
-    static func roomHeldNext(_ track: HeldSay, rows: [RoomRow], names: [String: String]) -> (text: String, track: HeldSay?)? {
-        guard let id = track.id, let row = rows.first(where: { $0.kind == .post && $0.id == id }) else { return nil }
-        let still = track.held.filter { row.waiting.contains($0) }
-        if still.count == track.held.count { return nil }
-        let shown = { (xs: [String]) in joinNames(xs.map { names[$0] ?? $0 }) }
-        let got = track.held.filter { !still.contains($0) && row.given.contains($0) }
-        let lost = track.held.filter { !still.contains($0) && !got.contains($0) && row.missed.contains($0) }
-        let outcomes = track.outcomes.filter { !track.held.contains($0.key) || still.contains($0.key) }
-        let whole = outcomes.values.allSatisfy { $0 == "placed" || $0 == "held" }
-        let rest = roomReceipt(outcomes, names: names)
-        var bits: [String] = []
-        if (!rest.isEmpty && !whole) || !lost.isEmpty { bits.append("Posted, not to everyone.") }
-        if !got.isEmpty { bits.append(shown(got) + (got.count == 1 ? " has it now." : " have it now.")) }
-        if !lost.isEmpty { bits.append("This did not reach " + shown(lost) + " within a day.") }
-        if !rest.isEmpty { bits.append(rest) }
-        if !track.note.isEmpty { bits.append(track.note) }
-        let text = bits.joined(separator: " ")
-        var next = track
-        next.held = still
-        next.said = text
-        return (text, still.isEmpty ? nil : next)
+    // kosmos#11470: under the person's own post, the agents Kosmos held it for and could not give it to within a day, in
+    // the board's words (pjWaitingTag). Drawn from the room's own read on every read, so it survives a relaunch and the
+    // next post; nil when it reached everyone it was held for. Names as shown (parseRoom maps them).
+    static func roomMissedLine(_ missed: [String]) -> String? {
+        missed.isEmpty ? nil : "This did not reach " + joinNames(missed) + " within a day. Post it again if it still matters."
     }
 
     // The board's reading of a post's answer (pjPostSend): no answer or a 5xx with no sentence is unsure; a refusal
@@ -1601,8 +1579,8 @@ extension Board {
             return .refused(sentence(error ?? "we could not post that"))
         }
         if state == "could_not" { return .refused(sentence((d?["because"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "we could not post that")) }
-        // kosmos#10858: as the board's pjPostSend: a note said under the post (noteIsHeld, #10782) is not said again here,
-        // and the page's own wording (pageNote) is preferred when the computer sends one.
+        // kosmos#10858: as the board's pjPostSend: an older Mac's held sentence (noteIsHeld, #10782) is not shown, and the
+        // page's own wording (pageNote) is preferred when the computer sends one.
         guard let ambiguous = d?["ambiguousNote"] as? String, d?["noteIsHeld"] as? Bool != true else { return .posted(note: nil) }
         let said = (d?["pageNote"] as? String) ?? ambiguous
         return .posted(note: said.isEmpty ? nil : said)
@@ -1699,7 +1677,9 @@ extension Board {
 // POST /api/projects, the route the board's own Create project button uses. Name is enough (the board's own rule:
 // "a name is enough to start"); the description is optional. The words are the board's (web/index.html, #pj-add-).
 enum NewProject {
-    struct Draft: Equatable { var name = ""; var description = "" }
+    // fromTeam (kosmos#11189): the marketplace team the project is made for, by its key, so the board gives the project
+    // that team's icon and colour (#11188). Only the team step sets it; a board before #11188 does not read it.
+    struct Draft: Equatable { var name = ""; var description = ""; var fromTeam: String? = nil }
 
     static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
     static func canCreate(_ d: Draft) -> Bool { !trimmed(d.name).isEmpty }
@@ -1708,6 +1688,7 @@ enum NewProject {
         var b: [String: Any] = ["name": trimmed(d.name)]
         let desc = trimmed(d.description)
         if !desc.isEmpty { b["description"] = desc }
+        if let team = d.fromTeam, !team.isEmpty { b["fromTeam"] = team }
         return b
     }
 

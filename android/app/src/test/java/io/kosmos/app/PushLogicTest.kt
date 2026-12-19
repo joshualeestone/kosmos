@@ -35,6 +35,7 @@ class PushLogicTest {
             null, "", "login.kosmosplus.com", "kosmosplus.com", "evil.com", "studio.kosmosplus.com.evil.com",
             "a.b.kosmosplus.com", "studio.kosmosplus.com/x", "studio.kosmosplus.com:444", "https://studio.kosmosplus.com",
             "-studio.kosmosplus.com", "studio-.kosmosplus.com", "xn--80ak6aa92e.kosmosplus.com", "stüdio.kosmosplus.com",
+            "\u212Aosmos.kosmosplus.com",   // the Kelvin sign, which lowercases to an ASCII k
             "stu dio.kosmosplus.com", "studio.kosmosplus.co", "x".repeat(64) + ".kosmosplus.com",
         )
         for (a in refused) assertNull("$a", PushLogic.boardUrl(a, "mona", coord))

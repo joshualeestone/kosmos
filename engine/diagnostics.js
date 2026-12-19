@@ -11,12 +11,24 @@
 
 const { MAX_LINE_CHARS, MAX_LINES } = require('./logring');
 const cardlabel = require('./cardlabel');
+const { maskByteRuns, maskByteRunLines } = require('./byteruns');
+const { MASK } = require('./secretmask');
 
 const FILE_VERSION = 1;
 const AGENT_LOG_LINES = 50;
 const LOG_TAIL_LINES = 300;
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/* Long runs of byte numbers (engine/byteruns) are masked here and not in diagredact, whose other users read a person's
+   own files. Before the redactor: its rule for a labelled value (`secret: 1, 2, ...`) takes only the first number, and
+   what it leaves may be too short a run. */
+function maskRunsDeep(value) {
+  if (typeof value === 'string') return maskByteRuns(value, MASK);
+  if (Array.isArray(value)) return value.map(maskRunsDeep);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskRunsDeep(v)]));
+  return value;
+}
 
 /* A name matched whole (not inside a longer name), compiled once per agent. */
 function namePattern(n) { return new RegExp('(?<![A-Za-z0-9_-])' + escapeRe(n) + '(?![A-Za-z0-9_-])'); }
@@ -36,6 +48,15 @@ const MAX_BLOCK_LINES = 100;   // an RSA-4096 body is about 50 lines of 64; a bl
 // a hex digest alone (a git sha) and not a lowercase path.
 // A board.log line starts with logstamp's time (engine/logstamp.js), so that is allowed in front.
 const KEY_BODY_LINE = /^\s*(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+)?(?=[A-Za-z0-9+\/]*[g-zG-Z+\/])(?=[A-Za-z+\/]*[0-9])(?=[a-z0-9+\/]*[A-Z])[A-Za-z0-9+\/]{40,}={0,2}\s*$/;
+
+/* The log's lines, where a run can go on from one line to the next: Node prints a longer list over several. */
+const wasCut = (e) => e.wasCut ?? (e.line.length >= MAX_LINE_CHARS);   // when it was stored, so asked of the line as it was
+const LINE_TIME = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s/;   // engine/logstamp puts it in front of every board.log line
+function maskRunsAcrossLines(entries) {
+  const lines = entries.map((e) => e.line);
+  const masked = maskByteRunLines(lines, MASK, LINE_TIME);
+  return entries.map((e, n) => (masked[n] === lines[n] ? e : { ...e, line: masked[n], wasCut: wasCut(e) }));
+}
 
 /* A private key logged across lines is taken out whole: the line that begins it, every line after, and the line that
    ends it. The redactor sees one line at a time and would mask only the BEGIN line. A block with no END takes at most
@@ -160,9 +181,9 @@ function build(inputs) {
   /* One source, oldest first: board.log when the board could read it (it already holds every line the ring does, and
      the lines from before the last restart), otherwise the ring (output to a pipe or a terminal, or a Windows log that could not be opened or was moved), which
      starts at this board's start. */
-  const all = maskKeyBlocks(fileLines
+  const all = maskRunsAcrossLines(maskKeyBlocks(fileLines
     ? fileLines.map((line) => ({ at: null, stream: null, line }))   // one shape either way; board.log lines carry their own stamp
-    : ring.map((e) => ({ at: e.at || null, stream: e.stream || null, line: e.line })));
+    : ring.map((e) => ({ at: e.at || null, stream: e.stream || null, line: e.line }))));
   /* Lines are chosen from the text as written, then each chosen line is redacted WHOLE and only then cut, so a key or a
      name that straddles the cut is redacted, not cut into a piece the redactor cannot recognise. Each line is redacted
      once, however many lists it is in. */
@@ -174,7 +195,7 @@ function build(inputs) {
       /* A line the ring or board.log cut when it was stored ends in a piece of whatever was there. Redaction can shorten
          a line (a home path becomes ~), so that piece can come inside the shown length, and a piece of a key matches
          no key. The trailing run of key characters is dropped and the cut said, whatever the shrinkage. */
-      if (e.line.length >= MAX_LINE_CHARS) text = text.replace(/[A-Za-z0-9_+\/=.-]+$/, '') + CUT_MARK;
+      if (wasCut(e)) text = text.replace(/[A-Za-z0-9_+\/=.-]+$/, '') + CUT_MARK;
       redacted.set(e, text);
     }
     // Any line cut on its way out says so, at the end, within its length.
@@ -208,7 +229,7 @@ function build(inputs) {
     };
   });
   // Everything but the lines is redacted here; the lines were redacted above.
-  const out = redactor.redactDeep({
+  const out = redactor.redactDeep(maskRunsDeep({
     kosmosDiagnostics: FILE_VERSION,
     made: (i.now instanceof Date ? i.now : new Date()).toISOString(),
     board: { version: i.version || null, platform: i.platform || null },
@@ -220,7 +241,7 @@ function build(inputs) {
       // Why board.log was not used, when it was not: missing, not this board's output, or unreadable.
       boardLog: fileLines ? 'read' : (i.fileWhy || 'missing'),
     },
-  });
+  }));
   out.agents.forEach((a, n) => { a.logLines = agentLines[n]; });
   out.log.tail = all.slice(-LOG_TAIL_LINES).map((e) => shown(e, TAIL_LINE_CHARS));
   return out;

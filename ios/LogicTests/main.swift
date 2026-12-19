@@ -1095,10 +1095,29 @@ do {
     check(why("old") == ("Kosmos needs you to look at it.", .open), "an older Mac (no reason) reads as other, never a question")
     for (reason, action) in [("question", Board.TodayAction.answer), ("permission", .answer), ("waiting", .open), ("restart_failed", .open),
                              ("trust", .open), ("gave_up", .open), ("crash_loop", .open), ("stuck_auth", .open), ("stuck_rate", .open),
-                             ("own_bound", .open), ("kos_refused", .open), ("other", .open)] {
+                             ("own_bound", .open), ("kos_refused", .open), ("delivery_stall", .open), ("other", .open)] {
         check(Board.todayWhy[reason]?.1 == action, "\(reason): \(action.title)")
     }
-    check(Board.todayWhy.count == 13, "one row per reason the Mac sends (engine/cardlabel.js NEEDS_REASONS)")
+    check(Board.todayWhy.count == 14, "one row per reason the Mac sends (engine/cardlabel.js NEEDS_REASONS), and delivery_stall, which the phone reads from the card")
+    // kosmos#11212: the Mac's answer for an agent whose messages are stuck is needsReason "other" beside a deliveryStall.
+    let stallRow = { (session: String, reason: String, stall: String) in
+        #"{"sessionName":"\#(session)","name":"\#(session)","state":"idle","cardWord":"Messages stuck","cardTone":"needs_you"\#(reason),"deliveryStall":\#(stall)}"#
+    }
+    let realStall = #"{"since":"2026-12-16T00:54:44.356Z","count":7,"lastWhy":"refused","words":"Kosmos could not type into it","next":"Open it to see what it shows, or restart it"}"#
+    let stalls = Board.parseAgents(Data((#"{"agents":["# + [
+        stallRow("stuck", #","needsReason":"other""#, realStall),
+        stallRow("newer", #","needsReason":"brand_new_reason""#, realStall),
+        stallRow("none", "", realStall),
+        stallRow("loop", #","needsReason":"crash_loop""#, realStall),
+        stallRow("plain", #","needsReason":"other""#, "null"),
+    ].joined(separator: ",") + "]}").utf8)) ?? []
+    let stallWhy = { (s: String) in stalls.first { $0.session == s }.map(Board.todayReason) ?? ("not read", .answer) }
+    let stuckWords = "Messages sent to it are not getting through. Open it to see what it shows."
+    check(stallWhy("stuck") == (stuckWords, .open), "kosmos#11212: other beside a stalled delivery says the messages are stuck")
+    check(stallWhy("newer") == (stuckWords, .open), "kosmos#11212: so does a reason the phone does not know, as on the board")
+    check(stallWhy("none") == (stuckWords, .open), "kosmos#11212: and no reason at all")
+    check(stallWhy("loop") == (Board.todayWhy["crash_loop"]!.0, .open), "kosmos#11212: an exact reason is kept beside a stall")
+    check(stallWhy("plain") == ("Kosmos needs you to look at it.", .open), "kosmos#11212 control: other with no stall keeps the general line")
     check(Board.todayWhy["held"]?.0 == "Held until you are back." && Board.todayWhy["held"]?.1 == .answer, "kosmos#7924: a held question says so")
     let heldOnly = Board.parseAgents(Data(#"{"agents":[{"sessionName":"hal","name":"Hal","state":"needs_you","cardWord":"Question held","cardTone":"asked","needsReason":"held","waitingSince":"2026-10-24T05:00:00.000Z"}]}"#.utf8)) ?? []
     check(heldOnly.count == 1 && Board.todayReason(heldOnly[0]) == ("Held until you are back.", .answer), "kosmos#7924: a held question on Today, in the board's words")

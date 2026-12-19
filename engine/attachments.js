@@ -249,6 +249,102 @@ function sweepOrphans(now = Date.now()) {
   return removed;
 }
 
+/* kosmos#11488: a finished file that no message ever named. A photo added to the box and taken out before Send, a /giphy
+   GIF that Shuffle replaced, a send refused after its upload: each keeps its record, so sweepOrphans keeps it, and no
+   route deletes it. This moves such a file out of the store once it is UNNAMED_AGE_MS old, into UNSENT_ROOT under the
+   day it was moved, and a dated folder there is deleted once it is UNSENT_KEEP_MS old. The move, not a delete, is so a
+   file a holder this sweep does not read still names can be put back by hand for a month.
+   Named means its id appears as text in any file of NAME_HOLDERS, the places a message keeps its files:
+     chats/          an agent's direct chat and each room member's thread, rolled-over files included (engine/chat.js);
+     messages.jsonl  room posts (engine/messages.js), and messages/, the older spill folder;
+     task-chats/     a task's conversation (engine/taskchat.js);
+     projects.json   a task's done-when proof file (engine/tasks.js);
+     limitqueue/     a message held at a usage limit names its files by path (engine/limitqueue.js).
+   A marked copy's record names its original (kosmos#10471), so any record's `marks` counts as named too. Every run of
+   24 hex characters counts, overlapping ones too, so an id is never missed for sitting beside other hex; an id that is
+   not ours only keeps a file. Fail closed: a holder that cannot be read (anything but absent) moves nothing that run.
+   ⚠️ A new place that keeps a message's files must be added to NAME_HOLDERS. attachments.unsent-11488.test.js counts the
+   places that build a message's file fields (rowField, rowFields), so a new one fails there until it is checked here. */
+const UNNAMED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const UNSENT_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const UNSENT_ROOT = path.join(store.ROOT, 'attachments-unsent');
+const NAME_HOLDERS = ['chats', 'messages.jsonl', 'messages', 'task-chats', 'projects.json', 'limitqueue'];
+const ID_RUN = /(?=([0-9a-f]{24}))/g;
+/** Every id any holder names, or throws when a holder cannot be read. */
+function namedIds() {
+  const ids = new Set();
+  const walk = (p) => {
+    let st;
+    try { st = fs.statSync(p); } catch (e) { if (e && e.code === 'ENOENT') return; throw e; }
+    if (st.isDirectory()) { for (const n of fs.readdirSync(p)) walk(path.join(p, n)); return; }
+    if (!st.isFile()) return;
+    for (const m of fs.readFileSync(p, 'latin1').matchAll(ID_RUN)) ids.add(m[1]);
+  };
+  for (const h of NAME_HOLDERS) walk(path.join(store.ROOT, h));
+  return ids;
+}
+function dayOf(ms) { return new Date(ms).toISOString().slice(0, 10); }
+/** Moves each finished, unnamed file of age out of the store; then deletes moved files past UNSENT_KEEP_MS. Returns how
+    many it moved. */
+function sweepUnnamed(now = Date.now()) {
+  purgeUnsent(now);
+  let named;
+  try { named = namedIds(); } catch (e) {
+    console.error('[attachments] kosmos#11488: unsent-file sweep skipped, a holder could not be read: ' + String((e && e.code) || (e && e.name) || 'error'));
+    return 0;
+  }
+  const list = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return []; } };
+  const found = [];
+  for (const scope of ['project', 'agent']) {
+    for (const owner of list(path.join(ROOT, scope))) {
+      for (const id of list(path.join(ROOT, scope, owner))) {
+        if (!/^[0-9a-f]{24}$/.test(id)) continue;
+        const dir = path.join(ROOT, scope, owner, id);
+        let rec;
+        try { rec = JSON.parse(fs.readFileSync(path.join(dir, 'record.json'), 'utf8')); } catch { continue; }   // no record: sweepOrphans' to judge
+        if (rec && marksOk(rec.marks)) named.add(rec.marks);
+        found.push({ scope, owner, id, dir, rec });
+      }
+    }
+  }
+  let moved = 0;
+  for (const f of found) {
+    if (named.has(f.id)) continue;
+    try {
+      const at = Date.parse(f.rec && f.rec.at);
+      if (!(now - at >= UNNAMED_AGE_MS)) continue;   // also an unreadable date: kept
+      let newest = fs.statSync(f.dir).mtimeMs;
+      for (const n of fs.readdirSync(f.dir)) newest = Math.max(newest, fs.lstatSync(path.join(f.dir, n)).mtimeMs);
+      if (now - newest < UNNAMED_AGE_MS) continue;
+      const dest = path.join(UNSENT_ROOT, dayOf(now), f.scope, f.owner, f.id);
+      fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
+      require('./win32swap').renameWithRetry(f.dir, dest);
+      moved += 1;
+    } catch { /* best effort: kept, and the next sweep tries again */ }
+  }
+  return moved;
+}
+/* kosmos#11488 review 1: what a send of a file the sweep moved is told (a page left open a week with it in the box). */
+const SWEPT_UNSENT = 'that file was attached over a week ago and never sent, so Kosmos no longer keeps it; please attach it again';
+function wasSweptUnsent(id, scope, owner) {
+  const clean = String(id || '');
+  if (!/^[0-9a-f]{24}$/.test(clean)) return false;
+  let days = [];
+  try { days = fs.readdirSync(UNSENT_ROOT); } catch { return false; }
+  try { return days.some((d) => fs.existsSync(path.join(UNSENT_ROOT, d, scope === 'project' ? 'project' : 'agent', store.safeKey(owner), clean))); } catch { return false; }
+}
+/** Deletes the dated folders under UNSENT_ROOT older than UNSENT_KEEP_MS; any other name is left alone. */
+function purgeUnsent(now = Date.now()) {
+  let days = [];
+  try { days = fs.readdirSync(UNSENT_ROOT); } catch { return; }
+  for (const d of days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const t = Date.parse(d + 'T00:00:00Z');
+    if (!(now - t > UNSENT_KEEP_MS)) continue;
+    try { fs.rmSync(path.join(UNSENT_ROOT, d), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* next time */ }
+  }
+}
+
 /**
  * Store bytes as an attachment. Returns the record (with `dir` and `file`
  * for the server, which strips them before the row goes out).
@@ -817,7 +913,13 @@ function resolveForMessage(body, scope, owner, refusal) {
     if (seen.has(String(id))) continue;
     seen.add(String(id));
     const rec = read(id);
+    if (!rec && wasSweptUnsent(id, scope, owner)) return { ok: false, because: SWEPT_UNSENT };   // kosmos#11488
     if (!rec || rec.scope !== scope || rec.owner !== owner) return { ok: false, because: refusal };
+    /* kosmos#11488 review 1: a send waits for delivery before its row names the file, so the folder's time is set to now
+       here: the unsent sweep (one pass, never paused) then keeps it a week longer, whenever it runs in that wait. Review 2:
+       record.json too, a plain file, since a folder's time cannot always be set (Windows); if neither can, it is not kept. */
+    const now = new Date();
+    for (const p of [rec.dir, path.join(rec.dir, 'record.json')]) { try { fs.utimesSync(p, now, now); } catch { /* best effort */ } }
     const said = captions && Object.prototype.hasOwnProperty.call(captions, String(id)) ? cleanCaption(captions[String(id)]) : '';
     recs.push(said ? { ...rec, caption: said } : rec);
   }
@@ -832,4 +934,4 @@ function rowFields(recs) {
   return { attachment: list[0], attachments: list };
 }
 
-module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, rowWithPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#10471: marksFor. #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js
+module.exports = { MAX_BYTES, MAX_WORDS, TOO_LARGE, NOT_WHOLE, incompleteZip, PART, ORPHAN_AGE_MS, MAX_THUMBNAIL_BYTES, sweepOrphans, sweepUnnamed, purgeUnsent, namedIds, UNNAMED_AGE_MS, UNSENT_KEEP_MS, UNSENT_ROOT, NAME_HOLDERS, SWEPT_UNSENT, discardStored, MAX_PER_MESSAGE, MAX_CAPTION, cleanCaption, ROOT, kindOf, imageTypeOf, renderPdf, hasRenderer, safeName, save, saveFilled, saveStream, read, rowField, rowFields, withPresence, rowWithPresence, resolveForMessage, preview, previewFile, wireNote, imageFacts, signatureType, sizeWords, setRenderer, marksFor };   // kosmos#11488: sweepUnnamed and its parts. kosmos#10471: marksFor. #4997: imageTypeOf, renderPdf and hasRenderer for engine/filepreview.js

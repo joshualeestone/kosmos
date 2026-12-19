@@ -581,6 +581,10 @@ let npBody = npReq?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $
 check(npReq?.httpMethod == "POST" && npReq?.url?.path == "/api/projects" && npBody?["name"] as? String == "Henderson lease" && npBody?["description"] == nil,
       "Create sends the trimmed name to the board's own route, and no empty description")
 check(NewProject.request(mac: npMac, draft: NewProject.Draft(name: "")) == nil, "nothing is sent without a name")
+// kosmos#11189: a team's project says which team it came from; an ordinary one sends nothing new.
+check(NewProject.body(NewProject.Draft(name: "Month-End Close", description: "", fromTeam: "month-end-close"))["fromTeam"] as? String == "month-end-close", "a team's project carries the team's key")
+check(Set(NewProject.body(NewProject.Draft(name: "Lease", description: "Sign it")).keys) == ["name", "description"], "an ordinary project sends only its name and description")
+check(Set(NewProject.body(NewProject.Draft(name: "Lease", fromTeam: "")).keys) == ["name"], "an empty team key is not sent")
 check(NewProject.result(sent: true, status: 200, body: Data(#"{"id":"henderson-lease","project":{}}"#.utf8)) == .made(id: "henderson-lease"), "made: the new project's id")
 check(NewProject.result(sent: true, status: 400, body: Data(#"{"error":"A project with that name already exists."}"#.utf8)) == .refused("A project with that name already exists."), "a refusal is the board's own sentence")
 check(NewProject.result(sent: true, status: 0, body: nil) == .unknown && NewProject.result(sent: true, status: 502, body: nil) == .unknown, "no answer, or a server error with no sentence, may have made it: unknown")
@@ -1830,6 +1834,10 @@ let ntTeams = NewTeam.parseTeams(Data(#"{"teams":[{"key":"marketing","label":"Ma
 check(ntTeams?.map(\.key) == ["marketing"], "teams as served; a bad key or a blank label dropped")
 let ntDetailJSON = #"{"team":{"key":"marketing","label":"Marketing","purpose":"Plans and runs campaigns.","caution":null,"project":{"name":"Marketing","goal":"Grow sign-ups"},"lead":"head"},"members":[{"slot":"head","title":"Head of Marketing","name":"Maya","reportsTo":null},{"slot":"writer","title":"Copywriter","name":"Wes","reportsTo":"lead"}]}"#
 let ntDetail = NewTeam.parseDetail(Data(ntDetailJSON.utf8))
+// kosmos#11189: the screen builds the team's project with this, so the key is sent for the team being made.
+let ntDraft = ntDetail.map { NewTeam.projectDraft($0, name: "Launch") }
+check(ntDraft == NewProject.Draft(name: "Launch", description: "Grow sign-ups", fromTeam: "marketing"), "a team's project is drafted with its goal and the team's key")
+check(NewTeam.isTeamLookKey("month-end-close") && !NewTeam.isTeamLookKey("-month") && !NewTeam.isTeamLookKey(""), "a key with a leading dash, which the board refuses as a team, is not sent as one")
 check(ntDetail?.members.map(\.slot) == ["head", "writer"] && ntDetail?.members.map(\.isLead) == [true, false] && ntDetail?.projectGoal == "Grow sign-ups" && ntDetail?.caution == nil,
       "a team's members, lead first (reportsTo null), and its project")
 check(NewTeam.parseDetail(Data(ntDetailJSON.replacingOccurrences(of: #""lead":"head""#, with: #""lead":"nobody""#).utf8)) == nil, "a lead that is not a member: refused, never a team with no lead first")
@@ -2899,58 +2907,183 @@ do {
           && store.contains("Board.roomRowsDropped(before: rows[project], after: fresh.rows, merged: moved == nil ? page : nil)"),
           "kosmos#10664: a post gone from a plain re-read is not a drop for the list; an archive move still is")
 }
-section("kosmos#10858: a post held for an agent says so, and the room's reads take it back")
+section("kosmos#11153: earlier messages after the row their place names has gone; #10673: one replace rule")
+do {
+    // The computer's paging, as server.js's room route does it: rows in order of their stored time, a page's cursor is its
+    // first row's "<at>|<k>", and a cursor naming no row is a 400 (nil here). The first check holds it to the route's text.
+    let route = (try? String(contentsOf: repo.appendingPathComponent("server.js"), encoding: .utf8)) ?? ""
+    check(route.contains("const start = time && k >= 0 ? rows.findIndex((r) => r && r.at === time) : -1;")
+          && route.contains("if (at < 0 || !rows[at] || rows[at].at !== time) {")
+          && route.contains("const olderCursor = olderCount > 0 && page[0] && typeof page[0].key === 'string' ? page[0].key : null;"),
+          "the computer's cursor rule is the one this section copies")
+    struct Mac {
+        var rows: [(id: String, at: String)]
+        func read(_ n: Int, cursor: String? = nil) -> Board.RoomPage? {
+            var end = rows.count
+            if let cursor {
+                let bar = cursor.lastIndex(of: "|")!
+                let time = String(cursor[..<bar]), k = Int(cursor[cursor.index(after: bar)...])!
+                guard let start = rows.firstIndex(where: { $0.at == time }), start + k < rows.count, rows[start + k].at == time else { return nil }
+                end = start + k
+            }
+            let from = max(0, end - n)
+            let keys = rows.indices.map { i in rows[i].at + "|\(i - rows.firstIndex { $0.at == rows[i].at }!)" }
+            let json = (from..<end).map { #"{"kind":"post","id":"\#(rows[$0].id)","text":"x","at":"\#(rows[$0].at)","key":"\#(keys[$0])"}"# }.joined(separator: ",")
+            let c = from > 0 ? "\"\(keys[from])\"" : "null"
+            return Board.parseRoom(Data(#"{"ok":true,"rows":[\#(json)],"olderCount":\#(from),"olderCursor":\#(c)}"#.utf8))!
+        }
+        mutating func delete(_ ids: String...) { rows.removeAll { ids.contains($0.id) } }
+    }
+    func minute(_ i: Int) -> String { "2026-12-01T10:\(String(format: "%02d", i)):00.000Z" }
+    func room(_ n: Int) -> Mac { Mac(rows: (1...n).map { ("m\($0)", minute($0)) }) }
+    typealias Older = (count: Int, cursor: String?)
+    // One pull, stepping by Board.olderRefused as RoomStore.loadOlder does (its wiring is pinned below).
+    func pull(_ mac: Mac, _ shown: inout [Board.RoomRow], _ older: inout Older, _ refused: inout String?, n: Int) -> (ok: Bool, reads: Int) {
+        var reads = 0
+        while let at = older.cursor {
+            reads += 1
+            if let page = mac.read(n, cursor: at) {
+                shown = Board.mergeRoom(page.rows, with: shown); older = (page.olderCount, page.olderCursor)
+                return (true, reads)
+            }
+            let step = Board.olderRefused(at, nth: reads, rows: shown)
+            if let place = step.place { older.cursor = place } else { refused = at }
+            if !step.again { return (false, reads) }
+        }
+        return (true, reads)
+    }
+    func ids(_ r: [Board.RoomRow]) -> [String] { r.map(\.id) }
+    func span(_ a: Int, _ b: Int) -> [String] { (a...b).map { "m\($0)" } }
+
+    check(room(3).read(3)!.rows.map(\.place) == [minute(1) + "|0", minute(2) + "|0", minute(3) + "|0"], "a row keeps its place in the room")
+    check(Board.parseRoom(Data(#"{"rows":[{"kind":"note","text":"hi","key":"t|4"},{"kind":"hologram","key":"t|5"},{"kind":"note","text":"yo"}]}"#.utf8))?.rows.map(\.place) == ["t|4", nil],
+          "a Kosmos line keeps its own too, never the one of a row not drawn; nil when the computer sends none")
+
+    // The newest page shows that the oldest row went.
+    var mac = room(10)
+    let first = mac.read(4)!
+    mac.delete("m7")
+    let dead: Older = (first.olderCount, first.olderCursor)
+    check(dead.cursor == minute(7) + "|0" && mac.read(4, cursor: dead.cursor) == nil, "premise: the place names m7, and the computer refuses it once m7 is deleted")
+    let next = mac.read(4)!
+    let fresh = Board.refreshRoom(first.rows, older: dead, page: next)
+    check(ids(fresh.rows) == ["m6", "m8", "m9", "m10"] && fresh.older.cursor == minute(6) + "|0" && fresh.older.count == 5,
+          "rows went and the page carries all that stayed: the page's own place and count are taken: \(fresh.older)")
+    check(ids(mac.read(4, cursor: fresh.older.cursor)!.rows) == span(2, 5), "and earlier messages load from it, none skipped")
+    // The page is the whole live room: nothing earlier is left to read.
+    var small = room(5)
+    let smallFirst = small.read(4)!
+    small.delete("m2", "m3")
+    let whole = Board.refreshRoom(smallFirst.rows, older: (smallFirst.olderCount, smallFirst.olderCursor), page: small.read(4)!)
+    check(ids(whole.rows) == ["m1", "m4", "m5"] && whole.older.cursor == nil && whole.older.count == 0, "a page that is the whole live room leaves nothing earlier to read: \(whole.older)")
+    check(Board.refreshRoom(room(3).read(3)!.rows, older: (2, "kept"), page: room(3).read(3)!).older.cursor == nil, "also when no row went")
+    let partial = Board.parseRoom(Data(#"{"ok":false,"rows":[],"olderCount":0,"olderCursor":null}"#.utf8))!
+    check(Board.refreshRoom(first.rows, older: dead, page: partial, refused: dead.cursor).older.cursor == dead.cursor, "a page the computer could not read moves no place, a refused one included")
+    // Kept when it can still be good.
+    let ten = room(10)
+    let deep: [Board.RoomRow] = ten.read(8)!.rows
+    let deepOlder: Older = (2, minute(3) + "|0")
+    check(Board.refreshRoom(deep, older: deepOlder, page: ten.read(4)!).older.cursor == deepOlder.cursor, "CONTROL: an earlier page loaded and nothing gone: the older place is kept")
+    var midGone = ten
+    midGone.delete("m9")
+    let mid = Board.refreshRoom(deep, older: deepOlder, page: midGone.read(4)!)
+    check(ids(mid.rows) == span(3, 8) + ["m10"] && mid.older.cursor == deepOlder.cursor && mid.older.count == 2, "CONTROL: a row gone while earlier pages are loaded keeps the older place: \(mid.older)")
+
+    // The oldest row shown went, with earlier pages loaded: no refresh can tell, so the read recovers.
+    func gone(_ n: Int, _ take: [String], shown k: Int, newest: Int = 4) -> (mac: Mac, shown: [Board.RoomRow], older: Older) {
+        var m = room(n)
+        let p = m.read(k)!
+        m.rows.removeAll { take.contains($0.id) }
+        let r = Board.refreshRoom(p.rows, older: (p.olderCount, p.olderCursor), page: m.read(newest)!)
+        return (m, r.rows, r.older)
+    }
+    var refused: String? = nil
+    var one = gone(20, ["m9"], shown: 12)
+    check(one.older.cursor == minute(9) + "|0" && one.mac.read(4, cursor: one.older.cursor) == nil, "premise: the refresh keeps a place whose row is gone")
+    var said = pull(one.mac, &one.shown, &one.older, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(one.shown) == span(5, 20) && one.older.cursor == minute(5) + "|0", "the oldest row shown deleted: one step, and the page before loads: \(said) \(one.older)")
+    var two = gone(20, ["m9", "m10"], shown: 12)
+    said = pull(two.mac, &two.shown, &two.older, &refused, n: 4)
+    check(said.ok && said.reads == 3 && ids(two.shown) == span(5, 20), "two in a row deleted: two steps: \(said)")
+    // More gone than one pull steps over: the refused read and five more, then Try again goes on from a new place.
+    var many = gone(30, span(9, 15), shown: 22)
+    said = pull(many.mac, &many.shown, &many.older, &refused, n: 4)
+    check(!said.ok && said.reads == 1 + Board.olderSteps && many.older.cursor == minute(15) + "|0" && many.older.count == 8 && refused == nil,
+          "seven gone: six reads, then Try again; the place moved on every refusal and the count did not: \(said) \(many.older)")
+    said = pull(many.mac, &many.shown, &many.older, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(many.shown) == span(5, 30), "Try again gets further and loads: \(said)")
+
+    // Rows sharing one stored time.
+    let t = minute(5)
+    var ties = Mac(rows: [("a", minute(1)), ("b", t), ("c", t), ("d", t), ("e", minute(6)), ("f", minute(7))])
+    let tied = ties.read(4)!
+    check(tied.olderCursor == t + "|1", "premise: the page begins at the second of three rows of one time")
+    ties.delete("c", "d")
+    check(Board.placeAfter(t + "|1", in: tied.rows) == minute(6) + "|0", "a refused place steps to a later time, never to a higher number at the same one")
+    var tiedShown = tied.rows, tiedOlder: Older = (tied.olderCount, tied.olderCursor)
+    said = pull(ties, &tiedShown, &tiedOlder, &refused, n: 4)
+    check(said.ok && said.reads == 2 && ids(tiedShown).contains("a") && ids(tiedShown).contains("b"), "and the row of that time never shown before is read, not skipped: \(ids(tiedShown))")
+    check(Board.placeAfter(minute(4) + "|0", in: Array(tied.rows.reversed())) == t + "|1", "of rows at the next time, the first by number, whatever their order in the list")
+
+    // No later row to step to: the next newest page gives the place.
+    var last = room(6)
+    var lastShown = Array(last.read(1)!.rows), lastOlder: Older = (5, minute(6) + "|0")
+    last.delete("m6")
+    said = pull(last, &lastShown, &lastOlder, &refused, n: 2)
+    check(!said.ok && said.reads == 1 && refused == minute(6) + "|0" && lastOlder.cursor == refused, "no row shown is later: the place stays, marked refused: \(said)")
+    // An overlapping page with a row of no stored time kept, so neither refresh rule above applies.
+    let untimed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"mz","text":"x"}]}"#.utf8))!.rows
+    let again = last.read(2)!
+    let held = untimed + again.rows
+    check(Board.refreshRoom(held, older: lastOlder, page: again).older.cursor == refused, "CONTROL: without the mark an overlapping page keeps the refused place")
+    var freed = Board.refreshRoom(held, older: lastOlder, page: again, refused: refused)
+    check(freed.older.cursor == again.olderCursor && freed.older.count == again.olderCount, "with it, the next newest page gives its own: \(freed.older)")
+    said = pull(last, &freed.rows, &freed.older, &refused, n: 2)
+    check(said.ok && ids(freed.rows).contains("m2"), "and earlier messages load: \(said)")
+    check(Board.refreshRoom(held, older: (5, minute(4) + "|0"), page: again, refused: refused).older.cursor == minute(4) + "|0", "a mark left from another place changes nothing")
+
+    // Times the phone cannot order as the computer does are never stepped from or to.
+    check(Board.placeAfter("2026-12-01T10:01:00+02:00|0", in: tied.rows) == nil && Board.placeAfter("junk", in: tied.rows) == nil && Board.placeAfter(t + "|x", in: tied.rows) == nil,
+          "a place of another form steps nowhere")
+    let odd = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"o","text":"x","at":"2026-12-01T11:00:00+02:00","key":"2026-12-01T11:00:00+02:00|0"},{"kind":"post","id":"nokey","text":"x","at":"2026-12-01T10:30:00.000Z"}]}"#.utf8))!.rows
+    check(Board.placeAfter(minute(1) + "|0", in: odd) == nil, "nor to a row of another form, or one with no place")
+
+    // archiveMoved reaches refreshRoom with a count it worked out itself: kept while no row went and the place can be good,
+    // the page's own once the row it names went.
+    var undoPage = ten.read(4)!   // nothing archived now; three were
+    let undo = Board.archiveMoved(deep, older: deepOlder, was: 3, page: undoPage)
+    check(undo?.older.count == 5 && undo?.older.cursor == deepOlder.cursor && undo.map { ids($0.rows) } == span(3, 10), "an archive undone keeps the count archiveMoved gave, and the place: \(undo?.older.count ?? -1)")
+    undoPage = mac.read(4)!
+    let undoGone = Board.archiveMoved(first.rows, older: dead, was: 3, page: undoPage)
+    check(undoGone?.older.count == undoPage.olderCount && undoGone?.older.cursor == undoPage.olderCursor, "and takes the page's own when the row the place names went in the same read")
+
+    // kosmos#10673: refreshRoom and roomRowsDropped agree, on both kinds of page.
+    let swap = Mac(rows: (40...45).map { ("m\($0)", minute($0)) }).read(4)!
+    check(Board.pageReplaces(first.rows, page: swap) && ids(Board.refreshRoom(first.rows, older: dead, page: swap).rows) == ids(swap.rows)
+          && Board.roomRowsDropped(before: first.rows, after: swap.rows, merged: swap), "#10673: a page sharing no row replaces, and the list counts a drop")
+    check(!Board.pageReplaces(first.rows, page: next) && !Board.roomRowsDropped(before: first.rows, after: fresh.rows, merged: next), "#10673: a page sharing rows merges, and the list counts none")
+    check(!Board.pageReplaces([], page: swap), "#10673: nothing shown is nothing to replace")
+    let logic = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/BoardRoom.swift"), encoding: .utf8)) ?? ""
+    check(logic.components(separatedBy: "ids.contains($0.id) }").count == 2 && logic.components(separatedBy: "pageReplaces(").count == 4, "#10673: the rule is written once, and both callers use it")
+
+    // RoomStore and the room's view are not in this build, so their wiring is pinned by its text.
+    let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
+    check(store.components(separatedBy: "guard answer?.1.statusCode == 400 else { break }").count == 3, "both earlier-messages reads, the room's and the archive's, step on a 400 and on nothing else")
+    check(store.contains("if let place = step.place { older[project]?.cursor = place; cursor = place } else { refusedPlace[project] = at }")
+          && store.contains("if let place = step.place { archive[project]?.older.cursor = place; cursor = place }"), "the place moves before the read stops, so Try again starts at the new one")
+    check(store.contains("page: page, refused: refusedPlace[project])") && store.contains("refusedPlace = [:]"), "the newest page's read is told the refused place, and an account change forgets it")
+    check(store.contains("guard older[project]?.cursor == at else { return true }"), "an answer whose place moved meanwhile says so")
+    let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(view.contains("guard again || movedOn else { return }") && view.contains("loadOlderUIKit(again: again && movedOn)"), "and the list's one extra ask is not used up by it")
+}
+section("kosmos#10858 (Josh 12-18, #11466) and kosmos#11470: a held post says nothing of the wait; one never given says so under the post")
 do {
     let nm = ["dana": "Dana", "eli": "Eli", "gus": "Gus"]
-    func answer(_ outcomes: String, id: String = "m9") -> Data {
-        Data(#"{"delivery":{"state":"placed","id":"\#(id)","outcomes":\#(outcomes)}}"#.utf8)
-    }
-    func row(_ given: [String], _ waiting: [String], _ missed: [String], id: String = "m9") -> [Board.RoomRow] {
-        var r = Board.RoomRow(id: id, atRaw: nil, at: nil, kind: .post, from: nil, byPerson: true, text: "x")
-        r.given = given; r.waiting = waiting; r.missed = missed
-        return [r]
-    }
-    check(Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"placed"}"#), note: nil, names: nm) == nil,
-          "a post that reached everyone keeps the line as before (no held line)")
-    let one = Board.roomHeldSay(body: answer(#"{"dana":"placed","eli":"held"}"#), note: nil, names: nm)
-    check(one?.said == "Posted. Placed with Dana. Eli has not got it yet; Kosmos passes it on as soon as it can.",
-          "the held line, in the board's words: \(one?.said ?? "nil")")
-    check(Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held"}"#), note: "Note.", names: nm)?.said
-          == "Posted. Eli and Gus have not got it yet; Kosmos passes it on as soon as it can. Note.", "two held, with the @-word note")
-    let noId = Board.roomHeldSay(body: Data(#"{"delivery":{"state":"placed","outcomes":{"eli":"held"}}}"#.utf8), note: nil, names: nm)
-    check(noId?.said == "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can." && noId?.id == nil,
-          "an answer with no post id still says the held line")
-    let noIdStep = Board.roomHeldStep(noId, shown: noId?.said, rows: row(["eli"], [], []), names: nm)
-    check(noIdStep.track == nil && !noIdStep.changed && noIdStep.line == noId?.said, "and it is not followed: the line stays as said")
-    if let t = one {
-        check(Board.roomHeldNext(t, rows: row([], ["eli"], []), names: nm) == nil, "still waiting: nothing changes")
-        check(Board.roomHeldNext(t, rows: row(["eli"], [], [], id: "m8"), names: nm) == nil, "a read without the post changes nothing")
-        let got = Board.roomHeldNext(t, rows: row(["eli"], [], []), names: nm)
-        check(got?.text == "Eli has it now." && got?.track == nil, "given: has it now, and the watching ends: \(got?.text ?? "nil")")
-        let lost = Board.roomHeldNext(t, rows: row([], [], ["eli"]), names: nm)
-        check(lost?.text == "Posted, not to everyone. This did not reach Eli within a day.", "missed: said as the post says it: \(lost?.text ?? "nil")")
-        let gone = Board.roomHeldNext(t, rows: row([], [], []), names: nm)
-        check(gone?.text == "" && gone?.track == nil, "off the record: the clause goes, nothing claimed")
-    }
-    if let two = Board.roomHeldSay(body: answer(#"{"eli":"held","gus":"held","dana":"could_not"}"#), note: nil, names: nm) {
-        check(two.said.hasPrefix("Posted, not to everyone. "), "a post that could not reach someone leads with not everyone")
-        let half = Board.roomHeldNext(two, rows: row(["eli"], ["gus"], []), names: nm)
-        check(half?.text == "Posted, not to everyone. Eli has it now. Gus has not got it yet; Kosmos passes it on as soon as it can. Dana could not be reached.",
-              "one given, one still held, the failure kept: \(half?.text ?? "nil")")
-        check(half?.track?.held == ["gus"] && half?.track?.said == half?.text, "the watching goes on for the one still held")
-    } else { check(false, "a mixed post produced no held line") }
-    if let t = one {
-        let newer = Board.roomHeldStep(t, shown: "Not posted. Something else.", rows: row(["eli"], [], []), names: nm)
-        check(newer.track == nil && !newer.changed && newer.line == "Not posted. Something else.", "a newer line under the box is never replaced by an older post's news")
-        let same = Board.roomHeldStep(t, shown: t.said, rows: row(["eli"], [], []), names: nm)
-        check(same.changed && same.line == "Eli has it now." && same.track == nil, "its own line follows the post")
-        let notYet = Board.roomHeldStep(t, shown: t.said, rows: row([], ["eli"], []), names: nm)
-        check(!notYet.changed && notYet.track == t && notYet.line == t.said, "still waiting: the line and the watching stay")
-        let cleared = Board.roomHeldStep(t, shown: t.said, rows: row([], [], []), names: nm)
-        check(cleared.changed && cleared.line == nil, "nothing true left to say: the line goes")
-    }
-    let none = Board.roomHeldStep(nil, shown: "x", rows: [], names: nm)
-    check(none.track == nil && none.line == "x" && !none.changed, "no tracker: nothing happens")
+    check(Board.roomMissedLine([]) == nil, "a post that reached everyone it was held for draws no line")
+    check(Board.roomMissedLine(["Eli"]) == "This did not reach Eli within a day. Post it again if it still matters.",
+          "kosmos#11470: one never given, in the board's words (pjWaitingTag): \(Board.roomMissedLine(["Eli"]) ?? "nil")")
+    check(Board.roomMissedLine(["Eli", "Gus", "Dana"]) == "This did not reach Eli, Gus and Dana within a day. Post it again if it still matters.",
+          "several are joined as the board joins them")
     func posted(_ json: String) -> Board.RoomPostResult { Board.roomPostResult(status: 200, body: Data(json.utf8)) }
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","noteIsHeld":true}}"#) == .posted(note: nil),
           "a note said under the post is not said again under the box (noteIsHeld)")
@@ -2960,24 +3093,17 @@ do {
           "an empty ambiguousNote with a pageNote says the pageNote, as the board does")
     check(posted(#"{"delivery":{"state":"placed","outcomes":{},"ambiguousNote":"A.","pageNote":""}}"#) == .posted(note: nil),
           "an empty pageNote says nothing (no empty footnote)")
+    let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana","zed"]}]}"#.utf8), names: nm)
+    check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"],
+          "a post row's given and waiting are read, as session names")
+    check(parsed?.rows.first?.missed == ["Dana", "zed"], "kosmos#11470: missed is read as names shown (an unknown session as itself): \(parsed?.rows.first?.missed ?? [])")
+    // RoomView and RoomStore are not in this build, so the drawing and the removal are pinned by their text.
     let view = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
-    check(Board.keepSearchLine(note: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can.",
-                               heldLine: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."), "the held line keeps the search line")
-    check(!Board.keepSearchLine(note: "Not posted. No.", heldLine: "Posted. Eli has not got it yet; Kosmos passes it on as soon as it can."),
-          "a refusal after a held line (a stale marker) replaces the search line")
-    check(!Board.keepSearchLine(note: nil, heldLine: "x") && !Board.keepSearchLine(note: "x", heldLine: nil), "no line, or no held line: nothing kept")
-    check(view.contains("if now, !Board.keepSearchLine(note: store.notes[project.id], heldLine: store.heldLine[project.id]) { sentWhileSearching = false; hiddenBySearch = false }")
-          && view.contains("if sentWhileSearching, Board.keepSearchLine(note: note, heldLine: store.heldLine[project.id]) {"),
-          "review 2/3: both places in the room ask keepSearchLine")
-    check(view.contains(".onChange(of: store.heldLine[project.id]) { line in if visible, let line, !line.isEmpty { Self.say(line) } }"),
-          "review 4: the held line is spoken, and only while the room is the screen shown")
     let store = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
-    check(store.contains("let step = Board.roomHeldStep(heldSay[project], shown: notes[project], rows: rows, names: names)"), "the store follows the line through roomHeldStep")
-    check(store.contains("heldSayCheck(project, rows: page.rows)"), "each read of the room follows the held line")
-    check(store.contains("notes[project] = held?.said ?? note"), "a kept post's held line goes under the box")
-    let parsed = Board.parseRoom(Data(#"{"rows":[{"kind":"post","id":"m9","at":"2026-12-11T20:00:00Z","operator":true,"text":"hi","given":["eli"],"waiting":["gus"],"missed":["dana"]}]}"#.utf8), names: nm)
-    check(parsed?.rows.first?.given == ["eli"] && parsed?.rows.first?.waiting == ["gus"] && parsed?.rows.first?.missed == ["dana"],
-          "a post row's given, waiting and missed are read")
+    check(view.contains("if mine, let missedLine = Board.roomMissedLine(row.missed) {"),
+          "kosmos#11470: the line is drawn under the person's own post only, from the room's read")
+    check(!view.isEmpty && !store.isEmpty && !view.contains("heldLine") && !store.contains("heldLine") && !store.contains("heldSay"),
+          "kosmos#11470: the line under the box no longer watches for a miss, so it is never said twice")
 }
 // kosmos#10515: an outside row under the owner's label (invited_as), as the board's xWho and pjRoomFilterRows.
 do {
