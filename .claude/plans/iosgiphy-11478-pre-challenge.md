@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: iosgiphy-11478
-diff_hash: 54eddaec4ef1defb5ac85cae12a66ca226b9a4a93865dcf17fa3c81b0207d60d
+diff_hash: e5d1e5d6f9d9565836ed5d22d2f4e49db8bd90fddddc5ea0a7ad12f9b0f58c74
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T20:29:17Z
-iterations: 9
+timestamp: 2026-12-19T00:36:46Z
+iterations: 10
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
+**Iterations:** 10
 **Converged:** Yes (no BLOCKER left open; past the fleet's 8-round cap, WARNINGs go to the follow-up branch giphyfollow-11478)
-**Total findings:** 19 actionable (2 BLOCKERs, 17 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 16 | **Deferred:** 3 | **Asked (awaiting user):** 0
+**Total findings:** 22 actionable (3 BLOCKERs, 19 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 18 | **Deferred:** 4 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -101,6 +101,19 @@ converged: true
 - [NIT] press-in-air plus notSentAgain gives two instructions; /giphy checked after the press guard; a delivery refusal shows the failed bubble; Cancel restores the mention; cutOff race on reappear; the ASCII comment omits -_.; maxWords counts characters
 **Converged** — no BLOCKER open.
 
+#### The hosted design shot after iteration 9 (counted as a BLOCKER, which reopens the cap)
+**Source:** the `11478-giphy-preview` pictures from hosted iOS run 50382097398
+- [BLOCKER] ios/Kosmos/ChatView.swift:1093 — with the keyboard up, the open preview left the chat list a strip too short for any row, and the empty-list diagnostic (kosmos#7420) showed "This conversation did not draw properly" over it --> FIXED (eb2102c523): the check stands down while a preview is open and looks again when it closes; the composer suite pins it, and the design-shot test now fails if the line shows
+- [WARNING] ios/Kosmos/GiphyPreview.swift:45 — Send's white label on the dark mode's light fill --> FIXED (eb2102c523): Palette.card, as the app's other prominent buttons
+
+#### Iteration 10
+**Reviewer model:** sonnet (whole branch, nothing marked settled)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (the WARNING is about eb2102c523's own exemption)
+- [WARNING] ios/Kosmos/ChatView.swift:1101 — the exemption covers an open preview with the keyboard down too, where the list has room, so a real blank there goes unreported --> DEFERRED to giphyfollow-11478 (the 8-round cap), to require the keyboard up as well
+- [NIT] the look-again's timing points; Send's label at full strength on the disabled fill (as the other prominent buttons); a copy orphaned by a new /giphy during a Send
+**Converged** — no BLOCKER open.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -127,7 +140,10 @@ converged: true
 | 20 | 7 | WARNING | ios/Kosmos/RoomView.swift:449 | BRANCH | account change kept the preview (room) | FIXED | e62848356c |
 | 21 | 8 | WARNING | ios/Kosmos/ChatView.swift:2257 | BRANCH | refusal line not cleared on edit | DEFERRED | fixed on giphyfollow-11478 |
 | 22 | CI | BLOCKER | ios/Kosmos/ChatView.swift:2257 | BRANCH | /giphy cleared the box before dictation.stop() | FIXED | 5d0fabe79c |
-| 23 | 9 | WARNING | ios/Kosmos/ChatView.swift:2260 | BRANCH | /giphy does not set lastSent | DEFERRED | to giphyfollow-11478 |
+| 23 | 9 | WARNING | ios/Kosmos/ChatView.swift:2260 | BRANCH | /giphy does not set lastSent | DEFERRED | fixed on giphyfollow-11478 |
+| 24 | shot | BLOCKER | ios/Kosmos/ChatView.swift:1093 | BRANCH | blank diagnostic fired over the open preview | FIXED | eb2102c523 |
+| 25 | shot | WARNING | ios/Kosmos/GiphyPreview.swift:45 | BRANCH | Send unreadable in dark mode | FIXED | eb2102c523 |
+| 26 | 10 | WARNING | ios/Kosmos/ChatView.swift:1101 | SELF | exemption also covers keyboard down | DEFERRED | to giphyfollow-11478 |
 
 ### NITs (non-blocking, across all iterations)
 - Frames decoded on the main actor (iterations 1, 4, 5, 7)
@@ -144,4 +160,4 @@ converged: true
 - The two new request sites are in server.ios-routes-6838.test.js (5 of 5 pass)
 - No compile problem found at the iOS 16 target across eight readings
 
-ITER_COMMITS: 48cfbe3cb36f6ecf6e2a32a77c4888ee12e66a31 42d8916d35cf5879fa6b9c5004363782ebd6c222 dfca1c78e86d1e54462ffb0154df5200b52843fd e6f596294e6089eed96a8a09953763716b8bfc89 f2e71ebf9d0bebbe0360c4f836e3caaab8e9b02a b75bdf3435cf37a3033aad5e83a47e022feb4c11 e62848356c2ee3dc9f8bbe3b394f52fbd5ca7cc2 5d0fabe79c92092bba701cd77e3eac3c3c6a4986 
+ITER_COMMITS: 48cfbe3cb36f6ecf6e2a32a77c4888ee12e66a31 42d8916d35cf5879fa6b9c5004363782ebd6c222 dfca1c78e86d1e54462ffb0154df5200b52843fd e6f596294e6089eed96a8a09953763716b8bfc89 f2e71ebf9d0bebbe0360c4f836e3caaab8e9b02a b75bdf3435cf37a3033aad5e83a47e022feb4c11 e62848356c2ee3dc9f8bbe3b394f52fbd5ca7cc2 5d0fabe79c92092bba701cd77e3eac3c3c6a4986 eb2102c523ec8c9bc652f879c7e33f5d9963cc94 
