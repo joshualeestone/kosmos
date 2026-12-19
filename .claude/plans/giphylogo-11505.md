@@ -17,21 +17,21 @@ Card #11505, from Mona Lisa's design review of #11487 (12-18). It follows #11487
 
 - Composer suite: `Giphy.user` (kept and refused names), `creatorLine`, the parser reading `user`, Send's body, and the computer's own creator line and Send body.
 - Design shot `11478-giphy-preview`: the mark is found by its identifier and read as "Powered by GIPHY"; the creator line reads "by sample-creator". It goes to Mona Lisa before merge.
-- Design shots `11478-giphy-preview-largest` and `-largest-typing` (Mona Lisa): the largest text size, light. Asserted: the keyboard goes away as the card opens, the GIF is in view below the header and above Send, the line repeating the buttons is not drawn, and with the keyboard back each button is 44 pt or more, below the header and above the box. On CI's phone (taller than an SE) the card may fit whole with the keyboard back, so the scrolling layout is exercised only on the SE run that takes Mona's pictures.
+- Design shots `11478-giphy-preview-largest` and `-largest-typing` (Mona Lisa): the largest text size, light. Asserted (the full list is at the end of this plan): the keyboard goes away as the card opens, the GIF, the credit and GIPHY's mark are in view below the header and above Send, the card is not scrolling, the line repeating the buttons is not drawn but VoiceOver still finds it, and with the keyboard back each button is 44 pt or more, below the header and above the box. On CI's phone (taller than an SE) the card may fit whole with the keyboard back, so the scrolling layout is exercised only on the SE run that takes Mona's pictures.
 
 ## Mona Lisa's review of the SE pictures (12-19, m16800)
 
 Light and dark at the ordinary size are approved as they are. At the largest text size on the iPhone SE, with the keyboard up, the card did not fit: the top of the card and most of the GIF went above the screen, the credit was cut to "by sample-crea...", and the box was hidden. The changes, all for the accessibility text sizes unless said:
 
 - **The keyboard goes away as the preview opens** (`typeSize.isAccessibilitySize` in each conversation's /giphy step). Nothing needs typing then; a tap on the box brings it back.
-- **When the card is still taller than its room** (the keyboard brought back), the first layout that fits is used: the usual one, else everything above the buttons scrolls and the buttons stay whole below it. The buttons are never the part that goes. Decided: the status line goes in the scrolling part, so the buttons need nothing below them.
+- **When the card is still taller than its room** (the keyboard brought back), the first layout that fits is used: the usual one; then (added 12-19, below) the same with the heading capped; then everything above the buttons scrolls and the buttons stay whole below it. The buttons are never the part that goes. Decided: the status line goes in the scrolling part, so the buttons need nothing below them.
 - **The GIF is kept**, at its usual cap. Dropping it would have Send send a picture the person cannot see.
 - **The buttons grow with the text:** the label has 4 pt above and below inside the 30 pt minimum, so the default sizes are unchanged (the minimum sets the height there; from about the xxLarge size the label sets it, and the pill grows past 44) and large text stays off the pill's edge.
 - **The credit wraps** (at every size; it only ever wrapped at the large ones).
 - **"Showing a GIF for ..." is not drawn** at these sizes, since it repeats the buttons. VoiceOver keeps it: every line is announced from the card once, and this one stays as a one-point element. Any other line (an error, no result) is drawn.
 - Decided: the GIF stays below "Only you can see this". Mona's fallback was to put it first if it were not in view with the keyboard away. The design shot asserts it is in view (below the header, above Send) on the SE at the largest size, so that test decides.
 
-The design shot's largest-text pass now measures all of it and keeps two pictures: as the card opens, and with the keyboard brought back.
+The design shot's largest-text pass measures all of it and keeps two pictures: as the card opens, and with the keyboard brought back. Asserted as the card opens: the keyboard is away; the GIF, the credit and GIPHY's mark are below the header and above Send; the card is not in its scrolling layout; "Showing a GIF for ..." is not drawn as text but is still there for VoiceOver. With the keyboard back: each button is 44 pt or more, below the header and above the box.
 
 ## Mona Lisa's review of the largest-size pictures (12-19, m16813)
 

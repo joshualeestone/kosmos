@@ -151,6 +151,8 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertLessThanOrEqual(pic.frame.maxY, app.buttons["giphy-send"].frame.minY, "the GIF is not above Send")
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                            "the line repeating the buttons is drawn at the largest size")
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                          "the line repeating the buttons is gone for VoiceOver too, not only from the screen")
             // Mona Lisa (12-19): the credit and GIPHY's mark are in view with the GIF as the card opens, above Send, unscrolled.
             let send = app.buttons["giphy-send"].frame
             for (what, el) in [("the creator line", app.staticTexts["giphy-creator"]),
