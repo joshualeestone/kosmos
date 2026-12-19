@@ -168,6 +168,8 @@ async function run(engine, setting, viewport, opts) {
 async function toTeams(page) {
   if (await page.evaluate(() => document.getElementById('cstep-market').hidden)) await page.click('#cstep-kind [data-path="team"]');
 }
+/* kosmos#11471: the choice is blank until the setting is in, two seconds at most. Waited out first: a click retried every half second could land after the answer. */
+const choiceShown = (page) => page.waitForFunction(() => !document.getElementById('cstep-kind').hidden && !document.getElementById('cstep-kind').classList.contains('nak-wait'), null, { timeout: 5000 });
 const shown = (page, id) => page.evaluate((id) => !document.getElementById(id).hidden, id);
 const screen = (page) => page.evaluate(() => {
   const sections = [...document.querySelectorAll('#mk-list .mk-section')].map((s) => ({
@@ -209,7 +211,8 @@ const screen = (page) => page.evaluate(() => {
       chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the team step's Back returns to the Team step`);
       if (setting === 'off') {
         // The switch turned on while the Team step is open: the list it shows stays usable, the next open reads anew.
-        await page.evaluate(() => { window.__mkSetting = 'on'; window.__settingDelay = 2600; openCreate(); });
+        await page.evaluate(() => { window.__mkSetting = 'on'; window.__settingDelay = 3500; openCreate(); });
+        await choiceShown(page);
         await page.click('#cstep-kind [data-path="team"]');   // the choice shows after two seconds with no answer (kosmos#11471)
         await page.waitForFunction(() => MARKET_ON, null, { timeout: 5000 });
         await page.waitForTimeout(50);
@@ -960,7 +963,7 @@ const screen = (page) => page.evaluate(() => {
       const off8 = await p.evaluate(() => getComputedStyle(document.getElementById('nak-title')).visibility);
       await p.waitForFunction(() => !document.getElementById('cstep-market').hidden, null, { timeout: 2500 }).catch(() => {});
       chk(off8 === 'hidden' && (await shown(p, 'cstep-market')), `${name}: #11471 switched on since the last open: the choice is not flashed on the way to the store`, off8);
-      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 2600; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
+      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 3500; openCreate(); }); await choiceShown(p); await p.click('#cstep-kind [data-path="team"]');
       const b1 = await p.textContent('#create-path-back'); await p.waitForFunction(() => MARKET_ON, null, { timeout: 4000 }).catch(() => {}); await p.waitForTimeout(50); const b2 = await p.textContent('#create-path-back');
       chk(b1 === '\u2190 Choose another kind' && b2 === '\u2190 Discover', `${name}: #11471 the Team step's Back names the marketplace once it is known to be on`, JSON.stringify([b1, b2]));
       // Opened on the strength of last time, and the answer is off: the choice, not a store that is off.
