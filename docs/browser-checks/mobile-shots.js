@@ -1819,7 +1819,7 @@ function heldFollowShot(on) {
 
 /* kosmos#10781 slice 3c: one Settings > Computer shot of the "Claude Code for your agents" row (engine/machine.js
    heldClaudeCheck), its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's
-   shape: one ordinary check above, then the given row. */
+   shape: one ordinary check above, then the given row. Slice 4b: every row carries `hold`, the board's switch. */
 function heldClaudeShot(held) {
   return async (page) => {
     const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
@@ -3607,12 +3607,15 @@ const SCREENS = [
   } },
   /* kosmos#10781 slice 3c: the "Claude Code for your agents" row as ok, as attention (a download that keeps failing,
      which the person can act on) and as "?" (a failure they cannot act on), in the engine's words (heldClaudeShot). */
+  /* kosmos#10781 slice 4b: the row while the hold is off, as on every board until a person turns it on: the switch, off. */
+  { name: 'settings-claude-held-off-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
+      detail: 'Your agents use your own copy of Claude Code.', hold: { on: false } }) },
   { name: 'settings-claude-held-ok-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
-      detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.' }) },
+      detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.', hold: { on: true } }) },
   { name: 'settings-claude-held-attention-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
-      detail: 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Your agents keep working on 2.1.353.' }) },
+      detail: 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Your agents keep working on 2.1.353.', hold: { on: true } }) },
   { name: 'settings-claude-held-cannot-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'unknown', title: 'Claude Code for your agents',
-      detail: 'Kosmos could not get a newer version: it was not signed by Anthropic. Your agents keep working on 2.1.353.' }) },
+      detail: 'Kosmos could not get a newer version: it was not signed by Anthropic. Your agents keep working on 2.1.353.', hold: { on: true } }) },
   /* kosmos#6254: Settings, This Mac, Phone notifications with the master on and connected, so the per-kind switch
      rows show (needs you, replied, a post naming you, work ready, other room posts), with replied OFF so On and Off
      both appear. Only /api/phone-notify is stubbed, in the shape render-push-718.js uses. */
