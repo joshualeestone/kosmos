@@ -259,6 +259,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#10781 slice 4a: all 5 tests skip on Windows (each carries HOLD_OFFERED); the page and hold-off route tests run there from server.heldfollow-10781.test.js.
+  'engine/heldfollow-10781.test.js': 'it turns the hold on, and the hold is not offered on Windows in this slice (isOn is false there)',
   // kosmos#10781 slice 3b: all 4 tests skip on Windows (windows shard 1, run 50444494213, PR #11506).
   'supervisor.heldupdate-10781.test.js': 'it runs the supervisor (bin/agent-supervisor.sh) and a real tmux through /bin/bash, which Windows does not have; the hold is not offered on Windows in this slice',
   // kosmos#11421: its one test skips on Windows (windows shard 4 on PR #11495). The order it guards (nothing is made before
