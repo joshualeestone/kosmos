@@ -162,7 +162,7 @@ ncount() { : > "$T/n/calls"; WORLD="$T/n" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" ba
 [ "$(ncount 10 "$J")" = 0 ] && has '^all, every attempt: asked 10, read 4 runs; 3 jobs that ran: 1 with a verdict, 1 red; 1 with no verdict .*; 1 whose log could not be read$' \
   && grep -q '^ui-flaky-count: 1 of 3 job logs could not be read' "$T/err" && pass "a failed build is no verdict, a simulator that never started is a red, an unreadable log is neither" || fail "no result: $(cat "$T/out" "$T/err")"
 has '^1 jobs in 5 runs skipped ' && ! grep -q 'jobs/411/logs' "$T/n/calls" && pass "a skipped job is said and not read" || fail "skipped: $(cat "$T/out")"
-has '^1 of 5 runs: their job list could not be read$' && pass "a run whose job list cannot be read is said" || fail "job list: $(cat "$T/out")"
+has '^1 of 5 runs: their job list could not be read$' && grep -q '^ui-flaky-count: 1 of 5 runs: their job list could not be read' "$T/err" && pass "a run whose job list cannot be read is said, on stdout and stderr" || fail "job list: $(cat "$T/out")"
 
 # kosmos#11527: gh 2.100 refuses every UI job log (they carry colour codes), and each refusal was skipped unsaid: 82 jobs,
 # 0 verdicts, exit 0. Run 61's log has colour codes and a FLAKY line; run 62's has neither.
@@ -199,6 +199,7 @@ rm -f "$T/e/log-611" "$T/e/log-621"
 mkdir -p "$T/a"; printf '81\tlists\tpull_request\tcompleted\n82\tlists\tpull_request\tcompleted\n' > "$T/a/runs.tsv"
 : > "$T/a/calls"; WORLD="$T/a" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" 10 "$J" > "$T/out" 2> "$T/err"; arc=$?
 [ "$arc" = 3 ] && has '^2 of 2 runs: their job list could not be read$' && grep -q '^ui-flaky-count: no run.s job list could be read, so there is no count$' "$T/err" \
+  && grep -q '^ui-flaky-count: 2 of 2 runs: their job list could not be read, so this count leaves them out$' "$T/err" \
   && pass "no job list readable: ends 3 and says so" || fail "no job list: rc $arc $(cat "$T/out" "$T/err")"
 # The flag already asked for, a later log still fails (a 404 with the flag): counted unread, gh's error said, the flag kept.
 rm -f "$T/s/log-711"
@@ -206,7 +207,7 @@ rm -f "$T/s/log-711"
 [ "$src" = 0 ] && has 'Run72\.testOnce' && has '1 whose log could not be read$' && grep -q '^ui-flaky-count: 1 of 2 job logs could not be read.*HTTP 404' "$T/err" \
   && [ "$(grep -c 'jobs/711/logs' "$T/s/calls")" = 1 ] && grep -q 'jobs/711/logs --allow-escape-sequences' "$T/s/calls" \
   && pass "a read that fails after the flag was asked for is counted unread, not retried" || fail "flag then 404: rc $src $(cat "$T/out" "$T/err") calls: $(cat "$T/s/calls")"
-# One of two unreadable: still a count, ends 0, and says how many it left out.
+# One of two unreadable: still a count, ends 0, and says how many it left out. log-611 is still gone (removed above).
 printf '%s\n' "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" > "$T/e/log-621"
 [ "$(ecount 10 "$J")" = 0 ] && has '2 jobs that ran: 1 with a verdict, 0 red; 0 with no verdict .*; 1 whose log could not be read$' \
   && grep -q '^ui-flaky-count: 1 of 2 job logs could not be read' "$T/err" && ! grep -q 'there is no count' "$T/err" \
