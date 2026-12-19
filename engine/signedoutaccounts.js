@@ -201,4 +201,4 @@ function connectionOf(r, who, fix) {
   return { state: 'none', badge: 'signed_out', reason, because: gone + ', and ' + who + '.' + fix };
 }
 
-module.exports = { signedOutRows, PROVIDER_OF_RUNNER, fileThere, claudeListedIn };
+module.exports = { signedOutRows, PROVIDER_OF_RUNNER, fileThere, claudeListedIn, samePlace };

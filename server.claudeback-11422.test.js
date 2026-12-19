@@ -118,6 +118,17 @@ test('#11422 a signed-out folder no agent uses is not listed, and is still refus
   assert.equal(r.body.error, 'we do not know that account on this computer');
 });
 
+test('#11422 the folder is found however the page spells it, and signed in to under its agents\' own spelling', async () => {
+  const dir = claudeFolder('.claude-work11');
+  agentOn('back-eleven', 'claude', dir);
+  const alias = path.join(mk('spelled'), 'work11');
+  fs.symlinkSync(dir, alias);
+  CLEAN.push(path.dirname(alias));
+  const r = await signIn(alias);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.configDir, dir, 'the sign-in is not in the folder its agents name');
+});
+
 test('#11422 a walk that could not read every agent does not call a folder unknown', async () => {
   const dir = claudeFolder('.claude-work9');
   agentOn('back-nine', 'claude', path.join(HOME, '.claude-work10'));
