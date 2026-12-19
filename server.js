@@ -4655,8 +4655,7 @@ function unlistedAccountsNow(listed, only = null) {
         // The job is always read (it is the authority: an untagged gemini pane's card says claude). Only the walk's
         // completeness is scoped: a card whose roster runner is not keyed does not mark it incomplete.
         const cardRunner = runnerOf.get(n);
-        const keyed = cardRunner && Object.prototype.hasOwnProperty.call(soa.PROVIDER_OF_RUNNER, cardRunner);
-        const counts = (!cardRunner || keyed) && !(only && keyed && soa.PROVIDER_OF_RUNNER[cardRunner].provider !== only);
+        const counts = !cardRunner || Object.prototype.hasOwnProperty.call(soa.PROVIDER_OF_RUNNER, cardRunner);
         let j;
         try { j = create.readJob(n); } catch (e) { if (counts) complete = false; throw e; }
         if (!j && counts) { let absent = false; try { absent = create.jobMissing(n); } catch { absent = false; } if (!absent) complete = false; }
@@ -22586,12 +22585,6 @@ const server = http.createServer(async (req, res) => {
             const soa = require('./engine/signedoutaccounts');
             const here = soa.samePlace(want);   // the folder however it is spelled, as the walk merges its agents' spellings
             const gone = walk.rows.find((r) => r.provider === 'anthropic' && r.signedOut && soa.samePlace(r.dir) === here);
-            // Not found by a walk that could not read everything is not the same as unknown, for a folder it could offer.
-            const couldOffer = soa.claudeListedIn(want) && !walk.rows.some((r) => r.provider === 'anthropic' && soa.samePlace(r.dir) === here);
-            if (!gone && !walk.complete && couldOffer) {
-              sendJson(res, 503, { error: 'we could not check every account on this computer just now, so we did not start the sign-in; try again in a moment' });
-              return null;
-            }
             if (gone) {
               const own = path.resolve(gone.dir);   // its agents' own spelling, the one the account list will show
               let bare = false;
