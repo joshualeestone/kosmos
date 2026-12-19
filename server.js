@@ -22583,24 +22583,27 @@ const server = http.createServer(async (req, res) => {
              the shared history gone, it is set up first as a new one is, or its agents would come back with no history. */
           if (!known) {
             const walk = unlistedAccountsNow({ anthropic: listedNow }, 'anthropic');
-            const gone = walk.rows.find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
+            const soa = require('./engine/signedoutaccounts');
+            const here = soa.samePlace(want);   // the folder however it is spelled, as the walk merges its agents' spellings
+            const gone = walk.rows.find((r) => r.provider === 'anthropic' && r.signedOut && soa.samePlace(r.dir) === here);
             // Not found by a walk that could not read everything is not the same as unknown, for a folder it could offer.
-            const couldOffer = require('./engine/signedoutaccounts').claudeListedIn(want) && !walk.rows.some((r) => r.provider === 'anthropic' && path.resolve(r.dir) === want);
+            const couldOffer = soa.claudeListedIn(want) && !walk.rows.some((r) => r.provider === 'anthropic' && soa.samePlace(r.dir) === here);
             if (!gone && !walk.complete && couldOffer) {
               sendJson(res, 503, { error: 'we could not check every account on this computer just now, so we did not start the sign-in; try again in a moment' });
               return null;
             }
             if (gone) {
+              const own = path.resolve(gone.dir);   // its agents' own spelling, the one the account list will show
               let bare = false;
-              try { fs.lstatSync(path.join(want, 'projects')); } catch { bare = true; }
+              try { fs.lstatSync(path.join(own, 'projects')); } catch { bare = true; }
               if (bare) {
-                const prep = accounts.prepareDir(want, gone.label);
+                const prep = accounts.prepareDir(own, gone.label);
                 if (!prep.ok || !prep.memoryShared) {
                   sendJson(res, 500, { error: prep.ok ? 'we could not set up that account\'s folder again, so we did not start the sign-in' : prep.because });
                   return null;
                 }
               }
-              known = { dir: want, isDefault: false };
+              known = { dir: own, isDefault: false };
             }
           }
           /* 🛑 REFUSED RATHER THAN CREATED. An unknown folder must not become a
