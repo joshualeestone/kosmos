@@ -1,19 +1,19 @@
 // Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead createStart createBacks marketPlace marketSingleCats marketSingles marketRolePage marketOpenRole marketReadRoles mk-switch mk-side mkd-caution mkd-about openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
- * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
+ * kosmos#10403 slice B, kosmos#11471: New Agent opens the marketplace while `kosmos marketplace on`.
  *
- * HERMETIC (file://, fetch stubbed, as render-teamsort-5021). The real page, opened the person's way (openCreate, then
- * the Team card). On chromium and webkit:
+ * HERMETIC (file://, fetch stubbed, as render-teamsort-5021). The real page, opened the person's way (openCreate).
+ * On chromium and webkit:
  *   - switch OFF, and a switch that cannot be read: the Team card opens the Team step exactly as before;
  *   - switch ON: the marketplace, a from-scratch tile first, a Featured row, then one section per heading, every team
  *     once in its section, the "Workflow included" tag on exactly the teams that have a workflow;
  *   - the filter shows only those teams and drops the Featured row;
  *   - an icon or colour name the page has no art for draws the plain square, with no colour class;
  *   - a tile opens the team's detail (members, the workflow's promise); Add hands a workflow team to
- *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); Back (Discover) goes back;
+ *     guidedSetupOpen(key, onBack) and any other team to openTeamCreate(key); its Back names the list it goes to;
  *   - from scratch opens the Team step, whose Back returns to the marketplace; the team step's Back returns to where
- *     Add or Create was pressed; the marketplace's Back returns to the choice on the Team card;
+ *     Add or Create was pressed; the marketplace's Back leaves New Agent;
  *   - markup in a team's label, blurb or heading shows as text (catalogue text is untrusted);
  *   - a workflow team on a page without guided setup still adds through the team step;
  *   - a team that comes with Kosmos+ (#10414) says so on its tile; without Kosmos+, Add calls plusLead() and never
@@ -130,6 +130,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/teams/seeded') && window.__holdTeams) await window.__holdTeams;   // an arm reads the screen mid-load
         if (u.includes('/api/teams/seeded')) {
           window.__listReads = (window.__listReads || 0) + 1;
+          if (window.__rolesPart === 'gap') window.__rolesPart = false;   // kosmos#11471: as the board: this read downloads the catalogue, the roles read waits out ten minutes
           (window.__listUrls = window.__listUrls || []).push(u);
           // kosmos#10432: as the board does, modules only when asked, and only in the arms that carry them.
           return enc({ teams: mods && u.includes('modules=1') ? teams.concat(mods) : teams });
@@ -138,9 +139,8 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
           if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
-          if (window.__rolesFail) return enc({ error: 'x' }, 503);
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__rolesPart ? [] : (window.__moreRoles || [])),
-            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in
+            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in (until 'gap': until the teams read downloads it)
         }
         // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
         if (u.includes('/api/history')) return enc({ readable: false });
@@ -880,6 +880,31 @@ const screen = (page) => page.evaluate(() => {
       const dWait = await say(); await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(250); const dBack = await say();
       chk(!dTeams.msg && dCats === 0 && /could not load the ready-made agents/.test(dNone.msg) && dNone.act === 'Try again' && dWait.msg === 'Loading the agents...' && !dBack.msg, `${name}: #11471 with no agent at all the Single agents side says so on Discover, and Try again brings them`, JSON.stringify([dTeams, dCats, dNone, dWait, dBack]));
       await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; });
+      // Review 5. Back online within ten minutes of a failed download: the board fetches for the teams only, so one press of Try again still brings the roles.
+      await p.evaluate(() => { window.__rolesPart = true; window.__teamsFail = 'x'; ROLES = null; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
+      await p.click('#mk-switch [data-mode="single"]'); await p.evaluate(() => marketGo({ cat: 'Finance' })); const gapLost = await say();
+      await p.evaluate(() => { window.__rolesPart = 'gap'; window.__teamsFail = ''; }); await p.click('#mk-msg-act'); await p.waitForTimeout(400);
+      const gapKeys = await p.evaluate(() => [document.getElementById('mk-msg').textContent, [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join()]);
+      chk(gapLost.act === 'Try again' && gapKeys[0] === '' && gapKeys[1] === 'csv-cleaner,role:books1', `${name}: #11471 one press of Try again brings the roles the teams read downloaded`, JSON.stringify([gapLost, gapKeys]));
+      // The same when the roles answer lands after the teams: asked again then, and only once.
+      await p.evaluate(() => { window.__rolesPart = true; window.__teamsFail = 'x'; ROLES = null; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
+      await p.click('#mk-switch [data-mode="single"]'); await p.evaluate(() => marketGo({ cat: 'Finance' }));
+      const gapLate = await p.evaluate(async () => { window.__teamsFail = ''; const real = fetchRoles; let n = 0, go; const held = new Promise((res) => { go = res; });
+        fetchRoles = async (...x) => { n += 1; if (n === 1) { await held; return; } window.__rolesPart = false; return real(...x); };
+        document.getElementById('mk-msg-act').click(); await new Promise((res) => setTimeout(res, 200)); const wait = document.getElementById('mk-msg').textContent; go(); await new Promise((res) => setTimeout(res, 300)); fetchRoles = real;
+        return [wait, n, document.getElementById('mk-msg').textContent, document.querySelectorAll('#mk-list .mk-tile').length].join('|'); });
+      chk(gapLate === 'Loading the agents...|2||2', `${name}: #11471 a roles answer that lands after the teams is asked for once more`, gapLate);
+      // The keyboard outside the store (its Back) is not pulled to the title when the teams arrive.
+      await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); openCreate(); }); await p.waitForTimeout(250);
+      await p.focus('#create-back'); await p.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(250);
+      const out5 = await p.evaluate(() => [document.activeElement.id, document.querySelectorAll('#mk-list .mk-tile').length > 3].join());
+      chk(out5 === 'create-back,true', `${name}: #11471 teams arriving late leave the keyboard on the page's Back`, out5);
+      // A read overtaken while the person was on an agent's page still redraws the list they came back to.
+      await p.evaluate(() => { window.__rolesPart = true; ROLES = null; MARKET_ROLES_ASKED = false; openCreate(); }); await p.waitForTimeout(250);
+      await p.evaluate(() => { SEEDED_STALE = true; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); MARKET_SIDE = 'single'; marketGo({ cat: 'Finance' }); openMarketplace(); }); await p.waitForTimeout(100);
+      await p.click('#mk-list [data-key="csv-cleaner"]'); await p.waitForTimeout(150); await p.click('#mk-back'); await p.waitForTimeout(100); const over1 = await say();
+      await p.evaluate(() => { window.__rolesPart = false; window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(300); const over2 = await say();
+      chk(over1.msg === 'Loading the agents...' && !over2.msg && over2.rows === 2, `${name}: #11471 a list read overtaken meanwhile does not leave Loading on the screen`, JSON.stringify([over1, over2]));
       // A list that arrives late leaves the person in the category they chose meanwhile, and Back names the right place after a build begun there.
       await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); openCreate(); }); await p.waitForTimeout(250);
       await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Suppliers"]'); await p.focus('#mk-list [data-key="role:contracts"]');

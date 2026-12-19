@@ -74681,7 +74681,11 @@ function marketReadRoles(again) {
   if ((ROLES && ROLES.length && ROLES_COMPLETE) || MARKET_ROLES_READING || (MARKET_ROLES_ASKED && !again)) return;
   MARKET_ROLES_READING = MARKET_ROLES_ASKED = true;
   if (MARKET_VIEW) paintMarketplace();
-  fetchRoles().catch(() => {}).then(() => { MARKET_ROLES_READING = false; marketRepaint(); });
+  fetchRoles().catch(() => {}).then(() => {
+    MARKET_ROLES_READING = false;
+    if (!MARKET_ROLES_ASKED) marketReadRoles();   // the teams read brought the catalogue in while this one was on its way
+    marketRepaint();
+  });
 }
 /* The store drawn again under a person who may be using it. */
 function marketRepaint() {
@@ -74726,14 +74730,17 @@ async function openMarketplace(focusOn) {
       SEEDED_TEAMS = teams.length ? teams : null;
       MARKET_MODULES = all.filter((t) => t.kind === 'module');
       SEEDED_FAILED = '';
+      // The board downloads the catalogue for the teams, but not for the agents within ten minutes of a failed try: now that it is in, ask for them once more.
+      if (!ROLES_COMPLETE) MARKET_ROLES_ASKED = false;
     } catch (e) {
       if (gen === SEEDED_GEN) { SEEDED_TEAMS = null; MARKET_MODULES = null; SEEDED_FAILED = seededFailedText(e && e.message); }
       else SEEDED_STALE = true;   // a read nobody waits for must not wipe the list a newer one brought; the next open asks again
     }
     if (SEEDED_READING === gen) SEEDED_READING = 0;
-    if (gen !== SEEDED_GEN || document.getElementById('cstep-market').hidden) return;
-    // The person has already moved on, to another list or a button: draw it under them and leave them there.
-    if (MARKET_VIEW !== view || (document.activeElement !== title && document.getElementById('cstep-market').contains(document.activeElement))) { marketRepaint(); return; }
+    if (document.getElementById('cstep-market').hidden) return;
+    // The person has already moved on, to another list or a button anywhere, or came back meanwhile: draw it under them and leave them there.
+    const at = document.activeElement;
+    if (gen !== SEEDED_GEN || MARKET_VIEW !== view || (at && at !== title && at !== document.body)) { marketReadRoles(); marketRepaint(); return; }
   }
   paintMarketplace();
   marketReadRoles();
