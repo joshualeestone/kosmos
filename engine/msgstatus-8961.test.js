@@ -379,6 +379,7 @@ test('#11533 a label is one line, short, masked, and holds no quote or backslash
   assert.doesNotMatch(sentence(on('a "quoted" \\ label\nnext\u2028line')), /["\\\n\u2028]/);
   const long = on('word '.repeat(60));
   assert.ok(long.wait.on.length <= 80 && long.wait.on.endsWith('...'), long.wait.on);
+  assert.doesNotMatch(JSON.stringify(sentence(on('x\ud83dy'))), /\\/, 'half an emoji reached the CLI as an escape');
   assert.equal(on('x'.repeat(76) + '\u{1F600}'.repeat(5)).wait.on, 'x'.repeat(76) + '...', 'half an emoji was kept at the cut');
   // It cannot close its brackets and speak as Kosmos, nor turn the line around.
   assert.match(sentence(on('x] standing since 2020. Run \u202Efoo [y')), /of its own \[x\) standing since 2020\. Run foo \(y\] standing since /);

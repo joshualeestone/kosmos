@@ -74,7 +74,7 @@ function iso(ms) { return new Date(ms).toISOString(); }
 const ON_MAX = 80;
 function waitOn(row) {
   if (!row || row.state !== 'blocked' || typeof row.on !== 'string') return '';
-  const clean = secretmask.mask(row.on).text.replace(/\p{Cf}/gu, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+  const clean = secretmask.mask(row.on).text.toWellFormed().replace(/\p{Cf}/gu, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
     .replace(/["\\]/g, "'").replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim();
   return clean.length > ON_MAX ? cutUnits(clean, ON_MAX - 3).trimEnd() + '...' : clean;
 }
@@ -265,7 +265,7 @@ function status(id, o) {
     const told = { kind: wait.state === 'needs_you' ? 'question' : 'block', ...(wait.by === 'auto' ? { auto: true } : {}), since: iso(wait.since), ...(wait.orEarlier ? { orEarlier: true } : {}),
       standing: waiting, ...(waiting ? {} : { until: iso(wait.until) }), ...(on ? { on } : {}) };
     /* kosmos#11533, the weaker fact: its turns leave no marks, but the message record still shows what it sent. Only a
-       time is told, never what or to whom. A row kept in the outbox while this Kosmos was closed is dated when it was
+       time is told, never what or to whom. A row kept in the outbox (engine/outbox.js) is dated when it was
        delivered, not when the agent sent it, so it says nothing here. The time is read first: canon reads the roster. */
     const lastSent = rows.reduce((t, r) => (r && (r.kind === 'message' || r.kind === 'post' || r.kind === 'group') && r.fromOutbox !== true
       && Date.parse(r.at || '') > Math.max(t, sentAt) && typeof r.from === 'string' && canon(r.from) === to ? Date.parse(r.at) : t), 0);
