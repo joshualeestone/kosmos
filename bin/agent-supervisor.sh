@@ -329,6 +329,17 @@ runs_file() {
 # kosmos#10781: Kosmos's held copies of Claude Code, under the same store root runs_file uses (the installed
 # supervisor lives in <store root>/bin), so the pick reads the folder the board reads. The token-only guard is handed this
 # same folder (KOSMOS_GUARD_CONFIG_DIRS), beside the one it works out itself (engine/setup-assistant.js launchPathDirs).
+# kosmos#10781 slice 3b: the last held start's kept screen (arm_death_record), handed to heldclaude.js required, which
+# records the version Anthropic asked for when the screen is its refusal, so the pick below it starts the person's own
+# copy rather than the refused one. The file is removed either way: it holds the agent's last lines.
+held_refusal() {
+  local _scr
+  _scr="$(runs_file screen)" || return 0
+  [ -f "$_scr" ] || return 0
+  "$NODE_BIN" "$_eng/heldclaude.js" required "$(held_dir)" < "$_scr" >/dev/null 2>&1 || true
+  rm -f -- "${_scr:?}"
+  return 0
+}
 held_dir() {
   if [ -n "${AGENT_WORKFORCE_DATA:-}" ]; then printf '%s' "$AGENT_WORKFORCE_DATA/Kosmos/claude-held"
   else printf '%s' "$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/claude-held"; fi
@@ -1026,7 +1037,7 @@ if [ -z "$adopt" ]; then
   # no Enter, so that agent goes deaf). Its kill-pane runs in that shell, on this server's own socket ($TMUX).
   arm_death_record() {
     [ "$RUNNER" = claude ] || return 0
-    local _f _inner _q _sid _p
+    local _f _inner _q _sid _p _scr="" _cap
     _f="$(died_file)"; [ -n "$_f" ] || return 0
     # A quote cannot ride the hook's quoting, run-shell reads a # as a format, and a ; or \ is tmux's own syntax: no
     # record for such a path or name, as before.
@@ -1044,7 +1055,15 @@ if [ -z "$adopt" ]; then
     "$TMUX_BIN" set-option -p -t "$_p" remain-on-exit on 2>/dev/null || return 0
     # A pane whose death tmux has not finished filling in writes nothing and is left for the supervisor (record_dead_pane
     # looks again a second later).
-    _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; '$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
+    # kosmos#10781 slice 3b: a pane running a held copy also keeps its last 40 lines (<key>.screen, beside the died
+    # file), read before the pane is closed. Claude Code prints Anthropic's refusal ("is required to continue") and
+    # exits, so the screen is gone by the time anything else could look; the next start hands it to heldclaude.js
+    # required and removes it (held_refusal). Only for a held copy: no other agent's screen is ever written down.
+    case "$CLAUDE" in */claude-held/*) _scr="$(runs_file screen)" ;; esac
+    case "$_scr" in *"'"*|*"#"*|*";"*|*\\*) _scr="" ;; esac
+    _cap=""
+    [ -z "$_scr" ] || _cap="{ '$TMUX_BIN' capture-pane -p -J -S -40 -t '$_p' > '$_scr'; } >/dev/null 2>&1; "
+    _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; ${_cap}'$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
     _q="'$(printf '%s' "$_inner" | sed "s/'/'\\\\''/g")'"
     "$TMUX_BIN" set-hook -p -t "$_p" pane-died "run-shell $_q" 2>/dev/null \
       || { "$TMUX_BIN" set-option -pu -t "$_p" remain-on-exit 2>/dev/null   # back to what it was (a person's own setting)
@@ -2164,6 +2183,7 @@ if [ -z "$adopt" ]; then
     # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
     HELD_ARGS=()
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
+      held_refusal
       # The merge takes the agent's own --settings file only in the shape (--settings <file>), or none: any other shape is
       # told to the pick (odd), which then starts the person's own copy, writes nothing and says held-args-unexpected.
       _held_other=""; _held_shape=""
