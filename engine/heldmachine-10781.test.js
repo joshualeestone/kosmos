@@ -52,9 +52,9 @@ test('the row is its own report field: an attention row is not counted by the fi
 
 test('it says how many agents run which copy', { skip: HOLD_OFFERED }, () => {
   const note = { at: ago(1), done: false, why: 'already-held' };
-  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents last started on a held copy of Claude Code, 1 agent on your own\. Kosmos holds 2\.1\.353\. /);
-  assert.match(row(board({ held: 1, note })).detail, /^1 agent last started on a held copy of Claude Code\. Kosmos holds 2\.1\.353\. /);
-  assert.match(row(board({ own: 2, note })).detail, /^2 agents last started on your own copy of Claude Code\. Kosmos holds 2\.1\.353\. /);
+  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents last started on a held copy of Claude Code, 1 agent on your own\. Kosmos keeps 2\.1\.353 for your agents\. /);
+  assert.match(row(board({ held: 1, note })).detail, /^1 agent last started on a held copy of Claude Code\. Kosmos keeps 2\.1\.353 for your agents\. /);
+  assert.match(row(board({ own: 2, note })).detail, /^2 agents last started on your own copy of Claude Code\. Kosmos keeps 2\.1\.353 for your agents\. /);
   assert.match(row(board({ note })).detail, /^No agent has a start recorded yet\. /);
 });
 
@@ -69,7 +69,7 @@ test('each outcome of the last check, in plain words, with how long ago', { skip
   assert.strictEqual(d({ at: ago(5), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 }), 'Last result, 5 hours ago: could not get 2.1.360 (the download did not finish), 2 times in a row.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Last result, 1 hour ago: could not get a newer one (it did not work).');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', was: '2.1.353' }), 'Last result, 1 hour ago: moved to a newer one.');
-  assert.strictEqual(d({ at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 7 }), 'Last result, 1 hour ago: could not read the list of tested versions; the 3-day rule still applies.');
+  assert.strictEqual(d({ at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 7 }), 'Last result, 1 hour ago: could not read the list of tested versions; Kosmos still moves to a newer Claude Code once it has been out for 3 days.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 2 }), 'Last result, 1 hour ago: could not get 2.1.360 (Anthropic has not published it yet, or its details could not be read), 2 times in a row.');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which was missing or damaged.');
 });
@@ -101,8 +101,8 @@ test('attention when the same failure repeats 3 times, or nothing written for a 
   assert.match(neverRow.detail, /^Needs a look\. .*has not recorded a check .*restarting Kosmos starts the checks again\.$/);
   const corrupt = board({ held: 1 });
   fs.writeFileSync(path.join(corrupt, 'refresh.json'), '{ not json');
-  assert.match(row(corrupt).detail, /Kosmos could not read its last result\.$/);
-  assert.doesNotMatch(row(corrupt).detail, /Not checked yet/, 'a check did run');
+  assert.match(row(corrupt).detail, /^Could not read the last result\. /, 'a spoken state word, and a check did run');
+  assert.doesNotMatch(row(corrupt).detail, /Not checked yet/);
   assert.strictEqual(row(board({ held: 1, note: { at: 'not a time', done: false, why: 'already-held' } })).state, 'unknown');
 });
 
@@ -155,7 +155,7 @@ test('failures that alternate between two versions still ask for attention after
   const third = row(r);
   assert.strictEqual(fetch.lastNote(r).attempts, 1, 'the same-failure count restarted with the other version');
   assert.strictEqual(third.state, 'attention', 'three failures in a row, whatever the version');
-  assert.match(third.detail, /could not get 2\.1\.362 \(the download did not finish\)\. The last 3 checks all failed\.$/, 'the words say why');
+  assert.match(third.detail, /could not get 2\.1\.362 \(the download did not finish\)\. Kosmos has failed to get a newer one 3 times in a row\.$/, 'the words say why');
   fetch.note(r, { done: false, why: 'already-held', version: '2.1.353' }, at(2));
   fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(1));
   fetch.note(r, { done: false, why: 'download-failed', version: '2.1.362' }, at(0));
@@ -175,4 +175,17 @@ test('quiet failures neither add to the streak nor end it', { skip: HOLD_OFFERED
   assert.strictEqual(fetch.lastNote(r).failing, 2, 'a quiet result kept the streak');
   fetch.note(r, { done: false, why: 'download-failed', version: '2.1.362' }, at(3));
   assert.strictEqual(row(r).state, 'attention', 'three real failures, a quiet one between');
+});
+
+test('a quiet last result keeps the streak asking for attention; a streak from before the hold went on again does not count', { skip: HOLD_OFFERED }, () => {
+  const r = board({ held: 1 });
+  fs.utimesSync(path.join(r, 'settings.json'), new Date(NOW - 100 * HOUR), new Date(NOW - 100 * HOUR));
+  const at = (h) => NOW - h * HOUR;
+  for (const h of [18, 12, 6]) fetch.note(r, { done: false, why: 'download-failed', version: h === 12 ? '2.1.362' : '2.1.360' }, at(h));
+  fetch.note(r, { done: false, why: 'manifest-unreadable', version: '2.1.370' }, at(1));
+  const quietLast = row(r);
+  assert.strictEqual(quietLast.state, 'attention', 'no flip back to ok on a quiet result');
+  assert.match(quietLast.detail, /Kosmos has failed to get a newer one 3 times in a row\.$/);
+  fs.utimesSync(path.join(r, 'settings.json'), new Date(NOW - 0.5 * HOUR), new Date(NOW - 0.5 * HOUR));
+  assert.strictEqual(row(r).state, 'ok', 'the hold went on again after those results: their streak does not count');
 });
