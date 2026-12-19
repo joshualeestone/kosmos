@@ -54,7 +54,7 @@ final class AgentActionsUITests: XCTestCase {
         // kosmos#11536: the handoff is offered, above the plain restart.
         let handoff = app.buttons["Write a handoff, then restart"]
         XCTAssertTrue(handoff.exists, "the dialog does not offer a handoff first")
-        // The order is read on the action sheet only: the popover iOS 26 draws may turn its rows round near an edge.
+        // The order is read on the action sheet only: the order in iOS 26's popover is not measured.
         if app.buttons["Leave it running"].exists {
             XCTAssertLessThan(handoff.frame.minY, app.buttons["Restart Dana"].frame.minY, "the plain restart is above the handoff")
         }
@@ -114,7 +114,7 @@ final class AgentActionsUITests: XCTestCase {
         shot(app, "agent-handoff-waiting")
         keep.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Not restarted. Dana may have stopped work'")).firstMatch.waitForExistence(timeout: 5), "leaving it running says nothing")
-        XCTAssertFalse(waiting.exists, "the wait still shows after it was left")
+        XCTAssertTrue(waiting.waitForNonExistence(timeout: 5), "the wait still shows after it was left")
         XCTAssertTrue(restart.isEnabled, "Restart stayed off after the wait was left")
     }
 }
