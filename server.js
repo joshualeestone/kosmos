@@ -26118,11 +26118,19 @@ const server = http.createServer(async (req, res) => {
       firstLineNeverTaken = chat.firstLineNeverTaken(card, asking, accountProblem, presence);
       if (firstLineNeverTaken) firstLineLaunchedMs = selfreport.launchedAtOf(card.sessionName);
     } catch { firstLineNeverTaken = false; }
+    /* kosmos#11535: Kosmos's line while the agent's memory is nearly full, at auto-save's own threshold whether auto-save
+       is on or off, and never beside a question, an account problem or a first message not picked up (chat.memoryNearFull). */
+    let memoryNearFull = false;
+    try {
+      memoryNearFull = chat.memoryNearFull(card, autohandoff.settingFrom(store.readSettings()).threshold,
+        { asking: asking || Boolean(questionRow), accountProblem, firstLine: firstLineNeverTaken });
+    } catch { memoryNearFull = false; }
     const servedMessages = Array.isArray(messages)
       /* Drafts after the question row: an undated question is deduped against the trailing stored row, which a draft must
          not stand in front of; drafts are placed among dated rows only, so they still sit before it. */
-      ? chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
-        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken, launchedMs: firstLineLaunchedMs })
+      ? chat.withMemoryRow(chat.withFirstLineRow(chat.withAccountRow(chat.withDraftRows(chat.withQuestionRow(messages, (card && card.sessionName) || name, questionRow), stuckDrafts),
+        (card && card.sessionName) || name, accountProblem), (card && card.sessionName) || name, { neverTurned: firstLineNeverTaken, launchedMs: firstLineLaunchedMs }),
+        (card && card.sessionName) || name, memoryNearFull, card && (card.name || card.sessionName))
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.

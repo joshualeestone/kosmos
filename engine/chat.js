@@ -5404,6 +5404,52 @@ function withFirstLineRow(messages, agentName, opts) {
   } catch { return list; }
 }
 
+/**
+ * kosmos#11535: Kosmos's quiet line at the end of an agent's direct conversation while its memory (the context window)
+ * is nearly full. Mona Lisa's design (the card, 12-19): every agent, at auto-save's own threshold whether auto-save is on
+ * or off, so a person who reads the conversation and never opens a room is told too, and an agent on no project is not
+ * left with only the ring. Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
+ * there is one at most and it goes away by itself once a restart or the agent's own summarising drops the fill. Not a
+ * push, not Needs attention: nothing breaks if it is ignored (the agent summarises and carries on).
+ *
+ * memoryNearFull decides it, any doubt false:
+ *   - the fill is known (`card.context.percent` a number) and at or over the threshold;
+ *   - the agent is working or idle: a stopped, restarting or rate-limited agent has another line or none, and "start
+ *     it fresh" is not the remedy there;
+ *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or a first
+ *     message that was not picked up (`firstLine`), each with its own remedy.
+ * The words name no percentage (it would change under the reader; the ring shows it) and say nothing about a handoff
+ * having been asked for, so they are true with auto-save on or off. The button names are the page's own: the AI
+ * Settings pill, the Restart button under Fresh start, and the restart confirm's "Write a handoff, then restart".
+ */
+const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
+function memoryNearFullText(name) {
+  const named = String(name || '').trim();
+  return (named ? named + '\u2019s memory' : 'This agent\u2019s memory') + ' is nearly full. To start it fresh without losing'
+    + ' its place, open AI Settings, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+}
+function memoryNearFull(card, threshold, o) {
+  const opts = o || {};
+  if (!card || typeof card !== 'object') return false;
+  if (typeof threshold !== 'number' || !Number.isFinite(threshold)) return false;
+  const fill = card.context && typeof card.context.percent === 'number' ? card.context.percent : NaN;
+  if (!Number.isFinite(fill) || fill < threshold) return false;
+  if (card.state !== 'working' && card.state !== 'idle') return false;
+  return !opts.asking && !opts.accountProblem && !opts.firstLine;
+}
+function withMemoryRow(messages, agentName, show, name) {
+  const list = Array.isArray(messages) ? messages : [];
+  if (show !== true) return list;
+  return list.concat([{
+    id: MEMORY_ROW_ID_PREFIX + String(agentName),
+    at: null,
+    text: memoryNearFullText(name),
+    from: null,
+    delivery: null,
+    kind: 'kosmos',
+  }]);
+}
+
 function appendMessage(projectId, agent, entry, bornAt) {
   // ⚠️ EVERYTHING from the read to the rename happens inside the lock. Holding
   // it for the write alone would not help: the loss is in the gap between the
@@ -6753,6 +6799,7 @@ module.exports = {
   deliver, deliverAutomatic, deliverAutomaticAsync, deliverAsync, paneBusyVerdict, menuHeld, limitHeldVerdict, signinHeldVerdict, accountHeldVerdict, limitable, limitReleased, limitQueueReleased, interrupt, stopHelpers, WIN32_NO_KEYS_SENTENCE, NO_WINDOW_BECAUSE, answerGeminiQuotaStop, answerCodexHooks, answerQuestionMenu, closeQuestionMenu, permissionAnswerable, permissionDenyOnly, permissionCard, permissionRequestId, viewport, questionIn, optionsIn, questionAbove, waitingNote, spawnFailure, verifyAtSend,
   withQuestionRow,
   withAccountRow,
+  withMemoryRow, memoryNearFull, memoryNearFullText,   // kosmos#11535
   withFirstLineRow, firstLineNeverTaken, FIRST_LINE_WAIT_MS, FIRST_LINE_LAUNCH_SLACK_MS, FIRST_LINE_NOT_TAKEN, SENT_WATCH_LIFE_MS,   // kosmos#9398 slice 4
   threadFile, readThread, appendMessage, supersede, withThreadLock, asideChain, chainRows,
   defaultAgentFor, looksLikeManager,
