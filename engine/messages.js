@@ -2054,7 +2054,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     + (replyExpected === false ? ' \u00b7 FYI, no reply requested'
       : ' \u00b7 to answer, if it needs one, run: kosmos msg --in-reply-to ' + id + ' ' + sayFrom)
     + '] ';
-  // fromOutbox (kosmos#11533): kept while this Kosmos was closed, so `at` is its delivery, not when the agent sent it.
+  // fromOutbox (kosmos#11533): kept in the outbox and delivered later, so `at` is its delivery, not when the agent sent it.
   const ackRow = { ...(replyExpected === false ? { replyExpected: false } : {}), ...(fromOutbox === true ? { fromOutbox: true } : {}) };
   let body = cleaned;
   let spillFile = null;

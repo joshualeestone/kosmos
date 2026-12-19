@@ -5,7 +5,8 @@ block standing, the sender is told which of the two, since when, whether it stil
 `--on` label. If the recipient has sent anything since, the sender is told when, and that it was working then.
 
 **Where:** `engine/msgstatus.js` (both CLIs print its sentence; `kosmos agent check` prints its reason), and the history
-reader in `server.js`, which now asks for a row's fields.
+reader in `server.js`, which now asks for a row's fields. `engine/messages.js` and the outbox delivery in `server.js` mark a
+row delivered late (`fromOutbox`).
 
 **Decided**
 - A question's words, a block's explanation and its owner are NOT told. They are written to the person, and
