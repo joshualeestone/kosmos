@@ -351,6 +351,10 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }, { title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
     // Review 2: the activities answer belongs to another test id (a wrong spelling in the script reads like this).
     ['the activities are for another test', (() => { const x = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]); x.activities.testIdentifier = 'Other/test()'; return x; })()],
+    // Review 3: a retry that passed, so no try in the bundle was stopped at all.
+    ['a launch timeout and a retry that passed', bundleFor(A, [{ words: LAUNCH }, null])],
+    // Review 3: a stop in the launch, but the only launch failure is the background assertion, not the timeout.
+    ['a stop beside a background-assertion failure, no timeout', bundleFor(A, [{ words: 'Failed to get background assertion for target app with pid 4242' }, { words: HANG, inLaunch: true }])],
     ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: HANG }, { words: HANG }], [
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
   ]) {
@@ -379,6 +383,10 @@ test('#10478 launchhang review 1: after a relaunch, both bundles are read: a han
   // The control: a failed check on the new simulator is a real red, whatever the first bundle says.
   const real = failSummary(hungLog(A) + MARK + '\n' + red(A, CHECK), { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: CHECK }, { words: CHECK }]) });
   assert.ok(!real.out.some((l) => l.includes('APP DID NOT LAUNCH')), real.out.join('\n'));
+  // Review 3: a stop in the first bundle and only background-assertion failures in both: no launch TIMEOUT anywhere.
+  const BG = 'Failed to get background assertion for target app with pid 4242';
+  const bg = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: BG }, { words: HANG, inLaunch: true }]), bundle: bundleFor(A, [{ words: BG }, { words: BG }]) });
+  assert.ok(!bg.out.some((l) => l.includes('APP DID NOT LAUNCH')), bg.out.join('\n'));
   // Neither bundle shows a stop: not decided here (the words rule is for tests with no allowance stop).
   const none = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]), bundle: bundleFor(A, [{ words: LAUNCH }, { words: ASSERTION }]) });
   assert.ok(!none.out.some((l) => l.includes('APP DID NOT LAUNCH')), none.out.join('\n'));
