@@ -16,9 +16,12 @@ coordinator) unless they open that agent's page.
 On auto-save's first handoff prompt of a climb, whatever its delivery said, Kosmos posts one note, in its own voice
 (messages.roomNote), in every project room the agent is on:
 
-> Dana's memory is 86% full. To restart it with a handoff before it summarises its older context, open Dana's page on
-> the board in a browser, choose AI Settings, and under Fresh start press "Restart: stop and start Dana", then "Write
-> a handoff, then restart".
+> Dana's memory is 86% full. To start it fresh without losing its place, open Dana's AI Settings in Kosmos on your
+> computer, press Restart under Fresh start, then choose "Write a handoff, then restart".
+
+Words from Mona Lisa's design review (Fleet Builders m16851): "Kosmos on your computer" covers the board and the
+desktop app, the words match #11535's direct-conversation line, and "without losing its place" says why. The iPhone
+gets the handoff choice in #11536, so the words stay true when it ships.
 
 "On the board in a browser": the iPhone app's restart dialog has no handoff choice, so its Restart would lose the
 context the note is about (recorded on kosmos#11535).
