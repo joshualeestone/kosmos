@@ -915,7 +915,7 @@ object Agents {
      *  plus a 401 (signed out, or no session to send), which retrying cannot mend. */
     fun muteFailure(muted: Boolean, status: Int, body: Map<String, Any?>?): String {
         val error = body?.get("error") as? String
-        if (status == 401) return "This computer has signed you out. Sign in again, then try.
+        if (status == 401) return "This computer has signed you out. Sign in again, then try."
         if (status == 400 && error == "too many muted agents") return "That could not be saved: 500 agents are muted already. Unmute one first."
         if (status == 500) return "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents."
         if (status == 404 || status == 405) return "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again."
