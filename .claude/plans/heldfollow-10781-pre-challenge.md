@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldfollow-10781
-diff_hash: e565a75d3f03c8edadeef55703fec0290dadc6f8f927a7f1ccd9d36b8dded2b7
+diff_hash: c79d40bc285d7b0ab80f46575397065c7dccf8c5ff2b22c4f019b982da2a3780
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T06:22:36Z
+timestamp: 2026-12-19T06:27:17Z
 iterations: 8
 converged: false
 ---
@@ -17,7 +17,7 @@ converged: false
 **Total findings (BLOCKER/WARNING/CONVENTION):** 1 BLOCKER, 27 WARNINGs, 4 CONVENTIONs, plus NITs below
 **Fixed:** 29 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
-The branch is stacked on heldupdate-10781 (PR #11506); reviewers reviewed only `origin/heldupdate-10781...HEAD`. The diff_hash is against origin/main, as the gate computes it.
+Reviewers reviewed only `origin/heldupdate-10781...HEAD` while the branch was stacked on PR #11506. After #11506 squash-merged, the branch's own 18 commits were replayed onto origin/main (`git rebase --onto origin/main origin/heldupdate-10781`, no conflicts). The reviewed patch and the rebased patch have the same `git patch-id --stable` (11 files, +828 -1), so the code reviewed is the code hashed here. Validation passed again on the new base (c79d40bc285d at 093d18160d). The diff_hash is against origin/main, as the gate computes it.
 Validation: passed at 413e1634838e, 769198f11176, 9a04c60d3d78, bc25a28d3c9b, and the final e565a75d3f03 (cb13d3c7c4, clean tree). One run at f50d1b7aaf was spoiled by an edit during the run and was not counted.
 Self-generated (Origin SELF) counts were not measured by the blame lookup in this run, so each iteration records `unknown` rather than a judged number.
 
