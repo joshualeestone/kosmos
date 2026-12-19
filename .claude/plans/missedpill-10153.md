@@ -7,10 +7,11 @@ No simulator runs on the fleet Mac, so the picture has to come from the CI UI te
 ## What
 1. `KOSMOS_SAMPLE_MISSED` (Debug builds only, already used for the Tasks list) also puts `summary.missedForYou` on the
    sample's Website project, through the real parser.
-2. `DesignShotsUITests.testAProjectSaysMissedRun`: the Website row says Missed run, light and dark, and no other row does.
+2. `DesignShotsUITests.testAProjectSaysMissedRun`: the Website row says Missed run, light and dark, and it is the
+   only project row on the screen that does (the list is short enough to fit; archived rows never show a status word).
 
 ## Control
-The same row on the plain sample says Paused and no row says Missed run. Website is paused, so the first arm also shows
+The same row on the plain sample, in light only, says Paused and no row on the screen says Missed run. Website is paused, so the first arm also shows
 Missed run ahead of Paused.
 
 ## Not changed

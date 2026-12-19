@@ -346,8 +346,8 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 30), "the sample projects did not show")
             XCTAssertEqual(row.label.contains("Missed run"), missed, "the Website row reads: \(row.label)")
             XCTAssertEqual(row.label.contains("Paused"), !missed, "the Website row reads: \(row.label)")
-            let others = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Missed run'")).count
-            XCTAssertEqual(others, missed ? 1 : 0, "Missed run is on \(others) rows")
+            let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Missed run'")).count
+            XCTAssertEqual(rows, missed ? 1 : 0, "Missed run is on \(rows) rows")
             keep(app, missed ? "10153-project-missed-run" : "10153-project-plain", dark: dark)
             app.terminate()
         }
