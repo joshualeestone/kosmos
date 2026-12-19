@@ -102,7 +102,7 @@ function screenRequires(text, held) {
   }
   return cmp(m[1], held || '0') > 0 ? m[1] : null;   // an ask at or below the version refused is not an ask
 }
-const THREE = /^\d+\.\d+\.\d+$/;   // Claude Code's versions: the only shape heldfetch can fetch
+const THREE = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;   // heldfetch's VERSION: the only shape it can fetch
 /* The version Anthropic last asked for, or null (none, unreadable, or not a three-part version). */
 function requiredVersion(r) {
   try {

@@ -613,6 +613,10 @@ test('#10781 3b: an ask above Claude Code\'s readable latest with no manifest is
   const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestStatus: 404 }));
   assert.deepEqual([out.why, out.version], [hf.WHY.NO_MANIFEST, '999.0.0'], 'CONTROL: it asked for the version asked for');
   assert.equal(held.requiredVersion(r), null);
+  const err = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(err, '999.0.0');
+  await refresh(err, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestStatus: 503 }));
+  assert.equal(held.requiredVersion(err), '999.0.0', 'only a 404 says the version is not offered; a host error removes nothing');
   const real = board({ current: '2.1.353', versions: ['2.1.353'] });
   held.markRequired(real, '2.1.360');
   const k = await refresh(real, stand({ latest: null, passed: { version: '2.1.353' }, manifestStatus: 404 }));
