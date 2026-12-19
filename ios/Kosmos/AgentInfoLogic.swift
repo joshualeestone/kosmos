@@ -836,5 +836,128 @@ extension Board {
 extension Board {
     // kosmos#8955: the agent page's board row, now that Restart and Remove are on the phone: what is left there, and that
     // it opens a web page (Josh 11-23, #8952: a tap that drops into the board should say so).
-    static let boardOnlyFooter = "Opens your computer\u{2019}s board, a web page. It has the rest: the AI providers this page does not offer, restarting with a handoff written first, setting up an agent that has no way to start on its own, and taking off a card Kosmos cannot tie to its agent."
+    static let boardOnlyFooter = "Opens your computer\u{2019}s board, a web page. It has the rest: the AI providers this page does not offer, setting up an agent that has no way to start on its own, and taking off a card Kosmos cannot tie to its agent."
+}
+
+// MARK: Write a handoff, then restart (kosmos#11536: the board's rst-handoff-go, on the phone)
+//
+// The board's own three routes and its rule: never a restart on a maybe. The agent is asked for a handoff (only a
+// "placed" ask counts), the computer is polled until the file is newly written, then the ordinary restart runs and the
+// fresh session is pointed at the handoff instead of greeted. Everything before that restart can be undone.
+extension Board {
+    static let handoffGo = "Write a handoff, then restart"
+    static let handoffWait: TimeInterval = 120   // HANDOFF_WAIT_MS
+    static let handoffPoll: TimeInterval = 3     // HANDOFF_POLL_MS
+    // The phone's own: iOS stops the app while it is put away, so a look can come long after the wait ended. A handoff
+    // first seen that late may be older than work the agent has done since, so it restarts nothing.
+    static let handoffLateAfter: TimeInterval = handoffWait + 15
+
+    struct HandoffAsk: Equatable {
+        let baseline: String   // exactly what the status route takes back: "" (no file then) or the file's time
+        let path: String
+    }
+
+    static func handoffAskRequest(mac: URL, session: String) -> URLRequest? {
+        guard isAgentSession(session) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/agent/\(session)/handoff-restart/ask", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.timeoutInterval = 30   // the computer types the request into the agent's window before it answers
+        return r
+    }
+    static func handoffStatusRequest(mac: URL, session: String, baseline: String) -> URLRequest? {
+        guard isAgentSession(session) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/agent/\(session)/handoff-restart/status?baseline=\(baseline)", relativeTo: mac)!.absoluteURL)
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        return r
+    }
+    static func handoffPickupRequest(mac: URL, session: String) -> URLRequest? {
+        guard isAgentSession(session) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/agent/\(session)/handoff-restart/pickup", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.timeoutInterval = 30
+        return r
+    }
+
+    // The baseline as the route takes it back. The time must come back exactly as it was sent: one rounded down makes an
+    // OLD handoff read as newly written, and the agent is restarted with nothing saved. JSONDecoder reads the number to
+    // the nearest Double and Swift prints the shortest text that reads back as that Double, as the board's String() does.
+    // A missing, null or odd baseline is nil: "" means "there was no file", which any old handoff would satisfy.
+    private struct AskedBaseline: Decodable {
+        let text: String?
+        enum Key: String, CodingKey { case baseline }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            if let s = try? c.decode(String.self, forKey: .baseline) { text = s.isEmpty ? "" : nil; return }
+            guard let n = try? c.decode(Double.self, forKey: .baseline), n.isFinite, n >= 0 else { text = nil; return }
+            let said = "\(n)"
+            text = said.allSatisfy { $0.isASCII && ($0.isNumber || $0 == ".") } ? said : nil
+        }
+    }
+    // The ask's answer: what to wait for, or the board's sentence for why not (handoffAskRefusal).
+    static func handoffAsked(_ shown: String, status: Int, body: Data?) -> (ask: HandoffAsk?, sentence: String?) {
+        guard status != 0 else {
+            return (nil, "We could not reach Kosmos to ask \(shown) for a handoff. You can Restart without one, or leave it running.")
+        }
+        let out = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let delivery = out?["delivery"] as? [String: Any]
+        if status == 401 || status == 403, delivery == nil { return (nil, phoneShutOut) }
+        if (200..<300).contains(status), (delivery?["state"] as? String) == "placed",
+           let baseline = body.flatMap({ try? JSONDecoder().decode(AskedBaseline.self, from: $0) })?.text {
+            return (HandoffAsk(baseline: baseline, path: out?["handoffPath"] as? String ?? ""), nil)
+        }
+        if status == 409, let out, delivery == nil {
+            if (out["because"] as? String) == "unreadable" {
+                return (nil, "Kosmos could not check which agents are running, so it did not ask \(shown) for a handoff. Try again in a moment.")
+            }
+            return (nil, "\(shown) is not running, so there is no session to write a handoff. You can Restart without one, or leave it running.")
+        }
+        let because = (delivery?["because"] as? String).flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""
+        return (nil, "We could not ask \(shown) to write a handoff\(because). You can Restart without one, or leave it running.")
+    }
+    // One look at the handoff file: newly written or not, nil when the computer did not say.
+    static func handoffFresh(status: Int, body: Data?) -> Bool? {
+        guard status == 200 else { return nil }
+        return body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["fresh"] as? Bool
+    }
+    enum HandoffStep: Equatable { case keepWaiting, restart, tooLate, gaveUp }
+    static func handoffStep(fresh: Bool?, waited: TimeInterval) -> HandoffStep {
+        if fresh == true { return waited <= handoffLateAfter ? .restart : .tooLate }
+        return waited < handoffWait ? .keepWaiting : .gaveUp
+    }
+
+    static func handoffAsking(_ shown: String) -> String { "Asking \(shown) to write a handoff\u{2026}" }
+    // The phone's own second sentence: the board's dialog is in the way until it is done, this page is not.
+    static func handoffWriting(_ shown: String) -> String { "\(shown) is writing its handoff\u{2026} Keep this page open until it restarts." }
+    // `checked`: the computer answered at least one look. With none, "has not finished" would be a guess.
+    static func handoffNotWritten(_ shown: String, checked: Bool) -> String {
+        checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running?"
+                : "We could not reach Kosmos to see whether \(shown) wrote its handoff, so it was not restarted."
+    }
+    static func handoffTooLate(_ shown: String) -> String {
+        "\(shown) wrote its handoff while Kosmos was closed on this phone, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again."
+    }
+    // The agent was told a restart is coming and to stop work, so leaving it running needs a word to it.
+    static func handoffLeft(_ shown: String) -> String {
+        "Not restarted. \(shown) may have stopped work to write its handoff, so tell it to carry on."
+    }
+    static func handoffRestartFailed(_ shown: String) -> String {
+        "The handoff was written, but we could not reach Kosmos to restart \(shown). Try Restart again."
+    }
+    static let handoffPointing = "Restarted. Pointing the fresh session at its handoff\u{2026}"
+    static let handoffPointed = "Restarted, and pointed the fresh session at its handoff to pick up where it left off."
+    static func handoffManual(_ path: String) -> String {
+        "Restarted. When it is back, tell it to read its handoff" + (path.isEmpty ? "." : " at \(path).")
+    }
+    // deliverPickup and sendWakeHello: pointed only when placed. A held pickup is answered 409 and still says why.
+    static func pickupLine(_ path: String, status: Int, body: Data?, now: Date = Date()) -> String {
+        let manual = handoffManual(path)
+        guard let d = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })?["delivery"] as? [String: Any] else { return manual }
+        let held = (d["held"] as? Bool) == true
+        guard (200..<300).contains(status) || held else { return manual }
+        if (d["state"] as? String) == "placed" { return handoffPointed }
+        return held ? wakeHeldLine(manual, d, now: now) : manual
+    }
 }
