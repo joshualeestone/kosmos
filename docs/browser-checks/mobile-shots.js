@@ -2345,6 +2345,34 @@ const SCREENS = [
     await page.waitForSelector('#d-sec-talk', { state: 'visible', timeout: 5000 });
     await page.waitForSelector('#d-dmthread .delivery.held', { state: 'visible', timeout: 5000 });
   } },
+  /* kosmos#11535 (Mona Lisa's design): the quiet Kosmos line at the end of an agent's direct conversation while its
+     memory is nearly full. The board here has no transcript to read a fill from, so the thread the board serves gets
+     the line the route adds, made by the engine's own withMemoryRow (the same words and shape), on the way to the page;
+     nothing is written to the board. The name in it is the served card's, so it fits every data set. */
+  { name: 'agent-chat-memline-11535', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => {
+    const chatEng = require(path.join(REPO, 'engine', 'chat'));
+    await page.route('**/api/agent/*/thread*', async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        let shown = data.chatAgent;
+        try {
+          const st = await (await r.fetch({ url: new URL('/api/status', r.request().url()).href, method: 'GET' })).json();
+          const c = (st.agents || []).find((a) => a && a.sessionName === data.chatAgent);
+          if (c && c.name) shown = c.name;
+        } catch { /* the session name stands in */ }
+        body.messages = chatEng.withMemoryRow(Array.isArray(body.messages) ? body.messages : [], data.chatAgent, true, shown);
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await at(page, '?agent=' + data.chatAgent);
+    await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+    await page.waitForSelector('#d-sec-talk', { state: 'visible', timeout: 5000 });
+    await page.waitForFunction(() => /memory is nearly full/.test((document.getElementById('d-dmthread') || {}).textContent || ''), null, { timeout: 5000 });
+  } },
   /* kosmos#11115 (Baron Draxum): a direct conversation whose recommendation changed as the person added constraints,
      with the agent's latest answer pinned as the current decision in the strip above the thread (#d-dmpin). The thread
      the board serves gets the rows and the pin added on the way to the page; nothing is written to the board. */
