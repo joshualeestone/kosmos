@@ -293,7 +293,7 @@ test('#4451: an interrupt while the token is still arriving on stdin stops at on
    so a change to how the writer starts fails this test by name rather than turning the stdin test into a timeout.
    writerRunning also reads a running writer as the interrupt traps being set, so the traps are pinned above it.
    That does not cover the one line between the launch and _npid=$!: a signal there stops the CLI, not the writer. */
-test('#6432: cmd_connect starts the token writer as a background node naming "$tmp", which the stdin test waits on', () => {
+test('#6432: the secret send starts its writer as a background node naming "$tmp", which the stdin test waits on', () => {
   const src = fs.readFileSync(CLI, 'utf8');
   const fn = (name) => {
     const start = src.indexOf('\n' + name + '() {\n');
@@ -306,6 +306,9 @@ test('#6432: cmd_connect starts the token writer as a background node naming "$t
   // so the writer it starts is still a direct child of the CLI.
   assert.match(fn('cmd_connect'), /^[ \t]*_send_secret_body kosmos-connect /m,
     'cmd_connect no longer sends through _send_secret_body, so the launch pinned below is not its writer');
+  // And kosmos accounts key, so a copy of the path cannot grow back there unnoticed (the copy #11413 removed).
+  assert.match(fn('cmd_accounts_key'), /^[ \t]*_send_secret_body kosmos-accountkey /m,
+    'cmd_accounts_key no longer sends through _send_secret_body');
   const body = fn('_send_secret_body');
   // The call, at the start of a line (never a comment): node, the inline script, "$tmp" first, stdin handed over, a bare &.
   const launchRe = /^[ \t]*"\$_sb_node" -e "\$_sb_writer" "\$tmp" "\$@" <&0 &[ \t]*$/gm;
