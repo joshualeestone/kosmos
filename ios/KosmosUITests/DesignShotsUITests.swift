@@ -144,31 +144,35 @@ final class DesignShotsUITests: XCTestCase {
                 continue
             }
             // kosmos#11505 (Mona Lisa, 12-18), at the largest size: the keyboard went away as the preview opened, the GIF is in
-            // view above Send without scrolling, and "Showing a GIF for ..." (which repeats the buttons) is not drawn.
+            // view above Send, and "Showing a GIF for ..." (which repeats the buttons) is not drawn.
             let away = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
             XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 5), .completed, "the keyboard stayed up at the largest text size")
             // The bottom of the conversation's header (its bar, and the name in it), measured rather than guessed per phone.
             let header = max(app.navigationBars.firstMatch.frame.maxY, app.buttons["chat-title"].frame.maxY)
             XCTAssertGreaterThan(header, 0, "no conversation header to measure from")
+            // What is in view ends at Send's top, or, when the card opened scrolling (allowed on an SE), at the scroll area's
+            // bottom, which sits a gap above Send: XCUITest does not clip a frame to its scroll view.
+            let sendTop = app.buttons["giphy-send"].frame.minY
+            let scroll = app.descendants(matching: .any)["giphy-scroll"]
+            let inView = scroll.exists ? min(sendTop, scroll.frame.maxY) : sendTop
             XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
-            XCTAssertLessThanOrEqual(pic.frame.maxY, app.buttons["giphy-send"].frame.minY, "the GIF is not above Send")
+            XCTAssertLessThanOrEqual(pic.frame.maxY, inView, "the GIF reaches below what is in view above Send")
             XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt at the largest size")   // Mona Lisa, 12-19 (a 4:3 sample)
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                            "the line repeating the buttons is drawn at the largest size")
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                           "the line repeating the buttons is gone for VoiceOver too, not only from the screen")
-            // Mona Lisa (12-19): the credit and GIPHY's mark are in view with the GIF as the card opens, above Send, unscrolled.
-            let sendTop = app.buttons["giphy-send"].frame.minY
+            // Mona Lisa (12-19): the credit and GIPHY's mark are in view with the GIF as the card opens, above Send.
             for (what, el) in [("the creator line", app.staticTexts["giphy-creator"]),
                                ("GIPHY's mark", app.descendants(matching: .any)["giphy-attribution"])] {
                 XCTAssertTrue(el.exists, "\(what) is missing at the largest size")
                 XCTAssertGreaterThanOrEqual(el.frame.minY, header, "\(what) starts above the screen")
-                XCTAssertLessThanOrEqual(el.frame.maxY, sendTop, "\(what) is not in view above Send as the card opens")
+                XCTAssertLessThanOrEqual(el.frame.maxY, inView, "\(what) is not in view above Send as the card opens")
             }
             // On a phone the size of an SE the compact card may still open scrolling, with the GIF, the credit and the mark in view
             // above Send (asserted above): Mona Lisa ruled that fine to ship (12-19). A taller phone opens it whole.
             if app.windows.firstMatch.frame.height >= 700 {
-                XCTAssertFalse(app.descendants(matching: .any)["giphy-scroll"].exists, "the card opened scrolled, not whole")
+                XCTAssertFalse(scroll.exists, "the card opened scrolled, not whole")
             }
             keep(app, "11478-giphy-preview-largest", dark: dark)
             // A tap on the box brings the keyboard back; the card then scrolls above its buttons, which stay whole above the box.
@@ -182,7 +186,7 @@ final class DesignShotsUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(b.maxY, box.frame.minY + 0.5, "\(id) is behind the box with the keyboard back")
             }
             // On a phone the size of an SE the card cannot fit whole with the keyboard back, so it must be scrolling there. This
-            // also shows the scroll area is found by its identifier, which the "opened whole" check above relies on.
+            // also shows the scroll area is found by its identifier, which the in-view bound above relies on.
             if app.windows.firstMatch.frame.height < 700 {
                 XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back on a small phone")
                 XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt in the scrolling card")
