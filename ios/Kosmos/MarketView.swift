@@ -132,7 +132,8 @@ struct MarketHome: View {
     private var rows: [Market.Row] {
         // The Single agents side shows Discover's covers and single agents only, as the pictures do; the team shelves
         // are the Teams side's.
-        let all = Market.discover(layout, items: items, roles: [])
+        // singleRow's roles go in too, so the row is kept on a board that lists no single agents of its own.
+        let all = Market.discover(layout, items: items, roles: singleRow.filter { $0.kind == .role })
         let shown = side == .teams ? all : all.filter { $0.kind == "heroes" || $0.kind == "modules" }
         return shown.map { r in r.kind == "modules" ? Market.Row(id: r.id, title: r.title, note: r.note, kind: r.kind, items: singleRow) : r }
     }
