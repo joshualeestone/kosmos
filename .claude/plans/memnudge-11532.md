@@ -21,9 +21,12 @@ voice (messages.roomNote), in every project room the agent is on:
 
 - engine/autohandoff-sweep.js: each prompt entry carries `firstOfClimb` (the agent had no band before it; a prompt that
   reached nothing sets no band, so its retry is still the first). `nearFullNote(name, fill)` is the note's text.
-- engine/projects.js: `idsFor(session)`, a pure read like `namesFor` (projectsFor's describe can write).
+- engine/projects.js: `idsFor(session)`, a pure read like `namesFor` (projectsFor's describe can write), skipping
+  archived projects (as describe's activeMembershipCount does). Paused projects still get the note.
 - server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` calls it (a `tell` seam, after `send`) for each
-  prompt that is `advanced && firstOfClimb`, with the card's display name.
+  prompt that is `advanced && firstOfClimb`, with the card's display name (its session name when the card has none).
+- A room note is read in the room (the room view, `kosmos room`); it is not typed into any agent's session, so it wakes
+  nobody, the full agent included.
 
 ## Rejected
 
@@ -39,6 +42,12 @@ voice (messages.roomNote), in every project room the agent is on:
 That the person reads project rooms. An agent on no project gets no note (a direct-conversation notice from Kosmos does
 not exist yet; that is the follow-up). And a note only goes out while auto-save is on: with it off, nothing tells the
 person except the ring.
+
+## Accepted
+
+- The band record (`autohandoffBands`) lives in the board process. After a board restart an agent still over the
+  threshold is a first again: it is prompted again (as before this change) and its rooms get a second note. Persisting
+  the bands would change the prompt's own behaviour too, which this card does not ask for.
 
 ## Not changed
 
