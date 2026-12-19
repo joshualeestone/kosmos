@@ -22,6 +22,7 @@
  */
 'use strict';
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const { chromium } = require('playwright');
 
 const BASE = process.argv[2] || 'http://127.0.0.1:4399';
@@ -101,6 +102,7 @@ async function makeAnna(page, { seen }) {
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
   const page = await ctx.newPage();
+  await marketplaceOff(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message)));
 

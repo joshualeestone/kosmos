@@ -29,6 +29,7 @@
  */
 'use strict';
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const playwright = require('playwright');
 
 const BASE = process.argv[2] || 'http://127.0.0.1:4399';
@@ -56,6 +57,7 @@ const LIVE = `(el) => {
     const browser = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 1400 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message)));
 

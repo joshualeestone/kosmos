@@ -32,6 +32,7 @@
  * console session.
  */
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const { chromium } = require('playwright');
 
 const URL = process.env.KOSMOS_URL || 'http://127.0.0.1:17370';
@@ -155,6 +156,7 @@ const SCAN = () => {
      board, any dialog closed) gives the isolation the reload gave; proven
      equal by the same PASS lines and counts as the reloading version. */
   const pg = await b.newPage({ viewport: { width: 1400, height: 1200 } });
+  await marketplaceOff(pg);
   await pg.goto(URL, { waitUntil: 'networkidle' });
   await pg.waitForTimeout(2200);
   for (const [surface, go] of SURFACES) {

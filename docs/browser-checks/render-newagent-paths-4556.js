@@ -41,6 +41,7 @@
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-newagent-paths-4556.js
  */
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const fs = require('node:fs');
 const http = require('node:http');
 const nodePath = require('node:path');
@@ -135,6 +136,7 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
       SEEDED = null;
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, ...(width <= 640 ? PHONE : {}) });
       const page = await ctx.newPage();
+      await marketplaceOff(page);
       page.on('pageerror', (e) => problems.push(t + ' pageerror: ' + e.message));
       await page.goto(base + '?tab=agents', { waitUntil: 'networkidle' });
       await page.waitForFunction(() => typeof SWARMS_ON !== 'undefined' && SWARMS_ON === true, null, { timeout: 8000 }).catch(() => {});

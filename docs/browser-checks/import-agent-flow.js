@@ -49,6 +49,7 @@
  */
 'use strict';
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const playwright = require('playwright');
 
 // This check POSTs /api/first-run/complete to whatever board BASE points at, so it
@@ -101,6 +102,7 @@ async function run() {
   try {
     // ── POSITIVE: a valid file fills the form ────────────────────────────────
     const p = await browser.newPage();
+    await marketplaceOff(p);
     await openImportPanel(p);
     const importOffered = await p.evaluate(() => { const e = document.getElementById('pick-import'); return !!e && !e.hidden; });
     check('the import option is offered on the create flow', importOffered, `#pick-import visible=${importOffered}`);
@@ -144,6 +146,7 @@ async function run() {
 
     // ── NEGATIVE (control): a non-agent file is refused WHOLE ─────────────────
     const p2 = await browser.newPage();
+    await marketplaceOff(p2);
     await openImportPanel(p2);
     await p2.fill('#import-text', HOSTILE_FILE);
     await p2.click('#import-load');

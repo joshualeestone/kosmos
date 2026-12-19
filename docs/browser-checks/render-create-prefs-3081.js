@@ -20,6 +20,7 @@
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-create-prefs-3081.js
  */
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 require('./lib-sandbox-home.js').plantSubscribedClaude(); // #3675: its own home, one fixture account
 const fs = require('node:fs');
 const os = require('node:os');
@@ -76,6 +77,7 @@ async function openCreate(page) {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1100 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(URL, { waitUntil: 'networkidle' });

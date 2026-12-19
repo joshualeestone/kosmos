@@ -27,6 +27,7 @@
  * ⚠️ HEADED by default. `HEADED=0` on a machine with no console session.
  */
 
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const { chromium } = require('playwright');
 const path = require('node:path');
 
@@ -43,6 +44,7 @@ const say = (ok, label, extra) => {
   const b = await chromium.launch({ headless: process.env.HEADED === '0' });
   for (const theme of ['light', 'dark']) {
     const pg = await b.newPage({ viewport: { width: WIDE, height: 1000 }, colorScheme: theme });
+    await marketplaceOff(pg);
     const errs = [];
     pg.on('pageerror', (e) => errs.push(e.message));
     await pg.goto(URL, { waitUntil: 'networkidle' });

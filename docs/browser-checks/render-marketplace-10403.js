@@ -104,8 +104,7 @@ async function run(engine, setting, viewport, opts) {
           const wait = window.__settingDelay != null ? window.__settingDelay : (setting === 'off-slow' ? 900 : 0);
           if (wait) await new Promise((r) => setTimeout(r, wait));
           // 'off-broken': off when the page started, then not readable (kosmos#11111: never seen off, it would be on).
-          window.__settingReads = (window.__settingReads || 0) + 1;
-          return now === 'broken' || (now === 'off-broken' && window.__settingReads > 1) ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
+          return now === 'broken' ? enc({ error: 'x' }, 500) : enc({ on: now === 'on', ok: true });
         }
         const m = u.match(/\/api\/teams\/seeded\/([^?]+)/);
         if (m) {
@@ -153,7 +152,7 @@ async function run(engine, setting, viewport, opts) {
     }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams), opts && opts.roles ? ROLES_11471 : null, (opts && opts.settingDelay) || 0]);
     // kosmos#11113: opts.tabCreate boots the page on /?tab=create, the deep link that does not go through openCreate.
     await page.goto(opts && opts.tabCreate ? PAGE + '?tab=create' : PAGE);
-    if (setting === 'off-broken') await page.waitForFunction(() => MARKET_SEEN === false);
+    if (setting === 'off-broken') { await page.waitForFunction(() => MARKET_SEEN === false); await page.evaluate(() => { window.__mkSetting = 'broken'; }); }
     await page.evaluate(async (tabCreate) => {
       const fr = document.getElementById('firstrun');
       if (fr) { fr.hidden = true; fr.style.display = 'none'; }
