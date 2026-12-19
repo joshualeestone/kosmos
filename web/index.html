@@ -69185,7 +69185,7 @@ async function paintFollowRow(a) {
   const btn = document.getElementById('d-follow-toggle');
   const msg = document.getElementById('d-follow-msg');
   if (!row || !btn) return;
-  row.hidden = true; btn.disabled = false; btn.onclick = null; if (msg) msg.textContent = '';   // nothing from the last agent's save carries over
+  row.hidden = true; btn.removeAttribute('aria-disabled'); btn.onclick = null; if (msg) msg.textContent = '';   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
   if (!forWhom || (a.runner && a.runner !== 'claude')) return;
   let st = null;
@@ -69197,9 +69197,11 @@ async function paintFollowRow(a) {
   const show = (on) => { btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', String(!!on)); };
   show(st.on);
   row.hidden = false;
+  // aria-disabled, not disabled, while saving: a disabled button drops keyboard focus.
   btn.onclick = async () => {
+    if (btn.getAttribute('aria-disabled') === 'true') return;
     const want = btn.getAttribute('aria-checked') !== 'true';
-    btn.disabled = true;
+    btn.setAttribute('aria-disabled', 'true');
     if (msg) msg.textContent = 'Saving…';
     let out = null;
     try {
@@ -69208,11 +69210,11 @@ async function paintFollowRow(a) {
       out = await res.json().catch(() => null);
       if (!res.ok) throw new Error((out && out.error) || 'the choice could not be saved');
     } catch (e) {
-      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
       if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.message) || 'the choice could not be saved') + '.';
       return;
     }
-    btn.disabled = false;
+    btn.removeAttribute('aria-disabled');
     if (!CURRENT || CURRENT.sessionName !== forWhom) return;
     show(out.on);
     if (msg) msg.textContent = out.on ? 'Saved. This agent uses your own Claude Code from its next start.' : 'Saved. This agent uses Kosmos\'s copy from its next start.';

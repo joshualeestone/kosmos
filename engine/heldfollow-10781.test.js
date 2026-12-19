@@ -37,6 +37,8 @@ test('an agent that follows the newest starts on the person\'s own copy; the oth
   assert.deepStrictEqual([got.copy, got.bin, got.why, got.version], ['own', OWN, held.WHY.FOLLOW, '2.1.353']);
   assert.strictEqual(held.pick(OWN, { root: r, name: 'bo' }).copy, 'held', 'another agent is not affected');
   assert.strictEqual(held.pick(OWN, { root: r }).copy, 'held', 'no name, no choice to honour');
+  assert.strictEqual(held.pick(OWN, { root: r, name: 'ava+blue' }).why, held.WHY.FOLLOW, 'the agent\'s session in a named world follows its choice');
+  assert.strictEqual(held.pick(OWN, { root: r, name: 'bo+blue' }).copy, 'held', 'CONTROL: another agent\'s world session does not');
   assert.strictEqual(held.setFollow('ava', false, { root: r }), true);
   assert.strictEqual(held.pick(OWN, { root: r, name: 'ava' }).copy, 'held', 'turned off again');
   assert.ok(!fs.existsSync(path.join(r, 'follow.json')), 'the last name removed removes the file');
@@ -88,52 +90,3 @@ test('the supervisor\'s call passes the agent\'s name, so its choice is honoured
   assert.strictEqual(held.read('ava', { root: r }).why, held.WHY.FOLLOW, 'the record says why');
 });
 
-/* The page's switch (web/index.html paintFollowRow), run with a stand-in page and server answers. */
-function pagePaint() {
-  const vm = require('node:vm');
-  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  const i = html.indexOf('async function paintFollowRow(a) {');
-  const j = html.indexOf('\nasync function paintModelPicker', i);
-  assert.ok(i >= 0 && j > i, 'paintFollowRow is in the page');
-  const el = (extra) => Object.assign({ hidden: true, disabled: false, textContent: '', onclick: null, attrs: {},
-    classList: { on: false, toggle(_c, v) { this.on = v; } }, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; } }, extra);
-  const els = { 'd-follow-row': el(), 'd-follow-toggle': el(), 'd-follow-msg': el() };
-  const ctx = { document: { getElementById: (id) => els[id] || null }, CURRENT: null, answers: [], posts: [] };
-  ctx.fetch = async (url, opts) => {
-    if (opts && opts.method === 'POST') ctx.posts.push({ url, body: JSON.parse(opts.body) });
-    const a = ctx.answers.shift();
-    return { ok: a.status === 200, status: a.status, json: async () => a.body };
-  };
-  vm.runInNewContext(html.slice(i, j) + '\nthis.paintFollowRow = paintFollowRow;', ctx);
-  return { ctx, els };
-}
-
-test('the page shows the switch only when offered, for a Claude agent still on screen, and saves the choice', async () => {
-  const { ctx, els } = pagePaint();
-  const row = els['d-follow-row'], btn = els['d-follow-toggle'], msg = els['d-follow-msg'];
-  const ava = { sessionName: 'ava', runner: 'claude' };
-  ctx.CURRENT = ava; ctx.answers.push({ status: 200, body: { offered: false, on: false } });
-  await ctx.paintFollowRow(ava);
-  assert.equal(row.hidden, true, 'not offered: hidden');
-  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
-  await ctx.paintFollowRow(ava);
-  assert.equal(row.hidden, false, 'CONTROL: offered, shown');
-  assert.equal(btn.attrs['aria-checked'], 'false');
-  ctx.answers.push({ status: 200, body: { offered: true, on: true } });
-  await btn.onclick();
-  assert.deepEqual(ctx.posts.at(-1).body, { on: true });
-  assert.equal(btn.attrs['aria-checked'], 'true', 'aria-checked follows the saved answer');
-  assert.match(msg.textContent, /^Saved\. This agent uses your own Claude Code/);
-  ctx.answers.push({ status: 409, body: { error: 'nothing to choose' } });
-  await btn.onclick();
-  assert.equal(msg.textContent, 'Not saved: nothing to choose.');
-  assert.equal(btn.attrs['aria-checked'], 'true', 'a refusal leaves the switch as it was');
-  const codex = { sessionName: 'cody', runner: 'codex' };
-  ctx.CURRENT = codex; ctx.answers.push({ status: 200, body: { offered: true, on: false } });   // offered, so only the runner rule can hide it
-  await ctx.paintFollowRow(codex);
-  assert.equal(row.hidden, true, 'a Codex agent never gets the switch');
-  ctx.answers.length = 0;
-  ctx.CURRENT = { sessionName: 'bo', runner: 'claude' }; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
-  await ctx.paintFollowRow(ava);
-  assert.equal(row.hidden, true, 'the panel moved to another agent while the read was out: not drawn');
-});

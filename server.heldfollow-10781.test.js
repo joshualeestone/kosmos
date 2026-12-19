@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273)
 
 /*
- * kosmos#10781 slice 4a: GET/POST /api/agent/<name>/claude-follow, the agent panel's "Always use your own Claude
+ * kosmos#10781 slice 4a: GET/POST /api/agent/<name>/claude-follow, the agent panel's "Use your own Claude
  * Code" switch. Offered only while the hold is on; refused (409) while it is off, for an agent this board does not
  * have (404), and for a body without on: true or false (400). The answer is what heldclaude then honours.
  */
@@ -33,6 +33,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = nodePath.join(__dirname, 'test-support', 
 process.env.AGENT_WORKFORCE_FAKE_PANES = nodePath.join(SANDBOX, 'panes.txt');
 
 const create = require('./engine/create');
+const fleet = require('./test-support/fleet');
 const held = require('./engine/heldclaude');
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
@@ -56,6 +57,7 @@ const { start, server } = require('./server');
 let base = '';
 test.before(async () => { await start(0); base = 'http://127.0.0.1:' + server.address().port; });
 test.after(() => {
+  fleet.restore();
   try { server.close(); } catch { /* the port is going away anyway */ }
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
@@ -106,4 +108,78 @@ test('an agent that does not run Claude Code is never offered the choice, and se
   assert.deepEqual((await get('cody')).body, { offered: false, on: false });
   assert.equal((await post('cody', { on: true })).status, 409);
   assert.equal(held.follows('cody'), false);
+});
+
+/* The page's switch (web/index.html paintFollowRow), run with a stand-in page and server answers. */
+function pagePaint() {
+  const vm = require('node:vm');
+  const html = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const i = html.indexOf('async function paintFollowRow(a) {');
+  const j = html.indexOf('\nasync function paintModelPicker', i);
+  assert.ok(i >= 0 && j > i, 'paintFollowRow is in the page');
+  const el = (extra) => Object.assign({ hidden: true, disabled: false, textContent: '', onclick: null, attrs: {},
+    classList: { on: false, toggle(_c, v) { this.on = v; } }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, getAttribute(k) { return this.attrs[k]; } }, extra);
+  const els = { 'd-follow-row': el(), 'd-follow-toggle': el(), 'd-follow-msg': el() };
+  const ctx = { document: { getElementById: (id) => els[id] || null }, CURRENT: null, answers: [], posts: [] };
+  ctx.fetch = async (url, opts) => {
+    if (opts && opts.method === 'POST') ctx.posts.push({ url, body: JSON.parse(opts.body) });
+    const a = ctx.answers.shift();
+    return { ok: a.status === 200, status: a.status, json: async () => a.body };
+  };
+  vm.runInNewContext(html.slice(i, j) + '\nthis.paintFollowRow = paintFollowRow;', ctx);
+  return { ctx, els };
+}
+
+test('#10781 4a: the page shows the switch only when offered, for a Claude agent still on screen, and saves the choice', async () => {
+  const { ctx, els } = pagePaint();
+  const row = els['d-follow-row'], btn = els['d-follow-toggle'], msg = els['d-follow-msg'];
+  const cards = fleet.install([fleet.agent('ava'), fleet.agent('cody', { state: 'idle', runner: 'codex', command: 'node', screen: '\u203a Ask Codex to do anything' }), fleet.agent('bo')]).agents;
+  const card = (n) => { const c = cards.find((x) => x.name === n || x.sessionName === n || x.sessionName === n + '-discord'); assert.ok(c, 'fixture: a real card for ' + n); return c; };
+  const ava = card('ava');
+  ctx.CURRENT = ava; ctx.answers.push({ status: 200, body: { offered: false, on: false } });
+  await ctx.paintFollowRow(ava);
+  assert.equal(row.hidden, true, 'not offered: hidden');
+  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  await ctx.paintFollowRow(ava);
+  assert.equal(row.hidden, false, 'CONTROL: offered, shown');
+  assert.equal(btn.attrs['aria-checked'], 'false');
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  await btn.onclick();
+  assert.deepEqual(ctx.posts.at(-1).body, { on: true });
+  assert.equal(btn.attrs['aria-checked'], 'true', 'aria-checked follows the saved answer');
+  assert.match(msg.textContent, /^Saved\. This agent uses your own Claude Code/);
+  let release; ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  const slow = ctx.fetch; ctx.fetch = async (u, o) => { await new Promise((ok) => { release = ok; }); return slow(u, o); };
+  const first = btn.onclick();
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'saving: marked busy, and focus is kept (not disabled)');
+  const before = ctx.posts.length;
+  await btn.onclick();
+  assert.equal(ctx.posts.length, before, 'a second press while saving sends nothing');
+  release(); await first; ctx.fetch = slow;
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'saved: busy mark gone');
+  assert.equal(btn.attrs['aria-checked'], 'false');
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await btn.onclick();
+  ctx.answers.push({ status: 409, body: { error: 'nothing to choose' } });
+  await btn.onclick();
+  assert.equal(msg.textContent, 'Not saved: nothing to choose.');
+  assert.equal(btn.attrs['aria-checked'], 'true', 'a refusal leaves the switch as it was');
+  const codex = card('cody');
+  assert.equal(codex.runner, 'codex', 'fixture: the Codex card says so');
+  ctx.CURRENT = codex; ctx.answers.push({ status: 200, body: { offered: true, on: false } });   // offered, so only the runner rule can hide it
+  await ctx.paintFollowRow(codex);
+  assert.equal(row.hidden, true, 'a Codex agent never gets the switch');
+  ctx.answers.length = 0;
+  ctx.CURRENT = card('bo'); ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  await ctx.paintFollowRow(ava);
+  assert.equal(row.hidden, true, 'the panel moved to another agent while the read was out: not drawn');
+});
+
+test('#10781 4a: removing the agent through the real removal clears its choice', { skip: HOLD_OFFERED }, () => {
+  hold(true);
+  born('rem');
+  assert.equal(held.setFollow('rem', true), true);
+  assert.equal(held.follows('rem'), true, 'CONTROL: chosen before the removal');
+  const out = require('./engine/remove').remove('rem', { force: true });
+  assert.ok(out && out.ok !== false, 'fixture: the removal ran: ' + JSON.stringify(out));
+  assert.equal(held.follows('rem'), false);
 });
