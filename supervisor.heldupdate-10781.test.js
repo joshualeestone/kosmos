@@ -121,7 +121,7 @@ test('#10781 3b: a held copy Anthropic refuses is not started again; the next st
     assert.ok(fs.existsSync(f.died), 'CONTROL: the death was recorded, so the hook ran');
     assert.match(fs.readFileSync(f.screen, 'utf8'), /is required to continue/, 'the hook kept the held pane\'s last lines');
     assert.equal(fs.statSync(f.screen).mode & 0o077, 0, 'the kept screen is private to this user');
-    const kept = fs.readFileSync(f.screen, 'utf8').split('\n').filter(Boolean);
+    const kept = fs.readFileSync(f.screen, 'utf8').replace(/\n$/, '').split('\n');
     assert.ok(kept.length <= 12 && kept.every((l) => l.trim()), 'only the last 12 non-blank lines are kept: ' + kept.length);
     assert.equal(f.required(), null, 'nothing is decided until the next start reads the screen');
     f.start();   // launchd's restart
