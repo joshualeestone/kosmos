@@ -330,11 +330,13 @@ test('#10478 launchhang: a retry that hung inside the launch until its allowance
 
 test('#10478 launchhang: a stop at the allowance is a real red unless the bundle shows it inside the launch', MAC_ONLY, () => {
   const again = [ok(A), 0];   // what a wrong relaunch would turn the run into
+  // Each control meets every rule but the one it names (a launch timeout and a stop in the launch included), so it
+  // fails for its own reason (launchhang review 6).
   for (const [name, bundle] of [
     ['an unreadable bundle (the folder is there, xcresulttool fails)', null],
     ['the hang came after the launch (a real hang)', bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: false }])],
-    ['a failed check beside the hang', bundleFor(A, [{ words: CHECK }, { words: HANG, inLaunch: true }])],
-    ['a try that failed with no message', bundleFor(A, [{ words: LAUNCH }, { words: '' }])],
+    ['a failed check beside the hang', bundleFor(A, [{ words: LAUNCH }, { words: CHECK }, { words: HANG, inLaunch: true }])],
+    ['a try that failed with no message', bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }, { words: '' }])],
     ['the bundle does not hold this test', bundleFor(B, [{ words: LAUNCH }, { words: HANG, inLaunch: true }])],
     ['no try stopped at the allowance in the bundle', bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }])],
     // Review 1: a later launch in the same test (several tests launch the app again): a step had already run.
@@ -347,7 +349,8 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: 'Wait for io.kosmos.app to idle', childActivities: [{ title: HANG }] }] }] }]])],
     // Review 2: two stops and no launch timeout anywhere: nothing says the launch itself failed.
     ['two stops in the launch and no launch timeout', bundleFor(A, [{ words: HANG, inLaunch: true }, { words: HANG, inLaunch: true }])],
-    // Review 2: each try is judged on its own: two stops in one try's launch do not make up for a try with none.
+    // Review 2: tries showing a stop are counted against the allowance messages: two stops in one try's launch do not
+    // make up for a try that shows none.
     ['two stops in one try, none in the other', bundleFor(A, [{ words: LAUNCH }, { words: HANG }, { words: HANG }], [LAUNCHED_STEP_FAIL,
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }, { title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
     // Review 2: the activities answer belongs to another test id (a wrong spelling in the script reads like this).
@@ -359,7 +362,7 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
     // Review 5: a failure message on the test itself, beside its tries, that is a failed check.
     ['a failed check on the test beside its tries', (() => { const x = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
       x.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Failure Message', name: CHECK }); return x; })()],
-    ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: HANG }, { words: HANG }], [
+    ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: LAUNCH }, { words: HANG }, { words: HANG }], [LAUNCHED_STEP_FAIL,
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
   ]) {
     const r = run([[hungLog(A), 65], again], { bundle });
