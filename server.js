@@ -3804,7 +3804,8 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
         if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
         let wrote = 0;
-        try { wrote = tell(p.session, typeof row.name === 'string' && row.name ? row.name : p.session, now); } catch { wrote = 0; }
+        // No name: '' gives nearFullNote's nameless words, which match the page's own "Restart: stop and start it".
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
     }
