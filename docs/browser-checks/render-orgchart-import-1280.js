@@ -41,6 +41,9 @@ function check(name, pass, detail) {
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+  // kosmos#11111: the marketplace is on unless set off. This check is about the plain Team step's org chart, so its
+  // page reads the setting as off.
+  await ctx.route('**/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message)));
