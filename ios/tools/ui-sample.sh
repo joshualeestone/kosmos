@@ -517,11 +517,13 @@ follower=$!
 run_xcodebuild() {
   # kosmos#11471: MarketplaceUITests reads the repo's web/ (the layout and its art) from where THIS run's checkout is,
   # since the tests may be built on another runner, at another path (KOSMOS_MARKET_WEB in the test).
+  # Exported, so the two xcodebuild lines stay alike (ios.uibuild-8993.test.js).
+  TEST_RUNNER_KOSMOS_MARKET_WEB="$(cd "$here/../.." && pwd)/web"; export TEST_RUNNER_KOSMOS_MARKET_WEB
   if [ -n "$run_file" ]; then
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_MARKET_WEB="$(cd "$here/../.." && pwd)/web" xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild test-without-building -xctestrun "$run_file" -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   else
-    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 TEST_RUNNER_KOSMOS_MARKET_WEB="$(cd "$here/../.." && pwd)/web" xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
+    ( cd "$here/.." && TEST_RUNNER_KOSMOS_UI_PLUS=1 TEST_RUNNER_KOSMOS_UI_SAMPLE=1 xcodebuild test -project Kosmos.xcodeproj -scheme Kosmos -destination "id=$udid" \
         -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" >> "$log" 2>&1 )
   fi
 }
