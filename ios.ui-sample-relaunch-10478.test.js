@@ -81,7 +81,10 @@ function bundleFor(t, tries, acts) {
 // The fake xcrun: xcresulttool answers from the fixture (or fails, as an unreadable bundle does), and is kept out of
 // sim.txt, which records only what is done to simulators.
 // Each bundle folder holds its own two answers ($6 is the --path), so a run with two bundles reads each one's.
+// `activities` also answers only for the --test-id ($8) its fixture was made for, as the real tool fails for an id it
+// does not hold: a wrong spelling of the id in the script then fails these tests (launchhang review 2).
 const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
+  + 'if [ "$4" = activities ]; then grep -qF "\\"testIdentifier\\":\\"$8\\"" "$f" 2>/dev/null || return 1; fi; '
   + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
 function writeBundle(dir, bundle, name = 'result.xcresult') {
   if (!bundle) return;
@@ -318,12 +321,9 @@ test('#10478 launchhang: a retry that hung inside the launch until its allowance
     // The bundle is read, never a simulator touched for it.
     assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -relaunch']);
   }
-  // A stop nested deeper inside the launch counts too.
+  // The real bundle's shape in its own words: the stop is the launch's direct child, beside nothing else.
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
-    [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: 'Wait for io.kosmos.app to idle', childActivities: [{ title: HANG }] }] }] }]]) }).last,
-    'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
-  // Both tries hung in the launch (no timeout words at all): never launched either.
-  assert.equal(run([[hungLog(A).replace(err(A, LAUNCH) + '\n', ''), 65], [ok(A), 0]], { bundle: bundleFor(A, [{ words: HANG, inLaunch: true }, { words: HANG, inLaunch: true }]) }).last,
+    [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG, childActivities: [{ title: '2026-12-13 10:52:30 +0000-Spindump.txt' }] }] }] }]]) }).last,
     'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });
 
@@ -341,6 +341,16 @@ test('#10478 launchhang: a stop at the allowance is a real red unless the bundle
       [SETUP, STARTED, OPEN_EMPTY, { title: 'Tap "AI policies" Button' }, { title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }]])],
     ['one stop inside the launch and one outside it', bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }, { title: 'Tap "AI policies" Button', childActivities: [{ title: HANG }] }]])],
+    // Launchhang review 2: the launch had got as far as waiting for the app to settle, where the app's own start can hang.
+    ['the stop came while waiting for the app to idle', bundleFor(A, [{ words: LAUNCH }, { words: HANG }], [LAUNCHED_STEP_FAIL,
+      [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: 'Wait for io.kosmos.app to idle', childActivities: [{ title: HANG }] }] }] }]])],
+    // Review 2: two stops and no launch timeout anywhere: nothing says the launch itself failed.
+    ['two stops in the launch and no launch timeout', bundleFor(A, [{ words: HANG, inLaunch: true }, { words: HANG, inLaunch: true }])],
+    // Review 2: each try is judged on its own: two stops in one try's launch do not make up for a try with none.
+    ['two stops in one try, none in the other', bundleFor(A, [{ words: LAUNCH }, { words: HANG }, { words: HANG }], [LAUNCHED_STEP_FAIL,
+      [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }, { title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
+    // Review 2: the activities answer belongs to another test id (a wrong spelling in the script reads like this).
+    ['the activities are for another test', (() => { const x = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]); x.activities.testIdentifier = 'Other/test()'; return x; })()],
     ['two tries stopped, only one of them inside the launch', bundleFor(A, [{ words: HANG }, { words: HANG }], [
       [STARTED, SETUP, { title: 'Open io.kosmos.app', childActivities: [{ title: 'Launch io.kosmos.app', childActivities: [{ title: HANG }] }] }], [STARTED, SETUP, OPEN_EMPTY]])],
   ]) {
