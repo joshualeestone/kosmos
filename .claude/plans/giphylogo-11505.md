@@ -17,7 +17,7 @@ Card #11505, from Mona Lisa's design review of #11487 (12-18). It follows #11487
 
 - Composer suite: `Giphy.user` (kept and refused names), `creatorLine`, the parser reading `user`, Send's body, and the computer's own creator line and Send body.
 - Design shot `11478-giphy-preview`: the mark is found by its identifier and read as "Powered by GIPHY"; the creator line reads "by sample-creator". It goes to Mona Lisa before merge.
-- Design shot `11478-giphy-preview-largest` (Mona Lisa, 12-18): the same at the largest text size, light, where the buttons stack. It is photographed, not asserted to fit: the picture on the iPhone SE decides whether the GIF has to shrink there (never the buttons).
+- Design shots `11478-giphy-preview-largest` and `-largest-typing` (Mona Lisa): the largest text size, light. Asserted: the keyboard goes away as the card opens, the GIF is in view below the header and above Send, the line repeating the buttons is not drawn, and with the keyboard back each button is 44 pt or more, below the header and above the box. On CI's phone (taller than an SE) the card may fit whole with the keyboard back, so the scrolling layout is exercised only on the SE run that takes Mona's pictures.
 
 ## Mona Lisa's review of the SE pictures (12-19, m16800)
 
@@ -26,7 +26,7 @@ Light and dark at the ordinary size are approved as they are. At the largest tex
 - **The keyboard goes away as the preview opens** (`typeSize.isAccessibilitySize` in each conversation's /giphy step). Nothing needs typing then; a tap on the box brings it back.
 - **When the card is still taller than its room** (the keyboard brought back), the first layout that fits is used: the usual one, else everything above the buttons scrolls and the buttons stay whole below it. The buttons are never the part that goes. Decided: the status line goes in the scrolling part, so the buttons need nothing below them.
 - **The GIF is kept**, at its usual cap. Dropping it would have Send send a picture the person cannot see.
-- **The buttons grow with the text:** the label has 4 pt above and below inside the 30 pt minimum, so the ordinary sizes are unchanged (the minimum sets the height there) and large text stays off the pill's edge.
+- **The buttons grow with the text:** the label has 4 pt above and below inside the 30 pt minimum, so the default sizes are unchanged (the minimum sets the height there; from about the xxLarge size the label sets it, and the pill grows past 44) and large text stays off the pill's edge.
 - **The credit wraps** (at every size; it only ever wrapped at the large ones).
 - **"Showing a GIF for ..." is not drawn** at these sizes, since it repeats the buttons. VoiceOver keeps it: every line is announced from the card once, and this one stays as a one-point element. Any other line (an error, no result) is drawn.
 - Decided: the GIF stays below "Only you can see this". Mona's fallback was to put it first if it were not in view with the keyboard away. The design shot asserts it is in view (below the header, above Send) on the SE at the largest size, so that test decides.
