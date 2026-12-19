@@ -1626,6 +1626,7 @@ function* delSteps(name, opts) {
   let tokens;
   try { require('./disruption').clear(p.name); } catch { /* #4006: best-effort, with the tokens below */ }
   try { require('./crashloop').forget(p.name); } catch { /* #5154: its runs go with it */ }
+  try { require('./heldclaude').dropFollow(p.name); } catch { /* kosmos#10781: and its choice of Claude Code */ }
   try { require('./observed').forgetAgent(p.name); } catch { /* #5959 slice 2: nor the old name's last-seen time */ }
   try { require('./stuckterminal').forget(p.name); } catch { /* #5154 slice C: its stuck-terminal anchor goes too */ }
   try { require('./toolloop').forget(p.name); } catch { /* #6071: nor a run of repeated tool failures */ }

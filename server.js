@@ -14708,8 +14708,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  /* kosmos#10781 slice 4a: one agent's "always use your own Claude Code" choice. GET -> { offered, on }: offered is
-     whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it (writes are guarded only by the cross-site check that runs before every route, as /model's are),
+  /* kosmos#10781 slice 4a: one agent's "use your own Claude Code" choice. GET -> { offered, on }: offered is
+     whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it,
      refused 409 while it is not offered and 404 for an agent this board does not have (or one in a named world, which
      create.readJob does not read; the same lookup the model route makes). Reads are guarded like the model route's; writes by crossSiteWrite,
      which runs before every route. */
@@ -14736,7 +14736,7 @@ const server = http.createServer(async (req, res) => {
         if (!claude) { sendJson(res, 409, { error: 'this agent does not run Claude Code, so there is nothing to choose' }); return; }
         if (!state().offered) { sendJson(res, 409, { error: 'Kosmos is not keeping its own copy of Claude Code on this computer, so there is nothing to choose' }); return; }
         if (!heldc.setFollow(name, body.on)) { sendJson(res, 500, { error: 'the choice could not be saved on this computer' }); return; }
-        sendJson(res, 200, { ...state(), next: 'Takes effect the next time this agent starts.' });
+        sendJson(res, 200, state());
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || 'we could not read that request') }));
     return;
