@@ -279,16 +279,20 @@ async function refreshOnce(opts) {
   // it is high enough and can be had, else Claude Code's latest if that is and can be had, else the version asked
   // for itself. The record is removed only once the held version is at or above it: while it stands, the pick keeps
   // agents off the refused copy (each start would otherwise be refused again), so an ask whose version is not yet
-  // offered is simply asked for again at the next refresh.
+  // offered is simply asked for again at the next refresh. The one exception: an ask above Claude Code's own readable
+  // latest whose version has no manifest (404) is not a real one (a misread screen), so it is removed; were it real,
+  // the next refused start records it again, at the cost of that one start.
   const need = heldclaude.requiredVersion(r);
   const dropNeed = () => { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } };
-  if (need && cur && cmp(cur, need) >= 0) dropNeed();   // cur is already a plain version (currentVersion)
+  let aboveLatest = false;
+  if (need && cur && cmp(cur, need) >= 0) dropNeed();
   else if (need) {
     let to = !want.why && cmp(want.version, need) >= 0 && !stuck(want.version) ? want.version : null;
     if (!to) {
       const latest = await getSmall(get, `${HOST}/latest`);
       const v = typeof latest.text === 'string' ? latest.text.trim() : '';
       to = VERSION.test(v) && cmp(v, need) >= 0 && !stuck(v) ? v : need;
+      aboveLatest = VERSION.test(v) && cmp(v, need) < 0;
     }
     want = { version: to, required: true, passed: want.why ? null : want.version, ...(want.why ? { passedWhy: want.why } : {}) };
   }
@@ -321,6 +325,7 @@ async function refreshOnce(opts) {
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
+  if (man.text === undefined && aboveLatest && want.version === need && man.status === 404) dropNeed();
   if (man.text === undefined) return note(r, { done: false, why: WHY.NO_MANIFEST, version: want.version, status: man.status || null }, now);
   const build = fromManifest(man.text, want.version, key);
   if (build.why) return note(r, { done: false, why: build.why, version: want.version }, now);

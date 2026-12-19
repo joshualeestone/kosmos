@@ -606,3 +606,16 @@ test('#10781 3b: a passed version high enough but failing for a lasting reason i
   const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.361' }, manifestFor: MAN('2.1.362') }));
   assert.deepEqual([out.done, out.why, out.version], [true, hf.WHY.REQUIRED, '2.1.362'], JSON.stringify(out));
 });
+
+test('#10781 3b: an ask above Claude Code\'s readable latest with no manifest is removed (a misread screen)', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '999.0.0');
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestStatus: 404 }));
+  assert.deepEqual([out.why, out.version], [hf.WHY.NO_MANIFEST, '999.0.0'], 'CONTROL: it asked for the version asked for');
+  assert.equal(held.requiredVersion(r), null);
+  const real = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(real, '2.1.360');
+  const k = await refresh(real, stand({ latest: null, passed: { version: '2.1.353' }, manifestStatus: 404 }));
+  assert.deepEqual([k.why, k.version], [hf.WHY.NO_MANIFEST, '2.1.360'], 'CONTROL: the ask itself was not offered');
+  assert.equal(held.requiredVersion(real), '2.1.360', 'with latest unreadable, an ask not offered yet is kept');
+});

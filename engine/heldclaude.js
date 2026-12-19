@@ -97,7 +97,7 @@ function screenRequires(text, held) {
   const m = flat.match(REFUSED);
   if (!m) return null;
   if (held !== undefined) {
-    const named = flat.match(/version of Claude Code \((\d+(?:\.\d+){1,3})\) needs an update\./);
+    const named = flat.match(/version of Claude Code \((\d+\.\d+\.\d+)\) needs an update\./);
     if (!named || named[1] !== held) return null;
   }
   return cmp(m[1], held || '0') > 0 ? m[1] : null;   // an ask at or below the version refused is not an ask
