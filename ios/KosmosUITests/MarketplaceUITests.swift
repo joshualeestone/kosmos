@@ -57,6 +57,21 @@ final class MarketplaceUITests: XCTestCase {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = "design-shot-marketplace-" + name; s.lifetime = .keepAlways; add(s)
     }
 
+    /// Mona Lisa (m16932): the page's title is on screen in the top bar, on the bar's own row beside its first button (Cancel,
+    /// or Back on a category). Run 50541253207 drew a large title that kosmosSolidTopBar() hid at rest, leaving an empty band
+    /// under Cancel; a large title sits below that row, so this fails on that layout as well as on a missing title.
+    private func assertTitleInBar(_ app: XCUIApplication, _ title: String, _ screen: String) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "\(screen): no top bar titled \"\(title)\"")
+        let text = bar.staticTexts[title].firstMatch
+        XCTAssertTrue(text.exists, "\(screen): the top bar does not show \"\(title)\"")
+        let first = bar.buttons.firstMatch
+        XCTAssertTrue(first.exists, "\(screen): the top bar has no Cancel or Back")
+        XCTAssertGreaterThan(text.frame.height, 0, "\(screen): the \"\(title)\" title has no height")
+        XCTAssertLessThan(abs(text.frame.midY - first.frame.midY), 12,
+                          "\(screen): the \"\(title)\" title is not on the bar's row beside \(first.label) (a large title, which the solid bar hides at rest)")
+    }
+
     func testTheMarketplaceShowsBothSidesAndAnAgentsPage() {
         XCTAssertTrue(FileManager.default.fileExists(atPath: webDir + "/market-layout.json"), "no layout file at \(webDir)")
         for dark in [false, true] {
@@ -67,6 +82,7 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["market-item-month-end-close"].waitForExistence(timeout: 5), "\(look): the featured team is not on the first shelf")
             XCTAssertTrue(app.buttons["market-build-team"].exists || app.descendants(matching: .any)["market-build-team"].exists, "\(look): no Build my own team")
             noModule(app, "\(look) Teams")
+            assertTitleInBar(app, "New agent", "\(look) Teams")
             shot(app, "teams-" + look)
             // Splinter (12-19): the page's foot, Build my own team (and Build a swarm, on a board with swarms), then Import.
             let importRow = app.buttons["market-import"]
@@ -81,6 +97,7 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["market-category-Finance"].waitForExistence(timeout: 20), "\(look): no Finance category on the Single agents side")
             XCTAssertTrue(app.descendants(matching: .any)["market-build-agent"].exists, "\(look): no Build my own agent")
             noModule(app, "\(look) Single agents")
+            assertTitleInBar(app, "New agent", "\(look) Single agents")
             shot(app, "single-" + look)
             app.terminate()
 
@@ -88,6 +105,7 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.descendants(matching: .any)["market-item-role:bookkeeper"].waitForExistence(timeout: 20), "\(look): the Finance page does not list the Bookkeeper")
             XCTAssertTrue(app.descendants(matching: .any)["market-item-invoice-reader"].exists, "\(look): the Finance page does not list its single agents")
             noModule(app, "\(look) Finance")
+            assertTitleInBar(app, "Finance", "\(look) Finance")
             assertTheme(app, dark: dark, "\(look) Finance")
             shot(app, "finance-" + look)
             app.terminate()

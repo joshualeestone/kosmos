@@ -324,7 +324,7 @@ struct MarketCategoryView: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         .navigationTitle(category.name)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)   // with the solid bar, as every such screen (Mona Lisa m16932)
         .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 }
