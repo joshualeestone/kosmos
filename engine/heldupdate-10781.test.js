@@ -77,6 +77,8 @@ test('the record keeps the higher ask, takes only plain versions, and is not wri
   assert.strictEqual(held.markRequired(r, '2.1.x'), false);
   assert.strictEqual(held.markRequired(r, '2.1'), false, 'only three-part versions, the shape heldfetch can fetch');
   assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.2 or'), '2.1.353'), null);
+  fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: '2.1.360.1' }));
+  assert.strictEqual(held.requiredVersion(r), null, 'a hand-edited four-part version is not one heldfetch can fetch');
   const off = board('off', { on: false });
   assert.strictEqual(held.markRequired(off, '2.1.360'), false);
   assert.strictEqual(fs.existsSync(path.join(off, 'required.json')), false);
@@ -101,4 +103,16 @@ test('the supervisor\'s call: the dead pane\'s screen on stdin records the ask; 
   held.record('ag', { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: rel });
   execFileSync(process.execPath, [cli, 'required', 'ag', 'relative/folder'], { input: REFUSAL, cwd: path.dirname(rel) });
   assert.strictEqual(held.requiredVersion(rel), null);   // a folder that is not absolute is never used
+});
+
+test('removing an agent removes the screen its held start kept', () => {
+  const data = path.join(SANDBOX, 'forget-data');
+  const runs = path.join(data, 'Kosmos', 'runs');
+  fs.mkdirSync(runs, { recursive: true });
+  for (const ext of ['screen', 'died', 'log']) fs.writeFileSync(path.join(runs, 'sam.' + ext), 'x\n');
+  fs.writeFileSync(path.join(runs, 'other.screen'), 'x\n');
+  const code = `const c = require(${JSON.stringify(path.join(__dirname, 'crashloop.js'))}); process.stdout.write(String(c.forget('Sam')));`;
+  const out = execFileSync(process.execPath, ['-e', code], { env: { ...process.env, AGENT_WORKFORCE_DATA: data, AGENT_WORKFORCE_HOME: SANDBOX }, encoding: 'utf8' });
+  assert.strictEqual(out, 'true');
+  assert.deepStrictEqual(fs.readdirSync(runs).sort(), ['other.screen'], 'only that agent\'s files went');
 });

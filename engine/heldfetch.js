@@ -276,19 +276,19 @@ async function refreshOnce(opts) {
   let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
   // Slice 3b: Anthropic refused the held version (heldclaude.markRequired). Its agents already run the person's own copy
   // (the pick), so this refresh fetches one at or above the version asked for, with no 3-day wait: the passed version if
-  // it is high enough, else Claude Code's latest if that is (and is not waiting out a failed day), else the version asked
+  // it is high enough and can be had, else Claude Code's latest if that is and can be had, else the version asked
   // for itself. The record is removed only once the held version is at or above it: while it stands, the pick keeps
   // agents off the refused copy (each start would otherwise be refused again), so an ask whose version is not yet
   // offered is simply asked for again at the next refresh.
   const need = heldclaude.requiredVersion(r);
   const dropNeed = () => { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } };
-  if (need && cur && VERSION.test(cur) && cmp(cur, need) >= 0) dropNeed();
+  if (need && cur && cmp(cur, need) >= 0) dropNeed();   // cur is already a plain version (currentVersion)
   else if (need) {
-    let to = !want.why && cmp(want.version, need) >= 0 ? want.version : null;
+    let to = !want.why && cmp(want.version, need) >= 0 && !stuck(want.version) ? want.version : null;
     if (!to) {
       const latest = await getSmall(get, `${HOST}/latest`);
       const v = typeof latest.text === 'string' ? latest.text.trim() : '';
-      to = VERSION.test(v) && cmp(v, need) >= 0 && !waits(v) ? v : need;
+      to = VERSION.test(v) && cmp(v, need) >= 0 && !stuck(v) ? v : need;
     }
     want = { version: to, required: true, passed: want.why ? null : want.version, ...(want.why ? { passedWhy: want.why } : {}) };
   }
