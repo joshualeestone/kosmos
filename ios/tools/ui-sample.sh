@@ -664,9 +664,12 @@ launch_words='Timed out while launching application|Failed to get background ass
 # the allowance and at least one timed out launching ("Timed out while launching application"); and in each try's
 # activities, any allowance stop is a DIRECT child of "Launch <app>" inside the try's first step after its setup, with
 # no allowance stop anywhere else in that try. Not direct means the launch had got further (an "idle" wait, where the
-# app's own start can be what hangs; launchhang review 2), and a later launch means a step had run (review 1). A
-# bundle that cannot be read, or anything else, is false. Uncached on purpose: it runs only for a red test with an
-# allowance stop, once in the relaunch decision and once in the summary.
+# app's own start can be what hangs; launchhang review 2), and a later launch means a step had run (review 1). A bundle
+# that does not hold the test is skipped; one that cannot be read, or anything else, is false, and false is always the
+# safe answer (a real red). So these read as real reds on purpose: a launch from inside "Set Up" (only the first step
+# after it is the launch), a try with two allowance messages, and an unreadable first bundle even if the other could
+# decide. Uncached on purpose: it runs only for a red test with an allowance stop, once in the relaunch decision and
+# once in the summary.
 launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
@@ -676,8 +679,8 @@ launch_hung() {   # $1 a test (Class.test)
     xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "$tj" "$aj"; return 1; }
     xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
     rc=0
-    # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 4: the bundle does
-    # not hold the test; anything else: not a launch.
+    # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
+    # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
     perl -MJSON::PP -e '
       my ($id, $tf, $af, $lw) = @ARGV;
       my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; my $j = eval { decode_json(<$h>) }; return $j };
@@ -702,7 +705,7 @@ launch_hung() {   # $1 a test (Class.test)
         }
       }
       exit 1 unless $failed;
-      exit 5 unless $stopped;
+      exit($timedout ? 5 : 7) unless $stopped;
       my $acts = $rd->($af) or exit 3;
       my $hang = sub { ($_[0]{title} // "") =~ /exceeded execution time allowance/ };
       my $count; $count = sub { my $n = shift; my $c = $hang->($n) ? 1 : 0; $c += $count->($_) for @{ $n->{childActivities} // [] }; $c };
@@ -726,7 +729,7 @@ launch_hung() {   # $1 a test (Class.test)
       0) stop=1; words=1 ;;
       6) stop=1 ;;
       5) words=1 ;;
-      4) ;;
+      4|7) ;;
       *) rm -f "$tj" "$aj"; return 1 ;;
     esac
   done

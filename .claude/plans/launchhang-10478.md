@@ -12,9 +12,12 @@ Launch io.kosmos.app", the retry's only message "Test exceeded execution time al
 
 ## Change (ios/tools/ui-sample.sh, inside the #10478 block)
 - `launch_hung <Class.test>`: reads `xcrun xcresulttool get test-results tests` and `... activities --test-id` for each
-  result bundle of the run that holds the test. True only when, in every such bundle, each failed try has messages,
-  all of them the launch words or the allowance, at least one is the allowance, and every allowance stop sits inside an
-  activity "Launch <app>". Not in any bundle, unreadable, or anything else: false.
+  result bundle of the run (a bundle that does not hold the test is skipped). True only when, in every bundle that holds
+  it, each failed try's messages are all the launch words or the allowance; across those bundles at least one try was
+  stopped at the allowance and at least one said "Timed out while launching application"; and in each try any allowance
+  stop is a DIRECT child of "Launch <app>" in the try's first step after setup, with no stop anywhere else in that try.
+  Unreadable or anything else: false (a real red). Known conservative reads: a launch inside "Set Up", a try with two
+  allowance messages, an unreadable first bundle.
 - `launch_only`: a test with a try stopped at its allowance (its "exceeded execution time allowance" line, or such an
   error line) is decided by `launch_hung` alone. Every other test keeps the #10483 rule exactly (its now-redundant last
   line, the allowance refusal, moves to the top as that branch).
