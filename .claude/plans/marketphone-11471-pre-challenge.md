@@ -2,26 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: ec53031c4c0a11dd597deea4826e5093096001d4c8a637c9c7923de8700dceaf
+diff_hash: 13cf4ffafb383bac8d4aa1d92c295fc0d1e7244876b5df0320e31580acb1a2a9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T20:09:45Z
-iterations: 16
+timestamp: 2026-12-19T20:28:28Z
+iterations: 17
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 16
-**Converged:** Yes. Round 16 raised no BLOCKER, WARNING or CONVENTION.
+**Iterations:** 17
+**Converged:** Yes. Round 17 raised no BLOCKER, WARNING or CONVENTION.
 **Total findings:** 43 BLOCKER/WARNING (3 BLOCKERs, one of them the final validation's; 40 WARNINGs), plus NITs listed below
 **Fixed:** 32 | **Deferred (listed on the PR, past the 8-round rule with no blocker open):** 1 | **Deferred (measured, by design, superseded or documented in the plan):** 10 | **Asked:** 0
 
-After round 10, Mona Lisa (reviewer of the design, m16875) asked that one single agent never be titled "Create a Team of Agents" (round 9's warning 1). That change (e4cc700283) and round 11's completion of it (08247d6e16) each got a whole-branch round. Then Splinter decided (12:43, from Josh's words on the card) that with the switch on the phone never shows the old chooser; that change (f67b5c3459) and round 13's fix to it (bdb89d593f) got rounds 13 and 14. Then Mona Lisa's design review of the hosted shots (covers at the art's shape, aligned shelves, rows to the edge, the byline; and Splinter's foot shot), f38ec93ade, and round 15's fix to it, 978dd6db95, got rounds 15 and 16.
+After round 10, Mona Lisa (reviewer of the design, m16875) asked that one single agent never be titled "Create a Team of Agents" (round 9's warning 1). That change (e4cc700283) and round 11's completion of it (08247d6e16) each got a whole-branch round. Then Splinter decided (12:43, from Josh's words on the card) that with the switch on the phone never shows the old chooser; that change (f67b5c3459) and round 13's fix to it (bdb89d593f) got rounds 13 and 14. Then Mona Lisa's design review of the hosted shots (covers at the art's shape, aligned shelves, rows to the edge, the byline; and Splinter's foot shot), f38ec93ade, and round 15's fix to it, 978dd6db95, got rounds 15 and 16. Mona Lisa's later ask (m16898), Add this agent as the app's own main button, df1da4cf2b, got round 17.
 
 Rounds 9 and 10 ran past the 8-round rule because a BLOCKER was open (round 8's, then 6j's final-validation failure). Round 9's warnings, raised with no blocker open, are listed on the PR rather than fixed.
 
-ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b558b65e18b46bb53 8532778f6e6a8d37ff02a3dcb6b8242091c509ae d9aaa1059d0b0d857485a72fb1de5e55844e3fee 62e4be24087c783822d56e5d9da436659f6ac2c9 28d4c96067a4179970a4117b03d834cf33bd7aba b7701badddb917f27edcb5adf526f716d684fcd2 689f8b2fea7499bc53c273b41d7626e9407ab1cc 7bbca13cd5b90c65439d477b87605f4efaa301a3 e4cc700283e013ce0a2f180a938f17be90d4ec8c 08247d6e160211788c01489d56f4a12a854d3955 f67b5c3459a7fa0974d333c96b0351c382a332a5 bdb89d593f8e16bb34cac139ab2839cf90ff8a4b f38ec93adeb0cb7aef6dfa70b6c65166bbbe61f2 978dd6db95af869c08a24eb6b9473ff7c38bd081
+ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b558b65e18b46bb53 8532778f6e6a8d37ff02a3dcb6b8242091c509ae d9aaa1059d0b0d857485a72fb1de5e55844e3fee 62e4be24087c783822d56e5d9da436659f6ac2c9 28d4c96067a4179970a4117b03d834cf33bd7aba b7701badddb917f27edcb5adf526f716d684fcd2 689f8b2fea7499bc53c273b41d7626e9407ab1cc 7bbca13cd5b90c65439d477b87605f4efaa301a3 e4cc700283e013ce0a2f180a938f17be90d4ec8c 08247d6e160211788c01489d56f4a12a854d3955 f67b5c3459a7fa0974d333c96b0351c382a332a5 bdb89d593f8e16bb34cac139ab2839cf90ff8a4b f38ec93adeb0cb7aef6dfa70b6c65166bbbe61f2 978dd6db95af869c08a24eb6b9473ff7c38bd081 df1da4cf2b8d5b8747567fa5d71c818bdebbd429
 
 ### Per-Iteration Breakdown
 
@@ -165,6 +165,12 @@ ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b5
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 - [NIT] a filled tile is clipped visually but not for hit-testing; the foot loop's 40 pt margin; no ratio check (deliberate)
+
+#### Iteration 17 (after df1da4cf2b, Add this agent as the app's own main button)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [NIT] the store's Try again is plain-styled; Add repeats the sheet's tint; a layout 404 off the first screen keeps the loading mark (unreachable today); a Try again retry outlives a closed sheet for up to 30 s. Listed on the PR, past the 8-round rule with no blocker open.
 **Converged** — no new actionable findings.
 
 ### Final Ledger
@@ -230,4 +236,4 @@ ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b5
 - The logic suite reads the real web/market-layout.json, so a layout change that breaks the phone fails on the board side too.
 - The UI test checks the caution above Add by position, the absent word Module on every screen, and the theme by brightness.
 
-Validation: validation_log_run_or_skip val=0 (hash ec53031c4c0a), audit_subdir_claudemd_changed_paths audit=0, on 978dd6db95 (earlier: bdb89d593f hash 18e6d426d393, 08247d6e16 hash 9442981073b8, 7bbca13cd5 hash 5d1c0ff13a85).
+Validation: validation_log_run_or_skip val=0 (hash 13cf4ffafb38), audit_subdir_claudemd_changed_paths audit=0, on df1da4cf2b (earlier: 978dd6db95 hash ec53031c4c0a, bdb89d593f hash 18e6d426d393, 08247d6e16 hash 9442981073b8, 7bbca13cd5 hash 5d1c0ff13a85).
