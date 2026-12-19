@@ -10,8 +10,9 @@
    follows its redirects (it only names a version). On a Mac the program must also be signed by Anthropic's team.
 
    A refresh never moves `current` to an older version, keeps the new version, the one it replaced and any an agent
-   started on, and puts a program in place only by renaming a whole, checked download into it. Each refresh writes
-   refresh.json (when, which version, done or why not). */
+   started on, and puts a program in place only by renaming a whole, checked download into it. Its outcome goes in
+   refresh.json (when, which version, done or why not), except while the hold is off and while a lasting failure
+   waits out its day: those leave the last refresh.json as it was. */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -54,30 +55,22 @@ function cmp(a, b) {
   return 0;
 }
 
-/* This Linux's glibc version, false when its diagnostic report positively has none (musl), or null when there is no
-   report to ask. Asked once per process; the report is built synchronously, so its network part is left out. */
-let glibcSeen;
-function glibcHere() {
-  if (glibcSeen !== undefined) return glibcSeen;
-  const r = process.report;
-  const was = r ? r.excludeNetwork : undefined;
-  try {
-    if (r) r.excludeNetwork = true;
-    const header = r ? r.getReport().header : null;
-    glibcSeen = header && typeof header === 'object' ? (header.glibcVersionRuntime || false) : null;
-  } catch { glibcSeen = null; } finally { try { if (r) r.excludeNetwork = was; } catch { /* left as it was */ } }
-  return glibcSeen;
+/* Whether this Linux is musl, by the same rule connect.js uses to pick Claude Code's build for an install
+   (connect.detectMusl), so the two can never choose different builds for one computer. Asked once per process. */
+let muslSeen;
+function muslHere() {
+  if (muslSeen === undefined) {
+    const connect = require('./connect');
+    muslSeen = connect.detectMusl({ platform: 'linux', report: connect.readReportQuietly, exists: fs.existsSync });
+  }
+  return muslSeen;
 }
 
-/* This computer's name in Claude Code's build list. Linux without glibc is the musl build. Windows: none (not offered). */
-function platformKey(platform = process.platform, arch = process.arch, glibc) {
+/* This computer's name in Claude Code's build list. Windows: none (not offered). */
+function platformKey(platform = process.platform, arch = process.arch, musl) {
   if (platform !== 'darwin' && platform !== 'linux') return null;
   let key = `${platform}-${arch}`;
-  if (platform === 'linux') {
-    const g = glibc !== undefined ? glibc : glibcHere();
-    if (g === null) return null;   // cannot tell glibc from musl: fetch nothing rather than a program that may not start
-    if (!g) key += '-musl';
-  }
+  if (platform === 'linux' && (musl !== undefined ? musl : muslHere())) key += '-musl';
   return PLATFORMS.has(key) ? key : null;
 }
 
@@ -110,7 +103,7 @@ async function smallText(res, max = SMALL) {
 async function getSmall(get, url, redirect = 'error') {
   try {
     const res = await get(url, { signal: AbortSignal.timeout(20000), redirect });
-    if (typeof res.url === 'string' && res.url && !res.url.startsWith('https://')) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return {}; }   // a redirect off https
+    if (typeof res.url === 'string' && res.url && !res.url.startsWith('https://')) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return {}; }   // only the final address is checked
     if (!res.ok) { try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch { /* nothing to free */ } return { status: res.status }; }
     return { text: await smallText(res) };
   } catch { return {}; }
@@ -211,7 +204,9 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
     res = await get(url, { signal: ac.signal, redirect: 'error' });
     if (!res || !res.ok || !res.body) { cancel(res); return { fail: true, status: res ? res.status : null }; }
     const hash = crypto.createHash('sha256');
-    fh = await Promise.race([fs.promises.open(file, 'wx', 0o700), abandoned]);
+    const opening = fs.promises.open(file, 'wx', 0o700);
+    opening.then((h) => { if (ac.signal.aborted) h.close().catch(() => {}); }, () => {});   // opened after a stall: closed, not left open
+    fh = await Promise.race([opening, abandoned]);
     let n = 0;
     it = res.body[Symbol.asyncIterator]();
     for (;;) {
