@@ -121,32 +121,29 @@ test('handoffPathFor resolves through store.ROOT to a string path (guards the st
   assert.match(p, /[/\\]handoffs[/\\][^/\\]+\.md$/, 'it lands under handoffs/ as a .md file');
 });
 
-/* kosmos#11532: the person is told once per climb. firstOfClimb is true only while the agent has no band, so it stays
-   true on a retry of a first prompt that reached nothing (no band set) and is false on the next band of the same climb. */
-test('kosmos#11532: firstOfClimb is true for the first prompt of a climb and its retries, false on a higher band', () => {
+/* kosmos#11532: the rooms are told once per climb, on its first prompt whatever its delivery (a busy box can hold every
+   prompt to the wall); not on its retries or higher bands; again after a drop below the threshold. No told map, no tell. */
+test('kosmos#11532: tell is true on the first prompt of a climb whatever its delivery, and only then', () => {
   const bands = new Map();
-  const lost = sweepOnce({ setting: ON, roster: [agentAt('a', 86)], lastBand: bands,
-    deliver: scriptedDeliver(DELIVERY.COULD_NOT).fn, pathFor, autohandoff, DELIVERY });
-  assert.equal(lost.prompted[0].firstOfClimb, true);
-  assert.equal(lost.prompted[0].advanced, false);
-  const placed = sweepOnce({ setting: ON, roster: [agentAt('a', 87)], lastBand: bands,
-    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
-  assert.equal(placed.prompted[0].firstOfClimb, true, 'the retry of a first prompt that reached nothing is still the first');
-  assert.equal(placed.prompted[0].advanced, true);
-  const higher = sweepOnce({ setting: ON, roster: [agentAt('a', 91)], lastBand: bands,
-    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
-  assert.equal(higher.prompted[0].firstOfClimb, false, 'the 90 band of the same climb read as a new climb');
-  // A drop below the threshold clears the band, so the next climb is a first again.
-  sweepOnce({ setting: ON, roster: [agentAt('a', 10)], lastBand: bands, deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
-  const again = sweepOnce({ setting: ON, roster: [agentAt('a', 88)], lastBand: bands,
-    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
-  assert.equal(again.prompted[0].firstOfClimb, true, 'a fresh climb after a drop was not a first');
+  const told = new Map();
+  const run = (pct, state) => sweepOnce({ setting: ON, roster: [agentAt('a', pct)], lastBand: bands, told,
+    deliver: scriptedDeliver(state).fn, pathFor, autohandoff, DELIVERY }).prompted[0];
+  const lost = run(86, DELIVERY.COULD_NOT);
+  assert.equal(lost.tell, true, 'a first prompt that reached nothing did not tell');
+  assert.equal(run(87, DELIVERY.PLACED).tell, false, 'the retry of the first prompt told again');
+  assert.equal(run(91, DELIVERY.PLACED).tell, false, 'the 90 band of the same climb told again');
+  run(10, DELIVERY.PLACED);   // under the threshold: the climb ends
+  assert.equal(run(88, DELIVERY.UNCONFIRMED).tell, true, 'a fresh climb after a drop did not tell');
+  const none = sweepOnce({ setting: ON, roster: [agentAt('b', 90)], lastBand: new Map(),
+    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY }).prompted[0];
+  assert.equal(none.tell, false, 'a caller with no told map was told to tell');
 });
 
-test('kosmos#11532: nearFullNote names the agent, the rounded fill and the restart dialog buttons', () => {
+test('kosmos#11532: nearFullNote names the agent, the rounded fill and the page\u2019s labels', () => {
   const { nearFullNote } = require('./autohandoff-sweep');
-  assert.equal(nearFullNote('Dana', 86.4), 'Dana’s memory is 86% full, so Kosmos asked it to write a handoff for its next'
-    + ' session. To start it fresh with that handoff, open Dana’s page, press Restart, then “Write a handoff, then restart”.');
+  assert.equal(nearFullNote('Dana', 86.4), 'Dana\u2019s memory is 86% full, and it will soon summarise its older context.'
+    + ' To restart it with a handoff first, open Dana\u2019s page, press Restart under Fresh start, then \u201cWrite a handoff,'
+    + ' then restart\u201d.');
   assert.match(nearFullNote('', null), /^An agent’s memory is nearly full\b.*open its page,/);
   assert.match(nearFullNote('Dana', 140), /is 100% full/);
   assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');

@@ -3750,11 +3750,12 @@ let autohandoffBusy = false;
 /* kosmos#11532: tell the rooms an agent is on that it is nearly full and was asked for a handoff (the note's words are
    autohandoff-sweep.nearFullNote). An agent on no project is told to nobody: a direct-conversation notice is the card's
    follow-up. Best-effort per room, like every room note. */
+const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
 function autohandoffTellRooms(session, name, fill) {
   const text = autohandoffSweep.nearFullNote(name, fill);
   for (const id of projects.idsFor(session)) { try { messages.roomNote(id, text); } catch { /* the note is furniture */ } }
 }
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -3786,14 +3787,17 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       DELIVERY: chat.DELIVERY,
       community: (session) => autohandoffSweep.communityFor(session),   // #5307
       postAsked,
+      told,
     });
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
-      /* kosmos#11532: the person hears once per climb, on the first prompt that was confirmed delivered (advanced), so a
-         prompt that reached nothing tells nobody it was asked, and the 90/95/100 bands of the same climb stay quiet. */
-      if (p.advanced && p.firstOfClimb) {
+      // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
+      if (p.tell) {
         const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
+        const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
+        // An agent that handed off since the reading reads under the threshold now: no note, and its climb is not told.
+        if (now !== null && now < setting.threshold) { told.delete(p.session); continue; }
         try { tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { /* best effort */ }
       }
     }

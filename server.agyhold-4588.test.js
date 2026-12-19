@@ -279,7 +279,7 @@ for (const [name, anchor, re] of AUTOMATIC) {
 }
 
 test('#4588 B pin: autohandoffTick\'s send seam defaults to chat.deliverAutomatic, and the timer passes no other', () => {
-  assert.match(CODE, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = \(\) => store\.readSettings\(\), send = chat\.deliverAutomatic, tell = autohandoffTellRooms\)/);   // kosmos#11532 added the tell seam after send
+  assert.match(CODE, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = \(\) => store\.readSettings\(\), send = chat\.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold\)/);   // kosmos#11532 added the tell seam after send
   assert.match(CODE, /await autohandoffTick\(autohandoffBands, autohandoffPostAsked\);/, 'the timer passes its own send');
   assert.equal((CODE.match(/autohandoffTick\(/g) || []).length, 2, 'a second caller of autohandoffTick could pass another send');
 });
