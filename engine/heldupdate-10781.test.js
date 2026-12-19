@@ -41,6 +41,10 @@ test('the refusal counts only as the last thing on the screen, and only for the 
   assert.strictEqual(held.screenRequires(REFUSAL, '2.1.341'), null, 'a refusal of another version (shown by the agent\'s own work)');
   const quoted = REFUSAL + Array.from({ length: 13 }, (_, i) => 'later work line ' + i).join('\n') + '\n';
   assert.strictEqual(held.screenRequires(quoted, '2.1.353'), null, 'the words higher up the screen, with the agent\'s work after them');
+  const edge = (n) => REFUSAL + Array.from({ length: n }, (_, i) => 'later ' + i).join('\n') + '\n';
+  const tail = REFUSAL.split('\n').filter((l) => l.trim()).length;
+  assert.strictEqual(held.screenRequires(edge(12 - tail), '2.1.353'), '2.1.360', 'the whole refusal exactly within the last 12 lines');
+  assert.strictEqual(held.screenRequires(edge(13 - tail), '2.1.353'), null, 'its first line one past them');
   const blanks = REFUSAL + '\n\n\n\n\n\n\n\n\n\n\n\n\n\n';
   assert.strictEqual(held.screenRequires(blanks, '2.1.353'), '2.1.360', 'blank lines after it do not push it out');
   assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.1.353 or'), '2.1.353'), null, 'an ask at the refused version is not an ask');
@@ -54,7 +58,7 @@ test('anything else gives nothing: half the screen, an organisation minimum, a v
   assert.strictEqual(held.screenRequires(null), null);
 });
 
-test('a held copy below the version asked for is not started; at or above it is', HOLD_OFFERED, () => {
+test('a held copy below the version asked for is not started; at or above it is', { skip: HOLD_OFFERED }, () => {
   const r = board('below');
   assert.strictEqual(held.pick('/own/claude', { root: r }).copy, 'held');   // control: nothing recorded yet
   assert.strictEqual(held.markRequired(r, '2.1.360'), true);
@@ -67,7 +71,7 @@ test('a held copy below the version asked for is not started; at or above it is'
   assert.strictEqual(held.pick('/own/claude', { root: above }).copy, 'held');
 });
 
-test('the record keeps the higher ask, takes only plain versions, and is not written while the hold is off', HOLD_OFFERED, () => {
+test('the record keeps the higher ask, takes only plain versions, and is not written while the hold is off', { skip: HOLD_OFFERED }, () => {
   const r = board('keep');
   held.markRequired(r, '2.1.360');
   held.markRequired(r, '2.1.358');
@@ -76,6 +80,7 @@ test('the record keeps the higher ask, takes only plain versions, and is not wri
   assert.strictEqual(held.requiredVersion(r), '2.1.362');
   assert.strictEqual(held.markRequired(r, '2.1.x'), false);
   assert.strictEqual(held.markRequired(r, '2.1'), false, 'only three-part versions, the shape heldfetch can fetch');
+  assert.strictEqual(held.markRequired(r, '2.1.123456'), false, 'and within heldfetch\'s digit limits');
   assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.2 or'), '2.1.353'), null);
   fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: '2.1.360.1' }));
   assert.strictEqual(held.requiredVersion(r), null, 'a hand-edited four-part version is not one heldfetch can fetch');
@@ -84,7 +89,7 @@ test('the record keeps the higher ask, takes only plain versions, and is not wri
   assert.strictEqual(fs.existsSync(path.join(off, 'required.json')), false);
 });
 
-test('the supervisor\'s call: the dead pane\'s screen on stdin records the ask; any other screen records nothing', HOLD_OFFERED, () => {
+test('the supervisor\'s call: the dead pane\'s screen on stdin records the ask; any other screen records nothing', { skip: HOLD_OFFERED }, () => {
   const cli = path.join(__dirname, 'heldclaude.js');
   const r = board('cli');
   held.record('ag', { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: r });

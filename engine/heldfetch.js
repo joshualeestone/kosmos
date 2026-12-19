@@ -283,9 +283,15 @@ async function refreshOnce(opts) {
   // latest whose version has no manifest (404) is not a real one (a misread screen), so it is removed; were it real,
   // the next refused start records it again, at the cost of that one start.
   const need = heldclaude.requiredVersion(r);
-  const dropNeed = () => { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } };
+  // Removed only while the file still names a version at or below `atMost`: a supervisor may have recorded a higher ask
+  // since `need` was read.
+  const dropNeed = (atMost) => {
+    const still = heldclaude.requiredVersion(r);
+    if (!still || cmp(still, atMost) > 0) return;
+    try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ }
+  };
   let aboveLatest = false;
-  if (need && cur && cmp(cur, need) >= 0) dropNeed();
+  if (need && cur && cmp(cur, need) >= 0) dropNeed(cur);
   else if (need) {
     let to = !want.why && cmp(want.version, need) >= 0 && !stuck(want.version) ? want.version : null;
     if (!to) {
@@ -325,7 +331,7 @@ async function refreshOnce(opts) {
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
-  if (man.text === undefined && aboveLatest && want.version === need && man.status === 404) dropNeed();
+  if (man.text === undefined && aboveLatest && want.version === need && man.status === 404) dropNeed(need);
   if (man.text === undefined) return note(r, { done: false, why: WHY.NO_MANIFEST, version: want.version, status: man.status || null }, now);
   const build = fromManifest(man.text, want.version, key);
   if (build.why) return note(r, { done: false, why: build.why, version: want.version }, now);
