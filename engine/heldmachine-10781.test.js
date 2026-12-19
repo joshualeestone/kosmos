@@ -222,9 +222,9 @@ test('a download the server refused is not the connection: the "?" row, no advic
 test('slice 4b: just turned on, before the first check writes anything, the row is calm until a download could have finished', { skip: HOLD_OFFERED }, () => {
   const fresh = (h) => { const r = oldHold(board({ held: 0 }), h); fs.rmSync(path.join(r, 'current')); return r; };
   const got = row(fresh(1));
-  assert.deepStrictEqual([got.state, got.detail], ['ok', 'Kosmos is getting its own copy of Claude Code now. Your agents use yours until it is ready.']);
+  assert.deepStrictEqual([got.state, got.detail], ['ok', 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.']);
   assert.strictEqual(row(fresh(4)).state, 'unknown', 'CONTROL: past the longest a download may take, the "?" row again');
   const unread = fresh(1);
   fs.writeFileSync(path.join(unread, 'refresh.json'), 'not json');
-  assert.strictEqual(row(unread).state, 'unknown', 'a result Kosmos cannot read is never read as "getting it now"');
+  assert.strictEqual(row(unread).state, 'unknown', 'a result Kosmos cannot read is never read as "getting it"');
 });

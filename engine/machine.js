@@ -2569,7 +2569,7 @@ function heldClaudeCheck(opts = {}) {
       if (Number.isFinite(since) && now - since > late) return row(STATE.ATTENTION, stale);
       // Slice 4b: just turned on, the first check has written nothing yet. Calm until a download could have finished.
       if (!onHeld && Number.isFinite(since) && now - since >= 0 && now - since <= fetch.LONGEST_MS && !fs.existsSync(path.join(r, 'refresh.json'))) {
-        return row(STATE.OK, 'Kosmos is getting its own copy of Claude Code now. Your agents use yours until it is ready.');
+        return row(STATE.OK, 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.');
       }
       return row(STATE.UNKNOWN, fs.existsSync(path.join(r, 'refresh.json'))
         ? 'Kosmos could not read when it last looked for a newer version.'
