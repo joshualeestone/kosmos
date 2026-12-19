@@ -130,4 +130,4 @@ None.
 - A folder set up again uses its agents' own folder, never one rebuilt from a label (the `.claude-my_work` test).
 
 ### Validation
-Scoped pre-PR on dc2e77af75 (base 1085676490), not the full suite: 631 test files and the gates, 6185 tests, 6178 passed, 0 failed, 7 skipped; the subdir audit passed. After the CI fix (14ea863c3d): the same scoped run again, 0 failed, 7 skipped (the 503 test is gone, so one fewer test); recorded below once it ran on a clean tree. The page check `render-claudeback-11422.js` passed on the same head, and its pictures were taken from that run.
+Scoped pre-PR on dc2e77af75 (base 1085676490), not the full suite: 631 test files and the gates, 6185 tests, 6178 passed, 0 failed, 7 skipped; the subdir audit passed. After the CI fix: the same scoped run on a32e4b9cc3 (code of 14ea863c3d), clean tree: 631 test files and the gates, 6184 tests, 6177 passed, 0 failed, 7 skipped (the 503 test is gone, so one fewer test); the subdir audit passed. The page check `render-claudeback-11422.js` passed on the same head, and its pictures were taken from that run.
