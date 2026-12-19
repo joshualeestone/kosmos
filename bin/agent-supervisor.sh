@@ -329,20 +329,26 @@ runs_file() {
 # kosmos#10781: Kosmos's held copies of Claude Code, under the same store root runs_file uses (the installed
 # supervisor lives in <store root>/bin), so the pick reads the folder the board reads. The token-only guard is handed this
 # same folder (KOSMOS_GUARD_CONFIG_DIRS), beside the one it works out itself (engine/setup-assistant.js launchPathDirs).
-# kosmos#10781 slice 3b: the last held start's kept screen (arm_death_record), handed to heldclaude.js required, which
-# records the version Anthropic asked for when the screen is its refusal, so the pick below it starts the person's own
-# copy rather than the refused one. The file is removed either way: it holds the agent's last lines.
-held_refusal() {
-  local _scr
-  _scr="$(runs_file screen)" || return 0
-  [ -f "$_scr" ] || return 0
-  "$NODE_BIN" "$_eng/heldclaude.js" required "$(held_dir)" < "$_scr" >/dev/null 2>&1 || true
-  rm -f -- "${_scr:?}"
-  return 0
-}
 held_dir() {
   if [ -n "${AGENT_WORKFORCE_DATA:-}" ]; then printf '%s' "$AGENT_WORKFORCE_DATA/Kosmos/claude-held"
   else printf '%s' "$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)/claude-held"; fi
+}
+# kosmos#10781 slice 3b: the last held start's kept screen (arm_death_record), handed to heldclaude.js required when
+# that start exited with status 1 (Claude Code's refusal does), which records the version Anthropic asked for when the
+# screen is its refusal of that held version, so the pick below it starts the person's own copy rather than the refused
+# one. The file is removed either way: it holds the agent's last lines.
+held_refusal() {
+  local _scr _died=""
+  _scr="$(runs_file screen)" || return 0
+  [ -f "$_scr" ] || return 0
+  _died="$(died_file)"
+  if [ -n "$_died" ] && [ -f "$_died" ]; then
+    case "$(cat "$_died" 2>/dev/null)" in
+      *" status 1") "$NODE_BIN" "$_eng/heldclaude.js" required "$SESSION" "$(held_dir)" < "$_scr" >/dev/null 2>&1 || true ;;
+    esac
+  fi
+  rm -f -- "${_scr:?}"
+  return 0
 }
 # #5154 (bounded retries, slice A): one line per run of this agent, so the board can tell a crash LOOP (runs that end
 # on their own within minutes, again and again) from a healthy agent. The log above is trimmed at every start, so it
@@ -1062,7 +1068,7 @@ if [ -z "$adopt" ]; then
     case "$CLAUDE" in */claude-held/*) _scr="$(runs_file screen)" ;; esac
     case "$_scr" in *"'"*|*"#"*|*";"*|*\\*) _scr="" ;; esac
     _cap=""
-    [ -z "$_scr" ] || _cap="{ '$TMUX_BIN' capture-pane -p -J -S -40 -t '$_p' > '$_scr'; } >/dev/null 2>&1; "
+    [ -z "$_scr" ] || _cap="( umask 077; '$TMUX_BIN' capture-pane -p -J -S -40 -t '$_p' > '$_scr' ) >/dev/null 2>&1; "
     _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; ${_cap}'$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
     _q="'$(printf '%s' "$_inner" | sed "s/'/'\\\\''/g")'"
     "$TMUX_BIN" set-hook -p -t "$_p" pane-died "run-shell $_q" 2>/dev/null \

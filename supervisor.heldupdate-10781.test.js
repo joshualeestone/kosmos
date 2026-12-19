@@ -120,6 +120,7 @@ test('#10781 3b: a held copy Anthropic refuses is not started again; the next st
     await f.ends(one);   // the held copy refused and exited; the hook closed its pane
     assert.ok(fs.existsSync(f.died), 'CONTROL: the death was recorded, so the hook ran');
     assert.match(fs.readFileSync(f.screen, 'utf8'), /is required to continue/, 'the hook kept the held pane\'s last lines');
+    assert.equal(fs.statSync(f.screen).mode & 0o077, 0, 'the kept screen is private to this user');
     assert.equal(f.required(), null, 'nothing is decided until the next start reads the screen');
     f.start();   // launchd's restart
     await f.until(() => f.record() && f.record().why === 'held-below-required', 'the start on the person\'s own copy');
@@ -140,6 +141,22 @@ test('#10781 3b: the person\'s own copy dying with the same words keeps no scree
     assert.ok(fs.existsSync(f.died), 'CONTROL: the death was recorded, so the hook ran');
     assert.equal(fs.existsSync(f.screen), false, 'no screen is written for a copy that is not held');
     assert.equal(f.required(), null);
+    assert.equal(f.noisy(), '', 'the supervisor printed a shell error');
+  } finally { f.cleanup(); }
+});
+
+test('#10781 3b: with the hold on, the person\'s own copy (already moved to) refusing keeps no screen and raises nothing', { skip: SKIP }, async () => {
+  const f = fixture('h');
+  try {
+    const held = path.join(f.root, 'data', 'Kosmos', 'claude-held');
+    fs.writeFileSync(path.join(held, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date().toISOString() }));
+    fs.writeFileSync(path.join(f.root, 'own-refuses'), '');
+    const one = f.start();
+    await f.until(() => f.record() && f.record().why === 'held-below-required', 'the start on the person\'s own copy');
+    await f.ends(one);
+    assert.ok(fs.existsSync(f.died), 'CONTROL: the death was recorded, so the hook ran');
+    assert.equal(fs.existsSync(f.screen), false, 'no screen is written for the person\'s own copy, hold on or not');
+    assert.equal(f.required().version, '2.1.360', 'the ask is unchanged');
     assert.equal(f.noisy(), '', 'the supervisor printed a shell error');
   } finally { f.cleanup(); }
 });

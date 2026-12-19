@@ -54,12 +54,7 @@ const WHY = {
   REQUIRED: 'required-update',          // fetched because Anthropic refused the held version (slice 3b, heldclaude required.json)
 };
 
-const parts = (v) => v.split('.').map(Number);
-function cmp(a, b) {
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
-  return 0;
-}
+const cmp = (a, b) => heldclaude.cmp(a, b);   // one comparison for the pick and the refresh
 
 /* Whether this Linux is musl, by the same rule connect.js uses to pick Claude Code's build for an install
    (connect.detectMusl), so the two can never choose different builds for one computer. Asked once per process. */
@@ -281,16 +276,18 @@ async function refreshOnce(opts) {
   let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
   // Slice 3b: Anthropic refused the held version (heldclaude.markRequired). Its agents already run the person's own copy
   // (the pick), so this refresh fetches one at or above the version asked for, with no 3-day wait: the passed version if
-  // it is high enough, else Claude Code's latest if that is, else the version asked for itself. Once the held version is
-  // at or above it, the record is removed.
+  // it is high enough, else Claude Code's latest if that is (and is not waiting out a failed day), else the version asked
+  // for itself. The record is removed once the held version is at or above it, and when the version asked for is not
+  // offered on Claude Code's host (no manifest: an ask that cannot be met is not one to chase).
   const need = heldclaude.requiredVersion(r);
-  if (need && cur && VERSION.test(cur) && cmp(cur, need) >= 0) { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } }
+  const dropNeed = () => { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } };
+  if (need && cur && VERSION.test(cur) && cmp(cur, need) >= 0) dropNeed();
   else if (need) {
     let to = !want.why && cmp(want.version, need) >= 0 ? want.version : null;
     if (!to) {
       const latest = await getSmall(get, `${HOST}/latest`);
       const v = typeof latest.text === 'string' ? latest.text.trim() : '';
-      to = VERSION.test(v) && cmp(v, need) >= 0 ? v : need;
+      to = VERSION.test(v) && cmp(v, need) >= 0 && !waits(v) ? v : need;
     }
     want = { version: to, required: true, passed: want.why ? null : want.version, ...(want.why ? { passedWhy: want.why } : {}) };
   }
@@ -323,6 +320,7 @@ async function refreshOnce(opts) {
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
+  if (man.text === undefined && want.required && want.version === need && man.status === 404) dropNeed();
   if (man.text === undefined) return note(r, { done: false, why: WHY.NO_MANIFEST, version: want.version, status: man.status || null }, now);
   const build = fromManifest(man.text, want.version, key);
   if (build.why) return note(r, { done: false, why: build.why, version: want.version }, now);

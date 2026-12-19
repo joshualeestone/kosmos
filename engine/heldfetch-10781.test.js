@@ -577,3 +577,25 @@ test('#10781 3b: a failed required download keeps the agents on the person\'s ow
   const again = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362') }));
   assert.equal(again.why, hf.WHY.REQUIRED);
 });
+
+test('#10781 3b: latest waiting out a failed day is passed over for the version asked for', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '2.1.360');
+  const bad = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362') }), { verify: () => false });
+  assert.equal(bad.why, hf.WHY.UNSIGNED, 'CONTROL: latest failed for a lasting reason');
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.360') }));
+  assert.deepEqual([out.done, out.why, out.version], [true, hf.WHY.REQUIRED, '2.1.360'], JSON.stringify(out));
+});
+
+test('#10781 3b: an ask Claude Code\'s host does not offer (no manifest) is dropped, not chased', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '9.9.9');
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestStatus: 404 }));
+  assert.equal(out.why, hf.WHY.NO_MANIFEST);
+  assert.equal(held.requiredVersion(r), null);
+  const kept = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(kept, '2.1.360');
+  const k = await refresh(kept, stand({ latest: null, passed: { version: '2.1.353' }, manifestStatus: 503 }));
+  assert.deepEqual([k.why, k.version], [hf.WHY.NO_MANIFEST, '2.1.360'], 'CONTROL: the refresh did ask for the version asked for');
+  assert.equal(held.requiredVersion(kept), '2.1.360', 'a host error is not a missing version: the ask is kept');
+});

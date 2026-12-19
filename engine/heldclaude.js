@@ -84,14 +84,22 @@ function cmp(a, b) {
    own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
      It looks like your version of Claude Code (2.1.353) needs an update.
      A newer version (2.1.360 or higher) is required to continue.
-   Both phrases are required, and only this wording: an organisation's own minimum or maximum (requiredMinimumVersion,
-   "required by your organization") is a policy that moving up could break, so it is not read here. */
-const REQUIRED = /A newer version \((\d+(?:\.\d+){1,3}) or higher\) is required to continue/;
-function screenRequires(text) {
-  const flat = String(text == null ? '' : text).replace(/\s+/g, ' ');   // a narrow pane wraps the lines anywhere
-  if (!/needs an update\./.test(flat)) return null;
-  const m = flat.match(REQUIRED);
-  return m ? m[1] : null;
+   Only this wording: an organisation's own minimum or maximum (requiredMinimumVersion, "required by your organization")
+   is a policy that moving up could break, so it is not read here. The refusal must be the last thing on the screen
+   (its lines among the last TAIL non-blank ones), and when `held` is given the version it names must be that one, so
+   the same words shown by the agent's own work (a diff, a test, this file) do not count. */
+const REFUSED = /needs an update\. A newer version \((\d+(?:\.\d+){1,3}) or higher\) is required to continue/;
+const TAIL = 12;
+function screenRequires(text, held) {
+  const lines = String(text == null ? '' : text).split('\n').filter((l) => l.trim());
+  const flat = lines.slice(-TAIL).join(' ').replace(/\s+/g, ' ');   // a narrow pane wraps the lines anywhere
+  const m = flat.match(REFUSED);
+  if (!m) return null;
+  if (held !== undefined) {
+    const named = flat.match(/version of Claude Code \((\d+(?:\.\d+){1,3})\) needs an update\./);
+    if (!named || named[1] !== held) return null;
+  }
+  return cmp(m[1], held || '0') > 0 ? m[1] : null;   // an ask at or below the version refused is not an ask
 }
 /* The version Anthropic last asked for, or null (none, unreadable, or not a plain version). */
 function requiredVersion(r) {
@@ -234,7 +242,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
@@ -242,15 +250,19 @@ module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVer
    (and, for a held copy, `SETTINGS <path>` on the next line: the settings file that keeps its updater off)
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
-/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <held folder>
-   Records the version Anthropic asked for when the screen is its refusal; silent either way. */
+/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <agent> <held folder>
+   Records the version Anthropic asked for when the screen is its refusal of the held version this agent last started
+   (its record says so); silent either way. */
 if (require.main === module && process.argv[2] === 'required') {
-  const given = process.argv[3];
+  const [, , , name, given] = process.argv;
   if (given && path.isAbsolute(given)) {
-    let text = '';
-    try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
-    const v = screenRequires(text);
-    if (v) markRequired(given, v);
+    const last = read(name, { root: given });
+    if (last && last.copy === 'held' && last.version) {
+      let text = '';
+      try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
+      const v = screenRequires(text, last.version);
+      if (v) markRequired(given, v);
+    }
   }
 }
 
