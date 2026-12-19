@@ -104,6 +104,7 @@ struct NewAgentView: View {
     // shows the old chooser for good when the switch is off or the board does not know the route.
     @State private var marketOn = false
     @State private var marketSettled = false          // the switch answered (or 4 s went by): no more waiting to choose
+    @State private var fromImport = false             // Set up was filled from an imported file (useImported)
     @State private var marketLayout: Market.Layout?
     @State private var marketItems: [Market.Item] = []
     @State private var marketSide: Market.Side = .teams
@@ -357,6 +358,13 @@ struct NewAgentView: View {
             Section {
                 Text(NewTeam.Words.hint).font(.subheadline).foregroundColor(Palette.secondary)
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                // kosmos#11471: a team has no page of its own on the phone, so the desktop's "Comes with Kosmos+" tag is
+                // said here, where the store opened it.
+                if fromMarket, marketItems.first(where: { $0.key == teamKey })?.plus == true {
+                    Text(Market.Words.plus).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                        .accessibilityIdentifier("market-plus")
+                }
             }
             if !fromMarket { Section(NewTeam.Words.pick) {
                 if let teams {
@@ -1474,9 +1482,10 @@ extension NewAgentView {
         draft.ownWords = a.instructions
         draft.jobWords = ""
         draft.ownFull = true
-        // The file's provider, as the desktop's finishImport. The accounts may be unread here, so the role screen's
-        // picker settles it once they are: a provider this computer does not offer goes back to the default, with its
-        // sentence (settlePicker).
+        fromImport = true
+        // The file's provider, as the desktop's finishImport. The accounts may be unread here, so Set up's picker settles
+        // it once they are: a provider this computer does not offer goes back to the default, with its sentence
+        // (settlePicker).
         if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true }
         // The role screen, with Describe it yourself picked and the file's instructions open in its editor, so the person
         // reads (and can change) what the agent will be told before Set up.
@@ -1525,7 +1534,8 @@ extension NewAgentView {
         if item.kind == .role {
             fromMarket = false
             // An imported file's words, if the person imported one and came back, are not this role's.
-            if draft.roleKey == "own" {
+            if fromImport {
+                fromImport = false
                 draft.name = ""; draft.label = ""; draft.ownWords = ""; draft.jobWords = ""; draft.ownFull = false
                 providerTouched = false; pickGoneWhy = nil; settlePicker()
             }
