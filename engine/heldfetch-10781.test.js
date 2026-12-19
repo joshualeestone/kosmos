@@ -492,6 +492,17 @@ test('#10781 3a: a lasting-failure record dated in the future does not hold a ve
   assert.equal(out.done, true, 'a future-dated wait held the version: ' + JSON.stringify(out));
 });
 
+test('#10781 3a: a pulled passed version above latest does not hold the board past the limit', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const st = () => stand({ passed: { version: '2.1.358' }, latest: '2.1.356', manifestFor: { '2.1.356': MANIFEST('2.1.356') }, manifestStatus: 404 });
+  const first = await refresh(r, st());
+  assert.deepEqual([first.why, first.version], [hf.WHY.NO_MANIFEST, '2.1.358'], 'CONTROL: the passed version is tried first');
+  const out = await refresh(r, st(), { now: NOW + 1 });
+  assert.equal(out.why, hf.WHY.LIMIT, 'a pulled passed version above latest held the board: ' + JSON.stringify(out));
+  assert.equal(held.currentVersion(r), '2.1.356');
+});
+
 test('#10781 3a: with the hold off, latest is never asked', async () => {
   const r = board({ on: false, current: '2.1.351', versions: ['2.1.351'] });
   const s = stand({ latest: '2.1.400' });

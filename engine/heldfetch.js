@@ -29,7 +29,7 @@ const SMALL = 256 * 1024;                   // the passed file and the manifest 
 const MAX_PROGRAM = 1024 * 1024 * 1024;     // a manifest naming a larger program is refused
 const IDLE_MS = 60 * 1000;                  // a download that receives nothing for this long is given up
 const LONGEST_MS = 3 * 60 * 60 * 1000;     // and any download, however slow, after this long
-const LIMIT_MS = 3 * 24 * 60 * 60 * 1000;   // kosmos#10781 slice 3a: the longest a board stays behind the newest Claude Code
+const LIMIT_MS = 3 * 24 * 60 * 60 * 1000;   // kosmos#10781 slice 3a: how long a newer Claude Code is seen before the board moves to it
 const RETRY_MS = 24 * 60 * 60 * 1000;      // a version that failed for a reason that will not pass by itself: tried again after
 const STALE_MS = 30 * 60 * 1000;            // a temp folder untouched this long: its download was given up (IDLE_MS)
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;
@@ -50,7 +50,7 @@ const WHY = {
   UNSIGNED: 'not-signed-by-anthropic',
   WONT_RUN: 'does-not-start-here',      // checked, but `claude --version` did not answer on this computer
   WRITE: 'could-not-write',
-  LIMIT: 'hold-limit',                  // fetched the newest Claude Code: a newer one than held was out 3 days (slice 3a)
+  LIMIT: 'hold-limit',                  // fetched a newer Claude Code than held, seen for 3 days (slice 3a, overLimit says which)
 };
 
 const parts = (v) => v.split('.').map(Number);
@@ -296,8 +296,9 @@ async function refreshOnce(opts) {
   // A held program whose repair failed is rescued the same way (repair is still tried first).
   if (!want.limit && cur && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
     const newest = await overLimit(get, r, cur, now, stuck);
-    // Only when it helps: the limit's version is above the passed one, or the passed one is waiting out its day.
-    if (newest && newest !== want.version && !waits(newest) && (cmp(newest, want.version) > 0 || waits(want.version))) want = { version: newest, limit: true };
+    // Only when it helps: the limit's version is above the passed one, or the passed one failed last time or is waiting
+    // out its day (a pulled passed version above latest must not hold the board either).
+    if (newest && newest !== want.version && !waits(newest) && (cmp(newest, want.version) > 0 || stuck(want.version))) want = { version: newest, limit: true };
   }
   if (waits(want.version)) return { done: false, why: lastingFor(want.version).why, version: want.version, waiting: true };
   const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
@@ -361,7 +362,9 @@ async function overLimit(get, r, cur, now, stuck = () => false) {
     try { heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600); } catch { return null; }   // not counted, so never moved
   }
   if (now - Date.parse(seen.since) < LIMIT_MS) return null;
-  if (cmp(seen.version, v) < 0 && stuck(seen.version)) return v;   // the version out 3 days cannot be had: take latest
+  // The version out 3 days cannot be had: take latest. If both keep failing for reasons that pass by themselves, the
+  // refreshes alternate between them (never older, only downloads).
+  if (cmp(seen.version, v) < 0 && stuck(seen.version)) return v;
   return cmp(seen.version, v) <= 0 ? seen.version : v;
 }
 
