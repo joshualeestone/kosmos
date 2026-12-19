@@ -1474,7 +1474,9 @@ extension NewAgentView {
         draft.ownWords = a.instructions
         draft.jobWords = ""
         draft.ownFull = true
-        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true }
+        // As the desktop's finishImport: the file's provider only when this computer offers it, else the default stays.
+        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)),
+           NewAgentPicker.pickGone(p, pickAccounts, pickReady, swarm: false) == nil { provider = p; providerTouched = true }
         path.append(.setup)
         return true
     }
@@ -1520,7 +1522,10 @@ extension NewAgentView {
         if item.kind == .role {
             fromMarket = false
             // An imported file's words, if the person imported one and came back, are not this role's.
-            if draft.roleKey == "own" { draft.name = ""; draft.ownWords = ""; draft.ownFull = false }
+            if draft.roleKey == "own" {
+                draft.name = ""; draft.ownWords = ""; draft.ownFull = false
+                providerTouched = false; pickGoneWhy = nil; settlePicker()
+            }
             draft.kind = .single
             draft.roleKey = item.createKey
             fillLabel()
