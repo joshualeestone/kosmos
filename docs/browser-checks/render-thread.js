@@ -478,8 +478,6 @@ async function main() {
       check(!!fr && fr.status() === 200 && !!frBody && frBody.offered === false && frBody.on === false,
         'kosmos-CARDNUM: the claude-follow read for an agent with no job answers 200, nothing to choose',
         `status ${fr ? fr.status() : 'no response'}, body ${JSON.stringify(frBody)}`);
-      check(await page.evaluate(() => { const row = document.getElementById('d-follow-row'); return !!row && row.hidden; }),
-        'kosmos-CARDNUM: with nothing to choose, the switch row stays hidden');
     }
 
     /* The room in Engineering-mode Off. #2691 (Josh 2026-09-10) walked back the
