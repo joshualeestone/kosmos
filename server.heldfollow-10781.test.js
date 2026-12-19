@@ -174,6 +174,22 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   assert.ok(ctx.posts.at(-1).url.includes('/bo/'), 'and it saves');
   holdA(); await aSaving; ctx.fetch = slow; ctx.CURRENT = ava;
   ctx.answers.push({ status: 200, body: { offered: true, on: false } }); await ctx.paintFollowRow(ava);
+  // A's save ends while B's own save is still out: B stays marked busy, saying so.
+  const gate = {}; ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  ctx.fetch = async (u, o) => { if (o && o.method === 'POST') { const who = u.includes('/ava/') ? 'a' : 'b'; await new Promise((ok) => { gate[who] = ok; }); } return slow(u, o); };
+  const aGo = btn.onclick();
+  ctx.CURRENT = bo; ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await ctx.paintFollowRow(bo);
+  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  const bGo = btn.onclick();
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'CONTROL: B is saving');
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } });   // B's answer, queued behind A's
+  gate.a(); await aGo;
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'A finishing does not mark B usable while B is still saving');
+  gate.b(); await bGo; ctx.fetch = slow;
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'B finishing does');
+  ctx.answers.length = 0;
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await ctx.paintFollowRow(bo);
+  ctx.CURRENT = ava; ctx.answers.push({ status: 200, body: { offered: true, on: false } }); await ctx.paintFollowRow(ava);
   // A save that lands after the panel has moved to another agent leaves that agent's switch and words alone.
   let late; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
   ctx.fetch = async (u, o) => { await new Promise((ok) => { late = ok; }); return slow(u, o); };
@@ -228,6 +244,7 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   ctx.answers.push({ status: 200, body: { offered: true, on: false } });
   await ctx.paintFollowRow(ava);
   assert.equal(btn.attrs['aria-disabled'], 'true', 'redrawn mid-save: still busy');
+  assert.equal(msg.textContent, 'Saving…', 'and still says so');
   const sent = ctx.posts.length; await btn.onclick();
   assert.equal(ctx.posts.length, sent, 'a press on the redrawn switch while saving sends nothing');
   free(); await saving; ctx.fetch = plain;

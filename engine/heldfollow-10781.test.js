@@ -4,7 +4,8 @@ require('../test-support/tmpscope-outside-home');   // first: every mkdtemp in t
 /*
  * kosmos#10781 slice 4a: a per-agent "follow the newest" choice. With the hold on, an agent the person chose starts on
  * their own Claude Code (which updates itself), whatever state the held copy is in; with the hold off nothing is
- * written; turning the hold off and on keeps the choice; removing the agent clears it.
+ * written; turning the hold off and on keeps the choice, and so does removing the agent (Put back can undo it);
+ * dropFollow clears it, which deleting what is left of the agent and making a new agent of the name both call.
  */
 const test = require('node:test');
 const assert = require('node:assert');
