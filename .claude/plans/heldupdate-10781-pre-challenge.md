@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldupdate-10781
-diff_hash: 74bd08de715afa3483ecc4673494c60746bfcbda28448745d986b9df0efd3cc3
+diff_hash: f830f4465b8f199760e50ce97e6713d9cae82b076903567fdf4f15124bbc30f4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T04:38:32Z
-iterations: 8
+timestamp: 2026-12-19T05:03:30Z
+iterations: 9
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. The loop reached the 8-round cap this fleet sets (only an open BLOCKER earns a 9th); round 8 raised no BLOCKER and none is open.
+**Iterations:** 9
+**Converged:** No. The loop reached the 8-round cap this fleet sets (only an open BLOCKER earns a 9th); round 8 raised no BLOCKER and none is open. Iteration 9 reviewed one later commit (864cc80fbc, the Windows ALL_SKIP_OK entry the merge pool asked for); it raised no BLOCKER.
 **Total findings:** 46 (1 BLOCKER, 30 WARNINGs, 2 CONVENTIONs, 13 NITs counted as raised; NITs partly fixed)
-**Fixed:** 30 | **Deferred:** 4 | **Asked (awaiting user):** 0
+**Fixed:** 30 | **Deferred:** 5 | **Asked (awaiting user):** 0
 
-Validation re-run on the final diff after the branch was rebased onto main once kosmos#11504 (slice 3a) merged: passed, hash 74bd08de715a.
+Validation re-run on the final diff after the branch was rebased onto main once kosmos#11504 (slice 3a) merged: passed, hash 74bd08de715a. Re-run after 864cc80fbc: passed, hash f830f4465b8f.
 
 ### Per-Iteration Breakdown
 
@@ -98,6 +98,14 @@ Validation re-run on the final diff after the branch was rebased onto main once 
 - [WARNING] bin/agent-supervisor.sh: a screen from one death could pair with a later died line --> DEFERRED: needs two deaths inside one start with the first unread, and held_refusal removes the screen on every start
 - [WARNING] engine/heldfetch.js: a reviewer-reported double drop --> DEFERRED: not a bug, dropNeed re-reads the file and compares versions
 
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- Scope: commit 864cc80fbc, supervisor.heldupdate-10781.test.js listed in tools/windows-tests.js ALL_SKIP_OK (windows shard 1, run 50444494213, held by the merge pool). The reviewer confirmed the entry quotes the file's own skipOnWin32 reason, that ALL_SKIP_OK (not HOST_BRANCH_EXCLUDED) is the right list, and that no other file on the branch skips every test on Windows.
+- [WARNING] engine/heldfetch.js: the asked-for version is retried every 6 hours even after a lasting failure (no one-day wait) --> DEFERRED: agents run on the person's own copy meanwhile, so the cost is extra downloads for up to 7 days; changing it hours before the freeze would restart validation. Recorded on kosmos#10781 for a follow-up.
+- [NIT] plan test counts out of date; supervisor comment wording on the captured lines --> DEFERRED, same reason
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -118,6 +126,7 @@ Validation re-run on the final diff after the branch was rebased onto main once 
 | 14 | 6 | WARNING | engine/heldfetch-10781.test.js | SELF | assertion could not fail | FIXED | 120e171839 |
 | 15 | 8 | WARNING | engine/heldclaude.js | BRANCH | ask never expired | FIXED | e30e5f87df |
 | 16 | 8 | WARNING | bin/agent-supervisor.sh | BRANCH | died/screen pairing | DEFERRED | too narrow, screen cleared each start |
+| 17 | 9 | WARNING | engine/heldfetch.js | BRANCH | asked version retried without the day wait | DEFERRED | own copy meanwhile; follow-up on the card |
 
 ### NITs (non-blocking, across all iterations)
 - required.json written without a lock (iteration 2), deferred: atomic save, higher ask kept
