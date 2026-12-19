@@ -487,3 +487,18 @@ test('#11563: the count is left off when the longer line would not fit, so it ne
   assert.equal(limitqueue.withNewer(e, [e, behind], tight).newer, undefined, 'too long with the count: typed as it was');
   assert.equal(limitqueue.withNewer({ ...e, projectId: undefined }, [e, behind], 1000).newer, undefined, 'a line with no task (an older entry) is not counted');
 });
+
+test('#11563: the count includes lines left for the next sweep when a run is capped', async () => {
+  const L = (w) => '[Kosmos task 12 - Launch] leo said: "' + w + '" - reply in the task: kosmos task message launch 12 "..."';
+  const n = limitqueue.PER_RUN + 1;
+  await withFleet(AHEAD(), 'rate_limited', async (board) => {
+    for (let i = 1; i <= n; i++) messages.keepTaskLine('casey', L('part ' + i), board.agents, 'leo', 'task 12 in Launch', WHERE(12));
+  });
+  assert.equal(kept().length, n, 'CONTROL: all kept');
+  await withFleet(undefined, 'idle', async (board, tmux) => {
+    assert.equal((await limitqueue.flush(board.agents, limitqueue.sweepHooks({ chat, messages }))).length, limitqueue.PER_RUN, 'CONTROL: capped');
+    const typed = tmux.pastedTo('casey');
+    assert.ok(new RegExp('; ' + (n - 1) + ' newer messages on this task follow it\\]$').test(typed[0]), typed[0]);
+    assert.ok(/; 1 newer message on this task follows it\]$/.test(typed[limitqueue.PER_RUN - 1]), 'the last of the run still has one behind it: ' + typed[limitqueue.PER_RUN - 1]);
+  });
+});

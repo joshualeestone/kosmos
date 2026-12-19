@@ -215,14 +215,15 @@ function asTyped(e, wroteSince, maxText) {
   } catch { return e; }
 }
 /* kosmos#11563: the task line as it is typed: with `newer`, the count of kept task lines for the same task after it in
-   the agent's file (any sender), when there are some and the line still fits `maxText` with the longer note (as asTyped:
+   the agent's file (any sender, a built notice included: it is news about the task too), when there are some and the line still fits `maxText` with the longer note (as asTyped:
    a line too long to type would hold the agent's whole queue behind it). Anything else, or a doubt: the entry as it was. */
 function withNewer(e, entries, maxText) {
   try {
     if (!e || e.kind !== TASK_KIND || !e.projectId || !Number.isSafeInteger(e.task) || !Array.isArray(entries) || !Number.isFinite(maxText)) return e;
     const at = entries.findIndex((x) => x && x.id === e.id);
     if (at < 0) return e;
-    const n = entries.slice(at + 1).filter((x) => x && x.kind === TASK_KIND && x.projectId === e.projectId && x.task === e.task).length;
+    // Entries already typed or dropped this run (`done`) whose removal from the file failed are not still coming.
+    const n = entries.slice(at + 1).filter((x) => x && x.kind === TASK_KIND && x.projectId === e.projectId && x.task === e.task && !done.has(x.id)).length;
     if (!n) return e;
     const te = { ...e, newer: n };
     return String(te.envelope).length + keptNote(te).length <= maxText ? te : e;
