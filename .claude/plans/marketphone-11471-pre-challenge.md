@@ -1,0 +1,167 @@
+---
+pre_challenge: true
+method: challenge-loop
+branch: marketphone-11471
+diff_hash: 5d1c0ff13a85ef4ad29ef95bffc61ddd4c8eedf18478872bf40da76a29b53760
+validation: passed
+subdir_audit: passed
+timestamp: 2026-12-19T18:16:24Z
+iterations: 10
+converged: true
+---
+
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 10
+**Converged:** Yes. Round 10 raised no actionable finding; its one WARNING (the Swift is unproven until compiled) is the hosted run's job, recorded below.
+**Total findings:** 23 BLOCKER/WARNING (2 BLOCKERs, 21 WARNINGs), plus NITs listed below
+**Fixed:** 18 | **Deferred (listed on the PR, past the 8-round rule with no blocker open):** 4 | **Deferred (by design):** 1 | **Asked:** 0
+
+Rounds 9 and 10 ran past the 8-round rule because a BLOCKER was open (round 8's, then 6j's final-validation failure). Round 9's warnings, raised with no blocker open, are listed on the PR rather than fixed.
+
+ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b558b65e18b46bb53 8532778f6e6a8d37ff02a3dcb6b8242091c509ae d9aaa1059d0b0d857485a72fb1de5e55844e3fee 62e4be24087c783822d56e5d9da436659f6ac2c9 28d4c96067a4179970a4117b03d834cf33bd7aba b7701badddb917f27edcb5adf526f716d684fcd2 689f8b2fea7499bc53c273b41d7626e9407ab1cc 7bbca13cd5b90c65439d477b87605f4efaa301a3
+
+### Per-Iteration Breakdown
+
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 4 WARNINGs, 0 CONVENTIONs, 6 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] ios/KosmosUITests/MarketplaceUITests.swift:6 — the class was on no CI list (ios.ui-classes-on-ci-9815 would fail) --> FIXED (17dbef52a4): uikit arm, 1/2 half with the design shots
+- [WARNING] ios/Kosmos/NewAgentView.swift:1437 — a role under More or Other opened "Nothing here yet" --> FIXED (17dbef52a4)
+- [WARNING] ios/Kosmos/MarketView.swift:414 — the two-phase import scan was read once --> FIXED (17dbef52a4)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1414 — the store could replace a started team --> FIXED (17dbef52a4)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1389 — the chooser flashed before the store --> FIXED (17dbef52a4): a bounded 4 s wait
+- [NIT] doc comment placement; misleading "too old" line; comment on start; team screen wording for one agent; a Module check that could not fail (FIXED); shot prefix (FIXED)
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/MarketView.swift:135 — the single agents row vanished on a board with no single agents --> FIXED (b2f2412bca)
+- [WARNING] ios/Kosmos/NewAgentView.swift:117 — the made screen inherited the large title --> FIXED (b2f2412bca)
+- [NIT] a stale comment (FIXED); import words kept for a role (FIXED); a duplicated identifier; one-shot store per sheet
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentView.swift:1476 — an imported provider taken even when not offered, and kept for a later role --> FIXED (8532778f6e)
+- [WARNING] ios/Kosmos/MarketView.swift:403 — the import screen's failure line spoke of the marketplace --> FIXED (8532778f6e)
+- [NIT] Module check on one screen only (FIXED); started team shown without saying why; listCard not @MainActor; unused words (FIXED); See all on the Single agents side (FIXED in 689f8b2fea)
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentView.swift:1467 — import skipped the screen that shows the instructions --> FIXED (d9aaa1059d): it opens the role screen
+- [WARNING] ios/KosmosUITests/MarketplaceUITests.swift:16 — dark shots not proven dark --> FIXED (d9aaa1059d): KOSMOS_SAMPLE_THEME and a brightness check
+- [WARNING] ios/Kosmos/NewAgentView.swift:1531 — Kosmos+ items carried no tag --> FIXED (d9aaa1059d)
+- [WARNING] ios/Kosmos/MarketView.swift:412 — a scan cut short was never asked again; its limits unsaid --> FIXED (d9aaa1059d)
+- [NIT] closure return types; unused words; a repeated fromMarket reset
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 7 NITs
+**Self-generated:** 1 of the above (the role screen's Continue wiping the title set by round 4's import path)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1472 — an import's title was wiped on the role screen --> FIXED (62e4be2408)
+- [WARNING] .claude/plans/marketphone-11471.md:38 — the plan said the 4 s covers the switch only --> FIXED (62e4be2408): plan wording
+- [NIT] provider pre-check (FIXED in 28d4c96067); a file's failed read (FIXED); no cancel check (FIXED); comment placement (FIXED); unused word (FIXED); a top shelf with no group; team screen words
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (round 3's reset left the imported title)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1522 — adding a role kept the imported title --> FIXED (28d4c96067)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1478 — the provider checked before the accounts were read --> FIXED (28d4c96067): Set up's picker settles it
+- [WARNING] server.ios-routes-6838.test.js:73 — the routes guard not run by the reviewer --> DEFERRED: run here, 10 of 10 pass
+- [NIT] Art.dark unused; a duplicate reset; var list (FIXED)
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 6 NITs
+**Self-generated:** 1 of the above (round 3's reset keyed on roleKey "own")
+- [WARNING] ios/Kosmos/MarketView.swift:341 — teams never showed Comes with Kosmos+ --> FIXED (b7701baddd): on the team screen the store opened
+- [WARNING] ios/Kosmos/NewAgentView.swift — the import reset also cleared a person's own words --> FIXED (b7701baddd): a fromImport flag
+- [NIT] comment named the wrong screen (FIXED); none-found during a partial scan (FIXED); listCard; duplicated role ordering; the CGContext pointer copied from DesignShotsUITests
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [BLOCKER] ios/KosmosUITests/MarketplaceUITests.swift:12 — web/ found by #filePath, which is the build runner's path --> FIXED (689f8b2fea, 7bbca13cd5): ui-sample.sh passes TEST_RUNNER_KOSMOS_MARKET_WEB
+- [WARNING] .claude/plans/marketphone-11471.md:30 — the plan said import opens Set up --> FIXED (689f8b2fea)
+- [WARNING] ios/Kosmos/NewAgentView.swift — Build my own agent and Build a swarm kept an import's words --> FIXED (689f8b2fea)
+- [WARNING] ios/Kosmos/NewAgentView.swift — the plan said nothing changes before the switch --> FIXED (689f8b2fea): plan says the short loading mark
+- [NIT] See all on the Single agents side (FIXED); a top shelf with no group; duplicated role ordering
+
+#### Iteration 9
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/NewAgentView.swift:1551 — Add on a single agent opens a screen titled "Create a Team of Agents" --> DEFERRED (listed on the PR)
+- [WARNING] server.ios-routes-6838.test.js:73 — the guard's scan-import call walks the test machine's real home (reasoned, not measured) --> DEFERRED (listed on the PR, follow-up)
+- [WARNING] ios/Kosmos/MarketView.swift:394 — a scan still partial after its retries with no rows keeps loading with no way out --> DEFERRED (listed on the PR)
+- [NIT] an import's provider carried to a store team; a doc comment on Discover; all art requested at once; shelf notes not drawn; a repeated reset
+
+#### Final validation (6j), after iteration 9
+- [BLOCKER] final-validation: ios.uibuild-8993.test.js (the two xcodebuild lines must carry the same two variables) --> FIXED (7bbca13cd5): the web path is exported instead; 73 guard tests pass, validation passed
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/MarketView.swift, NewAgentView.swift — the Swift is unproven until compiled --> DEFERRED (by design): no Swift is compiled on the fleet Mac; the hosted run is its first compile
+- [NIT] a doubled exists check; a comment naming Mona's branch
+**Converged** — no new actionable findings.
+
+### Final Ledger
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | BLOCKER | ios/KosmosUITests/MarketplaceUITests.swift:6 | BRANCH | class on no CI list | FIXED | 17dbef52a4 |
+| 2 | 1 | WARNING | ios/Kosmos/NewAgentView.swift:1437 | BRANCH | More/Other role page empty | FIXED | 17dbef52a4 |
+| 3 | 1 | WARNING | ios/Kosmos/MarketView.swift:414 | BRANCH | partial scan read once | FIXED | 17dbef52a4 |
+| 4 | 1 | WARNING | ios/Kosmos/NewAgentView.swift:1414 | BRANCH | started team replaced | FIXED | 17dbef52a4 |
+| 5 | 1 | WARNING | ios/Kosmos/NewAgentView.swift:1389 | BRANCH | chooser flash | FIXED | 17dbef52a4 |
+| 6 | 2 | WARNING | ios/Kosmos/MarketView.swift:135 | BRANCH | single row vanished | FIXED | b2f2412bca |
+| 7 | 2 | WARNING | ios/Kosmos/NewAgentView.swift:117 | BRANCH | made screen title | FIXED | b2f2412bca |
+| 8 | 3 | WARNING | ios/Kosmos/NewAgentView.swift:1476 | BRANCH | import provider | FIXED | 8532778f6e |
+| 9 | 3 | WARNING | ios/Kosmos/MarketView.swift:403 | BRANCH | wrong failure line | FIXED | 8532778f6e |
+| 10 | 4 | WARNING | ios/Kosmos/NewAgentView.swift:1467 | BRANCH | instructions not shown | FIXED | d9aaa1059d |
+| 11 | 4 | WARNING | ios/KosmosUITests/MarketplaceUITests.swift:16 | BRANCH | dark not proven | FIXED | d9aaa1059d |
+| 12 | 4 | WARNING | ios/Kosmos/NewAgentView.swift:1531 | BRANCH | no Kosmos+ tag | FIXED | d9aaa1059d |
+| 13 | 4 | WARNING | ios/Kosmos/MarketView.swift:412 | BRANCH | scan not resumed | FIXED | d9aaa1059d |
+| 14 | 5 | WARNING | ios/Kosmos/NewAgentView.swift:1472 | SELF | import title wiped | FIXED | 62e4be2408 |
+| 15 | 5 | WARNING | .claude/plans/marketphone-11471.md:38 | BRANCH | plan's 4 s claim | FIXED | 62e4be2408 |
+| 16 | 6 | WARNING | ios/Kosmos/NewAgentView.swift:1522 | SELF | role kept import title | FIXED | 28d4c96067 |
+| 17 | 6 | WARNING | ios/Kosmos/NewAgentView.swift:1478 | BRANCH | provider pre-check | FIXED | 28d4c96067 |
+| 18 | 6 | WARNING | server.ios-routes-6838.test.js:73 | BRANCH | guard not run by reviewer | DEFERRED | run here: 10 of 10 pass |
+| 19 | 7 | WARNING | ios/Kosmos/MarketView.swift:341 | BRANCH | teams without Kosmos+ tag | FIXED | b7701baddd |
+| 20 | 7 | WARNING | ios/Kosmos/NewAgentView.swift | SELF | reset cleared own words | FIXED | b7701baddd |
+| 21 | 8 | BLOCKER | ios/KosmosUITests/MarketplaceUITests.swift:12 | BRANCH | #filePath on CI | FIXED | 689f8b2fea, 7bbca13cd5 |
+| 22 | 8 | WARNING | .claude/plans/marketphone-11471.md:30 | BRANCH | plan's import claim | FIXED | 689f8b2fea |
+| 23 | 8 | WARNING | ios/Kosmos/NewAgentView.swift | BRANCH | build kept import words | FIXED | 689f8b2fea |
+| 24 | 8 | WARNING | .claude/plans/marketphone-11471.md | BRANCH | plan's unchanged claim | FIXED | 689f8b2fea |
+| 25 | 9 | WARNING | ios/Kosmos/NewAgentView.swift:1551 | BRANCH | team screen words for one agent | DEFERRED | listed on the PR |
+| 26 | 9 | WARNING | server.ios-routes-6838.test.js:73 | BRANCH | scan walks real home | DEFERRED | listed on the PR, follow-up |
+| 27 | 9 | WARNING | ios/Kosmos/MarketView.swift:394 | BRANCH | endless partial scan | DEFERRED | listed on the PR |
+| 28 | 6j | BLOCKER | ios.uibuild-8993.test.js | BRANCH | final validation | FIXED | 7bbca13cd5 |
+| 29 | 10 | WARNING | ios/Kosmos (Swift) | BRANCH | unproven until compiled | DEFERRED | the hosted run compiles it |
+
+### NITs (non-blocking, across all iterations)
+- The team screen's words when one single agent is added (iterations 1, 5, 9).
+- A top shelf with no group would match ungrouped teams (iterations 5, 8); the server test forbids such a shelf.
+- Roles-in-category-order written twice (iterations 7, 8).
+- listCard not @MainActor (iterations 3, 7).
+- The CGContext pointer pattern copied from DesignShotsUITests (iteration 7).
+- Shelf notes not drawn; all art asked for at once; a doubled exists check; a comment naming Mona's branch (iterations 9, 10).
+
+### Strengths (across all iterations)
+- The store shows only when the switch is exactly JSON true and the layout and list both read; anything else leaves the old chooser, and a late answer cannot replace it.
+- Art is asked only for a key and piece the layout names, pinned in the routes guard's SITES entry.
+- Import sends only paths the board's own scan offered.
+- The logic suite reads the real web/market-layout.json, so a layout change that breaks the phone fails on the board side too.
+- The UI test checks the caution above Add by position, the absent word Module on every screen, and the theme by brightness.
+
+Validation: validation_log_run_or_skip val=0 (hash 5d1c0ff13a85), audit_subdir_claudemd_changed_paths audit=0, on 7bbca13cd5.
