@@ -218,17 +218,21 @@ function noUpdateSettings(r, name, other) {
 function forget(name, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
-  // A removed agent's choice goes with it (whatever the hold's state, so a name never lingers). The choice belongs to
-  // the name, shared by its named worlds (pick), so removing an agent of that name in any world clears it. Only on removal
-  // (opts.removed): a start with the hold off also calls forget, and that must keep the choice for when it is on again.
-  if (opts.removed) try {
-    const r = opts.root || root();
-    const base = String(name).split('+')[0];
-    const had = followList(r);
-    if (had.includes(base)) writeFollow(r, had.filter((n) => n !== base));
-  } catch { /* best effort, like the record below */ }
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
+}
+/* The agent's follow-the-newest choice goes (whatever the hold's state). Called when what is left of a removed agent
+   is deleted and when a new agent takes the name, never at removal itself, which Put back can undo. The choice belongs
+   to the agent's name, shared by its named worlds, so a world session's name clears its agent's. */
+function dropFollow(name, opts = {}) {
+  if (typeof name !== 'string' || !NAME.test(name)) return false;
+  const base = name.split('+')[0];
+  try {
+    const r = opts.root || root();
+    const had = followList(r);
+    if (had.includes(base)) writeFollow(r, had.filter((n) => n !== base));
+    return true;
+  } catch { return false; }
 }
 /* Written at each start. Best effort: a start never fails over it. */
 function record(name, got, opts = {}) {
@@ -290,7 +294,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { follows, setFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { follows, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no

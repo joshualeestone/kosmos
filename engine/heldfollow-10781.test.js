@@ -65,17 +65,23 @@ test('nothing is written while the hold is off, and turning it off and on keeps 
   assert.strictEqual(held.follows('ava', { root: r }), true, 'the choice survives the hold being off for a while');
 });
 
-test('removing the agent clears its choice; bad names are refused and never written', { skip: HOLD_OFFERED }, () => {
+test('dropFollow clears the choice (a world session clears its agent\'s); forget never does; bad names are refused', { skip: HOLD_OFFERED }, () => {
   const r = board();
   held.setFollow('ava', true, { root: r });
   held.setFollow('bo', true, { root: r });
+  held.forget('ava', { root: r });
   held.forget('ava', { root: r, removed: true });
+  assert.strictEqual(held.follows('ava', { root: r }), true, 'forget (at a start, or at a removal Put back can undo) keeps the choice');
+  assert.strictEqual(held.dropFollow('ava', { root: r }), true);
   assert.deepStrictEqual([held.follows('ava', { root: r }), held.follows('bo', { root: r })], [false, true]);
-  held.forget('bo+blue', { root: r });
-  assert.strictEqual(held.follows('bo', { root: r }), true, 'CONTROL: a world session forgotten at a start keeps the choice');
-  held.forget('bo+blue', { root: r, removed: true });
-  assert.strictEqual(held.follows('bo', { root: r }), false, 'removing the agent in a named world clears its choice');
-  assert.strictEqual(require('./create').NAME_RE.test('ava+blue'), false, 'an agent\'s own name never holds a +, so pick and forget may split on it');
+  assert.strictEqual(held.dropFollow('bo+blue', { root: r }), true);
+  assert.strictEqual(held.follows('bo', { root: r }), false, 'a named world\'s session name clears its agent\'s choice');
+  assert.strictEqual(held.dropFollow('../x', { root: r }), false);
+  assert.strictEqual(require('./create').NAME_RE.test('ava+blue'), false, 'an agent\'s own name never holds a +, so pick and dropFollow may split on it');
+  for (const [file, re] of [['create.js', /require\('\.\/heldclaude'\)\.dropFollow\(name\)/], ['delete-leftover.js', /require\('\.\/heldclaude'\)\.dropFollow\(p\.name\)/]]) {
+    assert.match(fs.readFileSync(path.join(__dirname, file), 'utf8'), re, file + ' clears the choice (a new agent of the name; deleting what is left)');
+  }
+  held.setFollow('bo', true, { root: r });
   for (const bad of ['', '../x', 'a/b', '.hidden', 'x'.repeat(200), null]) assert.strictEqual(held.setFollow(bad, true, { root: r }), false, String(bad));
   fs.writeFileSync(path.join(r, 'follow.json'), JSON.stringify({ agents: ['bo', '../evil', 7] }));
   assert.strictEqual(held.follows('../evil', { root: r }), false, 'a bad name in the file is ignored');

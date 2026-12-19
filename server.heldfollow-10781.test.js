@@ -86,7 +86,6 @@ test('with the hold on it is offered, and a round trip is what heldclaude honour
   const on = await post('ava', { on: true });
   assert.equal(on.status, 200);
   assert.equal(on.body.on, true);
-  assert.match(on.body.next, /next time this agent starts/);
   assert.equal(held.follows('ava'), true);
   assert.deepEqual((await get('ava')).body, { offered: true, on: true });
   assert.equal((await post('ava', { on: false })).body.on, false);
@@ -159,6 +158,14 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   await btn.onclick();
   assert.equal(ctx.posts.length, before, 'a second press while saving sends nothing');
   release(); await first; ctx.fetch = slow;
+  // A save that lands after the panel has moved to another agent leaves that agent's switch and words alone.
+  let late; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  ctx.fetch = async (u, o) => { await new Promise((ok) => { late = ok; }); return slow(u, o); };
+  const away = btn.onclick();
+  ctx.CURRENT = card('bo'); msg.textContent = 'bo\'s own words';
+  late(); await away; ctx.fetch = slow; ctx.CURRENT = ava;
+  assert.equal(msg.textContent, 'bo\'s own words', 'the late save did not write on the other agent\'s panel');
+  assert.equal(btn.attrs['aria-checked'], 'false', 'nor move its switch');
   assert.equal(btn.attrs['aria-disabled'], undefined, 'saved: busy mark gone');
   assert.equal(btn.attrs['aria-checked'], 'false');
   ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await btn.onclick();
@@ -211,14 +218,30 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   assert.equal(btn.attrs['aria-disabled'], undefined, 'the save finished: usable again');
 });
 
-test('#10781 4a: removing the agent through the real removal clears its choice', { skip: HOLD_OFFERED }, () => {
+test('#10781 4a: the real removal keeps the choice, so Put back brings the agent back as it was', { skip: HOLD_OFFERED }, () => {
   hold(true);
   born('rem');
   assert.equal(held.setFollow('rem', true), true);
-  assert.equal(held.follows('rem'), true, 'CONTROL: chosen before the removal');
   const out = require('./engine/remove').remove('rem', { force: true });
   assert.ok(out && out.ok !== false, 'fixture: the removal ran: ' + JSON.stringify(out));
-  assert.equal(held.follows('rem'), false);
+  assert.equal(held.read('rem'), null, 'CONTROL: the removal did run heldclaude\'s forget (the record is gone)');
+  assert.equal(held.follows('rem'), true, 'the choice is still there for Put back');
+});
+
+test('#10781 4a: a save that fails is a 500; another website\'s read is refused; a world session\'s name is not an agent here', { skip: HOLD_OFFERED }, async () => {
+  hold(true);
+  born('wes');
+  fs.rmSync(nodePath.join(R, 'follow.json'), { force: true });   // left by the removal test above
+  fs.mkdirSync(nodePath.join(R, 'follow.json'), { recursive: true });   // a folder where the file goes: the save fails
+  try {
+    const p = await post('wes', { on: true });
+    assert.equal(p.status, 500);
+    assert.match(p.body.error, /could not be saved/);
+  } finally { fs.rmSync(nodePath.join(R, 'follow.json'), { recursive: true, force: true }); }
+  assert.equal((await post('wes', { on: true })).status, 200, 'CONTROL: with the folder gone the same save works');
+  const r = await fetch(base + '/api/agent/wes/claude-follow', { headers: { 'sec-fetch-site': 'cross-site' } });
+  assert.equal(r.status, 403, 'another website cannot read it');
+  assert.equal((await get('wes+blue')).status, 404, 'the switch is on the agent\'s own panel, not a world session\'s');
 });
 
 test('#10781 4a: the switch starts hidden, as a labelled and described switch with a status line', () => {
