@@ -161,6 +161,10 @@ enum Giphy {
         keyboardUp || screenHeight <= 700 ? 96 : 180
     }
 
+    /// kosmos#11505: the GIF's height when the card is too tall for its room even with the heading capped (an iPhone SE at the
+    /// largest text sizes), so the GIF, the credit and GIPHY's mark still open in view above whole buttons.
+    static let smallPictureHeight: Double = 40
+
     /// The words of `/giphy <words>`, folded as the board folds them ("" for none), or nil when the text is not the
     /// command. Only the exact word, first in the text, any case: "/giphys" is ordinary text.
     static func command(_ text: String) -> String? {
