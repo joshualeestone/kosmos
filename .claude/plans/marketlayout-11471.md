@@ -22,6 +22,7 @@ and her PR adds a test that fails when they differ from this file.
   - shelf ids are unique, and each kind is one the clients draw;
   - every art entry has its cover and tile in web/market-art/, and its icon exactly when the table says so;
   - every category name is one word;
+  - every team or single agent a shelf or a category names is in the art table;
   - single-agent category names are unique, and each uses an icon and a colour from lists copied into the test from the
     page's MARKET_ICONS and MARKET_COLOURS (a copy: Mona's index.html branch adds the test that reads the page itself).
 

@@ -7316,6 +7316,10 @@ test('kosmos#11471: GET /api/market/layout serves web/market-layout.json, and th
     assert.ok(['blue', 'green', 'orange', 'purple', 'teal', 'red', 'gold', 'pink', 'slate', 'indigo'].includes(c.look.colour), c.name + ': colour ' + c.look.colour);
     assert.ok(Array.isArray(c.groups) && c.groups.length > 0, c.name + ' has no role sections');
   }
+  // A team or single agent named by a shelf or a category is one the art table names (so its files exist, above): a
+  // misspelt key would otherwise empty its slot with no sign.
+  for (const s of file.shelves) for (const k of s.keys || []) assert.ok(Object.hasOwn(file.art, k), s.id + ' names ' + k + ', which has no art');
+  for (const c of file.singleCategories) for (const k of c.modules || []) assert.ok(Object.hasOwn(file.art, k), c.name + ' names ' + k + ', which has no art');
 });
 
 test('kosmos#11093: the marketplace art is served as WebP, and no other path under /market-art/ gets the page', async () => {
