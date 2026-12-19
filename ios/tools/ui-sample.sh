@@ -840,7 +840,11 @@ if [ "$rc" -ne 0 ]; then
   nred="$(printf '%s' "$red" | grep -c .)"
   allgone=1
   if [ "$nred" -gt 0 ]; then
-    while IFS= read -r t; do launch_only "$t" || allgone=0; done <<EOF
+    while IFS= read -r t; do
+      # kosmos#11523: said, so a refusal on this rule shows in the log rather than only as a missing relaunch.
+      if ! tries_carried_lines "$t"; then echo "ui-sample: $t: a try failed with no error line, so it is a real red and is not run again (kosmos#11523)"; allgone=0; continue; fi
+      launch_only "$t" || allgone=0
+    done <<EOF
 $red
 EOF
   else
