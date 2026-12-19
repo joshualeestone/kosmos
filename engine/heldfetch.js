@@ -177,8 +177,8 @@ function lastNote(r) {
 }
 /* A lasting failure's day: an `at` in the future (a clock that was wrong) counts as over. */
 const fresh = (at, now) => { const age = now - Date.parse(at); return age >= 0 && age < RETRY_MS; };
-// Failures that leave the agents on the copy they have and that the person can do nothing about: our own tested-versions
-// list, and a version with no details on Anthropic's site (often one asked for that is not published yet).
+// Failures that leave the agents on the copy they have: our own tested-versions list, and a version whose details could
+// not be read from Anthropic's site (one not published yet, or the site not reached at all).
 const QUIET = new Set([WHY.NO_PASSED, WHY.BAD_PASSED, WHY.NO_MANIFEST]);
 const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFORM]);
 

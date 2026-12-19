@@ -2510,18 +2510,17 @@ function check(opts) {
    whether an agent runs, and the first-run counts must not say it does. null (no row) on a board that never holds, and
    also when its files cannot be read at all (an optional row never takes the page down). */
 const HELD_REPEATS = 3;   // the same failure this many times in a row asks for attention
-const HELD_FAILED = {
-  'manifest-unreadable': 'Anthropic has not published it yet, or its details could not be read',
-  'no-build-for-this-computer': 'there is no build for this computer',
-  'download-failed': 'the download did not finish',
-  'checksum-mismatch': 'the download did not match what Anthropic published',
-  'not-signed-by-anthropic': 'it was not signed by Anthropic',
-  'does-not-start-here': 'it did not start on this computer',
-  'could-not-write': 'it could not be saved on this computer',
+// Plain words for each reason heldfetch can record, keyed by its own names: a renamed reason leaves no row,
+// which this row's tests see.
+const HELD_FAILED_BY = {
+  NO_MANIFEST: 'Anthropic has not published it yet, or its details could not be read',
+  NO_PLATFORM: 'there is no build for this computer',
+  DOWNLOAD: 'the download did not finish',
+  CHECKSUM: 'the download did not match what Anthropic published',
+  UNSIGNED: 'it was not signed by Anthropic',
+  WONT_RUN: 'it did not start on this computer',
+  WRITE: 'it could not be saved on this computer',
 };
-// Our own tested-versions list failing does not stop the 3-day move, so it gets its own sentence below and has no
-// entry in the table above.
-const HELD_OURS = new Set(['passed-file-unreadable', 'passed-file-not-understood']);
 function heldAgo(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return 'just now';
@@ -2534,6 +2533,13 @@ function heldClaudeCheck(opts = {}) {
   try {
     const held = require('./heldclaude');
     const fetch = require('./heldfetch');
+    const failedWords = {};
+    for (const [k, words] of Object.entries(HELD_FAILED_BY)) {
+      if (!fetch.WHY[k]) throw new Error('heldfetch has no reason ' + k);
+      failedWords[fetch.WHY[k]] = words;
+    }
+    // Our own tested-versions list failing does not stop the 3-day move, so it gets its own sentence below.
+    const ours = new Set([fetch.WHY.NO_PASSED, fetch.WHY.BAD_PASSED]);
     const r = opts.heldRoot || held.root();
     const s = held.summary({ root: r });
     if (!s) return null;
@@ -2548,15 +2554,16 @@ function heldClaudeCheck(opts = {}) {
         ? plural(s.held, 'agent', 'agents') + ' last started on a held copy of Claude Code'
           + (s.own ? ', ' + plural(s.own, 'agent', 'agents') + ' on your own' : '') + '.'
         : plural(s.own, 'agent', 'agents') + ' last started on your own copy of Claude Code.')
-      + (v ? ' Kosmos holds ' + v + '.' : '');
+      + (v ? ' Kosmos keeps ' + v + ' for your agents.' : '');
     const title = 'Claude Code for your agents';
     if (!held.isOn(r)) {
       return { key: 'claude-held', state: STATE.OK, title,
         detail: copies + ' The hold is off, so Kosmos no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
     }
-    // A version waiting out its day after a lasting failure is checked without a new note, so a day, one more check and
-    // the longest a download may take (the few seconds of checking after it are not counted) can pass with nothing written; only past that is anything late. The time is the
-    // last RESULT's, never "checked", for the same reason.
+    // A version waiting out its day after a lasting failure is checked without writing a result, so a day, one more
+    // check and the longest a download may take can pass with nothing written (the seconds of checking after a download
+    // are not counted). Only past that is anything late. The time shown is the last RESULT's, never "checked", for the
+    // same reason.
     const late = fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
     const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
     const n = fetch.lastNote(r);
@@ -2568,9 +2575,10 @@ function heldClaudeCheck(opts = {}) {
     if (!n || !Number.isFinite(at)) {
       const exists = fs.existsSync(path.join(r, 'refresh.json'));
       const tooLong = Number.isFinite(since) && now - since > late;
-      const said = exists ? ' Kosmos could not read its last result.' : ' Kosmos has not recorded a check for a newer Claude Code yet.';
+      const lead = tooLong ? 'Needs a look. ' : exists ? 'Could not read the last result. ' : 'Not checked yet. ';
+      const said = exists ? (tooLong ? ' Kosmos could not read its last result.' : '') : ' Kosmos has not recorded a check for a newer Claude Code yet.';
       return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
-        detail: (tooLong ? 'Needs a look. ' : exists ? '' : 'Not checked yet. ') + copies + said + (tooLong ? lateWords : '') };
+        detail: lead + copies + said + (tooLong ? lateWords : '') };
     }
     const days = Math.round(fetch.LIMIT_MS / 86400000);
     const every = Math.round(fetch.EVERY_MS / 3600000);
@@ -2581,14 +2589,17 @@ function heldClaudeCheck(opts = {}) {
     else if (n.done && n.repaired) what = 'put back ' + ver + ', which was missing or damaged.';
     else if (n.done && !n.was) what = 'got ' + ver + '.';
     else if (n.done) what = 'moved to ' + ver + '.';
-    else if (n.why === 'already-held') what = 'nothing to move to yet.';
-    else if (HELD_OURS.has(n.why)) what = 'could not read the list of tested versions; the ' + days + '-day rule still applies.';
-    else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
+    else if (n.why === fetch.WHY.HAVE) what = 'nothing to move to yet.';
+    else if (ours.has(n.why)) what = 'could not read the list of tested versions; Kosmos still moves to a newer Claude Code once it has been out for ' + days + ' days.';
+    else what = 'could not get ' + ver + ' (' + (failedWords[n.why] || 'it did not work') + ')'
       + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-    const failing = Number(n.failing) || 0;
-    const repeated = !n.done && !fetch.QUIET.has(n.why) && Math.max(Number(n.attempts) || 0, failing) >= HELD_REPEATS;
-    // When the streak, not the same failure, is what asks for attention, the words say so.
-    if (repeated && Number(n.attempts) < HELD_REPEATS && failing >= HELD_REPEATS) what += ' The last ' + failing + ' checks all failed.';
+    // A result from before the hold last went on says nothing about this time: its streak does not count.
+    const current = !(Number.isFinite(since) && at < since);
+    const failing = current ? Number(n.failing) || 0 : 0;
+    const same = current && !fetch.QUIET.has(n.why) ? Number(n.attempts) || 0 : 0;
+    // The streak stands through a quiet result (it neither adds nor ends it), so a quiet last result keeps attention.
+    const repeated = !n.done && Math.max(same, failing) >= HELD_REPEATS;
+    if (repeated && same < HELD_REPEATS) what += ' Kosmos has failed to get a newer one ' + failing + ' times in a row.';
     const stale = now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late;
     const attention = repeated || stale;
     // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.
