@@ -144,9 +144,36 @@ test('kosmos#11532: an agent that handed off since the reading is not told, and 
   await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, tell, climb);
   assert.equal(gone.seen.sent.length, 0, 'control: the prompt was refused on the fresh fill');
   assert.deepEqual(told, [], 'a note said an agent that had just handed off was nearly full');
+  assert.equal(climb.has(S.a), false, 'the untold climb was kept as told');
   const next = harness([card('a', 88)], [card('a', 88)]);
   await tick(new Map(), new Map(), next.read, next.fresh, ON, next.send, tell, climb);
   assert.deepEqual(told, [S.a], 'the next climb was not told');
+});
+
+test('kosmos#11532: a tell that reached no room leaves the climb untold, so the next prompt of the climb tells', async () => {
+  const calls = [];
+  let rooms = 0;
+  const tell = (session) => { calls.push(session); return rooms; };
+  const bands = new Map();
+  const climb = new Map();
+  const first = harness([card('a', 86)], [card('a', 86)]);
+  await tick(bands, new Map(), first.read, first.fresh, ON, first.send, tell, climb);
+  assert.deepEqual(calls, [S.a]);
+  assert.equal(climb.has(S.a), false, 'a climb no room heard of was kept as told');
+  rooms = 1;   // it joined a project
+  const higher = harness([card('a', 91)], [card('a', 91)]);
+  await tick(bands, new Map(), higher.read, higher.fresh, ON, higher.send, tell, climb);
+  assert.deepEqual(calls, [S.a, S.a], 'the next prompt of an untold climb did not tell');
+  assert.equal(climb.has(S.a), true);
+});
+
+test('kosmos#11532: an agent the fresh reading no longer lists is not told, by its session name or any other', async () => {
+  const calls = [];
+  const climb = new Map();
+  const gone = harness([card('a', 90), card('b', 92)], [card('b', 92)]);
+  await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, (session) => { calls.push(session); return 1; }, climb);
+  assert.deepEqual(calls, [S.b], 'a note went out for an agent removed since the reading (control: b was told)');
+  assert.equal(climb.has(S.a), false);
 });
 
 test('kosmos#11532: the tick defaults to the real tell and its own told map', () => {
@@ -165,7 +192,7 @@ test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each act
   const other = projects.create({ name: 'Other', folder: folder('other'), agents: [S.b] });
   const old = projects.create({ name: 'Old', folder: folder('old'), agents: [S.a] });
   projects.edit(old.id, { archived: true });
-  tellRooms(S.a, 'Dana', 86);
+  assert.equal(tellRooms(S.a, 'Dana', 86), 1, 'it did not count the one room it wrote');
   const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /memory is 86% full/.test(String(r.text)));
   assert.deepEqual(notes.map((r) => r.project), [on.id], 'the note went to the wrong rooms');
   assert.equal(notes[0].from, 'kosmos');
