@@ -138,7 +138,7 @@ function pagePaint() {
 test('#10781 4a: the page shows the switch only when offered, for a Claude agent still on screen, and saves the choice', async () => {
   const { ctx, els } = pagePaint();
   const row = els['d-follow-row'], btn = els['d-follow-toggle'], msg = els['d-follow-msg'];
-  const cards = fleet.install([fleet.agent('ava'), fleet.agent('cody', { state: 'idle', runner: 'codex', command: 'node', screen: '\u203a Ask Codex to do anything' }), fleet.agent('bo')]).agents;
+  const cards = fleet.install([fleet.agent('ava'), fleet.agent('cody', { state: 'idle', runner: 'codex', command: 'node', screen: '\u203a Ask Codex to do anything' }), fleet.agent('bo'), fleet.agent('cyd')]).agents;
   const card = (n) => { const c = cards.find((x) => x.name === n || x.sessionName === n || x.sessionName === n + '-discord'); assert.ok(c, 'fixture: a real card for ' + n); return c; };
   const ava = card('ava');
   ctx.CURRENT = ava; ctx.answers.push({ status: 200, body: { offered: false, on: false } });
@@ -174,21 +174,28 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   assert.ok(ctx.posts.at(-1).url.includes('/bo/'), 'and it saves');
   holdA(); await aSaving; ctx.fetch = slow; ctx.CURRENT = ava;
   ctx.answers.push({ status: 200, body: { offered: true, on: false } }); await ctx.paintFollowRow(ava);
-  // A's save ends while B's own save is still out: B stays marked busy, saying so.
-  const gate = {}; ctx.answers.push({ status: 200, body: { offered: true, on: false } });
-  ctx.fetch = async (u, o) => { if (o && o.method === 'POST') { const who = u.includes('/ava/') ? 'a' : 'b'; await new Promise((ok) => { gate[who] = ok; }); } return slow(u, o); };
-  const aGo = btn.onclick();
-  ctx.CURRENT = bo; ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await ctx.paintFollowRow(bo);
-  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
-  const bGo = btn.onclick();
+  // Saves end in any order; the busy mark always shows the agent on screen.
+  const gate = {}; ctx.answers.length = 0;
+  const route = { 'GET bo': { offered: true, on: true }, 'GET cyd': { offered: true, on: false }, 'GET ava': { offered: true, on: false }, 'POST ava': { offered: true, on: true }, 'POST bo': { offered: true, on: false } };
+  ctx.fetch = async (u, o) => {
+    const who = u.split('/')[3]; const m = (o && o.method) || 'GET';
+    if (m === 'POST') { ctx.posts.push({ url: u, body: JSON.parse(o.body) }); await new Promise((ok) => { gate[who] = ok; }); }
+    return { ok: true, status: 200, json: async () => route[m + ' ' + who] };
+  };
+  const aGo = btn.onclick();                                   // A (ava) starts saving
+  ctx.CURRENT = bo; await ctx.paintFollowRow(bo);
+  const bGo = btn.onclick();                                   // B starts saving
   assert.equal(btn.attrs['aria-disabled'], 'true', 'CONTROL: B is saving');
-  ctx.answers.push({ status: 200, body: { offered: true, on: true } });   // B's answer, queued behind A's
-  gate.a(); await aGo;
-  assert.equal(btn.attrs['aria-disabled'], 'true', 'A finishing does not mark B usable while B is still saving');
-  gate.b(); await bGo; ctx.fetch = slow;
-  assert.equal(btn.attrs['aria-disabled'], undefined, 'B finishing does');
-  ctx.answers.length = 0;
-  ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await ctx.paintFollowRow(bo);
+  const cyd = card('cyd'); ctx.CURRENT = cyd; await ctx.paintFollowRow(cyd);
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'a third agent with no save of its own is usable');
+  gate.ava(); await aGo;                                       // A ends while B is still out and C is on screen
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'A ending does not mark the resting agent busy');
+  ctx.CURRENT = bo; await ctx.paintFollowRow(bo);
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'back on B: still busy, B has not finished');
+  assert.equal(msg.textContent, 'Saving…');
+  gate.bo(); await bGo;
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'B finishing makes it usable');
+  ctx.fetch = slow; ctx.answers.length = 0;
   ctx.CURRENT = ava; ctx.answers.push({ status: 200, body: { offered: true, on: false } }); await ctx.paintFollowRow(ava);
   // A save that lands after the panel has moved to another agent leaves that agent's switch and words alone.
   let late; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
