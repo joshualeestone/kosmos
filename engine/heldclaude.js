@@ -143,7 +143,7 @@ function pick(own, opts = {}) {
   // Before the held copy is looked at, so an agent that follows the newest never depends on it being usable.
   // A named world's session (name+world) follows its agent's choice: the choice is made on the agent, not per world.
   // An agent's own name never holds a '+' (create.NAME_RE), so the part before it is the agent.
-  if (opts.name && follows(String(opts.name).split('+')[0], { root: r })) return { bin: own, copy: 'own', version: currentVersion(r), why: WHY.FOLLOW };
+  if (opts.name && follows(String(opts.name).split('+')[0], { root: r })) return { bin: own, copy: 'own', version: null, why: WHY.FOLLOW };
   const v = currentVersion(r);
   if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
   const bin = path.join(r, v, 'claude');
