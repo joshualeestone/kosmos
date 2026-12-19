@@ -31794,8 +31794,16 @@ function machineRows(report) {
         + '<button class="toggle' + (c.keepAwake.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + c.keepAwake.on + '"'
         + ' aria-label="Keep this computer awake while agents are working" data-keep-awake><i></i></button></div>'
       : ''))).join('')
-    /* kosmos#10781 slice 3c: its own report field (engine/machine.js heldClaudeCheck), absent on a board that never holds. */
-    + (report.heldClaude ? chkRow(report.heldClaude) : '');
+    /* kosmos#10781 slice 3c: its own report field (engine/machine.js heldClaudeCheck), absent where the hold is not offered.
+       Slice 4b: the switch for the whole board rides on it, drawn only when the engine read its position. */
+    + (report.heldClaude ? chkRow(report.heldClaude, heldClaudeSwitch(report.heldClaude.hold)) : '');
+}
+function heldClaudeSwitch(hold) {
+  if (!hold || typeof hold.on !== 'boolean') return '';
+  return '<div class="setrow" style="margin-top:12px;align-items:center;"><div><b>Use Kosmos&rsquo;s own Claude Code</b>'
+    + '<p class="dhint" id="claude-held-hint" style="margin:4px 0 0;">Kosmos runs your agents on a version it has checked, and leaves yours alone. Takes effect the next time each agent starts.</p></div>'
+    + '<button class="toggle' + (hold.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + hold.on + '"'
+    + ' aria-label="Use Kosmos&rsquo;s own Claude Code" aria-describedby="claude-held-hint" data-claude-held><i></i></button></div>';
 }
 /* The controls the machine rows carry, wired after every paint of `#set-machine`. */
 function wireMachineRows(mach) {
@@ -31821,6 +31829,15 @@ function wireMachineRows(mach) {
   for (const sw of mach.querySelectorAll('[data-keep-awake]')) {
     sw.addEventListener('click', () => keepAwakeClick(sw));
   }
+  for (const sw of mach.querySelectorAll('[data-claude-held]')) {
+    sw.addEventListener('click', () => claudeHeldClick(sw));
+  }
+}
+/* kosmos#10781 slice 4b: "Use Kosmos's own Claude Code", the same way. */
+async function claudeHeldClick(sw) {
+  return machineSwitchClick(sw, (want) => fetch('/api/claude-held', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: want }),
+  }), { refused: 'We could not save that setting.', unreachable: 'We could not reach Kosmos to save that.', unread: 'We could not read that setting back just now.' });
 }
 /* "Start Kosmos when I sign in to Windows": ask for the other position, say why if Windows would
    not, then repaint from what the engine reads now. The switch never shows the position clicked. */
@@ -31906,6 +31923,7 @@ async function refreshMachineRows() {
   } catch {
     for (const sw of mach.querySelectorAll('[data-start-at-sign-in]')) sw.closest('.setrow').remove();
     for (const sw of mach.querySelectorAll('[data-keep-awake]')) sw.closest('.setrow').remove();   // kosmos#7416 slice 3
+    for (const sw of mach.querySelectorAll('[data-claude-held]')) sw.closest('.setrow').remove();   // kosmos#10781 slice 4b
     return false;
   }
 }

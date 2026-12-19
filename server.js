@@ -17816,6 +17816,35 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
     return;
   }
+  /* kosmos#10781 slice 4b: the switch for Kosmos's own copy of Claude Code, for every agent on this computer (Settings >
+     Computer, on the "Claude Code for your agents" row). The person's alone: isViaScreen refuses an agent token and a
+     request with no browser's mark. Not offered on Windows. Turning it on asks for the checked copy now (heldfetch.kick,
+     which does nothing until the board's own timer has started); off changes nothing until each agent next starts. */
+  if (pathname === '/api/claude-held' && (req.method === 'GET' || req.method === 'HEAD')) {
+    try {
+      const held = require('./engine/heldclaude');
+      sendJson(res, 200, { on: held.offered() ? held.isOn(held.root()) : false, offered: held.offered() });
+    } catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
+    return;
+  }
+  if (pathname === '/api/claude-held' && req.method === 'PUT') {
+    readBody(req)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can change this, from Settings' }); return; }
+        if (typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'that has to be on or off' }); return; }
+        const held = require('./engine/heldclaude');
+        if (!held.offered()) { sendJson(res, 409, { error: 'Kosmos does not keep its own Claude Code on this computer yet' }); return; }
+        const saved = held.setOn(body.on);
+        if (!saved.ok) { sendJson(res, 500, { error: saved.because }); return; }
+        if (body.on) { try { require('./engine/heldfetch').kick(); } catch { /* the next 6-hour pass takes it */ } }
+        sendJson(res, 200, { on: held.isOn(held.root()), offered: true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
+    return;
+  }
   /* #2619: the Assigner automation setting. Same STATUS-control contract. */
   if (pathname === '/api/assigner-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
