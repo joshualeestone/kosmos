@@ -6,7 +6,14 @@ Arm 3a3 of docs/browser-checks/render-signin-again-11265.js passes every run on 
 ## Cause
 The cancel stub set phase=idle as Stop landed. A poll could read idle and repaint the note before, or within a second after, the 500 answer's "could not confirm" line was read. Main failed 3 of 8 runs (12-18 comment on the card).
 
-## Change (test only)
+## Second cause, found in review (a product race)
+The 12-18 failures were of two kinds: a note reading "Stopped" (the idle poll above), and an EMPTY note. The empty one was the page: a poll answered with the live code step before Stop, read after the error answer, cleared the could-not-confirm line (the live-phase branch of acctFlowPaint), and the ended poll after it then had no line to turn into Stopped. acctFlowWatch had no guard against stale answers; first run's frConnWatch has FR_CONN_SEQ.
+
+Fix: ACCT_FLOW_SEQ. The Stop handler bumps it before sending and again after the answer; acctFlowWatch drops an answer whose sequence changed while it was in flight. That also removes the idle-poll ordering, since any poll requested before the Stop's answer is dropped.
+
+New arm 3a4 forces the stale order every run: it holds one pre-Stop poll (which read the live step), presses Stop with an error answer, releases the held poll, and expects the line kept and then Stopped. On main's page it fails both of those every time with an empty note.
+
+## Change to the check
 - A `pollsHeld` flag: while set, GET /api/connect answers 503, which acctFlowWatch treats as a missed poll (`if (!res.ok) return;`).
 - Arm 3a3 sets it, waits 1.5 s so any poll answered before the hold is read, presses Stop, reads the line, then releases the polls and checks ended / empty field / Stopped as before.
 
@@ -15,4 +22,5 @@ The cancel stub set phase=idle as Stop landed. A poll could read idle and repain
 - Changing web/index.html to keep the line longer: changes shipped behaviour for a test.
 
 ## Measured
-10 of 10 runs clean on the branch (57 passes each); control (product says "still waiting" on an error answer) fails the three 3a3 assertions.
+- Hold only (b76a81a24c): 10 of 10 clean (57 passes each); control (product says "still waiting" on an error answer) fails the three 3a3 assertions.
+- With the guard and 3a4 (744fb5e36d): 10 of 10 clean (63 passes each); control (main's web/index.html, no guard) fails 3a4's two assertions both runs with an empty note.

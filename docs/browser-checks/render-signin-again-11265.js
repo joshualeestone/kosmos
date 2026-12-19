@@ -179,8 +179,7 @@ function chk(ok, label, extra) {
 
     // Arm 3a3: the engine stops the sign-in but answers with an error. The box claims nothing it cannot know (not
     // "still waiting"), and the poll then shows the sign-in has ended, which empties the field.
-    // The polls are held from just before Stop until the error answer's words have been read: without that, a
-    // poll reading idle raced the answer and rewrote the note within a second (3 of 8 runs failed on main, 12-18).
+    // Polls are held from just before Stop until the error answer's words have been read.
     cancelErrors = true;
     pollsHeld = true;
     await p.waitForTimeout(1500);   // any poll answered before the hold (live phase) is read before Stop is pressed
