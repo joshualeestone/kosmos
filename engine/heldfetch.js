@@ -423,7 +423,12 @@ function start(opts = {}) {
     timer = setInterval(once, opts.every || EVERY_MS);
     if (timer.unref) timer.unref();
   }
-  return { once, stop: () => { clearInterval(timer); timer = null; } };
+  started = once;
+  return { once, stop: () => { clearInterval(timer); timer = null; started = null; } };
 }
+/* kosmos#10781 slice 4b: a refresh now, when the hold was just turned on. Only once the board's timer has started, so
+   a test or a script that loads this module never fetches anything. */
+let started = null;
+function kick() { return started ? started() : null; }
 
-module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, kick, prune };
