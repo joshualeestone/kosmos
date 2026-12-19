@@ -49,22 +49,55 @@ const QUERY = 'Failed to get matching snapshots: Timed out while evaluating UI q
 const neverLaunched = (t) => [tc(t, 'started'), err(t, LAUNCH), tc(t, 'failed', '65.685'), tc(t, 'started'), err(t, ASSERTION), tc(t, 'failed', '5.219')].join('\n') + '\n';
 const red = (t, words) => [tc(t, 'started'), err(t, words), tc(t, 'failed', '12.3'), tc(t, 'started'), err(t, words), tc(t, 'failed', '12.3')].join('\n') + '\n';
 const ok = (t) => tc(t, 'started') + '\n' + tc(t, 'passed', '12.3') + '\n';
+// launchhang: the cold simulator's retry hung INSIDE the launch until the 7-minute allowance stopped it, as in run
+// 49083655211 (12-13). `failedLine` false is the 11-10 shape, where the stopped try prints no "failed" line.
+const HANG = 'Test exceeded execution time allowance of 7 minutes';
+const hungLog = (t, failedLine = true) => [tc(t, 'started'), err(t, LAUNCH), tc(t, 'failed', '65.846'), tc(t, 'started'),
+  "Test Case '-[KosmosUITests." + t.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes."]
+  .concat(failedLine ? [tc(t, 'failed', '420.712')] : []).join('\n') + '\n';
+// What `xcrun xcresulttool get test-results tests` and `... activities --test-id` answer for test t, shaped like that
+// run's bundle: each try is { words, inLaunch } (null for a try that passed; words '' for a try with no message).
+function bundleFor(t, tries) {
+  const [cls, name] = t.split('.');
+  const id = cls + '/' + name + '()';
+  const reps = tries.map((m, i) => ({ nodeType: 'Repetition', name: i ? 'Retry ' + i : 'First Run', nodeIdentifier: String(i + 1),
+    result: m ? 'Failed' : 'Passed', children: m && m.words ? [{ nodeType: 'Failure Message', name: m.words }] : [] }));
+  const tests = { testNodes: [{ nodeType: 'Test Plan', name: 'kosmos-ui-sample', children: [{ nodeType: 'Unit test bundle', name: 'KosmosUITests',
+    children: [{ nodeType: 'Test Suite', name: cls, children: [{ nodeType: 'Test Case', name: name + '()', nodeIdentifier: id, result: 'Failed', children: reps }] }] }] }] };
+  const runOf = (m) => {
+    const launch = { title: 'Launch io.kosmos.app', childActivities: m && m.words && m.inLaunch ? [{ title: m.words }] : [] };
+    const acts = [{ title: 'Set Up' }, { title: 'Open io.kosmos.app', childActivities: [launch] }];
+    if (m && m.words && !m.inLaunch) acts.push({ title: 'Tap "AI policies" Button', childActivities: [{ title: m.words }] });
+    return { activities: acts };
+  };
+  return { tests, activities: { testIdentifier: id, testRuns: tries.map(runOf) } };
+}
+// The fake xcrun: xcresulttool answers from the fixture (or fails, as an unreadable bundle does), and is kept out of
+// sim.txt, which records only what is done to simulators.
+const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests) f="$work/fx-tests.json" ;; activities) f="$work/fx-activities.json" ;; *) return 1 ;; esac; '
+  + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
+function writeBundle(dir, bundle) {
+  if (!bundle) return;
+  fs.writeFileSync(path.join(dir, 'fx-tests.json'), JSON.stringify(bundle.tests));
+  fs.writeFileSync(path.join(dir, 'fx-activities.json'), JSON.stringify(bundle.activities));
+}
 
 // Each run is [what xcodebuild writes to the log, its exit code]; the first has happened when the block starts, as in the
 // script. Simulator calls are counted, never made.
-function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid = '' } = {}) {
+function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid = '', bundle = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirl-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
   runs.forEach(([, rc], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.rc'), String(rc)));
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
+  writeBundle(dir, bundle);
   const sh = [
     'set -u', 'here=' + JSON.stringify(TOOLS), 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log),
     'udid=FIRST', 'old_udid=' + oldUdid, 'n=0', 'made=0', 'only=" -only-testing:KosmosUITests/AllOfThem"', 'allow=' + JSON.stringify(allow), 'SECONDS=' + seconds,
     keepFor ? 'UI_SAMPLE_FAILED_RESULT=' + JSON.stringify(path.join(dir, 'kept.xcresult')) : '',
     'run_xcodebuild() { n=$((n + 1)); echo "RUN-$n-ON-$udid ONLY:$only"; echo "ALLOW-$n:$allow"; [ -e "$work/result.xcresult" ] && echo "BUNDLE-THERE-AT-RUN-$n"; [ -f "$work/run$n.txt" ] || { echo "NO-RUN-$n-SCRIPTED"; return 99; }; cat "$work/run$n.txt" >> "$log"; return "$(cat "$work/run$n.rc")"; }',
     'make_simulator() { made=$((made + 1)); udid="NEW$made"; echo "MADE-SIMULATOR $1" >> "$work/sim.txt"; }',
-    'xcrun() { echo "XCRUN $*" >> "$work/sim.txt"; }',
+    FAKE_XCRUN,
     'run_xcodebuild', 'rc=$?',
     block(),
     'echo "RUNS=$n MADE=$made RC=$rc UDID=$udid${old_udid:+ OLD=$old_udid}"', 'echo "RELAUNCHED=$relaunched"', 'echo "ONLY-AFTER:$only ALLOW-AFTER:$allow"', 'echo "RELAUNCHED-TESTS=$relaunched_tests"',
@@ -133,7 +166,7 @@ test('#10478: a real red is never run again: any other failure line, in that tes
     ['a launch timeout, then a crash at launch', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.7'), tc(A, 'started'), err(A, 'Failed to launch <XCUIApplicationImpl: 0x1 io.kosmos.app> via Xcode: The application crashed on launch.'), tc(A, 'failed', '1')].join('\n') + '\n'],
     // Review 2: a try that failed with no failure line at all (a crash) beside a launch timeout.
     ['a launch timeout, then a try with no failure line', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.7'), tc(A, 'started'), tc(A, 'failed', '1')].join('\n') + '\n'],
-    // Review 2: a try stopped at its time allowance.
+    // Review 2: a try stopped at its time allowance, with no result bundle that can say where it stopped (launchhang).
     ['a launch timeout and a try stopped at its allowance', neverLaunched(A) + "Test Case '-[KosmosUITests." + A.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes.\n"],
     ['a failed check only', red(B, CHECK)],
     ['a red test with no failure line at all', tc(A, 'started') + '\n' + tc(A, 'failed', '1.0') + '\n'],
@@ -174,14 +207,16 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
 });
 
 // The FAIL summary, run with the block's functions and a log, as the script reaches it.
-function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false } = {}) {
+function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirs-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, logText);
+  fs.mkdirSync(path.join(dir, 'result.xcresult'));
+  writeBundle(dir, bundle);
   const b = block();
   const fns = b.slice(b.indexOf('launch_words='), b.indexOf('relaunched=""'));
   const sh = [
-    'set -u', 'here=' + JSON.stringify(TOOLS), 'log=' + JSON.stringify(log), fns,
+    'set -u', 'here=' + JSON.stringify(TOOLS), 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), FAKE_XCRUN, fns,
     'tally="$("$here/ui-sample-tally.sh" "$log")"', 'ran="$(printf \'%s\\n\' "$tally" | grep -c -E \' (passed|failed|skipped)$\')"',
     'failed="$(printf \'%s\\n\' "$tally" | grep -c \' failed$\')"', 'want=$ran', 'rc=65', 'short=""',
     'retried=' + JSON.stringify(retried), 'relaunched=' + JSON.stringify(relaunched), 'relaunched_tests=' + JSON.stringify(relaunchedTests),
@@ -262,4 +297,46 @@ test('#10478 review 1: a test that passed only on the new simulator is named REL
   assert.ok(realFlake.some((l) => l.startsWith('FLAKY ' + A + ':')) && !realFlake.some((l) => l.startsWith('RELAUNCHED')), realFlake.join('\n'));
   // With no relaunch, the same log names A as FLAKY, as before.
   assert.ok(go(neverLaunched(A) + ok(A), '').some((l) => l.startsWith('FLAKY ' + A + ':')));
+});
+
+test('#10478 launchhang: a retry that hung inside the launch until its allowance, as in run 49083655211, gets a new simulator', MAC_ONLY, () => {
+  const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  for (const failedLine of [true, false]) {
+    const r = run([[hungLog(A, failedLine), 65], [ok(A), 0]], { bundle: hung });
+    assert.equal(r.err, '');
+    assert.equal(r.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', 'failed line ' + failedLine + ': ' + r.out.join('\n'));
+    assert.ok(r.out.includes('RELAUNCHED-TESTS=' + A), r.out.join('\n'));
+    // The bundle is read, never a simulator touched for it.
+    assert.deepEqual(r.sim, ['XCRUN simctl shutdown FIRST', 'XCRUN simctl delete FIRST', 'MADE-SIMULATOR -relaunch']);
+  }
+  // Both tries hung in the launch (no timeout words at all): never launched either.
+  assert.equal(run([[hungLog(A).replace(err(A, LAUNCH) + '\n', ''), 65], [ok(A), 0]], { bundle: bundleFor(A, [{ words: HANG, inLaunch: true }, { words: HANG, inLaunch: true }]) }).last,
+    'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
+});
+
+test('#10478 launchhang: a stop at the allowance is a real red unless the bundle shows it inside the launch', MAC_ONLY, () => {
+  const again = [ok(A), 0];   // what a wrong relaunch would turn the run into
+  for (const [name, bundle] of [
+    ['no bundle to read', null],
+    ['the hang came after the launch (a real hang)', bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: false }])],
+    ['a failed check beside the hang', bundleFor(A, [{ words: CHECK }, { words: HANG, inLaunch: true }])],
+    ['a try that failed with no message', bundleFor(A, [{ words: LAUNCH }, { words: '' }])],
+    ['the bundle does not hold this test', bundleFor(B, [{ words: LAUNCH }, { words: HANG, inLaunch: true }])],
+    ['no try stopped at the allowance in the bundle', bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }])],
+  ]) {
+    const r = run([[hungLog(A), 65], again], { bundle });
+    assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', name + ': ' + r.out.join('\n'));
+    assert.ok(r.sim.length === 0 && !r.out.some((l) => l.includes('once more')), name + ': ' + r.out.concat(r.sim).join('\n'));
+  }
+});
+
+test('#10478 launchhang: still red after it, the test is named APP DID NOT LAUNCH only when the bundle shows the hang in the launch', MAC_ONLY, () => {
+  const named = failSummary(hungLog(A), { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) });
+  assert.equal(named.err, '');
+  assert.ok(named.out.includes('APP DID NOT LAUNCH ' + A), named.out.join('\n'));
+  assert.ok(named.out[0].endsWith('; 1 of them never launched (APP DID NOT LAUNCH, below)'), named.out[0]);
+  for (const bundle of [null, bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: false }])]) {
+    const c = failSummary(hungLog(A), { bundle });
+    assert.ok(!c.out.some((l) => l.includes('APP DID NOT LAUNCH')), c.out.join('\n'));
+  }
 });

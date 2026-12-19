@@ -1,0 +1,33 @@
+# launchhang-10478: a retry that hung inside the app launch is APP DID NOT LAUNCH too (kosmos#10478)
+
+Card: kosmos#10478 (claimed:icecreamkitty). Splinter 12-19 00:11 asked me to push it as far as it goes without its event.
+
+## What happened after the first slice (PR #10483, merged 12-09)
+Run 49083655211, job 151011267873 (12-13, PR #10965, touches only task logic): `AIPoliciesUITests.testAIPoliciesRowOpensTheNativeList`,
+first in shard 1/2. The first try failed "Timed out while launching application via Xcode" (65 s). The retry ran 420 s
+and was stopped by the 7-minute allowance. The job said STILLRED and TIMED OUT, never APP DID NOT LAUNCH, and got no
+new simulator. The result bundle (artifact ui-result-49083655211-1-0) shows both tries inside "Open io.kosmos.app >
+Launch io.kosmos.app", the retry's only message "Test exceeded execution time allowance of 7 minutes": no step ran.
+`launch_only` refuses any test with a try stopped at its allowance (review 2 of #10483: a hang can be the app's fault).
+
+## Change (ios/tools/ui-sample.sh, inside the #10478 block)
+- `launch_hung <Class.test>`: reads `xcrun xcresulttool get test-results tests` and `... activities --test-id` for each
+  result bundle of the run that holds the test. True only when, in every such bundle, each failed try has messages,
+  all of them the launch words or the allowance, at least one is the allowance, and every allowance stop sits inside an
+  activity "Launch <app>". Not in any bundle, unreadable, or anything else: false.
+- `launch_only`: a test with a try stopped at its allowance (its "exceeded execution time allowance" line, or such an
+  error line) is decided by `launch_hung` alone. Every other test keeps the #10483 rule exactly (its now-redundant last
+  line, the allowance refusal, moves to the top as that branch).
+
+## Tests (ios.ui-sample-relaunch-10478.test.js)
+- The fake xcrun answers xcresulttool from fixtures shaped like that run's bundle, and stays out of sim.txt.
+- The 12-13 shape gets a new simulator, with and without the stopped try's "failed" line; so do two tries both hung in
+  the launch.
+- Controls that stay real reds: no bundle, a hang after the launch, a failed check beside the hang, a try with no
+  message, the test missing from the bundle, no allowance try in the bundle.
+- Summary: APP DID NOT LAUNCH only when the bundle shows the hang in the launch.
+- Real data: the helper on the 12-13 bundle itself says yes for that test, no for a passing test and a missing one.
+
+## Weakest premise
+Three sightings of this shape, all a first test on a cold simulator. It cannot be caused here (no simulator on the fleet
+Mac); the hosted macOS CI is where it shows, and the card stays open for one live RELAUNCHED or APP DID NOT LAUNCH line.
