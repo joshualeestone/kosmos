@@ -2589,9 +2589,10 @@ function msgStatusReaders(roster, asker) {
     /* The short tail first; the longest one (4 MB, read synchronously) only when the short one is cut after the
        send, since a busy agent's heartbeats fill the short one in well under an hour. */
     history: (session, sentAt) => {
-      const short = selfreport.history(session);
+      const fields = { fields: true };   // kosmos#11533: a block's short label; msgstatus.waitOn picks what is told
+      const short = selfreport.history(session, undefined, fields);
       if (!short || short.truncated !== true || (short.length && short[0].at <= sentAt)) return short;
-      return selfreport.history(session, selfreport.HISTORY_MAX_BYTES);
+      return selfreport.history(session, selfreport.HISTORY_MAX_BYTES, fields);
     },
     sessionOf: (name) => { const card = chat.resolveCard(roster, name); return (card && card.sessionName) || name; },
   };
