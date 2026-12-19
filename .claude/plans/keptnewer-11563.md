@@ -17,6 +17,14 @@ on this task follow it]". The last carries none.
 - Tests (`engine/limittask-5805.test.js`): four kept lines (three on task 12, one on task 13 between them), typed in
   one sweep: 2, nothing, 1, nothing; and withNewer's fit and no-task cases. Mutation (withNewer bypassed): 1 red.
 
+## Iteration 1 (review)
+- messages.js laterRoom (#6065's reserved room for text added to a kept line later) now also measures a task line's
+  note with the largest count (MAX_KEPT - 1). Today's room was already larger by chance; a new latemark-8016 test holds
+  it, red when the room ignores the count and the clause grows.
+- Entries already typed or dropped this run whose removal failed (`done`) are not counted.
+- A built notice on the same task is counted on purpose: it is news about the task the reader should see first.
+- New test: a run capped at PER_RUN still counts the lines left for the next sweep.
+
 ## Rejected
 - Newest first: a correction often makes sense only after what it corrects.
 - Folding the kept lines into one: each has its own delivery record and task conversation row (#5842).

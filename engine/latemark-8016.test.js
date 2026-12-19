@@ -186,3 +186,10 @@ test('#8016: the room left for the later note covers the longest one: the input-
   assert.ok(longest > limitqueue.keptNote({ at, from: 'x'.repeat(32), wroteBack: true }).length, 'premise: the input-box note is the longest reason');
   assert.ok(messages.spillLimit() <= chat.MAX_TEXT - longest, 'a line that fits now would not fit when typed later with its note');
 });
+
+test('#11563: the room also covers a task line\'s note with the largest count of newer lines on its task', () => {
+  const at = new Date(8.64e15).toISOString();
+  const counted = limitqueue.keptNote({ input: true, at, kind: limitqueue.TASK_KIND, newer: limitqueue.MAX_KEPT - 1 }).length;
+  assert.ok(counted > limitqueue.keptNote({ input: true, at, kind: limitqueue.TASK_KIND }).length, 'premise: the count adds words');
+  assert.ok(messages.spillLimit() <= chat.MAX_TEXT - counted, 'a task line that fits now would lose its count when typed later');
+});

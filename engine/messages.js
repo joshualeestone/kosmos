@@ -235,7 +235,8 @@ function unspill(file) {
    for the longest note is left here: a line that fit now and not then would be refused on every sweep until dropped.
    Review 2: keptNote is the ONLY text a later path adds in front of or after a stored line today (a task line is a
    short preview; the person's own held DM carries its note in the trailer, which chat does not measure). A new
-   appender must leave its room here too. */
+   appender must leave its room here too. kosmos#11563: a task line's note can carry a count of newer lines on its task
+   (at most MAX_KEPT - 1), measured below. */
 let keptRoom = null;
 function laterRoom() {
   if (keptRoom === null) {
@@ -245,7 +246,8 @@ function laterRoom() {
     // clause, a 32-character name (engine/create.js NAME_RE).
     const from = 'x'.repeat(32);
     keptRoom = Math.max(...[{}, { behind: true }, { signin: true }, { input: true }]
-      .map((e) => lq.keptNote({ ...e, at, from, wroteBack: true }).length));
+      .flatMap((e) => [lq.keptNote({ ...e, at, from, wroteBack: true }), lq.keptNote({ ...e, at, kind: lq.TASK_KIND, newer: lq.MAX_KEPT - 1 })])
+      .map((n) => n.length));
   }
   return keptRoom;
 }
