@@ -688,14 +688,15 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
-  ( trap 'kill "$!" 2>/dev/null; exit 0' TERM; sleep "$s" & wait "$!"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
+  ( z=""; trap '[ -n "$z" ] && kill "$z" 2>/dev/null; exit 0' TERM; sleep "$s" & z=$!; wait "$z"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
   wait "$p"; r=$?
   kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
   return "$r"
 }
 launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()" lim="${UI_SAMPLE_XCRESULT_LIMIT:-60}"   # rc is local: the script's own $rc is xcodebuild's
-  case "$lim" in ''|*[!0-9]*|0) lim=60 ;; esac
+  case "$lim" in ''|*[!0-9]*) lim=60 ;; esac
+  [ "$lim" -gt 0 ] || lim=60   # 0, 00 and the like would end every read at once
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
@@ -723,11 +724,12 @@ launch_hung() {   # $1 a test (Class.test)
         # The tries anywhere below the test, not only its direct children (kosmos#11514: an Xcode that puts them under
         # "Test Case Run" nodes would otherwise read as one try with no message). A message outside every try, on the
         # test or on a node between it and its tries, must be a launch failure or the allowance too.
-        my (@r, @loose); my $walk; $walk = sub { for my $c (@{ $_[0]{children} // [] }) {
+        # A node between that failed and has no try below it is a failed run nobody can read (a crash): not a launch.
+        my (@r, @loose); my $walk; $walk = sub { my $n = 0; for my $c (@{ $_[0]{children} // [] }) {
           my $ty = $c->{nodeType} // "";
-          if ($ty eq "Repetition") { push @r, $c }
+          if ($ty eq "Repetition") { push @r, $c; $n++ }
           elsif ($ty eq "Failure Message") { push @loose, $c->{name} // "" }
-          else { $walk->($c) } } };
+          else { my $k = $walk->($c); exit 1 if !$k && ($c->{result} // "") eq "Failed"; $n += $k } } return $n };
         $walk->($case);
         if (@r) {
           for (@loose) { exit 1 unless /exceeded execution time allowance/ || /$lw/ }
