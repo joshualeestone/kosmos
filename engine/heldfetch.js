@@ -269,8 +269,10 @@ async function refreshOnce(opts) {
     return rec && LASTING.has(rec.why) && fresh(rec.at, now) ? rec : null;
   };
   const waits = (v) => Boolean(lastingFor(v));
-  // A version the last refresh failed on, or one waiting out its day: the limit does not chase it (overLimit).
-  const stuck = (v) => waits(v) || Boolean(last && last.done === false && last.why !== WHY.HAVE && last.version === v);
+  // A version that cannot be had: waiting out its day, not offered (no manifest), or failing the same way again. One
+  // failed download is not enough (a network blip must not send the board to an hour-old release).
+  const stuck = (v) => waits(v) || Boolean(last && last.done === false && last.version === v
+    && (last.why === WHY.NO_MANIFEST || LASTING.has(last.why) || (last.why !== WHY.HAVE && Number(last.attempts) >= 2)));
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();

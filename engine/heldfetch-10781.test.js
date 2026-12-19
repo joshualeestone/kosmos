@@ -503,6 +503,23 @@ test('#10781 3a: a pulled passed version above latest does not hold the board pa
   assert.equal(held.currentVersion(r), '2.1.356');
 });
 
+test('#10781 3a: one failed download of the version out 3 days does not send the board to latest', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const both = { '2.1.355': MANIFEST('2.1.355'), '2.1.358': MANIFEST('2.1.358') };
+  assert.equal((await refresh(r, stand({ latest: '2.1.358', manifestFor: both, programStatus: 500 }))).why, hf.WHY.DOWNLOAD);
+  const out = await refresh(r, stand({ latest: '2.1.358', manifestFor: both }), { now: NOW + 1 });
+  assert.deepEqual([out.why, held.currentVersion(r)], [hf.WHY.LIMIT, '2.1.355'], 'a network blip sent the board to latest: ' + JSON.stringify(out));
+  // CONTROL: the same failure twice running counts as cannot be had.
+  const t = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(t, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW - 4 * DAY).toISOString() }));
+  await refresh(t, stand({ latest: '2.1.358', manifestFor: both, programStatus: 500 }));
+  await refresh(t, stand({ latest: '2.1.358', manifestFor: both, programStatus: 500 }), { now: NOW + 1 });
+  assert.equal(noted(t).attempts, 2);
+  await refresh(t, stand({ latest: '2.1.358', manifestFor: both }), { now: NOW + 2 });
+  assert.equal(held.currentVersion(t), '2.1.358', 'two failures running did not give way to latest');
+});
+
 test('#10781 3a: with the hold off, latest is never asked', async () => {
   const r = board({ on: false, current: '2.1.351', versions: ['2.1.351'] });
   const s = stand({ latest: '2.1.400' });
