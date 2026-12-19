@@ -119,7 +119,7 @@ test('an agent that does not run Claude Code is never offered the choice, and se
 function pagePaint() {
   const vm = require('node:vm');
   const html = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
-  const i = html.indexOf('let FOLLOW_PAINT = 0;');
+  const i = html.indexOf('let FOLLOW_PAINT = 0,');
   const j = html.indexOf('\nasync function paintModelPicker', i);
   assert.ok(i >= 0 && j > i, 'paintFollowRow is in the page');
   const el = (extra) => Object.assign({ hidden: true, disabled: false, textContent: '', onclick: null, attrs: {},
@@ -262,6 +262,27 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   assert.equal(ctx.posts.length, sent, 'a press on the redrawn switch while saving sends nothing');
   free(); await saving; ctx.fetch = plain;
   assert.equal(btn.attrs['aria-disabled'], undefined, 'the save finished: usable again');
+
+  // Redrawing the agent already shown keeps its switch and its words while the read is out, and after a failed read.
+  ctx.answers.length = 0;
+  assert.equal(row.hidden, false, 'fixture: shown');
+  msg.textContent = 'Saved. This agent uses your own Claude Code from its next start.';
+  let hold; ctx.fetch = async (u, o) => { await new Promise((ok) => { hold = ok; }); return plain(u, o); };
+  ctx.answers.push({ status: 500, body: null });
+  const again = ctx.paintFollowRow(ava);
+  assert.equal(row.hidden, false, 'same agent redrawn: the switch does not vanish while the read is out');
+  assert.match(msg.textContent, /^Saved\./, 'nor do its words');
+  hold(); await again; ctx.fetch = plain;
+  assert.equal(row.hidden, false, 'a failed read leaves the shown switch as it was');
+  assert.match(msg.textContent, /^Saved\./);
+  ctx.answers.push({ status: 200, body: { offered: false, on: false } }); await ctx.paintFollowRow(ava);
+  assert.equal(row.hidden, true, 'CONTROL: an answer that it is no longer offered hides it');
+  assert.equal(msg.textContent, 'Saved. This agent uses your own Claude Code from its next start.', 'fixture: the words were untouched until then');
+  // Another agent, read failing, is never shown with the last one's switch.
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } }); await ctx.paintFollowRow(ava);
+  ctx.CURRENT = bo; ctx.answers.push({ status: 500, body: null }); await ctx.paintFollowRow(bo);
+  assert.equal(row.hidden, true, 'a different agent whose read failed is hidden');
+  assert.equal(msg.textContent, '', 'and carries no words from the last agent');
 });
 
 test('#10781 4a: the real removal keeps the choice, so Put back brings the agent back as it was', { skip: HOLD_OFFERED }, () => {

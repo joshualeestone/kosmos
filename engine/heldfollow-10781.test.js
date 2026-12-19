@@ -35,7 +35,7 @@ test('an agent that follows the newest starts on the person\'s own copy; the oth
   assert.strictEqual(held.pick(OWN, { root: r, name: 'ava' }).copy, 'held', 'CONTROL: before the choice, the held copy');
   assert.strictEqual(held.setFollow('ava', true, { root: r }), true);
   const got = held.pick(OWN, { root: r, name: 'ava' });
-  assert.deepStrictEqual([got.copy, got.bin, got.why, got.version], ['own', OWN, held.WHY.FOLLOW, '2.1.353']);
+  assert.deepStrictEqual([got.copy, got.bin, got.why, got.version], ['own', OWN, held.WHY.FOLLOW, null], 'a follower\'s record names no held version: it never looked at one');
   assert.strictEqual(held.pick(OWN, { root: r, name: 'bo' }).copy, 'held', 'another agent is not affected');
   assert.strictEqual(held.pick(OWN, { root: r }).copy, 'held', 'no name, no choice to honour');
   assert.strictEqual(held.pick(OWN, { root: r, name: 'ava+blue' }).why, held.WHY.FOLLOW, 'the agent\'s session in a named world follows its choice');

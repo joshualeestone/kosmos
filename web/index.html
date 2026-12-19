@@ -69181,7 +69181,7 @@ async function paintOpenaiDetailModel(a, forWhom) {
 }
 /* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
    Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
-let FOLLOW_PAINT = 0; const FOLLOW_SAVING = new Set();   // the latest paint wins; each agent's save in flight survives a redraw
+let FOLLOW_PAINT = 0, FOLLOW_SHOWN = null; const FOLLOW_SAVING = new Set();   // the latest paint wins; each agent's save in flight survives a redraw
 // The busy mark always shows whether the agent on screen has a save in flight, whichever agent's save just ended.
 function followBusyMark(btn) {
   if (CURRENT && FOLLOW_SAVING.has(CURRENT.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
@@ -69192,19 +69192,23 @@ async function paintFollowRow(a) {
   const msg = document.getElementById('d-follow-msg');
   if (!row || !btn) return;
   const mine = ++FOLLOW_PAINT;
-  row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
-  if (a && FOLLOW_SAVING.has(a.sessionName)) { btn.setAttribute('aria-disabled', 'true'); if (msg) msg.textContent = 'Saving…'; } else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
-  if (!forWhom || (a.runner && a.runner !== 'claude')) return;
+  // Redrawing the agent already shown keeps its switch and words until the answer says otherwise.
+  if (!forWhom || forWhom !== FOLLOW_SHOWN || row.hidden) {
+    FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
+    if (a && FOLLOW_SAVING.has(a.sessionName)) { btn.setAttribute('aria-disabled', 'true'); if (msg) msg.textContent = 'Saving…'; } else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
+  }
+  if (!forWhom || (a.runner && a.runner !== 'claude')) { FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; return; }
   let st = null;
   try {
     const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', { cache: 'no-store' });
     st = res.ok ? await res.json() : null;
   } catch { st = null; }
-  if (mine !== FOLLOW_PAINT || !CURRENT || CURRENT.sessionName !== forWhom || !st || !st.offered) return;
+  if (mine !== FOLLOW_PAINT || !CURRENT || CURRENT.sessionName !== forWhom || !st) return;
+  if (!st.offered) { FOLLOW_SHOWN = null; row.hidden = true; btn.onclick = null; return; }
   const show = (on) => { btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', String(!!on)); };
-  show(st.on);
-  row.hidden = false;
+  if (!FOLLOW_SAVING.has(forWhom)) show(st.on);
+  row.hidden = false; FOLLOW_SHOWN = forWhom;
   // aria-disabled, not disabled, while saving: a disabled button drops keyboard focus.
   btn.onclick = async () => {
     if (FOLLOW_SAVING.has(forWhom)) return;
