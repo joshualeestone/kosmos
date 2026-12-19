@@ -161,6 +161,7 @@ struct MarketHome: View {
             .padding(16)
         }
         .background(Palette.ground.ignoresSafeArea())
+        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 
     private var footRows: [AnyView] {
@@ -324,6 +325,7 @@ struct MarketCategoryView: View {
         .background(Palette.ground.ignoresSafeArea())
         .navigationTitle(category.name)
         .navigationBarTitleDisplayMode(.large)
+        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 }
 
@@ -374,6 +376,7 @@ struct MarketAgentView: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 
     private var by: String {
@@ -429,6 +432,7 @@ struct MarketImportView: View {
         }
         .navigationTitle(Market.Words.importTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
         // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
         .task { if found == nil || !complete { await scan() } }
     }
