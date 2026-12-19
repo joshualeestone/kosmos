@@ -28,11 +28,11 @@ kosmos#11488. Rejected: deleting the copy from the phone (no route exists), and 
 
 ## 3. A keyboard that puts the /giphy command back late (fixed here)
 
-From #11487's last review round: an ordinary send records `lastSent` before it clears the box, so the box's
-`onChange` clears the text again if the keyboard's dictation or Writing Tools puts it back late (kosmos#7348,
+From #11487's last review round: an ordinary send records `lastSent` in the same step as it clears the box (the room
+records first, the chat clears first; neither order matters, since the box's `onChange` runs after the step), so it clears the text again if the keyboard's dictation or Writing Tools puts it back late (kosmos#7348,
 `Board.refilledWithSent`). The /giphy path cleared the box without recording it, so a late refill could bring the
-command back, and the next Send would replace the open preview. Both views now record it, at the same point a send
-does: after `dictation.stop()`, before the box is cleared.
+command back, and the next Send would replace the open preview. Both views now record it in that same step: after
+`dictation.stop()`, before the box is cleared (the composer suite pins that order for /giphy).
 
 ## 4. The blank check under an open preview: kept as #11487 has it (decided, not changed)
 
