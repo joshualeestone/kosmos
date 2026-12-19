@@ -2298,6 +2298,10 @@ test('kosmos#11424: an answer to "Use code" comes into view with another form op
   assert.equal(x.moves, 1, 'nor did that use the mark: the refusal painted after the receipt moves');
   x = w(); x.sending(); x.end(x.field); await x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
   assert.equal(x.moves, 0, 'a press in the other form while the code is on its way ends it: the receipt does not bring it back');
+  x = w(); x.sending(); x.key('signin-completing|'); x.key('signin-awaiting-code|refused'); x.reveal();
+  assert.equal(x.moves, 0, 'a refusal painted before the receipt: the code is still on its way, so it holds back');
+  await x.received(); x.reveal();
+  assert.equal(x.moves, 1, 'and once the board has the code, that refusal is its answer: it comes into view');
   x = w(); x.sending(); x.end({}); await x.received(); x.key('signin-awaiting-code|refused'); x.reveal();
   assert.equal(x.moves, 1, 'CONTROL: a press outside the other form while the code is on its way leaves it');
   x = w(); x.sending(); assert.equal(x.mark(), 'sending', 'the press of "Use code" marks the code as on its way');
