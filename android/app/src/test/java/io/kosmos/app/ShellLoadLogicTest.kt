@@ -99,10 +99,10 @@ class ShellLoadLogicTest {
         assertEquals(null, ShellLoad.macName(null))
         assertEquals(null, ShellLoad.macName(""))
         assertEquals("the title names the Mac", "10102026 isn't answering", ShellLoad.macUnreachableTitle("10102026"))
-        assertEquals("no name: generic title", "Your Mac isn't answering", ShellLoad.macUnreachableTitle(null))
-        assertEquals("blank name: generic title", "Your Mac isn't answering", ShellLoad.macUnreachableTitle("  "))
-        assertEquals("no name: generic message", "Your phone is online, but your Mac didn't reply. It may be asleep, off or offline. Wake it, then try again.", ShellLoad.macUnreachableMessage(null))
-        assertTrue("the message names the Mac", ShellLoad.macUnreachableMessage("tmnt").contains("the Mac called tmnt didn't reply"))
+        assertEquals("no name: generic title", "Your computer isn't answering", ShellLoad.macUnreachableTitle(null))
+        assertEquals("blank name: generic title", "Your computer isn't answering", ShellLoad.macUnreachableTitle("  "))
+        assertEquals("no name: generic message", "Your phone is online, but your computer didn't reply. It may be asleep, off or offline. Wake it, then try again.", ShellLoad.macUnreachableMessage(null))
+        assertTrue("the message names the Mac", ShellLoad.macUnreachableMessage("tmnt").contains("the computer called tmnt didn't reply"))
     }
 
     @Test fun retryAction() {
