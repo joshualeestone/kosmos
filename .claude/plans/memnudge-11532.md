@@ -23,8 +23,8 @@ Words from Mona Lisa's design review (Fleet Builders m16851): "Kosmos on your co
 desktop app, the words match #11535's direct-conversation line, and "without losing its place" says why. The iPhone
 gets the handoff choice in #11536, so the words stay true when it ships.
 
-"On the board in a browser": the iPhone app's restart dialog has no handoff choice, so its Restart would lose the
-context the note is about (recorded on kosmos#11535).
+"In Kosmos on your computer", not just "in Kosmos": until #11536, the iPhone app's restart dialog has no handoff
+choice, so its Restart would lose the context the note is about (recorded on kosmos#11535).
 
 The page opens on its direct conversation; Fresh start is in AI Settings (as chat.js's "Restart under its AI Settings"
 says). The note claims no "soon": auto-save can start at 75%, where the page itself still says "Room to spare".
