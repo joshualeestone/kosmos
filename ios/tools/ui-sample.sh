@@ -672,9 +672,8 @@ launch_words='Timed out while launching application|Failed to get background ass
 # decide. Accepted risk, bounded: an app that truly deadlocks inside its own launch, after a first try that timed out
 # launching, also matches; it gets one new simulator and stays red if it hangs again, but is then named APP DID NOT
 # LAUNCH (a launch timeout, not a failed check), which points at the simulator rather than the app.
-# Uncached on purpose: it runs only
-# for a red test with an allowance stop, once in the relaunch decision and once in the summary, and reads the whole
-# run's tests answer each time (a second or so for a large one).
+# Uncached on purpose: it runs only for a red test with an allowance stop, once in the relaunch decision and once in
+# the summary, and reads the whole run's tests answer each time (a second or so for a large one).
 launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
