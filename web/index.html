@@ -11030,7 +11030,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .nak-name { flex: 1 1 0; min-width: 0; }   /* beside the art, wrapping to two lines (Mona's review), never below it */
   .nak-desc { flex-basis: 100%; }
 }
-/* kosmos#10403 slice B: the team marketplace (New Agent > Create a Team of Agents, with `kosmos marketplace on`).
+/* kosmos#10403 slice B: the team marketplace (New Agent > Create a Team of Agents, unless `kosmos marketplace off`).
    Each catalogue heading has a look (an icon name and a colour name, slice A's groupLooks); the page draws the icon
    and picks the colour from its own tokens, so the catalogue carries no picture and no colour value. */
 :root { --mk-blue: #2c5aa0; --mk-green: #2f7d5a; --mk-orange: #a85600; --mk-purple: #6b4fa0; --mk-teal: #1f7373;
@@ -18211,7 +18211,7 @@ window.kosmosMeasureScrollbarWidth();
     </div>
   </div>
 
-  <!-- kosmos#10403 slice B: the team marketplace, Create a Team of Agents' screen while `kosmos marketplace on`.
+  <!-- kosmos#10403 slice B: the team marketplace, Create a Team of Agents' screen unless `kosmos marketplace off`.
        Every ready-made team by heading, a featured row, a Workflow included filter, and a from-scratch tile that
        leads to the Team step below. -->
   <!-- kosmos#11093: the marketplace as a store. A sidebar of the catalogue's headings beside Discover, a page of editorial
@@ -74161,8 +74161,8 @@ function chooseCreatePath(path, how) {
 
 /* kosmos#10403 slice B: the team marketplace. MARKET_ON is read at start-up and each time New Agent opens (openCreate, a kept form
    in createEnter, and the /?tab=create start-up: kosmos#11113), and the Team tile decides from it synchronously:
-   until the answer is in, and whenever it cannot be read, the switch is as it was last time (kosmos#11471), and off
-   where it was never seen on: the tile then goes to the Team step exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
+   until the answer is in, and whenever it cannot be read, the switch is as it was last time (kosmos#11471). It starts as
+   on, the board's own default (kosmos#11111). Tiles are drawn from GET /api/teams/seeded's summary (look,
    workflow { promise, featured, questions }); one team's detail is read only when its tile is opened. */
 let MARKET_ON = false;
 let MARKET_GEN = 0;
@@ -74213,8 +74213,9 @@ function teamStepScratchLayout(scratch) {
 let TEAM_BACK = null;
 /* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
    other position is marked stale when the answer changes (or cannot be read), and the next screen that opens asks
-   for the list again. It is marked, not dropped: a Team step already showing it keeps working. null: not read yet. */
-let MARKET_SEEN = null;
+   for the list again. It is marked, not dropped: a Team step already showing it keeps working. On is the default
+   (kosmos#11111), so a first answer of on marks nothing. null: it was off, and then could not be read. */
+let MARKET_SEEN = true;
 let SEEDED_STALE = false;
 function marketRead() {
   const gen = ++MARKET_GEN;

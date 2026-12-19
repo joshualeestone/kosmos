@@ -59,6 +59,9 @@ process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-t
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_CONFIG_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-teamcreate-bc-config-'));
 process.env.AGENT_WORKFORCE_TMUX_BIN = '/bin/echo';
+// kosmos#11111: the marketplace is on when never set. This check is about the plain Team step, so it saves the switch
+// off in its own data root, where both the page's answer and the board's team list read it.
+if (!require('../../engine/marketplaceswitch').setOn(false).ok) throw new Error('could not turn the marketplace off in the sandbox');
 const SANDBOXES = [SANDBOX, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS,
   process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT];
 

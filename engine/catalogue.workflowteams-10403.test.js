@@ -3,8 +3,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 /**
  * kosmos#10403 (Splinter's catalogue hold, 12-07): the catalogue publishes a team with a workflow under its own key,
  * "workflowTeams", never in "teams", because boards before the marketplace list "teams" to every user. This board
- * lists those teams only while the person's marketplace switch is on. Switch OFF is the case every user is in on the
- * day the marketplace ships: it must list exactly what an older board lists and show no workflow team anywhere.
+ * lists those teams only while the person's marketplace switch is on. Switch OFF (kosmos marketplace off) must list
+ * exactly what an older board lists and show no workflow team anywhere. Never set is ON (kosmos#11111).
  *
  *   node --test engine/catalogue.workflowteams-10403.test.js
  */
@@ -51,22 +51,22 @@ async function hold(edit) {
 const listed = () => { const r = teamseed.list(); assert.ok(r.ok, r.because); return r.teams.map((t) => t.key).sort(); };
 const switchTo = (on) => { if (on === null) fs.rmSync(sw.FILE, { force: true }); else assert.ok(sw.setOn(on).ok); };
 
-test('#10403: switch OFF (and never set): exactly the "teams" an older board lists, and no workflow team anywhere', async () => {
+test('#10403: switch OFF: exactly the "teams" an older board lists, and no workflow team anywhere', async () => {
   const c = await hold((x) => { x.workflowTeams = [wfTeam(x.teams[0], 'bills-paid')]; });
   const plain = c.teams.map((t) => t.key).sort();
-  for (const state of [null, false]) {
-    switchTo(state);
-    assert.deepEqual(listed(), plain, 'the Team step lists exactly "teams"');
-    assert.deepEqual(catalogue.teams().map((t) => t.key).sort(), plain);
-    assert.equal(catalogue.team('bills-paid'), null, 'a workflow team cannot be read by key');
-    assert.ok(teamseed.detail('bills-paid').notFound, 'nor shown on the confirm screen');
-    assert.match(catalogue.memberProblem('bills-paid', 'lead'), /no prebuilt team/, 'nor made');
-    assert.equal(catalogue.status().teams, plain.length);
-  }
+  switchTo(false);
+  assert.deepEqual(listed(), plain, 'the Team step lists exactly "teams"');
+  assert.deepEqual(catalogue.teams().map((t) => t.key).sort(), plain);
+  assert.equal(catalogue.team('bills-paid'), null, 'a workflow team cannot be read by key');
+  assert.ok(teamseed.detail('bills-paid').notFound, 'nor shown on the confirm screen');
+  assert.match(catalogue.memberProblem('bills-paid', 'lead'), /no prebuilt team/, 'nor made');
+  assert.equal(catalogue.status().teams, plain.length);
 });
 
-test('#10403: switch ON: the workflow teams are listed with their workflow, and OFF again takes them away', async () => {
+test('#10403 #11111: switch ON (and never set): the workflow teams are listed with their workflow, and OFF again takes them away', async () => {
   const c = await hold((x) => { x.workflowTeams = [wfTeam(x.teams[0], 'bills-paid', { workflow: { ...WF, featured: true } })]; });
+  switchTo(null);
+  assert.deepEqual(listed(), [...c.teams.map((t) => t.key), 'bills-paid'].sort(), 'never set lists the workflow teams');
   switchTo(true);
   assert.deepEqual(listed(), [...c.teams.map((t) => t.key), 'bills-paid'].sort());
   const t = teamseed.list().teams.find((x) => x.key === 'bills-paid');
