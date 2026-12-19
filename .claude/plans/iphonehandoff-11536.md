@@ -23,7 +23,7 @@ iPhone's Restart had only the plain one, which comes back with nothing in memory
   after five missed looks in a row.
 - **Only the computer it began on.** The phone can switch computers during the wait; every request checks.
 - **Leaving the page leaves the agent running**, as closing the board's dialog does. The waiting line says to keep it open.
-- **Leaving it running says to tell the agent to carry on**, since it was told to stop work. The board does not say this.
+- **Every ending that leaves the agent running says to tell it to carry on**, since it was told to stop work. The board does not say this.
 
 ## Rejected
 
