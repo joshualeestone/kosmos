@@ -933,14 +933,15 @@ extension Board {
     static func handoffWriting(_ shown: String) -> String { "\(shown) is writing its handoff\u{2026} Keep this page open until it restarts." }
     // `checked`: the computer said at the last look. If it did not (no answer, or an answer that cannot tell, such as a
     // stopped agent), "has not finished" would be a guess.
+    // The agent was told a restart is coming and to stop work, so every ending that leaves it running says to tell it to
+    // carry on.
     static func handoffNotWritten(_ shown: String, checked: Bool) -> String {
-        checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running?"
-                : "Kosmos could not tell whether \(shown) wrote its handoff, so it was not restarted."
+        checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running and tell it to carry on?"
+                : "Kosmos could not tell whether \(shown) wrote its handoff, so it was not restarted. It may have stopped work, so tell it to carry on."
     }
     static func handoffTooLate(_ shown: String) -> String {
-        "\(shown) wrote its handoff, but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again."
+        "\(shown) wrote its handoff, but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again. If not, tell it to carry on."
     }
-    // The agent was told a restart is coming and to stop work, so leaving it running needs a word to it.
     static func handoffLeft(_ shown: String) -> String {
         "Not restarted. \(shown) may have stopped work to write its handoff, so tell it to carry on."
     }

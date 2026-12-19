@@ -110,6 +110,7 @@ final class AgentActionsUITests: XCTestCase {
         let keep = app.buttons["Leave it running"]
         untilDone(4, { keep.exists && keep.isHittable }) { app.swipeUp() }
         XCTAssertTrue(waiting.exists && keep.exists && keep.isHittable, "the wait does not show, or cannot be left")
+        XCTAssertTrue(restart.exists, "Restart is not drawn above the wait")
         XCTAssertFalse(restart.isEnabled, "Restart can be pressed during the wait")
         shot(app, "agent-handoff-waiting")
         keep.tap()

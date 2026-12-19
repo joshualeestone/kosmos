@@ -111,6 +111,7 @@ struct AgentInfoView: View {
         // saved but not started stays, as it is still true.
         .dotsRefresh { if let l = switchLine, l.ok || l.text == Board.switchUnknown { switchLine = nil }; await load() }
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
+        .onAppear { if handoffWaiting != nil || pointing { keepAwake(true) } }   // back from a page opened over this one
         .onDisappear { if handoffWaiting != nil { leaveHandoff() } else { keepAwake(false) } }
         // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
         .onChange(of: handoffWaiting != nil || pointing) { waiting in keepAwake(waiting) }
