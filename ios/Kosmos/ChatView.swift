@@ -357,7 +357,7 @@ struct ChatView: View {
                     }
                     if let words = giphyWords {
                         let session = giphySession
-                        GiphyPreview(words: words, scope: .agent, keyboardUp: diagKeyboard > 0, owner: agent.session, client: client,
+                        GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen, owner: agent.session, client: client,
                                      send: { copied in
                                          guard giphySession == session else { return Giphy.couldNotSend(nil) }
                                          if client.pressing.contains(agent.session) { return Giphy.pressInAir }   // the computer's blocked()
