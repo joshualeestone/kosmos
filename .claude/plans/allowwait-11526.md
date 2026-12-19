@@ -7,11 +7,13 @@ retry. In the last 56 finished ios.yml runs I read (2026-12-17 to 12-19) that wa
 
 - A longer wait alone does not fix it: on hosted Macs (run 50489887806) the test failed once in three runs with a 20 s
   wait, and neither row had changed.
-- A probe (run 50497193135) recorded every touch the app's windows received. In 121 taps, 1 was lost. That tap reached the
-  app, in the right place, and iOS cancelled it 0.1 s later (touch phase "cancelled", not "ended"), so the button rightly
-  did nothing. The app stood still for 4.1 s just after. The next tap worked.
+- A probe (run 50497193135) recorded every touch the app's windows received. In 230 taps, 4 were lost. Each reached the
+  app, in the right place, and iOS cancelled it (touch phase "cancelled", not "ended"), so the button rightly did nothing.
+  Every tap that worked lasted under 0.07 s; every cancelled one over 0.16 s.
+- So a second probe (run 50510714447) asked whether Skip drops a longer press, which a person could meet. It does not: 21
+  presses of 0 to 0.8 s (0.04 to 0.81 s as the app saw them) all ended normally and all acted.
 
-So Skip never got a finished tap. The likely cause is the overloaded simulator. No app change.
+What cancelled the four is not known. A stalled hosted Mac is the likely cause. No app change.
 
 ## The change, in the test only
 
@@ -28,8 +30,9 @@ So Skip never got a finished tap. The likely cause is the overloaded simulator. 
 
 ## Weakest premise
 
-That the cancel comes from the simulator and not from something the app does. One cancelled touch was recorded, and the
-probe saw only touches, stalls and Skip's action, so it does not show what caused the cancel.
+That the cancel comes from the simulator and not from something the app does. Four cancelled touches were recorded, and
+neither probe shows what caused them. Two of the four were back to back, so one spare will not save every run; the
+runner's retry is still there for those.
 
 What the spare would hide: any fault that costs one tap in a run, such as a Skip that needs two taps in only one
 appearance, or one that loses the first tap after install. Before, the first failed both tries and the second was marked
