@@ -527,3 +527,53 @@ test('#10781 3a: with the hold off, latest is never asked', async () => {
   assert.deepEqual(s.asked, []);
   assert.equal(newerOf(r), null);
 });
+
+/* Slice 3b: Anthropic refused the held version (heldclaude.markRequired wrote required.json). */
+const MAN = (v) => ({ [v]: MANIFEST(v) });
+test('#10781 3b: a refused held version moves at once to latest when latest is high enough, with no 3-day wait', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  const ctl = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362') }));
+  assert.equal(ctl.why, hf.WHY.HAVE, 'CONTROL: before the refusal, nothing moves (the limit has not run 3 days)');
+  held.markRequired(r, '2.1.360');
+  const s = stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362') });
+  const out = await refresh(r, s);
+  assert.deepEqual([out.done, out.why, out.version, out.was, out.required, out.passed], [true, hf.WHY.REQUIRED, '2.1.362', '2.1.353', '2.1.360', '2.1.353'], JSON.stringify(out));
+  assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/latest`, `${hf.HOST}/2.1.362/manifest.json`, `${hf.HOST}/2.1.362/${KEY}/claude`]);
+  assert.equal(held.currentVersion(r), '2.1.362');
+  assert.equal(held.pick('/own/claude', { root: r }).copy, 'held', 'the next start runs the new held copy');
+});
+
+test('#10781 3b: the passed version is taken when it is high enough; the version asked for when latest is not', { skip: HOLD_OFFERED }, async () => {
+  const a = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(a, '2.1.360');
+  const sa = stand({ latest: '2.1.365', passed: { version: '2.1.361' }, manifestFor: MAN('2.1.361') });
+  assert.equal((await refresh(a, sa)).version, '2.1.361');
+  assert.equal(sa.asked.includes(`${hf.HOST}/latest`), false, 'a high-enough passed version needs no latest');
+  const b = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(b, '2.1.360');
+  const out = await refresh(b, stand({ latest: '2.1.358', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.360') }));
+  assert.equal(out.version, '2.1.360', 'latest below the ask (a stale answer) is never fetched');
+  const c = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(c, '2.1.360');
+  const oc = await refresh(c, stand({ latest: '2.1.362', passed: 'not json', manifestFor: MAN('2.1.362') }));
+  assert.deepEqual([oc.done, oc.version, oc.passedWhy], [true, '2.1.362', hf.WHY.BAD_PASSED], 'an unusable passed file does not stop it');
+});
+
+test('#10781 3b: once the held version is at or above the ask, the record goes and the refresh is ordinary again', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.360', versions: ['2.1.360'] });
+  fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date(0).toISOString() }));
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.360' } }));
+  assert.equal(out.why, hf.WHY.HAVE);
+  assert.equal(fs.existsSync(path.join(r, 'required.json')), false);
+});
+
+test('#10781 3b: a failed required download keeps the agents on the person\'s own copy, and is tried again', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '2.1.360');
+  const out = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362'), programStatus: 500 }));
+  assert.equal(out.done, false);
+  assert.equal(held.currentVersion(r), '2.1.353');
+  assert.equal(held.pick('/own/claude', { root: r }).why, held.WHY.BELOW_REQUIRED);
+  const again = await refresh(r, stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestFor: MAN('2.1.362') }));
+  assert.equal(again.why, hf.WHY.REQUIRED);
+});
