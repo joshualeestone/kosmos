@@ -134,8 +134,33 @@ final class DesignShotsUITests: XCTestCase {
             }
             let pic = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'GIF for' OR label BEGINSWITH 'GIF: '")).firstMatch
             XCTAssertTrue(pic.exists, "no picture in the preview")
-            XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
-            keep(app, largest ? "11478-giphy-preview-largest" : "11478-giphy-preview", dark: dark)
+            guard largest else {
+                XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
+                keep(app, "11478-giphy-preview", dark: dark)
+                app.terminate()
+                continue
+            }
+            // kosmos#11505 (Mona Lisa, 12-18), at the largest size: the keyboard went away as the preview opened, the GIF is in
+            // view above Send without scrolling, and "Showing a GIF for ..." (which repeats the buttons) is not drawn.
+            let away = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
+            XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 5), .completed, "the keyboard stayed up at the largest text size")
+            let header: CGFloat = 64   // below the conversation's header and the status bar
+            XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
+            XCTAssertLessThanOrEqual(pic.frame.maxY, app.buttons["giphy-send"].frame.minY, "the GIF is not above Send")
+            XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                           "the line repeating the buttons is drawn at the largest size")
+            keep(app, "11478-giphy-preview-largest", dark: dark)
+            // A tap on the box brings the keyboard back; the card then scrolls above its buttons, which stay whole above the box.
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard did not come back")
+            Thread.sleep(forTimeInterval: 1.0)
+            for id in ["giphy-send", "giphy-shuffle", "giphy-cancel"] {
+                let b = app.buttons[id].frame
+                XCTAssertGreaterThanOrEqual(b.height, 44, "\(id) is under 44 pt tall")
+                XCTAssertGreaterThanOrEqual(b.minY, header, "\(id) is above the screen with the keyboard back")
+                XCTAssertLessThanOrEqual(b.maxY, box.frame.minY + 0.5, "\(id) is behind the box with the keyboard back")
+            }
+            keep(app, "11478-giphy-preview-largest-typing", dark: dark)
             app.terminate()
         }
     }

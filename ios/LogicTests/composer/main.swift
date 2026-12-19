@@ -80,13 +80,13 @@ check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, g
       && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
       && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }"),
       "ChatView: the blank check stands down under an open GIF preview, and looks again when it closes")
-check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).frame(minHeight: 30) }"),
+check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).padding(.vertical, 4).frame(minHeight: 30) }"),
       "GiphyPreview: Send's label is the card colour, readable on the dark mode's light fill")
 // Mona's review (12-18), as the computer's preview on a phone (#10648): the three buttons are 44 pt tall (a 30 pt label inside
 // the bordered styles' 7 pt above and below), side by side only when their words fit, and the conversation says whether the
 // keyboard is up, so the picture is smaller then.
 let preview = code("GiphyPreview")
-check(preview.contains("Text(\"Shuffle\").frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").frame(minHeight: 30)")
+check(preview.contains("Text(\"Shuffle\").padding(.vertical, 4).frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").padding(.vertical, 4).frame(minHeight: 30)")
       && !preview.contains("Button(\"Shuffle\")") && !preview.contains("Button(\"Cancel\")"),
       "GiphyPreview: Shuffle and Cancel are 44 pt tall, as Send")
 check(preview.contains("ViewThatFits(in: .horizontal) {\n                HStack(spacing: 8) { buttons }\n                VStack(alignment: .leading, spacing: 8) { buttons }"),
@@ -245,6 +245,15 @@ do {
           && previewView.contains(".accessibilityLabel(Giphy.attribution)")
           && !previewView.contains("Text(Giphy.attribution)"),
           "GiphyPreview shows the creator's line and GIPHY's mark (read as its words), not the words as text")
+    // Mona Lisa (12-18), the largest text sizes on a small phone: the keyboard goes as the preview opens, the card falls back to
+    // scrolling above whole buttons, the credit wraps, and the line that repeats the buttons is left to VoiceOver.
+    check(code("ChatView").contains("if typeSize.isAccessibilitySize { composerFocused = false }\n            giphyWords = words")
+          && code("RoomView").contains("if typeSize.isAccessibilitySize { typing = false }\n            giphyWords = words"),
+          "both conversations put the keyboard away as a preview opens at the accessibility sizes")
+    check(previewView.contains("ViewThatFits(in: .vertical) {") && previewView.contains("ScrollView {")
+          && previewView.contains("if typeSize.isAccessibilitySize && line == Giphy.showing(words) {")
+          && previewView.contains("Text(by).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)"),
+          "GiphyPreview: scrolls above its buttons when too tall, wraps the credit, and draws no repeat of the buttons at the largest sizes")
     check(boardPage.contains("from.textContent = body.gif.user ? 'by ' + body.gif.user : '';"), "the computer's creator line is the same words")
     let withUser = Data(#"{"ok":true,"gif":{"id":"a","title":"","user":"dana_k","preview":{"src":"/api/gifs/image?url=x","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
     let gUser: String = { if case .gif(let x) = Giphy.found(status: 200, data: withUser) { return x.user }; return "?" }()

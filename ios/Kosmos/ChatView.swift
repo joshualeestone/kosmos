@@ -2270,6 +2270,9 @@ struct ChatView: View {
             client.drafts[agent.session] = nil
             // An open Reply stays open above the box, as on the computer, and the GIF answers it if it is still open at Send.
             giphySession = UUID()
+            // kosmos#11505 (Mona Lisa, 12-18): at the accessibility text sizes the keyboard goes away as the preview opens, so the
+            // card has the room to show its GIF and buttons; nothing needs typing then, and a tap on the box brings it back.
+            if typeSize.isAccessibilitySize { composerFocused = false }
             giphyWords = words
             return
         }

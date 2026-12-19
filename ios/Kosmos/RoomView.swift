@@ -2709,6 +2709,9 @@ struct RoomView: View {
             dictation.stop()   // kosmos#7268, as a post: before the box is cleared, so no late result brings the words back
             draft = ""; replyMention = nil
             giphySession = UUID()
+            // kosmos#11505 (Mona Lisa, 12-18): at the accessibility text sizes the keyboard goes away as the preview opens, so the
+            // card has the room to show its GIF and buttons; nothing needs typing then, and a tap on the box brings it back.
+            if typeSize.isAccessibilitySize { typing = false }
             giphyWords = words
             return
         }
