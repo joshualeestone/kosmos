@@ -2,21 +2,21 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldfetch-10781
-diff_hash: 31777f4bfcb49ee73fa2a609e60ba4c0b3082391bdfe5ce207e1cd77fb6e9ad0
+diff_hash: 08e7f399b98fd9e8c6b3601d994469e63be54cfcf840a52aaaa1d626b853ead4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-17T04:58:22Z
-iterations: 9
+timestamp: 2026-12-19T00:51:40Z
+iterations: 12
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
-**Converged:** Yes, at iteration 9. The first 8 rounds stopped at the fleet's 8-round cap with round 8's two WARNINGs fixed in 82bf53c583 but not re-reviewed. After CI, commit 2480293850 moved the 3-line heldfetch start() hook about 30 lines down inside start() (server.orgenroll-5531 reads only start()'s first 4000 characters). Baron's pool rule asked for one blind round on that move (m15962); round 9 reviewed the whole diff with the move in focus and raised no BLOCKER, WARNING or CONVENTION.
+**Iterations:** 12
+**Converged:** Yes, at iteration 12 (iterations 10 to 12 follow the 2026-12-18 rebase, below). First converged at iteration 9. The first 8 rounds stopped at the fleet's 8-round cap with round 8's two WARNINGs fixed in 82bf53c583 but not re-reviewed. After CI, commit 2480293850 moved the 3-line heldfetch start() hook about 30 lines down inside start() (server.orgenroll-5531 reads only start()'s first 4000 characters). Baron's pool rule asked for one blind round on that move (m15962); round 9 reviewed the whole diff with the move in focus and raised no BLOCKER, WARNING or CONVENTION.
 **Total findings:** 1 BLOCKER, 28 WARNINGs, 0 CONVENTIONs, plus NITs
 **Fixed:** all BLOCKERs and WARNINGs | **Deferred:** 0 | **Asked (awaiting user):** 0
-**Stacked:** this branch sits on heldclaude-10781 (PR #10811, converged separately). Its diff against origin/main includes slice 1, so the hash covers both; the reviewers were told to review heldclaude-10781...HEAD and read slice 1 as context.
+**Was stacked (until the 2026-12-18 rebase):** this branch sat on heldclaude-10781 (PR #10811, converged separately). Its diff against origin/main includes slice 1, so the hash covers both; the reviewers were told to review heldclaude-10781...HEAD and read slice 1 as context.
 **Validation:** pre-pr PASSED on HEAD 82bf53c583 (hash 06a50f9ff834, 190 test files and the gates); repo-wide lints 715 pass, 0 fail; focused suites 29/29.
 
 ### Per-Iteration Breakdown
@@ -114,3 +114,42 @@ None.
 - [STRENGTH] every test that reads start()'s source was found and run: server.orgenroll-5531 43/43, engine/heldfetch-10781 16/16.
 **Converged** - no new actionable findings.
 
+## After the rebase onto main (2026-12-18)
+
+Slice 1 merged in reworked form, so the branch was rebased with `git rebase --onto origin/main b3ca10aef5`, which replays only slice 2a's 12 commits and drops the pre-rebase slice 1 commits. One conflict, in server.js start(): main had added the kosmos#11488 sweepUnnamed timer at the same place. Both blocks were kept, sweepUnnamed first. The diff is now slice 2a alone (engine/heldfetch.js, its test, a header line and a `saveText` export in engine/heldclaude.js, three lines in server.js, the plan). Focused tests after the rebase: heldfetch 16/16, heldclaude.supervisor 13/13, server.orgenroll-5531 43/43. Validation and audit passed after each fix commit.
+
+#### Iteration 10
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] engine/heldfetch.js:6-9: the header said every URL is a constant host, but the passed file follows redirects --> FIXED (9fba60ccc9): the header now says which two URLs refuse redirects and that the passed file follows them
+- [WARNING] engine/heldfetch.js:121-130: on Linux the downloaded program runs once (--version) after only the manifest checksum --> DEFERRED: a documented trade-off in the plan's trust section; it runs with an empty home, DISABLE_AUTOUPDATER=1 and a 60 s timeout, and a compromise of Anthropic's download host is outside this slice
+- [NIT] engine/heldfetch.js:11-12: header lines past the wrap width --> fixed with the header rewrap (9fba60ccc9)
+- [NIT] .claude/plans/heldfetch-10781.md:3: still said "Stacked on slice 1" --> fixed (9fba60ccc9)
+- [NIT] engine/heldfetch.js:166-178: two boards sharing one held root could sweep each other's download (60 s idle limit against a 30 min window)
+- [NIT] engine/heldfetch-10781.test.js:278-281: the start() wiring test is a source regex (the repo's existing pattern)
+
+#### Iteration 11
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] engine/heldfetch.js:57-82: a report without glibcVersionRuntime was taken as musl, unlike connect.detectMusl, which also needs musl's loader; on a glibc Linux running such a Node it would fetch the musl build and fail daily --> FIXED (6ce2b3c663): platformKey now asks connect.detectMusl, the rule the install path uses
+- [WARNING] engine/heldfetch.js:113: the comment and plan claimed "never off https", but only the final address is checked --> FIXED (6ce2b3c663): both claims narrowed to what the code does
+- [NIT] engine/heldfetch.js:214: a file opened after a stall was never closed --> FIXED (6ce2b3c663): closed when the download had already stalled
+- [NIT] engine/heldfetch.js:12-14 and plan: "each refresh writes refresh.json" was not true of the off and waiting returns --> FIXED (6ce2b3c663): both now say which refreshes leave the last file
+- [NIT] engine/heldfetch.js:189-197: attempts resets when a different failure comes in between
+- [NIT] engine/heldfetch.js:310-318: a second start() call keeps the first opts
+- [NIT] engine/heldfetch-10781.test.js:278-281: source-regex wiring test (as iteration 10)
+
+#### Iteration 12
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings:** 1 ([WARNING] engine/heldfetch.js startsHere: the Linux --version run is unsandboxed; same concern and place as iteration 10's deferred WARNING)
+- [NIT] engine/heldfetch-10781.test.js:233,237: two assertion messages read opposite to what they assert
+- [NIT] engine/heldfetch-10781.test.js:17: HOLD_OFFERED names the skip reason for where the hold is not offered
+- [NIT] engine/heldfetch-10781.test.js:277-280: source-regex wiring test (as iterations 10, 11)
+- [NIT] engine/heldfetch.js:276-277: the lasting-failure wait relies on the note being version-keyed, which no comment says
+- [STRENGTH] the passed file can only choose a released version; host, platform and checksum come from constants and Anthropic's manifest
+- [STRENGTH] download, check, sign check on a Mac, start once, rename, then current written atomically, with the hold re-checked before the rename
+**Converged** - no new actionable findings.
