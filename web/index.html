@@ -18239,7 +18239,7 @@ window.kosmosMeasureScrollbarWidth();
         <h2 id="mk-team-title" tabindex="-1"></h2>
         <p class="mkd-by" id="mkd-by"></p>
         <p class="mkd-blurb" id="mk-team-blurb"></p>
-        <div class="mkd-act"><button class="btn uprime" id="mk-add" type="button">Add this team</button><span class="mk-tag" id="mkd-plus" hidden>Comes with Kosmos+</span></div>
+        <div class="mkd-act"><button class="btn uprime" id="mk-add" type="button" aria-describedby="mkd-caution">Add this team</button><span class="mk-tag" id="mkd-plus" hidden>Comes with Kosmos+</span></div>
       </div>
     </header>
     <p class="mkd-limit" id="mkd-caution" hidden></p>
@@ -74066,7 +74066,7 @@ function chooseCreatePath(path, how) {
   if (path === 'team' && MARKET_ON && how !== 'scratch') {   // kosmos#10403
     // A fresh open from the Team card starts with every team shown; Back from a team or from scratch keeps the filter.
     document.getElementById('mk-wf-only').checked = false;
-    MARKET_ROLES_ASKED = false;
+    MARKET_ROLES_ASKED = false; marketSideTop();
     MARKET_VIEW = null; MARKET_SIDE = 'teams';   // kosmos#11093, #11471: a fresh open starts on Discover, Teams. Adding an agent keeps both, for Back
     marketBackLabel();
     openMarketplace(); return;
@@ -74087,7 +74087,7 @@ function chooseCreatePath(path, how) {
   loadRoles(path === 'swarm' ? 'list' : 'pm');
 }
 
-/* kosmos#10403 slice B: the team marketplace. MARKET_ON is read each time New Agent opens (openCreate, a kept form
+/* kosmos#10403 slice B: the team marketplace. MARKET_ON is read at start-up and each time New Agent opens (openCreate, a kept form
    in createEnter, and the /?tab=create start-up: kosmos#11113), and the Team tile decides from it synchronously:
    until the answer is in, and whenever it cannot be read, the switch is off and the tile goes to the Team step
    exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
@@ -74363,10 +74363,11 @@ function marketSayFailed() {
 /* kosmos#11471: some, or all, of the ready-made agents are missing because they could not be downloaded. Said where single
    agents are listed, with the same way out; nothing is said while they are still being read. */
 function marketSayRoles(none) {
-  if (!none && (MARKET_ROLES_READING || (ROLES && ROLES.length && ROLES_COMPLETE))) { marketSay(''); return; }
+  const faces = MARKET_MODULES !== null, all = Boolean(ROLES && ROLES.length && ROLES_COMPLETE);   // two reads: the agents with a face come with the teams
+  if (!none && (MARKET_ROLES_READING || SEEDED_READING || (all && faces))) { marketSay(''); return; }
   marketSay('Kosmos could not load ' + (none ? 'the' : 'all the') + ' ready-made agents. Check this computer is online, then try again.', { text: 'Try again', run: () => {
     marketReadRoles(true);
-    document.getElementById('cstep-market-title').focus();
+    if (MARKET_MODULES === null) openMarketplace(); else document.getElementById('cstep-market-title').focus();
   } });
 }
 /* The workflow filter left nothing to show: the button turns it off. */
@@ -74529,7 +74530,7 @@ function paintMarketplace() {
     document.getElementById('mk-list').innerHTML = MARKET_VIEW.singles
       ? cats.map((c) => { const of = marketSingles(c, MARKET_MODULES); return marketShelf('c:' + c.name, c.name, '', '<div class="mk-rows">' + of.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', of.length > 6); }).join('')
       : '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
-    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (MARKET_ROLES_READING) marketSay('Loading the agents...'); else if (ROLES && ROLES.length && ROLES_COMPLETE) marketSay('Nothing here yet.'); else marketSayRoles(true);
+    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (MARKET_ROLES_READING || SEEDED_READING) marketSay('Loading the agents...'); else if (ROLES && ROLES.length && ROLES_COMPLETE && MARKET_MODULES !== null) marketSay('Nothing here yet.'); else marketSayRoles(true);
     return;
   }
   if (MARKET_VIEW) {
@@ -74615,12 +74616,17 @@ document.getElementById('mk-side').addEventListener('click', (e) => {
 /* kosmos#11471: the person left the store for a build, import or setup screen, and where that screen's Back returns:
    { text, go }, with role set when it is an agent's own page, which the setup screen's Back goes to as well. */
 let MARKET_RETURN = null;
+/* Another side's categories, or a fresh open, start at their first: down the column, or along the row on a phone. */
+function marketSideTop() {
+  const side = document.getElementById('mk-side'), cats = side.querySelector('.mk-cats');
+  side.scrollLeft = 0; if (cats) cats.scrollTop = 0;
+}
 function marketLeave() { MARKET_RETURN = { text: marketPlace(), go: () => { chooseCreatePath('team', 'back'); } }; }
 document.getElementById('mk-switch').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-mode]');
   if (!b || b.dataset.mode === MARKET_SIDE) return;
   MARKET_SIDE = b.dataset.mode;
-  document.querySelector('#mk-side .mk-cats').scrollTop = 0;   // another list starts at its top
+  marketSideTop();
   marketGo(null, b);   // the keyboard stays on the switch
 });
 /* kosmos#11471: a ready-made role's own page, in the store's frame: what it does, how it starts, Add this agent. */
@@ -74692,16 +74698,22 @@ function marketRepaint() {
 }
 async function openMarketplace(focusOn) {
   cstep('market');
+  marketBackLabel();   // the list may have changed on the way here (a build started from a category)
   marketFlowShow(document.getElementById('mkd-flow'), '');   // the team page's lane, and its watcher, go with it
   const gen = ++SEEDED_GEN;
   // kosmos#10432: also read again when the Team screen read the teams first, which never asks for the modules.
   if (!SEEDED_TEAMS || SEEDED_STALE || MARKET_MODULES === null) {
     SEEDED_STALE = false;
     SEEDED_READING = gen;
-    paintMarketSide(seededTeamGroups(SEEDED_TEAMS || []));   // kosmos#11471: build and import do not wait for the list
-    marketSay('Loading the teams...');
-    document.getElementById('mk-list').innerHTML = '';
-    document.getElementById('cstep-market-title').focus();
+    // kosmos#11471: build and import do not wait for the list, nor do the single agents already held.
+    if (MARKET_VIEW && (MARKET_VIEW.cat || MARKET_VIEW.singles)) paintMarketplace();
+    else {
+      paintMarketSide(seededTeamGroups(SEEDED_TEAMS || []));
+      marketSay('Loading the teams...');
+      document.getElementById('mk-list').innerHTML = '';
+    }
+    const title = document.getElementById('cstep-market-title'), view = MARKET_VIEW;
+    title.focus();
     marketReadRoles();
     try {
       const data = await seededAnswer(await fetch('/api/teams/seeded?modules=1', { cache: 'no-store' }));
@@ -74717,7 +74729,8 @@ async function openMarketplace(focusOn) {
     }
     if (SEEDED_READING === gen) SEEDED_READING = 0;
     if (gen !== SEEDED_GEN || document.getElementById('cstep-market').hidden) return;
-    if (document.querySelector('#cstep-market .mk-sidecol').contains(document.activeElement)) { marketRepaint(); return; }   // already using the column
+    // The person has already moved on, to another list or a button: draw it under them and leave them there.
+    if (MARKET_VIEW !== view || (document.activeElement !== title && document.getElementById('cstep-market').contains(document.activeElement))) { marketRepaint(); return; }
   }
   paintMarketplace();
   marketReadRoles();
@@ -75019,7 +75032,7 @@ async function openMarketTeam(key) {
   MARKET_PLUS = null;
   cstep('marketteam');
   document.getElementById('mkd-about').textContent = t.kind === 'module' ? 'About this agent' : 'About this team'; document.getElementById('mkd-about').hidden = false;   // a role's page says How it starts
-  document.getElementById('mkd-caution').hidden = true;
+  document.getElementById('mkd-caution').hidden = true; document.getElementById('mkd-caution').textContent = '';   // it also describes Add
   document.getElementById('mkd-stats').hidden = false; document.getElementById('mkd-shots').hidden = false;
   const gen = ++SEEDED_GEN;
   document.getElementById('mk-team-icon').innerHTML = marketApp(t);
@@ -75093,7 +75106,8 @@ document.getElementById('mk-list').addEventListener('click', (e) => {
   const all = e.target.closest('.mk-all');
   if (all) {
     const id = all.dataset.all || '';
-    if (id === 'singles') { MARKET_SIDE = 'single'; marketGo({ singles: true }); return; }
+    MARKET_SIDE = id === 'singles' || id.startsWith('c:') ? 'single' : 'teams';   // the column is the one the list belongs to
+    if (id === 'singles') { marketGo({ singles: true }); return; }
     marketGo(id.startsWith('g:') ? { group: id.slice(2) } : (id.startsWith('c:') ? { cat: id.slice(2) } : { shelf: id })); return;
   }
   const dot = e.target.closest('.mk-dots button');
@@ -75472,7 +75486,7 @@ function buildPicker() {
      else, that's fine" -- so this is a decision, not an oversight. What is NOT
      covered by it: a role's LIMIT on what it reaches, which is a disclosure
      rather than a description. It is said under the menu on this screen (#pick-limit, paintPickLimit), the
-     ONLY place it is shown before the agent exists; on the swarm path only a professional-advice disclaimer (#4871). */
+     ONLY place it is shown before the agent exists, with the agent's page in the marketplace (kosmos#11471); on the swarm path only a professional-advice disclaimer (#4871). */
   updateRecPill();
   paintRoleMenu();
   document.getElementById('pick-list').hidden = false;
@@ -77436,10 +77450,9 @@ document.getElementById('role-next').addEventListener('click', () => {
   // different template and resets the form on purpose.
   // ⚠️ THIS USED TO SAY "Back then Next", and that button was deleted on
   // 2026-08-19, so the flow the comment described no longer exists. The
-  // preservation itself still does, reached now only by `create-go`'s
-  // defensive `cstep('role')` bail-out. Kept rather than deleted: it is the
-  // behaviour that makes that bail-out safe, and it is what a restored Back
-  // button would rely on.
+  // preservation itself still does: `create-go`'s defensive `cstep('role')`
+  // bail-out relies on it, and so does an agent's page in the marketplace,
+  // where Back and then Add this agent returns to the same setup (kosmos#11471).
   const roleChanged = FILLED_ROLE !== PICKED;
   refillDetails(roleChanged);
   if (roleChanged) loadCreateExtras();
