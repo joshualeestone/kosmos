@@ -231,6 +231,12 @@ struct NewAgentView: View {
 
     private func choose(_ kind: NewAgent.Kind) {
         fromMarket = false
+        // kosmos#11471: an imported file's words are not a hand-built agent's or a swarm's.
+        if fromImport {
+            fromImport = false
+            draft.name = ""; draft.label = ""; draft.ownWords = ""; draft.jobWords = ""; draft.ownFull = false
+            draft.roleKey = nil; providerTouched = false; pickGoneWhy = nil; settlePicker()
+        }
         if kind == .team {
             draft.kind = .single   // a team is never a swarm; only its model is read from the draft
             path = [.team]

@@ -184,7 +184,7 @@ struct MarketHome: View {
             HStack {
                 header(row.title)
                 Spacer()
-                if row.kind == "modules" {
+                if row.kind == "modules" && side == .teams {
                     Button(Market.Words.seeAll) { side = .single }.font(.footnote).accessibilityIdentifier("market-see-all")
                 }
             }
