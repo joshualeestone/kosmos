@@ -1,0 +1,19 @@
+# claudefollow-200: the claude-follow read answers "nothing to choose" for an agent with no job (kosmos-CARDNUM)
+
+## Finished looks like
+An agent page whose agent has no job on this computer logs no console error from the "Use your own Claude Code" switch read, the switch stays hidden, and render-thread passes without the #11537 exemption.
+
+## Why
+The 0.8.67 cut went red: GET /api/agent/<name>/claude-follow answered 404 for an agent with no job, and every agent page asks, so every such page logged a failed-resource error. #11537 exempted it in render-thread so 0.8.67 could ship (Splinter's follow-up, 09:39).
+
+## Change
+- server.js: a GET for a name with no job answers 200 { offered: false, on: false }. A POST for it keeps its 404.
+- render-thread.js: the claude-follow exemption, its five controls and its header paragraph are removed; mara's page now asserts the 200 nothing-to-choose answer and the hidden row. The console guard fails a 404 on that route like any other.
+- server.heldfollow-10781.test.js: the unknown-agent and world-session arms read 200 offered:false for a GET (with a control that an agent with a job is offered), and 404 for a POST.
+
+## Rejected
+- The page not asking when there is no job: the page cannot know without asking.
+- Keeping the 404 and suppressing it in the page: a browser logs any 4xx on a resource, so the page cannot hide it.
+
+## Weakest premise
+That nothing reads the GET 404 as "no such agent". No CLI uses the route (searched origin/main); the page treats any non-ok answer and offered:false the same way (hidden row).
