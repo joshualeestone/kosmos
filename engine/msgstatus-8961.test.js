@@ -316,3 +316,62 @@ test('#9637: with the same send id twice (a restart mid-send), the newest row is
   const s = status(SID, { rows, history: () => [], sessionOf: (n) => n, asker: 'leo' });
   assert.equal(s.id, 'm11');
 });
+
+/* kosmos#11533: an unknown about a colleague's own question or block says which, since when, and a block's short label. */
+const wait11533 = (state, t, extra) => ({ state, at: ms(t), by: 'agent', ...extra });
+
+test('#11533 a standing block is named, with its label and since when', () => {
+  const s = run([sent()], [end(-60), wait11533('blocked', -10, { on: 'vendor key', because: 'PRIVATE words', owner: 'PRIVATE owner' })]);
+  assert.deepEqual(s.wait, { kind: 'block', since: at(-10), standing: true, on: 'vendor key' });
+  assert.equal(s.waitStanding, true);
+  assert.equal(sentence(s), 'Kosmos cannot tell whether mara read message m10: mara has a block of its own (on: vendor key) standing since '
+    + at(-10) + ', and while one stands its turn reports are not recorded.');
+  assert.doesNotMatch(JSON.stringify(s), /PRIVATE/);
+});
+
+test('#11533 a standing question says it waits on its person, and never its words or label', () => {
+  const s = run([sent()], [end(-60), wait11533('needs_you', -10, { because: 'PRIVATE question', on: 'PRIVATE label', owner: 'PRIVATE owner' })]);
+  assert.deepEqual(s.wait, { kind: 'question', since: at(-10), standing: true });
+  assert.match(sentence(s), /mara has a question of its own for its person standing since /);
+  assert.doesNotMatch(JSON.stringify(s) + sentence(s), /PRIVATE/);
+});
+
+test('#11533 a wait that has ended is told as ended, with both times', () => {
+  const s = run([sent()], [end(-60), wait11533('blocked', -10, { on: 'a deploy' }), { state: 'idle', at: ms(4), by: 'operator' }, beat(8), beat(12)]);
+  assert.deepEqual(s.wait, { kind: 'block', since: at(-10), standing: false, until: at(4), on: 'a deploy' });
+  assert.match(sentence(s), /mara had a block of its own \(on: a deploy\) standing from .* until /);
+});
+
+test('#11533 said again it is one wait from its first time with its newest label; another state, or a break, starts a new one', () => {
+  const one = run([sent()], [end(-60), wait11533('blocked', -50, { on: 'first' }), wait11533('blocked', 5, { on: 'second' })]);
+  assert.deepEqual([one.wait.since, one.wait.on], [at(-50), 'second']);
+  const turned = run([sent()], [end(-60), wait11533('blocked', -50, { on: 'first' }), wait11533('needs_you', 5)]);
+  assert.deepEqual(turned.wait, { kind: 'question', since: at(5), standing: true });
+  const broken = run([sent()], [wait11533('blocked', -50, { on: 'first' }), { state: 'working', at: ms(-40), by: 'agent' }, wait11533('blocked', 5)]);
+  assert.deepEqual(broken.wait, { kind: 'block', since: at(5), standing: true });
+});
+
+test('#11533 a label is one line, short, masked, and holds no quote or backslash', () => {
+  const key = 'sk-' + 'ant-' + 'api03-' + 'Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z'.repeat(2);
+  const on = (v) => run([sent()], [wait11533('blocked', -5, { on: v })]);
+  assert.doesNotMatch(sentence(on('the key ' + key)), /Ab3dEf6hIj9kLm2n/);
+  assert.doesNotMatch(sentence(on('a "quoted" \\ label\nnext\u2028line')), /["\\\n\u2028]/);
+  const long = on('word '.repeat(60));
+  assert.ok(long.wait.on.length <= 80 && long.wait.on.endsWith('...'), long.wait.on);
+  for (const v of ['', '   ', undefined, 7]) assert.equal('on' in on(v).wait, false, String(v));
+});
+
+test('#11533 something it sent after the message arrived says it has worked since, with a time and nothing else', () => {
+  const hist = [end(-60), wait11533('needs_you', -10)];
+  const post = (s, from, extra) => ({ kind: 'post', id: 'm11', project: 'p', from, to: ['kai'], text: 'PRIVATE post', at: at(s), ...extra });
+  const s = run([sent(), post(30, 'mara'), post(50, 'mara', { id: 'm12' })], hist);
+  assert.equal(s.sentSince, at(50));
+  assert.match(sentence(s), new RegExp('It sent another message or post at ' + at(50).replace(/\./g, '\\.') + ', after yours arrived, so it has been working since\\.$'));
+  assert.doesNotMatch(JSON.stringify(s) + sentence(s), /PRIVATE|kai/);
+  // Before the message, by somebody else, or a row that is not something it sent: nothing is said.
+  for (const r of [post(-5, 'mara'), post(30, 'kai'), { kind: 'held-delivered', of: 'm3', from: 'mara', to: 'kai', at: at(30), state: 'placed' }]) {
+    const n = run([sent(), r], hist);
+    assert.equal('sentSince' in n, false, JSON.stringify(r));
+    assert.doesNotMatch(sentence(n), /has been working/);
+  }
+});

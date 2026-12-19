@@ -271,3 +271,47 @@ test('#9637 both CLIs check a message by its send id', async () => {
   assert.equal((await cli(['--status', SID.slice(1)])).code, 2);
   assert.equal((await cli(['--status', SID.toUpperCase()])).code, 2);
 });
+
+/* kosmos#11533: a colleague's own block or question, recorded as `kosmos report` records it, reaches the sender as a
+   kind, a time and (a block) its label, through the route and both CLIs, and its private words never do. */
+test('#11533 both CLIs say a colleague is blocked, on what and since when, and never a question\'s words', async () => {
+  const winRun = async (argv) => {
+    const out = [];
+    const hk = { resolveUrl: () => base, readBoardToken: () => null, agentToken: (e) => e.KOSMOS_AGENT_TOKEN };
+    const code = await require('./tools/windows/kosmos-cli.js').main(argv, { env: { KOSMOS_AGENT_TOKEN: tokens.writer }, hook: hk, url: base,
+      out: (x) => out.push(x), err: (x) => out.push(x) });
+    return { code, text: out.join('\n') };
+  };
+  const macRun = (argv) => run('bash', [path.join(__dirname, 'install', 'kosmos'), ...argv], { timeout: 30000,
+    env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME, KOSMOS_HOME: HOME, KOSMOS_PORT: String(server.address().port), TMPDIR: os.tmpdir(),
+      AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'), KOSMOS_AGENT_TOKEN: tokens.writer } })
+    .then((r) => ({ code: 0, text: r.stdout + r.stderr }), (e) => ({ code: e.code, text: String(e.stdout) + String(e.stderr) }));
+  const clis = process.platform === 'win32' ? [winRun] : [winRun, macRun];
+  try {
+    assert.equal(selfreport.record('mara', { state: 'blocked', because: 'PRIVATE why', on: 'the "vendor" key', owner: 'PRIVATE owner' }).recorded, true);
+    await tick();
+    const id = await send('writer', 'mara', 'are you there?');
+    let r = await post('/api/msg/status', 'writer', { id });
+    assert.equal(r.json.status, 'unknown', JSON.stringify(r.json));
+    assert.equal(r.json.wait.on, "the 'vendor' key", JSON.stringify(r.json));
+    assert.doesNotMatch(JSON.stringify(r.json), /PRIVATE/);
+    for (const cli of clis) {
+      const got = await cli(['msg', '--status', id]);
+      assert.equal(got.code, 0, got.text);
+      assert.match(got.text, /mara has a block of its own \(on: the 'vendor' key\) standing since \d{4}-.*Z, and while one stands/);
+    }
+    await tick();
+    assert.equal(selfreport.record('mara', { state: 'needs_you', because: 'PRIVATE question', on: 'PRIVATE label' }).recorded, true);
+    await tick();
+    await send('mara', 'kai', 'PRIVATE words to kai');
+    r = await post('/api/msg/status', 'writer', { id });
+    assert.equal(r.json.wait.kind, 'question', JSON.stringify(r.json));
+    assert.doesNotMatch(JSON.stringify(r.json), /PRIVATE/);
+    for (const cli of clis) {
+      const got = await cli(['msg', '--status', id]);
+      assert.equal(got.code, 0, got.text);
+      assert.match(got.text, /mara has a question of its own for its person standing since .* It sent another message or post at .*, after yours arrived, so it has been working since\./);
+      assert.doesNotMatch(got.text, /PRIVATE/);
+    }
+  } finally { assert.equal(selfreport.record('mara', { state: 'idle', because: 'done' }).recorded, true); }
+});
