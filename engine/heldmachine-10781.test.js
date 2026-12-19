@@ -27,6 +27,7 @@ let n = 0;
 function board({ on = true, held: h = 0, own = 0, note = null } = {}) {
   const r = path.join(SANDBOX, 'b' + (n++), held.DIR);
   fs.mkdirSync(path.join(r, '2.1.353'), { recursive: true });
+  fs.writeFileSync(path.join(r, '2.1.353', 'claude'), '#!/bin/sh\n', { mode: 0o755 });   // a runnable program, so pick starts the held copy
   fs.writeFileSync(path.join(r, 'settings.json'), JSON.stringify({ on }));
   fs.writeFileSync(path.join(r, 'current'), '2.1.353\n');
   for (let i = 0; i < h; i++) held.record('held' + i, { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: r });
@@ -171,11 +172,36 @@ test('quiet failures neither add to the streak nor end it, and a quiet last resu
 
 test('the design shots show the engine\'s own words', { skip: HOLD_OFFERED }, () => {
   const shots = fs.readFileSync(path.join(__dirname, '..', 'docs', 'browser-checks', 'mobile-shots.js'), 'utf8');
-  const at = (r, v) => { fs.writeFileSync(path.join(r, 'current'), v + '\n'); fs.mkdirSync(path.join(r, v), { recursive: true }); return r; };
+  const at = (r, v) => { fs.writeFileSync(path.join(r, 'current'), v + '\n'); fs.mkdirSync(path.join(r, v), { recursive: true }); fs.writeFileSync(path.join(r, v, 'claude'), '#!/bin/sh\n', { mode: 0o755 }); return r; };
   const words = [
     row(at(board({ held: 1, note: { at: ago(2), done: true, why: 'hold-limit', version: '2.1.362' } }), '2.1.362')).detail,
     row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3 } })).detail,
     row(board({ held: 1, note: { at: ago(1), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 3, failing: 3 } })).detail,
   ];
   for (const w of words) assert.ok(shots.includes(w.replace(/'/g, "\\'")), 'the shots carry: ' + w);
+});
+
+test('the words follow what the next agent start really gets: the person\'s own copy while the held one is missing, damaged or below what Anthropic requires', { skip: HOLD_OFFERED }, () => {
+  const ok = { at: ago(1), done: false, why: 'already-held' };
+  const control = board({ held: 1, note: ok });
+  assert.strictEqual(held.pick('', { root: control }).copy, 'held', 'CONTROL: the fixture\'s program is runnable, so starts get the held copy');
+  assert.strictEqual(row(control).detail, FINE);
+  const gone = board({ held: 1, note: ok }); fs.unlinkSync(path.join(gone, '2.1.353', 'claude'));
+  assert.deepStrictEqual([row(gone).state, row(gone).detail], ['ok', 'Kosmos\'s own copy of Claude Code is missing or damaged, so your agents use yours until it is put back.']);
+  const broken = board({ held: 1, note: ok }); fs.chmodSync(path.join(broken, '2.1.353', 'claude'), 0o644);
+  assert.strictEqual(row(broken).detail, row(gone).detail, 'present but not runnable');
+  const below = board({ held: 1, note: { at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 1 } });
+  fs.writeFileSync(path.join(below, 'required.json'), JSON.stringify({ version: '2.1.360', at: new Date().toISOString() }));
+  assert.strictEqual(held.pick('', { root: below }).copy, 'own', 'CONTROL: pick sends starts to the person\'s own copy');
+  assert.deepStrictEqual([row(below).state, row(below).detail], ['ok', 'Anthropic now requires a newer Claude Code than Kosmos keeps, so your agents use yours until Kosmos gets it.']);
+  fs.writeFileSync(path.join(below, 'refresh.json'), JSON.stringify({ at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3 }));
+  assert.strictEqual(row(below).detail, 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Meanwhile your agents use your own copy of Claude Code.');
+  assert.doesNotMatch(row(below).detail, /keep working on 2\.1\.353/, 'never the held version while starts get the person\'s own');
+});
+
+test('a download the server refused is not the connection: the "?" row, no advice', { skip: HOLD_OFFERED }, () => {
+  const d = (status) => row(board({ held: 1, note: { at: ago(1), done: false, why: 'download-failed', version: '2.1.360', attempts: 3, failing: 3, status } }));
+  assert.strictEqual(d(null).state, 'attention', 'CONTROL: no answer from the server is the connection');
+  assert.deepStrictEqual([d(404).state, d(404).detail], ['unknown', 'Kosmos could not get a newer version: Anthropic\'s server did not send it.' + KEEP]);
+  assert.strictEqual(d(403).state, 'unknown');
 });

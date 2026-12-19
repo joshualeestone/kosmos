@@ -274,7 +274,7 @@ test('the one state pill whose SHAPE carries meaning clears 3:1 in both themes, 
 /**
  * The FIRST-RUN "!" glyph -- the screen Josh's screenshot was actually of.
  *
- * 🛑 NOT THE SAME COMPONENT AS THE `.chk.chk-att` TEST ABOVE. That one paints
+ * 🛑 NOT THE SAME COMPONENT AS THE `.chk.chk-att` (then `.chk.att`) TEST ABOVE. That one paints
  * Settings > This Mac (`chkRow()` into `#set-machine`); this one paints the
  * first-run wizard's own machine-check step (`frCheckRow()` into
  * `#fr-checks`, both inside `#firstrun`). Two near-identical-looking

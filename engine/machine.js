@@ -2506,12 +2506,15 @@ function check(opts) {
 
 /* kosmos#10781 slice 3c: which Claude Code the agents run, while the hold is on (or an agent still runs a held copy),
    and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
-   `checks`: a check that keeps failing leaves the agents on the person's own Claude Code, so it has no bearing on
-   whether an agent runs, and the first-run counts must not say it does. null (no row) on a board that never holds, and
+   `checks`: whatever the check for a newer one does, a start still gets a working program (the held copy while it is
+   usable, else the person's own; heldclaude.pick decides), so it has no bearing on whether an agent runs, and the
+   first-run counts must not say it does. null (no row) on a board that never holds, and
    also when its files cannot be read at all (an optional row never takes the page down). */
 const HELD_REPEATS = 3;   // this many failures in a row is no longer a passing hiccup
 // Plain words for each reason heldfetch can record, keyed by its own names: a renamed reason leaves no row, which this
 // row's tests see. `todo` is what the person can do about it; a reason without one gets the "?" row, never "Needs a look".
+// A download the server answered with a refusal (an HTTP status of 400 or more) is not this computer's connection.
+const HELD_REFUSED = { words: 'Anthropic\'s server did not send it' };
 const HELD_FAILED_BY = {
   NO_PLATFORM: { words: 'there is no build for this computer' },
   DOWNLOAD: { words: 'the download did not finish', todo: 'Check this computer\'s internet connection.' },
@@ -2533,13 +2536,22 @@ function heldClaudeCheck(opts = {}) {
     if (!held.summary({ root: r })) return null;
     const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());
     const v = held.currentVersion(r);
+    // What the next agent start gets, from the one function that decides it (never a guess from `current` alone): the
+    // held copy, or the person's own while the held one is missing, damaged or older than Anthropic requires.
+    const next = held.pick('', { root: r });
+    const onHeld = next.copy === 'held';
     const title = 'Claude Code for your agents';
     const row = (state, detail) => ({ key: 'claude-held', state, title, detail });
     if (!held.isOn(r)) return row(STATE.OK, 'Each agent goes back to your own copy of Claude Code when it next starts.');
-    // An agent keeps the program it started with, and new starts get the held one, so after a failure they keep this.
-    const keepOn = v ? ' Your agents keep working on ' + v + '.' : '';
-    const fine = v ? 'Kosmos keeps its own copy of Claude Code for your agents, now version ' + v + '. Yours is left alone.'
-      : 'Kosmos has not got its own copy of Claude Code yet, so your agents use yours.';
+    // An agent keeps the program it started with, and new starts get what pick gives, so after a failure they keep this.
+    const keepOn = onHeld ? ' Your agents keep working on ' + v + '.' : ' Meanwhile your agents use your own copy of Claude Code.';
+    const ownBecause = {
+      [held.WHY.MISSING]: 'Kosmos\'s own copy of Claude Code is missing or damaged, so your agents use yours until it is put back.',
+      [held.WHY.NOT_RUNNABLE]: 'Kosmos\'s own copy of Claude Code is missing or damaged, so your agents use yours until it is put back.',
+      [held.WHY.BELOW_REQUIRED]: 'Anthropic now requires a newer Claude Code than Kosmos keeps, so your agents use yours until Kosmos gets it.',
+    };
+    const fine = onHeld ? 'Kosmos keeps its own copy of Claude Code for your agents, now version ' + v + '. Yours is left alone.'
+      : ownBecause[next.why] || 'Kosmos has not got its own copy of Claude Code yet, so your agents use yours.';
     // A version waiting out its day after a lasting failure is checked without writing a result, so a day, one more
     // check and the longest a download may take can pass with nothing written. Only past that is anything late.
     const late = fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
@@ -2561,7 +2573,8 @@ function heldClaudeCheck(opts = {}) {
     const failing = current ? Number(n.failing) || 0 : 0;
     const same = current && !fetch.QUIET.has(n.why) ? Number(n.attempts) || 0 : 0;
     const repeated = !n.done && Math.max(same, failing) >= HELD_REPEATS;
-    const f = repeated && !fetch.QUIET.has(n.why) ? failed[n.why] || { words: 'it did not work' } : null;
+    const refused = n.why === fetch.WHY.DOWNLOAD && Number(n.status) >= 400;
+    const f = repeated && !fetch.QUIET.has(n.why) ? (refused ? HELD_REFUSED : failed[n.why] || { words: 'it did not work' }) : null;
     if (f && f.todo) return row(STATE.ATTENTION, 'Needs a look. Kosmos could not get a newer version: ' + f.words + '. ' + f.todo + keepOn);
     if (now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late) return row(STATE.ATTENTION, stale);
     if (f) return row(STATE.UNKNOWN, 'Kosmos could not get a newer version: ' + f.words + '.' + keepOn);
