@@ -4910,13 +4910,103 @@ function activeWhileWaitingFrom(state, freshest, askedAtMs) {
  * kosmos#5942: when the standing wait began, for the task list's "Waiting on you for 12 days". The self-report's
  * `askedAt` (#5943: the first of the trailing run of identical waiting reports, so re-reporting the same question
  * does not re-date it). Kept only when the report's own state is the card's state, so a question read off the screen
- * over an older blocked report gets no start. A missing, unparseable or future value is null too.
+ * over an older blocked report gets no start here (the pane card then dates it from the transcript, kosmos#11534
+ * screenWaitStart). A missing, unparseable or future value is null too.
  */
 function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
   if (!waitReport || waitReport.found !== true || typeof waitReport.askedAt !== 'string') return null;
   if (waitReport.state !== cardState) return null;
   const at = Date.parse(waitReport.askedAt);
   return Number.isFinite(at) && at <= nowMs ? new Date(at).toISOString() : null;
+}
+
+/**
+ * kosmos#11534: when a wait read off the SCREEN began, for a Claude agent stopped on a permission or question prompt it
+ * never reported (so waitingSinceFrom has no askedAt). Such a prompt belongs to a tool call the main thread made and has
+ * no result for yet. The answer is the time of the OLDEST such call in the current turn: every prompt shows at or after
+ * its own call, and calls can run side by side, so the oldest pending call is never later than the prompt on screen.
+ * Null unless the newest main-thread entry is a tool call or a tool result (a turn that ended in a reply or a prompt
+ * from the person has no prompt of its own), and null when nothing is pending, when any pending call's time is
+ * unreadable, or when the time is ahead of the clock. Sub-agent (isSidechain) and meta (isMeta) entries are skipped.
+ * engine/onestep.js openStep reads the same open call for another purpose; a change to how a turn or a pending call
+ * is read belongs in both. `whole` false says
+ * the text is the END of a longer file: then the turn's start must be in it, or an older pending call could lie before
+ * the cut, and the answer is null. Pure over the text.
+ */
+function screenWaitStartFrom(tailText, nowMs = Date.now(), whole = true) {
+  const lines = String(tailText == null ? '' : tailText).split('\n');
+  const answered = new Set();
+  let first = true;
+  let oldest = null;
+  let turnStart = false;
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (!lines[i].includes('"assistant"') && !lines[i].includes('"user"')) continue;
+    let e;
+    try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
+    if (!e || (e.type !== 'assistant' && e.type !== 'user') || e.isSidechain === true || e.isMeta === true) continue;   // a meta entry is not the person
+    const content = e.message && Array.isArray(e.message.content) ? e.message.content : [];
+    const calls = e.type === 'assistant' ? content.filter((c) => c && c.type === 'tool_use') : [];
+    const results = e.type === 'user' ? content.filter((c) => c && c.type === 'tool_result') : [];
+    if (e.type === 'user' && !results.length) { turnStart = true; break; }   // a prompt from the person: the turn began here
+    if (first && !calls.length && !results.length) return null;   // the turn ended in a reply
+    first = false;
+    for (const c of results) answered.add(c.tool_use_id);
+    if (calls.some((c) => !answered.has(c.id))) {
+      const at = typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : NaN;
+      if (!Number.isFinite(at)) return null;
+      oldest = at;
+    }
+  }
+  if (!whole && !turnStart) return null;
+  return oldest !== null && oldest <= nowMs ? new Date(oldest).toISOString() : null;
+}
+
+const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
+const screenWaitRead = new Map();   // transcript path -> { mtimeMs, size, at }: read again only when the file changes
+const SCREEN_WAIT_READ_MAX = 200;
+const screenWaitPath = new Map();   // agent, session and registry ids -> that session's transcript path (same bound)
+
+/** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (its registry session's file, or with no
+ *  registry the folder's), or null. */
+function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
+  let file = null;
+  /* The registry's own session when it names one: before a new session writes its first entry, the folder fallback
+     would hand back the previous session's file. With no registry (an install that keeps none), the folder. A session's
+     own file does not move, so where it was found is kept (checked to still exist) rather than searched every tick. */
+  try {
+    const ids = sessionIdsFor(agentName, exactSession);
+    const key = agentName + '\0' + (exactSession || '') + '\0' + ids.join(',');
+    file = ids.length === 1 ? screenWaitPath.get(key) || null : null;   // one id: with several, an earlier one may write later
+    if (file && !fs.existsSync(file)) file = null;
+    if (!file) {
+      file = ids.length ? transcriptForSession(agentName, exactSession) : transcriptFor(agentName, exactSession);
+      if (file && ids.length === 1) {
+        screenWaitPath.set(key, file);
+        if (screenWaitPath.size > SCREEN_WAIT_READ_MAX) screenWaitPath.delete(screenWaitPath.keys().next().value);
+      }
+    }
+  } catch { file = null; }
+  if (!file) return null;
+  let st;
+  try { st = fs.statSync(file); } catch { return null; }
+  let hit = screenWaitRead.get(file);
+  if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
+    let text = '';
+    try {
+      const fd = fs.openSync(file, 'r');
+      try {
+        const len = Math.min(st.size, SCREEN_WAIT_TAIL_BYTES);
+        const buf = Buffer.alloc(len);
+        const got = fs.readSync(fd, buf, 0, len, st.size - len);
+        text = buf.subarray(0, got).toString('utf8');
+      } finally { fs.closeSync(fd); }
+    } catch { return null; }
+    hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity, st.size <= SCREEN_WAIT_TAIL_BYTES) };
+    screenWaitRead.delete(file);
+    screenWaitRead.set(file, hit);
+    if (screenWaitRead.size > SCREEN_WAIT_READ_MAX) screenWaitRead.delete(screenWaitRead.keys().next().value);
+  }
+  return hit.at !== null && Date.parse(hit.at) <= nowMs ? hit.at : null;
 }
 
 /**
@@ -12189,6 +12279,17 @@ function snapshot() {
       });
       activeWhileWaiting = activeWhileWaitingFrom(status.state, fresh, waitReport.found === true ? Date.parse(waitReport.at || '') : NaN);
       waitingSince = waitingSinceFrom(waitReport, status.state, now);
+      /* kosmos#11534: a prompt on the screen now that the agent never reported is dated from its Claude transcript
+         (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Only
+         the screens worded as a question or an approval; the trust and consent dialogs have their own words. The age
+         shows only on a tick whose screen was read, not on a held reading. */
+      /* Both halves: the tag, so a runner tag this file does not know stays out; cardRunnerOf, so an untagged pane
+         whose command is another runner's stays out. */
+      if (waitingSince === null && tied && (!pane.runner || pane.runner === 'claude') && cardRunnerOf(pane) === 'claude'
+        && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
+        && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
+        waitingSince = screenWaitStart(pane.name, pane.session, now);
+      }
     }
     /* Read once: the card carries it, and #3564's swarm field is computed from it. */
     const rowProfile = tied ? store.readProfile(pane.name) : null;
@@ -12823,7 +12924,8 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
-  waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
+  waitingSinceFrom,   // kosmos#5942: a card's waitingSince from the self-report's askedAt (#5943)
+  screenWaitStartFrom, screenWaitStart,   // kosmos#11534: a screen-read question's start, from the transcript
   waitingTotal,   // #3996: the Dock badge's number
   waitingBadgeOn, // #4025: the switch for it
   /* #1500: exported so discover.foundCodex can honour the same refusal.
