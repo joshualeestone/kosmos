@@ -841,6 +841,8 @@ const screen = (page) => page.evaluate(() => {
       const tall = await p.evaluate(() => { const box = document.querySelector('#mk-side .mk-cats'); box.scrollTop = 120; const at = box.scrollTop, scrolls = box.scrollHeight > box.clientHeight + 50; paintMarketplace();
         return { scrolls, at, kept: document.querySelector('#mk-side .mk-cats').scrollTop, foot: [...document.querySelectorAll('#mk-side .mk-scratch')].map((b) => Math.round(b.getBoundingClientRect().bottom)) }; });
       chk(tall.scrolls && tall.foot.length === 2 && tall.foot.every((b) => b <= 560) && tall.at > 0 && tall.kept === tall.at, `${name}: #11471 on a short window the build and import buttons stay on screen and the categories scroll`, JSON.stringify(tall));
+      const top0 = await p.evaluate(() => { document.querySelector('#mk-side .mk-cats').scrollTop = 120; document.querySelector('#mk-switch [data-mode="teams"]').click(); const t = document.querySelector('#mk-side .mk-cats').scrollTop; document.querySelector('#mk-switch [data-mode="single"]').click(); return [t, document.querySelector('#mk-side .mk-cats').scrollTop].join(); });
+      chk(top0 === '0,0', `${name}: #11471 the other side's categories start at their top`, top0);
       await p.setViewportSize({ width: 390, height: 844 });
       const tops = await p.evaluate(() => [...document.querySelectorAll('#mk-side button')].map((b) => Math.round(b.getBoundingClientRect().top)));
       chk(new Set(tops).size === 1 && tops.length > 12, `${name}: #11471 on a phone the categories and the buttons are one straight row`, tops.join());
@@ -854,6 +856,19 @@ const screen = (page) => page.evaluate(() => {
       await p.evaluate(() => { window.__rolesPart = false; }); await p.click('#mk-msg-act'); await p.waitForTimeout(250);
       const whole = await say();
       chk(!disc.msg && part.msg === 'Kosmos could not load all the ready-made agents. Check this computer is online, then try again.' && part.act === 'Try again' && !whole.msg && !whole.act && whole.rows >= part.rows, `${name}: #11471 agents that did not download are said, and Try again brings them`, JSON.stringify([disc, part, whole]));
+      // Review 2. Back from a build with agents still arriving: the keyboard stays on the list's own tile, not the column's twin.
+      await p.evaluate(() => { openCreate(); }); await p.waitForTimeout(250);
+      await p.click('#mk-side [data-scratch="1"]'); await p.waitForTimeout(150);
+      await p.evaluate(() => { ROLES = null; MARKET_ROLES_ASKED = false; window.__holdRoles = new Promise((res) => { window.__rolesGo = res; }); document.getElementById('create-path-back').click(); }); await p.waitForTimeout(200);
+      const where = () => p.evaluate(() => { const a = document.activeElement; return (a.closest('#mk-list') ? 'list' : (a.closest('#mk-side') ? 'side' : a.id)) + ':' + (a.dataset.scratch || ''); });
+      const w1 = await where(); await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(250);
+      const w2 = await where();
+      chk(w1 === 'list:1' && w2 === 'list:1', `${name}: #11471 agents arriving after Back leave the keyboard on the list's tile`, w1 + ' ' + w2);
+      // A swarm begun and left makes no later team a swarm.
+      const kinds = await p.evaluate(async () => { const k = () => document.querySelector('input[name="create-kind"]:checked').value; SWARMS_ON = true; paintMarketplace();
+        document.querySelector('#mk-side [data-swarm]').click(); const a = k(); await new Promise((r) => setTimeout(r, 150));
+        document.getElementById('create-path-back').click(); await new Promise((r) => setTimeout(r, 150)); SWARMS_ON = false; paintMarketplace(); return a + ',' + k() + ',' + !document.getElementById('cstep-market').hidden; });
+      chk(kinds === 'swarm,agent,true', `${name}: #11471 Back from Build a swarm returns to the store, no longer making a swarm`, kinds);
       // Team pressed on the choice before the answer is in: Back's words follow the answer.
       await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 400; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
       const b1 = await p.textContent('#create-path-back'); await p.waitForTimeout(600); const b2 = await p.textContent('#create-path-back');

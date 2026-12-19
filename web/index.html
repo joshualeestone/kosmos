@@ -18218,7 +18218,7 @@ window.kosmosMeasureScrollbarWidth();
   <div id="cstep-market" hidden>
     <div class="mk-store">
       <div class="mk-sidecol">
-        <div class="mk-switch" id="mk-switch" role="group" aria-label="Show"><button type="button" data-mode="teams" aria-pressed="true">Teams</button><button type="button" data-mode="single" aria-pressed="false">Single agents</button></div>
+        <div class="mk-switch" id="mk-switch" role="group" aria-label="Teams or single agents"><button type="button" data-mode="teams" aria-pressed="true">Teams</button><button type="button" data-mode="single" aria-pressed="false">Single agents</button></div>
         <nav class="mk-side" id="mk-side" aria-label="Marketplace"></nav>
       </div>
       <div class="mk-main">
@@ -74062,9 +74062,11 @@ function chooseCreatePath(path, how) {
   const kind = document.querySelector('input[name="create-kind"][value="' + (path === 'swarm' ? 'swarm' : 'agent') + '"]');
   if (kind) kind.checked = true;
   swarmCreatePaint();
+  if (how === 'back') { openMarketplace(); return; }   // kosmos#11471: back to the store as it was left, and no longer making a swarm
   if (path === 'team' && MARKET_ON && how !== 'scratch') {   // kosmos#10403
     // A fresh open from the Team card starts with every team shown; Back from a team or from scratch keeps the filter.
     document.getElementById('mk-wf-only').checked = false;
+    MARKET_ROLES_ASKED = false;
     MARKET_VIEW = null; MARKET_SIDE = 'teams';   // kosmos#11093, #11471: a fresh open starts on Discover, Teams. Adding an agent keeps both, for Back
     marketBackLabel();
     openMarketplace(); return;
@@ -74138,8 +74140,7 @@ function teamStepScratchLayout(scratch) {
 let TEAM_BACK = null;
 /* The board lists workflow teams only while the switch is on (engine/catalogue.js), so a team list read under the
    other position is marked stale when the answer changes (or cannot be read), and the next screen that opens asks
-   for the list again. It is marked, not dropped: a Team step already showing it keeps working. Off is the default,
-   so a first answer of off marks nothing. */
+   for the list again. It is marked, not dropped: a Team step already showing it keeps working. null: not read yet. */
 let MARKET_SEEN = null;
 let SEEDED_STALE = false;
 function marketRead() {
@@ -74364,7 +74365,7 @@ function marketSayFailed() {
 function marketSayRoles(none) {
   if (!none && (MARKET_ROLES_READING || (ROLES && ROLES.length && ROLES_COMPLETE))) { marketSay(''); return; }
   marketSay('Kosmos could not load ' + (none ? 'the' : 'all the') + ' ready-made agents. Check this computer is online, then try again.', { text: 'Try again', run: () => {
-    marketReadRoles();
+    marketReadRoles(true);
     document.getElementById('cstep-market-title').focus();
   } });
 }
@@ -74528,7 +74529,7 @@ function paintMarketplace() {
     document.getElementById('mk-list').innerHTML = MARKET_VIEW.singles
       ? cats.map((c) => { const of = marketSingles(c, MARKET_MODULES); return marketShelf('c:' + c.name, c.name, '', '<div class="mk-rows">' + of.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', of.length > 6); }).join('')
       : '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
-    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (MARKET_ROLES_READING) marketSay('Loading the agents...'); else marketSayRoles(true);
+    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (MARKET_ROLES_READING) marketSay('Loading the agents...'); else if (ROLES && ROLES.length && ROLES_COMPLETE) marketSay('Nothing here yet.'); else marketSayRoles(true);
     return;
   }
   if (MARKET_VIEW) {
@@ -74614,11 +74615,12 @@ document.getElementById('mk-side').addEventListener('click', (e) => {
 /* kosmos#11471: the person left the store for a build, import or setup screen, and where that screen's Back returns:
    { text, go }, with role set when it is an agent's own page, which the setup screen's Back goes to as well. */
 let MARKET_RETURN = null;
-function marketLeave() { MARKET_RETURN = { text: marketPlace(), go: () => { CREATE_PATH = 'team'; openMarketplace(); } }; }
+function marketLeave() { MARKET_RETURN = { text: marketPlace(), go: () => { chooseCreatePath('team', 'back'); } }; }
 document.getElementById('mk-switch').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-mode]');
   if (!b || b.dataset.mode === MARKET_SIDE) return;
   MARKET_SIDE = b.dataset.mode;
+  document.querySelector('#mk-side .mk-cats').scrollTop = 0;   // another list starts at its top
   marketGo(null, b);   // the keyboard stays on the switch
 });
 /* kosmos#11471: a ready-made role's own page, in the store's frame: what it does, how it starts, Add this agent. */
@@ -74631,7 +74633,7 @@ function marketRolePage(key) {
   cstep('marketteam');
   SEEDED_GEN += 1;
   document.getElementById('mk-team-icon').innerHTML = marketApp({ key: 'role:' + key, look: cat && cat.look });
-  document.getElementById('mk-team-title').textContent = r.label;
+  document.getElementById('mk-team-title').textContent = marketName(r);
   document.getElementById('mkd-by').textContent = 'Made by Kosmos \u00b7 Single agent' + (cat ? ' \u00b7 ' + cat.name : '');
   document.getElementById('mk-team-blurb').textContent = r.blurb || '';
   document.getElementById('mkd-plus').hidden = true;
@@ -74663,11 +74665,12 @@ function marketOpenRole(key) {
   document.getElementById('role-next').click();
 }
 let MARKET_ROLES_READING = false;
+let MARKET_ROLES_ASKED = false;   // once an open: after a failed download only Try again asks again, not every Back
 /* kosmos#11471: the single agents are the ready-made roles too. Read until the whole catalogue is in, then drawn again
    without moving the person: the covers stay where they were scrolled and the keyboard stays on its button. */
-function marketReadRoles() {
-  if ((ROLES && ROLES.length && ROLES_COMPLETE) || MARKET_ROLES_READING) return;
-  MARKET_ROLES_READING = true;
+function marketReadRoles(again) {
+  if ((ROLES && ROLES.length && ROLES_COMPLETE) || MARKET_ROLES_READING || (MARKET_ROLES_ASKED && !again)) return;
+  MARKET_ROLES_READING = MARKET_ROLES_ASKED = true;
   if (MARKET_VIEW) paintMarketplace();
   fetchRoles().catch(() => {}).then(() => { MARKET_ROLES_READING = false; marketRepaint(); });
 }
@@ -74683,7 +74686,7 @@ function marketRepaint() {
   paintMarketplace();
   if (left) document.getElementById('mk-heroes').scrollLeft = left;
   if (had && !had.isConnected && pick) {
-    const again = store.querySelector((inSide ? '#mk-side ' : (shelf ? '#mk-list [data-shelf="' + CSS.escape(shelf.dataset.shelf) + '"] ' : '')) + pick);
+    const again = store.querySelector((inSide ? '#mk-side ' : (shelf ? '#mk-list [data-shelf="' + CSS.escape(shelf.dataset.shelf) + '"] ' : '#mk-list ')) + pick);
     if (again) again.focus({ preventScroll: true });
   }
 }
