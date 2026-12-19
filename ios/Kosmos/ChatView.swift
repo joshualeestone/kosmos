@@ -1096,8 +1096,9 @@ struct ChatView: View {
             if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
-        // kosmos#11478: an open /giphy preview, with the keyboard up, can leave the list a strip too short for any row. That is the
-        // preview's doing, not a blank; the look again comes when the preview closes (the onChange on giphyWords).
+        // kosmos#11478: an open /giphy preview can leave the list no room for a row (with the keyboard up, and in landscape or at large
+        // text even with it down). That is the preview's doing, not a blank; the look again comes when the preview closes (the
+        // onChange on giphyWords).
         if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {
             if Self.diagRing.last?.contains("diag: the GIF preview leaves the list no room") != true { Self.trace("diag: the GIF preview leaves the list no room, not acting") }
             return

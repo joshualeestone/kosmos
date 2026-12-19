@@ -1,4 +1,4 @@
-# giphyfollow-11478: the two follow-ups left by #11487's review cap
+# giphyfollow-11478: the follow-ups left by #11487's review cap
 
 Built on top of `iosgiphy-11478` (#11487). It is opened as a PR only after #11487 merges, rebased onto main.
 

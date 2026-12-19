@@ -72,9 +72,9 @@ for name in ["ChatView", "RoomView"] {
     check(stopAt != nil && clearAt != nil && stopAt! < clearAt!, "\(name): send() stops dictation before it clears the box")
     check(src.contains("dictation.boxChanged(to:"), "\(name): the box's changes reach dictation")
 }
-// kosmos#11478 (its design shot, 12-18): an open /giphy preview with the keyboard up left the chat list a strip too short for any
-// row, and the blank check said "This conversation did not draw properly". It stands down while a preview is open, in its first
-// look and in its confirmed one, and looks again when the preview closes.
+// kosmos#11478 (its design shot, 12-18): an open /giphy preview left the chat list no room for a row (the shot had the keyboard up;
+// landscape or large text does it with the keyboard down), and the blank check said "This conversation did not draw properly". It
+// stands down while a preview is open, in its first look and in its confirmed one, and looks again when the preview closes.
 let blankCheck = body(of: "private func diagCheckUIKit(count: Int, newest: [String]) {", in: code("ChatView"))
 check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {")
       && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
@@ -95,6 +95,19 @@ check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight
       && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen,")
       && code("RoomView").contains("GiphyPreview(words: words, scope: .project, keyboardUp: typing || trayOpen || emojiOpen,"),
       "GiphyPreview: both conversations pass the keyboard in, and the picture's height follows it")
+// kosmos#11478 follow-ups: a refused /giphy keeps its line until the words change (the same blocked pair as a refused send),
+// and /giphy records lastSent as a send does (kosmos#7348), after dictation stops and before the box is cleared.
+let chatGiphy = code("ChatView"), roomGiphy = code("RoomView")
+check(chatGiphy.contains("if let why = Giphy.refusal(words: words) { composerNote = why; blocked = (draftText, why); return }")
+      && roomGiphy.contains("if let why = Giphy.refusal(words: words) { client.attachLine[attachKey] = why; blocked = (draft, why); Self.say(why); return }"),
+      "a refused /giphy sets blocked, so its line clears when the words change")
+for (name, src, rec, clear) in [("ChatView", chatGiphy, "lastSent = (draftText, Date())", "draftText = \"\""),
+                                ("RoomView", roomGiphy, "lastSent = (draft, Date())", "draft = \"\"; replyMention = nil")] {
+    let giphy = src.components(separatedBy: "Giphy.refusal(words: words)").dropFirst().first ?? ""
+    let stop = giphy.range(of: "dictation.stop()"), rec1 = giphy.range(of: rec), cl = giphy.range(of: clear)
+    check(stop != nil && rec1 != nil && cl != nil && stop!.lowerBound < rec1!.lowerBound && rec1!.lowerBound < cl!.lowerBound,
+          "\(name): /giphy stops dictation, records lastSent, then clears the box")
+}
 // Review 3: the room keeps its draft on every change of the box, so a stop there ended dictation after one word.
 let keep = body(of: "private func keepDraft() {", in: code("RoomView"))
 check(!keep.isEmpty && !keep.contains("dictation.stop") && !keep.contains("dictation.reset"), "RoomView: keeping the draft (on every keystroke) never stops dictation")
