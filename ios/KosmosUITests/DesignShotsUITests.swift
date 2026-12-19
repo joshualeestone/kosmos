@@ -98,8 +98,11 @@ final class DesignShotsUITests: XCTestCase {
     // Send, Shuffle and Cancel. The GIF is the sample's own drawing (KOSMOS_SAMPLE_GIPHY), so no Mac and no GIPHY.
     func testGiphyPreviewAboveTheBox() throws {
         try gate()
-        for dark in [false, true] {
-            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIPHY": "1"], dark: dark)
+        // kosmos#11505 (Mona Lisa, 12-18): the largest text size too, where the three buttons stack, so its picture shows
+        // whether the card still fits above the keyboard.
+        for (dark, largest) in [(false, false), (true, false), (false, true)] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_GIPHY": "1"], dark: dark,
+                             arguments: largest ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] : [])
             let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
             XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
             box.tap()
@@ -132,7 +135,7 @@ final class DesignShotsUITests: XCTestCase {
             let pic = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'GIF for' OR label BEGINSWITH 'GIF: '")).firstMatch
             XCTAssertTrue(pic.exists, "no picture in the preview")
             XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
-            keep(app, "11478-giphy-preview", dark: dark)
+            keep(app, largest ? "11478-giphy-preview-largest" : "11478-giphy-preview", dark: dark)
             app.terminate()
         }
     }
