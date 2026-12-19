@@ -182,17 +182,23 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
     if (m === 'POST') { ctx.posts.push({ url: u, body: JSON.parse(o.body) }); await new Promise((ok) => { gate[who] = ok; }); }
     return { ok: true, status: 200, json: async () => route[m + ' ' + who] };
   };
+  route['POST cyd'] = { offered: true, on: true };
   const aGo = btn.onclick();                                   // A (ava) starts saving
   ctx.CURRENT = bo; await ctx.paintFollowRow(bo);
   const bGo = btn.onclick();                                   // B starts saving
-  assert.equal(btn.attrs['aria-disabled'], 'true', 'CONTROL: B is saving');
   const cyd = card('cyd'); ctx.CURRENT = cyd; await ctx.paintFollowRow(cyd);
   assert.equal(btn.attrs['aria-disabled'], undefined, 'a third agent with no save of its own is usable');
-  gate.ava(); await aGo;                                       // A ends while B is still out and C is on screen
-  assert.equal(btn.attrs['aria-disabled'], undefined, 'A ending does not mark the resting agent busy');
+  const cGo = btn.onclick();                                   // C starts saving
   ctx.CURRENT = bo; await ctx.paintFollowRow(bo);
-  assert.equal(btn.attrs['aria-disabled'], 'true', 'back on B: still busy, B has not finished');
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'back on B: busy, B has not finished');
   assert.equal(msg.textContent, 'Saving…');
+  gate.ava(); await aGo;                                       // A ends while busy B is on screen
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'A ending does not mark B usable while B is still saving');
+  ctx.CURRENT = ava; await ctx.paintFollowRow(ava);            // A, done, on screen; B and C still out
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'CONTROL: A is usable');
+  gate.cyd(); await cGo;                                       // C ends while resting A is on screen and B is out
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'C ending does not mark the resting agent busy');
+  ctx.CURRENT = bo; await ctx.paintFollowRow(bo);
   gate.bo(); await bGo;
   assert.equal(btn.attrs['aria-disabled'], undefined, 'B finishing makes it usable');
   ctx.fetch = slow; ctx.answers.length = 0;
