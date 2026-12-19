@@ -59,7 +59,7 @@ object ShellLoad {
      *  is the Mac not answering, not Kosmos+. A DNS failure, a cert/other error, or any non-Mac host stays
      *  UNREACHABLE (or OFFLINE / OTHER). */
     /** A certificate the WebView refused: something answered, with a certificate that is not the address's (a hotel
-     *  network's sign-in page, say), so it is never "your Mac isn't answering" nor Kosmos+ not answering; offline
+     *  network's sign-in page, say), so it is never "your computer isn't answering" nor Kosmos+ not answering; offline
      *  still wins (iteration 5 review). */
     fun certificateFailure(online: Boolean): LoadFailure = if (!online) LoadFailure.OFFLINE else LoadFailure.OTHER
 
@@ -116,16 +116,17 @@ object ShellLoad {
     fun macName(fromHost: String?): String? =
         fromHost?.split(".")?.firstOrNull()?.takeIf { it.isNotEmpty() }
 
+    /** With no name the wording is "Your computer", as on the iPhone (kosmos#9064: Kosmos runs on Windows too). */
     fun macUnreachableTitle(name: String?): String {
         val n = name?.trim().orEmpty()
-        return if (n.isEmpty()) "Your Mac isn't answering" else "$n isn't answering"
+        return if (n.isEmpty()) "Your computer isn't answering" else "$n isn't answering"
     }
 
     /** The failure-page body for a Mac that did not answer (the simple form; the "we last heard from it at …"
      *  clock sentence is a later port, as it needs the board's heardWhen). */
     fun macUnreachableMessage(name: String?): String {
         val n = name?.trim().orEmpty()
-        val who = if (n.isEmpty()) "your Mac" else "the Mac called $n"
+        val who = if (n.isEmpty()) "your computer" else "the computer called $n"
         return "Your phone is online, but $who didn't reply. It may be asleep, off or offline. Wake it, then try again."
     }
 

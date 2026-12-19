@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.kosmos.app.agents.AgentsHost
@@ -570,8 +571,8 @@ internal fun BoardErrorPane(failure: ShellLoad.LoadFailure, onRetry: () -> Unit)
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
-            Text(text = message, style = MaterialTheme.typography.bodyMedium)
+            Text(text = title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(text = message, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             Button(onClick = onRetry) { Text(context.getString(R.string.loadErrorRetry)) }
         }
     }

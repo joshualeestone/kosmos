@@ -63,7 +63,7 @@ class AgentsFeedTest {
         assertFalse(third.ended)
         assertTrue("three misses: not updating", third.feed.unreachable && third.feed.stale)
         assertEquals("the list stays, marked", Screen.LIST, third.feed.screen)
-        assertEquals("Not updating. Your Mac isn't answering.", Agents.notUpdatingWords(third.feed.unreachable))
+        assertEquals("Not updating. Your computer isn't answering.", Agents.notUpdatingWords(third.feed.unreachable))
         val back = Agents.read(third.feed, 200, list(row("a")), json, 5).feed
         assertFalse("the next good read clears it by itself", back.unreachable || back.stale)
         assertEquals("Checking for updates.", Agents.notUpdatingWords(false))

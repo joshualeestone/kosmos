@@ -95,8 +95,8 @@ object Chat {
     /** What TalkBack calls a permission's other options under Show details (ChatChoices.swift's groupLabel). */
     const val otherChoices = "Other choices"
 
-    /** Shell.macUnreachableTitle as main says it: "Your computer" with no name (kosmos#9064, Kosmos runs on Windows
-     *  too). The shell's ShellLoad.macUnreachableTitle on this base still says "Your Mac"; that file is the shell's. */
+    /** The same words as ShellLoad.macUnreachableTitle: "Your computer" with no name (kosmos#9064, Kosmos runs on
+     *  Windows too). */
     fun unreachableTitle(macName: String?): String = macName?.trim()?.takeIf { it.isNotEmpty() }?.let(::notAnswering) ?: computerNotAnswering
 
     /** The line over a conversation already shown that has stopped updating (Shell.notUpdatingLine with ChatView's
