@@ -40,7 +40,7 @@ it"), and "Write a handoff, then restart" asks for a new handoff, so it does not
   archived projects (as describe's activeMembershipCount does). Paused projects still get the note.
 - server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` (seams `tell` and `told` after `send`; `told`
   defaults to a module-level map, so the timer's pinned call is unchanged) calls it for each prompt marked `tell`, with
-  the card's display name (its session name when the card has none) and the FRESH fill. It follows the prompt's own
+  the card's display name (no name when the card has none: the note then says "An agent") and the FRESH fill. It follows the prompt's own
   rule: only a fresh reading at or over the threshold. No note, and the climb stays untold (so a later prompt of the
   same climb can tell), when the fresh read failed, the agent is not in it, its fill is unreadable or under the
   threshold, or no room took the note (no project yet, or every write failed).
