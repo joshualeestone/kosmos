@@ -142,6 +142,7 @@ function pick(own, opts = {}) {
   if (!isOn(r)) return { bin: own, copy: 'own', version: null, why: WHY.OFF };
   // Before the held copy is looked at, so an agent that follows the newest never depends on it being usable.
   // A named world's session (name+world) follows its agent's choice: the choice is made on the agent, not per world.
+  // An agent's own name never holds a '+' (create.NAME_RE), so the part before it is the agent.
   if (opts.name && follows(String(opts.name).split('+')[0], { root: r })) return { bin: own, copy: 'own', version: currentVersion(r), why: WHY.FOLLOW };
   const v = currentVersion(r);
   if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
@@ -154,7 +155,7 @@ function pick(own, opts = {}) {
 }
 
 /* kosmos#10781 slice 4a: the agents the person chose to keep on their own Claude Code (which updates itself, so it
-   follows the newest), in the held folder's follow.json: { "agents": [names] }. Written only while the hold is on. */
+   follows the newest), in the held folder's follow.json: { "agents": [names] }. Added to only while the hold is on (a removal takes a name out at any time). */
 const FOLLOW_FILE = 'follow.json';
 function followList(r) {
   try {
@@ -222,8 +223,9 @@ function forget(name, opts = {}) {
   // (opts.removed): a start with the hold off also calls forget, and that must keep the choice for when it is on again.
   if (opts.removed) try {
     const r = opts.root || root();
+    const base = String(name).split('+')[0];
     const had = followList(r);
-    if (had.includes(name)) writeFollow(r, had.filter((n) => n !== name));
+    if (had.includes(base)) writeFollow(r, had.filter((n) => n !== base));
   } catch { /* best effort, like the record below */ }
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }

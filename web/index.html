@@ -15213,10 +15213,10 @@ window.kosmosMeasureScrollbarWidth();
          hides when the model cannot be changed here; this choice does not depend on that. -->
     <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
       <div><b id="d-follow-label">Use your own Claude Code</b>
-        <p class="dhint" id="d-follow-hint" style="margin:2px 0 0;">Your copy may get new versions sooner than the one Kosmos keeps. Takes effect the next time this agent starts.</p></div>
+        <p class="dhint" id="d-follow-hint" style="margin:2px 0 0;">Your copy may get new versions sooner than the one Kosmos keeps. Takes effect the next time this agent starts.</p>
+        <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:6px 0 0;"></p></div>
       <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label" aria-describedby="d-follow-hint"><i></i></button>
     </div>
-    <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
   </section>
   </section>
   <section class="dsec" id="d-sec-memory" data-sec="memory" tabindex="-1" aria-label="Memory" hidden>
@@ -69180,12 +69180,15 @@ async function paintOpenaiDetailModel(a, forWhom) {
 }
 /* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
    Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
+let FOLLOW_PAINT = 0, FOLLOW_SAVING = null;   // the latest paint wins; a save in flight survives a redraw
 async function paintFollowRow(a) {
   const row = document.getElementById('d-follow-row');
   const btn = document.getElementById('d-follow-toggle');
   const msg = document.getElementById('d-follow-msg');
   if (!row || !btn) return;
-  row.hidden = true; btn.removeAttribute('aria-disabled'); btn.onclick = null; if (msg) msg.textContent = '';   // nothing from the last agent's save carries over
+  const mine = ++FOLLOW_PAINT;
+  row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
+  if (FOLLOW_SAVING && FOLLOW_SAVING === (a && a.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
   if (!forWhom || (a.runner && a.runner !== 'claude')) return;
   let st = null;
@@ -69193,14 +69196,15 @@ async function paintFollowRow(a) {
     const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', { cache: 'no-store' });
     st = res.ok ? await res.json() : null;
   } catch { st = null; }
-  if (!CURRENT || CURRENT.sessionName !== forWhom || !st || !st.offered) return;
+  if (mine !== FOLLOW_PAINT || !CURRENT || CURRENT.sessionName !== forWhom || !st || !st.offered) return;
   const show = (on) => { btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', String(!!on)); };
   show(st.on);
   row.hidden = false;
   // aria-disabled, not disabled, while saving: a disabled button drops keyboard focus.
   btn.onclick = async () => {
-    if (btn.getAttribute('aria-disabled') === 'true') return;
+    if (FOLLOW_SAVING || btn.getAttribute('aria-disabled') === 'true') return;
     const want = btn.getAttribute('aria-checked') !== 'true';
+    FOLLOW_SAVING = forWhom;
     btn.setAttribute('aria-disabled', 'true');
     if (msg) msg.textContent = 'Saving…';
     let out = null;
@@ -69210,11 +69214,13 @@ async function paintFollowRow(a) {
       out = await res.json().catch(() => null);
       if (!res.ok || !out) { out = { error: (out && out.error) || '' }; throw out; }
     } catch (e) {
+      FOLLOW_SAVING = null;
       btn.removeAttribute('aria-disabled');
       // Only the server's own sentence is shown; a network failure gets the plain one.
       if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.error) || 'the choice could not be saved') + '.';
       return;
     }
+    FOLLOW_SAVING = null;
     btn.removeAttribute('aria-disabled');
     if (!CURRENT || CURRENT.sessionName !== forWhom) return;
     show(out.on);
