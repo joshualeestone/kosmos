@@ -54,8 +54,9 @@ const path = require('path');
  *   is asked for one community post with its handoff (autohandoff.communityAsk); absent, or a throw, asks for none
  * @param {Map<string,boolean>} [o.postAsked]  #5307: agents already asked for the post on this climb (mutated). Asked
  *   ONCE per climb: not again on the next 5-point band or on a retry, and cleared with the band when fill drops
- * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,unsubmitted:boolean,remembered:boolean,
- *   confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six: kosmos#8021, for promptLogLine)
+ * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,firstOfClimb:boolean,unsubmitted:boolean,
+ *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
+ *   kosmos#8021, for promptLogLine; firstOfClimb: kosmos#11532, the agent had no band before this prompt)
  */
 function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
@@ -93,7 +94,9 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
        the line was pasted and its Enter did not take; `remembered`: chat kept it as an unsent line of its own (its
        unsentSeq), which is what lets a retry, the next delivery or the stuck-input sweep press it later; `keptMixed`:
        it was kept beside other text in the box, so it is pressed only once the whole line shows alone (#6249). */
-    prompted.push({ session: key, fill, verdict: state || null, advanced,
+    /* kosmos#11532: no band before this prompt means it is the first of this climb (a COULD_NOT or UNCONFIRMED set no
+       band, so a retry of the first prompt is still the first). The server tells the person once, on the advanced one. */
+    prompted.push({ session: key, fill, verdict: state || null, advanced, firstOfClimb: was === null,
       unsubmitted: !!(verdict && verdict.unsubmitted === true),
       remembered: !!(verdict && Number.isInteger(verdict.unsentSeq)),
       keptMixed: !!(verdict && verdict.keptMixed === true),
@@ -103,6 +106,19 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
       because: verdict && typeof verdict.because === 'string' ? verdict.because : null });
   }
   return { prompted, lastBand: bands };
+}
+
+/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, when its first handoff prompt was
+   confirmed delivered: the person (and any coordinator in the room) learns the agent is nearly full and how to restart it
+   with a handoff. Its own words, never the agent's (messages.roomNote writes it as Kosmos). The button names are the
+   restart dialog's own (rst-go reads "Restart <name>", rst-handoff-go "Write a handoff, then restart"). */
+function nearFullNote(name, fill) {
+  const named = String(name || '').trim();
+  const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
+  return (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%')
+    + ' full, so Kosmos asked it to write a handoff for its next session. To start it fresh with that handoff, open '
+    + (named ? named + '\u2019s page' : 'its page') + ', press Restart, then'
+    + ' \u201cWrite a handoff, then restart\u201d.';
 }
 
 /* The on-disk path a per-agent handoff is written to. Exported so the server
@@ -171,4 +187,4 @@ function promptLogLine(p) {
     + (p.advanced ? '' : '; asked again on the next sweep while it stays over the threshold') + '\n';
 }
 
-module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine };
+module.exports = { sweepOnce, handoffPathFor, communityFor, promptLogLine, nearFullNote };

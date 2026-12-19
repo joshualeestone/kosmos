@@ -120,3 +120,34 @@ test('handoffPathFor resolves through store.ROOT to a string path (guards the st
   assert.equal(typeof p, 'string', 'the handoff path must be a string, not a thrown TypeError');
   assert.match(p, /[/\\]handoffs[/\\][^/\\]+\.md$/, 'it lands under handoffs/ as a .md file');
 });
+
+/* kosmos#11532: the person is told once per climb. firstOfClimb is true only while the agent has no band, so it stays
+   true on a retry of a first prompt that reached nothing (no band set) and is false on the next band of the same climb. */
+test('kosmos#11532: firstOfClimb is true for the first prompt of a climb and its retries, false on a higher band', () => {
+  const bands = new Map();
+  const lost = sweepOnce({ setting: ON, roster: [agentAt('a', 86)], lastBand: bands,
+    deliver: scriptedDeliver(DELIVERY.COULD_NOT).fn, pathFor, autohandoff, DELIVERY });
+  assert.equal(lost.prompted[0].firstOfClimb, true);
+  assert.equal(lost.prompted[0].advanced, false);
+  const placed = sweepOnce({ setting: ON, roster: [agentAt('a', 87)], lastBand: bands,
+    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
+  assert.equal(placed.prompted[0].firstOfClimb, true, 'the retry of a first prompt that reached nothing is still the first');
+  assert.equal(placed.prompted[0].advanced, true);
+  const higher = sweepOnce({ setting: ON, roster: [agentAt('a', 91)], lastBand: bands,
+    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
+  assert.equal(higher.prompted[0].firstOfClimb, false, 'the 90 band of the same climb read as a new climb');
+  // A drop below the threshold clears the band, so the next climb is a first again.
+  sweepOnce({ setting: ON, roster: [agentAt('a', 10)], lastBand: bands, deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
+  const again = sweepOnce({ setting: ON, roster: [agentAt('a', 88)], lastBand: bands,
+    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY });
+  assert.equal(again.prompted[0].firstOfClimb, true, 'a fresh climb after a drop was not a first');
+});
+
+test('kosmos#11532: nearFullNote names the agent, the rounded fill and the restart dialog buttons', () => {
+  const { nearFullNote } = require('./autohandoff-sweep');
+  assert.equal(nearFullNote('Dana', 86.4), 'Dana’s memory is 86% full, so Kosmos asked it to write a handoff for its next'
+    + ' session. To start it fresh with that handoff, open Dana’s page, press Restart, then “Write a handoff, then restart”.');
+  assert.match(nearFullNote('', null), /^An agent’s memory is nearly full\b.*open its page,/);
+  assert.match(nearFullNote('Dana', 140), /is 100% full/);
+  assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');
+});

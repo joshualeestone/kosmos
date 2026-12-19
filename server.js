@@ -3748,7 +3748,14 @@ async function sweepRosterWait({ person = false } = {}) {
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
 let autohandoffBusy = false;
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic) {
+/* kosmos#11532: tell the rooms an agent is on that it is nearly full and was asked for a handoff (the note's words are
+   autohandoff-sweep.nearFullNote). An agent on no project is told to nobody: a direct-conversation notice is the card's
+   follow-up. Best-effort per room, like every room note. */
+function autohandoffTellRooms(session, name, fill) {
+  const text = autohandoffSweep.nearFullNote(name, fill);
+  for (const id of projects.idsFor(session)) { try { messages.roomNote(id, text); } catch { /* the note is furniture */ } }
+}
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -3784,6 +3791,12 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
+      /* kosmos#11532: the person hears once per climb, on the first prompt that was confirmed delivered (advanced), so a
+         prompt that reached nothing tells nobody it was asked, and the 90/95/100 bands of the same climb stay quiet. */
+      if (p.advanced && p.firstOfClimb) {
+        const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
+        try { tell(p.session, row && typeof row.name === 'string' ? row.name : '', p.fill); } catch { /* best effort */ }
+      }
     }
     return swept;
   } finally { autohandoffBusy = false; }
