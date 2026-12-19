@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphylogo-11505
-diff_hash: 2c6727a44a3b864d7bec88d92fc97d3c58a6d5505cd88964b30059ecbec062fc
+diff_hash: 9cc29709b506c93a089f90fd82bc4f42cbe3460f7dd50e4cf7677f7e2f60208f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T11:31:36Z
-iterations: 8
+timestamp: 2026-12-19T11:54:20Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
+**Iterations:** 9
 **Converged:** Yes
-**Total findings:** 8 actionable (1 BLOCKER, 7 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 6 | **Deferred:** 2 (one concern raised in three rounds, settled by measurement) | **Asked (awaiting user):** 0
+**Total findings:** 9 actionable (2 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 7 | **Deferred:** 2 (one concern raised in three rounds, settled by measurement) | **Asked (awaiting user):** 0
 
-Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at adeca52d76 (hash 2c6727a44a3b). The SE design-shot runs are on a scratch branch that is never merged.
+Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 63627c9d6a. The SE design-shot runs are on a scratch branch that is never merged.
 
 ### Per-Iteration Breakdown
 
@@ -85,10 +85,23 @@ Then Mona Lisa's ruling on the largest-size pictures (m16813): a middle layout w
 - [NIT] a loop comment in the design shot is slightly out of date
 - [NIT] the emoji panel or photo tray edge case, as in iteration 4
 
+#### After iteration 8: a compile error found by CI
+The PR's ui build and the SE run failed: 6fb572ba7c added a second `let send` in the design shot's loop body. No review round caught it, and Swift is never compiled on this machine.
+- [BLOCKER] ios/KosmosUITests/DesignShotsUITests.swift: invalid redeclaration of `send` --> FIXED (63627c9d6a): the second is `sendTop`; no other name in the test is declared twice
+
+#### Iteration 9
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+Asked to read every changed Swift file as a compiler would: no other compile error in the app or the UI test target.
+- [NIT] the vertical ViewThatFits's proposal, covered by the SE-only scroll assertion
+- [NIT] the one-parameter onChange is deprecated from the iOS 17 SDK, as elsewhere in the app
+- [NIT] the nested literal in the sample's sent text could be a local
+
 ### Strengths
 - Giphy.user accepts exactly what the board's userOf accepts, newline cases included
 - The two PNGs are byte-identical to the computer's marks
 - Announcements come once per new line from the card, whichever layout draws it
 - Every source-reading check matches the code, whitespace included
 
-ITER_COMMITS: adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282 
+ITER_COMMITS: 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
