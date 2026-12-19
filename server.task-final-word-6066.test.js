@@ -163,6 +163,20 @@ test('#9515: a reviewer writing in a task that waits on a review is told how to 
   assert.doesNotMatch(after.summary, REVIEW, 'told of a review that is done');
 });
 
+/* kosmos#11564: the line is said once per agent per mark, so a later reply (to a colleague, not a review) does not carry it. */
+test('#11564: an agent hears the review line on its first message since the mark, not on its replies after', async () => {
+  const work = tasks.create(projectId, { sentence: 'Draft the summary', who: 'lead' }, roster);
+  await say(work.number, { text: 'Watching this one.', from_pane: target('rev') });   // before the mark: not counted
+  mark(work.number, 'lead', { waitingOn: 'review' });
+  const first = await say(work.number, { text: 'Which version is current?', from_pane: target('rev') });
+  assert.match(first.summary, REVIEW, 'CONTROL: the first message since the mark carries the line');
+  await say(work.number, { text: 'The second one.', from_pane: target('lead') });
+  const reply = await say(work.number, { text: 'Thanks, reading it now.', from_pane: target('rev') });
+  assert.equal(reply.ok, true, JSON.stringify(reply));
+  assert.doesNotMatch(reply.summary, REVIEW, 'a later reply repeated the review line');
+  assert.equal(stored(work.number).builtWaitingOn, 'review', 'CONTROL: still waiting, so only the once-rule held it back');
+});
+
 test('#9515: the review line is for a task waiting on a review, and never for an agent whose file is delivered', () => {
   const t = { number: 7, who: 'lead', sentence: 'x', builtAt: new Date().toISOString(), builtBy: 'lead', builtWaitingOn: 'review' };
   assert.match(taskReviewHint(t, 'rev', 'p-1'), REVIEW, 'CONTROL');

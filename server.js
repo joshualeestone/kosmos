@@ -8856,6 +8856,22 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
   return `If that is your final word on it, kosmos task built ${pid} ${t.number} 'what you decided' marks it done, so nothing waits on it.`;
 }
 
+/* kosmos#11564: how many messages this agent has written in the task's conversation since its built mark, the one just
+   recorded included. The review hint below is said once per agent per mark: the first time it writes after the mark it
+   learns that a message does not record an acceptance, and its later replies (often to a colleague, not a review) do not
+   repeat it. Counted after the conversation's last "built" row, by position: the task's builtAt is not the mark's own
+   time (it can be earlier), and rows written in one millisecond cannot be ordered by time. 0 when the conversation
+   cannot be read or has no built row, so the hint reads as before. */
+function saidSinceBuilt(projectId, t, senderName, byKey) {
+  let rows;
+  try { rows = require('./engine/taskchat').read(projectId, t.number); } catch { return 0; }
+  if (!Array.isArray(rows)) return 0;
+  let from = -1;
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i] && rows[i].kind === 'built') { from = i; break; }
+  if (from < 0) return 0;
+  return rows.slice(from + 1).filter((r) => r && r.kind === 'said' && typeof r.by === 'string' && sameAgentName(r.by, senderName, byKey)).length;
+}
+
 /* kosmos#9515: a reviewer that accepts a task in its conversation has accepted it in words only: the task reads
    "waiting on a review" until another agent marks it (kosmos#8934). So the answer to a message from an agent other than
    the one that marked it says how to record an acceptance. Never inferred from the words, as above. Never for the
@@ -8870,6 +8886,7 @@ function taskReviewHint(t, senderName, projectId, byKey) {
   const reported = Array.isArray(t.builtWho) ? t.builtWho : [];
   if (tasks.partsOf(t).some((p) => p && !p.closedAt && sameAgentName(p.who, senderName, byKey)) && !reported.some((w) => sameAgentName(w, senderName, byKey))) return '';
   if (require('./engine/builtfiles').filesOf(t).some((e) => e.fingerprint && sameAgentName(e.by, senderName, byKey))) return '';
+  if (saidSinceBuilt(projectId, t, senderName, byKey) > 1) return '';   // kosmos#11564
   const pid = String(projectId).replace(/["\\\s\u0000-\u001f\u007f-\u009f\u2028\u2029']/g, '');
   if (!pid || !/^\d+$/.test(String(t.number))) return '';
   return `It is waiting on a review. If this was the review and you accept it, kosmos task built ${pid} ${t.number} 'what you checked' records that; a message alone leaves it waiting.`;
