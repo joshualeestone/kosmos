@@ -22726,6 +22726,17 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="dhint" id="eng-msg" role="status" style="margin:8px 0 0;"></p>
     </section>
+    <!-- kosmos#11207: the marketplace switch, the same setting `kosmos marketplace on|off` writes
+         (engine/marketplaceswitch.js). No words here name the default: the engine holds it. -->
+    <section class="dbox">
+      <h3 class="dlab">Marketplace</h3>
+      <div class="setrow" id="mkt-row">
+        <div><b>Open the marketplace when I press New Agent</b>
+          <p class="dhint" style="margin:2px 0 0;">The marketplace is where you browse ready-made teams and single agents. With this off, New Agent asks what you want to create, and lists fewer of them.</p></div>
+        <button class="toggle" id="mkt-toggle" role="switch" aria-label="Open the marketplace when I press New Agent" hidden><i></i></button>
+      </div>
+      <p class="dhint" id="mkt-msg" role="status" style="margin:8px 0 0;"></p>
+    </section>
     <!-- #4470: Josh asked for the new look behind a HIDDEN switch, built page by page. It only
          changes how this window looks, on this computer; nothing is sent anywhere. -->
     <section class="dbox">
@@ -43664,6 +43675,45 @@ document.getElementById('undo-toggle').addEventListener('click', async () => {
   finally { UNDO_SAVING = false; }
 });
 
+/* kosmos#11207: the marketplace switch, Settings > Advanced. A read that fails hides the knob. A saved choice the board
+   cannot read ({ on: false, ok: false }) keeps it: the marketplace really is off then, and a press saves it afresh.
+   New Agent reads the setting each time it opens (marketRead), so a save here needs nothing else. */
+let MARKET_SET_EPOCH = 0;
+let MARKET_SET_SAVING = false;
+function marketSettingPaint(r) {
+  const damaged = Boolean(r) && r.on === false && r.ok === false;
+  const unread = !damaged && !(r && r.ok === true && typeof r.on === 'boolean');
+  paintSwitch('mkt-toggle', unread ? null : r.on);
+  document.getElementById('mkt-msg').textContent = unread ? 'We could not read this setting just now. It stays as it was.'
+    : damaged ? 'We could not read your saved choice, so the marketplace is off. Turn it on to set it again.' : '';
+}
+async function refreshMarketSetting() {
+  const mine = ++MARKET_SET_EPOCH;
+  let r = null;
+  try {
+    const res = await fetch('/api/marketplace-setting', { cache: 'no-store' });
+    r = res.ok ? await res.json() : null;
+  } catch { r = null; }
+  if (mine === MARKET_SET_EPOCH) marketSettingPaint(r);
+}
+async function marketSettingClick() {
+  if (MARKET_SET_SAVING) return;
+  MARKET_SET_SAVING = true;
+  const mine = ++MARKET_SET_EPOCH;
+  const msg = document.getElementById('mkt-msg');
+  try {
+    const on = document.getElementById('mkt-toggle').getAttribute('aria-checked') !== 'true';
+    const res = await fetch('/api/marketplace-setting', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    const body = await res.json().catch(() => null);
+    const unclear = res.ok && !(body && body.ok === true);
+    if (mine !== MARKET_SET_EPOCH || unclear) await refreshMarketSetting();   // a newer read is out, or the answer is not one: ask the board again
+    else if (res.ok) marketSettingPaint(body);
+    if (!res.ok) msg.textContent = 'We could not save that setting.';
+  } catch { msg.textContent = 'We could not save that setting.'; }
+  finally { MARKET_SET_SAVING = false; }
+}
+document.getElementById('mkt-toggle').addEventListener('click', marketSettingClick);
+
 /* #4375: the owner's industry picker. The options come from the board's own list (GET), so the page
    offers exactly the keys the board accepts. An unreadable setting (or a failed read) draws NO
    industry as chosen, says so, and keeps "None" pickable, so the person can always clear what their
@@ -44810,6 +44860,7 @@ refreshAutoUpdate();
 refreshFeedback(); // #2037 PR-C1: the daily-report send switch (three-state, 403-safe, privacy)
 refreshCommunity(); // #4288: the Kosmos Community switch (three-state, 403-safe, privacy)
 refreshUndoSetting(); // #5153 slice 4: the undo switch
+refreshMarketSetting(); // kosmos#11207: the marketplace switch
 refreshIndustry(); // #4375: the owner's industry on the agents' public profiles
 refreshAgentLanguage(); // #5080: the language agents write to the person in
 refreshCommunityMine(); // #4313: your agents' posts in the community, each with Delete
@@ -54125,6 +54176,7 @@ function settingsGo(section, opts) {
      taken before the save landed. */
   if (section === 'automation' && typeof refreshCommunity === 'function' && !COMMUNITY_SAVING) refreshCommunity();
   if (section === 'advanced' && typeof refreshUndoSetting === 'function' && !UNDO_SAVING) refreshUndoSetting();   // #5153
+  if (section === 'advanced' && typeof refreshMarketSetting === 'function' && !MARKET_SET_SAVING) refreshMarketSetting();   // kosmos#11207
   if (section === 'advanced' && typeof paintExportSummary === 'function') paintExportSummary();   // kosmos#10088
   if (section === 'automation' && typeof refreshFeedback === 'function' && !FEEDBACK_SAVING) refreshFeedback();
   /* #4885: the industry read carries the picture counts, which change as pictures are chosen again; same rule. It
