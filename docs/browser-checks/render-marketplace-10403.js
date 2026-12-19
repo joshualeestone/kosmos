@@ -804,7 +804,16 @@ const screen = (page) => page.evaluate(() => {
       await p.waitForTimeout(800);
       const again = await col();
       chk(!wait.seen && again.on === 'Teams' && again.title === 'Discover', `${name}: #11471 a later open never shows the choice of three, and starts on Teams`, JSON.stringify([wait, again]));
-      await p.evaluate(() => { window.__settingDelay = 2600; openCreate(); });
+      // Where it was on last time, a slow or unread setting never brings the old choice back.
+      await p.evaluate(() => { MARKET_SEEN = true; window.__settingDelay = 2600; openCreate(); });
+      await p.waitForFunction(() => !document.getElementById('cstep-market').hidden, null, { timeout: 2500 }).catch(() => {});
+      const slowOn = [await shown(p, 'cstep-market'), await shown(p, 'cstep-kind')].join(); await p.waitForTimeout(800);
+      const slowThen = await shown(p, 'cstep-market');
+      await p.evaluate(() => { window.__settingDelay = 0; window.__mkWas = window.__mkSetting; window.__mkSetting = 'broken'; openCreate(); }); await p.waitForTimeout(300);
+      const unreadOn = [await shown(p, 'cstep-market'), await shown(p, 'cstep-kind')].join();
+      await p.evaluate(() => { window.__mkSetting = window.__mkWas; });
+      chk(slowOn === 'true,false' && slowThen && unreadOn === 'true,false', `${name}: #11471 with the marketplace on last time, a slow or unread setting still opens it, never the old choice`, [slowOn, slowThen, unreadOn].join(' '));
+      await p.evaluate(() => { MARKET_SEEN = null; window.__settingDelay = 2600; openCreate(); });
       await p.waitForTimeout(2200);
       const late = await p.evaluate(() => getComputedStyle(document.getElementById('nak-title')).visibility);
       await p.waitForTimeout(700);
@@ -880,6 +889,14 @@ const screen = (page) => page.evaluate(() => {
       const dWait = await say(); await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(250); const dBack = await say();
       chk(!dTeams.msg && dCats === 0 && /could not load the ready-made agents/.test(dNone.msg) && dNone.act === 'Try again' && dWait.msg === 'Loading the agents...' && !dBack.msg, `${name}: #11471 with no agent at all the Single agents side says so on Discover, and Try again brings them`, JSON.stringify([dTeams, dCats, dNone, dWait, dBack]));
       await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; });
+      // Review 6. The same side tells one story: with the teams read failed, Discover on the Single agents side names the agents, as its lists do.
+      await p.evaluate(() => { window.__teamsFail = 'Kosmos could not load the ready-made teams.'; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
+      const said6 = [(await say()).msg]; await p.click('#mk-switch [data-mode="single"]'); await p.waitForTimeout(50); const s6 = await say(); said6.push(s6.msg);
+      chk(/teams/.test(said6[0]) && /could not load all the ready-made agents/.test(said6[1]) && s6.act === 'Try again', `${name}: #11471 a failed teams read is told as missing agents on the Single agents side`, JSON.stringify(said6));
+      // Try again held by the keyboard when its message goes: the keyboard lands on the title, not on nothing.
+      await p.focus('#mk-msg-act'); const kb6 = await p.evaluate(() => { SEEDED_FAILED = ''; SEEDED_TEAMS = []; MARKET_MODULES = [{ key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Finance' }]; marketRepaint(); return document.activeElement.id; });
+      chk(kb6 === 'cstep-market-title', `${name}: #11471 when the message goes, the keyboard on its button moves to the title`, kb6);
+      await p.evaluate(() => { window.__teamsFail = ''; });
       // Review 5. Back online within ten minutes of a failed download: the board fetches for the teams only, so one press of Try again still brings the roles.
       await p.evaluate(() => { window.__rolesPart = true; window.__teamsFail = 'x'; ROLES = null; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
       await p.click('#mk-switch [data-mode="single"]'); await p.evaluate(() => marketGo({ cat: 'Finance' })); const gapLost = await say();
@@ -931,7 +948,7 @@ const screen = (page) => page.evaluate(() => {
       // Team pressed on the choice before the answer is in: Back's words follow the answer.
       await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 400; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
       const b1 = await p.textContent('#create-path-back'); await p.waitForTimeout(600); const b2 = await p.textContent('#create-path-back');
-      chk(b1 === '\u2190 Choose another kind' && b2 === '\u2190 Marketplace', `${name}: #11471 the Team step's Back names the marketplace once it is known to be on`, JSON.stringify([b1, b2]));
+      chk(b1 === '\u2190 Choose another kind' && b2 === '\u2190 Discover', `${name}: #11471 the Team step's Back names the marketplace once it is known to be on`, JSON.stringify([b1, b2]));
       chk(sd.errs.length === 0, `${name}: #11471 no page errors`, sd.errs.join(' | '));
       await sd.browser.close();
     }
