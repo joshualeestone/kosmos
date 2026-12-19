@@ -42,10 +42,16 @@ final class TextSizeUITests: XCTestCase {
     // #10068: read the row first. A 3 s wait for Reset at the default failed, XCTest then spent seconds on triage, and on
     // a loaded runner the value check after it timed out with the row reading the default. Off the default, Reset gets
     // the same 10 s as tearDown.
+    // kosmos#11525: up to three tries, each ending when the row reads the default. In a CI run on main the row was still
+    // off the default after the 15 s wait that followed one tap on Reset; a tap that did not take is tried again.
     private func resetIfNeeded(_ app: XCUIApplication) {
-        if (element(app, "settings-text-size-row").value as? String) == "100% (default)" { return }
+        let row = element(app, "settings-text-size-row")
         let reset = element(app, "settings-text-size-reset")
-        if reset.waitForExistence(timeout: 10) { reset.tap(); _ = reset.waitForNonExistence(timeout: 5) }
+        for _ in 0..<3 {
+            if (row.value as? String) == "100% (default)" { return }
+            if reset.waitForExistence(timeout: 10) { reset.tap() }
+            if XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", "100% (default)"), evaluatedWith: row)], timeout: 5) == .completed { return }
+        }
     }
 
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
@@ -88,8 +94,11 @@ final class TextSizeUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.5)
         let top = row.frame.minY
 
-        press(row, up: false, in: app); press(row, up: false, in: app)
-        XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
+        // kosmos#11525: one tap at a time, each waited for, so a tap that did not take is named by the value the row reads.
+        press(row, up: false, in: app)
+        XCTAssertTrue(waitValue(row, "100% (default)"), "one tap on minus did not read 100% (the row reads \(row.value as? String ?? "nothing"))")
+        press(row, up: false, in: app)
+        XCTAssertTrue(waitValue(row, "87.5%"), "a second tap on minus did not read 87.5% (the row reads \(row.value as? String ?? "nothing"))")
         XCTAssertTrue(heldAt(row, top), "the row moved on screen with steps down: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
     }
