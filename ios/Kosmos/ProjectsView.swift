@@ -153,7 +153,7 @@ final class RoomStore: ObservableObject {
         #if DEBUG
         // kosmos#7945 follow-up: KOSMOS_SAMPLE_REACHING=1 holds the first wait, as on the Agents tab, to measure it.
         if Self.sample && ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_REACHING"] == "1" { return false }
-        if Self.sample { list = Board.parseProjects(Data(Board.sampleHeld(Self.sampleProjects, .projects).utf8)); listState = .shown; return true }
+        if Self.sample { list = Board.parseProjects(Data(Board.sampleMissedProject(Board.sampleHeld(Self.sampleProjects, .projects)).utf8)); listState = .shown; return true }
         #endif
         // Not connected yet (a cold start, or the Mac asking for Allow): still reaching. Signed out, no Mac, or
         // unreachable is a failed read; the tab then shows the connection screen (kosmos#8054).
@@ -1452,6 +1452,13 @@ extension Board {
             #",{"projectId":"p-site","projectName":"Website","number":\#(n),"sentence":"Morning link check \#(n)","state":"decision","repeat":{"every":"day"},"repeatWords":"daily","repeatMissed":1,"repeatMissedWords":"today at 9am","repeatMissedDown":true,"createdAt":"2026-10-23T14:\#(n):00Z"}"#
         }
         return String(json.dropLast(2)) + rows.joined() + "]}"
+    }
+    // kosmos#10153: the same eight on the Website project's own summary, as a board counts them (summary.missedForYou).
+    static func sampleMissedProject(_ json: String) -> String {
+        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil else { return json }
+        let plain = #""summary":{}},{"id":"oldlaunch""#
+        assert(json.contains(plain), "sampleMissedProject: the sample's Website no longer ends as it did")
+        return json.replacingOccurrences(of: plain, with: #""summary":{"missedForYou":8}},{"id":"oldlaunch""#)
     }
     static func sampleHeld(_ json: String, _ part: SampleHeldPart) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD_QUESTION"] == "1" else { return json }

@@ -334,6 +334,25 @@ final class DesignShotsUITests: XCTestCase {
         dm.terminate()
     }
 
+    // kosmos#10153: a project whose repeating task waits on the person for a missed run says Missed run on its row, above
+    // Paused (the sample's Website is paused). CONTROL: the same row on the plain sample says Paused and no Missed run.
+    func testAProjectSaysMissedRun() throws {
+        try gate()
+        for (missed, dark) in [(true, false), (true, true), (false, false)] {
+            var env = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects"]
+            if missed { env["KOSMOS_SAMPLE_MISSED"] = "left" }
+            let app = launch(env, dark: dark, chat: false)
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Website'")).firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 30), "the sample projects did not show")
+            XCTAssertEqual(row.label.contains("Missed run"), missed, "the Website row reads: \(row.label)")
+            XCTAssertEqual(row.label.contains("Paused"), !missed, "the Website row reads: \(row.label)")
+            let others = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Missed run'")).count
+            XCTAssertEqual(others, missed ? 1 : 0, "Missed run is on \(others) rows")
+            keep(app, missed ? "10153-project-missed-run" : "10153-project-plain", dark: dark)
+            app.terminate()
+        }
+    }
+
     private func missedRuns(_ mode: String, largest: Bool = false) -> XCUIApplication {
         let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
                          chat: false, arguments: ["-kosmos.app.tasksTab", "YES"]
