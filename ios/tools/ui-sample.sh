@@ -659,11 +659,15 @@ launch_words='Timed out while launching application|Failed to get background ass
 # stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
 # allowance of 7 minutes" under "Launch io.kosmos.app", no step run). The log's words cannot tell that from a test that
 # hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the result bundle
-# decides: launch_hung is true only when a bundle of this run holds the test, and in every bundle that holds it each
-# failed try has failure messages, all of them the launch words or the allowance, at least one is the allowance, and
-# every allowance stop came inside an activity "Launch <app>". Anything else, or a bundle it cannot read, is false.
+# decides. launch_hung is true only when, in every bundle of this run that holds the test, each failed try has failure
+# messages, all of them the launch words or the allowance; at least one bundle has an allowance stop; and every
+# allowance stop came inside "Launch <app>" within the try's FIRST step after its setup, so nothing of the test had run
+# (launchhang review 1: several tests launch the app again later, and a hang in that launch is the test's). A bundle
+# whose tries all failed with the launch words alone (the relaunch run, after a hang in the first) is consistent with
+# it. Anything else, or a bundle it cannot read, is false. Uncached on purpose: it runs only for a red test with an
+# allowance stop, at most once in the relaunch decision and once in the summary.
 launch_hung() {   # $1 a test (Class.test)
-  local b rc seen=0 tj aj id="${1%%.*}/${1##*.}()"
+  local b rc seen=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
@@ -692,16 +696,27 @@ launch_hung() {   # $1 a test (Class.test)
           elsif (!/Timed out while launching application|Failed to get background assertion for target app/) { exit 1 }
         }
       }
-      exit 1 unless $failed && $stopped;
+      exit 1 unless $failed;
+      exit 5 unless $stopped;   # every failed try failed with the launch words alone: consistent, but no stop here
       my $a = $rd->($af) or exit 3;
       my ($in, $out) = (0, 0); my $walk; $walk = sub { my ($n, $l) = @_; my $ti = $n->{title} // "";
         if ($ti =~ /exceeded execution time allowance/) { $l ? $in++ : $out++ }
         my $nl = $l || $ti =~ /^Launch \S+$/;
         $walk->($_, $nl) for @{ $n->{childActivities} // [] } };
-      for my $run (@{ $a->{testRuns} // [] }) { $walk->($_, 0) for @{ $run->{activities} // [] } }
+      for my $run (@{ $a->{testRuns} // [] }) {
+        # The first step after the setup ("Start Test at ...", "Set Up") is the only place a stop counts as inside the
+        # launch, and only when that step is the app being opened or launched. A stop anywhere else belongs to the test.
+        my @acts = @{ $run->{activities} // [] };
+        my $i = 0; $i++ while $i < @acts && (($acts[$i]{title} // "") =~ /^(Start Test at |Set Up$)/);
+        for my $k (0 .. $#acts) {
+          my $first = $k == $i && (($acts[$k]{title} // "") =~ /^(Open|Launch) \S+$/);
+          if ($first) { $walk->($acts[$k], ($acts[$k]{title} // "") =~ /^Launch \S+$/ ? 1 : 0) }
+          else { my ($si, $so) = ($in, $out); $walk->($acts[$k], 0); $out += $in - $si; $in = $si }
+        }
+      }
       exit(($in >= $stopped && !$out) ? 0 : 1);
     ' "$id" "$tj" "$aj" || rc=$?
-    case "$rc" in 0) seen=1 ;; 4) ;; *) rm -f "$tj" "$aj"; return 1 ;; esac
+    case "$rc" in 0) seen=1 ;; 4|5) ;; *) rm -f "$tj" "$aj"; return 1 ;; esac
   done
   rm -f "$tj" "$aj"
   [ "$seen" = 1 ]
@@ -719,8 +734,8 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   [ -n "$lines" ] || return 1
   printf '%s\n' "$lines" | grep -v -q -E "$launch_words" && return 1
   printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application' || return 1
-  # Review 2: every failed try must have carried such a line. A try that failed with no failure line (a crash) or was
-  # stopped at its time allowance is not a launch timeout, so the test is not one either.
+  # Review 2: every failed try must have carried such a line. A try that failed with no failure line (a crash) is not a
+  # launch timeout, so the test is not one either. (A try stopped at its time allowance went to launch_hung above.)
   local tries
   tries="$(grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed" "$log" 2>/dev/null)"
   [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ]
