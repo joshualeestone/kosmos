@@ -10,7 +10,9 @@ import UIKit
 struct GiphyPreview: View {
     let words: String
     let scope: Giphy.Scope
-    // The keyboard as the conversation reads it: a preview opened with the keyboard already up never hears it appear.
+    // True while the bottom of the screen is taken: the box has focus (its keyboard), or the photo tray or the emoji panel is
+    // open in the keyboard's place. The composer's own state, set whichever list a conversation draws and before any message
+    // arrives (round 11: the lists' keyboard watchers are not); a preview opened with the keyboard already up never hears it.
     var keyboardUp = false
     let owner: String
     let client: BoardClient   // asked, never watched: the preview draws none of its state

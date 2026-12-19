@@ -92,8 +92,8 @@ check(preview.contains("Text(\"Shuffle\").frame(minHeight: 30)") && preview.cont
 check(preview.contains("ViewThatFits(in: .horizontal) {\n                HStack(spacing: 8) { buttons }\n                VStack(alignment: .leading, spacing: 8) { buttons }"),
       "GiphyPreview: the buttons stack when their words do not fit in one row")
 check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight:")
-      && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: diagKeyboard > 0,")
-      && code("RoomView").contains("GiphyPreview(words: words, scope: .project, keyboardUp: roomKeyboardUp,"),
+      && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen,")
+      && code("RoomView").contains("GiphyPreview(words: words, scope: .project, keyboardUp: typing || trayOpen || emojiOpen,"),
       "GiphyPreview: both conversations pass the keyboard in, and the picture's height follows it")
 // Review 3: the room keeps its draft on every change of the box, so a stop there ended dictation after one word.
 let keep = body(of: "private func keepDraft() {", in: code("RoomView"))

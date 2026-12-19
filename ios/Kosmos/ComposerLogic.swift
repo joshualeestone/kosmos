@@ -155,7 +155,8 @@ enum Giphy {
 
     /// The tallest the preview's picture may be, as the computer's page on a phone (web/index.html, .gif-preview-pic): 96 pt
     /// while the keyboard is up or on a screen 700 pt tall or less, so the line above, the buttons and the box still show
-    /// (Mona's review, 12-18); 180 otherwise.
+    /// (Mona's review, 12-18); 180 otherwise. The phone reads its whole screen where the page reads its viewport, so on a
+    /// 736 pt phone the page shows 96 and the app 180; on the 667 pt SE both show 96.
     static func pictureHeight(keyboardUp: Bool, screenHeight: Double) -> Double {
         keyboardUp || screenHeight <= 700 ? 96 : 180
     }

@@ -121,6 +121,14 @@ final class DesignShotsUITests: XCTestCase {
             // the preview and the keyboard leave the list no room for a row, which is not a blank (12-18's shot showed it as one).
             Thread.sleep(forTimeInterval: 3.0)
             XCTAssertFalse(app.buttons["chat-diag-dismiss"].exists, "the open preview was reported as a chat that did not draw")
+            // Mona's review (12-18), measured here rather than reasoned from the button styles' padding: 44 pt buttons, and the
+            // smaller picture while the keyboard is up.
+            for id in ["giphy-send", "giphy-shuffle", "giphy-cancel"] {
+                XCTAssertGreaterThanOrEqual(app.buttons[id].frame.height, 44, "\(id) is under 44 pt tall")
+            }
+            let pic = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'GIF for' OR label BEGINSWITH 'GIF: '")).firstMatch
+            XCTAssertTrue(pic.exists, "no picture in the preview")
+            XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
             keep(app, "11478-giphy-preview", dark: dark)
             app.terminate()
         }
