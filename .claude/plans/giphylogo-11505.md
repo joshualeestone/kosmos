@@ -31,7 +31,7 @@ Light and dark at the ordinary size are approved as they are. At the largest tex
 - **"Showing a GIF for ..." is not drawn** at these sizes, since it repeats the buttons. VoiceOver keeps it: every line is announced from the card once, and this one stays as a one-point element. Any other line (an error, no result) is drawn.
 - Decided: the GIF stays below "Only you can see this". Mona's fallback was to put it first if it were not in view with the keyboard away. The design shot asserts it is in view (below the header, above Send) on the SE at the largest size, so that test decides.
 
-The design shot's largest-text pass measures all of it and keeps two pictures: as the card opens, and with the keyboard brought back. Asserted as the card opens: the keyboard is away; the GIF, the credit and GIPHY's mark are below the header and above Send; the card is not in its scrolling layout; "Showing a GIF for ..." is not drawn as text but is still there for VoiceOver. With the keyboard back: each button is 44 pt or more, below the header and above the box.
+The design shot's largest-text pass measures all of it and keeps two pictures: as the card opens, and with the keyboard brought back. Asserted as the card opens: the keyboard is away; the GIF, the credit and GIPHY's mark are below the header and above Send; the card is not in its scrolling layout; "Showing a GIF for ..." is not drawn as text but is still there for VoiceOver. With the keyboard back: each button is 44 pt or more, below the header and above the box, and on a phone under 700 pt tall (an SE) the card is in its scrolling layout. At the ordinary size the line is asserted drawn, the control for the largest size's "not drawn".
 
 ## Mona Lisa's review of the largest-size pictures (12-19, m16813)
 
