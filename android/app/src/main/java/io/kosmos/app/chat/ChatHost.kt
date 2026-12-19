@@ -19,6 +19,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Agents
 import io.kosmos.app.board.ChatPoller
+import io.kosmos.app.board.GifPreviewer
+import io.kosmos.app.board.Gifs
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.push.PushLogic
 import io.kosmos.app.push.PushNotices
@@ -271,6 +273,19 @@ fun ChatHost(
         )
     }
     DropPicturesOnLowMemory(previews)
+    // kosmos#11478: this chat's /giphy preview, in the chat's own scope (it goes when the chat closes or another agent's
+    // takes its place, as the desktop's does). Search, picture and copy all go through this Mac's board.
+    val gif = remember(poller, mac) {
+        val net = UrlBoardNet()
+        GifPreviewer<android.graphics.drawable.Drawable>(
+            mac, Gifs.Scope.AGENT, poller.session,
+            cookie = { withContext(Dispatchers.IO) { runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(mac)) }.getOrNull() } },
+            ask = { r -> withContext(Dispatchers.IO) { net.send(r) } },
+            fetch = { r -> withContext(Dispatchers.IO) { net.fetchBytes(r, Gifs.pictureMaxBytes) } },
+            decode = { bytes -> decodeGif(bytes) },
+            runIn = openScope,
+        )
+    }
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
@@ -303,6 +318,18 @@ fun ChatHost(
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
         macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
-        files = files, previews = previews, modifier = modifier,
+        files = files, previews = previews,
+        gif = gif,
+        // The bubble stands at the tap or the preview keeps the GIF (ChatPoller.queue); the post then runs in the poller's
+        // own scope, as a typed send, so it goes on if the chat closes meanwhile. A chat left open across clear() (an
+        // account change) takes nothing.
+        onSendGif = { id, text ->
+            val scope = ChatPollers.scope(poller)
+            val queued = if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) null
+                else poller.queue(text, attachments = listOf(id))
+            if (queued == null) { ChatHaptics.failed(view); false }
+            else { ChatHaptics.sent(view); scope.launch { poller.deliverQueued(queued) }; true }
+        },
+        modifier = modifier,
     )
 }

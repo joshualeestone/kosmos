@@ -400,16 +400,31 @@ class ChatPoller(
      * it with, it fails as no answer did on the iPhone (BoardClient.send with no admitted Mac), "Not sent. Tap to try again."
      * [replyTo] (kosmos#8046 slice C2): the `at` of the agent's message it answers; the bubble keeps it.
      */
-    suspend fun send(text: String, replyTo: String? = null): Boolean {
-        if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return false
+    suspend fun send(text: String, replyTo: String? = null, attachments: List<String> = emptyList()): Boolean {
+        val p = queue(text, replyTo, attachments) ?: return false
+        deliverQueued(p)
+        return true
+    }
+
+    /**
+     * kosmos#11478: the part of [send] that decides, with no suspension: the bubble stands at once and is returned, or
+     * null for words the board would never take, a name the app refuses, or a press in the air (whose line then says
+     * why). [deliverQueued] posts it. Split so a caller (the /giphy preview's Send) knows at the tap whether it went.
+     */
+    fun queue(text: String, replyTo: String? = null, attachments: List<String> = emptyList()): Chat.Pending? {
+        if (!Agents.isAgentSession(session) || !Chat.fitsBoard(text)) return null
         // A press in the air: the words wait in the box, and the line says why (dmChoiceBlocksSend).
-        if (holdForPress()) return false
+        if (holdForPress()) return null
         val p = Chat.Pending("p${nextId++}", text.trim(), now(), after = _state.value.thread?.let { Chat.newestAt(it.rows) },
-            replyTo = replyTo?.takeIf { it.isNotEmpty() })
+            replyTo = replyTo?.takeIf { it.isNotEmpty() }, attachments = attachments)
         // The press line goes on the next send (ChatView.send: "The composer line goes on the next send or press").
         _state.value = _state.value.copy(pending = _state.value.pending + p, note = null, reactNote = null, pressLine = null, pressLineKey = null)
-        deliver(p.id, p.text, p.replyTo)
-        return true
+        return p
+    }
+
+    /** Posts a bubble [queue] made. */
+    suspend fun deliverQueued(p: Chat.Pending) {
+        deliver(p.id, p.text, p.replyTo, p.attachments)
     }
 
     /** kosmos#10699: the answer buttons drawn now, and whether they are off ([Chat.offered]). */
@@ -431,10 +446,10 @@ class ChatPoller(
 
     /** Posts a pending message and settles it by the answer. Cancelled part way (the chat closed), it is left failed with
      *  no answer, never stuck sending: the read-first Try again finds it if it did arrive. */
-    private suspend fun deliver(id: String, text: String, replyTo: String?) {
+    private suspend fun deliver(id: String, text: String, replyTo: String?, attachments: List<String> = emptyList()) {
         try {
             val c = readCookie()
-            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text, replyTo)
+            val request = if (c === CookieFailed) null else Chat.sendRequest(mac, session, c as String?, text, replyTo, attachments)
             val reply = request?.let { ask(it) }
             val result = if (reply == null) Chat.SendResult.NoAnswer else Chat.sendResult(reply)
             settleSend(id, Chat.pendingState(result))
@@ -486,7 +501,7 @@ class ChatPoller(
             val replyTo = if (dropReply) null else _state.value.pending.firstOrNull { it.id == id }?.replyTo
             _state.value = _state.value.let { s -> s.copy(pending = s.pending.map { if (it.id == id) it.copy(replyTo = replyTo) else it }) }
             settleSend(id, Chat.PendingState.Sending)
-            deliver(id, p.text, replyTo)
+            deliver(id, p.text, replyTo, p.attachments)
         } finally {
             _state.value = _state.value.copy(retrying = _state.value.retrying - id)
         }

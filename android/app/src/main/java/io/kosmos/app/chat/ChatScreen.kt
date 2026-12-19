@@ -264,6 +264,10 @@ fun ChatScreen(
      *  rotating (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
      *  a message and not yet marked it seen. An open search row with nothing typed turns the pull off through `loaded`. */
     onPull: (suspend () -> Unit)? = null,
+    /** kosmos#11478: this chat's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
+    gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
+    /** The preview's Send, with the GIF's copy: sent as a message carrying it; false when the chat did not take it. */
+    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()
@@ -407,6 +411,12 @@ fun ChatScreen(
         }
         // A press line (why a press did not go, or that it may have) is in the danger colour, under any other line.
         val note = blocked ?: state.note
+        if (gif != null) GifPreviewCard(
+            gif, GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary, accent = p.send, onAccent = p.ground),
+            // Whether it went is the chat's own answer at the tap (ChatPoller.queue), so nothing is asked beforehand.
+            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text) } },
+            onCancelled = { runCatching { field.requestFocus() } },
+        )
         Composer(
             // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
             name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
@@ -419,6 +429,12 @@ fun ChatScreen(
                 // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
                 // to the send itself happens inside this tap.
                 scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    // kosmos#11478: "/giphy <words>" opens the private preview instead of sending (Gifs.typed, tested).
+                    if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(currentDraft())) {
+                        io.kosmos.app.board.Gifs.Typed.Words -> {}
+                        is io.kosmos.app.board.Gifs.Typed.Line -> { blocked = typed.text; return@launch }
+                        is io.kosmos.app.board.Gifs.Typed.Open -> { if (gif.open(typed.words)) { onDraft(""); blocked = null }; return@launch }
+                    }
                     // The search's line only for a message that really went (ChatSearch.sending, tested).
                     Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
                         ChatSearch.sending(searching, { sentWhileSearching = it }) {

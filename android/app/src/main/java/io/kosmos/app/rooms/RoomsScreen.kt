@@ -301,6 +301,13 @@ fun RoomScreen(
     onClearNeedsFailed: () -> Unit = {},
     /** kosmos#8046 (audit item 1): the pictures of the room's link preview cards; null draws cards without them. */
     previews: LinkPreviewPictures<ImageBitmap>? = null,
+    /** kosmos#11478: this room's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
+    gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
+    /** The preview's Send, with the GIF's copy: posted as a post carrying it (run by the host, as [onPost]); false when
+     *  the room did not take it. */
+    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
+    /** Whether a post is on its way in this room now (read live, not as this composition saw it). */
+    gifBlocked: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val p = agentsPalette()
@@ -323,6 +330,8 @@ fun RoomScreen(
     val sending = box.sending
     val line = box.line
     var tooLong by remember(project.id) { mutableStateOf(false) }
+    // kosmos#11478: why a /giphy did not open (no words, too many), said above the box until the next key press.
+    var gifLine by remember(project.id) { mutableStateOf<String?>(null) }
     // The field's own text, so typing never waits a frame for the poller (a field fed back through a flow drops keys
     // and breaks the keyboard's composing). The poller keeps a copy for a tab switch. Words it gives back after a post
     // that did not go arrive as [returned], and wait there until the field is empty (the iPhone's takeReturned): words
@@ -467,12 +476,18 @@ fun RoomScreen(
         }
         if (state.held) Box(Modifier.padding(horizontal = 12.dp)) { Banner(p, Rooms.heldNotice(state.heldUntil) { timeFormat.format(java.util.Date(it)) }) }
         if (state.failed && state.rows != null) Text(Rooms.roomUnreadable, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+        if (gif != null) io.kosmos.app.chat.GifPreviewCard(
+            gif, io.kosmos.app.chat.GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary,
+                accent = p.primary, onAccent = p.card),
+            onSend = { gif.send(blocked = gifBlocked) { id, said -> onSendGif(id, said) } },
+            onCancelled = {},
+        )
+        (if (tooLong) Rooms.postLine(Rooms.PostResult.Refused(Rooms.tooLong)) else gifLine ?: line)?.let { Text(it, color = p.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().background(p.card).padding(8.dp)) {
             OutlinedTextField(
                 value = text,
-                onValueChange = { text = it; onDraft(it); tooLong = false },
+                onValueChange = { text = it; onDraft(it); tooLong = false; gifLine = null },
                 placeholder = { Text(Rooms.placeholder(project.name), color = p.secondary) },
                 maxLines = 6,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = p.primary, unfocusedTextColor = p.primary,
@@ -483,6 +498,13 @@ fun RoomScreen(
             TextButton(
                 onClick = {
                     if (!Rooms.canPost(sending, text, read = state.rows != null)) return@TextButton   // a tap before the frame redraws
+                    // kosmos#11478: "/giphy <words>" opens the private preview instead of posting (Gifs.typed, tested).
+                    if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(text)) {
+                        io.kosmos.app.board.Gifs.Typed.Words -> {}
+                        is io.kosmos.app.board.Gifs.Typed.Line -> { gifLine = typed.text; return@TextButton }
+                        is io.kosmos.app.board.Gifs.Typed.Open -> { gifLine = null; if (gif.open(typed.words)) { text = ""; onDraft("") }; return@TextButton }
+                    }
+                    gifLine = null
                     if (text.trim().length > Rooms.postMax) { tooLong = true; return@TextButton }
                     val words = text
                     text = ""

@@ -33,10 +33,12 @@ object Rooms {
     const val postMax = 10_000
 
     /** POST the person's words to the room (the board's pjPostSend). null when there is nothing to send or too much. */
-    fun postRequest(mac: String, project: String, text: String, cookie: String?): BoardRequest? {
+    fun postRequest(mac: String, project: String, text: String, cookie: String?, attachments: List<String> = emptyList()): BoardRequest? {
         val said = text.trim()
         if (!isProjectId(project) || said.isEmpty() || said.length > postMax) return null
-        return Board.macRequest(mac, "POST", "api/project/$project/room", cookie, mapOf("text" to said))
+        // kosmos#11478: a /giphy GIF's copy rides as the board's room composer sends a file (attachments: [id]).
+        val body: Map<String, Any> = if (attachments.isEmpty()) mapOf("text" to said) else mapOf("text" to said, "attachments" to attachments)
+        return Board.macRequest(mac, "POST", "api/project/$project/room", cookie, body)
     }
 
     /** The room read to its newest post (the iPhone's markSeen, the board's pjMarkSeen): clears its unread count. */
