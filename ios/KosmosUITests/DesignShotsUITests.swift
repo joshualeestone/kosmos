@@ -150,7 +150,7 @@ final class DesignShotsUITests: XCTestCase {
             // The bottom of the conversation's header (its bar, and the name in it), measured rather than guessed per phone.
             let header = max(app.navigationBars.firstMatch.frame.maxY, app.buttons["chat-title"].frame.maxY)
             XCTAssertGreaterThan(header, 0, "no conversation header to measure from")
-            // What is in view ends at Send's top, or, when the card opened scrolling (allowed on an SE), at the scroll area's
+            // What is in view ends at Send's top, or, when the card opened scrolling (allowed at this size), at the scroll area's
             // bottom, which sits a gap above Send: XCUITest does not clip a frame to its scroll view.
             let sendTop = app.buttons["giphy-send"].frame.minY
             let scroll = app.descendants(matching: .any)["giphy-scroll"]
