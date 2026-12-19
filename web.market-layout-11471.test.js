@@ -25,7 +25,7 @@ for (const [key, name, close] of [['shelves', 'MARKET_SHELVES', '\n];'], ['art',
     assert.deepEqual(LAYOUT[key], page);
   });
 }
-test('#11471 every category name a person reads is one word', () => {
+test('#11471 every category name the page gives is one word (a heading it does not know shows as the catalogue has it)', () => {
   const words = Object.values(constant('MARKET_TEAM_WORD', '};')).concat(constant('MARKET_SINGLE_CATS', '\n];').map((c) => c.name));
   assert.ok(words.length > 20, 'CONTROL: the names were read');
   assert.deepEqual(words.filter((w) => !/^[A-Z][a-z]+$/.test(w)), []);
