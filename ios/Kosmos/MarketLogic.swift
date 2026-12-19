@@ -35,7 +35,7 @@ enum Market {
         static let noName = "An agent file with no name in it"
         static let addToKosmos = "Add to Kosmos"
         static let cannotImport = "That is not an agent file Kosmos can bring in."
-        static let tooOld = "Your computer's Kosmos is too old to import into."
+        static let cannotOpen = "Kosmos could not open the agent setup for this file. Try again."
         static let howItStarts = "How it starts"
     }
 
@@ -133,6 +133,13 @@ enum Market {
         r.httpBody = try? JSONSerialization.data(withJSONObject: ["file": file])
         return r
     }
+    /// The scan is two-phase (engine/importscan.js): `scanning: true` is a partial answer, without the Downloads,
+    /// Documents and Desktop rows yet, so the caller asks again, as the desktop's fetchImportScanComplete does.
+    static func scanStillRunning(_ data: Data) -> Bool {
+        ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["scanning"] as? Bool) == true
+    }
+    static let scanRetries = 4                         // the desktop's MAX: about 2 s at 500 ms
+    static let scanRetryNanos: UInt64 = 500_000_000
     static func parseFound(_ data: Data) -> [Found]? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if (obj["ok"] as? Bool) == false { return nil }

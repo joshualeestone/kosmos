@@ -103,6 +103,7 @@ struct NewAgentView: View {
     // kosmos#11471: the marketplace, when the board's switch is on (Market). nil until the board answers: the sheet
     // shows the old chooser until then, and for good when the switch is off or the board does not know the route.
     @State private var marketOn = false
+    @State private var marketSettled = false          // the switch answered (or 4 s went by): no more waiting to choose
     @State private var marketLayout: Market.Layout?
     @State private var marketItems: [Market.Item] = []
     @State private var marketSide: Market.Side = .teams
@@ -156,7 +157,7 @@ struct NewAgentView: View {
         .onAppear { gone = false }
         .task {
             #if DEBUG
-            if showSample() { return }
+            if showSample() { marketSettled = true; return }
             #endif
             async let market: Void = loadMarket()
             await loadCatalogue()
@@ -1379,22 +1380,31 @@ extension NewAgentView {
                        swarms: client.swarmsOn || catalogue?.swarms == true, art: marketArt, client: client,
                        open: openMarketItem, openCategory: { path = [.marketCategory($0)] },
                        build: { fromMarket = false; choose($0) }, importAgent: { fromMarket = false; path = [.marketImport] })
-        } else {
+        } else if marketSettled {
             kindScreen
+        } else {
+            // Review 1: a short wait for the switch, so a board with it on does not show the chooser and then swap it.
+            VStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
+                .frame(maxWidth: .infinity).background(Palette.ground.ignoresSafeArea())
         }
     }
 
     /// The switch, the layout and the list, read together. Any of them unread leaves the old chooser, which works on
     /// every board: an older board answers 404 for the layout, and the store then never appears.
     fileprivate func loadMarket() async {
+        // At most 4 s of waiting: after that the chooser shows, and a late answer does not replace it.
+        let wait = Task { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { marketSettled = true } }
+        defer { wait.cancel(); marketSettled = true }
         let on = await client.throughMac { Market.settingRequest(mac: $0) }
         guard let on, (200...299).contains(on.1.statusCode), Market.parseSetting(on.0) else { return }
-        let lay = await client.throughMac { Market.layoutRequest(mac: $0) }
+        async let layRead = client.throughMac { Market.layoutRequest(mac: $0) }
+        async let listRead = client.throughMac { Market.itemsRequest(mac: $0) }
+        let (lay, list) = await (layRead, listRead)
         guard let lay, (200...299).contains(lay.1.statusCode), let layout = Market.parseLayout(lay.0) else { return }
-        let list = await client.throughMac { Market.itemsRequest(mac: $0) }
         guard let list, (200...299).contains(list.1.statusCode), let items = Market.parseItems(list.0) else { return }
-        // Not while the person is already past the first screen: the root changing under them would be a surprise.
-        guard path.isEmpty else { return }
+        // Not once the chooser has shown, or the person is past the first screen: the root changing under them would be
+        // a surprise.
+        guard !marketSettled, path.isEmpty else { return }
         marketItems = items
         marketLayout = layout
         marketOn = true
@@ -1414,7 +1424,9 @@ extension NewAgentView {
     fileprivate func startMarketTeam(_ key: String) {
         draft.kind = .single   // a team is never a swarm; only its model is read from the draft
         fromMarket = true
-        if teamKey != key { teamKey = key; detail = nil; Task { await loadDetail(key) } }
+        // Review 1: as the team list's own guard, a team already started keeps its screen (and its Try again): the person
+        // goes back to it rather than losing it to another pick.
+        if teamKey != key, !teamLocked, madeProject == nil { teamKey = key; detail = nil; Task { await loadDetail(key) } }
         path.append(.team)
         if teams == nil { Task { await loadTeams() } }
     }
@@ -1434,8 +1446,10 @@ extension NewAgentView {
 
     fileprivate func marketAgentScreen(_ key: String) -> some View {
         let layout = marketLayout ?? Market.Layout(shelves: [], art: [:], teamWords: [:], singleCategories: [])
-        let item = (marketItems + marketRoleItems(layout)).first { $0.key == key }
         let role = key.hasPrefix("role:") ? catalogue?.role(String(key.dropFirst(5))) : nil
+        // Review 1: a role under More or Other has no category look, so it is built from the catalogue, not looked up.
+        let item = marketItems.first { $0.key == key } ?? marketRoleItems(layout).first { $0.key == key }
+            ?? role.map { Market.roleItem($0, look: nil) }
         return Group {
             if let item {
                 MarketAgentView(item: item, start: role?.firstAction, layout: layout, art: marketArt, client: client) {
@@ -1447,12 +1461,10 @@ extension NewAgentView {
         }
     }
 
-    /// Add this agent: a ready-made role goes to Set up with that role chosen (its caution was on the page before it);
-    /// one of the catalogue's single agents is made the way a team is, so it goes to the team screen on it.
     /// An imported file is the person describing the agent themselves, as the desktop's finishImport: Describe it
     /// yourself, with the file's name, title and whole instructions, opened in the full editor.
     fileprivate func useImported(_ a: Market.Imported) -> Bool {
-        guard catalogue?.own != nil else { return false }
+        guard catalogue?.own != nil else { return false }   // no Describe it yourself on this board (or its roles unread)
         fromMarket = false
         draft.kind = .single
         draft.roleKey = "own"
@@ -1502,6 +1514,8 @@ extension NewAgentView {
     }
     #endif
 
+    /// Add this agent: a ready-made role goes to Set up with that role chosen (its caution was on the page before it);
+    /// one of the catalogue's single agents is made the way a team is, so it goes to the team screen on it.
     fileprivate func addMarketAgent(_ item: Market.Item) {
         if item.kind == .role {
             fromMarket = false
