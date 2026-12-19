@@ -239,6 +239,10 @@ struct NewAgentView: View {
         }
         if kind == .team {
             draft.kind = .single   // a team is never a swarm; only its model is read from the draft
+            // kosmos#11471: a single agent the store opened here is not a team to build; Build my own team starts on the list.
+            if !teamLocked, madeProject == nil, marketItems.contains(where: { $0.key == teamKey && $0.kind == .single }) {
+                teamKey = nil; detail = nil
+            }
             path = [.team]
             if teams == nil { Task { await loadTeams() } }
             return
