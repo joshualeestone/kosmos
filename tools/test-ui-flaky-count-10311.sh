@@ -180,6 +180,15 @@ grep -q -E 'jobs/611/logs --allow-escape-sequences' "$T/e/calls" && ! grep -q -E
   && pass "the flag is passed only after gh asked for it, never on a log gh printed" || fail "flag use: $(cat "$T/e/calls")"
 [ "$(OLD_GH=1 ecount 10 "$J")" = 0 ] && has 'Coloured\.testOnce' && has 'Plain\.testOnce' && ! grep -q -- '--allow-escape-sequences' "$T/e/calls" \
   && pass "an older gh that prints every log and does not know the flag is never given it" || fail "old gh: $(cat "$T/out" "$T/err") calls: $(cat "$T/e/calls")"
+# Once gh has asked for the flag, every later log of the count is asked for with it: downloaded once, not twice.
+# Runs 72 and 71 (read in that order) both have colour codes.
+mkdir -p "$T/s"; printf '72\tcolour\tpull_request\tcompleted\n71\tcolour\tpull_request\tcompleted\n' > "$T/s/runs.tsv"
+for r in 71 72; do printf '{"jobs":[{"id":%s1,"name":"%s","conclusion":"success","runner_name":"r1","started_at":"2026-12-06T01:00:00Z","run_attempt":1}]}\n' "$r" "$J" > "$T/s/jobs-$r.json"
+  printf '%s\n' "2026-12-06T01:00:00Z $(printf '\033')[36;1mecho$(printf '\033')[0m" "2026-12-06T01:00:01Z PASS  ui-sample: 70 of 70 UI checks passed" "2026-12-06T01:00:02Z FLAKY Run$r.testOnce: failed once" > "$T/s/log-${r}1"; done
+: > "$T/s/calls"; WORLD="$T/s" PATH="$T/bin:/usr/bin:/bin:$JQ_DIR" bash --noprofile --norc "$SCRIPT" 10 "$J" > "$T/out" 2> "$T/err"; src=$?
+[ "$src" = 0 ] && has 'Run72\.testOnce' && has 'Run71\.testOnce' && [ "$(grep -c 'jobs/721/logs' "$T/s/calls")" = 2 ] \
+  && [ "$(grep -c 'jobs/711/logs' "$T/s/calls")" = 1 ] && grep -q 'jobs/711/logs --allow-escape-sequences' "$T/s/calls" \
+  && pass "after gh first asks for the flag, the next log is asked for once, with it" || fail "sticky flag: rc $src $(cat "$T/out" "$T/err") calls: $(cat "$T/s/calls")"
 # No log at all can be read: two jobs ran, both logs 404. The lines would count nothing, so it ends 3 and says why.
 rm -f "$T/e/log-611" "$T/e/log-621"
 [ "$(ecount 10 "$J")" = 3 ] && has '2 jobs that ran: 0 with a verdict, 0 red; 0 with no verdict .*; 2 whose log could not be read$' \
