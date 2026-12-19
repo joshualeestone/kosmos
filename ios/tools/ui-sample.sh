@@ -663,7 +663,8 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # from a test that hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the
 # result bundles decide: result-launch1.xcresult (the first run, kept when this block relaunched) and result.xcresult
 # (the latest run; #9811's result-try1 never held a test, since that retry runs only when none ran). launch_hung is
-# true only when, in every such bundle that holds the test (every copy of it there), each failed try's messages are all
+# true only when, in every such bundle that holds the test (every copy of it there, its tries found at any depth below
+# it, kosmos#11514), each failed try's messages are all
 # the launch words or the allowance; and, across those bundles, at least one try was stopped at the allowance and at
 # least one timed out launching ("Timed out while launching application"); and in the activities, every try that shows
 # an allowance stop shows it only as a DIRECT child of "Launch <app>" inside its first step after its setup, and at
@@ -682,9 +683,8 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # kosmos#11514: xcresulttool gets UI_SAMPLE_XCRESULT_LIMIT seconds (60; it takes a second or so on a large bundle), and
 # running out is the safe answer. Not pin_report's `perl -e 'alarm 20; exec @ARGV'`: that exec runs the program on PATH,
 # never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
-# ends it; the watchdog ends its own sleep when it is told to stop, so no stray sleep is left holding anything. Known
-# limit: on a real Mac this ends xcrun itself; a tool it started and did not replace itself with could outlive it,
-# writing to a file this script removes anyway.
+# ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac
+# this ends xcrun itself; a tool it started could outlive it, writing to a file this script removes anyway.
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
@@ -792,11 +792,11 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
     # The log's own error lines still count (launchhang review 4): one that is neither a launch failure nor the
     # allowance is a real red, whatever the bundles say (a relaunch run can leave no bundle of its own).
     printf '%s\n' "$lines" | grep -v -E "$launch_words|exceeded execution time allowance" | grep -q . && return 1
-    # kosmos#11514: a relaunch run that left no result.xcresult has only the log to show what its tries did, and the
-    # bundles would decide from the first run alone. So after the relaunch mark, try by try (a try runs from its
-    # "started" line to the next), a try that failed ("failed" or stopped at its allowance) must have carried an error
-    # line or the allowance line; one that failed with neither (a crash) makes the test a real red.
-    if [ ! -d "$work/result.xcresult" ] && grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
+    # kosmos#11514: after a relaunch, the log is read try by try from the relaunch mark (a try runs from its "started"
+    # line to the next): a try that failed ("failed" or stopped at its allowance) must have carried an error line or
+    # the allowance line; one that failed with neither (a crash) makes the test a real red. The relaunch run may have
+    # left no bundle, or one that does not hold the test, and the bundles would then decide from the first run alone.
+    if grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
       local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'"
       awk -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
         -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
