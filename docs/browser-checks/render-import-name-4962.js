@@ -23,6 +23,7 @@
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-import-name-4962.js
  */
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -74,6 +75,7 @@ const PARSE = {
          back and the found rows never appeared. Measured 08:06 with a probe: the scan answered importable: []. */
       const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' }, opts || {}));
       const page = await ctx.newPage();
+      await marketplaceOff(page);
       const creates = [];
       await page.route('**/api/scan-import', (r) => r.fulfill({ json: SCAN }));
       await page.route('**/api/agent-import-file', (r) => {

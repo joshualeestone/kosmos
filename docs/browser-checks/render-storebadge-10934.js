@@ -168,7 +168,10 @@ const black = (r) => r.imgs.length === 1 && r.imgs[0].src === '/icons/app-store-
       // Tasks is reachable only while its tab is in the bar (the board shows it from 25 tasks, #3559), so it is shown.
       if (where === 'tasks') await page.evaluate(() => { document.querySelector('#tabs .tab[data-tab="tasks"]').hidden = false; });
       if (where === 'projects' || where === 'settings' || where === 'tasks') await page.evaluate((w) => showTab(w), where);
-      if (where === 'create') await page.evaluate(() => openCreate());   // as the board opens it (its first step)
+      if (where === 'create') {   // as the board opens it: the marketplace, once the setting is in (kosmos#11471)
+        await page.evaluate(() => openCreate());
+        await page.waitForFunction(() => !document.getElementById('cstep-market').hidden, null, { timeout: 5000 });
+      }
       // Create's second step, the screen choosing a path leaves. This calls cstep('role') directly, so nothing has
       // focused the heading; the focus is put on the X below. Its heading is the focusable one (tabindex -1).
       if (where === 'create-step') await page.evaluate(() => { openCreate(); cstep('role'); });
