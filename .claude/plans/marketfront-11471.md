@@ -4,8 +4,8 @@ Josh, 12-19 10:39, on the pictures: "Let's build it". His words and the design c
 the iPhone half and the shared web/market-layout.json (marketlayout-11471); this branch is web/index.html.
 
 ## What a person sees
-- New Agent opens the marketplace on Discover. The choice of three stays only where the marketplace is off, or its setting
-  cannot be read.
+- New Agent opens the marketplace on Discover. The choice of three stays only where the marketplace is off, or has never
+  been seen on. Where it was on, a setting that is slow or cannot be read still opens the marketplace.
 - A Teams | Single agents switch heads the left column, Teams first. It changes the categories and the build button;
   Discover is the same page either way. Its Single agents row shows the agents with a face, as in
   Josh's pictures; ready-made roles fill it only when there are fewer than six.
@@ -14,8 +14,8 @@ the iPhone half and the shared web/market-layout.json (marketlayout-11471); this
 - A single agent has its own page: what it does, how it starts, Add this agent.
 
 ## Calls made while building, and why
-- **The choice is never flashed.** Where the marketplace was on last time, the choice stays blank until the setting is
-  read again. After two seconds it shows, and a late answer then leaves the person where they are.
+- **The choice is never flashed.** It stays blank until the setting is read. After two seconds the marketplace opens
+  anyway where it was on last time; elsewhere the choice shows, and a late answer then leaves the person where they are.
 - **A role's limit ("Not a lawyer") is on its store page.** It was shown only on the old role screen, which Add now skips.
 - **A section or module the page does not know is still listed**, last, under More. A newer catalogue hides no agent.
 - **See All on Discover's Single agents row opens every agent by category.** In the prototype it opened Discover again,

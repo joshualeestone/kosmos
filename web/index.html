@@ -74047,7 +74047,7 @@ function createBacks(which) {
   const to = which === 'team' && TEAM_VIA_MARKET ? 'Discover'
     : inStore ? (MARKET_VIEW ? 'Discover' : '')
       : (which === 'role' || which === 'name') && MARKET_RETURN ? (which === 'name' && !MARKET_RETURN.role ? '' : MARKET_RETURN.text)
-        : which === 'role' || which === 'team' ? (MARKET_ON ? 'Marketplace' : 'Choose another kind') : '';
+        : which === 'role' || which === 'team' ? (MARKET_ON ? 'Discover' : 'Choose another kind') : '';
   back.hidden = !to;
   back.textContent = '\u2190 ' + to;
   document.getElementById('create-back').hidden = Boolean(to) || ['teammake', 'guided', 'marketteam'].includes(which);
@@ -74145,20 +74145,25 @@ let MARKET_SEEN = null;
 let SEEDED_STALE = false;
 function marketRead() {
   const gen = ++MARKET_GEN;
-  MARKET_ON = false;
+  MARKET_ON = MARKET_SEEN === true;   // as it was last time until the answer is in
   return fetch('/api/marketplace-setting', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       if (gen !== MARKET_GEN) return;
-      MARKET_ON = Boolean(d && d.on === true);
+      if (!d) throw new Error('unread');
+      MARKET_ON = d.on === true;
       if (MARKET_ON !== MARKET_SEEN) { SEEDED_STALE = true; MARKET_SEEN = MARKET_ON; }
     })
-    .catch(() => { if (gen === MARKET_GEN) { SEEDED_STALE = true; MARKET_SEEN = null; } });   // unread is off, and the board decides the list
+    .catch(() => {
+      if (gen !== MARKET_GEN) return;
+      if (MARKET_SEEN === true) return;   // kosmos#11471: it was on, and one answer lost does not bring the old choice back
+      SEEDED_STALE = true; MARKET_SEEN = null;   // never seen on: unread is off, and the board decides the list
+    });
 }
 /* kosmos#11471 (Josh 12-18): New Agent goes straight to the marketplace, on Discover, Teams side. The three-way choice is
-   left for a computer where the marketplace is off, or whose setting could not be read. `wait` keeps that choice blank
-   until the answer is in, for an open where the marketplace is expected; after two seconds it shows, and a later answer
-   no longer moves a person who may be reading it. */
+   left for a computer where the marketplace is off, or has never been seen on. `wait` keeps that choice blank until the
+   answer is in. After two seconds the marketplace opens anyway where it was on last time (Splinter 12-19, on Josh's
+   "get rid of that screen"); elsewhere the choice shows, and a later answer no longer moves a person who may be reading it. */
 let CREATE_START = 0;
 function createStart(wait) {
   const start = ++CREATE_START;
@@ -74171,7 +74176,12 @@ function createStart(wait) {
     // A caller's focus on the first card did nothing while it was blank.
     if (!kind.hidden && document.activeElement === document.body) { const first = kind.querySelector('.nak-btn'); if (first) first.focus(); }
   };
-  setTimeout(() => { late = true; show(); }, 2000);
+  setTimeout(() => {
+    if (start !== CREATE_START) return;
+    late = true;
+    if (kind.classList.contains('nak-wait') && MARKET_SEEN === true && CREATE_PATH === null && !kind.hidden) chooseCreatePath('team');
+    show();
+  }, 2000);
   marketRead().then(() => {
     if (start !== CREATE_START) return;
     if (MARKET_ON && !late && CREATE_PATH === null && !kind.hidden) chooseCreatePath('team');
@@ -74591,6 +74601,7 @@ function paintMarketplace() {
     }, { passive: true });
   }
   if (reading) marketSay('Loading the teams...');
+  else if (failed && MARKET_SIDE === 'single') marketSayRoles(!marketSingleCats(MARKET_MODULES).length);   // the same words as this side's lists
   else if (failed) marketSayFailed();
   else if (MARKET_SIDE === 'single' && !marketSingleCats(MARKET_MODULES).length) marketSayRoles(true);   // no category to press, so it is said here
   else if (!all.length && !anyModule) marketSay('Ready-made teams are coming soon.');
@@ -74701,7 +74712,7 @@ function marketRepaint() {
   if (had && !had.isConnected && pick) {
     const again = store.querySelector((inSide ? '#mk-side ' : (shelf ? '#mk-list [data-shelf="' + CSS.escape(shelf.dataset.shelf) + '"] ' : '#mk-list ')) + pick);
     if (again) again.focus({ preventScroll: true });
-  }
+  } else if (had && had.hidden) document.getElementById('cstep-market-title').focus({ preventScroll: true });   // Try again, gone with its message
 }
 async function openMarketplace(focusOn) {
   cstep('market');
