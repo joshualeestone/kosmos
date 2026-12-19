@@ -4910,7 +4910,8 @@ function activeWhileWaitingFrom(state, freshest, askedAtMs) {
  * kosmos#5942: when the standing wait began, for the task list's "Waiting on you for 12 days". The self-report's
  * `askedAt` (#5943: the first of the trailing run of identical waiting reports, so re-reporting the same question
  * does not re-date it). Kept only when the report's own state is the card's state, so a question read off the screen
- * over an older blocked report gets no start. A missing, unparseable or future value is null too.
+ * over an older blocked report gets no start here (the pane card then dates it from the transcript, kosmos#11534
+ * screenWaitStart). A missing, unparseable or future value is null too.
  */
 function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
   if (!waitReport || waitReport.found !== true || typeof waitReport.askedAt !== 'string') return null;
@@ -4960,16 +4961,28 @@ function screenWaitStartFrom(tailText, nowMs = Date.now(), whole = true) {
 
 const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
 const screenWaitRead = new Map();   // transcript path -> { mtimeMs, size, at }: read again only when the file changes
-const SCREEN_WAIT_READ_MAX = 200;   // a bound on that map: the oldest entry goes first
+const SCREEN_WAIT_READ_MAX = 200;
+const screenWaitPath = new Map();   // agent, session and registry ids -> that session's transcript path   // a bound on that map: the oldest entry goes first
 
-/** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (transcriptFor), or null. */
+/** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (its registry session's file, or with no
+ *  registry the folder's), or null. */
 function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
   let file = null;
   /* The registry's own session when it names one: before a new session writes its first entry, the folder fallback
-     would hand back the previous session's file. With no registry (an install that keeps none), the folder. */
+     would hand back the previous session's file. With no registry (an install that keeps none), the folder. A session's
+     own file does not move, so where it was found is kept (checked to still exist) rather than searched every tick. */
   try {
-    file = transcriptForSession(agentName, exactSession)
-      || (sessionIdsFor(agentName, exactSession).length ? null : transcriptFor(agentName, exactSession));
+    const ids = sessionIdsFor(agentName, exactSession);
+    const key = agentName + '\0' + (exactSession || '') + '\0' + ids.join(',');
+    file = ids.length ? screenWaitPath.get(key) || null : null;
+    if (file && !fs.existsSync(file)) file = null;
+    if (!file) {
+      file = ids.length ? transcriptForSession(agentName, exactSession) : transcriptFor(agentName, exactSession);
+      if (file && ids.length) {
+        screenWaitPath.set(key, file);
+        if (screenWaitPath.size > SCREEN_WAIT_READ_MAX) screenWaitPath.delete(screenWaitPath.keys().next().value);
+      }
+    }
   } catch { file = null; }
   if (!file) return null;
   let st;
@@ -4982,8 +4995,8 @@ function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
       try {
         const len = Math.min(st.size, SCREEN_WAIT_TAIL_BYTES);
         const buf = Buffer.alloc(len);
-        fs.readSync(fd, buf, 0, len, st.size - len);
-        text = buf.toString('utf8');
+        const got = fs.readSync(fd, buf, 0, len, st.size - len);
+        text = buf.subarray(0, got).toString('utf8');
       } finally { fs.closeSync(fd); }
     } catch { return null; }
     hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity, st.size <= SCREEN_WAIT_TAIL_BYTES) };
@@ -12268,7 +12281,7 @@ function snapshot() {
          (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Only
          the screens worded as a question or an approval; the trust and consent dialogs have their own words. The age
          shows only on a tick whose screen was read, not on a held reading. */
-      if (waitingSince === null && tied && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane && !isMusePane
+      if (waitingSince === null && tied && (!pane.runner || pane.runner === 'claude') && cardRunnerOf(pane) === 'claude'
         && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
         && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
         waitingSince = screenWaitStart(pane.name, pane.session, now);

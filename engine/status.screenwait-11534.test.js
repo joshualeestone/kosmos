@@ -171,6 +171,22 @@ test("kosmos#11534: a new session with no file yet is not dated from the previou
     'the registry names a session with no file yet: no age, not the old file');
 });
 
+test('kosmos#11534: a question menu (asking you something) is dated too, not only an approval', () => {
+  plantTranscript('swmenu-discord', WAITING);
+  const card = cardsFor([fleet.agent('swmenu', { state: 'needs_you', screen: 'Which build should I use?\n❯ 1. Release\n  2. Debug\n' })]).find((c) => c.sessionName === 'swmenu');
+  assert.equal(card.because, 'it is asking you something', 'PRE-CONTROL: the generic question wording');
+  assert.equal(card.waitingSince, ASKED);
+});
+
+test('kosmos#11534: a transcript longer than the tail read, with the turn start cut off, gives no age', () => {
+  /* The turn's first call lies before the 256 KB tail; only a later call is inside it. */
+  const filler = line({ type: 'assistant', isSidechain: true, timestamp: ASKED, message: { content: [{ type: 'text', text: 'x'.repeat(300 * 1024) }] } });
+  plantTranscript('swlong', [prompt('2026-12-17T09:14:00.000Z'), call(ASKED, 'a'), filler, call('2026-12-17T09:15:01.000Z', 'b')]);
+  assert.equal(status.screenWaitStart('swlong', 'swlong', Date.parse('2026-12-19T15:00:00Z')), null);
+  plantTranscript('swshort', [prompt('2026-12-17T09:14:00.000Z'), call(ASKED, 'a'), call('2026-12-17T09:15:01.000Z', 'b')]);
+  assert.equal(status.screenWaitStart('swshort', 'swshort', Date.parse('2026-12-19T15:00:00Z')), ASKED, 'CONTROL: the whole file');
+});
+
 test('kosmos#11534: the transcript is read again only when it changes', () => {
   plantTranscript('swcache', WAITING);
   const first = status.screenWaitStart('swcache', 'swcache', Date.parse('2026-12-19T15:00:00Z'));
