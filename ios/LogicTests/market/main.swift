@@ -1,0 +1,106 @@
+import Foundation
+// Tests for the marketplace (kosmos#11471), compiled for macOS with the app files run-market.sh lists. It prints every
+// case and ends with one verdict line; a missing verdict means the run did not finish.
+setvbuf(stdout, nil, _IOLBF, 0)
+var passed = 0
+var failed = 0
+func check(_ cond: @autoclosure () -> Bool, _ name: String, line: Int = #line) {
+    if cond() { passed += 1; print("  ok   \(name)") } else { failed += 1; print("  FAIL \(name) (line \(line))") }
+}
+func section(_ name: String) { print(name) }
+let repo = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO"] ?? FileManager.default.currentDirectoryPath)
+let M = Market.self
+let mac = URL(string: "https://studio.kosmosplus.com/")!
+
+section("the switch")
+check(M.parseSetting(Data(#"{"on":true,"ok":true}"#.utf8)), "on is JSON true")
+check(!M.parseSetting(Data(#"{"on":false}"#.utf8)), "off")
+check(!M.parseSetting(Data(#"{"on":1}"#.utf8)), "a number 1 is not on")
+check(!M.parseSetting(Data("not json".utf8)), "an unreadable answer is off")
+check(M.settingRequest(mac: mac).url?.absoluteString == "https://studio.kosmosplus.com/api/marketplace-setting", "GET /api/marketplace-setting")
+check(M.layoutRequest(mac: mac).url?.absoluteString == "https://studio.kosmosplus.com/api/market/layout", "GET /api/market/layout")
+check(M.itemsRequest(mac: mac).url?.absoluteString == "https://studio.kosmosplus.com/api/teams/seeded?modules=1", "the list asks for single agents too")
+
+section("the board's own layout file")
+let layoutData = (try? Data(contentsOf: repo.appendingPathComponent("web/market-layout.json"))) ?? Data()
+check(!layoutData.isEmpty, "web/market-layout.json was read")
+let layout = M.parseLayout(layoutData)
+check(layout != nil, "it parses")
+let L = layout ?? Market.Layout(shelves: [], art: [:], teamWords: [:], singleCategories: [])
+check(L.shelves.count >= 2 && L.shelves.contains { $0.kind == "heroes" } && L.shelves.contains { $0.kind == "modules" }, "it has a covers shelf and a single agents shelf")
+check(L.teamWords["Money"] == "Finance", "the Money heading reads Finance")
+check(L.singleCategories.contains { $0.name == "Finance" && !$0.personal } && L.singleCategories.contains { $0.name == "Health" && $0.personal }, "business and personal categories")
+check(L.art["month-end-close"] != nil, "the art table")
+
+section("art is asked for only where the layout names it")
+check(M.artRequest(mac: mac, key: "month-end-close", piece: "hero", layout: L)?.url?.path == "/market-art/month-end-close-hero.webp", "a named team's cover")
+check(M.artRequest(mac: mac, key: "no-such-team", piece: "hero", layout: L) == nil, "a team the layout does not name: none")
+check(M.artRequest(mac: mac, key: "month-end-close", piece: "../x", layout: L) == nil, "only hero, tile or icon")
+let iconless = L.art.first { !$0.value.icon }?.key ?? ""
+check(!iconless.isEmpty && M.artRequest(mac: mac, key: iconless, piece: "icon", layout: L) == nil, "no icon asked for where the table says there is none")
+
+section("the list")
+let listJSON = #"""
+{"teams":[
+ {"key":"month-end-close","label":"Month-End Close Team","blurb":"b","group":"Money","kind":"business","count":5,"rank":3,"look":{"icon":"coins","colour":"green"},"workflow":{"featured":true}},
+ {"key":"payroll-prep","label":"Payroll Prep Team","blurb":"b","group":"Money","kind":"business","count":3,"rank":1},
+ {"key":"cash-and-collections","label":"Cash and Collections Team","blurb":"b","group":"Money","kind":"business","count":4,"rank":2,"workflow":{"featured":false}},
+ {"key":"family-budget","label":"Family Budget Team","blurb":"b","group":"Money and paperwork","kind":"personal","count":3},
+ {"key":"brand-new","label":"Brand New Team","blurb":"b","group":"A Newer Heading","kind":"business","count":2},
+ {"key":"odd-kind","label":"Odd Team","blurb":"b","group":"Odd heading","kind":"community","count":2},
+ {"key":"invoice-reader","label":"Invoice Reader","blurb":"b","kind":"module","module":true,"count":1},
+ {"key":"stray-module","label":"Stray","blurb":"b","kind":"module","module":true,"count":1},
+ {"key":"BAD KEY","label":"Bad","count":1}
+]}
+"""#
+let items = M.parseItems(Data(listJSON.utf8)) ?? []
+check(items.count == 8, "a key the route would refuse is dropped")
+check(items.filter { $0.kind == .single }.map(\.key) == ["invoice-reader", "stray-module"], "the catalogue's single agents")
+check(M.name(items[0]) == "Month-End Close", "a team is shown by its name, without Team")
+
+let roles = NewAgent.parseCatalogue(Data(#"""
+{"roles":[{"key":"bookkeeper","label":"Bookkeeper","blurb":"b","group":"Numbers","caution":"Not an accountant.","firstAction":"Send me the statements."},
+          {"key":"astro","label":"Astrologer","blurb":"b","group":"Stars and signs"},
+          {"key":"loose","label":"Loose","blurb":"b"}]}
+"""#.utf8), swarms: false)?.roles ?? []
+check(roles.first?.caution == "Not an accountant." && roles.first?.firstAction == "Send me the statements.", "a role keeps its caution and how it starts")
+
+section("Discover")
+let rows = M.discover(L, items: items, roles: [])
+check(rows.first?.kind == "heroes" && rows.first?.items.first?.key == "month-end-close", "the featured team leads the covers")
+let finance = rows.first { $0.kind == "top" }
+check(finance?.items.map(\.key) == ["cash-and-collections", "month-end-close", "payroll-prep"], "a top shelf: planned work first, then rank")
+check(finance?.title == "Three for Finance", "its title counts in words")
+check(rows.first { $0.kind == "modules" }?.title == "Single agents", "the single agents shelf")
+check(!rows.contains { $0.items.isEmpty }, "an empty shelf is not shown")
+
+section("the Teams side")
+let teams = M.teamSections(L, items: items)
+check(teams.map(\.title) == ["Business", "Personal", "More"], "business, personal, then any other kind")
+check(teams[0].categories.map(\.name).contains("Finance"), "a known heading reads in one word")
+check(teams[0].categories.map(\.name).contains("A Newer Heading"), "a heading the layout does not know keeps its own name")
+check(teams[1].categories.map(\.name) == ["Money"], "a personal heading")
+check(teams.last?.categories.map(\.name) == ["Odd heading"], "an unknown kind of team is still listed, under More")
+
+section("the Single agents side")
+let singles = M.singleSections(L, items: items, roles: roles)
+check(singles.map(\.title) == ["Business", "More"], "categories with nothing in them are left out, and More comes last")
+let fin = singles[0].categories.first { $0.name == "Finance" }
+check(fin?.items.map(\.key) == ["invoice-reader", "role:bookkeeper"], "a category lists its single agents, then its roles")
+check(fin?.items.last?.caution == "Not an accountant." && fin?.items.last?.createKey == "bookkeeper", "a role keeps its caution and its own key")
+check(singles.last?.categories.map(\.name) == ["Stars and signs", "Other"], "a newer section under its own name, the rest under one Other")
+check(singles.last?.categories.last?.items.map(\.key) == ["role:loose", "stray-module"], "Other holds a role with no section and a single agent in no category")
+let names = singles.flatMap(\.categories).map(\.name) + teams.flatMap(\.categories).map(\.name) + rows.map(\.title)
+check(!names.contains { $0.range(of: "module", options: .caseInsensitive) != nil }, "the word Module is never shown")
+
+section("import")
+check(M.importFileRequest(mac: mac, file: "/x/a.md").httpMethod == "POST", "import by path is a POST")
+check(M.parseFound(Data(#"{"importable":[{"file":"/x/a.md","name":"Ada"},{"file":"/x/b.md"},{"name":"no file"}]}"#.utf8)) == [Market.Found(file: "/x/a.md", name: "Ada"), Market.Found(file: "/x/b.md", name: nil)], "the found files, with or without a name")
+check(M.parseFound(Data(#"{"ok":false,"importable":[]}"#.utf8)) == nil, "a scan that could not run")
+if case .failure(let r)? = M.parseImported(Data(#"{"ok":false,"because":"That file is not one we found."}"#.utf8)) { check(r.because == "That file is not one we found.", "a refusal says why") } else { check(false, "a refusal says why") }
+if case .success(let a)? = M.parseImported(Data(#"{"ok":true,"name":"ada","displayName":"Ada","instructions":"You are Ada.","provider":"OpenAI"}"#.utf8)) {
+    check(a.name == "ada" && a.label == "Ada" && a.instructions == "You are Ada." && a.provider == "openai", "an import's fields")
+} else { check(false, "an import's fields") }
+
+print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
+exit(failed == 0 ? 0 : 1)

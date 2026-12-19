@@ -17,7 +17,7 @@ struct NewAgentView: View {
     @Binding var teamBusy: Bool
     @Environment(\.dismiss) private var dismiss
 
-    enum Step: Hashable { case role, otherRoles, setup, made, team, teamMade }
+    enum Step: Hashable { case role, otherRoles, setup, made, team, teamMade, marketCategory(String), marketAgent(String), marketImport }
     @State private var path: [Step] = []
     @State private var draft = NewAgent.Draft()
     @State private var catalogue: NewAgent.Catalogue?
@@ -100,12 +100,20 @@ struct NewAgentView: View {
     @State private var pickerOnTeam = false            // review 8: which screen's .task last read the picker        // review 1: /api/accounts answered or failed, or 5 s went by
     // Review 1: the team's choice as its first run made members on it (the desktop's TC.model); Try again uses it.
     @State private var teamChoice: (provider: NewAgentPicker.Provider, account: String, model: String)?
+    // kosmos#11471: the marketplace, when the board's switch is on (Market). nil until the board answers: the sheet
+    // shows the old chooser until then, and for good when the switch is off or the board does not know the route.
+    @State private var marketOn = false
+    @State private var marketLayout: Market.Layout?
+    @State private var marketItems: [Market.Item] = []
+    @State private var marketSide: Market.Side = .teams
+    @StateObject private var marketArt = MarketArtStore()
+    @State private var fromMarket = false             // the team screen opened on one chosen team: its list is not shown
 
     var body: some View {
         NavigationStack(path: $path) {
-            kindScreen
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
+            rootScreen
+                .navigationTitle(marketShown ? Market.Words.title : "")
+                .navigationBarTitleDisplayMode(marketShown ? .large : .inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 .navigationDestination(for: Step.self) { step in
                     switch step {
@@ -115,6 +123,9 @@ struct NewAgentView: View {
                     case .made: madeScreen
                     case .team: teamScreen
                     case .teamMade: teamMadeScreen
+                    case .marketCategory(let id): marketCategoryScreen(id)
+                    case .marketAgent(let key): marketAgentScreen(key)
+                    case .marketImport: MarketImportView(client: client, imported: useImported)
                     }
                 }
         }
@@ -147,7 +158,9 @@ struct NewAgentView: View {
             #if DEBUG
             if showSample() { return }
             #endif
+            async let market: Void = loadMarket()
             await loadCatalogue()
+            await market
         }
     }
 
@@ -158,6 +171,7 @@ struct NewAgentView: View {
         // kosmos#8954: KOSMOS_SAMPLE_FIRSTAGENT=native opens here from the empty Agents tab's tap, on its first screen.
         let named = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"].flatMap { $0.isEmpty ? nil : $0 }
         guard let at = named ?? (NewAgentPicker.sampleFirstAgent == "native" ? "kind" : nil) else { return false }
+        if at.hasPrefix("market") { return showMarketSample(at) }
         let json = #"""
         {"models":[{"key":"opus","provider":"anthropic","label":"Claude Opus","default":false},{"key":"sonnet","provider":"anthropic","label":"Claude Sonnet","default":true}],
          "own":{"key":"own","instructions":"You are **{{NAME}}**, an assistant.\n\nYou take on what they hand you and work it through to something they can use."},
@@ -214,6 +228,7 @@ struct NewAgentView: View {
     }
 
     private func choose(_ kind: NewAgent.Kind) {
+        fromMarket = false
         if kind == .team {
             draft.kind = .single   // a team is never a swarm; only its model is read from the draft
             path = [.team]
@@ -342,7 +357,7 @@ struct NewAgentView: View {
                 Text(NewTeam.Words.hint).font(.subheadline).foregroundColor(Palette.secondary)
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             }
-            Section(NewTeam.Words.pick) {
+            if !fromMarket { Section(NewTeam.Words.pick) {
                 if let teams {
                     if teams.isEmpty { Text(NewTeam.Words.none).foregroundColor(Palette.secondary) }
                     ForEach(teams) { t in
@@ -358,7 +373,7 @@ struct NewAgentView: View {
                 } else {
                     HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
                 }
-            }
+            } }
             if let detail, detail.key == teamKey {
                 Section {
                     if !detail.purpose.isEmpty { Text(detail.purpose).font(.footnote).foregroundColor(Palette.secondary) }
@@ -1349,5 +1364,153 @@ private struct KindArt: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: kosmos#11471, the marketplace
+
+extension NewAgentView {
+    /// The marketplace is the first screen only when the board's switch is on and its layout and list were read.
+    fileprivate var marketShown: Bool { marketOn && marketLayout != nil }
+
+    @ViewBuilder fileprivate var rootScreen: some View {
+        if marketShown, let layout = marketLayout {
+            MarketHome(side: $marketSide, layout: layout, items: marketItems, roles: catalogue?.roles ?? [],
+                       swarms: client.swarmsOn || catalogue?.swarms == true, art: marketArt, client: client,
+                       open: openMarketItem, openCategory: { path = [.marketCategory($0)] },
+                       build: { fromMarket = false; choose($0) }, importAgent: { fromMarket = false; path = [.marketImport] })
+        } else {
+            kindScreen
+        }
+    }
+
+    /// The switch, the layout and the list, read together. Any of them unread leaves the old chooser, which works on
+    /// every board: an older board answers 404 for the layout, and the store then never appears.
+    fileprivate func loadMarket() async {
+        let on = await client.throughMac { Market.settingRequest(mac: $0) }
+        guard let on, (200...299).contains(on.1.statusCode), Market.parseSetting(on.0) else { return }
+        let lay = await client.throughMac { Market.layoutRequest(mac: $0) }
+        guard let lay, (200...299).contains(lay.1.statusCode), let layout = Market.parseLayout(lay.0) else { return }
+        let list = await client.throughMac { Market.itemsRequest(mac: $0) }
+        guard let list, (200...299).contains(list.1.statusCode), let items = Market.parseItems(list.0) else { return }
+        // Not while the person is already past the first screen: the root changing under them would be a surprise.
+        guard path.isEmpty else { return }
+        marketItems = items
+        marketLayout = layout
+        marketOn = true
+    }
+
+    /// The roles of the store, in the shape it lists them (with their category's look).
+    fileprivate func marketRoleItems(_ layout: Market.Layout) -> [Market.Item] {
+        let roles = catalogue?.roles ?? []
+        return layout.singleCategories.flatMap { c in roles.filter { r in r.group.map { c.groups.contains($0) } ?? false }.map { Market.roleItem($0, look: c.look) } }
+    }
+
+    /// A team opens its create screen on that team; a single agent (a role, or one of the catalogue's) opens its page.
+    fileprivate func openMarketItem(_ item: Market.Item) {
+        if item.kind == .team { startMarketTeam(item.key) } else { path.append(.marketAgent(item.key)) }
+    }
+
+    fileprivate func startMarketTeam(_ key: String) {
+        draft.kind = .single   // a team is never a swarm; only its model is read from the draft
+        fromMarket = true
+        if teamKey != key { teamKey = key; detail = nil; Task { await loadDetail(key) } }
+        path.append(.team)
+        if teams == nil { Task { await loadTeams() } }
+    }
+
+    fileprivate func marketCategoryScreen(_ id: String) -> some View {
+        let layout = marketLayout ?? Market.Layout(shelves: [], art: [:], teamWords: [:], singleCategories: [])
+        let all = Market.teamSections(layout, items: marketItems) + Market.singleSections(layout, items: marketItems, roles: catalogue?.roles ?? [])
+        let found = all.flatMap(\.categories).first { $0.id == id }
+        return Group {
+            if let found {
+                MarketCategoryView(category: found, layout: layout, art: marketArt, client: client, open: openMarketItem)
+            } else {
+                Text(Market.Words.empty).foregroundColor(Palette.secondary)
+            }
+        }
+    }
+
+    fileprivate func marketAgentScreen(_ key: String) -> some View {
+        let layout = marketLayout ?? Market.Layout(shelves: [], art: [:], teamWords: [:], singleCategories: [])
+        let item = (marketItems + marketRoleItems(layout)).first { $0.key == key }
+        let role = key.hasPrefix("role:") ? catalogue?.role(String(key.dropFirst(5))) : nil
+        return Group {
+            if let item {
+                MarketAgentView(item: item, start: role?.firstAction, layout: layout, art: marketArt, client: client) {
+                    addMarketAgent(item)
+                }
+            } else {
+                Text(Market.Words.empty).foregroundColor(Palette.secondary)
+            }
+        }
+    }
+
+    /// Add this agent: a ready-made role goes to Set up with that role chosen (its caution was on the page before it);
+    /// one of the catalogue's single agents is made the way a team is, so it goes to the team screen on it.
+    /// An imported file is the person describing the agent themselves, as the desktop's finishImport: Describe it
+    /// yourself, with the file's name, title and whole instructions, opened in the full editor.
+    fileprivate func useImported(_ a: Market.Imported) -> Bool {
+        guard catalogue?.own != nil else { return false }
+        fromMarket = false
+        draft.kind = .single
+        draft.roleKey = "own"
+        draft.name = a.name
+        draft.label = a.label
+        lastLabel = a.label
+        draft.ownWords = a.instructions
+        draft.jobWords = ""
+        draft.ownFull = true
+        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true }
+        path.append(.setup)
+        return true
+    }
+
+    #if DEBUG
+    /// kosmos#11471 design shots: KOSMOS_SAMPLE_NEWAGENT=market|marketsingle|marketfinance|marketagent opens the
+    /// marketplace on a sample list. KOSMOS_SAMPLE_MARKET_DIR names the repo's web/ folder (the UI test passes it), so
+    /// the layout and the art are the real files, read from disk: nothing is added to the app for the shots.
+    fileprivate func showMarketSample(_ at: String) -> Bool {
+        let dir = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MARKET_DIR"] ?? ""
+        guard !dir.isEmpty, let data = FileManager.default.contents(atPath: dir + "/market-layout.json"),
+              let layout = Market.parseLayout(data) else { return false }
+        let roles = #"""
+        {"models":[{"key":"sonnet","provider":"anthropic","label":"Claude Sonnet","default":true}],
+         "own":{"key":"own","instructions":"You are **{{NAME}}**, an assistant."},
+         "roles":[{"key":"pm","label":"Project Manager","blurb":"Breaks down work, assigns tasks, and briefs your other agents","group":"Running the work"},
+                  {"key":"bookkeeper","label":"Bookkeeper","blurb":"Categorizes transactions, reconciles statements, and flags mismatches","group":"Numbers","caution":"Not an accountant: it prepares the books for one.","firstAction":"Send me the statements and I will tell you what does not match."},
+                  {"key":"researcher","label":"Researcher","blurb":"Finds and sums up what is known","group":"Words and research"}]}
+        """#
+        guard let c = NewAgent.parseCatalogue(Data(roles.utf8), swarms: false),
+              let items = Market.parseItems(Data(#"""
+        {"teams":[{"key":"month-end-close","label":"Month-End Close Team","blurb":"Close the books with every number explained.","group":"Money","kind":"business","count":5,"rank":0,"look":{"icon":"coins","colour":"green"},"workflow":{"promise":"Close the books with every number explained.","featured":true,"questions":2}},{"key":"support-inbox","label":"Support Inbox Team","blurb":"Answers your customers the same day.","group":"Customers","kind":"business","count":4,"rank":1,"look":{"icon":"people","colour":"blue"}},{"key":"job-search","label":"Job Search Team","blurb":"Finds roles, tailors applications and keeps track.","group":"Health, learning and work","kind":"personal","count":3,"rank":2,"look":{"icon":"briefcase","colour":"indigo"}},{"key":"content-calendar","label":"Content Calendar Team","blurb":"Plans a month of posts and drafts them.","group":"Marketing and sales","kind":"business","count":4,"rank":3,"look":{"icon":"calendar","colour":"orange"}},{"key":"year-end-close","label":"Year-End Close Team","blurb":"Gets the year closed and ready for the accountant.","group":"Money","kind":"business","count":5,"rank":4,"look":{"icon":"coins","colour":"green"}},{"key":"help-desk","label":"Help Desk Team","blurb":"Sorts and answers questions from your team.","group":"Customers","kind":"business","count":3,"rank":5,"look":{"icon":"people","colour":"blue"}},{"key":"deal-desk","label":"Deal Desk Team","blurb":"Prices and checks every deal before it is signed.","group":"Marketing and sales","kind":"business","count":4,"rank":6,"look":{"icon":"chart","colour":"orange"}},{"key":"cash-and-collections","label":"Cash and Collections Team","blurb":"Chases what you are owed and forecasts cash.","group":"Money","kind":"business","count":4,"rank":7,"look":{"icon":"coins","colour":"green"}},{"key":"payroll-prep","label":"Payroll Prep Team","blurb":"Gets each pay run checked and ready.","group":"Money","kind":"business","count":3,"rank":8,"look":{"icon":"coins","colour":"green"}},{"key":"expense-review","label":"Expense Review Team","blurb":"Checks every claim against your policy.","group":"Money","kind":"business","count":3,"rank":9,"look":{"icon":"shield","colour":"green"}},{"key":"weekly-ops-report","label":"Weekly Ops Report Team","blurb":"One page on how the week went.","group":"Operations and people","kind":"business","count":3,"rank":10,"look":{"icon":"gear","colour":"slate"}},{"key":"policy-answers","label":"Policy Answers Team","blurb":"Answers questions from your handbook.","group":"Operations and people","kind":"business","count":2,"rank":11,"look":{"icon":"book","colour":"slate"}},{"key":"release-notes","label":"Release Notes Team","blurb":"Turns what shipped into notes people read.","group":"Technology","kind":"business","count":3,"rank":12,"look":{"icon":"chip","colour":"teal"}},{"key":"sales-lead-generation","label":"Sales Lead Generation Team","blurb":"Prospects researched and ready to contact.","group":"Marketing and sales","kind":"business","count":5,"rank":13,"look":{"icon":"megaphone","colour":"orange"}},{"key":"family-budget","label":"Family Budget Team","blurb":"Keeps the household budget on track.","group":"Money and paperwork","kind":"personal","count":3,"rank":14,"look":{"icon":"house","colour":"gold"}},{"key":"trip-planner","label":"Trip Planner Team","blurb":"Plans the whole trip, day by day.","group":"Plans and projects","kind":"personal","count":3,"rank":15,"look":{"icon":"compass","colour":"purple"}},{"key":"home-paperwork","label":"Home Paperwork Team","blurb":"Files and reminds you of every bill and form.","group":"Money and paperwork","kind":"personal","count":3,"rank":16,"look":{"icon":"folder","colour":"gold"}},{"key":"invoice-reader","label":"Invoice Reader","blurb":"Reads each invoice and fills in the details.","group":"Numbers","kind":"module","module":true,"count":1,"rank":0,"look":{"icon":"coins","colour":"green"}},{"key":"meeting-notes","label":"Meeting Notes","blurb":"Turns a meeting into notes and next steps.","group":"Running the work","kind":"module","module":true,"count":1,"rank":0,"look":{"icon":"gear","colour":"slate"}},{"key":"slide-maker","label":"Slide Maker","blurb":"Makes a clean deck from your outline.","group":"Content and media","kind":"module","module":true,"count":1,"rank":0,"look":{"icon":"pen","colour":"pink"}},{"key":"csv-cleaner","label":"CSV Cleaner","blurb":"Tidies a messy export into clean rows.","group":"Numbers","kind":"module","module":true,"count":1,"rank":0,"look":{"icon":"coins","colour":"green"}}]}
+        """#.utf8)) else { return false }
+        catalogue = c
+        draft.model = c.defaultModel?.key ?? ""
+        marketArt.sample = { id in UIImage(contentsOfFile: dir + "/market-art/" + id + ".webp") }
+        marketLayout = layout
+        marketItems = items
+        marketOn = true
+        switch at {
+        case "marketsingle": marketSide = .single
+        case "marketfinance": marketSide = .single; path = [.marketCategory("c:Finance")]
+        case "marketagent": marketSide = .single; path = [.marketCategory("c:Finance"), .marketAgent("role:bookkeeper")]
+        default: break
+        }
+        return true
+    }
+    #endif
+
+    fileprivate func addMarketAgent(_ item: Market.Item) {
+        if item.kind == .role {
+            fromMarket = false
+            draft.kind = .single
+            draft.roleKey = item.createKey
+            fillLabel()
+            path.append(.setup)
+        } else {
+            startMarketTeam(item.key)
+        }
     }
 }

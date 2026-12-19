@@ -1,0 +1,56 @@
+# marketphone-11471: the iPhone half of the marketplace (kosmos#11471)
+
+Josh said "Let's build it" for #11471 on 2026-12-19 at 10:39, relayed by Splinter. Mona Lisa builds the desktop and
+PigeonPete builds the iPhone. The split is written on the card.
+
+The branch is stacked on marketlayout-11471, which adds web/market-layout.json and GET /api/market/layout. It rebases onto
+main once that branch merges.
+
+## What it does
+
+- New agent reads the board's marketplace switch (GET /api/marketplace-setting). When the switch is exactly on, and the
+  layout (GET /api/market/layout) and the list (GET /api/teams/seeded?modules=1) both read, the first screen is the
+  marketplace. Otherwise it stays the existing chooser (What would you like to create?). That covers a switch that is
+  off (the default until #11111), an older board, and a failed read. Production is unchanged until the switch is on.
+- The marketplace (MarketView.swift), drawn as the approved pictures (Files, marketplace-11471-iphone):
+  - a large "New agent" title, and a Teams | Single agents switch;
+  - Discover: the layout's shelves in its order, with the covers shelf led by the catalogue's featured teams; the
+    single agents row (the catalogue's single agents, then the ready-made roles) with See all;
+  - the side's categories as list rows:
+    - Teams: the catalogue's headings in one word (teamWords), business then personal, then More for any other kind;
+    - Single agents: the layout's categories, each with its single agents and then its roles. Following Mona's point
+      2, a role section no category names is listed under More by its own name. Roles with no section, and single
+      agents in no category, share one Other;
+  - the foot rows: Build my own team (Teams), Build a swarm (Teams, only where swarms are on), Build my own agent
+    (Single agents), and Import existing agent.
+- A category page lists its agents. A single agent's page shows its icon, name, "Made by Kosmos · Single agent ·
+  <category>", its blurb, the role's caution (Mona's point 1: Add skips the old role screen, so the caution shows here,
+  before Add), Add this agent, and How it starts (the role's firstAction).
+- Add on a role opens Set up your agent with that role chosen. Add on one of the catalogue's single agents, or a tap on
+  a team, opens the existing team screen on that one item, without the team list.
+- Import existing agent lists the agent files the board finds (GET /api/scan-import). Add to Kosmos reads one
+  (POST /api/agent-import-file, which refuses any path its own scan did not offer) and opens Set up your agent filled
+  from it as Describe it yourself, as the desktop's finishImport does. Nothing is made until Create.
+- Art: a team's cover, tile and icon come from the board (/market-art/<key>-<piece>.webp), but only for a key and piece
+  the layout names, read once per sheet. A piece that cannot be read draws the team's look: its symbol and colour.
+- Mona's point 3: "Module" is shown nowhere. The words are "Single agent" and "Single agents".
+
+## Tests
+
+- ios/LogicTests/market (run-market.sh, in ios.yml) covers the switch, the real layout file, which art is asked for,
+  the list, Discover's order and titles, both sides' sections (More, Other, one-word names), the absent word Module,
+  and import's parsing.
+- ios/KosmosUITests/MarketplaceUITests: four screens, light and dark, from a DEBUG sample that reads the repo's own
+  layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the caution sits
+  above Add and that Add opens Set up your agent. Its screenshots are the design shots for Splinter.
+
+## Not here
+
+- The marketplace being on by default (#11111) and its Settings switch (#11207).
+- Pasting a file on the phone. The phone imports only what the board finds on its computer.
+- The desktop (Mona Lisa, marketfront-11471).
+
+## Weakest premise
+
+Nothing here is compiled on the fleet Mac (no Swift there). The first compile is the hosted run. Everything after it
+(the logic suite, the UI test, the shots) waits on that run being green.
