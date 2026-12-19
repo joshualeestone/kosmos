@@ -682,6 +682,7 @@ launch_hung() {   # $1 a test (Class.test)
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
     perl -MJSON::PP -e '
+      $SIG{__DIE__} = sub { exit 3 };   # any unexpected error is the safe answer, never an exit code that means something
       my ($id, $tf, $af, $lw) = @ARGV;
       my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; my $j = eval { decode_json(<$h>) }; return $j };
       my $t = $rd->($tf) or exit 3;
@@ -691,6 +692,11 @@ launch_hung() {   # $1 a test (Class.test)
       $find->($_) for @{ $t->{testNodes} // [] };
       exit 4 unless $case;
       my @reps = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
+      if (@reps) {   # a message on the test itself, beside its tries, must be a launch failure or the allowance too
+        for (map { $_->{name} // "" } grep { ($_->{nodeType} // "") eq "Failure Message" } @{ $case->{children} // [] }) {
+          exit 1 unless /exceeded execution time allowance/ || /$lw/;
+        }
+      }
       @reps = ($case) unless @reps;   # one try: its messages hang off the test itself
       my ($failed, $stopped, $timedout) = (0, 0, 0);
       for my $r (@reps) {
@@ -744,6 +750,9 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   # launchhang: a try stopped at its time allowance is judged from the result bundle, never from the words alone.
   if grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null \
     || printf '%s\n' "$lines" | grep -q -F 'exceeded execution time allowance'; then
+    # The log's own error lines still count (launchhang review 4): one that is neither a launch failure nor the
+    # allowance is a real red, whatever the bundles say (a relaunch run can leave no bundle of its own).
+    printf '%s\n' "$lines" | grep -v -E "$launch_words|exceeded execution time allowance" | grep -q . && return 1
     launch_hung "$1"; return
   fi
   [ -n "$lines" ] || return 1

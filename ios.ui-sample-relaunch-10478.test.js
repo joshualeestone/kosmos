@@ -218,13 +218,14 @@ test('#10478: the limits: how many tests, how late, and a value that is not a nu
 });
 
 // The FAIL summary, run with the block's functions and a log, as the script reaches it.
-function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null, launch1 = null } = {}) {
+function failSummary(logText, { retried = '', relaunched = '', relaunchedTests = '', actions = false, bundle = null, launch1 = null, noBundle = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirs-'));
   const log = path.join(dir, 'xcodebuild.log');
   fs.writeFileSync(log, logText);
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   writeBundle(dir, bundle);
   writeBundle(dir, launch1, 'result-launch1.xcresult');
+  if (noBundle) fs.rmSync(path.join(dir, 'result.xcresult'), { recursive: true });
   const b = block();
   const fns = b.slice(b.indexOf('launch_words='), b.indexOf('relaunched=""'));
   const sh = [
@@ -330,7 +331,7 @@ test('#10478 launchhang: a retry that hung inside the launch until its allowance
 test('#10478 launchhang: a stop at the allowance is a real red unless the bundle shows it inside the launch', MAC_ONLY, () => {
   const again = [ok(A), 0];   // what a wrong relaunch would turn the run into
   for (const [name, bundle] of [
-    ['no bundle to read', null],
+    ['an unreadable bundle (the folder is there, xcresulttool fails)', null],
     ['the hang came after the launch (a real hang)', bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: false }])],
     ['a failed check beside the hang', bundleFor(A, [{ words: CHECK }, { words: HANG, inLaunch: true }])],
     ['a try that failed with no message', bundleFor(A, [{ words: LAUNCH }, { words: '' }])],
@@ -387,6 +388,14 @@ test('#10478 launchhang review 1: after a relaunch, both bundles are read: a han
   const BG = 'Failed to get background assertion for target app with pid 4242';
   const bg = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: BG }, { words: HANG, inLaunch: true }]), bundle: bundleFor(A, [{ words: BG }, { words: BG }]) });
   assert.ok(!bg.out.some((l) => l.includes('APP DID NOT LAUNCH')), bg.out.join('\n'));
+  // Review 4: the relaunch run left no bundle and its log shows a failed check: a real red, not APP DID NOT LAUNCH.
+  const nob = failSummary(hungLog(A) + MARK + '\n' + red(A, CHECK), { relaunchedTests: A, launch1: hung, noBundle: true });
+  assert.ok(!nob.out.some((l) => l.includes('APP DID NOT LAUNCH')), nob.out.join('\n'));
+  // Its control: the same with launch failures in that log is still named, from the first bundle alone.
+  const nobOk = failSummary(log, { relaunchedTests: A, launch1: hung, noBundle: true });
+  assert.ok(nobOk.out.includes('APP DID NOT LAUNCH ' + A), nobOk.out.join('\n'));
+  // No bundle folder at all: nothing decides it, so it is a real red.
+  assert.ok(!failSummary(hungLog(A), { noBundle: true }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
   // Neither bundle shows a stop: not decided here (the words rule is for tests with no allowance stop).
   const none = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]), bundle: bundleFor(A, [{ words: LAUNCH }, { words: ASSERTION }]) });
   assert.ok(!none.out.some((l) => l.includes('APP DID NOT LAUNCH')), none.out.join('\n'));
