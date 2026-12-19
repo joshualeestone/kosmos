@@ -40,6 +40,7 @@ enum Market {
         static let scanFailed = "Kosmos could not look for agent files on your computer."
         static let cannotOpen = "Kosmos could not open the agent setup for this file. Try again."
         static let howItStarts = "How it starts"
+        static let storeFailed = "Kosmos could not load the agent marketplace."
     }
 
     // MARK: the layout
@@ -147,6 +148,12 @@ enum Market {
     static func scanStillRunning(_ data: Data) -> Bool {
         ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["scanning"] as? Bool) == true
     }
+    /// Splinter (12-19), on Josh's "take them straight to the agent marketplace": with the switch on, the store opens
+    /// at once and waits for the board. The list answers 503 while the board is still downloading its catalogue (a
+    /// fresh board), so that answer is asked again, every 2 s for about 30 s, before the store says it could not load.
+    static func storeStillPreparing(_ status: Int) -> Bool { status == 503 }
+    static let storeRetries = 15
+    static let storeRetryNanos: UInt64 = 2_000_000_000
     static let scanRetries = 4                         // the desktop's MAX: about 2 s at 500 ms
     static let scanRetryNanos: UInt64 = 500_000_000
     static func parseFound(_ data: Data) -> [Found]? {

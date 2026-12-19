@@ -8,10 +8,12 @@ main once that branch merges.
 
 ## What it does
 
-- New agent reads the board's marketplace switch (GET /api/marketplace-setting). When the switch is exactly on, and the
-  layout (GET /api/market/layout) and the list (GET /api/teams/seeded?modules=1) both read, the first screen is the
-  marketplace. Otherwise it stays the existing chooser (What would you like to create?). That covers a switch that is
-  off (the default until #11111), an older board, and a failed read. Until the switch is on, the only change a person sees is
+- New agent reads the board's marketplace switch (GET /api/marketplace-setting). When the switch is exactly on, the
+  first screen is the marketplace, at once, and never the old chooser (Splinter 12-19, on Josh's "get rid of that
+  screen and just take them straight to the agent marketplace"). The store then reads the layout (GET /api/market/layout)
+  and the list (GET /api/teams/seeded?modules=1) together, under its loading mark. Otherwise the first screen stays the
+  existing chooser (What would you like to create?). That covers a switch that is off (the default until #11111), an
+  older board, and an unread switch. Until the switch is on, the only change a person sees is
   a short loading mark (at most 4 s, usually one quick read) before the chooser.
 - The marketplace (MarketView.swift), drawn as the approved pictures (Files, marketplace-11471-iphone):
   - a large "New agent" title, and a Teams | Single agents switch;
@@ -37,11 +39,14 @@ main once that branch merges.
   the layout names, read once per sheet. A piece that cannot be read draws the team's look: its symbol and colour.
 - Mona's point 3: "Module" is shown nowhere. The words are "Single agent" and "Single agents".
 
-- The sheet waits up to 4 s for the store, with a loading mark, rather than showing the chooser and then swapping it
-  for the store. The 4 s covers the switch, then the layout and the list (read together once the switch is on). After
-  4 s, or once the switch is off or any read fails, it shows the chooser for that sheet, and a later answer does not
-  replace it. So a first open on a board that must still fetch its catalogue can show the chooser; the next open shows
-  the store.
+- The sheet waits up to 4 s for the switch, with a loading mark, rather than showing the chooser and then swapping it
+  for the store. After 4 s, or once the switch is off or unread, it shows the chooser for that sheet, and a later answer
+  does not replace it.
+- With the switch on, a fresh board answers 503 for the list while it downloads its catalogue: the store asks again
+  every 2 s for about 30 s (Market.storeRetries), still loading. If the layout or the list cannot be read, the store
+  says "Kosmos could not load the agent marketplace." with Try again. Rejected: falling back to the chooser (Josh
+  wants that screen gone). Weakest premise: 30 s covers a catalogue download on a slow link; past that the person
+  presses Try again.
 - A team already started keeps its team screen. Tapping another team in the store goes back to the started one, as the
   team list's own guard does.
 - The import scan is two-phase, as on the desktop. While it answers `scanning: true`, the phone shows the partial rows
