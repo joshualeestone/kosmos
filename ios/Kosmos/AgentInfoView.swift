@@ -48,6 +48,7 @@ struct AgentInfoView: View {
     // kosmos#11536: the line shown while the agent is asked for, then writes, its handoff; nil when nothing is waiting.
     @State private var handoffWaiting: String?
     @State private var handoffWait: (key: String, number: Int)?   // the wait this page shows
+    @State private var pageID = UUID()
     // kosmos#8626: the provider switch. The accounts are /api/accounts (nil until read, the board's ACCOUNTS_LOADED;
     // accountsFailed is its ACCOUNTS_UNREADABLE), Claude's models ride the /api/roles read the page already makes.
     @State private var accountRows: [[String: Any]]?
@@ -111,7 +112,7 @@ struct AgentInfoView: View {
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
         .onDisappear { if handoffWaiting != nil { leaveHandoff() } }
         // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
-        .onChange(of: handoffWaiting != nil) { waiting in UIApplication.shared.isIdleTimerDisabled = waiting }
+        .onChange(of: handoffWaiting != nil) { waiting in keepAwake(waiting) }
         .filesQuickLook(filesOpener, client: client)   // kosmos#7679: once, here, never on a Section's rows
         .confirmationDialog(asking.map { Board.freshConfirm($0, name: live.name).title } ?? "",
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
@@ -302,7 +303,7 @@ struct AgentInfoView: View {
                 }
                 Button(Board.restartKeep) {
                     leaveHandoff()
-                    UIAccessibility.post(notification: .announcement, argument: Board.handoffLeft(live.name))
+                    UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
                 }
             }
             if let restartLine {
@@ -622,13 +623,24 @@ struct AgentInfoView: View {
     // kosmos#11536: the waits for a handoff, numbered on their own: asking for one must not stop an earlier restart's hello.
     @MainActor private static var handoffTokens: [String: Int] = [:]
 
+    // The pages waiting now. The phone may lock itself again only when none is: one page's wait ending must not let it
+    // lock on another's.
+    @MainActor private static var awake: Set<UUID> = []
+    @MainActor private func keepAwake(_ on: Bool) {
+        if on { AgentInfoView.awake.insert(pageID) } else { AgentInfoView.awake.remove(pageID) }
+        UIApplication.shared.isIdleTimerDisabled = !AgentInfoView.awake.isEmpty
+    }
+
     // The wait is over with no restart. A newer number is what stops it, wherever it has got to.
     @MainActor private func leaveHandoff() {
-        if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number { AgentInfoView.handoffTokens[w.key] = w.number + 1 }
+        // Another page's wait may have taken over, and may still restart it: then this page says nothing of the kind.
+        if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number {
+            AgentInfoView.handoffTokens[w.key] = w.number + 1
+            restartLine = (Board.handoffLeft(live.name), true)
+        }
         handoffWait = nil
         handoffWaiting = nil
-        restartLine = (Board.handoffLeft(live.name), true)
-        UIApplication.shared.isIdleTimerDisabled = false   // a page that has gone gets no onChange
+        keepAwake(false)   // a page that has gone gets no onChange
     }
 
     @MainActor private func handoffThenRestart() async {
@@ -917,7 +929,11 @@ struct AgentInfoView: View {
                                         keeps: ["Its folder, on this computer", "Its instructions", "Everything it has written"]))
         switch ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_INFO"] { case "ai": part = .ai; case "files": part = .files; default: break }
         // kosmos#11536: KOSMOS_SAMPLE_HANDOFF=waiting draws the wait for a handoff, for the shots and the UI test.
-        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HANDOFF"] == "waiting" { handoffWaiting = Board.handoffWriting(live.name) }
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HANDOFF"] == "waiting" {
+            AgentInfoView.handoffTokens[restartKey] = 1
+            handoffWait = (restartKey, 1)
+            handoffWaiting = Board.handoffWriting(live.name)
+        }
         // kosmos#8626: KOSMOS_SAMPLE_SWITCH=openai (or google, xai) opens AI Settings with that provider picked, for the
         // store screen that shows a switch.
         if let s = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SWITCH"].flatMap(Board.SwitchProvider.init(rawValue:)) {
