@@ -110,6 +110,8 @@ struct AgentInfoView: View {
         .dotsRefresh { if let l = switchLine, l.ok || l.text == Board.switchUnknown { switchLine = nil }; await load() }
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
         .onDisappear { if handoffWaiting != nil { leaveHandoff() } }
+        // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
+        .onChange(of: handoffWaiting != nil) { waiting in UIApplication.shared.isIdleTimerDisabled = waiting }
         .filesQuickLook(filesOpener, client: client)   // kosmos#7679: once, here, never on a Section's rows
         .confirmationDialog(asking.map { Board.freshConfirm($0, name: live.name).title } ?? "",
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
@@ -295,14 +297,12 @@ struct AgentInfoView: View {
                 }
             if let handoffWaiting {
                 HStack(spacing: 10) {
-                    ProgressView().accessibilityHidden(true)
+                    SweepDots(scales: false)
                     Text(handoffWaiting).font(.footnote).foregroundColor(Palette.secondary)
                 }
                 Button(Board.restartKeep) {
                     leaveHandoff()
-                    let line = Board.handoffLeft(live.name)
-                    restartLine = (line, true)
-                    UIAccessibility.post(notification: .announcement, argument: line)
+                    UIAccessibility.post(notification: .announcement, argument: Board.handoffLeft(live.name))
                 }
             }
             if let restartLine {
@@ -619,23 +619,30 @@ struct AgentInfoView: View {
 
     private var restartKey: String { (client.macURL?.host ?? "") + "|" + agent.session }   // the same name on another computer is another agent
 
-    // kosmos#11536: the wait is over with no restart. A newer number is what stops it, wherever it has got to.
+    // kosmos#11536: the waits for a handoff, numbered on their own: asking for one must not stop an earlier restart's hello.
+    @MainActor private static var handoffTokens: [String: Int] = [:]
+
+    // The wait is over with no restart. A newer number is what stops it, wherever it has got to.
     @MainActor private func leaveHandoff() {
-        if let w = handoffWait, AgentInfoView.restartTokens[w.key] == w.number { AgentInfoView.restartTokens[w.key] = w.number + 1 }
+        if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number { AgentInfoView.handoffTokens[w.key] = w.number + 1 }
         handoffWait = nil
         handoffWaiting = nil
+        restartLine = (Board.handoffLeft(live.name), true)
+        UIApplication.shared.isIdleTimerDisabled = false   // a page that has gone gets no onChange
     }
 
     @MainActor private func handoffThenRestart() async {
         let session = agent.session
         let shown = live.name
         let key = restartKey
-        let mine = (AgentInfoView.restartTokens[key] ?? 0) + 1
-        AgentInfoView.restartTokens[key] = mine
+        let mine = (AgentInfoView.handoffTokens[key] ?? 0) + 1
+        AgentInfoView.handoffTokens[key] = mine
+        let restarts = AgentInfoView.restartTokens[key]
         handoffWait = (key, mine)
-        let wanted = { AgentInfoView.restartTokens[key] == mine }
+        // Until it is left, a newer wait takes over, or a restart of this agent begins anywhere in the app.
+        let wanted = { AgentInfoView.handoffTokens[key] == mine && AgentInfoView.restartTokens[key] == restarts }
         // Overtaken from another page: this page stops showing the wait, unless it already shows a newer one.
-        let letGo = { if handoffWait?.number == mine { handoffWait = nil; handoffWaiting = nil } }
+        let letGo = { if handoffWait?.key == key && handoffWait?.number == mine { handoffWait = nil; handoffWaiting = nil } }
         // Only ever the computer it began on: another one's agent of the same name is not asked, read or restarted. With
         // no computer for a moment (the phone waking up), a look goes unanswered and the wait goes on.
         let host = client.macURL?.host
@@ -655,18 +662,18 @@ struct AgentInfoView: View {
         handoffWaiting = Board.handoffWriting(shown)
         UIAccessibility.post(notification: .announcement, argument: Board.handoffWriting(shown))
         let began = Date()
-        var checked = false
+        var missed = 0
         while true {
             do { try await Task.sleep(nanoseconds: UInt64(Board.handoffPoll * 1_000_000_000)) } catch { break }
             guard wanted() else { letGo(); return }
             let r = await client.throughMac { $0.host == host ? Board.handoffStatusRequest(mac: $0, session: session, baseline: ask.baseline) : nil }
             guard wanted() else { letGo(); return }
             let fresh = Board.handoffFresh(status: r?.1.statusCode ?? 0, body: r?.0)
-            if fresh != nil { checked = true }
-            switch Board.handoffStep(fresh: fresh, waited: Date().timeIntervalSince(began)) {
+            missed = fresh == nil ? missed + 1 : 0
+            switch Board.handoffStep(fresh: fresh, waited: Date().timeIntervalSince(began), missed: missed) {
             case .keepWaiting: continue
             case .tooLate: end(Board.handoffTooLate(shown)); return
-            case .gaveUp: end(Board.handoffNotWritten(shown, checked: checked)); return
+            case .gaveUp: end(Board.handoffNotWritten(shown, checked: fresh != nil)); return
             case .restart:
                 guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown)); return }
                 // Committed from here: restart() takes its own number and holds the page, as a plain Restart does.

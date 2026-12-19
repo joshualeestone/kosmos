@@ -63,7 +63,10 @@ final class AgentActionsUITests: XCTestCase {
         restart.tap()
         XCTAssertTrue(handoff.waitForExistence(timeout: 5), "Restart did not ask again")
         handoff.tap()
-        XCTAssertTrue(refused.waitForExistence(timeout: 10), "an ask that reached no computer was not reported")
+        // It is drawn under Restart, and the list builds only the rows near the screen.
+        if !refused.waitForExistence(timeout: 5) { untilDone(2, { refused.exists }) { app.swipeUp() } }
+        XCTAssertTrue(refused.exists, "an ask that reached no computer was not reported")
+        for _ in 0..<2 where !restart.exists { app.swipeDown() }
         XCTAssertTrue(restart.isEnabled, "Restart stayed off after the ask failed")
 
         // Remove, at the foot of the page, below the fresh start.
