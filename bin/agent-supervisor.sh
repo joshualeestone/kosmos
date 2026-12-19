@@ -342,7 +342,7 @@ held_refusal() {
   _scr="$(runs_file screen)" || return 0
   [ -f "$_scr" ] || return 0
   _died="$(died_file)"
-  if [ -n "$_died" ] && [ -f "$_died" ]; then
+  if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ] && [ -n "$_died" ] && [ -f "$_died" ]; then
     case "$(cat "$_died" 2>/dev/null)" in
       *" status 1") "$NODE_BIN" "$_eng/heldclaude.js" required "$SESSION" "$(held_dir)" < "$_scr" >/dev/null 2>&1 || true ;;
     esac
@@ -2189,8 +2189,8 @@ if [ -z "$adopt" ]; then
     # settings file that turns it on (the person's or the project's). It is the agent's own --settings (PERM_ARGS) with
     # that one setting added, so the start still passes ONE --settings (Splinter 09:43). No file, no held copy.
     HELD_ARGS=()
+    held_refusal
     if [ -n "${_eng:-}" ] && [ -f "$_eng/heldclaude.js" ] && [ -n "${NODE_BIN:-}" ]; then
-      held_refusal
       # The merge takes the agent's own --settings file only in the shape (--settings <file>), or none: any other shape is
       # told to the pick (odd), which then starts the person's own copy, writes nothing and says held-args-unexpected.
       _held_other=""; _held_shape=""
