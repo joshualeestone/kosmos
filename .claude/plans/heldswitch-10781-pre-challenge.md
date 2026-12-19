@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldswitch-10781
-diff_hash: 92ebff62cb1908defbe1baa88a3a9bce28400f228de18affc62f7710e19af896
+diff_hash: 30c9fdbc9a7b1e45e05eb21fbebec0cb3239ab35a77a4ab395dc151f6138d439
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T07:31:37Z
+timestamp: 2026-12-19T08:30:11Z
 iterations: 9
 converged: false
 ---
@@ -20,6 +20,8 @@ converged: false
 Scope: this branch is stacked on heldmachine-10781 (kosmos#10781 slice 3c, PR #11509); every reviewer was pointed at `origin/heldmachine-10781...HEAD`. The diff hash is over `origin/main...HEAD`, as the gate computes it.
 
 Design review: Mona Lisa approved the layout and the words (m16762, m16765; card comment 7862544417). Her word changes are in: title "Use Kosmos's copy", spoken name "Use Kosmos's copy of Claude Code", the hint, and the just-turned-on sentence without "now".
+
+Base moved: slice 3c (#11509) merged at 02:24 CST and this branch was rebased onto main 697c27b9ec. Its own change is byte-for-byte the same (git patch-id 8f02d739ddea before and after), so the hash now covers only this slice's diff; validation was run again on the new base and passed (hash 30c9fdbc9a7b).
 
 Validation: passed at every iteration's commit; last at 634c88e901 (after the rebase), hash 92ebff62cb19, clean tree.
 
