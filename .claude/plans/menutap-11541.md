@@ -15,10 +15,14 @@ Run 50220654112 has the same shape: `TitleMenuUITests.testTheRoomBarIsOneMenu` t
 ## Change
 
 - `BarMenu.tapItem(_:named:)` (ios/KosmosUITests/BarMenu.swift) taps a menu item and waits up to 3 s for it to go away.
-  If it is still there, at the same frame, it prints `kosmos#11541: the menu ignored a tap on <item>; tapped it again`
+  If it is still there (the menu still open), it prints `kosmos#11541: the menu ignored a tap on <item>; tapped it again`
   and taps once more. If the item is still there 3 s after that, the test fails, naming the item.
 - `BarMenu.choose` uses it, which covers all 16 calls.
 - `TitleMenuUITests` taps "Project info" and "Search this chat" directly, and both now go through `tapItem`.
+
+Every item's label appears only in its menu, and each action can safely run twice (an `infoOpen = true`, or a search
+row that only puts the cursor back when it is already open). So the second tap needs no same-place check. Round 1 found
+such a check would skip the retry silently if the frame was read while the menu was still opening.
 
 ## Rejected
 
