@@ -241,8 +241,9 @@ function chk(ok, label, extra) {
     cancelErrors = false;
 
     // Arm 3a5: after a Stop the guard keeps a late connected answer. A sign-in that finished in the same moment the
-    // person pressed Stop answers connected, and that answer still lands: Connected, not a blank or a false Stopped. The stub answers the Stop with idle first and only then lets the held connected answer in: the
-    // order in which the person would see it when the sign-in finished as the Stop landed.
+    // person pressed Stop answers connected, and that answer still lands: Connected, not a blank or a false Stopped.
+    // The stub answers the Stop with idle first and only then lets the held connected answer in: the order in which
+    // the person would see it when the sign-in finished as the Stop landed.
     chk(await startToCode(), 'arm 3a5 setup: a new sign-in reaches the code step');
     let releaseDone = null;
     const captured5 = new Promise((ok) => {

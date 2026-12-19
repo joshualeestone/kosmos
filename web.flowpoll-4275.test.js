@@ -411,10 +411,12 @@ test('kosmos#11529 CONTROL: with no Stop, the same held idle answer ends the flo
   assert.equal(h.timers.size, 0);
 });
 
-test('kosmos#11529: a start bumps ACCT_FLOW_START, not the Stop counter, before it asks the engine', () => {
+test('kosmos#11529: a start bumps ACCT_FLOW_START (not the Stop counter) before its request and again after the answer', () => {
   const body = lift(SCRIPT, 'acctAddStart');
-  const bump = body.indexOf('ACCT_FLOW_START += 1');
-  assert.ok(bump > 0, 'acctAddStart must bump ACCT_FLOW_START');
-  assert.ok(bump < body.indexOf("fetch('/api/connect/start'"), 'the bump must come before the start request');
+  const req = body.indexOf("fetch('/api/connect/start'");
+  const first = body.indexOf('ACCT_FLOW_START += 1');
+  const second = body.indexOf('ACCT_FLOW_START += 1', first + 1);
+  assert.ok(first > 0 && first < req, 'acctAddStart must bump ACCT_FLOW_START before the start request');
+  assert.ok(second > req && second < body.indexOf('acctFlowWatch()'), 'and again after the answer, before the poll starts');
   assert.equal(body.includes('ACCT_FLOW_SEQ += 1'), false, 'a start must not bump the Stop counter');
 });
