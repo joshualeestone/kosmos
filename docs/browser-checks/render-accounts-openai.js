@@ -36,6 +36,7 @@
  * points them at a missing path, the control arm (this section fails). Run by hand against another
  * board, the section needs that board to have both tools.
  */
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const pw = require('playwright');
 /* #1156: this check POSTs /api/first-run/complete to whatever BASE it is
    given, so it declines rather than mutating a board that is not a fixture. */
@@ -46,6 +47,7 @@ let failed = 0;
   const r = await fetch(BASE + '/api/first-run/complete', { method: 'POST' });
   if (!r.ok) { console.log('FAIL  could not complete first run on the board'); process.exit(1); }
   const b = await pw.chromium.launch({ headless: true }); const p = await b.newPage();
+  await marketplaceOff(p);
   const say = (k, v, d) => { if (!v) failed += 1; console.log((v ? 'PASS' : 'FAIL') + '  ' + k + (d ? '  ' + d : '')); };
   await p.goto(BASE + '/?tab=settings', { waitUntil: 'load' });
   await p.waitForTimeout(500);

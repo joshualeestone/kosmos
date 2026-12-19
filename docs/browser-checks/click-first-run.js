@@ -22,6 +22,7 @@
  * only when it actually runs against a served board. Validate + tune waits on the
  * post-serve browser-quiet window.
  */
+const { marketplaceOff } = require('./lib-marketplace-off.js');   // kosmos#11111: this check is about the plain choice
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -114,6 +115,7 @@ async function fresh(browser, opts = {}) {
   fs.rmSync(YOU, { force: true });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
+  await marketplaceOff(page);
   page.on('pageerror', (e) => fails.push('JS ERROR: ' + e.message));
   // Gates first, so an app route the caller adds can still override a specific one.
   if (opts.gates !== false) await mockGatesUncheckable(page);
@@ -322,6 +324,7 @@ async function waitAnchorLeft(page, anchorSel, timeout = 5000) {
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     await page.goto(BASE, { waitUntil: 'networkidle' });
     await page.waitForTimeout(700);
     ok(await page.isHidden('#firstrun'), 'a returning person gets their board, not onboarding');
@@ -420,6 +423,7 @@ async function waitAnchorLeft(page, anchorSel, timeout = 5000) {
     fs.rmSync(YOU, { force: true });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     page.on('pageerror', (e) => fails.push('JS ERROR: ' + e.message));
     await page.route('**/api/first-run', (r) => r.fulfill({ status: 500, json: { error: 'nope' } }));
     await page.goto(BASE, { waitUntil: 'networkidle' });
@@ -502,6 +506,7 @@ async function waitAnchorLeft(page, anchorSel, timeout = 5000) {
     fs.rmSync(YOU, { force: true });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     page.on('pageerror', (e) => fails.push('JS ERROR: ' + e.message));
     await mockGatesUncheckable(page);
     let posts = 0;
@@ -544,6 +549,7 @@ async function waitAnchorLeft(page, anchorSel, timeout = 5000) {
     fs.rmSync(YOU, { force: true });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
+    await marketplaceOff(page);
     page.on('pageerror', (e) => fails.push('JS ERROR: ' + e.message));
     await mockGatesUncheckable(page);
     // Never fulfilled. The overlay must degrade into its could-not-remember path
