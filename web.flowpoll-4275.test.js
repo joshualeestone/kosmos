@@ -55,7 +55,7 @@ function harness({ start, connect, cloud = false, words = false }) {
   const setInterval = (fn) => { const id = nextId++; timers.set(id, fn); return id; };
   const clearInterval = (id) => { timers.delete(id); };
   const src = [
-    'let ACCT_FLOW_TIMER = null; let ACCT_FLOW_LAST = null; const ACCT_REAUTH_DIR = null;',
+    'let ACCT_FLOW_TIMER = null; let ACCT_FLOW_LAST = null; let ACCT_FLOW_SEQ = 0; const ACCT_REAUTH_DIR = null;',
     // #3939 slice 3c-2: acctFlowPaint's flow-ended point also clears the Meta Muse "under way" line.
     "const MUSE_BUSY = 'busy'; const acctAddPickSay = () => {};",
     lift(SCRIPT, 'frConnActive'), lift(SCRIPT, 'acctFlowStop'), lift(SCRIPT, 'acctFocusAfterFlow'),

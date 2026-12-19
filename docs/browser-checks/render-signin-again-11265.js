@@ -204,6 +204,7 @@ function chk(ok, label, extra) {
       staleNext = (route, readPhase) => { releaseStale = () => route.fulfill({ json: { phase: readPhase } }); ok(readPhase); };
     });
     const staleRead = await Promise.race([captured, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
+    staleNext = null;
     chk(staleRead === 'signin-awaiting-code', 'arm 3a4 control: a poll read the live code step before Stop', JSON.stringify(staleRead));
     pollsHeld = true;
     await p.waitForTimeout(1500);
