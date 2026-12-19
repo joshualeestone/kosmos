@@ -430,7 +430,7 @@ test('#10478 launchhang review 5: a test run once, with its messages on the test
 });
 
 // kosmos#11514, the leftovers of the launchhang review.
-test('#11514 item 1: after a relaunch that left no bundle, a try that failed there with no line is a real red', MAC_ONLY, () => {
+test('#11514 item 1: after a relaunch, a try that failed there with no line is a real red, bundle or not', MAC_ONLY, () => {
   const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
   const crashed = [tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n';
   const stoppedTry = hungLog(A, false).split('\n').slice(3).join('\n');   // the second try of the 12-13 shape alone
