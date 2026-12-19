@@ -59,6 +59,9 @@ struct GiphyPreview: View {
             }
         }
         .padding(12)
+        .overlay(alignment: .bottomLeading) {
+            if let line, lineRepeatsButtons { Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(line) }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card)
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Palette.separator, lineWidth: 1))
@@ -105,15 +108,14 @@ struct GiphyPreview: View {
         }
     }
 
+    // kosmos#11505 (Mona Lisa, 12-18): at the accessibility sizes "Showing a GIF for ..." only repeats the buttons, so it is not
+    // drawn there. VoiceOver keeps it: it is announced from the card, and read from a one-point element over the card, which
+    // takes no room in it. Every other line is drawn.
+    private var lineRepeatsButtons: Bool { typeSize.isAccessibilitySize && line == Giphy.showing(words) }
+
     @ViewBuilder private var status: some View {
-        if let line {
-            // kosmos#11505 (Mona Lisa, 12-18): at the accessibility sizes "Showing a GIF for ..." only repeats the buttons, so it
-            // is not drawn there; VoiceOver keeps it (announced from the card, and this one-point element). Every other line is drawn.
-            if typeSize.isAccessibilitySize && line == Giphy.showing(words) {
-                Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(line)
-            } else {
-                Text(line).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        if let line, !lineRepeatsButtons {
+            Text(line).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -189,7 +191,7 @@ struct GiphyPreview: View {
         line = "Sending…"
         #if DEBUG
         if Self.sample {
-            let copied = Giphy.Copied(id: "00000000000000000000000d", name: "giphy-high-five.gif", text: "GIF: \(words) (\(Giphy.attribution))")
+            let copied = Giphy.Copied(id: "00000000000000000000000d", name: "giphy-high-five.gif", text: "GIF: \(words) (\(Giphy.creatorLine(gif.user).map { $0 + ", " } ?? "")\(Giphy.attribution))")   // the board's words
             if let why = send(copied) { sending = false; line = why; return }
             close(true); return
         }
