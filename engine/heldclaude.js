@@ -11,6 +11,7 @@
      claude-held/no-update-settings.json, settings/<name>.json  the settings file a held start is given (noUpdateSettings)
      claude-held/refresh.json       the last fetch of a checked version, and .fetch-* while one downloads (engine/heldfetch.js)
      claude-held/newer.json         when a newer Claude Code than the held one was first seen (heldfetch.js, the 3-day limit)
+     claude-held/required.json      the version Anthropic asked for when it refused a held copy (slice 3b, markRequired)
 
    🛑 The updater is kept off in two layers. The supervisor sets DISABLE_AUTOUPDATER=1 on every pane whose program lives
    in a claude-held folder (tmux_new_session in bin/agent-supervisor.sh), keyed on the path; and every held start is given
@@ -46,6 +47,7 @@ const WHY = {
   FAILED: 'could-not-pick',           // the pick itself failed; the person's own copy started
   NO_SETTINGS: 'held-settings-not-written',  // the settings file that keeps the updater off could not be written
   ARGS_SHAPE: 'held-args-unexpected', // the agent's own arguments are in a shape the settings merge does not take
+  BELOW_REQUIRED: 'held-below-required',   // Anthropic refused the held version ("is required to continue"; slice 3b)
   UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
 };
 
@@ -66,6 +68,46 @@ function currentVersion(r) {
   let v;
   try { v = fs.readFileSync(path.join(r, 'current'), 'utf8').trim(); } catch { return null; }
   return VERSION.test(v) ? v : null;   // never a path: a pointer like ../x cannot leave the folder
+}
+
+const parts = (v) => v.split('.').map(Number);
+function cmp(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+}
+
+/* kosmos#10781 slice 3b. Claude Code reads a minimum version from Anthropic at every start and, when it is older,
+   prints the lines below and exits with code 1 (measured on Claude Code 1.0.100's source; 2.1.353 carries the same
+   words). A held copy would then be started again and refused again, for as long as the hold lasts. So the supervisor
+   hands the dead pane's screen to `required`, which records the version asked for; the pick then starts the person's
+   own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
+     It looks like your version of Claude Code (2.1.353) needs an update.
+     A newer version (2.1.360 or higher) is required to continue.
+   Both phrases are required, and only this wording: an organisation's own minimum or maximum (requiredMinimumVersion,
+   "required by your organization") is a policy that moving up could break, so it is not read here. */
+const REQUIRED = /A newer version \((\d+(?:\.\d+){1,3}) or higher\) is required to continue/;
+function screenRequires(text) {
+  const flat = String(text == null ? '' : text).replace(/\s+/g, ' ');   // a narrow pane wraps the lines anywhere
+  if (!/needs an update\./.test(flat)) return null;
+  const m = flat.match(REQUIRED);
+  return m ? m[1] : null;
+}
+/* The version Anthropic last asked for, or null (none, unreadable, or not a plain version). */
+function requiredVersion(r) {
+  try {
+    const v = String(JSON.parse(fs.readFileSync(path.join(r, 'required.json'), 'utf8')).version);
+    return VERSION.test(v) ? v : null;
+  } catch { return null; }
+}
+/* Records it, keeping the higher of this and any earlier ask. Only while the hold is on: a board that never holds
+   gains no files. -> true when written or already recorded. */
+function markRequired(r, v, now = Date.now()) {
+  if (!VERSION.test(String(v)) || !isOn(r)) return false;
+  const had = requiredVersion(r);
+  if (had && cmp(had, v) >= 0) return true;
+  try { save(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(now).toISOString() }) + '\n', 0o600); return true; }
+  catch { return false; }
 }
 
 // #1616: the fleet's one answer to "can this path be started" (a folder or a file with no exec bit is not).
@@ -89,6 +131,8 @@ function pick(own, opts = {}) {
   const bin = path.join(r, v, 'claude');
   if (missing(bin)) return { bin: own, copy: 'own', version: v, why: WHY.MISSING };
   if (!runnable(bin)) return { bin: own, copy: 'own', version: v, why: WHY.NOT_RUNNABLE };
+  const need = requiredVersion(r);
+  if (need && cmp(v, need) < 0) return { bin: own, copy: 'own', version: v, why: WHY.BELOW_REQUIRED };
   return { bin, copy: 'held', version: v, why: WHY.HELD };
 }
 
@@ -190,7 +234,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
@@ -198,6 +242,18 @@ module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVer
    (and, for a held copy, `SETTINGS <path>` on the next line: the settings file that keeps its updater off)
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
+/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <held folder>
+   Records the version Anthropic asked for when the screen is its refusal; silent either way. */
+if (require.main === module && process.argv[2] === 'required') {
+  const given = process.argv[3];
+  if (given && path.isAbsolute(given)) {
+    let text = '';
+    try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
+    const v = screenRequires(text);
+    if (v) markRequired(given, v);
+  }
+}
+
 if (require.main === module && process.argv[2] === 'pick') {
   const [, , , name, own, given, other, shape] = process.argv;
   if (!own) process.exit(0);

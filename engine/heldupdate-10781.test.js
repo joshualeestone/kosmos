@@ -1,0 +1,83 @@
+'use strict';
+require('../test-support/tmpscope-outside-home');   // first: every mkdtemp in this file lands in a per-process dir removed on exit (#4273)
+
+/*
+ * kosmos#10781 slice 3b: when Anthropic refuses a held Claude Code ("needs an update ... is required to continue",
+ * then exit 1), the board records the version asked for, and the next start runs the person's own copy instead of
+ * the refused one. Measured text from Claude Code 1.0.100's source and the 2.1.353 program.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
+const HOLD_OFFERED = skipOnWin32('it turns the hold on, and the hold is not offered on Windows in this slice (isOn is false there)');
+const held = require('./heldclaude');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'heldupdate-10781-'));
+const REFUSAL = 'It looks like your version of Claude Code (2.1.353) needs an update.\n'
+  + 'A newer version (2.1.360 or higher) is required to continue.\n\nTo update, please run:\n    claude update\n\n'
+  + 'This will ensure you have access to the latest features and improvements.\n';
+
+function board(name, { on = true, current = '2.1.353' } = {}) {
+  const r = path.join(SANDBOX, name, held.DIR);
+  fs.mkdirSync(path.join(r, current), { recursive: true });
+  fs.writeFileSync(path.join(r, 'settings.json'), JSON.stringify({ on }));
+  fs.writeFileSync(path.join(r, 'current'), current + '\n');
+  fs.writeFileSync(path.join(r, current, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  return r;
+}
+
+test('the refusal screen gives the version asked for, also when a narrow pane wraps it', () => {
+  assert.strictEqual(held.screenRequires(REFUSAL), '2.1.360');
+  assert.strictEqual(held.screenRequires(REFUSAL.replace('A newer version (2.1.360', 'A newer\nversion\n(2.1.360').replace('or higher) is', 'or\nhigher) is')), '2.1.360');
+});
+
+test('anything else gives nothing: half the screen, an organisation minimum, a version that is not one', () => {
+  assert.strictEqual(held.screenRequires('A newer version (2.1.360 or higher) is required to continue.'), null);   // no "needs an update."
+  assert.strictEqual(held.screenRequires('It looks like your version of Claude Code (2.1.353) needs an update.'), null);
+  assert.strictEqual(held.screenRequires("Your organization requires version '2.1.360' or newer. 2.1.353 is older than the minimum version required by your organization (2.1.360)."), null);
+  assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360', '../x')), null);
+  assert.strictEqual(held.screenRequires(null), null);
+});
+
+test('a held copy below the version asked for is not started; at or above it is', HOLD_OFFERED, () => {
+  const r = board('below');
+  assert.strictEqual(held.pick('/own/claude', { root: r }).copy, 'held');   // control: nothing recorded yet
+  assert.strictEqual(held.markRequired(r, '2.1.360'), true);
+  assert.deepStrictEqual(held.pick('/own/claude', { root: r }), { bin: '/own/claude', copy: 'own', version: '2.1.353', why: held.WHY.BELOW_REQUIRED });
+  const at = board('at', { current: '2.1.360' });
+  held.markRequired(at, '2.1.360');
+  assert.strictEqual(held.pick('/own/claude', { root: at }).copy, 'held');
+  const above = board('above', { current: '2.1.361' });
+  held.markRequired(above, '2.1.360');
+  assert.strictEqual(held.pick('/own/claude', { root: above }).copy, 'held');
+});
+
+test('the record keeps the higher ask, takes only plain versions, and is not written while the hold is off', HOLD_OFFERED, () => {
+  const r = board('keep');
+  held.markRequired(r, '2.1.360');
+  held.markRequired(r, '2.1.358');
+  assert.strictEqual(held.requiredVersion(r), '2.1.360');
+  held.markRequired(r, '2.1.362');
+  assert.strictEqual(held.requiredVersion(r), '2.1.362');
+  assert.strictEqual(held.markRequired(r, '2.1.x'), false);
+  const off = board('off', { on: false });
+  assert.strictEqual(held.markRequired(off, '2.1.360'), false);
+  assert.strictEqual(fs.existsSync(path.join(off, 'required.json')), false);
+});
+
+test('the supervisor\'s call: the dead pane\'s screen on stdin records the ask; any other screen records nothing', HOLD_OFFERED, () => {
+  const cli = path.join(__dirname, 'heldclaude.js');
+  const r = board('cli');
+  execFileSync(process.execPath, [cli, 'required', r], { input: 'Worked for 3m\n' });
+  assert.strictEqual(held.requiredVersion(r), null);   // control
+  execFileSync(process.execPath, [cli, 'required', r], { input: 'some output above\n' + REFUSAL });
+  assert.strictEqual(held.requiredVersion(r), '2.1.360');
+  const rel = board('cli-rel');
+  execFileSync(process.execPath, [cli, 'required', 'relative/folder'], { input: REFUSAL, cwd: path.dirname(rel) });
+  assert.strictEqual(held.requiredVersion(rel), null);   // a folder that is not absolute is never used
+});
