@@ -136,6 +136,9 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertTrue(pic.exists, "no picture in the preview")
             guard largest else {
                 XCTAssertLessThanOrEqual(pic.frame.height, 96.5, "the picture is over 96 pt tall with the keyboard up")
+                // The control for the largest pass's "not drawn": at the ordinary size the line is drawn as text.
+                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
+                              "the line under the buttons is not drawn at the ordinary size")
                 keep(app, "11478-giphy-preview", dark: dark)
                 app.terminate()
                 continue
@@ -172,6 +175,11 @@ final class DesignShotsUITests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(b.height, 44, "\(id) is under 44 pt tall")
                 XCTAssertGreaterThanOrEqual(b.minY, header, "\(id) is above the screen with the keyboard back")
                 XCTAssertLessThanOrEqual(b.maxY, box.frame.minY + 0.5, "\(id) is behind the box with the keyboard back")
+            }
+            // On a phone the size of an SE the card cannot fit whole with the keyboard back, so it must be scrolling there. This
+            // also shows the scroll area is found by its identifier, which the "opened whole" check above relies on.
+            if app.windows.firstMatch.frame.height < 700 {
+                XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back on a small phone")
             }
             keep(app, "11478-giphy-preview-largest-typing", dark: dark)
             app.terminate()
