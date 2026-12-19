@@ -54,7 +54,10 @@ final class AgentActionsUITests: XCTestCase {
         // kosmos#11536: the handoff is offered, above the plain restart.
         let handoff = app.buttons["Write a handoff, then restart"]
         XCTAssertTrue(handoff.exists, "the dialog does not offer a handoff first")
-        XCTAssertLessThan(handoff.frame.minY, app.buttons["Restart Dana"].frame.minY, "the plain restart is above the handoff")
+        // The order is read on the action sheet only: the popover iOS 26 draws may turn its rows round near an edge.
+        if app.buttons["Leave it running"].exists {
+            XCTAssertLessThan(handoff.frame.minY, app.buttons["Restart Dana"].frame.minY, "the plain restart is above the handoff")
+        }
         leaveRunning(app, "Leave it running")
         XCTAssertTrue(restartTitle.waitForNonExistence(timeout: 5), "Leave it running did not close the dialog")
         // Chosen, with no computer to ask: it says so, and offers Restart again rather than restarting.
