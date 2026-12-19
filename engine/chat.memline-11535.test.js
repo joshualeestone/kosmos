@@ -58,7 +58,8 @@ test('#11535 withMemoryRow: one Kosmos line last, only when told to show, and th
 
 test('#11535 the words: Mona Lisa\'s sentence, no percentage, no em dash, and the page\'s button names', () => {
   assert.equal(chat.memoryNearFullText('Dana'), 'Dana’s memory is nearly full. To start it fresh without losing its place,'
-    + ' open AI Settings, press Restart under Fresh start, then choose “Write a handoff, then restart”.');
+    + ' open AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose “Write a handoff, then restart”.');
+  assert.match(chat.memoryNearFullText('Dana'), /in Kosmos on your computer/, 'the phone apps draw this line, and their Restart has no handoff choice');
   assert.match(chat.memoryNearFullText(''), /^This agent’s memory is nearly full\./);
   assert.doesNotMatch(chat.memoryNearFullText('Dana'), /\d|%/, 'a number in a line whose fill changes under the reader');
   assert.doesNotMatch(chat.memoryNearFullText('Dana'), /\u2014/, 'an em dash in a line the person reads');

@@ -5404,6 +5404,7 @@ function withFirstLineRow(messages, agentName, opts) {
   } catch { return list; }
 }
 
+const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
 /**
  * kosmos#11535: Kosmos's quiet line at the end of an agent's direct conversation while its memory (the context window)
  * is nearly full. Mona Lisa's design (the card, 12-19): every agent, at auto-save's own threshold whether auto-save is on
@@ -5419,14 +5420,14 @@ function withFirstLineRow(messages, agentName, opts) {
  *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or a first
  *     message that was not picked up (`firstLine`), each with its own remedy.
  * The words name no percentage (it would change under the reader; the ring shows it) and say nothing about a handoff
- * having been asked for, so they are true with auto-save on or off. The button names are the page's own: the AI
- * Settings pill, the Restart button under Fresh start, and the restart confirm's "Write a handoff, then restart".
+ * having been asked for, so they are true with auto-save on or off. They send the person to the computer's page, because
+ * the phone apps draw this line too and their Restart has no handoff choice (Mona Lisa, 12-19).
  */
-const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
 function memoryNearFullText(name) {
   const named = String(name || '').trim();
   return (named ? named + '\u2019s memory' : 'This agent\u2019s memory') + ' is nearly full. To start it fresh without losing'
-    + ' its place, open AI Settings, press Restart under Fresh start, then choose \u201cWrite a handoff, then restart\u201d.';
+    + ' its place, open AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose'
+    + ' \u201cWrite a handoff, then restart\u201d.';
 }
 function memoryNearFull(card, threshold, o) {
   const opts = o || {};

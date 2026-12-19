@@ -18,6 +18,7 @@ Card: kosmos#11535 (follow-up to #11532). Design: Mona Lisa, issuecomment-787003
   - a question is open (asking, or a question row);
   - there is an account problem;
   - a first message was not picked up.
+- The words send the person to Kosmos on their computer, because the phone apps draw this line too and the iPhone's Restart has no handoff choice (Mona Lisa, 12-19, issuecomment-7870171283).
 - No percentage in the words. Not a push, not Needs attention, not a board notice.
 - Not stored, so it cannot be a preview, mark the conversation unread, or add to a count.
 

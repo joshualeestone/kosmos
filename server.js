@@ -26122,7 +26122,8 @@ const server = http.createServer(async (req, res) => {
        is on or off, and never beside a question, an account problem or a first message not picked up (chat.memoryNearFull). */
     let memoryNearFull = false;
     try {
-      memoryNearFull = chat.memoryNearFull(card, autohandoff.settingFrom(store.readSettings()).threshold,
+      const fillKnown = Boolean(card && card.context && typeof card.context.percent === 'number');   // no settings read without one
+      memoryNearFull = fillKnown && chat.memoryNearFull(card, autohandoff.settingFrom(store.readSettings()).threshold,
         { asking: asking || Boolean(questionRow), accountProblem, firstLine: firstLineNeverTaken });
     } catch { memoryNearFull = false; }
     const servedMessages = Array.isArray(messages)

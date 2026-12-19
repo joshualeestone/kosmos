@@ -2348,7 +2348,7 @@ const SCREENS = [
   /* kosmos#11535 (Mona Lisa's design): the quiet Kosmos line at the end of an agent's direct conversation while its
      memory is nearly full. The board here has no transcript to read a fill from, so the thread the board serves gets
      the line the route adds, made by the engine's own withMemoryRow (the same words and shape), on the way to the page;
-     nothing is written to the board. The agent's display name is the throwaway board's own (Ada). */
+     nothing is written to the board. The name in it is the served card's, so it fits every data set. */
   { name: 'agent-chat-memline-11535', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => {
     const chatEng = require(path.join(REPO, 'engine', 'chat'));
     await page.route('**/thread*', async (r) => {
@@ -2358,7 +2358,13 @@ const SCREENS = [
         let body = null;
         try { body = await res.json(); } catch { body = null; }
         if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
-        body.messages = chatEng.withMemoryRow(Array.isArray(body.messages) ? body.messages : [], data.chatAgent, true, 'Ada');
+        let shown = data.chatAgent;
+        try {
+          const st = await (await r.fetch({ url: new URL('/api/status', r.request().url()).href, method: 'GET' })).json();
+          const c = (st.agents || []).find((a) => a && a.sessionName === data.chatAgent);
+          if (c && c.name) shown = c.name;
+        } catch { /* the session name stands in */ }
+        body.messages = chatEng.withMemoryRow(Array.isArray(body.messages) ? body.messages : [], data.chatAgent, true, shown);
         await r.fulfill({ response: res, body: JSON.stringify(body) });
       } catch { /* the page closed at teardown (#6022) */ }
     });
