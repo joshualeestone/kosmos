@@ -336,7 +336,7 @@ held_dir() {
 # kosmos#10781 slice 3b: the last held start's kept screen (arm_death_record), handed to heldclaude.js required when
 # that start exited with status 1 (Claude Code's refusal does), which records the version Anthropic asked for when the
 # screen is its refusal of that held version, so the pick below it starts the person's own copy rather than the refused
-# one. The file is removed either way (and with the agent, engine/crashloop.js forget): it holds the agent's screen.
+# one. The file is removed at the agent's next start whatever it held, and with the agent (engine/crashloop.js forget); an agent never started again keeps it, private, until then.
 held_refusal() {
   local _scr _died=""
   _scr="$(runs_file screen)" || return 0

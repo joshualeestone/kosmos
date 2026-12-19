@@ -123,3 +123,15 @@ test('removing an agent removes the screen its held start kept', () => {
   assert.strictEqual(out, 'true');
   assert.deepStrictEqual(fs.readdirSync(runs).sort(), ['other.screen'], 'only that agent\'s files went');
 });
+
+test('an ask older than 7 days is not read, so agents go back to the held copy (a real one is recorded again)', { skip: HOLD_OFFERED }, () => {
+  const r = board('expiry');
+  const day = 86400000;
+  const write = (v, age) => fs.writeFileSync(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(Date.now() - age).toISOString() }));
+  write('2.1.360', 6 * day);
+  assert.strictEqual(held.requiredVersion(r), '2.1.360', 'CONTROL: six days old is still read');
+  write('2.1.360', 8 * day);
+  assert.strictEqual(held.requiredVersion(r), null, 'eight days old is not');
+  assert.strictEqual(held.markRequired(r, '2.1.358'), true);
+  assert.strictEqual(held.requiredVersion(r), '2.1.358', 'a new ask replaces an expired higher one');
+});

@@ -102,9 +102,13 @@ function screenRequires(text, held) {
 }
 const THREE = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;   // heldfetch's VERSION: the only shape it can fetch
 /* The version Anthropic last asked for, or null (none, unreadable, or not a three-part version). */
-function requiredVersion(r) {
+const REQUIRED_DAYS = 7;   // an ask older than this is not read: a real one is recorded again by the next refused start
+function requiredVersion(r, now = Date.now()) {
   try {
-    const v = String(JSON.parse(fs.readFileSync(path.join(r, 'required.json'), 'utf8')).version);
+    const j = JSON.parse(fs.readFileSync(path.join(r, 'required.json'), 'utf8'));
+    const v = String(j.version);
+    const at = Date.parse(j.at);
+    if (!Number.isFinite(at) || now - at > REQUIRED_DAYS * 86400000) return null;
     return THREE.test(v) ? v : null;
   } catch { return null; }
 }
@@ -112,7 +116,7 @@ function requiredVersion(r) {
    gains no files. -> true when written or already recorded. */
 function markRequired(r, v, now = Date.now()) {
   if (!THREE.test(String(v)) || !isOn(r)) return false;
-  const had = requiredVersion(r);
+  const had = requiredVersion(r, now);
   if (had && cmp(had, v) >= 0) return true;
   try { save(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(now).toISOString() }) + '\n', 0o600); return true; }
   catch { return false; }
