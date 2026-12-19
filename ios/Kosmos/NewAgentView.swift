@@ -102,8 +102,9 @@ struct NewAgentView: View {
     @State private var teamChoice: (provider: NewAgentPicker.Provider, account: String, model: String)?
     // kosmos#11471: the marketplace, when the board's switch is on (Market). false until the board answers; the sheet
     // shows the old chooser for good when the switch is off or the board does not know the route.
-    @State private var marketOn = false
+    @State private var marketOn = false                // the switch said on: the store is the first screen, for good
     @State private var marketSettled = false          // the switch answered (or 4 s went by): no more waiting to choose
+    @State private var marketFailed = false           // the store's layout or list could not be read: Try again
     @State private var fromImport = false             // Set up was filled from an imported file (useImported)
     @State private var marketLayout: Market.Layout?
     @State private var marketItems: [Market.Item] = []
@@ -1398,43 +1399,73 @@ private struct KindArt: View {
 // MARK: kosmos#11471, the marketplace
 
 extension NewAgentView {
-    /// The marketplace is the first screen only when the board's switch is on and its layout and list were read.
-    fileprivate var marketShown: Bool { marketOn && marketLayout != nil }
+    /// The marketplace is the first screen whenever the board's switch is on: the store, its loading mark, or its
+    /// failure with Try again. Never the old chooser (Splinter 12-19, on Josh's "take them straight to the agent
+    /// marketplace").
+    fileprivate var marketShown: Bool { marketOn }
 
     @ViewBuilder fileprivate var rootScreen: some View {
-        if marketShown, let layout = marketLayout {
+        if marketOn, let layout = marketLayout {
             MarketHome(side: $marketSide, layout: layout, items: marketItems, roles: catalogue?.roles ?? [],
                        swarms: client.swarmsOn || catalogue?.swarms == true, art: marketArt, client: client,
                        open: openMarketItem, openCategory: { path = [.marketCategory($0)] },
-                       build: { fromMarket = false; choose($0) }, importAgent: { fromMarket = false; path = [.marketImport] })
-        } else if marketSettled {
-            kindScreen
-        } else {
-            // Review 1: a short wait for the switch, so a board with it on does not show the chooser and then swap it.
+                       build: { choose($0) }, importAgent: { fromMarket = false; path = [.marketImport] })
+        } else if marketOn, marketFailed {
+            VStack(spacing: 12) {
+                Spacer()
+                Text(Market.Words.storeFailed).font(.subheadline).foregroundColor(Palette.secondary).multilineTextAlignment(.center)
+                Button(Market.Words.tryAgain) { Task { await loadStore() } }.accessibilityIdentifier("market-try-again")
+                Spacer()
+            }
+            .padding(.horizontal, 24).frame(maxWidth: .infinity).background(Palette.ground.ignoresSafeArea())
+            .accessibilityIdentifier("market-failed")
+        } else if marketOn || !marketSettled {
+            // The store waiting for the board; before that, a short wait for the switch, so a board with it on never
+            // shows the chooser first.
             VStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
                 .frame(maxWidth: .infinity).background(Palette.ground.ignoresSafeArea())
+        } else {
+            kindScreen
         }
     }
 
-    /// The switch, the layout and the list, read together. Any of them unread leaves the old chooser, which works on
-    /// every board: an older board answers 404 for the layout, and the store then never appears.
+    /// The switch decides the first screen. Off, unreadable, or an older board with no such route: the old chooser,
+    /// which works on every board. On: the store, at once, which then reads its layout and list (loadStore).
     fileprivate func loadMarket() async {
-        // At most 4 s of waiting: after that the chooser shows, and a late answer does not replace it.
+        // At most 4 s for the switch: after that the chooser shows, and a late answer does not replace it.
         let wait = Task { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { marketSettled = true } }
         defer { wait.cancel(); marketSettled = true }
         let on = await client.throughMac { Market.settingRequest(mac: $0) }
         guard let on, (200...299).contains(on.1.statusCode), Market.parseSetting(on.0) else { return }
-        async let layRead = client.throughMac { Market.layoutRequest(mac: $0) }
-        async let listRead = client.throughMac { Market.itemsRequest(mac: $0) }
-        let (lay, list) = await (layRead, listRead)
-        guard let lay, (200...299).contains(lay.1.statusCode), let layout = Market.parseLayout(lay.0) else { return }
-        guard let list, (200...299).contains(list.1.statusCode), let items = Market.parseItems(list.0) else { return }
         // Not once the chooser has shown, or the person is past the first screen: the root changing under them would be
         // a surprise.
         guard !marketSettled, path.isEmpty else { return }
-        marketItems = items
-        marketLayout = layout
         marketOn = true
+        marketSettled = true
+        wait.cancel()
+        await loadStore()
+    }
+
+    /// The store's layout and list, read together. A fresh board answers 503 for the list while it downloads its
+    /// catalogue, and that is asked again (Market.storeRetries); anything else unread shows the failure and Try again.
+    fileprivate func loadStore() async {
+        marketFailed = false
+        for attempt in 0...Market.storeRetries {
+            async let layRead = client.throughMac { Market.layoutRequest(mac: $0) }
+            async let listRead = client.throughMac { Market.itemsRequest(mac: $0) }
+            let (lay, list) = await (layRead, listRead)
+            if let lay, (200...299).contains(lay.1.statusCode), let layout = Market.parseLayout(lay.0),
+               let list, (200...299).contains(list.1.statusCode), let items = Market.parseItems(list.0) {
+                marketItems = items
+                marketLayout = layout
+                return
+            }
+            let preparing = list.map { Market.storeStillPreparing($0.1.statusCode) } ?? false
+            guard preparing, attempt < Market.storeRetries else { break }
+            try? await Task.sleep(nanoseconds: Market.storeRetryNanos)
+            if Task.isCancelled { return }
+        }
+        marketFailed = true
     }
 
     /// The roles of the store, in the shape it lists them (with their category's look).
