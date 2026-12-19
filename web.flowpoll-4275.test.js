@@ -60,7 +60,7 @@ function harness({ start, connect, cloud = false, words = false, gate = {} }) {
   const setInterval = (fn) => { const id = nextId++; timers.set(id, fn); return id; };
   const clearInterval = (id) => { timers.delete(id); };
   const src = [
-    'let ACCT_FLOW_TIMER = null; let ACCT_FLOW_LAST = null; let ACCT_FLOW_SEQ = 0; const ACCT_REAUTH_DIR = null;',
+    'let ACCT_FLOW_TIMER = null; let ACCT_FLOW_LAST = null; let ACCT_FLOW_SEQ = 0; let ACCT_FLOW_START = 0; const ACCT_REAUTH_DIR = null;',
     // #3939 slice 3c-2: acctFlowPaint's flow-ended point also clears the Meta Muse "under way" line.
     "const MUSE_BUSY = 'busy'; const acctAddPickSay = () => {};",
     lift(SCRIPT, 'frConnActive'), lift(SCRIPT, 'acctFlowStop'), lift(SCRIPT, 'acctFocusAfterFlow'),
@@ -252,7 +252,8 @@ test('kosmos#4903 S5 review 1: a link that arrives on the SAME phase still lands
 });
 
 /* kosmos#11265: a poll answer asked for before a Stop and read after it. A live-step answer is dropped (read as current,
-   it cleared the could-not-confirm line); a connected one still lands. */
+   it cleared the could-not-confirm line); a connected one still lands. (kosmos#11529 widens the drop after a Stop to
+   every answer but connected; its arms are at the end of this file.) */
 const UNSURE = 'Kosmos could not confirm the sign-in stopped. What shows here next is where it really is.';
 async function heldPoll({ bump }) {
   const gate = {};
@@ -330,47 +331,90 @@ test('kosmos#11265: the Stop handler bumps ACCT_FLOW_SEQ before sending and agai
   assert.ok(bumps[0] < send && bumps[1] > send, 'one bump before the request and one after it');
 });
 
-/* kosmos#11529: an ENDED answer asked for before a new start, or before a Stop another Kosmos window refused, must not
-   end the sign-in that is live now (it hid the panel and stopped the poll). */
-async function heldIdle({ after }) {
+/* kosmos#11529: an answer asked for during an earlier sign-in, read after the person started a new one or after a Stop
+   another Kosmos window refused, must not end the sign-in that is live now. After a new start nothing late lands, not
+   even connected (the new sign-in cannot have connected before it began); after a Stop a late connected still lands. */
+
+/** The first sign-in ends while one of its polls is out (the reachable case: Start is disabled while a sign-in runs),
+ *  then a new one starts; the held answer is read last. Returns the harness after one more tick. */
+async function lateAfterNewStart(heldPhase) {
   const gate = {};
   const connect = { phase: 'signin-awaiting-code' };
   const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
   await h.page.acctAddStart(true);
-  connect.phase = 'idle';             // what the engine said when this poll was asked
+  connect.phase = heldPhase;          // what the engine said when the held poll was asked
   let release;
   gate.hold = new Promise((ok) => { release = ok; });
   const inFlight = h.tick();
   await new Promise((ok) => setImmediate(ok));
   gate.hold = null;
-  connect.phase = 'signin-awaiting-code';   // live again by the time the answer is read
-  await after(h);
+  h.page.acctFlowPaint({ phase: 'idle' });   // the first sign-in ends: its panel goes and its poll stops
+  assert.equal(h.timers.size, 0, 'setup: the first sign-in ended');
+  connect.phase = 'signin-awaiting-code';
+  await h.page.acctAddStart(true);    // the new sign-in, with its own poll
+  assert.equal(h.timers.size, 1, 'setup: the new sign-in is polled');
   release();
   await inFlight;
   return h;
 }
 
-test('kosmos#11529: an idle answer asked for before a new start does not end the new sign-in', async () => {
-  const h = await heldIdle({ after: (x) => x.page.acctAddStart(true) });
+test('kosmos#11529: an idle answer from the earlier sign-in does not end the new one', async () => {
+  const h = await lateAfterNewStart('idle');
+  assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the new sign-in lost its panel');
+  assert.equal(h.timers.size, 1, 'the new sign-in lost its poll');
+  await h.tick();                     // the next answer, asked now, is read as current
+  assert.equal(h.document.getElementById('acct-flow').hidden, false);
+  assert.equal(h.polls.n >= 2, true);
+});
+
+test('kosmos#11529: a connected answer from the earlier sign-in does not claim the new one connected', async () => {
+  const h = await lateAfterNewStart('connected');
+  assert.doesNotMatch(h.document.getElementById('acct-add-note').innerHTML, /Connected/, 'a false Connected');
   assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the new sign-in lost its panel');
   assert.equal(h.timers.size, 1, 'the new sign-in lost its poll');
 });
 
+/** A live sign-in, one poll held, a Stop another Kosmos window refused (the handler's two bumps and its key reset),
+ *  then the held answer is read. */
+async function lateAfterRefusedStop(heldPhase, { stop = true } = {}) {
+  const gate = {};
+  const connect = { phase: 'signin-awaiting-code' };
+  const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
+  await h.page.acctAddStart(true);
+  connect.phase = heldPhase;
+  let release;
+  gate.hold = new Promise((ok) => { release = ok; });
+  const inFlight = h.tick();
+  await new Promise((ok) => setImmediate(ok));
+  gate.hold = null;
+  connect.phase = 'signin-awaiting-code';   // still live: the Stop was refused
+  if (stop) { h.page.bumpSeq(); h.page.bumpSeq(); }
+  h.page.forgetLast();
+  release();
+  await inFlight;
+  return h;
+}
+
 test('kosmos#11529: an idle answer asked for before a refused Stop does not end the live sign-in', async () => {
-  const h = await heldIdle({ after: (x) => { x.page.bumpSeq(); x.page.bumpSeq(); x.page.forgetLast(); } });
+  const h = await lateAfterRefusedStop('idle');
   assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the live sign-in lost its panel');
   assert.equal(h.timers.size, 1, 'the live sign-in lost its poll');
+  const before = h.polls.n;
+  await h.tick();                     // the next answer (live) is read and keeps it
+  assert.equal(h.polls.n, before + 1);
+  assert.equal(h.document.getElementById('acct-flow').hidden, false);
 });
 
-test('kosmos#11529 CONTROL: with nothing in between, the same held idle answer ends the flow', async () => {
-  const h = await heldIdle({ after: (x) => { x.page.forgetLast(); } });
+test('kosmos#11529 CONTROL: with no Stop, the same held idle answer ends the flow', async () => {
+  const h = await lateAfterRefusedStop('idle', { stop: false });
   assert.equal(h.document.getElementById('acct-flow').hidden, true);
   assert.equal(h.timers.size, 0);
 });
 
-test('kosmos#11529: a start bumps ACCT_FLOW_SEQ before it asks the engine', () => {
+test('kosmos#11529: a start bumps ACCT_FLOW_START, not the Stop counter, before it asks the engine', () => {
   const body = lift(SCRIPT, 'acctAddStart');
-  const bump = body.indexOf('ACCT_FLOW_SEQ += 1');
-  assert.ok(bump > 0, 'acctAddStart does not bump ACCT_FLOW_SEQ');
-  assert.ok(bump < body.indexOf("fetch('/api/connect/start'"), 'the bump comes after the start request');
+  const bump = body.indexOf('ACCT_FLOW_START += 1');
+  assert.ok(bump > 0, 'acctAddStart must bump ACCT_FLOW_START');
+  assert.ok(bump < body.indexOf("fetch('/api/connect/start'"), 'the bump must come before the start request');
+  assert.equal(body.includes('ACCT_FLOW_SEQ += 1'), false, 'a start must not bump the Stop counter');
 });
