@@ -406,8 +406,9 @@ function check(name, pass, detail) {
       'a refused Cancel': { cancel: OPENED, line: true },
     };
     /* kosmos#11459: its own browser. Section 8 opens 24 contexts (each closed), and after that volume one WebKit browser on the
-       Mortals Mac stopped starting page loads at all: the next section's first page.goto timed out. Bisected and measured by Angel
-       (18 Dec): with this section in its own browser the check runs to the end. Which WebKit resource runs out is not known. */
+       Mortals Mac stopped starting page loads at all: the first page.goto on that browser afterwards (8b/8c's) timed out. Bisected
+       and measured by Angel (18 Dec): with this section in its own browser the check runs to the end. Which WebKit resource
+       runs out is not known. */
     const b8 = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
     for (const [width, height, which, pre] of [[390, 844, 'google', 'gemini'], [1024, 640, 'xai', 'grok']]) {
       for (const [name, ev] of Object.entries(EVENTS)) {
@@ -476,7 +477,8 @@ function check(name, pass, detail) {
     // 8a. #11424: "Use code" pressed in Claude's box while Gemini's form is open, and the code refused. The refusal is the answer to
     //     the person's own press, so the field is in view afterwards, wherever it was in the window. With a press in Gemini's form
     //     since (they went back to it) that form stays where it is, as #11324 keeps it. CONTROL: with the press not counted, the field is lost at some heights.
-    //     Its own browser, as section 8 has (kosmos#11459): one browser that has done a lot of work can stop starting page loads in WebKit.
+    //     Its own browser: WebKit's page load timed out twice here when it shared one. As with section 8 (kosmos#11459), one WebKit
+    //     browser that has done a lot of work can stop starting page loads.
     const browser8a = await playwright[engine].launch({ headless: process.env.HEADED === '0' });
     for (const [width, height] of [[390, 844], [390, 500]]) {
       for (const mode of ['pressed', 'pressed, not counted', 'a press in the other form']) {
