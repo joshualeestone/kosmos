@@ -138,7 +138,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
           if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
-          return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__moreRoles || []),
+          return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__rolesPart ? [] : (window.__moreRoles || [])),
             own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in
         }
         // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
@@ -841,10 +841,18 @@ const screen = (page) => page.evaluate(() => {
       const tall = await p.evaluate(() => { const box = document.querySelector('#mk-side .mk-cats'); box.scrollTop = 120; const at = box.scrollTop, scrolls = box.scrollHeight > box.clientHeight + 50; paintMarketplace();
         return { scrolls, at, kept: document.querySelector('#mk-side .mk-cats').scrollTop, foot: [...document.querySelectorAll('#mk-side .mk-scratch')].map((b) => Math.round(b.getBoundingClientRect().bottom)) }; });
       chk(tall.scrolls && tall.foot.length === 2 && tall.foot.every((b) => b <= 560) && tall.at > 0 && tall.kept === tall.at, `${name}: #11471 on a short window the build and import buttons stay on screen and the categories scroll`, JSON.stringify(tall));
+      // See All on a team heading, pressed from the Single agents side, belongs to the Teams column.
+      const seeall = await p.evaluate(() => { const held = SEEDED_TEAMS, one = held.find((t) => t.group === 'Money'); SEEDED_TEAMS = held.concat([1, 2, 3, 4, 5, 6, 7].map((i) => ({ ...one, key: 'more' + i, label: 'More ' + i })));
+        MARKET_SIDE = 'single'; marketGo(null); const all = document.querySelector('#mk-list .mk-all[data-all="g:Money"]'); if (!all) { SEEDED_TEAMS = held; marketGo(null); return 'no See All'; }
+        all.click(); const out = [...document.querySelectorAll('#mk-switch [aria-pressed="true"]')].map((x) => x.dataset.mode).join() + ':' + document.querySelectorAll('#mk-side [aria-current]').length;
+        SEEDED_TEAMS = held; MARKET_SIDE = 'single'; marketGo(null); return out; });
+      chk(seeall === 'teams:1', `${name}: #11471 See All on teams moves the switch to Teams`, seeall);
       const top0 = await p.evaluate(() => { document.querySelector('#mk-side .mk-cats').scrollTop = 120; document.querySelector('#mk-switch [data-mode="teams"]').click(); const t = document.querySelector('#mk-side .mk-cats').scrollTop; document.querySelector('#mk-switch [data-mode="single"]').click(); return [t, document.querySelector('#mk-side .mk-cats').scrollTop].join(); });
       chk(top0 === '0,0', `${name}: #11471 the other side's categories start at their top`, top0);
       await p.setViewportSize({ width: 390, height: 844 });
       const tops = await p.evaluate(() => [...document.querySelectorAll('#mk-side button')].map((b) => Math.round(b.getBoundingClientRect().top)));
+      const left0 = await p.evaluate(() => { const side = document.getElementById('mk-side'); side.scrollLeft = 200; const at = side.scrollLeft; document.querySelector('#mk-switch [data-mode="teams"]').click(); const l = side.scrollLeft; document.querySelector('#mk-switch [data-mode="single"]').click(); return at > 0 && l === 0 && side.scrollLeft === 0; });
+      chk(left0, `${name}: #11471 on a phone the other side's row starts at its first`);
       chk(new Set(tops).size === 1 && tops.length > 12, `${name}: #11471 on a phone the categories and the buttons are one straight row`, tops.join());
       await p.setViewportSize(was);
       // Agents that could not be downloaded: said on the Single agents lists, with the way out; nowhere when all are in.
@@ -855,7 +863,24 @@ const screen = (page) => page.evaluate(() => {
       const part = await say();
       await p.evaluate(() => { window.__rolesPart = false; }); await p.click('#mk-msg-act'); await p.waitForTimeout(250);
       const whole = await say();
-      chk(!disc.msg && part.msg === 'Kosmos could not load all the ready-made agents. Check this computer is online, then try again.' && part.act === 'Try again' && !whole.msg && !whole.act && whole.rows >= part.rows, `${name}: #11471 agents that did not download are said, and Try again brings them`, JSON.stringify([disc, part, whole]));
+      chk(!disc.msg && part.msg === 'Kosmos could not load all the ready-made agents. Check this computer is online, then try again.' && part.act === 'Try again' && !whole.msg && !whole.act && whole.rows > part.rows, `${name}: #11471 agents that did not download are said, and Try again brings them`, JSON.stringify([disc, part, whole]));
+      // Review 3. Both lists failed: Try again reads both, so the agents with a face come back too.
+      await p.evaluate(() => { window.__settingDelay = null; window.__rolesPart = true; window.__teamsFail = 'x'; ROLES = null; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
+      await p.click('#mk-switch [data-mode="single"]'); await p.evaluate(() => marketGo({ cat: 'Finance' }));
+      const lost = await say();
+      await p.evaluate(() => { window.__rolesPart = false; window.__teamsFail = ''; }); await p.click('#mk-msg-act'); await p.waitForTimeout(300);
+      const found = await p.evaluate(() => ({ msg: document.getElementById('mk-msg').textContent, keys: [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join() }));
+      chk(/could not load/.test(lost.msg) && lost.act === 'Try again' && !found.msg && found.keys === 'csv-cleaner,role:books1', `${name}: #11471 Try again brings back the agents with a face as well`, JSON.stringify([lost, found]));
+      // A list that arrives late leaves the person in the category they chose meanwhile, and Back names the right place after a build begun there.
+      await p.evaluate(() => { SEEDED_TEAMS = null; MARKET_MODULES = null; window.__holdTeams = new Promise((res) => { window.__releaseTeams = res; }); openCreate(); }); await p.waitForTimeout(250);
+      await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Suppliers"]'); await p.focus('#mk-list [data-key="role:contracts"]');
+      await p.evaluate(() => { window.__releaseTeams(); window.__holdTeams = null; }); await p.waitForTimeout(250);
+      const stay = await p.evaluate(() => document.getElementById('cstep-market-title').textContent + ':' + document.activeElement.dataset.key);
+      chk(stay === 'Suppliers:role:contracts', `${name}: #11471 teams arriving late leave the person on the agent they reached`, stay);
+      await p.click('#mk-switch [data-mode="teams"]'); await p.click('#mk-side [data-side="g:Money"]'); await p.click('#mk-side [data-scratch="1"]'); await p.waitForTimeout(150);
+      await p.click('#create-path-back'); await p.waitForTimeout(200); await p.click('#mk-list [data-key="books"]'); await p.waitForTimeout(150);
+      const named = await p.textContent('#mk-back'); await p.click('#mk-back'); await p.waitForTimeout(150);
+      chk(named === '\u2190 Discover' && (await col()).title === 'Discover', `${name}: #11471 after a build begun in a category, a team's Back names Discover and goes there`, named);
       // Review 2. Back from a build with agents still arriving: the keyboard stays on the list's own tile, not the column's twin.
       await p.evaluate(() => { openCreate(); }); await p.waitForTimeout(250);
       await p.click('#mk-side [data-scratch="1"]'); await p.waitForTimeout(150);
