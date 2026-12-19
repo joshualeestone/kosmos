@@ -82,9 +82,11 @@ main once that branch merges.
   (Mona Lisa m16898; the blue was 2.6 to 1 in dark, kosmos#11550).
   The store's pages that scroll (the store, a category, an agent's page, Import) take the app's solid top bar,
   kosmosSolidTopBar(), so no cover shows behind "New agent" (Josh's kosmos#7346 ruling; Mona Lisa m16907).
+  Their titles are the small centred (inline) kind, as on every other screen with that bar (Mona Lisa m16932): a large
+  title under the solid bar was hidden at rest and left an empty band under Cancel (run 50541253207).
 - ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
-  layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the caution sits
-  above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.
+  layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the page's title is in
+  the top bar on the row of Cancel or Back (Teams, Single agents, Finance), that the caution sits above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.
 
 ## Not here
 
