@@ -657,35 +657,39 @@ fi
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
 # kosmos#10478 (launchhang): the cold simulator's retry can also hang INSIDE the launch until the per-test allowance
 # stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
-# allowance of 7 minutes" under "Launch io.kosmos.app", no step run). The log's words cannot tell that from a test that
-# hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the result bundle
-# decides. launch_hung is true only when, in every bundle of this run that holds the test, each failed try has failure
-# messages, all of them the launch words or the allowance; at least one bundle has an allowance stop; and every
-# allowance stop came inside "Launch <app>" within the try's FIRST step after its setup, so nothing of the test had run
-# (launchhang review 1: several tests launch the app again later, and a hang in that launch is the test's). A bundle
-# whose tries all failed with the launch words alone (the relaunch run, after a hang in the first) is consistent with
-# it. Anything else, or a bundle it cannot read, is false. Uncached on purpose: it runs only for a red test with an
-# allowance stop, at most once in the relaunch decision and once in the summary.
+# allowance of 7 minutes" as the direct child of "Launch io.kosmos.app", no step run). The log's words cannot tell that
+# from a test that hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the
+# result bundles decide. launch_hung is true only when, in every bundle of this run that holds the test, each failed
+# try's messages are all the launch words or the allowance; and, across those bundles, at least one try was stopped at
+# the allowance and at least one timed out launching ("Timed out while launching application"); and in each try's
+# activities, any allowance stop is a DIRECT child of "Launch <app>" inside the try's first step after its setup, with
+# no allowance stop anywhere else in that try. Not direct means the launch had got further (an "idle" wait, where the
+# app's own start can be what hangs; launchhang review 2), and a later launch means a step had run (review 1). A
+# bundle that cannot be read, or anything else, is false. Uncached on purpose: it runs only for a red test with an
+# allowance stop, once in the relaunch decision and once in the summary.
 launch_hung() {   # $1 a test (Class.test)
-  local b rc seen=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
+  local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
-    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null || { rm -f "$tj" "$aj"; return 1; }
-    xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null || : > "$aj"
+    # </dev/null: the callers read their test names from a here-document on stdin.
+    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "$tj" "$aj"; return 1; }
+    xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
     rc=0
+    # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 4: the bundle does
+    # not hold the test; anything else: not a launch.
     perl -MJSON::PP -e '
-      my ($id, $tf, $af) = @ARGV;
+      my ($id, $tf, $af, $lw) = @ARGV;
       my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; my $j = eval { decode_json(<$h>) }; return $j };
       my $t = $rd->($tf) or exit 3;
       my $case; my $find; $find = sub { my $n = shift; return if $case;
         if (($n->{nodeType} // "") eq "Test Case" && ($n->{nodeIdentifier} // "") eq $id) { $case = $n; return }
         $find->($_) for @{ $n->{children} // [] } };
       $find->($_) for @{ $t->{testNodes} // [] };
-      exit 4 unless $case;   # not in this bundle
+      exit 4 unless $case;
       my @reps = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
       @reps = ($case) unless @reps;   # one try: its messages hang off the test itself
-      my ($failed, $stopped) = (0, 0);
+      my ($failed, $stopped, $timedout) = (0, 0, 0);
       for my $r (@reps) {
         next unless ($r->{result} // "") eq "Failed";
         $failed++;
@@ -693,33 +697,41 @@ launch_hung() {   # $1 a test (Class.test)
         exit 1 unless @m;   # a try that failed with no message (a crash) is not a launch
         for (@m) {
           if (/exceeded execution time allowance/) { $stopped++ }
-          elsif (!/Timed out while launching application|Failed to get background assertion for target app/) { exit 1 }
+          elsif (/$lw/) { $timedout++ if /Timed out while launching application/ }
+          else { exit 1 }
         }
       }
       exit 1 unless $failed;
-      exit 5 unless $stopped;   # every failed try failed with the launch words alone: consistent, but no stop here
-      my $a = $rd->($af) or exit 3;
-      my ($in, $out) = (0, 0); my $walk; $walk = sub { my ($n, $l) = @_; my $ti = $n->{title} // "";
-        if ($ti =~ /exceeded execution time allowance/) { $l ? $in++ : $out++ }
-        my $nl = $l || $ti =~ /^Launch \S+$/;
-        $walk->($_, $nl) for @{ $n->{childActivities} // [] } };
-      for my $run (@{ $a->{testRuns} // [] }) {
-        # The first step after the setup ("Start Test at ...", "Set Up") is the only place a stop counts as inside the
-        # launch, and only when that step is the app being opened or launched. A stop anywhere else belongs to the test.
-        my @acts = @{ $run->{activities} // [] };
-        my $i = 0; $i++ while $i < @acts && (($acts[$i]{title} // "") =~ /^(Start Test at |Set Up$)/);
-        for my $k (0 .. $#acts) {
-          my $first = $k == $i && (($acts[$k]{title} // "") =~ /^(Open|Launch) \S+$/);
-          if ($first) { $walk->($acts[$k], ($acts[$k]{title} // "") =~ /^Launch \S+$/ ? 1 : 0) }
-          else { my ($si, $so) = ($in, $out); $walk->($acts[$k], 0); $out += $in - $si; $in = $si }
-        }
+      exit 5 unless $stopped;
+      my $acts = $rd->($af) or exit 3;
+      my $hang = sub { ($_[0]{title} // "") =~ /exceeded execution time allowance/ };
+      my $count; $count = sub { my $n = shift; my $c = $hang->($n) ? 1 : 0; $c += $count->($_) for @{ $n->{childActivities} // [] }; $c };
+      my $inside = 0;
+      for my $run (@{ $acts->{testRuns} // [] }) {
+        my @top = @{ $run->{activities} // [] };
+        my $all = 0; $all += $count->($_) for @top;
+        next unless $all;
+        my $i = 0; $i++ while $i < @top && (($top[$i]{title} // "") =~ /^(Start Test at |Set Up$)/);
+        my $first = $i < @top ? $top[$i] : {};
+        my @launch = ($first->{title} // "") =~ /^Launch \S+$/ ? ($first)
+          : ($first->{title} // "") =~ /^Open \S+$/ ? grep { ($_->{title} // "") =~ /^Launch \S+$/ } @{ $first->{childActivities} // [] } : ();
+        my $direct = 0; for my $l (@launch) { $direct += grep { $hang->($_) } @{ $l->{childActivities} // [] } }
+        exit 1 unless $direct && $direct == $all;   # every stop in this try is a direct child of its first launch
+        $inside++;
       }
-      exit(($in >= $stopped && !$out) ? 0 : 1);
-    ' "$id" "$tj" "$aj" || rc=$?
-    case "$rc" in 0) seen=1 ;; 4|5) ;; *) rm -f "$tj" "$aj"; return 1 ;; esac
+      exit 1 unless $inside >= $stopped;   # each stopped try showed its stop there
+      exit($timedout ? 0 : 6);
+    ' "$id" "$tj" "$aj" "$launch_words" || rc=$?
+    case "$rc" in
+      0) stop=1; words=1 ;;
+      6) stop=1 ;;
+      5) words=1 ;;
+      4) ;;
+      *) rm -f "$tj" "$aj"; return 1 ;;
+    esac
   done
   rm -f "$tj" "$aj"
-  [ "$seen" = 1 ]
+  [ "$stop" = 1 ] && [ "$words" = 1 ]
 }
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
   # and at least one is the launch TIMEOUT (review 1: a "Failed to launch" without it can be the app crashing at launch,
