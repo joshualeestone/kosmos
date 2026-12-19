@@ -315,8 +315,7 @@ test('#10781 3a: an unreadable or not-newer latest moves nothing and starts no c
     const s = stand({ latest });
     assert.equal((await refresh(r, s, { now: NOW + 10 * DAY })).why, hf.WHY.HAVE, label);
     assert.equal(held.currentVersion(r), '2.1.351', label + ': the hold moved');
-    if (label === 'missing' || label === 'junk') assert.equal(newerOf(r), null, label + ': a count was started');
-    else assert.equal(newerOf(r), null, label + ': a newest no longer newer kept its count');
+    assert.equal(newerOf(r), null, label + ': a count was started or kept');
     assert.equal(s.asked.some((u) => u.endsWith('/manifest.json')), false, label + ': a manifest was asked for');
   }
   // An unreadable latest keeps a sighting already recorded: a day offline does not restart the 3 days.
@@ -408,6 +407,20 @@ test('#10781 3a: a passed version missing from the host also starts the count, a
   const moved = await refresh(r, stand({ ...gone, manifestFor: { '2.1.356': MANIFEST('2.1.356') } }), { now: NOW + 1 + 3 * DAY });
   assert.equal(moved.why, hf.WHY.LIMIT, 'a missing passed version held the board past the limit: ' + JSON.stringify(moved));
   assert.equal(held.currentVersion(r), '2.1.356');
+});
+
+test('#10781 3a: the rescue holds when the last failure was another version, and a held note does not trigger it', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 3 * DAY).toISOString() }));
+  fs.writeFileSync(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(NOW - 60000).toISOString(), done: false, why: hf.WHY.DOWNLOAD, version: '2.1.356', attempts: 1 }));
+  const moved = await refresh(r, stand({ manifestStatus: 404, latest: '2.1.356', manifestFor: { '2.1.356': MANIFEST('2.1.356') } }));
+  assert.equal(moved.why, hf.WHY.LIMIT, 'a failure note naming another version stopped the rescue: ' + JSON.stringify(moved));
+  // CONTROL: after a refresh that held (already-held, not a failure) a newer passed version is fetched first, latest unread.
+  const h = board({ current: '2.1.341', versions: ['2.1.341'] });
+  fs.writeFileSync(path.join(h, 'refresh.json'), JSON.stringify({ at: new Date(NOW - 60000).toISOString(), done: false, why: hf.WHY.HAVE, version: '2.1.341' }));
+  const s = stand({ latest: '2.1.360' });
+  assert.equal((await refresh(h, s)).why, hf.WHY.DONE);
+  assert.equal(s.asked.includes(`${hf.HOST}/latest`), false, 'a held note read latest');
 });
 
 test('#10781 3a: with the hold off, latest is never asked', async () => {

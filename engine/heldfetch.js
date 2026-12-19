@@ -235,8 +235,7 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   }
 }
 
-/* One refresh. opts: { root, get (fetch), key (platform), verify and starts (file -> bool or Promise), now, url,
-   latestUrl, idleMs }.
+/* One refresh. opts: { root, get (fetch), key (platform), verify and starts (file -> bool or Promise), now, url, idleMs }.
    Never throws. */
 async function refresh(opts = {}) {
   try { return await refreshOnce(opts); } catch { return { done: false, why: WHY.WRITE }; }
@@ -259,7 +258,7 @@ async function refreshOnce(opts) {
   let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
   if (want.why) {
     // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
-    const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, opts.latestUrl) : null;
+    const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now) : null;
     if (!newest) return note(r, { done: false, ...want }, now);
     want = { version: newest, limit: true, passedWhy: want.why };
   }
@@ -267,7 +266,7 @@ async function refreshOnce(opts) {
   if (!want.limit && cur && cmp(want.version, cur) <= 0) {
     if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     if (curWhole) {
-      const newest = await overLimit(get, r, cur, now, opts.latestUrl);
+      const newest = await overLimit(get, r, cur, now);
       if (!newest) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
       want.version = newest; want.limit = true;
     } else want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
@@ -277,9 +276,10 @@ async function refreshOnce(opts) {
   const last = lastNote(r);
   const held = last && last.lasting;
   const waits = (v) => Boolean(held && held.version === v && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS);
-  // A passed version that failed last time, for any reason, must not hold the board for ever: the limit still applies.
-  if (!want.limit && cur && curWhole && VERSION.test(cur) && last && last.done === false && last.version === want.version) {
-    const newest = await overLimit(get, r, cur, now, opts.latestUrl);
+  // After a refresh that failed (whatever it was fetching), a passed version must not hold the board for ever: the
+  // limit still applies.
+  if (!want.limit && cur && curWhole && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
+    const newest = await overLimit(get, r, cur, now);
     if (newest && newest !== want.version && !waits(newest)) want = { version: newest, limit: true };
   }
   if (waits(want.version)) return { done: false, why: held.why, version: want.version, waiting: true };
@@ -331,8 +331,8 @@ function readNewer(r) {
   } catch { /* none, or not ours */ }
   return null;
 }
-async function overLimit(get, r, cur, now, url) {
-  const latest = await getSmall(get, url || `${HOST}/latest`);
+async function overLimit(get, r, cur, now) {
+  const latest = await getSmall(get, `${HOST}/latest`);
   const v = typeof latest.text === 'string' ? latest.text.trim() : '';
   if (!VERSION.test(v)) return null;   // unreadable: nothing moves, and a first sighting already recorded is kept
   if (cmp(v, cur) <= 0) { try { fs.rmSync(newerFile(r), { force: true }); } catch { /* removed by a later refresh */ } return null; }
