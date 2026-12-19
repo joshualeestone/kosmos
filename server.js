@@ -14709,7 +14709,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   /* kosmos#10781 slice 4a: one agent's "always use your own Claude Code" choice. GET -> { offered, on }: offered is
-     whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it,
+     whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it (writes are guarded only by the cross-site check that runs before every route, as /model's are),
      refused 409 while it is not offered and 404 for an agent this board does not have (or one in a named world, which
      create.readJob does not read; the same lookup the model route makes). Reads are guarded like the model route's; writes by crossSiteWrite,
      which runs before every route. */

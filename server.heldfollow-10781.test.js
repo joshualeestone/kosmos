@@ -117,7 +117,7 @@ test('an agent that does not run Claude Code is never offered the choice, and se
 function pagePaint() {
   const vm = require('node:vm');
   const html = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
-  const i = html.indexOf('async function paintFollowRow(a) {');
+  const i = html.indexOf('let FOLLOW_PAINT = 0, FOLLOW_SAVING = null;');
   const j = html.indexOf('\nasync function paintModelPicker', i);
   assert.ok(i >= 0 && j > i, 'paintFollowRow is in the page');
   const el = (extra) => Object.assign({ hidden: true, disabled: false, textContent: '', onclick: null, attrs: {},
@@ -182,6 +182,33 @@ test('#10781 4a: the page shows the switch only when offered, for a Claude agent
   ctx.CURRENT = card('bo'); ctx.answers.push({ status: 200, body: { offered: true, on: true } });
   await ctx.paintFollowRow(ava);
   assert.equal(row.hidden, true, 'the panel moved to another agent while the read was out: not drawn');
+
+  // Two paints for the same agent: the older answer arrives last and must not draw over the newer one.
+  ctx.CURRENT = ava;
+  const gates = []; const plain = ctx.fetch;
+  ctx.fetch = async (u, o) => { await new Promise((ok) => gates.push(ok)); return plain(u, o); };
+  ctx.answers.push({ status: 200, body: { offered: true, on: true } }, { status: 200, body: { offered: true, on: false } });
+  const older = ctx.paintFollowRow(ava), newer = ctx.paintFollowRow(ava);
+  await new Promise((ok) => setImmediate(ok));
+  gates[1](); await newer;
+  assert.equal(row.hidden, false, 'the newer paint drew');
+  const drawn = btn.attrs['aria-checked'];
+  gates[0](); await older;
+  assert.equal(btn.attrs['aria-checked'], drawn, 'the older answer, arriving last, did not redraw');
+  ctx.fetch = plain;
+
+  // A save in flight survives a redraw of the same agent: still busy, and a press sends nothing.
+  ctx.answers.length = 0;
+  let free; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
+  ctx.fetch = async (u, o) => { if (o && o.method === 'POST') await new Promise((ok) => { free = ok; }); return plain(u, o); };
+  const saving = btn.onclick();
+  ctx.answers.push({ status: 200, body: { offered: true, on: false } });
+  await ctx.paintFollowRow(ava);
+  assert.equal(btn.attrs['aria-disabled'], 'true', 'redrawn mid-save: still busy');
+  const sent = ctx.posts.length; await btn.onclick();
+  assert.equal(ctx.posts.length, sent, 'a press on the redrawn switch while saving sends nothing');
+  free(); await saving; ctx.fetch = plain;
+  assert.equal(btn.attrs['aria-disabled'], undefined, 'the save finished: usable again');
 });
 
 test('#10781 4a: removing the agent through the real removal clears its choice', { skip: HOLD_OFFERED }, () => {

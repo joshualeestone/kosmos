@@ -71,6 +71,11 @@ test('removing the agent clears its choice; bad names are refused and never writ
   held.setFollow('bo', true, { root: r });
   held.forget('ava', { root: r, removed: true });
   assert.deepStrictEqual([held.follows('ava', { root: r }), held.follows('bo', { root: r })], [false, true]);
+  held.forget('bo+blue', { root: r });
+  assert.strictEqual(held.follows('bo', { root: r }), true, 'CONTROL: a world session forgotten at a start keeps the choice');
+  held.forget('bo+blue', { root: r, removed: true });
+  assert.strictEqual(held.follows('bo', { root: r }), false, 'removing the agent in a named world clears its choice');
+  assert.strictEqual(require('./create').NAME_RE.test('ava+blue'), false, 'an agent\'s own name never holds a +, so pick and forget may split on it');
   for (const bad of ['', '../x', 'a/b', '.hidden', 'x'.repeat(200), null]) assert.strictEqual(held.setFollow(bad, true, { root: r }), false, String(bad));
   fs.writeFileSync(path.join(r, 'follow.json'), JSON.stringify({ agents: ['bo', '../evil', 7] }));
   assert.strictEqual(held.follows('../evil', { root: r }), false, 'a bad name in the file is ignored');
