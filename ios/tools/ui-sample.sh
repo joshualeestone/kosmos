@@ -799,14 +799,14 @@ launch_hung() {   # $1 a test (Class.test)
 }
 tries_carried_lines() {   # $1 a test (Class.test): false when a try of it failed with no error line and no allowance line
   local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'" from=1
-  grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null && from=0
+  grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null && from=0   # from the top: #9811's earlier try runs only when no test started
   awk -v on="$from" -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
     -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
-    function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
+    function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0; res = 0 }
     !on { if ($0 == m) on = 1; next }
     index($0, s) { done_try(); next }
     index($0, x) { failed = 1; said = 1; next }
-    index($0, fl) { failed = 1; next }
+    index($0, fl) { if (res) done_try(); res = 1; failed = 1; next }
     index($0, e) { said = 1 }
     END { done_try(); exit bad }' "$log"
 }

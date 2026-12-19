@@ -16,5 +16,7 @@ Before any relaunch, a red test whose failed try carried no error line (a crash)
 ## Weakest premise
 That a first run with no mark reads correctly from line 1: #9811's second try runs only when no test started, so the log above has no test lines of this test to misread. Built on launchhang2-11514 (PR #11524, unmerged); rebased onto main when it merges.
 
+- Review 1: a second "failed" line with no "started" line between starts a try of its own, so one error line cannot cover two failures; a stop at the allowance followed by its own failed line stays one try (tested both ways).
+
 ## Measured
 The new test passes; with the old totals check restored it fails (17/1). Relaunch, crashed, zero-ran and tally files: 39/39 together.
