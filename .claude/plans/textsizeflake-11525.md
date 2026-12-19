@@ -6,10 +6,11 @@ once at "the row's value at the default" (main), once at "two taps on minus did 
 ## Change (test only, ios/KosmosUITests/TextSizeUITests.swift)
 
 1. resetIfNeeded tries up to three times. Each try reads the row; at the default it returns. Otherwise it taps Reset (waiting
-   up to 10 s for it) and waits up to 5 s for the row to read the default. A tap that did not take is tried again. Both tests
-   that start at the default use it, and so do the two inSettings callers.
-2. The two minus taps are one at a time: tap, wait for 100% (default), tap, wait for 87.5%. Each failure message says what the
-   row reads, so a next failure names which tap did not take.
+   up to 10 s for it) and waits up to 5 s for the row to read the default (worst case 45 s, then the callers' own wait).
+   Its callers: the two tests that start at the default, retireSentenceHeight, and the two inSettings calls.
+2. The two minus taps are one step at a time (stepDown): tap, and if after 5 s the row still reads the size it had, tap once
+   more; then the row must read the next size. A row reading any other size fails, named by what it reads. Spacing the taps
+   also keeps the second off the moment Reset disappears at 100% (a reasoned cause, not observed).
 
 ## Not done, and why
 
