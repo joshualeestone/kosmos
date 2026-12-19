@@ -177,6 +177,20 @@ test('#11564: an agent hears the review line on its first message since the mark
   assert.equal(stored(work.number).builtWaitingOn, 'review', 'CONTROL: still waiting, so only the once-rule held it back');
 });
 
+test('#11564: a wait switched to a review later says it again, though the agent wrote before the switch', async () => {
+  const work = tasks.create(projectId, { sentence: 'Draft the agenda', who: 'lead' }, roster);
+  mark(work.number, 'lead');   // built, waiting on nothing
+  const early = await say(work.number, { text: 'Looks done to me.', from_pane: target('rev') });
+  assert.doesNotMatch(early.summary, REVIEW, 'CONTROL: no review is waited on yet');
+  const sw = tasks.setBuilt(projectId, work.number, { by: 'lead', note: 'Done: lead', waitingOn: 'review' });
+  assert.equal(sw.ok, true, JSON.stringify(sw));
+  assert.equal(stored(work.number).builtWaitingOn, 'review', 'fixture: now waiting on a review');
+  const first = await say(work.number, { text: 'Checking it now.', from_pane: target('rev') });
+  assert.match(first.summary, REVIEW, 'the first message since the wait became a review carries the line');
+  const again = await say(work.number, { text: 'Still checking.', from_pane: target('rev') });
+  assert.doesNotMatch(again.summary, REVIEW, 'and only once');
+});
+
 test('#9515: the review line is for a task waiting on a review, and never for an agent whose file is delivered', () => {
   const t = { number: 7, who: 'lead', sentence: 'x', builtAt: new Date().toISOString(), builtBy: 'lead', builtWaitingOn: 'review' };
   assert.match(taskReviewHint(t, 'rev', 'p-1'), REVIEW, 'CONTROL');
