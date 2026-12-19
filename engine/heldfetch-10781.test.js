@@ -171,7 +171,7 @@ test('#10781 2a: a passed file it cannot use is said, and never builds a URL fro
     const r = board({ current: '2.1.341', versions: ['2.1.341'] });
     const s = stand({ passed });
     assert.equal((await refresh(r, s)).why, why, label);
-    assert.deepEqual(s.asked, [hf.PASSED_URL], label + ': a program was asked for');
+    assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/latest`], label + ': a program was asked for');   // latest: slice 3a's constant URL
   }
   const nokey = board({ current: '2.1.341', versions: ['2.1.341'] });
   const sk = stand();
@@ -243,7 +243,7 @@ test('#10781 2a: the passed file is never read off https', { skip: HOLD_OFFERED 
   const s = stand();
   const get = async (url, o) => { const res = await s.get(url, o); if (url === hf.PASSED_URL) res.url = 'http://elsewhere.example/claude-passed.json'; return res; };
   assert.equal((await hf.refresh({ root: r, get, key: KEY, verify: () => true, starts: () => true })).why, hf.WHY.NO_PASSED);
-  assert.deepEqual(s.asked, [hf.PASSED_URL]);
+  assert.deepEqual(s.asked, [hf.PASSED_URL, `${hf.HOST}/latest`]);
 });
 
 test('#10781 2a: the timer runs one refresh at a time and stops', { skip: HOLD_OFFERED }, async () => {
@@ -339,7 +339,37 @@ test('#10781 3a: a newest that fails its checks waits a day like any version, an
   assert.equal(held.currentVersion(r), '2.1.351', 'a newest with the wrong bytes was put in place');
   const again = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
   const out = await refresh(r, again, { now: NOW + DAY - 1 });
-  assert.equal(out.waiting, true, 'CONTROL: the failed newest was fetched again within its day');
+  assert.equal(out.waiting, true, 'the failed newest was fetched again within its day');
+  const later = await refresh(r, stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') }), { now: NOW + hf.RETRY_MS + 1 });
+  assert.equal(later.why, hf.WHY.LIMIT, 'CONTROL: the failed newest was never tried again after its day: ' + JSON.stringify(later));
+  assert.equal(held.currentVersion(r), '2.1.356');
+});
+
+test('#10781 3a: a sighting the hold has since reached restarts the count, though a newer latest is out', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.356', versions: ['2.1.356'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const s = stand({ passed: { version: '2.1.356' }, latest: '2.1.357', manifest: MANIFEST('2.1.357') });
+  assert.equal((await refresh(r, s)).why, hf.WHY.HAVE, 'a stale sighting moved the board at once');
+  assert.deepEqual(newerOf(r), { version: '2.1.357', since: new Date(NOW).toISOString() }, 'the count did not restart');
+  // A since in the future (a clock that was wrong) is rewritten with now, so the 3 days are not pushed out.
+  const f = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(f, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW + 30 * DAY).toISOString() }));
+  await refresh(f, stand({ latest: '2.1.355' }));
+  assert.equal(newerOf(f).since, new Date(NOW).toISOString(), 'a since in the future was kept');
+});
+
+test('#10781 3a: an unusable passed file does not stop the limit', { skip: HOLD_OFFERED }, async () => {
+  for (const [label, extra] of [['unreadable', { passedStatus: 404 }], ['not understood', { passed: 'nope' }]]) {
+    const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+    fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 3 * DAY).toISOString() }));
+    const out = await refresh(r, stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356'), ...extra }));
+    assert.equal(out.why, hf.WHY.LIMIT, label + ': ' + JSON.stringify(out));
+    assert.equal(held.currentVersion(r), '2.1.356', label);
+    assert.equal(noted(r).passed, null, label + ': refresh.json named a passed version it never read');
+  }
+  const early = board({ current: '2.1.351', versions: ['2.1.351'] });
+  assert.equal((await refresh(early, stand({ passedStatus: 404, latest: '2.1.356' }))).why, hf.WHY.NO_PASSED, 'CONTROL: before the 3 days the unreadable passed file is still what refresh says');
+  assert.equal(held.currentVersion(early), '2.1.351');
 });
 
 test('#10781 3a: with the hold off, latest is never asked', async () => {
