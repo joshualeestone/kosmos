@@ -35,9 +35,11 @@ main once that branch merges.
   the layout names, read once per sheet. A piece that cannot be read draws the team's look: its symbol and colour.
 - Mona's point 3: "Module" is shown nowhere. The words are "Single agent" and "Single agents".
 
-- The sheet waits up to 4 s for the switch, with a loading mark, rather than showing the chooser and then swapping it
-  for the store. After 4 s, or once the switch is off or unread, it shows the chooser, and a later answer does not
-  replace it. The layout and the list are read together once the switch is on.
+- The sheet waits up to 4 s for the store, with a loading mark, rather than showing the chooser and then swapping it
+  for the store. The 4 s covers the switch, then the layout and the list (read together once the switch is on). After
+  4 s, or once the switch is off or any read fails, it shows the chooser for that sheet, and a later answer does not
+  replace it. So a first open on a board that must still fetch its catalogue can show the chooser; the next open shows
+  the store.
 - A team already started keeps its team screen. Tapping another team in the store goes back to the started one, as the
   team list's own guard does.
 - The import scan is two-phase, as on the desktop. While it answers `scanning: true`, the phone shows the partial rows
