@@ -2565,10 +2565,11 @@ function heldClaudeCheck(opts = {}) {
     const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
     const n = fetch.lastNote(r);
     const at = n ? Date.parse(n.at) : NaN;
+    // When the hold was last turned on (its settings saved): a result from before that says nothing about lateness.
+    let since = NaN;
+    try { since = fs.statSync(path.join(r, 'settings.json')).mtimeMs; } catch { /* unknown */ }
     if (!n || !Number.isFinite(at)) {
       const exists = fs.existsSync(path.join(r, 'refresh.json'));
-      let since = NaN;
-      try { since = fs.statSync(path.join(r, 'settings.json')).mtimeMs; } catch { /* unknown */ }
       const tooLong = Number.isFinite(since) && now - since > late;
       const said = exists ? ' The board\'s last result could not be read.' : ' The board has not recorded a check for a newer Claude Code yet.';
       return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
@@ -2587,7 +2588,7 @@ function heldClaudeCheck(opts = {}) {
     else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
       + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
     const repeated = !n.done && !HELD_QUIET.has(n.why) && Number(n.attempts) >= HELD_REPEATS;
-    const stale = now - at > late;
+    const stale = now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late;
     const attention = repeated || stale;
     // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.
     return { key: 'claude-held', state: attention ? STATE.ATTENTION : STATE.OK, title,

@@ -79,10 +79,14 @@ test('attention when the same failure repeats 3 times, or nothing written for a 
   assert.match(rep3.detail, /^Needs a look\. /, 'the words say it (the page hides the mark from screen readers)');
   assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 9 } })).state, 'ok', 'our own list failing never asks for attention');
   assert.strictEqual(row(board({ held: 1, note: { at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 9 } })).state, 'ok', 'a version not published yet never asks for attention');
-  const ok32 = row(board({ held: 1, note: { at: ago(32), done: false, why: 'already-held' } }));
+  const ok32Board = board({ held: 1, note: { at: ago(32), done: false, why: 'already-held' } });
+  fs.utimesSync(path.join(ok32Board, 'settings.json'), new Date(NOW - 100 * HOUR), new Date(NOW - 100 * HOUR));
+  const ok32 = row(ok32Board);
   assert.strictEqual(ok32.state, 'ok', 'CONTROL: 32 hours (a day\'s wait, a check and a long download) is not yet');
   assert.doesNotMatch(ok32.detail, /Needs a look/);
-  const stale = row(board({ held: 1, note: { at: ago(34), done: false, why: 'already-held' } }));
+  const staleBoard = board({ held: 1, note: { at: ago(34), done: false, why: 'already-held' } });
+  fs.utimesSync(path.join(staleBoard, 'settings.json'), new Date(NOW - 100 * HOUR), new Date(NOW - 100 * HOUR));   // the hold on long before
+  const stale = row(staleBoard);
   assert.strictEqual(stale.state, 'attention');
   assert.match(stale.detail, /^Needs a look\. .*Nothing newer has been recorded for over a day; the board checks every 6 hours\. This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again\.$/);
   const first = row(board({ held: 1 }));
@@ -106,4 +110,34 @@ test('with the hold off but an agent still on a held copy, the row says checking
   assert.strictEqual(got.state, 'ok');
   assert.match(got.detail, /The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts\.$/);
   assert.doesNotMatch(got.detail, /Last result/);
+});
+
+test('the page draws the row after the checks, escaped, and leaves it out when the field is absent', () => {
+  const vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const cut = (from, to) => { const i = html.indexOf(from); const j = html.indexOf(to, i); assert.ok(i >= 0 && j > i, 'found ' + from); return html.slice(i, j); };
+  const src = cut('function esc(s) {', '\n}\n') + '\n}\n' + cut('const CHK_CLASS = ', '/* The controls the machine rows carry');
+  const ctx = { windowsCopy: () => '' };
+  vm.runInNewContext(src + '\nthis.machineRows = machineRows;', ctx);
+  const ordinary = { key: 'sleep', state: 'ok', title: 'This Mac does not go to sleep', detail: '' };
+  const drawn = ctx.machineRows({ checks: [ordinary], heldClaude: { key: 'claude-held', state: 'attention', title: 'Claude Code for your agents', detail: 'Needs a look. <b>x</b>' } });
+  assert.ok(drawn.indexOf('This Mac does not go to sleep') < drawn.indexOf('Claude Code for your agents'), 'after the checks');
+  assert.match(drawn, /class="chk att"/);
+  assert.match(drawn, /Needs a look\. &lt;b&gt;x&lt;\/b&gt;/, 'escaped');
+  assert.doesNotMatch(ctx.machineRows({ checks: [ordinary] }), /Claude Code for your agents/, 'absent field, no row');
+  assert.doesNotMatch(ctx.machineRows({ checks: [ordinary], heldClaude: null }), /Claude Code for your agents/, 'null, no row');
+});
+
+test('edges: a result from before the hold went on again, a future time, the hold off with only own copies, a required repair', { skip: HOLD_OFFERED }, () => {
+  const old = board({ held: 1, note: { at: ago(40), done: false, why: 'already-held' } });
+  fs.utimesSync(path.join(old, 'settings.json'), new Date(NOW - 2 * HOUR), new Date(NOW - 2 * HOUR));
+  assert.strictEqual(row(old).state, 'ok', 'the hold went on again 2 hours ago: an older result is not late');
+  const oldControl = board({ held: 1, note: { at: ago(40), done: false, why: 'already-held' } });
+  fs.utimesSync(path.join(oldControl, 'settings.json'), new Date(NOW - 50 * HOUR), new Date(NOW - 50 * HOUR));
+  assert.strictEqual(row(oldControl).state, 'attention', 'CONTROL: on for 50 hours, the 40-hour result is late');
+  const future = row(board({ held: 1, note: { at: new Date(NOW + 5 * HOUR).toISOString(), done: false, why: 'already-held' } }));
+  assert.strictEqual(future.state, 'ok');
+  assert.match(future.detail, /Last result, just now: /);
+  assert.strictEqual(row(board({ on: false, own: 2, note: { at: ago(1), done: false, why: 'already-held' } })), null, 'nothing held and the hold off: no row');
+  assert.match(row(board({ held: 1, note: { at: ago(1), done: true, why: 'required-update', version: '2.1.360', repaired: true } })).detail, /moved to 2\.1\.360 because Anthropic required it\.$/);
 });
