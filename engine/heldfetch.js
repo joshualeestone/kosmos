@@ -177,6 +177,9 @@ function lastNote(r) {
 }
 /* A lasting failure's day: an `at` in the future (a clock that was wrong) counts as over. */
 const fresh = (at, now) => { const age = now - Date.parse(at); return age >= 0 && age < RETRY_MS; };
+// Failures that leave the agents on the copy they have and that the person can do nothing about: our own tested-versions
+// list, and a version with no details on Anthropic's site (often one asked for that is not published yet).
+const QUIET = new Set([WHY.NO_PASSED, WHY.BAD_PASSED, WHY.NO_MANIFEST]);
 const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFORM]);
 
 /* Writes refresh.json. A failure that repeats the last one counts its attempts (holding the checked version is not a
@@ -187,9 +190,15 @@ function note(r, out, now) {
   const last = lastNote(r);
   const same = (a, b) => (a || null) === (b || null);
   if (!out.done && out.why !== WHY.HAVE) out = { ...out, attempts: last && !last.done && last.why === out.why && same(last.version, out.version) ? (Number(last.attempts) || 1) + 1 : 1 };
-  // kosmos#10781 slice 3c: failures in a row whatever the version or reason (a stuck version makes the board try another
-  // and come back, so attempts alone restarts at 1); a success or nothing to fetch ends the streak.
-  if (!out.done && out.why !== WHY.HAVE) out = { ...out, failing: last && !last.done && last.why !== WHY.HAVE ? (Number(last.failing) || Number(last.attempts) || 1) + 1 : 1 };
+  // kosmos#10781 slice 3c: failures in a row whatever the version (a stuck version makes the board try another and come
+  // back, so attempts alone restarts at 1). A success or nothing to fetch ends the streak; a QUIET failure neither adds
+  // to it nor ends it.
+  if (!out.done && out.why !== WHY.HAVE) {
+    const prev = !last || last.done || last.why === WHY.HAVE ? 0
+      : Number.isFinite(Number(last.failing)) && last.failing !== undefined ? Number(last.failing)
+        : (QUIET.has(last.why) ? 0 : Number(last.attempts) || 1);
+    out = { ...out, failing: QUIET.has(out.why) ? prev : prev + 1 };
+  }
   const lasting = LASTING.has(out.why) ? { version: out.version || null, why: out.why, at: new Date(now).toISOString() } : (out.done ? null : (last && last.lasting) || null);
   if (lasting) out = { ...out, lasting };
   const prevBy = !out.done && last && last.lastingBy && typeof last.lastingBy === 'object' ? last.lastingBy : {};
@@ -417,4 +426,4 @@ function start(opts = {}) {
   return { once, stop: () => { clearInterval(timer); timer = null; } };
 }
 
-module.exports = { lastNote, note, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };
+module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, prune };

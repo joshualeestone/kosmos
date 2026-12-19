@@ -2519,11 +2519,9 @@ const HELD_FAILED = {
   'does-not-start-here': 'it did not start on this computer',
   'could-not-write': 'it could not be saved on this computer',
 };
-// Our own tested-versions list failing does not stop the board moving (the 3-day limit still applies), so it has its
-// own sentence (so no entry above) and never asks for attention. A version with no details on Anthropic's site (often one asked for that is
-// not published yet) leaves the agents on their copy too, so it is said but never counted toward attention.
+// Our own tested-versions list failing does not stop the 3-day move, so it gets its own sentence below and has no
+// entry in the table above.
 const HELD_OURS = new Set(['passed-file-unreadable', 'passed-file-not-understood']);
-const HELD_QUIET = new Set([...HELD_OURS, 'manifest-unreadable']);
 function heldAgo(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return 'just now';
@@ -2545,16 +2543,16 @@ function heldClaudeCheck(opts = {}) {
     // No version beside the count: an agent keeps the program it started with until it restarts, so after a move
     // agents can run different held versions. The board's own held version is said on its own.
     const copies = (s.held + s.own === 0
-      ? 'No agent has started since the hold went on.'
+      ? 'No agent has a start recorded yet.'
       : s.held
         ? plural(s.held, 'agent', 'agents') + ' last started on a held copy of Claude Code'
           + (s.own ? ', ' + plural(s.own, 'agent', 'agents') + ' on your own' : '') + '.'
         : plural(s.own, 'agent', 'agents') + ' last started on your own copy of Claude Code.')
-      + (v ? ' The board holds ' + v + '.' : '');
+      + (v ? ' Kosmos holds ' + v + '.' : '');
     const title = 'Claude Code for your agents';
     if (!held.isOn(r)) {
       return { key: 'claude-held', state: STATE.OK, title,
-        detail: copies + ' The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
+        detail: copies + ' The hold is off, so Kosmos no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
     }
     // A version waiting out its day after a lasting failure is checked without a new note, so a day, one more check and
     // the longest a download may take (the few seconds of checking after it are not counted) can pass with nothing written; only past that is anything late. The time is the
@@ -2563,13 +2561,14 @@ function heldClaudeCheck(opts = {}) {
     const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
     const n = fetch.lastNote(r);
     const at = n ? Date.parse(n.at) : NaN;
-    // When the hold was last turned on (its settings saved): a result from before that says nothing about lateness.
+    // When the hold's settings were last saved (turning it on saves them): a result from before that says nothing about
+    // lateness. Any other save of that file also restarts this clock.
     let since = NaN;
     try { since = fs.statSync(path.join(r, 'settings.json')).mtimeMs; } catch { /* unknown */ }
     if (!n || !Number.isFinite(at)) {
       const exists = fs.existsSync(path.join(r, 'refresh.json'));
       const tooLong = Number.isFinite(since) && now - since > late;
-      const said = exists ? ' The board\'s last result could not be read.' : ' The board has not recorded a check for a newer Claude Code yet.';
+      const said = exists ? ' Kosmos could not read its last result.' : ' Kosmos has not recorded a check for a newer Claude Code yet.';
       return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
         detail: (tooLong ? 'Needs a look. ' : exists ? '' : 'Not checked yet. ') + copies + said + (tooLong ? lateWords : '') };
     }
@@ -2586,13 +2585,16 @@ function heldClaudeCheck(opts = {}) {
     else if (HELD_OURS.has(n.why)) what = 'could not read the list of tested versions; the ' + days + '-day rule still applies.';
     else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
       + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-    const repeated = !n.done && !HELD_QUIET.has(n.why) && Math.max(Number(n.attempts) || 0, Number(n.failing) || 0) >= HELD_REPEATS;
+    const failing = Number(n.failing) || 0;
+    const repeated = !n.done && !fetch.QUIET.has(n.why) && Math.max(Number(n.attempts) || 0, failing) >= HELD_REPEATS;
+    // When the streak, not the same failure, is what asks for attention, the words say so.
+    if (repeated && Number(n.attempts) < HELD_REPEATS && failing >= HELD_REPEATS) what += ' The last ' + failing + ' checks all failed.';
     const stale = now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late;
     const attention = repeated || stale;
     // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.
     return { key: 'claude-held', state: attention ? STATE.ATTENTION : STATE.OK, title,
       detail: (attention ? 'Needs a look. ' : '') + copies + ' Last result, ' + heldAgo(Math.max(0, now - at)) + ': ' + what
-        + (stale ? ' Nothing newer has been recorded for over a day; the board checks every ' + every + ' hours.' + lateWords : '') };
+        + (stale ? ' Nothing newer has been recorded for over a day; Kosmos checks every ' + every + ' hours.' + lateWords : '') };
   } catch { return null; }
 }
 
