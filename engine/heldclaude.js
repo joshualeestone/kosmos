@@ -49,6 +49,7 @@ const WHY = {
   ARGS_SHAPE: 'held-args-unexpected', // the agent's own arguments are in a shape the settings merge does not take
   BELOW_REQUIRED: 'held-below-required',   // Anthropic refused the held version ("is required to continue"; slice 3b)
   UNRECORDED: 'not-recorded',         // the board's reading: the hold is on and this agent's start left no record
+  FOLLOW: 'follows-newest',           // the person chose, for this agent, their own Claude Code, which updates itself (slice 4a)
 };
 
 function root(env = process.env, platform = process.platform) {
@@ -138,6 +139,8 @@ function save(f, text, mode) { require('./securewrite').writeSecret(f, text, mod
 function pick(own, opts = {}) {
   const r = opts.root || root();
   if (!isOn(r)) return { bin: own, copy: 'own', version: null, why: WHY.OFF };
+  // Before the held copy is looked at, so an agent that follows the newest never depends on it being usable.
+  if (opts.name && follows(opts.name, { root: r })) return { bin: own, copy: 'own', version: currentVersion(r), why: WHY.FOLLOW };
   const v = currentVersion(r);
   if (!v) return { bin: own, copy: 'own', version: null, why: WHY.NO_VERSION };
   const bin = path.join(r, v, 'claude');
@@ -146,6 +149,33 @@ function pick(own, opts = {}) {
   const need = requiredVersion(r);
   if (need && cmp(v, need) < 0) return { bin: own, copy: 'own', version: v, why: WHY.BELOW_REQUIRED };
   return { bin, copy: 'held', version: v, why: WHY.HELD };
+}
+
+/* kosmos#10781 slice 4a: the agents the person chose to keep on their own Claude Code (which updates itself, so it
+   follows the newest), in the held folder's follow.json: { "agents": [names] }. Written only while the hold is on. */
+const FOLLOW_FILE = 'follow.json';
+function followList(r) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(r, FOLLOW_FILE), 'utf8'));
+    return Array.isArray(j.agents) ? j.agents.filter((n) => typeof n === 'string' && NAME.test(n)) : [];
+  } catch { return []; }
+}
+function follows(name, opts = {}) {
+  return typeof name === 'string' && NAME.test(name) && followList(opts.root || root()).includes(name);
+}
+/* -> true when the file says what was asked (already so, or written); false for a bad name, the hold off, or a failed
+   save. Removing the last name removes the file. */
+function setFollow(name, on, opts = {}) {
+  const r = opts.root || root();
+  if (typeof name !== 'string' || !NAME.test(name) || !isOn(r)) return false;
+  const had = followList(r);
+  const next = on ? [...new Set([...had, name])] : had.filter((n) => n !== name);
+  if (next.length === had.length && next.every((n, i) => n === had[i])) return true;
+  try {
+    if (!next.length) { fs.rmSync(path.join(r, FOLLOW_FILE), { force: true }); return true; }
+    save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: next.sort() }) + '\n', 0o600);
+    return true;
+  } catch { return false; }
 }
 
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
@@ -183,6 +213,17 @@ function noUpdateSettings(r, name, other) {
 function forget(name, opts = {}) {
   const f = recordFile(name, opts.root);
   if (!f) return false;
+  // A removed agent's choice goes with it (whatever the hold's state, so a name never lingers). Only on removal
+  // (opts.removed): a start with the hold off also calls forget, and that must keep the choice for when it is on again.
+  if (opts.removed) try {
+    const r = opts.root || root();
+    const had = followList(r);
+    if (had.includes(name)) {
+      const next = had.filter((n) => n !== name);
+      if (next.length) save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: next }) + '\n', 0o600);
+      else fs.rmSync(path.join(r, FOLLOW_FILE), { force: true });
+    }
+  } catch { /* best effort, like the record below */ }
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
 }
@@ -246,7 +287,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { follows, setFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
@@ -259,6 +300,7 @@ if (require.main === module && process.argv[2] === 'pick') {
   if (!own) process.exit(0);
   const opts = given && path.isAbsolute(given) ? { root: given } : {};
   let got;
+  opts.name = name;   // slice 4a: pick honours this agent's follow-the-newest choice
   // Review 3: the person's own program is still named, so the supervisor keeps this record rather than clearing it.
   try { got = pick(own, opts); } catch { record(name, { copy: 'own', version: null, why: WHY.FAILED }, opts); process.stdout.write('BIN ' + own + '\n'); process.exit(0); }
   // The agent's own arguments in a shape the merge does not take (the supervisor says odd): own copy, nothing written.

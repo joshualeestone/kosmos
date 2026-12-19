@@ -15195,6 +15195,14 @@ window.kosmosMeasureScrollbarWidth();
           </div>
           <p class="dhint" id="d-model-why" style="margin:8px 0 0;" hidden></p>
           <p class="dhint" id="d-model-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
+          <!-- kosmos#10781 slice 4a: this agent's "always use your own Claude Code" choice, shown only while Kosmos keeps
+               its own copy (GET /api/agent/<name>/claude-follow says offered). -->
+          <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
+            <div><b id="d-follow-label">Always use your own Claude Code</b>
+              <p class="dhint" style="margin:2px 0 0;">Your own copy updates itself, so this agent runs the newest version. Takes effect the next time it starts.</p></div>
+            <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label"><i></i></button>
+          </div>
+          <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
           <!-- #2802: for a ChatGPT-subscription (Codex) agent the model selector is
                honestly disabled (OpenAI picks the model on a subscription), but the
                prose "sign in with an API key to choose a specific model" left the
@@ -53191,6 +53199,7 @@ function openDetail(sessionName, section, fromProject) {
      it needs a stub the test would then be asserting against instead of the
      page. Outside it, the same test keeps working and this keeps its real one. */
   paintModelPicker(a);
+  paintFollowRow(a);
   paintProviderPicker(a);
   paintAccountPicker(a);
   /* #4423: opening an agent SHOWS its saved choice, even when the list is the same as last time: without this, the
@@ -69168,6 +69177,47 @@ async function paintOpenaiDetailModel(a, forWhom) {
     }
   })();
 }
+/* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
+   Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
+async function paintFollowRow(a) {
+  const row = document.getElementById('d-follow-row');
+  const btn = document.getElementById('d-follow-toggle');
+  const msg = document.getElementById('d-follow-msg');
+  if (!row || !btn) return;
+  row.hidden = true; if (msg) msg.textContent = '';
+  const forWhom = a && a.sessionName;
+  if (!forWhom || (a.runner && a.runner !== 'claude')) return;
+  let st = null;
+  try {
+    const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', { cache: 'no-store' });
+    st = res.ok ? await res.json() : null;
+  } catch { st = null; }
+  if (!CURRENT || CURRENT.sessionName !== forWhom || !st || !st.offered) return;
+  const show = (on) => { btn.classList.toggle('on', !!on); btn.setAttribute('aria-checked', String(!!on)); };
+  show(st.on);
+  row.hidden = false;
+  btn.onclick = async () => {
+    const want = btn.getAttribute('aria-checked') !== 'true';
+    btn.disabled = true;
+    if (msg) msg.textContent = 'Saving…';
+    let out = null;
+    try {
+      const res = await fetch('/api/agent/' + encodeURIComponent(forWhom) + '/claude-follow', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: want }) });
+      out = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((out && out.error) || 'the choice could not be saved');
+    } catch (e) {
+      btn.disabled = false;
+      if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.message) || 'the choice could not be saved') + '.';
+      return;
+    }
+    btn.disabled = false;
+    if (!CURRENT || CURRENT.sessionName !== forWhom) return;
+    show(out.on);
+    if (msg) msg.textContent = out.on ? 'Saved. This agent uses your own Claude Code from its next start.' : 'Saved. This agent uses Kosmos\'s copy from its next start.';
+  };
+}
+
 async function paintModelPicker(a) {
   const sel = document.getElementById('d-model');
   const go = document.getElementById('d-model-go');

@@ -300,7 +300,7 @@ test('#10781: the agent list says "not recorded" while the hold is on, nothing w
   assert.equal(held.shown('zed', { root: r }).copy, 'held', 'a held start was hidden because the hold is now off');
   assert.equal(held.forget('zed', { root: r }), true);
   assert.equal(held.read('zed', { root: r }), null);
-  assert.ok(/require\('\.\/heldclaude'\)\.forget\(clean\)/.test(fs.readFileSync(path.join(__dirname, 'remove.js'), 'utf8')), 'removing an agent does not forget its record');
+  assert.ok(/require\('\.\/heldclaude'\)\.forget\(clean, \{ removed: true \}\)/.test(fs.readFileSync(path.join(__dirname, 'remove.js'), 'utf8')), 'removing an agent does not forget its record (and its follow-the-newest choice, slice 4a)');
   // A named world's session (name+world) is recorded too.
   assert.equal(held.record('ann+blue', { copy: 'own', why: 'held-copy-missing', version: null }, { root: r }), true);
 });
