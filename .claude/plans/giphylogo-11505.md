@@ -41,7 +41,7 @@ The GIF in view above Send, the buttons and the wrapped layout are approved. As 
 
 The design shot failed on the SE at the largest size: as the card opened, the creator line ended 9 pt below Send's top, so the card was still scrolling, and GIPHY's mark was further down; with the heading capped the card was about 50 pt too tall. A 40 pt GIF was built and not run: Mona Lisa ruled it too small (someone at the largest text would send a picture they can hardly see). Her layout, built instead, before scrolling:
 
-- GIPHY's mark beside the GIF, at its bottom right, not on its own line (about 33 pt). Beside the mark the GIF may be up to `Giphy.compactPictureWidth` (180 pt) wide, so a 16:9 GIF keeps 72 pt or more (the usual 4/3 width cap would have held it to about 57); only a wider one is held to that width, which leaves the mark its room on an SE (about 319 pt inside the card).
+- GIPHY's mark beside the GIF, at its bottom right, not on its own line (about 33 pt). Beside the mark the GIF may be up to `Giphy.compactPictureWidth` (180 pt) wide, so a 16:9 GIF keeps 72 pt or more (the usual 4/3 width cap would have held it to about 57); only a wider one is held to that width, which leaves the mark its room on an SE (about 319 pt inside the card). Beside the mark the GIF's frame takes the picture's own shape (its height cap times its ratio, at most 180 pt wide, and only as tall as that width leaves it), so the picture is never drawn centred in a wider frame, apart from the mark, and the design shot's height check measures the picture.
 - The GIF from 96 to 76 pt tall (`Giphy.compactPictureHeight`), never under 72.
 - 6 pt between stacked buttons instead of 8.
 - The credit keeps its own line under the GIF, at full size.

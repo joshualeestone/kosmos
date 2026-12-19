@@ -112,9 +112,14 @@ struct GiphyPreview: View {
     @ViewBuilder private func gifView(maxHeight: Double?, maxWidth: Double?) -> some View {
         if let picture {
             let usual = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
-            let tall = maxHeight.map { min(usual, $0) } ?? usual
+            let capped = maxHeight.map { min(usual, $0) } ?? usual
+            // Beside the mark the frame is the picture's own shape (round 11): a frame wider than the picture would draw it centred,
+            // apart from the mark. A very wide GIF is held to maxWidth and is as tall as that leaves it.
+            let ratio = Double(max(gif?.width ?? 4, 1)) / Double(max(gif?.height ?? 3, 1))
+            let wide = maxWidth.map { min($0, capped * ratio) } ?? capped * 4 / 3
+            let tall = maxWidth == nil ? capped : min(capped, wide / ratio)
             AnimatedGif(image: picture, still: reduceMotion)
-                .frame(maxWidth: CGFloat(maxWidth ?? tall * 4 / 3), maxHeight: CGFloat(tall), alignment: .leading)
+                .frame(maxWidth: CGFloat(wide), maxHeight: CGFloat(tall), alignment: .leading)
                 .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")
