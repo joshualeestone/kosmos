@@ -358,15 +358,24 @@ struct NewAgentView: View {
 
     // MARK: 2b. Create a Team of Agents
 
+    /// kosmos#11471: the item the store opened on the team screen, if it did.
+    private var marketTeamItem: Market.Item? { fromMarket ? marketItems.first(where: { $0.key == teamKey }) : nil }
+    /// Mona Lisa (m16875): one single agent is titled by its own name, as the desktop titles it, never "Create a Team of
+    /// Agents"; a team keeps the title and its hint.
+    private var marketSingle: Market.Item? { marketTeamItem.flatMap { $0.kind == .single ? $0 : nil } }
+    private var teamTitle: String { marketSingle.map(Market.name) ?? NewTeam.Words.title }
+
     private var teamScreen: some View {
         ScrollViewReader { proxy in
         Form {
             Section {
-                Text(NewTeam.Words.hint).font(.subheadline).foregroundColor(Palette.secondary)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                if marketSingle == nil {
+                    Text(NewTeam.Words.hint).font(.subheadline).foregroundColor(Palette.secondary)
+                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                }
                 // kosmos#11471: a team has no page of its own on the phone, so the desktop's "Comes with Kosmos+" tag is
                 // said here, where the store opened it.
-                if fromMarket, marketItems.first(where: { $0.key == teamKey })?.plus == true {
+                if marketTeamItem?.plus == true {
                     Text(Market.Words.plus).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
                         .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
                         .accessibilityIdentifier("market-plus")
@@ -432,7 +441,7 @@ struct NewAgentView: View {
         .onAppear { if sampleBottom { DispatchQueue.main.asyncAfter(deadline: .now() + (sampleModelTop ? 1.5 : 0.6)) { proxy.scrollTo("teamModel", anchor: sampleModelTop ? .top : .bottom) } } }
         #endif
         }
-        .navigationTitle(NewTeam.Words.title)
+        .navigationTitle(teamTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(teamRunning)
         .safeAreaInset(edge: .bottom) {
@@ -795,7 +804,7 @@ struct NewAgentView: View {
                 }
             }
         }
-        .navigationTitle(NewTeam.Words.title)
+        .navigationTitle(teamTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .safeAreaInset(edge: .bottom) {
