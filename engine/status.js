@@ -4920,26 +4920,42 @@ function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
 }
 
 /**
- * kosmos#11534: when a wait read off the SCREEN began, for a Claude agent stopped on a permission or confirmation
- * question it never reported (so waitingSinceFrom has no askedAt). The time of the transcript's last assistant entry:
- * the question is drawn when that entry (the tool call it asks about) is written, and Claude Code writes no assistant
- * entry while it waits. Null when there is none, or it is unparseable or ahead of the clock. Pure over the text.
+ * kosmos#11534: when a wait read off the SCREEN began, for a Claude agent stopped on a permission or question prompt it
+ * never reported (so waitingSinceFrom has no askedAt). Such a prompt is a tool call the main thread made and has no
+ * result for yet; the wait began at the newest main-thread entry (that call, or the result of an earlier call in the
+ * same turn), since nothing is written while it waits. Null when no tool call is pending (a menu the person opened
+ * over a finished turn, or a question asked in prose), when a time is unreadable or ahead of the clock. Sub-agent
+ * (isSidechain) entries are not the main thread's and are skipped. Pure over the text.
  */
 function screenWaitStartFrom(tailText, nowMs = Date.now()) {
   const lines = String(tailText == null ? '' : tailText).split('\n');
+  const answered = new Set();
+  let newest = null;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (!lines[i].includes('"assistant"')) continue;
+    if (!lines[i].includes('"assistant"') && !lines[i].includes('"user"')) continue;
     let e;
     try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
-    if (!e || e.type !== 'assistant' || e.isSidechain === true || typeof e.timestamp !== 'string') continue;
-    const at = Date.parse(e.timestamp);
-    return Number.isFinite(at) && at <= nowMs ? new Date(at).toISOString() : null;
+    if (!e || (e.type !== 'assistant' && e.type !== 'user') || e.isSidechain === true) continue;
+    const content = e.message && Array.isArray(e.message.content) ? e.message.content : null;
+    if (newest === null) {
+      const at = typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : NaN;
+      if (!Number.isFinite(at) || at > nowMs) return null;
+      newest = new Date(at).toISOString();
+    }
+    if (e.type === 'user') {
+      const results = content ? content.filter((c) => c && c.type === 'tool_result') : [];
+      if (!results.length) return null;   // a prompt from the person: the turn began here with no call pending
+      for (const c of results) answered.add(c.tool_use_id);
+      continue;
+    }
+    if (content && content.some((c) => c && c.type === 'tool_use' && !answered.has(c.id))) return newest;
   }
   return null;
 }
 
 const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
 const screenWaitRead = new Map();   // transcript path -> { mtimeMs, size, at }: read again only when the file changes
+const SCREEN_WAIT_READ_MAX = 200;   // a bound on that map: the oldest entry goes first
 
 /** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (transcriptFor), or null. */
 function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
@@ -4961,7 +4977,9 @@ function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
       } finally { fs.closeSync(fd); }
     } catch { return null; }
     hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity) };
+    screenWaitRead.delete(file);
     screenWaitRead.set(file, hit);
+    if (screenWaitRead.size > SCREEN_WAIT_READ_MAX) screenWaitRead.delete(screenWaitRead.keys().next().value);
   }
   return hit.at !== null && Date.parse(hit.at) <= nowMs ? hit.at : null;
 }
@@ -12236,10 +12254,10 @@ function snapshot() {
       });
       activeWhileWaiting = activeWhileWaitingFrom(status.state, fresh, waitReport.found === true ? Date.parse(waitReport.at || '') : NaN);
       waitingSince = waitingSinceFrom(waitReport, status.state, now);
-      /* kosmos#11534: a question on the screen now that the agent never reported is dated from its Claude transcript,
-         so it shows how long it has waited. Only the screens a turn ends on: the permission prompt, a question menu or
-         a question at the bottom of the screen. Not a dialog with a reason (the trust or a consent dialog), which a
-         session shows when it starts, before it writes anything, so its transcript is the previous session's. */
+      /* kosmos#11534: a prompt on the screen now that the agent never reported is dated from its Claude transcript
+         (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Not a
+         dialog with a reason (the trust or a consent dialog), which a session shows before it writes anything. The age
+         shows only on a tick whose screen was read, not on a held reading. */
       if (waitingSince === null && tied && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane && !isMusePane
         && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
         && !scrapedStatus.reason && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
