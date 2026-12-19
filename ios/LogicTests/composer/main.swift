@@ -235,7 +235,8 @@ do {
     check(Giphy.user("dana_k") == "dana_k" && Giphy.user("A-1") == "A-1" && Giphy.user(String(repeating: "a", count: 50)).count == 50,
           "a username GIPHY names is kept")
     check(Giphy.user("@all") == "" && Giphy.user("a.b") == "" && Giphy.user("a b") == "" && Giphy.user("_a") == "" && Giphy.user("a__b") == ""
-          && Giphy.user("a-_b") == "" && Giphy.user(String(repeating: "a", count: 51)) == "" && Giphy.user(nil) == "" && Giphy.user(7) == "",
+          && Giphy.user("a-_b") == "" && Giphy.user(String(repeating: "a", count: 51)) == "" && Giphy.user(nil) == "" && Giphy.user(7) == ""
+          && Giphy.user("dana\n") == "" && Giphy.user("a\nb") == "" && Giphy.user("\u{e9}") == "",
           "anything else is left out, never cleaned")
     check(Giphy.creatorLine("dana_k") == "by dana_k" && Giphy.creatorLine("") == nil, "the creator's line, only when GIPHY names one")
     check(boardPage.contains("from.textContent = body.gif.user ? 'by ' + body.gif.user : '';"), "the computer's creator line is the same words")
