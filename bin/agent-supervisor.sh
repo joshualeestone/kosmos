@@ -1062,16 +1062,18 @@ if [ -z "$adopt" ]; then
     # A pane whose death tmux has not finished filling in writes nothing and is left for the supervisor (record_dead_pane
     # looks again a second later).
     # kosmos#10781 slice 3b: a pane running a held copy that exits with status 1 (as Claude Code's refusal does) also
-    # keeps its visible screen and the 5 lines above it (<key>.screen, beside the died file, private), read before the
-    # pane is closed. Measured: the refusal's first line can scroll just above the visible screen as the pane dies.
+    # keeps the last 12 non-blank lines of its visible screen and the 5 lines above it (<key>.screen, beside the died
+    # file, private), read before the pane is closed; 12 is heldclaude.js's TAIL, the only lines its match reads. Any
+    # status-1 exit is kept this way, refusal or not. Measured: the refusal's first line can scroll just above the
+    # visible screen as the pane dies.
     # Claude Code prints Anthropic's refusal ("is required to continue") and exits, so the screen is gone by the time
     # anything else could look; the next start hands it to heldclaude.js required and removes it (held_refusal). Only
-    # for a held copy: no other agent's screen is ever written down. Written to a .tmp first and moved, so a capture that
-    # loses the race with the supervisor closing the pane leaves no file.
+    # for a held copy: no other agent's screen is ever written down. Captured to a .tmp first, so a capture that loses
+    # the race with the supervisor closing the pane leaves no file.
     case "$CLAUDE" in */claude-held/*) _scr="$(runs_file screen)" ;; esac
-    case "$_scr" in *"'"*|*"#"*|*";"*|*\\*) _scr="" ;; esac   # same folder as the died file, checked the same way
+    case "$_scr" in *"'"*|*"#"*|*";"*|*%*|*\\*) _scr="" ;; esac   # same folder as the died file, checked the same way
     _cap=""
-    [ -z "$_scr" ] || _cap="if [ -z '#{pane_dead_signal}' ] && [ '#{pane_dead_status}' = 1 ]; then ( umask 077; '$TMUX_BIN' capture-pane -p -J -S -5 -t '$_p' > '$_scr.tmp' && mv -f '$_scr.tmp' '$_scr' || rm -f '$_scr.tmp' ) >/dev/null 2>&1; fi; "
+    [ -z "$_scr" ] || _cap="if [ -z '#{pane_dead_signal}' ] && [ '#{pane_dead_status}' = 1 ]; then ( umask 077; '$TMUX_BIN' capture-pane -p -J -S -5 -t '$_p' > '$_scr.tmp' && awk 'NF' '$_scr.tmp' | tail -n 12 > '$_scr'; rm -f '$_scr.tmp' ) >/dev/null 2>&1; fi; "
     _inner="[ -n '#{pane_dead_time}' ] || exit 0; { printf '%s %s %s\\n' '#{pane_dead_time}' '#{?pane_dead_signal,signal,status}' '#{?pane_dead_signal,#{pane_dead_signal},#{pane_dead_status}}' > '$_f'; } 2>/dev/null; ${_cap}'$TMUX_BIN' kill-pane -t '$_p' >/dev/null 2>&1; true"
     _q="'$(printf '%s' "$_inner" | sed "s/'/'\\\\''/g")'"
     "$TMUX_BIN" set-hook -p -t "$_p" pane-died "run-shell $_q" 2>/dev/null \
