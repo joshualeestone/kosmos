@@ -4408,7 +4408,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 
 /* The brand gold comes back in dark, where the light darkening would hurt.
    Measured: brand gold on the tint over #17191c is 4.67; the light value
-   #9c741b is 3.47 there. .att's red gets the same dark-mode treatment. */
+   #9c741b is 3.47 there. .chk-att's red gets the same dark-mode treatment. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .chk.ok .chk-m { color: var(--gold-deep); }
   :root:not([data-theme="light"]) .chk.chk-att .chk-m { background: rgba(255,140,130,.13); border-color: rgba(255,140,130,.5); color: #ff8c82; }
@@ -12080,7 +12080,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    row ("This Mac goes to sleep after 1 minute") read as another checkmark
    at a glance, easy to skim past and hit Continue -- it shared .ok's exact
    gold above, told apart only by the glyph shape. (First attempt at this
-   fix edited `.chk.chk-att .chk-m`, a same-looking but entirely different
+   fix edited `.chk.chk-att .chk-m` (then named `.chk.att`), a same-looking but entirely different
    component that paints Settings > This Mac, never this wizard screen --
    caught in challenge-loop iteration 2 by tracing which function actually
    renders `#fr-checks`. That fix is kept too, since it's a real instance
@@ -31743,9 +31743,10 @@ function chkRow(c, extraHtml) {
   const cls = CHK_CLASS[c.state] || 'unk';
   const mark = CHK_MARK[c.state] || '?';
   /* 🛑 `aria-hidden`, AND THAT IS THE REAL DEFECT ON THIS ROW rather than the
-     contrast. Every title states its own state in words: "This Mac does not go
+     contrast. Every row states its state in words, in its title ("This Mac does not go
      to sleep", "This Mac keeps working plugged in, and sleeps on battery", "We
-     could not tell whether this Mac goes to sleep". So the glyph carries
+     could not tell whether this Mac goes to sleep") or, for "Claude Code for your
+     agents", in its detail ("Needs a look. ...", "Kosmos could not get ..."). So the glyph carries
      nothing the sentence does not, and exposing it makes a screen reader say
      the tick and then the sentence that means the same thing.
      ⚠️ THIS IS THE MAKING-AN-AGENT TICK INVERTED. There the glyph is the only
