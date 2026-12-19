@@ -41,6 +41,7 @@ test('kosmos#11534 screenWaitStartFrom: the last assistant entry, never a later 
     line({ type: 'user', timestamp: '2026-12-17T09:00:00.000Z' }),
     line({ type: 'assistant', timestamp: ASKED, message: { content: [{ type: 'tool_use', name: 'Bash' }] } }),
     line({ type: 'system', timestamp: '2026-12-18T00:00:00.000Z', content: 'the "assistant" word in a later line' }),
+    line({ type: 'assistant', isSidechain: true, timestamp: '2026-12-18T01:00:00.000Z' }),   // a sub-agent's entry
   ].join('\n');
   assert.equal(status.screenWaitStartFrom(text, now), ASKED);
   assert.equal(status.screenWaitStartFrom(line({ type: 'assistant', timestamp: '2026-12-19T15:00:30Z' }), now), null, 'ahead of the clock');
@@ -78,10 +79,49 @@ test('kosmos#11534 CONTROLS: no transcript, or a card that is not asking, carrie
 test("kosmos#11534: an agent's own report still dates its question; the transcript is not read over it", () => {
   plantTranscript('swreported-discord', [line({ type: 'assistant', timestamp: '2026-12-18T12:00:00.000Z' })]);
   assert.equal(selfreport.record('swreported', { state: 'needs_you', because: 'a question for the person' }).recorded, true);
+  const askedAt = selfreport.read('swreported').askedAt;
+  assert.equal(typeof askedAt, 'string', 'PRE-CONTROL: the report carries its own start');
   const card = cardsFor([fleet.agent('swreported', { state: 'needs_you' })]).find((c) => c.sessionName === 'swreported');
   assert.equal(card.state, 'needs_you');
-  assert.notEqual(card.waitingSince, '2026-12-18T12:00:00.000Z', "the report's own askedAt wins");
-  assert.ok(typeof card.waitingSince === 'string' && Date.parse(card.waitingSince) > Date.parse('2026-12-18T12:00:00.000Z'));
+  assert.equal(card.waitingSince, new Date(Date.parse(askedAt)).toISOString(), "the report's own askedAt wins");
+});
+
+test('kosmos#11534: a blocked report under a question on the screen (a different wait) is dated from the transcript', () => {
+  plantTranscript('swblocked-discord', [line({ type: 'assistant', timestamp: ASKED })]);
+  assert.equal(selfreport.record('swblocked', { state: 'blocked', because: 'waiting on a build' }).recorded, true);
+  const card = cardsFor([fleet.agent('swblocked', { state: 'needs_you' })]).find((c) => c.sessionName === 'swblocked');
+  assert.equal(card.state, 'needs_you', 'PRE-CONTROL: the question on the screen wins over the blocked report');
+  assert.equal(card.waitingSince, ASKED);
+});
+
+/* The live trust dialog, as status.test.js's #1629 fixture has it (a dialog a session shows when it starts). */
+const TRUST_DIALOG = [
+  ' Accessing workspace:',
+  ' /Users/somebody/work/workers/rosie',
+  ' Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source',
+  ' project, or work from your team). If not, take a moment to review what\'s in this folder first.',
+  ' Claude Code\'ll be able to read, edit, and execute files here.',
+  ' Security guide',
+  ' ❯ No, exit',
+  '   Yes, I trust this folder',
+  ' Enter to confirm · Esc to cancel',
+  '',
+].join('\n');
+
+test("kosmos#11534: the trust dialog is not dated from the previous session's transcript", () => {
+  plantTranscript('swtrust-discord', [line({ type: 'assistant', timestamp: ASKED })]);
+  const card = cardsFor([fleet.agent('swtrust', { state: 'needs_you', screen: TRUST_DIALOG })]).find((c) => c.sessionName === 'swtrust');
+  assert.equal(card.state, 'needs_you', 'PRE-CONTROL: the dialog reads as waiting');
+  assert.equal(card.reason, 'trust_prompt', 'PRE-CONTROL: it is the trust dialog');
+  assert.equal(card.waitingSince, null);
+});
+
+test('kosmos#11534: another runner on its question is not read as a Claude transcript', () => {
+  plantTranscript('swcodex-discord', [line({ type: 'assistant', timestamp: ASKED })]);
+  const card = cardsFor([fleet.agent('swcodex', { state: 'needs_you', runner: 'codex', command: 'node', screen: 'Allow this command?\n› 1. Yes\n  2. No\n' })]).find((c) => c.sessionName === 'swcodex');
+  assert.equal(card.state, 'needs_you', 'PRE-CONTROL: it is asking');
+  assert.equal(card.because, 'it is asking you something', 'PRE-CONTROL: in the words a Claude question uses, so only the runner guard keeps it out');
+  assert.equal(card.waitingSince, null);
 });
 
 test('kosmos#11534: the transcript is read again only when it changes', () => {
@@ -89,6 +129,15 @@ test('kosmos#11534: the transcript is read again only when it changes', () => {
   const first = status.screenWaitStart('swcache', 'swcache', Date.parse('2026-12-19T15:00:00Z'));
   assert.equal(first, ASKED);
   const file = path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', 'p-swcache', 'sess-swcache.jsonl');
+  /* The same size and modification time: served from what was read, not read again. Whole seconds, so the restored
+     time compares equal. */
+  fs.utimesSync(file, 1766000000, 1766000000);
+  assert.equal(status.screenWaitStart('swcache', 'swcache', Date.parse('2026-12-19T15:00:00Z')), ASKED, 'PRE-CONTROL: read at that time');
+  const st = fs.statSync(file);
+  fs.writeFileSync(file, line({ type: 'assistant', timestamp: ASKED.replace('09:15', '09:16') }) + '\n');
+  fs.utimesSync(file, 1766000000, 1766000000);
+  assert.equal(fs.statSync(file).size, st.size, 'PRE-CONTROL: same size');
+  assert.equal(status.screenWaitStart('swcache', 'swcache', Date.parse('2026-12-19T15:00:00Z')), ASKED, 'an unchanged file is not read again');
   fs.appendFileSync(file, line({ type: 'assistant', timestamp: '2026-12-19T14:00:00.000Z' }) + '\n');
   assert.equal(status.screenWaitStart('swcache', 'swcache', Date.parse('2026-12-19T15:00:00Z')), '2026-12-19T14:00:00.000Z', 'a changed file is read again');
 });

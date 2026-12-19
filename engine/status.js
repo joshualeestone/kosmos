@@ -4931,7 +4931,7 @@ function screenWaitStartFrom(tailText, nowMs = Date.now()) {
     if (!lines[i].includes('"assistant"')) continue;
     let e;
     try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
-    if (!e || e.type !== 'assistant' || typeof e.timestamp !== 'string') continue;
+    if (!e || e.type !== 'assistant' || e.isSidechain === true || typeof e.timestamp !== 'string') continue;
     const at = Date.parse(e.timestamp);
     return Number.isFinite(at) && at <= nowMs ? new Date(at).toISOString() : null;
   }
@@ -12236,11 +12236,13 @@ function snapshot() {
       });
       activeWhileWaiting = activeWhileWaitingFrom(status.state, fresh, waitReport.found === true ? Date.parse(waitReport.at || '') : NaN);
       waitingSince = waitingSinceFrom(waitReport, status.state, now);
-      /* kosmos#11534: a question on the screen now that the agent never reported (a permission or confirmation
-         question) is dated from its Claude transcript, so it shows how long it has waited. Claude panes only. */
+      /* kosmos#11534: a question on the screen now that the agent never reported is dated from its Claude transcript,
+         so it shows how long it has waited. Only the screens a turn ends on: the permission prompt, a question menu or
+         a question at the bottom of the screen. Not a dialog with a reason (the trust or a consent dialog), which a
+         session shows when it starts, before it writes anything, so its transcript is the previous session's. */
       if (waitingSince === null && tied && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane && !isMusePane
-        && status.state === STATE.NEEDS_YOU
-        && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow) {
+        && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
+        && !scrapedStatus.reason && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
         waitingSince = screenWaitStart(pane.name, pane.session, now);
       }
     }
