@@ -1,0 +1,137 @@
+'use strict';
+
+/**
+ * kosmos#11535, through the route the page and the phones read (GET /api/agent/<name>/thread): while an agent's memory
+ * is at or over auto-save's threshold, its direct conversation ends with one quiet Kosmos line, whether auto-save is
+ * on or off. Derived, so never stored and gone once the fill drops. The fill is the card's real one: a registry entry
+ * and the transcript it names, read by engine/status.js as on a real board.
+ *
+ *   node --test server.memline-11535.test.js
+ */
+require('./test-support/tmpscope');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-memline-11535-'));
+const HOME = path.join(SANDBOX, 'home');
+fs.mkdirSync(HOME, { recursive: true });
+process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
+process.env.AGENT_WORKFORCE_HOME = HOME;
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
+process.env.AGENT_WORKFORCE_CONFIG_ROOT = path.join(SANDBOX, 'config-root');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-such-claude');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const app = require('./server');
+const { start, server } = app;
+const create = require('./engine/create');
+const chat = require('./engine/chat');
+const store = require('./engine/store');
+const fleet = require('./test-support/fleet');
+
+const MODEL = 'claude-sonnet-4-5';
+let base;
+
+/* The fleet's pane is <name>-discord (test-support/fleet.js), so its registry entry is too; the card's own sessionName is
+   <name>. The model's limit is assumed at 1,000,000 tokens here, so 900,000 reads 90%. The card's fill: a registry entry naming a session, and that session's transcript with `tokens` of input. */
+function fill(name, tokens) {
+  const root = process.env.AGENT_WORKFORCE_CONFIG_ROOT;
+  const reg = path.join(root, 'agent-registry');
+  fs.mkdirSync(reg, { recursive: true });
+  fs.writeFileSync(path.join(reg, name + '-discord_0.0.json'), JSON.stringify({ session_id: 'sess-' + name, model: MODEL }));
+  const dir = path.join(root, 'projects', 'seeded');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sess-' + name + '.jsonl'),
+    JSON.stringify({ message: { model: MODEL, usage: { input_tokens: tokens, output_tokens: 10 } } }) + '\n');
+}
+async function json(url) {
+  const res = await fetch(base + url);
+  assert.equal(res.status, 200, url + ': ' + res.status);
+  return res.json();
+}
+const thread = async (name) => (await json('/api/agent/' + name + '/thread')).messages;
+async function percentOf(name) {
+  const body = await json('/api/status');
+  const card = (body.agents || body).find((c) => c && c.sessionName === name);
+  return card && card.context ? card.context.percent : null;
+}
+const memLines = (rows) => rows.filter((m) => m && String(m.id || '').startsWith('kosmos-memory:'));
+const put = (name, text) => assert.equal(chat.appendMessage(chat.DIRECT, name, { at: new Date().toISOString(), text, from: name }).recorded, true);
+
+const NAMES = ['dana', 'low', 'ask', 'gone'];
+test.before(async () => {
+  fleet.install([
+    fleet.agent('dana', { state: 'idle' }),
+    fleet.agent('low', { state: 'idle' }),
+    fleet.agent('ask', { state: 'needs_you' }),
+    fleet.agent('gone', { state: 'stopped' }),
+  ]);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const n of NAMES) { fs.mkdirSync(create.workerDir(n), { recursive: true }); put(n, 'Done with the draft.'); }
+});
+test.after(() => {
+  fleet.restore();
+  try { server.close(); } catch { /* already down */ }
+  fs.rmSync(SANDBOX, { recursive: true, force: true });
+});
+
+test('#11535 an agent at or over the threshold ends its conversation with one Kosmos line, auto-save on or off', async () => {
+  fill('dana', 900000);
+  const pct = await percentOf('dana');
+  assert.ok(Number.isFinite(pct) && pct >= 85, 'the staging is wrong: dana should read at or over 85%, read ' + pct);
+  const rows = await thread('dana');
+  const line = memLines(rows);
+  assert.equal(line.length, 1, 'exactly one line: ' + JSON.stringify(rows));
+  assert.equal(rows[rows.length - 1].id, 'kosmos-memory:dana', 'it is the last row');
+  assert.equal(line[0].kind, 'kosmos');
+  assert.equal(line[0].at, null);
+  assert.equal(line[0].from, null);
+  assert.equal(line[0].text, chat.memoryNearFullText('dana'));
+  assert.match(line[0].text, /^dana’s memory is nearly full\. .*open AI Settings, press Restart under Fresh start, then choose “Write a handoff, then restart”\.$/);
+  // Read twice: derived, so still one, and never stored.
+  assert.equal(memLines(await thread('dana')).length, 1);
+  assert.ok(!chat.readThread(chat.DIRECT, 'dana').messages.some((m) => String((m && m.id) || '').startsWith('kosmos-memory:')), 'the line was stored');
+
+  // Auto-save off: the line still shows (its words say nothing about a handoff having been asked for).
+  const before = store.readSettings() || {};
+  store.writeSettings({ ...before, autohandoff: { enabled: false, threshold: 85 } });
+  try {
+    assert.equal(memLines(await thread('dana')).length, 1, 'auto-save off took the line away');
+    // The threshold is auto-save's own: raised above dana's fill, the line goes.
+    store.writeSettings({ ...before, autohandoff: { enabled: false, threshold: 95 } });
+    const raised = await percentOf('dana');
+    assert.ok(raised < 95, 'the staging is wrong: dana should read under 95%, read ' + raised);
+    assert.equal(memLines(await thread('dana')).length, 0, 'a fill under the configured threshold got the line');
+  } finally {
+    // writeSettings merges a patch, so the setting is put back by name (absent before: auto-save's defaults).
+    store.writeSettings({ autohandoff: before.autohandoff || { enabled: true, threshold: 85 } });
+  }
+
+  // The agent summarises or restarts: the fill drops and the line goes by itself.
+  fill('dana', 20000);
+  assert.equal(memLines(await thread('dana')).length, 0, 'the line stayed after the fill dropped');
+});
+
+test('#11535 CONTROLS: under the threshold, at a question, stopped, and no fill known', async () => {
+  fill('low', 500000);
+  assert.ok((await percentOf('low')) < 85, 'the staging is wrong: low should read under 85%');
+  assert.equal(memLines(await thread('low')).length, 0, 'an agent under the threshold got the line');
+  fill('ask', 900000);
+  assert.equal(memLines(await thread('ask')).length, 0, 'an agent at a question got the line');
+  fill('gone', 900000);
+  assert.equal(memLines(await thread('gone')).length, 0, 'a stopped agent got "start it fresh"');
+  // The positive control in this same harness, so the zeros above are about the state, not the staging.
+  fill('dana', 900000);
+  assert.equal(memLines(await thread('dana')).length, 1, 'the control agent got no line, so the checks above prove nothing');
+});
