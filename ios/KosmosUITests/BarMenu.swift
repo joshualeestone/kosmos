@@ -18,14 +18,14 @@ enum BarMenu {
         tapItem(entry, named: item, file: file, line: line)
     }
     // kosmos#11541: on a hosted simulator a tap on an open menu's item is sometimes ignored, and the menu stays open with
-    // its action never run (both iterations of one run, then a clean re-run). When the item is still there, in the same
-    // place, 3 s after the tap, it is tapped once more, and the line below says so in the log. A menu still open after
-    // that fails here, naming why, rather than as a missing screen later.
+    // its action never run (both iterations of one run, then a clean re-run). When the menu is still open (the item still
+    // there) 3 s after the tap, the item is tapped once more, and the line below says so in the log. A menu still open
+    // after that fails here, naming the item, rather than as a missing screen later. Each item's label is found only in
+    // its menu, and each action can safely run twice.
     static func tapItem(_ entry: XCUIElement, named item: String, file: StaticString = #filePath, line: UInt = #line) {
-        let place = entry.frame
         entry.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: entry)
-        guard XCTWaiter.wait(for: [gone], timeout: 3) != .completed, entry.exists, entry.frame == place else { return }
+        guard XCTWaiter.wait(for: [gone], timeout: 3) != .completed, entry.exists else { return }
         print("kosmos#11541: the menu ignored a tap on \(item); tapped it again")
         entry.tap()
         let goneNow = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: entry)
