@@ -1801,7 +1801,26 @@ async function helpBubble11315(page, data, { members, back, open }) {
   await page.waitForTimeout(1800);   // one tick: the bubble takes its place against what is now under it
 }
 
+/* kosmos#10781 slice 4a: the agent panel's "Always use your own Claude Code" switch under Runs on. The hold is off on
+   every board, so GET /api/agent/<name>/claude-follow is stubbed as offered, with the switch off or on. */
+function heldFollowShot(on) {
+  return async (page, data) => {
+    await page.route('**/api/agent/*/claude-follow', (r) => (r.request().method() === 'GET'
+      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ offered: true, on }) })
+      : r.continue()).catch(() => {}));
+    await at(page, '?tab=detail&agent=' + data.chatAgent);
+    await page.locator('#d-nav button[data-go="model"]').first().click({ timeout: 5000 });
+    await page.waitForSelector('#d-follow-row:not([hidden])', { timeout: 12000 });
+    await page.waitForFunction((want) => (document.getElementById('d-follow-toggle') || {}).getAttribute('aria-checked') === String(want), on, { timeout: 5000 });
+    await page.$eval('#d-follow-row', (el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(1, 1);
+  };
+}
+
 const SCREENS = [
+  /* kosmos#10781 slice 4a: the follow-the-newest switch, off and on (heldFollowShot). */
+  { name: 'agent-claude-follow-off-10781', owner: 'Angel', noServiceWorker: true, go: heldFollowShot(false) },
+  { name: 'agent-claude-follow-on-10781', owner: 'Angel', noServiceWorker: true, go: heldFollowShot(true) },
   // Raiden: the app frame on a phone (top bar, navigation, agents list, home).
   { name: 'home', owner: 'Raiden', go: async () => {} },
   // kosmos#10934 (Mona Lisa's design review): the App Store badge at the bottom left of the desktop app with the pointer on
