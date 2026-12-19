@@ -242,9 +242,12 @@ object Chat {
         val at: Long?,
         val text: String,
         val who: Who,
-        /** Under the person's row when it did not simply reach the agent: "Message failed to deliver", "Not sent",
-         *  "Waiting to send" or "Not confirmed". */
+        /** Under the person's row when it did not simply reach the agent: "Message failed to deliver", "Not sent" or
+         *  "Not confirmed". A held one (Kosmos sends it by itself) has none (kosmos#11466). */
         val notSent: String? = null,
+        /** kosmos#11466: the person's row is held for Kosmos to send by itself. It shows nothing, yet has not reached the
+         *  agent, so it does not count as a reply that went ([askingNow]). */
+        val held: Boolean = false,
         val wayThrough: WayThrough? = null,
         val because: String? = null,
         val resendable: Boolean = false,
@@ -271,6 +274,10 @@ object Chat {
         /** kosmos#10699: sent for the person without their typing it, so it answers nothing. */
         val automatic: Boolean = false,
     ) {
+        /** The person's row reached the agent as far as the Mac knows: no note under it and not held (kosmos#11466). Read
+         *  this, not `notSent == null`, wherever "did it go" matters. */
+        val reached: Boolean get() = notSent == null && !held
+
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
         val canSendAgain: Boolean
@@ -323,10 +330,14 @@ object Chat {
             var resendable = false
             var retryable = false
             var retrying = false
-            if (who == Who.PERSON && state != null && state != "placed") {
+            // kosmos#11466 (Josh, 12-18): a held message is one Kosmos sends by itself, so it reads as sent, with no note
+            // and no reason under it. One never delivered comes back could_not ("Kosmos kept it for a day...") and says so.
+            // Every held kind goes quiet on purpose: out of usage, behind others, its box, a sign-in, and one marked stuck.
+            // The Mac drops it a day after the hold's reset (a day past the usage reset, for an out-of-usage hold), so a
+            // held message can look sent for longer than a day before it says it failed.
+            if (who == Who.PERSON && state != null && state != "placed" && state != "held") {
                 val failed = state == "could_not" && d["duplicateOf"] == null
                 notSent = when {
-                    state == "held" -> "Waiting to send"
                     state == "unconfirmed" -> "Not confirmed"
                     failed -> failedWords
                     else -> "Not sent"
@@ -350,7 +361,8 @@ object Chat {
                 else -> null
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
-                notSent = notSent, wayThrough = way, because = because, resendable = resendable, retryable = retryable,
+                notSent = notSent, held = who == Who.PERSON && state == "held",
+                wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
                 permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]),
                 preview = LinkPreview.parse(row["preview"]), wake = wake,
@@ -632,14 +644,15 @@ object Chat {
 
     /** Board.askingNow (kosmos#8952): a question or permission row with no buttons says where to answer only while it is
      *  the newest such row and the agent waits on an answer. A question is also past once a reply from the person went
-     *  after it; a permission is not, since typed words do not answer one (#6054). */
+     *  after it (one held for Kosmos to send has not, kosmos#11466); a permission is not, since typed words do not answer
+     *  one (#6054). */
     fun askingNow(row: Row, rows: List<Row>, waiting: Boolean, approval: Boolean): Boolean {
         val way = row.wayThrough
         if (!waiting || (way != WayThrough.QUESTION && way != WayThrough.PERMISSION)) return false
         val at = rows.indexOfLast { it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION }
         if (at < 0 || rows[at].id != row.id) return false
         return askedWay(way, approval) == WayThrough.PERMISSION ||
-            rows.drop(at + 1).none { it.who == Who.PERSON && it.notSent == null }
+            rows.drop(at + 1).none { it.who == Who.PERSON && it.reached }
     }
 
     /** The option's digit is the key typed; its words are checked against the screen; `lasting` confirms a lasting
@@ -995,7 +1008,8 @@ object Chat {
 
     sealed class PendingState {
         object Sending : PendingState()
-        /** Delivered, kept as a row at [at]: shown as sent until a read brings that row. */
+        /** Delivered, or held for Kosmos to send by itself (kosmos#11466), kept as a row at [at]: shown as sent until a read
+         *  brings that row. */
         data class Kept(val at: String) : PendingState()
         /** Kept as a row at [at] but not delivered: faded, with the words the row will have, nothing to tap. */
         data class KeptUndelivered(val at: String, val note: String) : PendingState()
@@ -1041,9 +1055,9 @@ object Chat {
         if (reply.status in 200..299 && state != null) {
             val at = str(d["at"])
             if (obj["recorded"] == true && at != null) {
-                if (state == "placed") return SendResult.Kept(at)
+                // kosmos#11466: held is kept as a sent one is, with nothing under it (Kosmos sends it by itself).
+                if (state == "placed" || state == "held") return SendResult.Kept(at)
                 val note = when {
-                    state == "held" -> "Waiting to send"
                     state == "unconfirmed" -> "Not confirmed"
                     d["duplicateOf"] == null -> failedWords
                     else -> "Not sent"
