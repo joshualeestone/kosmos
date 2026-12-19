@@ -140,7 +140,7 @@ async function run(engine, setting, viewport, opts) {
         if (u.includes('/api/roles')) {
           if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
           return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__rolesPart ? [] : (window.__moreRoles || [])),
-            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart } });   // __rolesPart: only the built-in roles, the download not in (until 'gap': until the teams read downloads it)
+            own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: !window.__rolesPart, refused: window.__rolesPart === 'refused' } });   // __rolesPart: only the built-in roles, the download not in (until 'gap': until the teams read downloads it)
         }
         // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
         if (u.includes('/api/history')) return enc({ readable: false });
@@ -892,7 +892,17 @@ const screen = (page) => page.evaluate(() => {
       // Review 6. The same side tells one story: with the teams read failed, Discover on the Single agents side names the agents, as its lists do.
       await p.evaluate(() => { window.__teamsFail = 'Kosmos could not load the ready-made teams.'; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
       const said6 = [(await say()).msg]; await p.click('#mk-switch [data-mode="single"]'); await p.waitForTimeout(50); const s6 = await say(); said6.push(s6.msg);
-      chk(/teams/.test(said6[0]) && /could not load all the ready-made agents/.test(said6[1]) && s6.act === 'Try again', `${name}: #11471 a failed teams read is told as missing agents on the Single agents side`, JSON.stringify(said6));
+      chk(/teams/.test(said6[0]) && said6[1] === 'Kosmos could not load all the ready-made agents just now.' && s6.act === 'Try again', `${name}: #11471 a failed teams read is told as missing agents on the Single agents side`, JSON.stringify(said6));
+      // Review 7. A download the board refused is nobody's internet.
+      await p.evaluate(() => { window.__teamsFail = ''; window.__rolesPart = 'refused'; ROLES = null; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(300);
+      await p.click('#mk-switch [data-mode="single"]'); await p.evaluate(() => marketGo({ cat: 'Finance' })); const ref7 = await say();
+      chk(ref7.msg === 'Kosmos could not load all the ready-made agents just now.' && ref7.act === 'Try again', `${name}: #11471 a refused download sends nobody to check their internet`, JSON.stringify(ref7));
+      // Set up opened from the store, then the marketplace switched off: Back leads to no store.
+      await p.evaluate(() => { window.__rolesPart = false; ROLES = null; openCreate(); }); await p.waitForTimeout(300);
+      await p.evaluate(() => marketOpenRole('books1')); await p.waitForTimeout(150); const ret7 = await p.evaluate(() => [document.getElementById('cstep-name').hidden, document.getElementById('create-path-back').textContent].join('|'));
+      const off7 = await p.evaluate(async () => { const was = window.__mkSetting; window.__mkSetting = 'off'; await marketRead(); window.__mkSetting = was; return [MARKET_RETURN === null, document.getElementById('create-path-back').hidden, document.getElementById('create-back').hidden].join('|'); });
+      chk(/^false\|\u2190 ./.test(ret7) && off7 === 'true|true|false', `${name}: #11471 with the marketplace switched off, a kept setup has no Back into the store`, ret7 + ' ' + off7);
+      await p.evaluate(() => { window.__teamsFail = 'x'; SEEDED_TEAMS = null; MARKET_MODULES = null; openCreate(); }); await p.waitForTimeout(400); await p.click('#mk-switch [data-mode="single"]'); await p.waitForTimeout(50);
       // Try again held by the keyboard when its message goes: the keyboard lands on the title, not on nothing.
       await p.focus('#mk-msg-act'); const kb6 = await p.evaluate(() => { SEEDED_FAILED = ''; SEEDED_TEAMS = []; MARKET_MODULES = [{ key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Finance' }]; marketRepaint(); return document.activeElement.id; });
       chk(kb6 === 'cstep-market-title', `${name}: #11471 when the message goes, the keyboard on its button moves to the title`, kb6);

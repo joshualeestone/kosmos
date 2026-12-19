@@ -62163,6 +62163,7 @@ document.getElementById('d-save').addEventListener('click', async () => {
 
 let ROLES = null;          // the menu, fetched once it includes the downloaded catalogue
 let ROLES_COMPLETE = false; // #4632: false while the board holds only the built-in roles
+let ROLES_OFFLINE = false;  // kosmos#11471: and why: nothing could be downloaded (not a download the board refused)
   /* #2692's restart hold is at least one loop of the K loader that used to show there (4.4 s). The K loader is gone
      since #7896 (Josh 11-06 12:17, "anywhere we had the K Loader I want it to be the Orb"); the hold keeps its length. */
   const K_LOADER_CYCLE_MS = 4400;
@@ -74095,8 +74096,8 @@ function chooseCreatePath(path, how) {
 
 /* kosmos#10403 slice B: the team marketplace. MARKET_ON is read at start-up and each time New Agent opens (openCreate, a kept form
    in createEnter, and the /?tab=create start-up: kosmos#11113), and the Team tile decides from it synchronously:
-   until the answer is in, and whenever it cannot be read, the switch is off and the tile goes to the Team step
-   exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
+   until the answer is in, and whenever it cannot be read, the switch is as it was last time (kosmos#11471), and off
+   where it was never seen on: the tile then goes to the Team step exactly as before. Tiles are drawn from GET /api/teams/seeded's summary (look,
    workflow { promise, featured, questions }); one team's detail is read only when its tile is opened. */
 let MARKET_ON = false;
 let MARKET_GEN = 0;
@@ -74107,7 +74108,8 @@ let MARKET_PLUS = null;
 /* Where each Back goes is decided when the step is entered, never from MARKET_ON when Back is pressed: the switch is
    read again on every open, so it can change between the two. TEAM_VIA_MARKET: the Team step was reached from the
    marketplace's from-scratch tile. TEAM_BACK: where the team step (#tc-back) returns, set by whoever opened it here.
-   One exception, in teamStepBack: a team step opened from outside this sheet (the Team screen, the org chart) has no
+   Two exceptions. The role and Team steps reached with no store behind them (an import, the choice) read it, and their
+   words are painted again with each answer (createBacks). And in teamStepBack: a team step opened from outside this sheet (the Team screen, the org chart) has no
    TEAM_BACK, and its Back reads MARKET_ON once, only to keep going where it went before the marketplace (the Team
    step, which with the switch on is reached as "from scratch") rather than into the marketplace. */
 let TEAM_VIA_MARKET = false;
@@ -74158,6 +74160,7 @@ function marketRead() {
       if (gen !== MARKET_GEN) return;
       if (!d) throw new Error('unread');
       MARKET_ON = d.on === true;
+      if (!MARKET_ON && MARKET_RETURN) { MARKET_RETURN = null; for (const at of ['role', 'name']) if (!document.getElementById('cstep-' + at).hidden) createBacks(at); }   // a kept form has no store to go back to
       if (MARKET_ON !== MARKET_SEEN) { SEEDED_STALE = true; MARKET_SEEN = MARKET_ON; }
     })
     .catch(() => {
@@ -74383,7 +74386,8 @@ function marketSayRoles(none) {
   const faces = MARKET_MODULES !== null, all = Boolean(ROLES && ROLES.length && ROLES_COMPLETE);   // two reads: the agents with a face come with the teams
   if (!none && all && faces) { marketSay(''); return; }
   if (MARKET_ROLES_READING || SEEDED_READING) { marketSay('Loading the agents...'); return; }
-  marketSay('Kosmos could not load ' + (none ? 'the' : 'all the') + ' ready-made agents. Check this computer is online, then try again.', { text: 'Try again', run: () => {
+  const offline = SEEDED_FAILED ? /\bonline\b/.test(SEEDED_FAILED) : ROLES_OFFLINE;   // as seededFailedText: nobody is sent to check their internet for anything else
+  marketSay('Kosmos could not load ' + (none ? 'the' : 'all the') + ' ready-made agents' + (offline ? '. Check this computer is online, then try again.' : ' just now.'), { text: 'Try again', run: () => {
     marketReadRoles(true);
     if (MARKET_MODULES === null) openMarketplace(); else { paintMarketplace(); document.getElementById('cstep-market-title').focus(); }
   } });
@@ -75396,6 +75400,7 @@ function fetchRoles() {
   if (!ROLES_FETCH) {
     ROLES_FETCH = (async () => {
       // ?catalogue=1: opening the picker is what downloads the ready-made roles (#4632).
+      ROLES_OFFLINE = false;
       const res = await fetch('/api/roles?catalogue=1', { cache: 'no-store' });
       if (!res.ok) throw new Error('status ' + res.status);
       const data = await res.json();
@@ -75403,6 +75408,7 @@ function fetchRoles() {
       if (!roles.length) throw new Error('none came back');
       ROLES = roles;
       ROLES_COMPLETE = !!(data && data.catalogue && data.catalogue.loaded);
+      ROLES_OFFLINE = !ROLES_COMPLETE && !(data && data.catalogue && data.catalogue.refused);
       // Same payload, so the board and this form can never hold different titles.
       learnRoleTitles(ROLES);
       CREATE_MODELS = (data && data.models) || [];
