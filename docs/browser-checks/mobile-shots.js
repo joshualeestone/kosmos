@@ -247,12 +247,48 @@ async function marketStub11093(page) {
     return file && fs.existsSync(file) ? r.fulfill({ status: 200, contentType: 'image/webp', body: fs.readFileSync(file) }).catch(() => {}) : json(r, { error: 'no portrait' }, 404);
   });
 }
+/* kosmos#11471: New agent opens the store itself (no chooser) once the marketplace is on; a page with the chooser still
+   takes the Team card. Either way the store is open when this returns. */
+async function marketEnter11471(page) {
+  await page.click('#new-agent', { timeout: 5000 });
+  const kind = await page.waitForSelector('#cstep-kind [data-path="team"]', { state: 'visible', timeout: 1500 }).catch(() => null);
+  if (kind && await page.evaluate(() => document.getElementById('cstep-market').hidden)) await kind.click().catch(() => {});
+  await page.waitForSelector('#cstep-market:not([hidden])', { timeout: 8000 });
+}
+/* kosmos#11471: the catalogue's 154 ready-made roles (fixtures/market-11471/roles.json) in GET /api/roles, beside the
+   board's own, so the single agents' categories are as full as on a board that has downloaded the catalogue. */
+async function rolesStub11471(page) {
+  const extra = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'market-11471', 'roles.json'), 'utf8')).roles;
+  await page.route((u) => new URL(u).pathname === '/api/roles', async (r) => {
+    const resp = await r.fetch();
+    const body = await resp.json();
+    const have = new Set((body.roles || []).map((x) => x.key));
+    body.roles = (body.roles || []).concat(extra.filter((x) => !have.has(x.key)).map((x) => ({ ...x, instructions: '' })));
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
+  });
+}
+async function store11471(page, at) {
+  await rolesStub11471(page);
+  await marketOpen11093(page);
+  await page.waitForFunction(() => typeof ROLES !== 'undefined' && ROLES && ROLES.length > 100, null, { timeout: 8000 });
+  if (at === 'singles') { await marketScroll11093(page, '#mk-list [data-shelf="modules"]'); return; }
+  if (at === 'every') { await page.click('#mk-list [data-shelf="modules"] .mk-all'); await page.waitForTimeout(500); return; }
+  if (at === 'setup') { await page.evaluate(() => marketRolePage('controller')); await page.click('#mk-add'); await page.waitForTimeout(600); return; }
+  if (at === 'teamcat') { await page.click('#mk-side [data-side="g:Money"]'); await page.waitForTimeout(400); return; }
+  if (at === 'single' || at === 'singlecat' || at === 'role') {
+    await page.click('#mk-switch [data-mode="single"]'); await page.waitForTimeout(400);
+    if (at === 'single') return;
+    await page.click('#mk-side [data-side="c:Finance"]'); await page.waitForTimeout(600);
+    if (at === 'singlecat') return;
+    await page.click('#mk-list .mk-tile[data-key="role:controller"]');
+    await page.waitForSelector('#cstep-marketteam:not([hidden])', { timeout: 8000 }); await page.waitForTimeout(600);
+  }
+}
 async function marketOpen11093(page, at, key) {
   await marketStub11093(page);
   /* Design shots of the store only: the throwaway board's subscription banner and the App Store badge are not the design. */
   await page.addStyleTag({ content: '#conn, .asb, .asb-close, #sbadge { display: none !important; }' });
-  await page.click('#new-agent', { timeout: 5000 });
-  await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+  await marketEnter11471(page);
   await page.waitForSelector('#mk-list .mk-pic', { state: 'visible', timeout: 8000 });
   if (at === 'team') {
     await page.click('#mk-list .mk-tile[data-key="' + (key || 'month-end-close') + '"]', { timeout: 5000 });
@@ -287,8 +323,7 @@ async function storeState11166(page, which) {
     team: { key: 'website', label: 'Website Team', purpose: 'Plans, writes and builds your website, then keeps it working.', lead: 'lead', workflow: null },
     members: [{ slot: 'lead', title: 'Website Lead', name: 'Kieran', focus: ['Sets the brief and reviews the work.'] }, { slot: 'design', title: 'Web Designer', name: 'Talia', focus: ['Designs the pages.'] }] }) }).catch(() => {}));
   await page.addStyleTag({ content: '#conn, .asb, .asb-close, #sbadge { display: none !important; }' });
-  await page.click('#new-agent', { timeout: 5000 });
-  await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
+  await marketEnter11471(page);
   if (which === 'fail') { await page.waitForSelector('#mk-msg-act', { state: 'visible', timeout: 8000 }); return; }
   await page.waitForSelector('#mk-list .mk-pic', { state: 'visible', timeout: 8000 });
   const side = which === 'empty' ? 'g:Home and family' : 'g:Technology';
@@ -4005,6 +4040,15 @@ const SCREENS = [
   } },
   /* kosmos#11093: the marketplace as a store, with the real catalogue's teams and their #9792 art: Discover from the top,
      two further screens down it, and Month-End Close's page with its agents. */
+  /* kosmos#11471: Josh's marketplace changes: no chooser, a Teams | Single agents switch, one-word categories, Import. */
+  { name: 'mk11471-discover', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, ''); } },
+  { name: 'mk11471-singles', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'singles'); } },
+  { name: 'mk11471-teamcat', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'teamcat'); } },
+  { name: 'mk11471-single', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'single'); } },
+  { name: 'mk11471-singlecat', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'singlecat'); } },
+  { name: 'mk11471-every', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'every'); } },
+  { name: 'mk11471-setup', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'setup'); } },
+  { name: 'mk11471-role', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => { await store11471(page, 'role'); } },
   { name: 'store-discover', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => { await marketOpen11093(page); } },
   { name: 'store-shelves', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
     await marketOpen11093(page); await marketScroll11093(page, '#mk-list [data-shelf="staff"]');

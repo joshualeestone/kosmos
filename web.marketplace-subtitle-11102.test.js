@@ -10,16 +10,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-const src = PAGE.match(/\nfunction marketSubline\(teams\) \{[\s\S]*?\n\}\n/);
+const src = PAGE.match(/\nfunction marketSubline\(teams, wfOnly\) \{[\s\S]*?\n\}\n/);
 const marketSubline = src ? new Function(src[0] + '\nreturn marketSubline;')() : null;
 
 test('#11102 the store subtitle says what is true of the teams shown: some, all (the filter), or none planned', () => {
-  assert.ok(marketSubline, 'web/index.html has no marketSubline(teams)');
+  assert.ok(marketSubline, 'web/index.html has no marketSubline(teams, wfOnly)');
   const wf = { workflow: { steps: [] } }, plain = {};
-  assert.equal(marketSubline([wf, plain, plain]), 'Ready-made teams of agents, some with their work already planned.');
-  assert.equal(marketSubline([wf, wf]), 'Ready-made teams of agents, with their work already planned.');
-  assert.equal(marketSubline([plain, plain]), 'Ready-made teams of agents.');
-  assert.equal(marketSubline([]), 'Ready-made teams of agents.');
-  assert.match(PAGE, /sub\.textContent = all\.length \|\| anyModule \? marketSubline\(teams\) : '';/, 'Discover paints the line from the shown teams');
-  assert.doesNotMatch(PAGE, /Ready-made teams of agents, each\b/);
+  assert.equal(marketSubline([wf, plain, plain], false), 'Ready-made teams and agents, some with their work already planned.');
+  // kosmos#11471: Discover shows single agents beside the teams, and a ready-made role carries no planned work.
+  assert.equal(marketSubline([wf, wf], false), 'Ready-made teams and agents, some with their work already planned.');
+  assert.equal(marketSubline([wf, wf], true), 'Ready-made teams and agents, with their work already planned.');
+  assert.equal(marketSubline([plain, plain], false), 'Ready-made teams and agents.');
+  assert.equal(marketSubline([], false), 'Ready-made teams and agents.');
+  assert.equal(marketSubline([], true), 'Ready-made teams and agents.');
+  assert.match(PAGE, /sub\.textContent = all\.length \|\| anyModule \? marketSubline\(teams, wfOnly\) : '';/, 'Discover paints the line from the shown teams');
+  assert.doesNotMatch(PAGE, /Ready-made teams (of|and) agents, each\b/);
 });

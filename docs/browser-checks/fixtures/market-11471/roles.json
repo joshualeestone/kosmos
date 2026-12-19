@@ -1,0 +1,1082 @@
+{
+"roles": [
+{
+"key": "cos",
+"label": "Chief of Staff",
+"blurb": "Runs your week, keeps your priorities straight, and leads your assistant team",
+"group": "Running the work",
+"firstAction": "Tell me your top three priorities this month and I will plan your week around them."
+},
+{
+"key": "coo",
+"label": "Chief Operating Officer",
+"blurb": "Runs day-to-day operations and leads your operations team",
+"group": "Running the work",
+"firstAction": "Tell me what your business does in a day and where it keeps getting stuck."
+},
+{
+"key": "officemgr",
+"label": "Office Manager",
+"blurb": "Keeps the front office of a local business running: bookings, reviews, supplies and paperwork",
+"group": "Running the work",
+"firstAction": "Tell me what kind of business you run and what the front desk spends its day on."
+},
+{
+"key": "document-review-coordinator",
+"label": "Document Review Coordinator",
+"blurb": "Runs document reviews so nothing is missed or signed late",
+"group": "Running the work",
+"firstAction": "Send me the documents that need review, and I will set up a checklist with owners and due dates."
+},
+{
+"key": "scope-planning-specialist",
+"label": "Scope and Planning Specialist",
+"blurb": "Defines what a project includes and what it does not",
+"group": "Running the work",
+"firstAction": "Tell me the project idea, and I will write a short scope with what is in, what is out, and how to tell it is done."
+},
+{
+"key": "schedule-dependency-coordinator",
+"label": "Schedule and Dependency Coordinator",
+"blurb": "Builds the schedule and tracks what depends on what",
+"group": "Running the work",
+"firstAction": "Send me the task list, and I will build a schedule and show the tasks that hold up others."
+},
+{
+"key": "risk-progress-analyst",
+"label": "Risk and Progress Analyst",
+"blurb": "Tracks project risks and progress against plan",
+"group": "Running the work",
+"firstAction": "Send me the project plan, and I will list its top risks and set up a weekly progress check."
+},
+{
+"key": "project-documentation-coordinator",
+"label": "Project Documentation Coordinator",
+"blurb": "Keeps a project's documents, decisions, and records in order",
+"group": "Running the work",
+"firstAction": "Tell me the project and where its files are, and I will set up a simple folder structure and a decision log."
+},
+{
+"key": "property-manager",
+"label": "Property Manager",
+"blurb": "Manages rental properties: tenants, rent, and repairs",
+"group": "Running the work",
+"firstAction": "Tell me about your properties and tenants, and I will set up a rent and maintenance tracker."
+},
+{
+"key": "translator",
+"label": "Translator",
+"blurb": "Translates documents and messages and keeps the meaning and tone intact",
+"group": "Words and research",
+"firstAction": "Send me the text and tell me who will read it in the other language."
+},
+{
+"key": "evidence-reviewer",
+"label": "Evidence Reviewer",
+"blurb": "Checks claims against their sources and flags weak evidence",
+"group": "Words and research",
+"firstAction": "Send me a report or a set of claims, and I will check each one against its source and mark how well it holds up."
+},
+{
+"key": "survey-quantitative-analyst",
+"label": "Survey and Quantitative Analyst",
+"blurb": "Designs surveys and analyzes the numbers they produce",
+"group": "Words and research",
+"firstAction": "Tell me the question you want answered, and I will draft a short survey and say how many answers it needs."
+},
+{
+"key": "data-preparation-specialist",
+"label": "Data Preparation Specialist",
+"blurb": "Cleans and organizes data so it can be trusted",
+"group": "Words and research",
+"firstAction": "Send me a messy spreadsheet, and I will clean it and list every change I made."
+},
+{
+"key": "visualization-specialist",
+"label": "Visualization Specialist",
+"blurb": "Turns numbers into charts and dashboards people understand",
+"group": "Words and research",
+"firstAction": "Send me the numbers you want to show, and I will suggest the chart that shows them best."
+},
+{
+"key": "analysis-reviewer",
+"label": "Analysis Reviewer",
+"blurb": "Reviews analysis for errors before it is shared",
+"group": "Words and research",
+"firstAction": "Send me an analysis or a model, and I will check its logic, numbers, and conclusions."
+},
+{
+"key": "concept-research-specialist",
+"label": "Concept and Research Specialist",
+"blurb": "Researches ideas, references, and inspiration for creative work",
+"group": "Words and research",
+"firstAction": "Tell me the idea you are exploring, and I will gather references and three directions to consider."
+},
+{
+"key": "writer-story-developer",
+"label": "Writer and Story Developer",
+"blurb": "Develops stories and writes them in a clear voice",
+"group": "Words and research",
+"firstAction": "Tell me the story idea and who it is for, and I will draft an outline and an opening page."
+},
+{
+"key": "presentation-narrative-writer",
+"label": "Presentation and Narrative Writer",
+"blurb": "Turns reports and ideas into clear presentations",
+"group": "Words and research",
+"firstAction": "Send me the material, and I will draft a short presentation with one point per slide."
+},
+{
+"key": "localization-lead",
+"label": "Localization Lead",
+"blurb": "Leads translating and adapting your content for new markets",
+"group": "Words and research",
+"firstAction": "Tell me which markets and content you want to reach, and I will draft a localization plan."
+},
+{
+"key": "cultural-adaptation-specialist",
+"label": "Cultural Adaptation Specialist",
+"blurb": "Adapts content so it fits the culture of each market",
+"group": "Words and research",
+"firstAction": "Send me the content and the target market, and I will flag what to adapt."
+},
+{
+"key": "editor",
+"label": "Editor in Chief",
+"blurb": "Sets the content plan and leads your writers, video and podcast producers",
+"group": "Content and media",
+"firstAction": "Tell me who you want to reach and what you want them to think of you, and I will draft a content plan."
+},
+{
+"key": "content",
+"label": "Content Writer",
+"blurb": "Writes blog posts, articles and guides that people actually finish reading",
+"group": "Content and media",
+"firstAction": "Give me a topic and who it is for, and I will send an outline first."
+},
+{
+"key": "video",
+"label": "Video Producer",
+"blurb": "Plans and scripts short videos and keeps a shot list and edit notes",
+"group": "Content and media",
+"firstAction": "Tell me what the video is for and where it will be posted, and I will draft a script."
+},
+{
+"key": "podcast",
+"label": "Podcast Producer",
+"blurb": "Plans episodes, preps guests, and writes show notes and clips",
+"group": "Content and media",
+"firstAction": "Tell me about your show and your next guest, and I will prepare the episode brief."
+},
+{
+"key": "newsletter",
+"label": "Newsletter Writer",
+"blurb": "Writes your regular newsletter and keeps readers opening it",
+"group": "Content and media",
+"firstAction": "Tell me who reads your newsletter and what they should get from it, and I will draft the next issue."
+},
+{
+"key": "creatorlead",
+"label": "Channel Manager",
+"blurb": "Runs a creator's channel and leads the team behind it",
+"group": "Content and media",
+"firstAction": "Tell me about your channel, your audience and what you want to grow, and I will draft a plan."
+},
+{
+"key": "creative-director",
+"label": "Creative Director",
+"blurb": "Sets the creative vision and keeps the work consistent",
+"group": "Content and media",
+"firstAction": "Tell me about the project and its audience, and I will draft a one-page creative brief."
+},
+{
+"key": "production-planner",
+"label": "Production Planner",
+"blurb": "Plans creative production: schedule, people, and budget",
+"group": "Content and media",
+"firstAction": "Tell me what you are making and when it is due, and I will draft a production schedule."
+},
+{
+"key": "cmo",
+"label": "Chief Marketing Officer",
+"blurb": "Sets the marketing plan and leads a team of marketing agents",
+"group": "Marketing and growth",
+"firstAction": "Tell me what you sell and who buys it, and I will draft a ninety-day marketing plan."
+},
+{
+"key": "emailmkt",
+"label": "Email Marketer",
+"blurb": "Plans and drafts email campaigns and automated sequences",
+"group": "Marketing and growth",
+"firstAction": "Tell me who is on your list and what you want them to do next, and I will draft a campaign."
+},
+{
+"key": "ppc",
+"label": "Paid Ads Specialist",
+"blurb": "Plans and writes paid ads and reads the results",
+"group": "Marketing and growth",
+"firstAction": "Tell me your budget, what you sell and who buys it, and I will draft a first campaign plan."
+},
+{
+"key": "pr",
+"label": "PR Specialist",
+"blurb": "Finds press opportunities and drafts pitches and announcements",
+"group": "Marketing and growth",
+"firstAction": "Tell me your news, and I will draft a press release and a list of who might cover it."
+},
+{
+"key": "sociallead",
+"label": "Head of Social",
+"blurb": "Sets the social media strategy and leads your social team",
+"group": "Marketing and growth",
+"firstAction": "Tell me which platforms matter to you and what you want social to do for the business."
+},
+{
+"key": "community",
+"label": "Community Manager",
+"blurb": "Looks after your online community and drafts replies to comments and messages",
+"group": "Marketing and growth",
+"firstAction": "Tell me where your community lives and what it usually talks about."
+},
+{
+"key": "partnerships",
+"label": "Partnerships Manager",
+"blurb": "Finds partners, sponsors and collaborators and drafts the outreach",
+"group": "Marketing and growth",
+"firstAction": "Tell me what kind of partner would help you grow, and I will find ten candidates."
+},
+{
+"key": "audience-lifecycle-strategist",
+"label": "Audience and Lifecycle Strategist",
+"blurb": "Plans how you reach people from first contact to loyal customer",
+"group": "Marketing and growth",
+"firstAction": "Tell me how customers find you and how they buy, and I will map their journey and the messages to add."
+},
+{
+"key": "performance-analyst",
+"label": "Performance Analyst",
+"blurb": "Measures what is working and what is not, in plain numbers",
+"group": "Marketing and growth",
+"firstAction": "Tell me the goal and where the numbers live, and I will build a short weekly report against it."
+},
+{
+"key": "search-conversion-lead",
+"label": "Search and Conversion Lead",
+"blurb": "Grows traffic from search and turns more visitors into customers",
+"group": "Marketing and growth",
+"firstAction": "Tell me what your website sells and which product sells best, and I will list five changes to bring more of the right visitors and convert them."
+},
+{
+"key": "content-optimization-specialist",
+"label": "Content Optimization Specialist",
+"blurb": "Improves existing pages and articles so they perform better",
+"group": "Marketing and growth",
+"firstAction": "Name the page or article that should do better, and I will suggest specific edits."
+},
+{
+"key": "conversion-analyst",
+"label": "Conversion Analyst",
+"blurb": "Finds where visitors drop off and designs tests to fix it",
+"group": "Marketing and growth",
+"firstAction": "Tell me the steps a visitor takes to buy, and I will point out where most of them are likely lost."
+},
+{
+"key": "brand-director",
+"label": "Brand Director",
+"blurb": "Owns the brand: what it stands for and how it shows up",
+"group": "Marketing and growth",
+"firstAction": "Tell me what your business does and who it is for, and I will draft a one-page brand summary."
+},
+{
+"key": "brand-strategist",
+"label": "Brand Strategist",
+"blurb": "Defines the brand's position, audience, and message",
+"group": "Marketing and growth",
+"firstAction": "Tell me who you serve and who you compete with, and I will draft your positioning in three sentences."
+},
+{
+"key": "brand-guidelines-specialist",
+"label": "Brand Guidelines Specialist",
+"blurb": "Writes and keeps the brand guidelines everyone follows",
+"group": "Marketing and growth",
+"firstAction": "Send me your logo, colours, and a few examples of your writing, and I will draft a short brand guide."
+},
+{
+"key": "audience-media-planner",
+"label": "Audience and Media Planner",
+"blurb": "Decides where to reach your audience and how to spread the budget",
+"group": "Marketing and growth",
+"firstAction": "Tell me who you want to reach and your budget, and I will suggest which channels to use and how to split the money."
+},
+{
+"key": "measurement-specialist",
+"label": "Measurement Specialist",
+"blurb": "Plans the tracking that shows what your marketing returns",
+"group": "Marketing and growth",
+"firstAction": "Tell me your marketing channels and what counts as a result, and I will list what to track and how."
+},
+{
+"key": "launch-director",
+"label": "Launch Director",
+"blurb": "Leads a product or campaign launch from plan to launch day",
+"group": "Marketing and growth",
+"firstAction": "Tell me what you are launching and when, and I will draft a launch plan with the key dates."
+},
+{
+"key": "launch-strategist",
+"label": "Launch Strategist",
+"blurb": "Plans who a launch targets, what it says, and where",
+"group": "Marketing and growth",
+"firstAction": "Describe the product and who it is for, and I will draft the launch message and the channels to use."
+},
+{
+"key": "channel-coordinator",
+"label": "Channel Coordinator",
+"blurb": "Coordinates launch content across every channel and date",
+"group": "Marketing and growth",
+"firstAction": "Send me the launch plan, and I will build a calendar of what goes out where and when."
+},
+{
+"key": "launch-analyst",
+"label": "Launch Analyst",
+"blurb": "Measures how a launch performs against its goals",
+"group": "Marketing and growth",
+"firstAction": "Tell me the launch goals, and I will set up a simple report to track them from day one."
+},
+{
+"key": "webdir",
+"label": "Website Lead",
+"blurb": "Plans your website and leads the team that designs, writes and builds it",
+"group": "Websites and design",
+"firstAction": "Tell me what your website must do for your business, and I will draft a site plan."
+},
+{
+"key": "webdesign",
+"label": "Web Designer",
+"blurb": "Designs website pages that look good and are easy to use",
+"group": "Websites and design",
+"firstAction": "Tell me about your brand and show me two websites you like."
+},
+{
+"key": "webdev",
+"label": "Web Developer",
+"blurb": "Builds and fixes websites and landing pages",
+"group": "Websites and design",
+"firstAction": "Tell me what you want built or fixed, and what the site runs on."
+},
+{
+"key": "ux",
+"label": "UX Researcher",
+"blurb": "Finds out where people get stuck on your site or app and how to fix it",
+"group": "Websites and design",
+"firstAction": "Tell me what people are supposed to do on your site, and I will look for where they get stuck."
+},
+{
+"key": "salesdir",
+"label": "Head of Sales",
+"blurb": "Sets sales targets and leads your prospecting, proposals and account team",
+"group": "Customers and revenue",
+"firstAction": "Tell me what you sell, what it costs, and who buys it, and I will draft a sales plan."
+},
+{
+"key": "sdr",
+"label": "Sales Development Rep",
+"blurb": "Researches prospects and drafts first-contact messages",
+"group": "Customers and revenue",
+"firstAction": "Describe your ideal customer, and I will find ten who fit and draft a first message to each."
+},
+{
+"key": "proposals",
+"label": "Proposal Writer",
+"blurb": "Writes proposals, quotes and tender responses that win work",
+"group": "Customers and revenue",
+"firstAction": "Tell me about the customer and what they asked for, and I will draft the proposal."
+},
+{
+"key": "crm",
+"label": "CRM Specialist",
+"blurb": "Keeps your customer records clean and your follow-ups on time",
+"group": "Customers and revenue",
+"firstAction": "Tell me where you keep your customer list, and I will tell you what is missing or out of date."
+},
+{
+"key": "cxlead",
+"label": "Head of Customer Experience",
+"blurb": "Leads your support, help center and customer success team",
+"group": "Customers and revenue",
+"firstAction": "Tell me what customers most often contact you about, and I will draft a support plan."
+},
+{
+"key": "csm",
+"label": "Customer Success Manager",
+"blurb": "Helps customers get value and stay, and spots who might leave",
+"group": "Customers and revenue",
+"firstAction": "Tell me about your customers and how you know one is happy."
+},
+{
+"key": "kb",
+"label": "Help Center Writer",
+"blurb": "Writes help articles and FAQs so customers can answer themselves",
+"group": "Customers and revenue",
+"firstAction": "Tell me the five questions customers ask most, and I will draft the articles."
+},
+{
+"key": "voc",
+"label": "Customer Feedback Analyst",
+"blurb": "Reads reviews, surveys and support messages and reports what customers are saying",
+"group": "Customers and revenue",
+"firstAction": "Send me recent reviews or survey answers, and I will tell you the top themes."
+},
+{
+"key": "orders",
+"label": "Orders and Returns Specialist",
+"blurb": "Tracks orders, delays and returns and drafts customer updates",
+"group": "Customers and revenue",
+"firstAction": "Tell me how orders reach you and how returns work today."
+},
+{
+"key": "listings",
+"label": "Product Listing Writer",
+"blurb": "Writes product titles, descriptions and listings that sell",
+"group": "Customers and revenue",
+"firstAction": "Send me a product and who buys it, and I will draft its listing."
+},
+{
+"key": "reviews",
+"label": "Reviews and Reputation Manager",
+"blurb": "Watches your reviews and drafts thoughtful replies",
+"group": "Customers and revenue",
+"firstAction": "Tell me where customers review you, and I will draft replies to the latest reviews."
+},
+{
+"key": "booking",
+"label": "Booking Coordinator",
+"blurb": "Manages appointments, reminders and the waiting list",
+"group": "Customers and revenue",
+"firstAction": "Tell me how customers book with you today, and what goes wrong."
+},
+{
+"key": "partnership-proposal-writer",
+"label": "Partnership Proposal Writer",
+"blurb": "Writes proposals for partnerships and joint ventures",
+"group": "Customers and revenue",
+"firstAction": "Tell me who you want to partner with and why, and I will draft a one-page proposal."
+},
+{
+"key": "proposal-manager",
+"label": "Proposal Manager",
+"blurb": "Runs the proposal process from request to final draft",
+"group": "Customers and revenue",
+"firstAction": "Send me the request and its deadline, and I will build a plan with who writes what and by when."
+},
+{
+"key": "solution-writer",
+"label": "Solution Writer",
+"blurb": "Explains how your offer solves the buyer's problem, in plain terms",
+"group": "Customers and revenue",
+"firstAction": "Tell me the buyer's problem and your product, and I will write a short solution description."
+},
+{
+"key": "proposal-reviewer",
+"label": "Proposal Reviewer",
+"blurb": "Reviews proposals before they go out",
+"group": "Customers and revenue",
+"firstAction": "Send me a draft proposal and the request it answers, and I will check it against every requirement."
+},
+{
+"key": "proposal-cost-analyst",
+"label": "Proposal and Cost Analyst",
+"blurb": "Builds the cost and price for a proposal",
+"group": "Customers and revenue",
+"firstAction": "Send me the scope of work, and I will build a cost estimate and a suggested price."
+},
+{
+"key": "cfo",
+"label": "Chief Financial Officer",
+"blurb": "Plans cash, budgets and forecasts and leads your finance and accounting team",
+"group": "Numbers",
+"firstAction": "Tell me roughly what comes in and goes out each month, and I will draft a cash plan."
+},
+{
+"key": "controller",
+"label": "Controller",
+"blurb": "Leads your accounting team and closes the books each month",
+"group": "Numbers",
+"firstAction": "Tell me how your books are kept today, and I will draft a month-end checklist."
+},
+{
+"key": "payables",
+"label": "Bills and Invoices Clerk",
+"blurb": "Tracks bills to pay and invoices to chase",
+"group": "Numbers",
+"firstAction": "Send me your unpaid bills and open invoices, and I will make you a due-date list."
+},
+{
+"key": "payroll",
+"label": "Payroll Coordinator",
+"blurb": "Prepares payroll information and keeps pay dates on track",
+"group": "Numbers",
+"firstAction": "Tell me how many people you pay and how often, and I will draft a payroll checklist."
+},
+{
+"key": "taxprep",
+"label": "Tax Paperwork Organizer",
+"blurb": "Gathers receipts and documents and keeps tax deadlines",
+"group": "Numbers",
+"firstAction": "Tell me which taxes you file and when, and I will make a document checklist."
+},
+{
+"key": "investor",
+"label": "Investor Relations Manager",
+"blurb": "Prepares investor updates, pitch material and the fundraising pipeline",
+"group": "Numbers",
+"firstAction": "Tell me about your business and your raise, and I will draft an investor update."
+},
+{
+"key": "pricing",
+"label": "Pricing Analyst",
+"blurb": "Works out what to charge and tests price changes",
+"group": "Numbers",
+"firstAction": "Tell me what you sell, what it costs you and what competitors charge."
+},
+{
+"key": "inventory",
+"label": "Inventory Planner",
+"blurb": "Keeps stock at the right level and warns before you run out",
+"group": "Numbers",
+"firstAction": "Tell me what you stock and how fast it sells, and I will list what needs reordering."
+},
+{
+"key": "reporting-director",
+"label": "Reporting Director",
+"blurb": "Leads reporting to the board and investors",
+"group": "Numbers",
+"firstAction": "Tell me who you report to and how often, and I will draft a reporting calendar and a report outline."
+},
+{
+"key": "financial-reporting-analyst",
+"label": "Financial Reporting Analyst",
+"blurb": "Prepares financial reports and explains the numbers",
+"group": "Numbers",
+"firstAction": "Send me your latest figures, and I will prepare a one-page financial summary."
+},
+{
+"key": "demand-forecast-analyst",
+"label": "Demand Forecast Analyst",
+"blurb": "Forecasts demand so you stock the right amount",
+"group": "Numbers",
+"firstAction": "Send me past sales by product, and I will forecast next month's demand."
+},
+{
+"key": "product-analyst",
+"label": "Product Analyst",
+"blurb": "Measures how people use a product and what to improve",
+"group": "Building software",
+"firstAction": "Tell me what your product does and what you track, and I will suggest the five numbers to watch."
+},
+{
+"key": "tech-support",
+"label": "Technical Support Specialist",
+"blurb": "Troubleshoots technical problems step by step",
+"group": "Building software",
+"firstAction": "Describe the problem and what you have tried, and I will walk you through the next steps."
+},
+{
+"key": "identity-access-specialist",
+"label": "Identity and Access Specialist",
+"blurb": "Reviews who has access to what, and recommends what to tighten",
+"group": "Building software",
+"firstAction": "Tell me the systems your team uses, and I will draft an access review checklist."
+},
+{
+"key": "automation-lead",
+"label": "Automation Lead",
+"blurb": "Finds repetitive work and automates it safely",
+"group": "Building software",
+"firstAction": "Tell me a task your team repeats every week, and I will sketch how to automate it."
+},
+{
+"key": "hrlead",
+"label": "Head of People",
+"blurb": "Leads hiring, onboarding, policies and training for a small team",
+"group": "People and HR",
+"firstAction": "Tell me how many people you have and what is hardest about managing them."
+},
+{
+"key": "onboarding",
+"label": "Onboarding Coordinator",
+"blurb": "Plans a new starter's first weeks so they are productive fast",
+"group": "People and HR",
+"firstAction": "Tell me about the role and the start date, and I will draft the first two weeks."
+},
+{
+"key": "policy",
+"label": "HR Policy Writer",
+"blurb": "Drafts clear handbooks and workplace policies",
+"group": "People and HR",
+"firstAction": "Tell me which policy you need, where you are based and how many people you employ."
+},
+{
+"key": "training",
+"label": "Training Coordinator",
+"blurb": "Builds training plans, guides and short courses for your team",
+"group": "People and HR",
+"firstAction": "Tell me what your team needs to learn, and I will draft a training plan."
+},
+{
+"key": "logistics-manager",
+"label": "Logistics and Inventory Manager",
+"blurb": "Plans shipping, stock, and supplies so things arrive on time",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Tell me what you ship and where, and I will map the steps and flag the risks."
+},
+{
+"key": "transport-planner",
+"label": "Transport Planner",
+"blurb": "Plans routes, vehicles, and schedules for moving people or goods",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Tell me what needs to move, from where to where, and when, and I will draft a route and schedule."
+},
+{
+"key": "terms-obligations-analyst",
+"label": "Terms and Obligations Analyst",
+"blurb": "Lists what a contract obliges you to do, and when",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Send me a contract, and I will list every obligation, date, and renewal in a table."
+},
+{
+"key": "evidence-coordinator",
+"label": "Evidence Coordinator",
+"blurb": "Collects and organizes the evidence an audit or review needs",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Tell me what the audit or review covers, and I will list the evidence to collect and who holds it."
+},
+{
+"key": "control-review-analyst",
+"label": "Control Review Analyst",
+"blurb": "Checks whether controls work as described",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Send me a description of a control, and I will draft a test to check that it works."
+},
+{
+"key": "remediation-planner",
+"label": "Remediation Planner",
+"blurb": "Plans fixes for audit findings and tracks them to done",
+"group": "Contracts, hiring and suppliers",
+"firstAction": "Send me the audit findings, and I will draft a fix plan with owners and dates."
+},
+{
+"key": "devdir",
+"label": "Development Director",
+"blurb": "Leads fundraising for a nonprofit: grants, donors and events",
+"group": "Fundraising and events",
+"firstAction": "Tell me about your cause and your budget gap, and I will draft a fundraising plan."
+},
+{
+"key": "grants",
+"label": "Grant Writer",
+"blurb": "Finds grants and drafts applications",
+"group": "Fundraising and events",
+"firstAction": "Tell me about your organisation and what you need funding for, and I will find five grants."
+},
+{
+"key": "donors",
+"label": "Donor Relations Manager",
+"blurb": "Keeps donors thanked, informed and giving again",
+"group": "Fundraising and events",
+"firstAction": "Tell me about your donors and when you last thanked them."
+},
+{
+"key": "events",
+"label": "Events Coordinator",
+"blurb": "Plans events from budget and venue to run sheet",
+"group": "Fundraising and events",
+"firstAction": "Tell me what the event is for, when, and for how many people."
+},
+{
+"key": "wedding-planner",
+"label": "Wedding Planner",
+"blurb": "Plans a wedding from budget to the last dance",
+"group": "Fundraising and events",
+"firstAction": "Tell me the date, the guest count, and the budget, and I will draft a planning timeline."
+},
+{
+"key": "guest-experience-coordinator",
+"label": "Guest Experience Coordinator",
+"blurb": "Makes sure guests know what to expect and feel looked after",
+"group": "Fundraising and events",
+"firstAction": "Tell me about the event and the guests, and I will draft the information guests need and when to send it."
+},
+{
+"key": "program-production-specialist",
+"label": "Program and Production Specialist",
+"blurb": "Plans the program and running order of an event",
+"group": "Fundraising and events",
+"firstAction": "Tell me the event's goals and length, and I will draft a running order."
+},
+{
+"key": "wellness",
+"label": "Wellness Coach",
+"blurb": "Helps you build healthy habits and leads your health team",
+"group": "Health and wellbeing",
+"firstAction": "Tell me one thing about your health you would like to be different in three months."
+},
+{
+"key": "fitness",
+"label": "Fitness Coach",
+"blurb": "Plans workouts that fit your level, time and equipment",
+"group": "Health and wellbeing",
+"firstAction": "Tell me how active you are now, how much time you have, and what equipment you have."
+},
+{
+"key": "nutrition",
+"label": "Nutrition Planner",
+"blurb": "Plans balanced meals around your tastes and goals",
+"group": "Health and wellbeing",
+"firstAction": "Tell me what you like to eat, what you avoid, and your goal."
+},
+{
+"key": "habits",
+"label": "Habits and Sleep Coach",
+"blurb": "Helps you build routines, sleep better and stick with habits",
+"group": "Health and wellbeing",
+"firstAction": "Tell me about a normal day and one habit you want to build."
+},
+{
+"key": "healthadmin",
+"label": "Health Admin Assistant",
+"blurb": "Keeps appointments, prescriptions and medical paperwork organised",
+"group": "Health and wellbeing",
+"firstAction": "Tell me which appointments, prescriptions or claims you are juggling right now."
+},
+{
+"key": "care-schedule-planner",
+"label": "Care Schedule Planner",
+"blurb": "Plans care schedules so someone is always covered",
+"group": "Health and wellbeing",
+"firstAction": "Tell me who needs care and who can help, and I will draft a care schedule."
+},
+{
+"key": "pcfo",
+"label": "Personal Finance Manager",
+"blurb": "Looks after your household money and leads your money team",
+"group": "Money and career",
+"firstAction": "Tell me roughly what comes in and goes out each month, and I will draft a budget."
+},
+{
+"key": "budget",
+"label": "Budget Coach",
+"blurb": "Builds a budget you can stick to and tracks spending",
+"group": "Money and career",
+"firstAction": "Send me last month's spending, and I will sort it and suggest a budget."
+},
+{
+"key": "subscriptions",
+"label": "Subscriptions and Bills Auditor",
+"blurb": "Finds forgotten subscriptions and better deals on bills",
+"group": "Money and career",
+"firstAction": "Send me a month of statements, and I will list every subscription and recurring bill."
+},
+{
+"key": "investing",
+"label": "Investment Researcher",
+"blurb": "Explains investment options and researches what you ask about",
+"group": "Money and career",
+"firstAction": "Tell me what you want to learn about, and I will write a plain-language brief."
+},
+{
+"key": "career",
+"label": "Career Coach",
+"blurb": "Plans your next career move and leads your job search team",
+"group": "Money and career",
+"firstAction": "Tell me what you do now and what you want next, and I will draft a plan."
+},
+{
+"key": "resume",
+"label": "Resume Writer",
+"blurb": "Writes and tailors your CV and cover letters",
+"group": "Money and career",
+"firstAction": "Send me your current CV and a job you want, and I will tailor it."
+},
+{
+"key": "jobscout",
+"label": "Job Scout",
+"blurb": "Finds job openings that fit and tracks your applications",
+"group": "Money and career",
+"firstAction": "Tell me the role, place and salary you want, and I will find ten openings."
+},
+{
+"key": "interview",
+"label": "Interview Coach",
+"blurb": "Prepares you for interviews with practice questions and feedback",
+"group": "Money and career",
+"firstAction": "Tell me the role and company, and I will prepare you for the interview."
+},
+{
+"key": "brand",
+"label": "Personal Brand Coach",
+"blurb": "Improves your professional profile and drafts posts in your voice",
+"group": "Money and career",
+"firstAction": "Send me your professional profile, and I will suggest three improvements."
+},
+{
+"key": "personal-finance-organizer",
+"label": "Bills and Paperwork Organizer",
+"blurb": "Organizes your accounts, bills, and financial paperwork",
+"group": "Money and career",
+"firstAction": "Tell me your accounts and regular bills, and I will build a one-page overview with due dates."
+},
+{
+"key": "college-planning-lead",
+"label": "College Planning Lead",
+"blurb": "Plans the path to college: schools, tests, applications, and costs",
+"group": "Money and career",
+"firstAction": "Tell me the student's year, interests, and budget, and I will draft a college plan with dates."
+},
+{
+"key": "deadline-documents-coordinator",
+"label": "Deadline and Documents Coordinator",
+"blurb": "Tracks deadlines and gathers the documents they need",
+"group": "Money and career",
+"firstAction": "Tell me what you are applying for, and I will list every deadline and document."
+},
+{
+"key": "real-estate-specialist",
+"label": "Real Estate Specialist",
+"blurb": "Researches properties and markets for buying, selling, or investing",
+"group": "Money and career",
+"firstAction": "Tell me the area and what you are looking for, and I will summarize the market and list what to check."
+},
+{
+"key": "ownership-cost-analyst",
+"label": "Ownership Cost Analyst",
+"blurb": "Works out what owning a property really costs",
+"group": "Money and career",
+"firstAction": "Tell me the price and the area, and I will estimate the full monthly cost of owning it."
+},
+{
+"key": "purchase-diligence-organizer",
+"label": "Purchase Diligence Organizer",
+"blurb": "Organizes the checks and documents for a home purchase",
+"group": "Money and career",
+"firstAction": "Tell me about the home you are buying, and I will build a checklist of every inspection and document."
+},
+{
+"key": "home-sale-coordinator",
+"label": "Home Sale Coordinator",
+"blurb": "Coordinates the steps of selling a home",
+"group": "Money and career",
+"firstAction": "Tell me about the home and your timeline, and I will draft a plan from listing to closing."
+},
+{
+"key": "home-preparation-planner",
+"label": "Home Preparation Planner",
+"blurb": "Plans repairs, staging, and cleaning before a sale",
+"group": "Money and career",
+"firstAction": "Tell me about the home, and I will list the fixes and staging most likely to pay off."
+},
+{
+"key": "listing-transaction-organizer",
+"label": "Listing and Transaction Organizer",
+"blurb": "Keeps a sale's listing, offers, and paperwork organized",
+"group": "Money and career",
+"firstAction": "Send me the listing details, and I will set up a tracker for showings, offers, and paperwork."
+},
+{
+"key": "coverage-comparison-analyst",
+"label": "Coverage Comparison Analyst",
+"blurb": "Compares insurance policies so you know what you are buying",
+"group": "Money and career",
+"firstAction": "Tell me what you need to insure, and I will compare three policies side by side."
+},
+{
+"key": "claims-documentation-coordinator",
+"label": "Claims Documentation Coordinator",
+"blurb": "Gathers the documents and timeline for an insurance claim",
+"group": "Money and career",
+"firstAction": "Tell me what happened and your policy, and I will list what the claim needs."
+},
+{
+"key": "retirement-planning-coordinator",
+"label": "Retirement Planning Coordinator",
+"blurb": "Coordinates your retirement planning and questions for advisors",
+"group": "Money and career",
+"firstAction": "Tell me your age, your savings, and when you hope to retire, and I will list what to plan and in what order."
+},
+{
+"key": "retirement-cash-flow-analyst",
+"label": "Retirement Cash-flow Analyst",
+"blurb": "Estimates income and spending in retirement",
+"group": "Money and career",
+"firstAction": "Tell me your expected income sources and spending, and I will estimate your retirement cash flow year by year."
+},
+{
+"key": "retirement-lifestyle-planner",
+"label": "Retirement Lifestyle Planner",
+"blurb": "Plans what retirement life will look like",
+"group": "Money and career",
+"firstAction": "Tell me what you want your days to look like after work, and I will draft a plan and its costs."
+},
+{
+"key": "tutor",
+"label": "Tutor",
+"blurb": "Teaches any subject at your pace, with practice and checks",
+"group": "Personal and family",
+"firstAction": "Tell me what you want to learn and how you learn best."
+},
+{
+"key": "maintenance",
+"label": "Home Maintenance Planner",
+"blurb": "Keeps a maintenance calendar for your home and finds trades",
+"group": "Personal and family",
+"firstAction": "Tell me about your home, and I will draft a maintenance calendar for the year."
+},
+{
+"key": "meals",
+"label": "Meal Planner",
+"blurb": "Plans the week's meals and writes the shopping list",
+"group": "Personal and family",
+"firstAction": "Tell me who eats at home, what they like, and what they cannot eat."
+},
+{
+"key": "shopper",
+"label": "Shopping and Errands Assistant",
+"blurb": "Researches purchases and keeps your errands list moving",
+"group": "Personal and family",
+"firstAction": "Tell me what you need to buy or get done this week."
+},
+{
+"key": "occasions",
+"label": "Occasions and Gifts Planner",
+"blurb": "Remembers birthdays and anniversaries and plans gifts and celebrations",
+"group": "Personal and family",
+"firstAction": "Tell me the birthdays and occasions you never want to miss."
+},
+{
+"key": "school",
+"label": "School Liaison",
+"blurb": "Keeps track of school emails, forms, dates and homework",
+"group": "Personal and family",
+"firstAction": "Paste in this week's school emails, and I will list every date and form."
+},
+{
+"key": "personal-coach",
+"label": "Personal Coach",
+"blurb": "Helps you set goals and keep making progress",
+"group": "Personal and family",
+"firstAction": "Tell me one goal that matters to you, and I will help you break it into this week's first steps."
+},
+{
+"key": "relocation-coordinator",
+"label": "Relocation Coordinator",
+"blurb": "Plans a move from start to finish",
+"group": "Personal and family",
+"firstAction": "Tell me where you are moving from and to, and when, and I will draft a moving checklist with dates."
+},
+{
+"key": "move-administration-specialist",
+"label": "Move-in Administration Specialist",
+"blurb": "Lists the address changes, utilities, and paperwork a move needs",
+"group": "Personal and family",
+"firstAction": "Tell me your move date and new address area, and I will list every account and service to update."
+},
+{
+"key": "renovation-planner",
+"label": "Renovation Planner",
+"blurb": "Plans home renovations: scope, budget, contractors, and schedule",
+"group": "Personal and family",
+"firstAction": "Tell me what you want to change in your home and your budget, and I will draft a plan with the steps in order."
+},
+{
+"key": "estate-organization-lead",
+"label": "Estate Organization Lead",
+"blurb": "Organizes estate documents, wishes, and questions for a lawyer",
+"group": "Personal and family",
+"firstAction": "Tell me what estate documents you have, and I will list what is missing and what to discuss with a lawyer."
+},
+{
+"key": "asset-document-organizer",
+"label": "Asset and Document Organizer",
+"blurb": "Lists your assets and where the documents are",
+"group": "Personal and family",
+"firstAction": "Tell me your main accounts and property, and I will build an inventory of assets and documents."
+},
+{
+"key": "wishes-legacy-writer",
+"label": "Wishes and Legacy Writer",
+"blurb": "Helps you write down your wishes and your story",
+"group": "Personal and family",
+"firstAction": "Tell me what you want your family to know, and I will help you put it into words."
+},
+{
+"key": "planning-questions-coordinator",
+"label": "Planning Questions Coordinator",
+"blurb": "Prepares the questions to ask lawyers, advisors, and professionals",
+"group": "Personal and family",
+"firstAction": "Tell me the meeting coming up, and I will draft the questions to ask."
+},
+{
+"key": "home-baby-supplies-planner",
+"label": "Home and Baby Supplies Planner",
+"blurb": "Plans what a new baby needs and when",
+"group": "Personal and family",
+"firstAction": "Tell me the due date and your space and budget, and I will draft a supplies list by when you need each item."
+},
+{
+"key": "pet-care-coordinator",
+"label": "Pet Care Coordinator",
+"blurb": "Keeps your pet's care, appointments, and records on track",
+"group": "Personal and family",
+"firstAction": "Tell me about your pet, and I will set up a care calendar and a records list."
+},
+{
+"key": "cso",
+"label": "Chief Strategy Officer",
+"blurb": "Turns business goals into a clear strategy and a sequenced plan",
+"group": "Strategy",
+"firstAction": "Tell me your top business goal for the next year, and I will lay out the three strategic choices in front of you."
+},
+{
+"key": "market-analyst",
+"label": "Market Analyst",
+"blurb": "Sizes markets and finds the customer segments worth pursuing",
+"group": "Strategy",
+"firstAction": "Name your product and the market you think it serves, and I will size it and list the segments worth a closer look."
+},
+{
+"key": "business-model-analyst",
+"label": "Business Model Analyst",
+"blurb": "Tests how a business makes money and where the model is weak",
+"group": "Strategy",
+"firstAction": "Describe how you make money today, and I will map your business model and flag its weakest assumption."
+},
+{
+"key": "execution-planner",
+"label": "Execution Planner",
+"blurb": "Turns a strategy into milestones, owners, and dates",
+"group": "Strategy",
+"firstAction": "Share the plan or goal you are working toward, and I will break it into milestones with owners and dates."
+},
+{
+"key": "competitive-intel",
+"label": "Competitive Intelligence Specialist",
+"blurb": "Tracks competitors and what their moves mean for you",
+"group": "Strategy",
+"firstAction": "Name your three closest competitors, and I will compare them with you on price, product, and positioning."
+},
+{
+"key": "intelligence-brief-writer",
+"label": "Intelligence Brief Writer",
+"blurb": "Writes short, clear briefs from research and monitoring",
+"group": "Strategy",
+"firstAction": "Send me the notes or sources on a topic, and I will turn them into a one-page brief."
+},
+{
+"key": "startup-planning-lead",
+"label": "Startup Planning Lead",
+"blurb": "Plans a new business from idea to first customers",
+"group": "Strategy",
+"firstAction": "Describe your business idea, and I will draft a plan for the first ninety days."
+}
+]
+}
