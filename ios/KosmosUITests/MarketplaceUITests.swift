@@ -21,7 +21,7 @@ final class MarketplaceUITests: XCTestCase {
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
-        let s = XCTAttachment(screenshot: app.screenshot()); s.name = "marketplace-" + name; s.lifetime = .keepAlways; add(s)
+        let s = XCTAttachment(screenshot: app.screenshot()); s.name = "design-shot-marketplace-" + name; s.lifetime = .keepAlways; add(s)
     }
 
     func testTheMarketplaceShowsBothSidesAndAnAgentsPage() {
@@ -33,7 +33,8 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Teams"].waitForExistence(timeout: 20), "\(look): no Teams | Single agents switch")
             XCTAssertTrue(app.descendants(matching: .any)["market-item-month-end-close"].waitForExistence(timeout: 5), "\(look): the featured team is not on the first shelf")
             XCTAssertTrue(app.buttons["market-build-team"].exists || app.descendants(matching: .any)["market-build-team"].exists, "\(look): no Build my own team")
-            XCTAssertFalse(app.staticTexts["Module"].exists, "\(look): the word Module is shown")
+            let module = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "module"))
+            XCTAssertEqual(module.count, 0, "\(look): the word Module is shown")
             shot(app, "teams-" + look)
             app.terminate()
 

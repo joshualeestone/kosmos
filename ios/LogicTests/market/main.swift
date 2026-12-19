@@ -97,6 +97,8 @@ section("import")
 check(M.importFileRequest(mac: mac, file: "/x/a.md").httpMethod == "POST", "import by path is a POST")
 check(M.parseFound(Data(#"{"importable":[{"file":"/x/a.md","name":"Ada"},{"file":"/x/b.md"},{"name":"no file"}]}"#.utf8)) == [Market.Found(file: "/x/a.md", name: "Ada"), Market.Found(file: "/x/b.md", name: nil)], "the found files, with or without a name")
 check(M.parseFound(Data(#"{"ok":false,"importable":[]}"#.utf8)) == nil, "a scan that could not run")
+check(M.scanStillRunning(Data(#"{"scanning":true,"importable":[]}"#.utf8)), "a partial scan is asked again")
+check(!M.scanStillRunning(Data(#"{"scanning":false,"importable":[]}"#.utf8)) && !M.scanStillRunning(Data(#"{"importable":[]}"#.utf8)), "a complete scan is not")
 if case .failure(let r)? = M.parseImported(Data(#"{"ok":false,"because":"That file is not one we found."}"#.utf8)) { check(r.because == "That file is not one we found.", "a refusal says why") } else { check(false, "a refusal says why") }
 if case .success(let a)? = M.parseImported(Data(#"{"ok":true,"name":"ada","displayName":"Ada","instructions":"You are Ada.","provider":"OpenAI"}"#.utf8)) {
     check(a.name == "ada" && a.label == "Ada" && a.instructions == "You are Ada." && a.provider == "openai", "an import's fields")

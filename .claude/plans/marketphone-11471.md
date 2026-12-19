@@ -35,6 +35,18 @@ main once that branch merges.
   the layout names, read once per sheet. A piece that cannot be read draws the team's look: its symbol and colour.
 - Mona's point 3: "Module" is shown nowhere. The words are "Single agent" and "Single agents".
 
+- The sheet waits up to 4 s for the switch, with a loading mark, rather than showing the chooser and then swapping it
+  for the store. After 4 s, or once the switch is off or unread, it shows the chooser, and a later answer does not
+  replace it. The layout and the list are read together once the switch is on.
+- A team already started keeps its team screen. Tapping another team in the store goes back to the started one, as the
+  team list's own guard does.
+- The import scan is two-phase, as on the desktop. While it answers `scanning: true`, the phone shows the partial rows
+  and asks again, up to 4 more times at 500 ms.
+- Decided: the scan can raise macOS's folder prompt on the computer, and from the phone that prompt shows on a screen
+  the person may not be looking at. Kept, because the person chose Import, as on the desktop. Rejected: a phone import
+  limited to the folders that need no prompt, which would miss the downloaded files the feature is for. What would
+  change it: a report of the prompt confusing someone.
+
 ## Tests
 
 - ios/LogicTests/market (run-market.sh, in ios.yml) covers the switch, the real layout file, which art is asked for,
