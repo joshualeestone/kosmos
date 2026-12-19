@@ -76,7 +76,7 @@ struct GiphyPreview: View {
         .padding(.horizontal, 16).padding(.top, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("GIF preview for \(words), only you can see this")
-        // Each new line is announced once, here rather than on the drawn line, which may not be drawn or may be drawn in either layout.
+        // Each new line is announced once, here rather than on the drawn line, which may not be drawn or may be drawn in any of the three layouts.
         .onChange(of: line) { now in if let now { UIAccessibility.post(notification: .announcement, argument: now) } }
         // Once per preview: coming back to the screen keeps the GIF shown, its place in the results and its copy.
         .task { guard !started else { return }; started = true; await look(0) }
