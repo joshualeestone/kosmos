@@ -14,9 +14,10 @@ Before any relaunch, a red test whose failed try carried no error line (a crash)
 - Keeping the totals check alongside the try-by-try read: the two would drift (Ice Cream Kitty's tip), and the try-by-try read is strictly the finer test.
 
 ## Weakest premise
-That a first run with no mark reads correctly from line 1: #9811's second try runs only when no test started, so the log above has no test lines of this test to misread. Built on launchhang2-11514 (PR #11524, unmerged); rebased onto main when it merges.
+That a first run with no mark reads correctly from line 1: #9811's second try runs only when no test started, so the log above has no test lines of this test to misread. Built on launchhang2-11514 (PR #11524, unmerged); rebased onto main when it merges. Second premise: xcodebuild prints a try's error lines before its "failed" line, which the try boundary relies on when no "started" lines are printed.
 
-- Review 1: a second "failed" line with no "started" line between starts a try of its own, so one error line cannot cover two failures; a stop at the allowance followed by its own failed line stays one try (tested both ways).
+## Review notes
+- Review 1 and 2: a try ends at its own "failed" line (xcodebuild prints each try's error line before it), or at the next "started" for a try killed with no result. So with no "started" lines one error line cannot cover two failures, while a launch timeout and its retry's assertion line still count as two tries that each carried a line, and a stop at the allowance followed by its failed line stays one try. All three pinned by tests.
 
 ## Measured
 The new test passes; with the old totals check restored it fails (17/1). Relaunch, crashed, zero-ran and tally files: 39/39 together.

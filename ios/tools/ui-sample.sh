@@ -798,15 +798,15 @@ launch_hung() {   # $1 a test (Class.test)
   [ "$stop" = 1 ] && [ "$words" = 1 ]
 }
 tries_carried_lines() {   # $1 a test (Class.test): false when a try of it failed with no error line and no allowance line
-  local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'" from=1
-  grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null && from=0   # from the top: #9811's earlier try runs only when no test started
+  local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'" from=1   # 1: from the top (#9811's earlier try runs only when no test started)
+  grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null && from=0
   awk -v on="$from" -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
     -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
-    function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0; res = 0 }
+    function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
     !on { if ($0 == m) on = 1; next }
     index($0, s) { done_try(); next }
     index($0, x) { failed = 1; said = 1; next }
-    index($0, fl) { if (res) done_try(); res = 1; failed = 1; next }
+    index($0, fl) { failed = 1; done_try(); next }
     index($0, e) { said = 1 }
     END { done_try(); exit bad }' "$log"
 }
@@ -815,7 +815,7 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
-  # kosmos#11514, kosmos#11523: the log is read try by try (a try runs from its "started" line to the next), from the
+  # kosmos#11514, kosmos#11523: the log is read try by try (a try ends at its "failed" line, or at the next "started"), from the
   # relaunch mark when there is one and from the top when there is not: a try that failed ("failed" or stopped at its
   # allowance) must have carried an error line or the allowance line, and one that failed with neither (a crash) makes
   # the test a real red. A try with no result line at all (killed, #11064) is not counted as failed by this rule.

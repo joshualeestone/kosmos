@@ -564,6 +564,10 @@ test('#11523: before any relaunch, the first run is read try by try too: an extr
   // A second failed line with no started line between is a try of its own, so one error line cannot cover two failures.
   const noStarts = [err(A, LAUNCH), tc(A, 'failed', '65.1'), tc(A, 'failed', '3.2')].join('\n') + '\n';
   assert.equal(run([[noStarts, 65], [ok(A), 0]]).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST');
+  // Review 2: each try's error line comes BEFORE its failed line, so with no started lines a launch timeout and then
+  // xcodebuild's retry's background-assertion line are two tries that each carried a line: relaunched.
+  const noStartsBoth = [err(A, LAUNCH), tc(A, 'failed', '65.1'), err(A, ASSERTION), tc(A, 'failed', '5.2')].join('\n') + '\n';
+  assert.equal(run([[noStartsBoth, 65], [ok(A), 0]]).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
   // Its control: a stop at the allowance followed by its own failed line is ONE try (the 12-13 shape).
   const stopThenFailed = [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.8'), tc(A, 'started'), tc(A, 'exceeded execution time allowance'), tc(A, 'failed', '420.1')].join('\n') + '\n';
   assert.ok(failSummary(stopThenFailed, { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) }).out.includes('APP DID NOT LAUNCH ' + A));
