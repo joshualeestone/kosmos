@@ -141,9 +141,9 @@ test('kosmos#11532: tell is true on the first prompt of a climb whatever its del
 
 test('kosmos#11532: nearFullNote names the agent, the rounded fill and the page\u2019s labels', () => {
   const { nearFullNote } = require('./autohandoff-sweep');
-  assert.equal(nearFullNote('Dana', 86.4), 'Dana\u2019s memory is 86% full, and it will soon summarise its older context.'
-    + ' To restart it with a handoff first, open Dana\u2019s page, press Restart under Fresh start, then \u201cWrite a handoff,'
-    + ' then restart\u201d.');
+  assert.equal(nearFullNote('Dana', 86.4), 'Dana\u2019s memory is 86% full. To restart it with a handoff before it summarises'
+    + ' its older context, open Dana\u2019s page, choose AI Settings, press Restart under Fresh start, then \u201cWrite a'
+    + ' handoff, then restart\u201d.');
   assert.match(nearFullNote('', null), /^An agent’s memory is nearly full\b.*open its page,/);
   assert.match(nearFullNote('Dana', 140), /is 100% full/);
   assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');
