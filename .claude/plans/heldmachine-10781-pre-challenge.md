@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldmachine-10781
-diff_hash: e4051081398c037b52a00ec806e8f775931bd0b3da6f7fb91a1450d5c33e4a2a
+diff_hash: 1be4a623b71ff757d23170dfec3ce654f58da871a956de74016f85017dc4570d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T05:13:59Z
-iterations: 10
+timestamp: 2026-12-19T06:35:05Z
+iterations: 11
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 10
+**Iterations:** 11
 **Converged:** No. The loop reached the 8-round cap this fleet sets with no BLOCKER open. The design review (Mona Lisa) then rewrote the row's words, so iteration 9 reviewed that change; it raised a BLOCKER, which earned iteration 10. Iteration 10 raised no BLOCKER and none is open.
 **Total findings:** 52 (2 BLOCKERs, 36 WARNINGs, 3 CONVENTIONs, NITs partly fixed)
 **Fixed:** 36 | **Deferred:** 3 | **Asked (awaiting user):** 0
@@ -93,6 +93,18 @@ Design review: Mona Lisa approved at 33fc5c55f1 (card comment 7861151579): atten
 - [WARNING] quiet failures keep the fine row for as long as they last --> DEFERRED, recorded in the plan (c4ec0169e9): Kosmos still moves after 3 days and agents keep a working program, so nothing for the person to do
 - [WARNING] a computer asleep for a weekend shows the day-late row until its next check --> DEFERRED, recorded in the plan's weakest premise (c4ec0169e9): the sentence itself says "If this computer has been on all that time"
 - [CONVENTION] plan checklist still open at review time --> expected; closed by this proof
+
+#### Iteration 11 (after the rebase onto main)
+**Reviewer model:** sonnet
+**Why it ran:** #11506 (slice 3b) rebase-merged, so this branch's own 17 commits were replayed onto origin/main (`git rebase --onto origin/main origin/heldupdate-10781`, no conflicts, same `git patch-id --stable`). Validation on the new base then failed: the new test's fixture wrote `settings.json` with the real time while every result is stamped on the test's fixed clock (12:00Z), so after 06:00Z real time the alternating-failures test lost a result. That is a hand fix after review, so this blind round reviewed the whole branch.
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** unknown
+- [BLOCKER] synthetic: validation on the new base, engine/heldmachine-10781.test.js:146 --> FIXED (461bb15d12, board() dates settings.json on the test's clock)
+- [WARNING] engine/machine.js:2554 - fallback sentence untrue for NO_SETTINGS, ARGS_SHAPE, FAILED --> DEFERRED: the row calls `pick('')`, which returns only OFF, NO_VERSION, MISSING, NOT_RUNNABLE, BELOW_REQUIRED or HELD (those three reasons come only from the CLI start path), and OFF is answered before; the fallback is reached only for NO_VERSION, where it is true
+- [WARNING] engine/heldmachine-10781.test.js:197 - required.json written with the real clock --> DEFERRED: `heldclaude.requiredVersion` reads it against the real clock too, so the two cannot drift; `pick` takes no `now` on this path
+- [NIT] reason-key test, summary comment, env before require, QUIET 404 note --> left
+
+Validation on the new base: passed at 1be4a623b71f (461bb15d12, clean tree).
 
 ### Final Ledger
 
