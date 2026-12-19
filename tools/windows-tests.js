@@ -259,6 +259,8 @@ const HOST_BRANCH_EXCLUDED = {
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
 // that runs and skips all of its tests is a red: this job is the only place those arms run.
 const ALL_SKIP_OK = {
+  // kosmos#10781 slice 3b: all 4 tests skip on Windows (windows shard 1, run 50444494213, PR #11506).
+  'supervisor.heldupdate-10781.test.js': 'it runs the supervisor (bin/agent-supervisor.sh) and a real tmux through /bin/bash, which Windows does not have; the hold is not offered on Windows in this slice',
   // kosmos#11389: all 7 tests skip on Windows (windows shard 3 on PR #11462); the Windows CLI's own arms are
   // tools.windows-kosmos-cli-accountkey-11389.test.js, which runs here.
   'cli.accountkey-11389.test.js': 'it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do',
