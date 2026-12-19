@@ -11269,7 +11269,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
   .mk-store { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .mk-sidecol { position: static; min-width: 0; display: block; max-height: none; }
   .mk-cats { display: contents; }
-  .mk-switch button { min-height: 40px; font-size: .9375rem; }
+  .mk-switch button { min-height: 44px; font-size: .9375rem; }
   .mk-side { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-bottom: 4px; }
   .mk-side::-webkit-scrollbar { display: none; }
   .mk-side h4 { display: none; }
@@ -18797,7 +18797,7 @@ window.kosmosMeasureScrollbarWidth();
     <!-- 📌 THE "Something to give it first" BOX WAS HERE and went with its
          painter (Josh, 2026-08-22). It quoted the chosen role's own opening
          line -- `firstAction` in engine/roles.js, which is still served and now
-         has no reader. The element is removed rather than left hidden: a node
+         shows only on an agent's page in the marketplace (kosmos#11471). The element is removed rather than left hidden: a node
          nothing fills is where a stale comment goes to live, and this file spent
          an hour tonight removing exactly that. -->
     <!-- 🔑 THE INVITATION, AND IT IS NOT AN INSTRUCTION. Josh asked for a box
@@ -30725,7 +30725,7 @@ async function tick() {
     const swarmsWere = SWARMS_ON;
     SWARMS_ON = data.swarms === true || (Array.isArray(data.agents) && data.agents.some((x) => x && Object.prototype.hasOwnProperty.call(x, 'swarm')));
     { const ns = document.getElementById('nak-swarm'); if (ns) ns.hidden = !SWARMS_ON; }   // #4556: the Swarm choice, once the board says it can
-    if (swarmsWere !== SWARMS_ON) marketRepaint();   // kosmos#11471: and the store's own button for it
+    try { if (swarmsWere !== SWARMS_ON) marketRepaint(); } catch { /* kosmos#11471: the store's own button for it never breaks the poll */ }
     swarmCreatePaint();
     /**
      * 🛑 THE ROOM'S WORKING LINE PAINTS HERE, ON THE CLOCK ITS DATA ARRIVES ON.
@@ -74355,19 +74355,21 @@ document.getElementById('mk-msg-act').addEventListener('click', () => { if (MARK
    again, and openMarketplace puts it on the title if it does not. */
 function marketSayFailed() {
   marketSay(SEEDED_FAILED, { text: 'Try again', run: async () => {
+    MARKET_ROLES_ASKED = false;   // the agents too, when they are missing
     await openMarketplace();
     const b = document.getElementById('mk-msg-act');
     if (SEEDED_FAILED && !b.hidden) b.focus();
   } });
 }
 /* kosmos#11471: some, or all, of the ready-made agents are missing because they could not be downloaded. Said where single
-   agents are listed, with the same way out; nothing is said while they are still being read. */
+   agents are listed, with the same way out. */
 function marketSayRoles(none) {
   const faces = MARKET_MODULES !== null, all = Boolean(ROLES && ROLES.length && ROLES_COMPLETE);   // two reads: the agents with a face come with the teams
-  if (!none && (MARKET_ROLES_READING || SEEDED_READING || (all && faces))) { marketSay(''); return; }
+  if (!none && all && faces) { marketSay(''); return; }
+  if (MARKET_ROLES_READING || SEEDED_READING) { marketSay('Loading the agents...'); return; }
   marketSay('Kosmos could not load ' + (none ? 'the' : 'all the') + ' ready-made agents. Check this computer is online, then try again.', { text: 'Try again', run: () => {
     marketReadRoles(true);
-    if (MARKET_MODULES === null) openMarketplace(); else document.getElementById('cstep-market-title').focus();
+    if (MARKET_MODULES === null) openMarketplace(); else { paintMarketplace(); document.getElementById('cstep-market-title').focus(); }
   } });
 }
 /* The workflow filter left nothing to show: the button turns it off. */
@@ -74530,7 +74532,7 @@ function paintMarketplace() {
     document.getElementById('mk-list').innerHTML = MARKET_VIEW.singles
       ? cats.map((c) => { const of = marketSingles(c, MARKET_MODULES); return marketShelf('c:' + c.name, c.name, '', '<div class="mk-rows">' + of.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', of.length > 6); }).join('')
       : '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
-    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (MARKET_ROLES_READING || SEEDED_READING) marketSay('Loading the agents...'); else if (ROLES && ROLES.length && ROLES_COMPLETE && MARKET_MODULES !== null) marketSay('Nothing here yet.'); else marketSayRoles(true);
+    if (cats.length && (cat || MARKET_VIEW.singles)) marketSayRoles(); else if (!MARKET_ROLES_READING && !SEEDED_READING && ROLES && ROLES.length && ROLES_COMPLETE && MARKET_MODULES !== null) marketSay('Nothing here yet.'); else marketSayRoles(true);
     return;
   }
   if (MARKET_VIEW) {
@@ -74590,6 +74592,7 @@ function paintMarketplace() {
   }
   if (reading) marketSay('Loading the teams...');
   else if (failed) marketSayFailed();
+  else if (MARKET_SIDE === 'single' && !marketSingleCats(MARKET_MODULES).length) marketSayRoles(true);   // no category to press, so it is said here
   else if (!all.length && !anyModule) marketSay('Ready-made teams are coming soon.');
   else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'View All Teams');
   else marketSay('');
@@ -79662,9 +79665,9 @@ async function watchForAgentNow(name, result, attempt) {
          "I don't want any of that crap on there." It quoted the role's own
          `firstAction` -- a suggested opening line -- and on a screen whose job
          is now one clear next step it was a second thing to read that competed
-         with the button. The engine still serves `firstAction`; nothing else
-         renders it today, and that is a loose end worth knowing about rather
-         than a field to delete in the same breath. */
+         with the button. The engine still serves `firstAction`, and an
+         agent's page in the marketplace shows it as "How it starts"
+         (kosmos#11471), before the agent exists. */
       /* 🔑 THE INVITATION, ONLY HERE. This is the one branch where the BOARD has
          seen the agent running, which is the only evidence anybody has that
          there is something to say hello to. The partial and the timed-out
