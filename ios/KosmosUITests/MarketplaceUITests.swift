@@ -7,9 +7,11 @@ import UIKit
 final class MarketplaceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    /// The repo's web/ folder: this file is ios/KosmosUITests/MarketplaceUITests.swift.
+    /// The repo's web/ folder. ui-sample.sh names it for this run (TEST_RUNNER_KOSMOS_MARKET_WEB), as the tests can be
+    /// built on another runner at another path; a run from Xcode falls back to this file's place in the repo.
     private var webDir: String {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        if let dir = ProcessInfo.processInfo.environment["KOSMOS_MARKET_WEB"], !dir.isEmpty { return dir }
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("web").path
     }
 
