@@ -3795,7 +3795,7 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
          prompt that reached nothing tells nobody it was asked, and the 90/95/100 bands of the same climb stay quiet. */
       if (p.advanced && p.firstOfClimb) {
         const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
-        try { tell(p.session, row && typeof row.name === 'string' ? row.name : '', p.fill); } catch { /* best effort */ }
+        try { tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { /* best effort */ }
       }
     }
     return swept;
@@ -38036,6 +38036,7 @@ module.exports = { _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefa
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
+  _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member

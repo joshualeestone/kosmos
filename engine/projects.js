@@ -1825,13 +1825,13 @@ function namesFor(sessionName) {
     .filter((n) => typeof n === 'string' && n);
 }
 
-/* kosmos#11532: the IDS of the projects an agent is on, pure like namesFor (no describe, so nothing is written): the
-   rooms a Kosmos note about that agent is posted in. */
+/* kosmos#11532: the IDS of the non-archived projects an agent is on, pure like namesFor (no describe, so nothing is
+   written): the rooms a Kosmos note about that agent is posted in. */
 function idsFor(sessionName) {
   const key = String(sessionName || '');
   if (!key) return [];
   return readAll()
-    .filter((p) => (p.agents || []).includes(key))
+    .filter((p) => p && p.archived !== true && (p.agents || []).includes(key))
     .map((p) => p.id)
     .filter((id) => typeof id === 'string' && id);
 }

@@ -141,3 +141,22 @@ test('kosmos#11532: the default tell posts nearFullNote in every room the agent 
   assert.match(body, /autohandoffSweep\.nearFullNote\(name, fill\)/);
   assert.match(body, /for \(const id of projects\.idsFor\(session\)\) \{ try \{ messages\.roomNote\(id, text\); \}/);
 });
+
+/* kosmos#11532: the real tell, end to end through projects and messages: one Kosmos note in each active room the agent
+   is on, with nearFullNote's words; none in a room it is not on, and none in an archived one. */
+test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each active room the agent is on', () => {
+  const projects = require('./engine/projects');
+  const messages = require('./engine/messages');
+  const { _autohandoffTellRoomsForTest: tellRooms } = require('./server');
+  const folder = (n) => { const d = path.join(process.env.AGENT_WORKFORCE_PROJECTS, 'f-' + n); fs.mkdirSync(d, { recursive: true }); return d; };
+  const on = projects.create({ name: 'On', folder: folder('on'), agents: [S.a] });
+  const other = projects.create({ name: 'Other', folder: folder('other'), agents: [S.b] });
+  const old = projects.create({ name: 'Old', folder: folder('old'), agents: [S.a] });
+  projects.edit(old.id, { archived: true });
+  tellRooms(S.a, 'Dana', 86);
+  const notes = (messages.record().rows || []).filter((r) => r && r.kind === 'note' && /memory is 86% full/.test(String(r.text)));
+  assert.deepEqual(notes.map((r) => r.project), [on.id], 'the note went to the wrong rooms');
+  assert.equal(notes[0].from, 'kosmos');
+  assert.equal(notes[0].text, require('./engine/autohandoff-sweep').nearFullNote('Dana', 86));
+  assert.ok(other.id && old.id);
+});
