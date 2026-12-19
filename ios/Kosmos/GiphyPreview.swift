@@ -39,7 +39,8 @@ struct GiphyPreview: View {
     var body: some View {
         // kosmos#11505 (Mona Lisa, 12-18): at the largest text sizes on a small phone with the keyboard up the whole card is
         // taller than the room above the box. The first layout that fits is used: the usual one; else the same with the heading
-        // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else the buttons
+        // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else that with a
+        // smaller GIF (the picture is the part to shrink, Mona Lisa 12-18; an SE at the largest size needs it); else the buttons
         // stay whole at the bottom and everything else (the status line too) scrolls above them, a small gap clear of Send.
         // The buttons and the credit are never capped, and the buttons are never the part that goes.
         ViewThatFits(in: .vertical) {
@@ -50,6 +51,11 @@ struct GiphyPreview: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 top(capped: true)
+                buttonRow
+                status
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                top(capped: true, smallPicture: true)
                 buttonRow
                 status
             }
@@ -76,17 +82,18 @@ struct GiphyPreview: View {
         .padding(.horizontal, 16).padding(.top, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("GIF preview for \(words), only you can see this")
-        // Each new line is announced once, here rather than on the drawn line, which may not be drawn or may be drawn in any of the three layouts.
+        // Each new line is announced once, here rather than on the drawn line, which may not be drawn or may be drawn in any of the layouts.
         .onChange(of: line) { now in if let now { UIAccessibility.post(notification: .announcement, argument: now) } }
         // Once per preview: coming back to the screen keeps the GIF shown, its place in the results and its copy.
         .task { guard !started else { return }; started = true; await look(0) }
     }
 
-    @ViewBuilder private func top(capped: Bool) -> some View {
+    @ViewBuilder private func top(capped: Bool, smallPicture: Bool = false) -> some View {
         Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
             .dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))
         if let picture {
-            let tall = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
+            let usual = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
+            let tall = smallPicture ? min(usual, Giphy.smallPictureHeight) : usual
             AnimatedGif(image: picture, still: reduceMotion)
                 .frame(maxWidth: CGFloat(tall) * 4 / 3, maxHeight: CGFloat(tall), alignment: .leading)
                 .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)

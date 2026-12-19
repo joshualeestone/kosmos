@@ -264,7 +264,9 @@ do {
           && code("RoomView").contains("if typeSize.isAccessibilitySize { typing = false }\n            giphyWords = words"),
           "both conversations put the keyboard away as a preview opens at the accessibility sizes")
     check(previewView.contains("ViewThatFits(in: .vertical) {") && previewView.contains("ScrollView {")
-          && previewView.contains("@ViewBuilder private func top(capped: Bool) -> some View {")
+          && previewView.contains("@ViewBuilder private func top(capped: Bool, smallPicture: Bool = false) -> some View {")
+          && previewView.contains("                top(capped: true, smallPicture: true)\n                buttonRow")
+          && previewView.contains("let tall = smallPicture ? min(usual, Giphy.smallPictureHeight) : usual")
           && previewView.contains(".dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))")
           && previewView.contains("                top(capped: false)\n                buttonRow")
           && previewView.contains("                top(capped: true)\n                buttonRow")
