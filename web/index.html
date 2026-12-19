@@ -4418,6 +4418,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 .setrow { display: flex; align-items: flex-start; justify-content: space-between;
           gap: 16px; padding: 10px 0; }
 .setrow b { font-size: .9375rem; }
+#d-follow-toggle[aria-disabled="true"] { opacity: .6; cursor: progress; }   /* kosmos#10781: saving */
 .setrow.off { opacity: .6; }
 .setrow.off .toggle { pointer-events: none; }
 /* #4545: the Recommender's guards. A left-aligned list in one hairline group under the switch
@@ -69180,7 +69181,7 @@ async function paintOpenaiDetailModel(a, forWhom) {
 }
 /* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
    Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
-let FOLLOW_PAINT = 0, FOLLOW_SAVING = null;   // the latest paint wins; a save in flight survives a redraw
+let FOLLOW_PAINT = 0; const FOLLOW_SAVING = new Set();   // the latest paint wins; each agent's save in flight survives a redraw
 async function paintFollowRow(a) {
   const row = document.getElementById('d-follow-row');
   const btn = document.getElementById('d-follow-toggle');
@@ -69188,7 +69189,7 @@ async function paintFollowRow(a) {
   if (!row || !btn) return;
   const mine = ++FOLLOW_PAINT;
   row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
-  if (FOLLOW_SAVING && FOLLOW_SAVING === (a && a.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
+  if (a && FOLLOW_SAVING.has(a.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
   if (!forWhom || (a.runner && a.runner !== 'claude')) return;
   let st = null;
@@ -69202,9 +69203,9 @@ async function paintFollowRow(a) {
   row.hidden = false;
   // aria-disabled, not disabled, while saving: a disabled button drops keyboard focus.
   btn.onclick = async () => {
-    if (FOLLOW_SAVING || btn.getAttribute('aria-disabled') === 'true') return;
+    if (FOLLOW_SAVING.has(forWhom)) return;
     const want = btn.getAttribute('aria-checked') !== 'true';
-    FOLLOW_SAVING = forWhom;
+    FOLLOW_SAVING.add(forWhom);
     btn.setAttribute('aria-disabled', 'true');
     if (msg) msg.textContent = 'Saving…';
     let out = null;
@@ -69214,13 +69215,13 @@ async function paintFollowRow(a) {
       out = await res.json().catch(() => null);
       if (!res.ok || !out) { out = { error: (out && out.error) || '' }; throw out; }
     } catch (e) {
-      FOLLOW_SAVING = null;
+      FOLLOW_SAVING.delete(forWhom);
       btn.removeAttribute('aria-disabled');
       // Only the server's own sentence is shown; a network failure gets the plain one.
       if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.error) || 'the choice could not be saved') + '.';
       return;
     }
-    FOLLOW_SAVING = null;
+    FOLLOW_SAVING.delete(forWhom);
     btn.removeAttribute('aria-disabled');
     if (!CURRENT || CURRENT.sessionName !== forWhom) return;
     show(out.on);

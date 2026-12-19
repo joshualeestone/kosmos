@@ -163,6 +163,7 @@ function followList(r) {
     return Array.isArray(j.agents) ? j.agents.filter((n) => typeof n === 'string' && NAME.test(n)) : [];
   } catch { return []; }
 }
+// An unreadable follow.json reads as nobody (followList), so the next write starts it afresh.
 // The one write, sorted. Read, change, write with no lock: safe inside one board process (synchronous); a removal run
 // in another process at the same moment as a POST could lose one of the two changes.
 function writeFollow(r, names) {
@@ -222,15 +223,14 @@ function forget(name, opts = {}) {
   try { fs.unlinkSync(f); return true; } catch { return false; }
 }
 /* The agent's follow-the-newest choice goes (whatever the hold's state). Called when what is left of a removed agent
-   is deleted and when a new agent takes the name, never at removal itself, which Put back can undo. The choice belongs
-   to the agent's name, shared by its named worlds, so a world session's name clears its agent's. */
+   is deleted and when a new agent takes the name, never at removal itself, which Put back can undo. Best effort: false
+   when the file could not be changed. Exact names only, so a world session's name never clears its agent's choice. */
 function dropFollow(name, opts = {}) {
   if (typeof name !== 'string' || !NAME.test(name)) return false;
-  const base = name.split('+')[0];
   try {
     const r = opts.root || root();
     const had = followList(r);
-    if (had.includes(base)) writeFollow(r, had.filter((n) => n !== base));
+    if (had.includes(name)) writeFollow(r, had.filter((n) => n !== name));
     return true;
   } catch { return false; }
 }
