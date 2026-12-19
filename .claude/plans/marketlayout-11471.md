@@ -21,7 +21,7 @@ and her PR adds a test that fails when they differ from this file.
   - shelf ids are unique, and each kind is one the clients draw;
   - every art entry has its cover and tile in web/market-art/, and its icon exactly when the table says so;
   - every category name is one word;
-  - single-agent category names are unique and use the catalogue's 16 icons.
+  - single-agent category names are unique, and each uses one of the catalogue's 16 icons and one of the page's 10 colours.
 
 ## Not here
 

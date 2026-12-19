@@ -7314,6 +7314,7 @@ test('kosmos#11471: GET /api/market/layout serves web/market-layout.json, and th
     assert.match(c.name, /^[A-Z][a-z]+$/, c.name);
     assert.ok(c.kind === 0 || c.kind === 1, c.name + ': kind');
     assert.ok(icons.includes(c.look.icon), c.name + ': icon ' + c.look.icon);
+    assert.ok(['blue', 'green', 'orange', 'purple', 'teal', 'red', 'gold', 'pink', 'slate', 'indigo'].includes(c.look.colour), c.name + ': colour ' + c.look.colour);
     assert.ok(Array.isArray(c.groups) && c.groups.length > 0, c.name + ' has no role sections');
   }
 });
