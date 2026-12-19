@@ -5407,7 +5407,7 @@ function withFirstLineRow(messages, agentName, opts) {
 const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
 /**
  * kosmos#11535: Kosmos's quiet line at the end of an agent's direct conversation while its memory (the context window)
- * is nearly full. Mona Lisa's design (the card, 12-19): every agent, at auto-save's own threshold whether auto-save is on
+ * is nearly full. Mona Lisa's design (the card, 12-19): every agent with a readable fill, at auto-save's own threshold whether auto-save is on
  * or off, so a person who reads the conversation and never opens a room is told too, and an agent on no project is not
  * left with only the ring. Like withAccountRow it is NOT stored: it is derived on every read from the agent's card, so
  * there is one at most and it goes away by itself once a restart or the agent's own summarising drops the fill. Not a

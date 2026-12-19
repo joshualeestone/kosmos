@@ -11,7 +11,7 @@ Card: kosmos#11535 (follow-up to #11532). Design: Mona Lisa, issuecomment-787003
 - `docs/browser-checks/mobile-shots.js`: screen `agent-chat-memline-11535` for the design review. The throwaway board has no fill to read, so the screen adds the engine's own row to the served conversation.
 
 ## Rules (from the design)
-- Every agent, at auto-save's threshold, with auto-save on or off.
+- Every agent whose fill the board reads (engine/status.js reads one for Claude, Codex and Gemini agents today), at auto-save's threshold, with auto-save on or off. An agent with no fill gets no line, as it gets no ring.
 - Never when:
   - the fill is unknown;
   - the agent is not working or idle;
