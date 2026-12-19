@@ -6673,7 +6673,7 @@ const ALSO_ANSWERS_MAX = 19;
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, corrects, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached }, roster, asynchronousDelivery) {
+function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, corrects, askWhichRoom, newPost, citationMustResolve, files, check, holdUnreached, fromOutbox }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
   if (!found) return { state: 'could_not', because: 'there is no project by that name, so there is no room to post into' };
@@ -6812,6 +6812,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
        it meant (a reply is already bound above). The caller decides whether to ask at
        all: the live route does, the outbox drain does not. */
     askWhichRoom: askWhichRoom === true && !answeredProject,
+    fromOutbox,
     /* ^ keyed on the citation RESOLVING, not on one being present (round 3): on the outbox drain an
        id that names no post (a typo) is bound to nothing, so it is asked like any other non-reply
        rather than slipping past both checks; on the live route kosmos#8165 refuses it first. */
@@ -6910,6 +6911,7 @@ function drainOutboxNow(pass) {
         // kosmos#9637 review 1: the kept request's send id goes with it (sendIdOk drops a malformed one), so a repeat
         // of the same command after the drain is folded into it, and --status by that id finds it.
         sendId: entry.body.send_id,
+        fromOutbox: true,   // kosmos#11533: its row's time is this delivery
       }, now));
     },
     deliverPost: (entry) => {
@@ -6926,6 +6928,7 @@ function drainOutboxNow(pass) {
         // #3224: the kept body carries in_reply_to too, so a replayed answer binds to
         // the same room a live one would (and the mismatch guard applies identically).
         inReplyTo: entry.body.in_reply_to,
+        fromOutbox: true,   // kosmos#11533
         // #3224: a kept --new post is NOT marked (round 3): written at drain time, the mark
         // would acknowledge questions that arrived after the agent typed --new.
       }, now));

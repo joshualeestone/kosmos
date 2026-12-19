@@ -284,6 +284,9 @@ test('#9422 the outbox drain posts a kept list: another room\'s id is left out, 
   for (let i = 0; i < 50 && postsIn(pid) === n; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(postsIn(pid), n + 1, 'the kept post was not posted');
   const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
+  // kosmos#11533: its time is this delivery, so its row says it was kept; a post made live does not.
+  assert.equal(row.fromOutbox, true);
+  assert.equal('fromOutbox' in rowOf(ids[0]), false);
   assert.equal(row.replyTo, ids[0]);
   assert.ok(!row.alsoAnswers.includes(elsewhere), 'another room\'s post was recorded as answered');
   assert.equal(row.alsoAnswers.length, 18, 'the limit after another room\'s id took one of the 19 places: ' + JSON.stringify(row.alsoAnswers));
