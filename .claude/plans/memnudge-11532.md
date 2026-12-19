@@ -1,0 +1,45 @@
+# memnudge-11532: tell the person when an agent is nearly full (kosmos#11532, slice 1)
+
+## What already exists (measured on origin/main 9f871e7366 before building)
+
+- The board card's memory ring changes colour by band and carries a number badge when nearly full (NEARLY_FULL = 80).
+- The agent's page: the Memory box says "Memory nearly full. <name> will soon summarise its older context..." and sits
+  beside Fresh start, whose Restart opens the dialog with "Write a handoff, then restart" (#3492).
+- Auto-save (#1724, on by default, 85%) types a handoff prompt into the agent. It tells the person nothing: its only
+  record is a board log line (kosmos#8021).
+
+So the card's gap is not a missing reading or a missing control: it is that nothing reaches the person (or a
+coordinator) unless they open that agent's page.
+
+## The call
+
+When auto-save's first handoff prompt of a climb is confirmed delivered (PLACED), Kosmos posts one note, in its own
+voice (messages.roomNote), in every project room the agent is on:
+
+> Dana's memory is 86% full, so Kosmos asked it to write a handoff for its next session. To start it fresh with that
+> handoff, open Dana's page, press Restart, then "Write a handoff, then restart".
+
+- engine/autohandoff-sweep.js: each prompt entry carries `firstOfClimb` (the agent had no band before it; a prompt that
+  reached nothing sets no band, so its retry is still the first). `nearFullNote(name, fill)` is the note's text.
+- engine/projects.js: `idsFor(session)`, a pure read like `namesFor` (projectsFor's describe can write).
+- server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` calls it (a `tell` seam, after `send`) for each
+  prompt that is `advanced && firstOfClimb`, with the card's display name.
+
+## Rejected
+
+- A restart button inside the Memory box: Fresh start's Restart is beside it on the same screen, and the code records
+  the design call that a restart on a memory reading is "a control looking for an occasion". It would duplicate, not add.
+- Adding near-full to Needs attention or a phone push: Needs attention means someone is waiting on the person (the
+  board's own comment ranks "someone is waiting on you" above "memory is nearly full"); a push for every agent crossing
+  85% on a long day is noise. A room note is read where the person and the coordinator already read.
+- A note on every band (85/90/95/100): once per climb; a drop below the threshold starts a new climb.
+
+## Weakest premise
+
+That the person reads project rooms. An agent on no project gets no note (a direct-conversation notice from Kosmos does
+not exist yet; that is the follow-up). And a note only goes out while auto-save is on: with it off, nothing tells the
+person except the ring.
+
+## Not changed
+
+No web/ or ios/ file: the note renders through the existing room view. Copy goes to Mona Lisa for review on the PR.

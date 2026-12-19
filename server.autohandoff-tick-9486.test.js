@@ -115,3 +115,29 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
   assert.match(src, /const ahSweep = setInterval\(async \(\) => \{\s*try \{ await autohandoffTick\(autohandoffBands, autohandoffPostAsked\); \}/);
   assert.match(src, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster,/);
 });
+
+/* kosmos#11532: the tick tells the rooms once per climb, on the first prompt that was confirmed delivered, with the card's
+   display name and the fill; a prompt that reached nothing tells nobody, and a higher band of the same climb is quiet. */
+test('kosmos#11532: tell runs once per climb, only on a placed first prompt, with the name and the fill', async () => {
+  const told = [];
+  const tell = (session, name, fill) => told.push({ session, name, fill });
+  const bands = new Map();
+  const lost = harness([card('a', 86)], new Error('tmux'));
+  await tick(bands, new Map(), lost.read, lost.fresh, ON, lost.send, tell);
+  assert.equal(told.length, 0, 'a prompt that reached nothing told the rooms');
+  const first = harness([card('a', 87)], [card('a', 87)]);
+  await tick(bands, new Map(), first.read, first.fresh, ON, first.send, tell);
+  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 87 }]);
+  const higher = harness([card('a', 91)], [card('a', 91)]);
+  await tick(bands, new Map(), higher.read, higher.fresh, ON, higher.send, tell);
+  assert.equal(higher.seen.sent.length, 1, 'the 90 band was not prompted (control: the tick ran)');
+  assert.equal(told.length, 1, 'the 90 band of the same climb told the rooms again');
+});
+
+test('kosmos#11532: the default tell posts nearFullNote in every room the agent is on, and nowhere else', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms\)/);
+  const body = src.slice(src.indexOf('function autohandoffTellRooms('), src.indexOf('async function autohandoffTick('));
+  assert.match(body, /autohandoffSweep\.nearFullNote\(name, fill\)/);
+  assert.match(body, /for \(const id of projects\.idsFor\(session\)\) \{ try \{ messages\.roomNote\(id, text\); \}/);
+});
