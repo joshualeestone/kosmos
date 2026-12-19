@@ -13,18 +13,25 @@ coordinator) unless they open that agent's page.
 
 ## The call
 
-When auto-save's first handoff prompt of a climb is confirmed delivered (PLACED), Kosmos posts one note, in its own
-voice (messages.roomNote), in every project room the agent is on:
+On auto-save's first handoff prompt of a climb, whatever its delivery said, Kosmos posts one note, in its own voice
+(messages.roomNote), in every project room the agent is on:
 
-> Dana's memory is 86% full, so Kosmos asked it to write a handoff for its next session. To start it fresh with that
-> handoff, open Dana's page, press Restart, then "Write a handoff, then restart".
+> Dana's memory is 86% full, and it will soon summarise its older context. To restart it with a handoff first, open
+> Dana's page, press Restart under Fresh start, then "Write a handoff, then restart".
 
-- engine/autohandoff-sweep.js: each prompt entry carries `firstOfClimb` (the agent had no band before it; a prompt that
-  reached nothing sets no band, so its retry is still the first). `nearFullNote(name, fill)` is the note's text.
+Whatever its delivery: an agent whose box is busy or holds the person's text can climb to the wall with every prompt
+held, and that is when the person most needs to know. So the note says nothing about the prompt (not "Kosmos asked
+it"), and "Write a handoff, then restart" asks for a new handoff, so it does not promise reuse of auto-save's.
+
+- engine/autohandoff-sweep.js: sweepOnce takes a `told` map (like postAsked) and marks each prompt entry `tell` on the
+  climb's first prompt only; the map is cleared with the band when fill drops under the threshold.
+  `nearFullNote(name, fill)` is the note's text.
 - engine/projects.js: `idsFor(session)`, a pure read like `namesFor` (projectsFor's describe can write), skipping
   archived projects (as describe's activeMembershipCount does). Paused projects still get the note.
-- server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` calls it (a `tell` seam, after `send`) for each
-  prompt that is `advanced && firstOfClimb`, with the card's display name (its session name when the card has none).
+- server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` (seams `tell` and `told` after `send`; `told`
+  defaults to a module-level map, so the timer's pinned call is unchanged) calls it for each prompt marked `tell`, with
+  the card's display name (its session name when the card has none). An agent whose fresh fill is under the threshold
+  (it handed off since the reading) gets no note, and its climb stays untold.
 - A room note is read in the room (the room view, `kosmos room`); it is not typed into any agent's session, so it wakes
   nobody, the full agent included.
 

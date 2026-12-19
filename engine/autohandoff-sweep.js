@@ -54,13 +54,16 @@ const path = require('path');
  *   is asked for one community post with its handoff (autohandoff.communityAsk); absent, or a throw, asks for none
  * @param {Map<string,boolean>} [o.postAsked]  #5307: agents already asked for the post on this climb (mutated). Asked
  *   ONCE per climb: not again on the next 5-point band or on a retry, and cleared with the band when fill drops
- * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,firstOfClimb:boolean,unsubmitted:boolean,
+ * @param {Map<string,boolean>} [o.told]  kosmos#11532: agents whose rooms were already told on this climb (mutated). Set on
+ *   the climb's first prompt whatever its delivery, cleared with the band when fill drops; absent, nobody is told
+ * @returns {{prompted: Array<{session:string,fill:number,verdict:?string,advanced:boolean,tell:boolean,unsubmitted:boolean,
  *   remembered:boolean,confirm:?string,heldByInput:boolean,heldBy:?string,because:?string}>, lastBand: Map}}  (the last six:
- *   kosmos#8021, for promptLogLine; firstOfClimb: kosmos#11532, the agent had no band before this prompt)
+ *   kosmos#8021, for promptLogLine; tell: kosmos#11532, this is the climb's first prompt and the rooms are to be told)
  */
-function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked }) {
+function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, DELIVERY, community, postAsked, told }) {
   const bands = lastBand instanceof Map ? lastBand : new Map();
   const asked = postAsked instanceof Map ? postAsked : new Map();
+  const toldOn = told instanceof Map ? told : null;
   const prompted = [];
   if (!setting || setting.enabled !== true) return { prompted, lastBand: bands };
   const rows = Array.isArray(roster) ? roster : [];
@@ -73,6 +76,7 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
       // Below the trigger: clear any stale band so a fresh climb re-prompts.
       bands.delete(key);
       asked.delete(key);   // #5307: a fresh climb may ask for its post again
+      if (toldOn) toldOn.delete(key);   // kosmos#11532: and its rooms are told again
       continue;
     }
     const was = bands.has(key) ? bands.get(key) : null;
@@ -94,9 +98,11 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
        the line was pasted and its Enter did not take; `remembered`: chat kept it as an unsent line of its own (its
        unsentSeq), which is what lets a retry, the next delivery or the stuck-input sweep press it later; `keptMixed`:
        it was kept beside other text in the box, so it is pressed only once the whole line shows alone (#6249). */
-    /* kosmos#11532: no band before this prompt means it is the first of this climb (a COULD_NOT or UNCONFIRMED set no
-       band, so a retry of the first prompt is still the first). The server tells the person once, on the advanced one. */
-    prompted.push({ session: key, fill, verdict: state || null, advanced, firstOfClimb: was === null,
+    /* kosmos#11532: the rooms are told once per climb, on its first prompt whatever the delivery said: an agent whose box
+       is busy can climb to the wall with every prompt held, and that is when the person most needs to know. */
+    const tell = toldOn !== null && !toldOn.has(key);
+    if (tell) toldOn.set(key, true);
+    prompted.push({ session: key, fill, verdict: state || null, advanced, tell,
       unsubmitted: !!(verdict && verdict.unsubmitted === true),
       remembered: !!(verdict && Number.isInteger(verdict.unsentSeq)),
       keptMixed: !!(verdict && verdict.keptMixed === true),
@@ -108,16 +114,17 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
   return { prompted, lastBand: bands };
 }
 
-/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, when its first handoff prompt was
-   confirmed delivered: the person (and any coordinator in the room) learns the agent is nearly full and how to restart it
-   with a handoff. Its own words, never the agent's (messages.roomNote writes it as Kosmos). The button names are the
-   restart dialog's own (rst-go reads "Restart <name>", rst-handoff-go "Write a handoff, then restart"). */
+/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt: the
+   person (and any coordinator in the room) learns the agent is nearly full and how to restart it with a handoff. It says
+   nothing about the prompt's delivery, so it is true whatever the delivery was. Its own words, never the agent's
+   (messages.roomNote writes it as Kosmos). The labels are the agent page's: the Fresh start box, its Restart button, and
+   the restart dialog's rst-handoff-go ("Write a handoff, then restart"). */
 function nearFullNote(name, fill) {
   const named = String(name || '').trim();
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
   return (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%')
-    + ' full, so Kosmos asked it to write a handoff for its next session. To start it fresh with that handoff, open '
-    + (named ? named + '\u2019s page' : 'its page') + ', press Restart, then'
+    + ' full, and it will soon summarise its older context. To restart it with a handoff first, open '
+    + (named ? named + '\u2019s page' : 'its page') + ', press Restart under Fresh start, then'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }
 
