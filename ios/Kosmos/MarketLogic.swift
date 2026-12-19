@@ -247,7 +247,7 @@ enum Market {
         let byKey = Dictionary(teams.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         var rows: [Row] = []
         for sh in layout.shelves {
-            var list: [Item]
+            let list: [Item]
             switch sh.kind {
             case "modules": list = singles + roles
             case "top": list = teams.filter { $0.group == sh.group }.sorted(by: ordered)

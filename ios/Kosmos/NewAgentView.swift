@@ -1474,9 +1474,10 @@ extension NewAgentView {
         draft.ownWords = a.instructions
         draft.jobWords = ""
         draft.ownFull = true
-        // As the desktop's finishImport: the file's provider only when this computer offers it, else the default stays.
-        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)),
-           NewAgentPicker.pickGone(p, pickAccounts, pickReady, swarm: false) == nil { provider = p; providerTouched = true }
+        // The file's provider, as the desktop's finishImport. The accounts may be unread here, so the role screen's
+        // picker settles it once they are: a provider this computer does not offer goes back to the default, with its
+        // sentence (settlePicker).
+        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true }
         // The role screen, with Describe it yourself picked and the file's instructions open in its editor, so the person
         // reads (and can change) what the agent will be told before Set up.
         path.append(.role)
@@ -1525,7 +1526,7 @@ extension NewAgentView {
             fromMarket = false
             // An imported file's words, if the person imported one and came back, are not this role's.
             if draft.roleKey == "own" {
-                draft.name = ""; draft.ownWords = ""; draft.ownFull = false
+                draft.name = ""; draft.label = ""; draft.ownWords = ""; draft.jobWords = ""; draft.ownFull = false
                 providerTouched = false; pickGoneWhy = nil; settlePicker()
             }
             draft.kind = .single
