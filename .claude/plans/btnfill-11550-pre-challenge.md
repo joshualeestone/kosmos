@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: btnfill-11550
-diff_hash: 389c6a51028cb7a29778020a26b3b3f5411c758af96ebaf9eaf53ecdb4154e6d
+diff_hash: 69235c846eaecb19d24a5c21259ceb0cdc5acbbf8eb0c3fc04b68446c7e449e1
 validation: local only (204 of 204 ios.*.test.js checks, and every other test file that reads a changed file, all on the code of 636a22c140; web.consolidated-980 first failed because it was run from another folder and passes 13 of 13 from the repo root; the changed Swift files parse); the full suite and the Swift build run on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-19T20:30:03Z
+timestamp: 2026-12-19T23:55:41Z
 iterations: 1
 converged: true
 ---
@@ -17,8 +17,10 @@ converged: true
 **Total findings:** 6 (0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 6 NITs)
 **Fixed:** 0 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-The branch is stacked on missedpill-10153 (PR #11546), which has its own review. The reviewer read only this branch's
-commit on top of it. The diff hash covers both, because it is taken against main.
+The branch was stacked on missedpill-10153 (PR #11546), which had its own review. The reviewer read only this branch's
+commit on top of it. After #11546 merged, the branch was rebased onto main and this hash was taken again. The change is
+the one reviewed: its git patch-id is the same before and after (15e3cddb9c9e07af). 208 of 208 ios.*.test.js checks pass
+on the rebased code.
 
 ### Per-Iteration Breakdown
 
