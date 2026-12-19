@@ -205,3 +205,29 @@ test('kosmos#11424: the download question leaves a ChatGPT sign-in under way alo
       : 'CONTROL: nothing under way, the collapse is told so');
   }
 });
+
+test('kosmos#11424: Gemini\'s or Grok\'s Connect overtaken by a later press during its read opens nothing and closes what it started', async () => {
+  const lift = (head) => { const src = SCRIPT.slice(SCRIPT.indexOf(head)); return src.slice(0, src.indexOf('\n}\n') + 3); };
+  const connect = lift('async function frKeyedConnect('), answered = lift('function frProviderAnswered(');
+  assert.ok(connect.startsWith('async function frKeyedConnect(') && answered.startsWith('function frProviderAnswered('), 'moved; re-anchor this test');
+  for (const overtaken of [true, false]) {
+    let read; const collapsed = [];
+    const el = () => ({ setAttribute() {}, classList: { contains: () => false }, textContent: '', hidden: false });
+    const ctx = {
+      frK: el, frKeyedOpenNow: () => false, FR_KEYED_GEN: 0, FR_KEYED_KEY_NEEDS_INSTALL: { grok: 'unset' }, FR_KEYED_DOWNLOADED: {},
+      keyedRunnerInfo: () => new Promise((r) => { read = r; }), agyAsk: async () => {}, requestAnimationFrame() {}, frPayClaude() {},
+    };
+    vm.runInNewContext(`${connect}\n${answered}\nfunction frCollapseProviders() { frCollapseProviders.seq = (frCollapseProviders.seq || 0) + 1; }
+      function frKeyedCollapse(w) { collapsed.push(w); FR_KEYED_GEN += 1; }
+      this.go = frKeyedConnect; this.press = frCollapseProviders;`, Object.assign(ctx, { collapsed }));
+    const run = ctx.go('grok').catch(() => {});   // past the guard it goes on into the form, which this stand-in does not draw
+    if (overtaken) ctx.press('meta');
+    read({});
+    await run;
+    if (overtaken) {
+      assert.deepEqual([collapsed, ctx.FR_KEYED_KEY_NEEDS_INSTALL.grok], [['grok'], 'unset'], 'overtaken: it closes its own panel and opens nothing');
+    } else {
+      assert.deepEqual([collapsed, ctx.FR_KEYED_KEY_NEEDS_INSTALL.grok], [[], false], 'CONTROL: still the last press, it goes on to open the form');
+    }
+  }
+});

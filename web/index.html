@@ -102650,6 +102650,7 @@ async function frConnSubmitCode() {
   const code = ((input && input.value) || '').trim();
   if (!code) { msg.textContent = 'Paste the code first.'; return; }
   FR_CLAUDE_OWN_CODE = 'sending';   // kosmos#11424: the mark once the board has it (below), unless the person moves on meanwhile
+  FR_CLAUDE_OWN_AT = FR_CONN_PAINTS;   // what is on screen now is not the answer; a refusal painted before the receipt is
   if (btn) btn.disabled = true;
   try {
     const res = await fetch('/api/connect/code', {
@@ -102662,8 +102663,8 @@ async function frConnSubmitCode() {
     // Just the receipt: the panel that follows says "Finishing the sign-in"
     // in its title, and saying it here too is the said-it-twice shape.
     msg.textContent = 'Code sent.';
-    // kosmos#11424: nothing shown while it was on its way used it, and the answer is a paint after this one.
-    if (FR_CLAUDE_OWN_CODE === 'sending') { FR_CLAUDE_OWN_CODE = true; FR_CLAUDE_OWN_AT = FR_CONN_PAINTS; }
+    // kosmos#11424: nothing shown while it was on its way used it.
+    if (FR_CLAUDE_OWN_CODE === 'sending') FR_CLAUDE_OWN_CODE = true;
   } catch (err) {
     FR_CLAUDE_OWN_CODE = false;
     msg.textContent = 'We could not send that (' + err.message + ').';
@@ -103151,10 +103152,10 @@ let FR_CLAUDE_OWED_CODE = null;
    has it, `'used'` until the next frame the browser draws (the paint that used it). A click or a focus in another provider's
    form, from the press of "Use code" on, ends it; so does the cursor being in that form when the answer comes. */
 let FR_CLAUDE_OWN_CODE = false;
-let FR_CLAUDE_OWN_AT = 0;   // FR_CONN_PAINTS when the board had the code
+let FR_CLAUDE_OWN_AT = 0;   // FR_CONN_PAINTS when "Use code" was pressed
 function frClaudeOwnCode() {
   if (FR_CLAUDE_OWN_CODE !== true && FR_CLAUDE_OWN_CODE !== 'used') return false;   // none, or the code still on its way
-  /* The answer is the code step with a reason (engine/connect.js writes the refusal so), painted after the board had the code: an
+  /* The answer is the code step with a reason (engine/connect.js writes the refusal so), painted after "Use code" was pressed: an
      earlier repaint does not use the mark, nor does the last refusal still on screen when a second code is sent. */
   if (FR_CLAUDE_OWN_CODE === true && (FR_CONN_PAINTS === FR_CLAUDE_OWN_AT || !/^signin-awaiting-code\|./.test(String(FR_CONN_LAST)))) return false;
   const setup = typeof document !== 'undefined' && document.getElementById('firstrun');
