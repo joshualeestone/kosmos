@@ -2504,8 +2504,7 @@ function check(opts) {
   };
 }
 
-/* kosmos#10781 slice 3c: which Claude Code the agents run, while the hold is on (or an agent still runs a held copy),
-   and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
+/* kosmos#10781 slice 3c: which Claude Code the agents run, and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
    `checks`: whatever the check for a newer one does, a start still gets a working program (the held copy while it is
    usable, else the person's own; heldclaude.pick decides), so it has no bearing on whether an agent runs, and the
    first-run counts must not say it does. null (no row) on Windows, where the hold is not offered, and when reading it
