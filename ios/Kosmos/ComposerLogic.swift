@@ -163,8 +163,9 @@ enum Giphy {
 
     /// kosmos#11505 (Mona Lisa, 12-19): the GIF's largest height in the compact card, used when the card is too tall for its room
     /// even with the heading capped (an iPhone SE at the largest text sizes), with GIPHY's mark beside it; and in the card that
-    /// scrolls, at 72 pt, so the person can still see what Send sends. A GIF wider than 2.5:1 is held to `compactPictureWidth`
-    /// instead and is shorter (Mona Lisa: a very wide GIF is capped in width so the mark still fits beside it).
+    /// scrolls, at 72 pt, so the person can still see what Send sends. A very wide GIF is held to `compactPictureWidth` instead
+    /// (from about 2.4:1 in the compact card, 2.5:1 in the scrolling one), so it stays 72 pt or more up to 2.5:1 and is shorter
+    /// past that (Mona Lisa: a very wide GIF is capped in width so the mark still fits beside it).
     static let compactPictureHeight: Double = 76
     static let scrollingPictureHeight: Double = 72
     /// The GIF's widest beside the mark: an iPhone SE's card has about 319 pt inside, less the 120 pt mark and an 8 pt gap.
