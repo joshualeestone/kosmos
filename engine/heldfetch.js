@@ -283,8 +283,9 @@ async function refreshOnce(opts) {
   // latest whose version has no manifest (404) is not a real one (a misread screen), so it is removed; were it real,
   // the next refused start records it again, at the cost of that one start.
   const need = heldclaude.requiredVersion(r);
-  // Removed only while the file still names a version at or below `atMost`: a supervisor may have recorded a higher ask
-  // since `need` was read.
+  // Removed only while the file still names a version at or below `atMost`, which narrows (does not close) the window
+  // in which a supervisor's higher ask, recorded since `need` was read, is lost; a lost one is recorded again by the
+  // next refused start.
   const dropNeed = (atMost) => {
     const still = heldclaude.requiredVersion(r);
     if (!still || cmp(still, atMost) > 0) return;
