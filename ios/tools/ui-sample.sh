@@ -685,9 +685,10 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
 # ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac the
 # process ended is xcrun's; anything it started may outlive it, writing to a file this script removes anyway. Once a
-# read has run out of time, xcresult_timed_out is 1 and launch_hung answers false at once for the rest of the run
-# (review 5: otherwise every red test with an allowance stop would wait out the limit again).
-xcresult_timed_out=0
+# read has ended on a signal (the watchdog's, or the tool's own crash), xcresult_gave_up is 1 and launch_hung answers
+# false at once for the rest of the run (review 5: otherwise every red test with an allowance stop would wait out the
+# limit again).
+xcresult_gave_up=0
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
@@ -700,16 +701,16 @@ launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()" lim="${UI_SAMPLE_XCRESULT_LIMIT:-60}"   # rc is local: the script's own $rc is xcodebuild's
   case "$lim" in ''|*[!0-9]*) lim=60 ;; esac
   [ "$lim" -gt 0 ] || lim=60   # 0, 00 and the like would end every read at once
-  [ "$xcresult_timed_out" = 1 ] && return 1
+  [ "$xcresult_gave_up" = 1 ] && return 1
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
     # </dev/null: the callers read their test names from a here-document on stdin.
-    # A status of 128 or more is a signal: the watchdog ended the read.
+    # A status of 128 or more: the read ended on a signal.
     with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null \
-      || { [ $? -ge 128 ] && xcresult_timed_out=1; rm -f "${tj:?}" "${aj:?}"; return 1; }
+      || { [ $? -ge 128 ] && xcresult_gave_up=1; rm -f "${tj:?}" "${aj:?}"; return 1; }
     with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null \
-      || { [ $? -ge 128 ] && xcresult_timed_out=1; : > "$aj"; }
+      || { [ $? -ge 128 ] && xcresult_gave_up=1; : > "$aj"; }
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
@@ -794,28 +795,30 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
+  # kosmos#11514: after a relaunch, the log is read try by try from the relaunch mark (a try runs from its "started"
+  # line to the next), with an allowance stop or without (review 6): a try that failed ("failed" or stopped at its
+  # allowance) must have carried an error line or the allowance line; one that failed with neither (a crash) makes the
+  # test a real red. Totals over the whole log let a try with an extra line cover it, and the relaunch run may have
+  # left no bundle, or one that does not hold the test. A try with no result line at all (killed, #11064) is not
+  # counted as failed by this rule.
+  if grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
+    local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'"
+    awk -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
+      -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
+      function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
+      !on { if ($0 == m) on = 1; next }
+      index($0, s) { done_try(); next }
+      index($0, x) { failed = 1; said = 1; next }
+      index($0, fl) { failed = 1; next }
+      index($0, e) { said = 1 }
+      END { done_try(); exit bad }' "$log" || return 1
+  fi
   # launchhang: a try stopped at its time allowance is judged from the result bundle, never from the words alone.
   if grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null \
     || printf '%s\n' "$lines" | grep -q -F 'exceeded execution time allowance'; then
     # The log's own error lines still count (launchhang review 4): one that is neither a launch failure nor the
     # allowance is a real red, whatever the bundles say (a relaunch run can leave no bundle of its own).
     printf '%s\n' "$lines" | grep -v -E "$launch_words|exceeded execution time allowance" | grep -q . && return 1
-    # kosmos#11514: after a relaunch, the log is read try by try from the relaunch mark (a try runs from its "started"
-    # line to the next): a try that failed ("failed" or stopped at its allowance) must have carried an error line or
-    # the allowance line; one that failed with neither (a crash) makes the test a real red. The relaunch run may have
-    # left no bundle, or one that does not hold the test, and the bundles would then decide from the first run alone.
-    if grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
-      local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'"
-      awk -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
-        -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
-        function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
-        !on { if ($0 == m) on = 1; next }
-        index($0, s) { done_try(); next }
-        index($0, x) { failed = 1; said = 1; next }
-        index($0, fl) { failed = 1; next }
-        index($0, e) { said = 1 }
-        END { done_try(); exit bad }' "$log" || return 1
-    fi
     launch_hung "$1"; return
   fi
   [ -n "$lines" ] || return 1
