@@ -2,26 +2,26 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: 9442981073b8042c96ae185b330542dd999c199119038f62f4942f7e7a50a768
+diff_hash: 18e6d426d3931436979773fa3b70af79691017b50c508071f7659d085996d5c0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T18:33:20Z
-iterations: 12
+timestamp: 2026-12-19T18:57:57Z
+iterations: 14
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 12
-**Converged:** Yes. Round 12 raised no new actionable finding: its two WARNINGs are the plan's documented loading wait and first-open fallback.
-**Total findings:** 32 BLOCKER/WARNING (3 BLOCKERs, one of them the final validation's; 29 WARNINGs), plus NITs listed below
-**Fixed:** 26 | **Deferred (listed on the PR, past the 8-round rule with no blocker open):** 2 | **Deferred (run here, by design, or documented in the plan):** 4 | **Asked:** 0
+**Iterations:** 14
+**Converged:** Yes. Round 14 raised no actionable finding: of its four WARNINGs, two were measured not live (the routes guard passes; the switch file never pairs on with an unreadable file) and two describe behaviour the decision allows.
+**Total findings:** 39 BLOCKER/WARNING (3 BLOCKERs, one of them the final validation's; 36 WARNINGs), plus NITs listed below
+**Fixed:** 28 | **Deferred (listed on the PR, past the 8-round rule with no blocker open):** 1 | **Deferred (measured, by design, superseded or documented in the plan):** 10 | **Asked:** 0
 
-After round 10, Mona Lisa (reviewer of the design, m16875) asked that one single agent never be titled "Create a Team of Agents" (round 9's warning 1). That change (e4cc700283) and round 11's completion of it (08247d6e16) each got a whole-branch round.
+After round 10, Mona Lisa (reviewer of the design, m16875) asked that one single agent never be titled "Create a Team of Agents" (round 9's warning 1). That change (e4cc700283) and round 11's completion of it (08247d6e16) each got a whole-branch round. Then Splinter decided (12:43, from Josh's words on the card) that with the switch on the phone never shows the old chooser; that change (f67b5c3459) and round 13's fix to it (bdb89d593f) got rounds 13 and 14.
 
 Rounds 9 and 10 ran past the 8-round rule because a BLOCKER was open (round 8's, then 6j's final-validation failure). Round 9's warnings, raised with no blocker open, are listed on the PR rather than fixed.
 
-ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b558b65e18b46bb53 8532778f6e6a8d37ff02a3dcb6b8242091c509ae d9aaa1059d0b0d857485a72fb1de5e55844e3fee 62e4be24087c783822d56e5d9da436659f6ac2c9 28d4c96067a4179970a4117b03d834cf33bd7aba b7701badddb917f27edcb5adf526f716d684fcd2 689f8b2fea7499bc53c273b41d7626e9407ab1cc 7bbca13cd5b90c65439d477b87605f4efaa301a3 e4cc700283e013ce0a2f180a938f17be90d4ec8c 08247d6e160211788c01489d56f4a12a854d3955
+ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b558b65e18b46bb53 8532778f6e6a8d37ff02a3dcb6b8242091c509ae d9aaa1059d0b0d857485a72fb1de5e55844e3fee 62e4be24087c783822d56e5d9da436659f6ac2c9 28d4c96067a4179970a4117b03d834cf33bd7aba b7701badddb917f27edcb5adf526f716d684fcd2 689f8b2fea7499bc53c273b41d7626e9407ab1cc 7bbca13cd5b90c65439d477b87605f4efaa301a3 e4cc700283e013ce0a2f180a938f17be90d4ec8c 08247d6e160211788c01489d56f4a12a854d3955 f67b5c3459a7fa0974d333c96b0351c382a332a5 bdb89d593f8e16bb34cac139ab2839cf90ff8a4b
 
 ### Per-Iteration Breakdown
 
@@ -130,6 +130,25 @@ ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b5
 - [WARNING] ios/Kosmos/NewAgentView.swift:1421 — up to 4 s of loading on every open --> DEFERRED (documented in the plan; bounded)
 - [WARNING] ios/Kosmos/NewAgentView.swift:1421 — the first open on a fresh board falls back while the catalogue downloads --> DEFERRED (documented in the plan; the next open shows the store)
 - [NIT] failed art not asked again; a store team stays picked on Build my own team (fits the decision); a layout-only change does not run the iOS logic tests (server.test.js covers the file)
+
+#### Iteration 13 (after f67b5c3459, Splinter's decision: the store first whenever the switch is on)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 2 of the above (f67b5c3459's layout-404 case and its plan wording)
+- [WARNING] server.ios-routes-6838.test.js:470 — the guard's scan-import call walks the real home --> DEFERRED (measured not live: the scan refuses a sandboxed board, 0 folders visited, control 3; #11548 closed)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1452 — a board with the switch but no layout route sat on a failure Try again cannot mend --> FIXED (bdb89d593f): the chooser
+- [WARNING] .claude/plans/marketphone-11471.md:11 — the plan did not say that case --> FIXED (bdb89d593f)
+- [NIT] Try again's task outlives the sheet; the title mode changing on the root; the import answer's status unread; the layout route's 500 untested
+
+#### Iteration 14
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/MarketLogic.swift:73 — the routes guard may not read the fresh(...) wrapper --> DEFERRED (measured: the guard passes 5 of 5 on f67b5c3459)
+- [WARNING] ios/Kosmos/NewAgentView.swift:267 — a layout 404 after the person moved on leaves a loading mark --> DEFERRED (cannot happen: the store is tappable only once its layout has read)
+- [WARNING] ios/Kosmos/NewAgentView.swift:236 — a phone not yet admitted gets the chooser at once --> DEFERRED (by the decision: an unreadable switch shows the chooser)
+- [WARNING] ios/Kosmos/MarketLogic.swift:92 — parseSetting ignores ok --> DEFERRED (measured in engine/marketplaceswitch.js: every ok:false answer carries on:false)
+- [NIT] a failed team detail is not asked again on the same team; a store team stays picked; the proof file is committed
 **Converged** — no new actionable findings.
 
 ### Final Ledger
@@ -161,13 +180,20 @@ ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b5
 | 23 | 8 | WARNING | ios/Kosmos/NewAgentView.swift | BRANCH | build kept import words | FIXED | 689f8b2fea |
 | 24 | 8 | WARNING | .claude/plans/marketphone-11471.md | BRANCH | plan's unchanged claim | FIXED | 689f8b2fea |
 | 25 | 9 | WARNING | ios/Kosmos/NewAgentView.swift:1551 | BRANCH | team screen words for one agent | FIXED | e4cc700283 (Mona Lisa, m16875) |
-| 26 | 9 | WARNING | server.ios-routes-6838.test.js:73 | BRANCH | scan walks real home | DEFERRED | listed on the PR, follow-up |
+| 26 | 9 | WARNING | server.ios-routes-6838.test.js:73 | BRANCH | scan walks real home | DEFERRED | measured not live (#11548 closed) |
 | 27 | 9 | WARNING | ios/Kosmos/MarketView.swift:394 | BRANCH | endless partial scan | DEFERRED | listed on the PR |
 | 28 | 6j | BLOCKER | ios.uibuild-8993.test.js | BRANCH | final validation | FIXED | 7bbca13cd5 |
 | 29 | 10 | WARNING | ios/Kosmos (Swift) | BRANCH | unproven until compiled | DEFERRED | the hosted run compiles it |
 | 30 | 11 | WARNING | ios/Kosmos/NewAgentView.swift:232 | SELF | team title on a store single agent | FIXED | 08247d6e16 |
 | 31 | 12 | WARNING | ios/Kosmos/NewAgentView.swift:1421 | BRANCH | 4 s loading wait | DEFERRED | documented in the plan |
-| 32 | 12 | WARNING | ios/Kosmos/NewAgentView.swift:1421 | BRANCH | first open falls back | DEFERRED | documented in the plan |
+| 32 | 12 | WARNING | ios/Kosmos/NewAgentView.swift:1421 | BRANCH | first open falls back | DEFERRED | superseded: f67b5c3459 opens the store at once |
+| 33 | 13 | WARNING | server.ios-routes-6838.test.js:470 | BRANCH | scan walks real home | DEFERRED | measured not live (#11548) |
+| 34 | 13 | WARNING | ios/Kosmos/NewAgentView.swift:1452 | SELF | layout 404 stuck on failure | FIXED | bdb89d593f |
+| 35 | 13 | WARNING | .claude/plans/marketphone-11471.md:11 | SELF | plan missed that case | FIXED | bdb89d593f |
+| 36 | 14 | WARNING | ios/Kosmos/MarketLogic.swift:73 | BRANCH | fresh() wrapper and the routes guard | DEFERRED | measured: guard passes |
+| 37 | 14 | WARNING | ios/Kosmos/NewAgentView.swift:267 | SELF | 404 after moving on | DEFERRED | cannot happen |
+| 38 | 14 | WARNING | ios/Kosmos/NewAgentView.swift:236 | BRANCH | not-admitted phone gets chooser | DEFERRED | by the decision |
+| 39 | 14 | WARNING | ios/Kosmos/MarketLogic.swift:92 | BRANCH | parseSetting ignores ok | DEFERRED | measured: not live |
 
 ### NITs (non-blocking, across all iterations)
 - The team screen's words when one single agent is added (iterations 1, 5, 9).
@@ -184,4 +210,4 @@ ITER_COMMITS: 17dbef52a43435d2ad282129bdf80622016f8346 b2f2412bca6e8a296d84a66b5
 - The logic suite reads the real web/market-layout.json, so a layout change that breaks the phone fails on the board side too.
 - The UI test checks the caution above Add by position, the absent word Module on every screen, and the theme by brightness.
 
-Validation: validation_log_run_or_skip val=0 (hash 9442981073b8), audit_subdir_claudemd_changed_paths audit=0, on 08247d6e16 (and earlier on 7bbca13cd5, hash 5d1c0ff13a85).
+Validation: validation_log_run_or_skip val=0 (hash 18e6d426d393), audit_subdir_claudemd_changed_paths audit=0, on bdb89d593f (earlier: 08247d6e16 hash 9442981073b8, 7bbca13cd5 hash 5d1c0ff13a85).
