@@ -89,7 +89,7 @@ let preview = code("GiphyPreview")
 check(preview.contains("Text(\"Shuffle\").padding(.vertical, 4).frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").padding(.vertical, 4).frame(minHeight: 30)")
       && !preview.contains("Button(\"Shuffle\")") && !preview.contains("Button(\"Cancel\")"),
       "GiphyPreview: Shuffle and Cancel are 44 pt tall, as Send")
-check(preview.contains("ViewThatFits(in: .horizontal) {\n                HStack(spacing: 8) { buttons }\n                VStack(alignment: .leading, spacing: 8) { buttons }"),
+check(preview.contains("ViewThatFits(in: .horizontal) {\n            HStack(spacing: 8) { buttons }\n            VStack(alignment: .leading, spacing: 8) { buttons }"),
       "GiphyPreview: the buttons stack when their words do not fit in one row")
 check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight:")
       && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen,")

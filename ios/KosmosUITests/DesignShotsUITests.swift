@@ -144,7 +144,9 @@ final class DesignShotsUITests: XCTestCase {
             // view above Send without scrolling, and "Showing a GIF for ..." (which repeats the buttons) is not drawn.
             let away = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.keyboards.firstMatch)
             XCTAssertEqual(XCTWaiter.wait(for: [away], timeout: 5), .completed, "the keyboard stayed up at the largest text size")
-            let header: CGFloat = 64   // below the conversation's header and the status bar
+            // The bottom of the conversation's header (its bar, and the name in it), measured rather than guessed per phone.
+            let header = max(app.navigationBars.firstMatch.frame.maxY, app.buttons["chat-title"].frame.maxY)
+            XCTAssertGreaterThan(header, 0, "no conversation header to measure from")
             XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
             XCTAssertLessThanOrEqual(pic.frame.maxY, app.buttons["giphy-send"].frame.minY, "the GIF is not above Send")
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
