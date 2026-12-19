@@ -192,7 +192,19 @@ enum Giphy {
         let width: Int
         let height: Int
         let sendURL: String       // goes back to the board on Send, where it is checked again
+        var user = ""             // kosmos#11505: the GIPHY account it came from, for GIPHY's creator credit, or ""
     }
+
+    /// kosmos#11505: the creator credit's username, by the board's own rule (engine/gifs.js userOf): a letter or digit first,
+    /// then letters, digits, _ and -, at most 50, and no "__" or "-_". Anything else is left out, never cleaned.
+    static func user(_ v: Any?) -> String {
+        guard let s = v as? String, (1...50).contains(s.count),
+              s.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]*$", options: .regularExpression) != nil,
+              !s.contains("__"), !s.contains("-_") else { return "" }
+        return s
+    }
+    /// The line under the picture naming the GIF's creator, as the computer's ("by <name>"), or nil when GIPHY names none.
+    static func creatorLine(_ user: String) -> String? { user.isEmpty ? nil : "by " + user }
     enum Found: Equatable {
         case gif(Gif)
         case none                 // nothing (more) for these words
@@ -219,7 +231,7 @@ enum Giphy {
               let p = g["preview"] as? [String: Any], let src = p["src"] as? String, src.hasPrefix(imagePrefix),
               let w = p["width"] as? Int, let h = p["height"] as? Int, w > 0, h > 0,
               let s = g["send"] as? [String: Any], let url = s["url"] as? String, url.hasPrefix("https://") else { return .unanswered }
-        return .gif(Gif(id: id, title: g["title"] as? String ?? "", preview: src, width: w, height: h, sendURL: url))
+        return .gif(Gif(id: id, title: g["title"] as? String ?? "", preview: src, width: w, height: h, sendURL: url, user: user(g["user"])))
     }
     static let imagePrefix = "/api/gifs/image?url="
     static func imageRequest(mac: URL, gif: Gif) -> URLRequest? {
@@ -244,7 +256,7 @@ enum Giphy {
         let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
         guard !owner.isEmpty, owner.count <= 200,
               let name = owner.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words]),
+              let body = try? JSONSerialization.data(withJSONObject: ["url": gif.sendURL, "words": words, "user": gif.user]),   // kosmos#11505: the board puts the credit in the message
               let url = URL(string: "/api/\(scope.rawValue)/\(name)/gif", relativeTo: mac)?.absoluteURL else { return nil }
         var r = URLRequest(url: url)
         r.httpMethod = "POST"

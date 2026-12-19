@@ -31,6 +31,7 @@ struct GiphyPreview: View {
     @State private var empty = false        // nothing at all for these words: Shuffle would ask the same empty question
     @State private var copied: Giphy.Copied?   // the board's copy of the GIF shown, kept so a retried Send never copies twice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var started = false
     @State private var asking = 0           // which look is current: an older one's answer is dropped
 
@@ -45,7 +46,17 @@ struct GiphyPreview: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")
             }
-            Text(Giphy.attribution).font(.caption2).foregroundColor(Palette.secondary)
+            // kosmos#11505, as the computer's (#10798): GIPHY's terms ask for its logo and, where GIPHY names one, the creator.
+            // The two marks are GIPHY's approved files, one for a light ground and one for a dark; the words stay for VoiceOver.
+            if let by = gif.flatMap({ Giphy.creatorLine($0.user) }) {
+                Text(by).font(.footnote).foregroundColor(Palette.secondary).accessibilityIdentifier("giphy-creator")
+            }
+            Image(colorScheme == .dark ? "GiphyMarkDark" : "GiphyMarkLight")
+                .resizable().scaledToFit()
+                .frame(width: 120, height: colorScheme == .dark ? 16 : 25)
+                .padding(.leading, colorScheme == .dark ? -5 : 0)   // its file has a transparent margin (the computer's -5 px)
+                .accessibilityLabel(Giphy.attribution)
+                .accessibilityIdentifier("giphy-attribution")
             // Mona's review (12-18): the buttons side by side when their words fit, else one under another, so no label is cut
             // at the largest text sizes.
             ViewThatFits(in: .horizontal) {
@@ -106,7 +117,7 @@ struct GiphyPreview: View {
         // KOSMOS_SAMPLE_GIPHY=1 (a Debug build only): a made-up GIF, drawn here, so a design shot needs no Mac and no GIPHY.
         if Self.sample {
             busy = false
-            gif = Giphy.Gif(id: "sample\(at)", title: "High five", preview: Giphy.imagePrefix + "sample", width: 240, height: 180, sendURL: "https://media.giphy.com/sample.gif")
+            gif = Giphy.Gif(id: "sample\(at)", title: "High five", preview: Giphy.imagePrefix + "sample", width: 240, height: 180, sendURL: "https://media.giphy.com/sample.gif", user: "sample-creator")
             offset = at; picture = Self.sampleImage(at); line = Giphy.showing(words)
             return
         }
