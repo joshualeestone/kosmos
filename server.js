@@ -3741,20 +3741,22 @@ async function sweepRosterWait({ person = false } = {}) {
   return null;
 }
 
+/* kosmos#11532: tell the rooms an agent is on that it is nearly full (the note's words are autohandoff-sweep.nearFullNote).
+   Returns how many rooms took the note: an agent on no project, or whose writes all failed, gets 0, and the tick then
+   leaves its climb untold. A direct-conversation notice is the card's follow-up. */
+const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
+function autohandoffTellRooms(session, name, fill) {
+  const text = autohandoffSweep.nearFullNote(name, fill);
+  let wrote = 0;
+  for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
+  return wrote;
+}
 /* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
    reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
 let autohandoffBusy = false;
-/* kosmos#11532: tell the rooms an agent is on that it is nearly full and was asked for a handoff (the note's words are
-   autohandoff-sweep.nearFullNote). An agent on no project is told to nobody: a direct-conversation notice is the card's
-   follow-up. Best-effort per room, like every room note. */
-const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
-function autohandoffTellRooms(session, name, fill) {
-  const text = autohandoffSweep.nearFullNote(name, fill);
-  for (const id of projects.idsFor(session)) { try { messages.roomNote(id, text); } catch { /* the note is furniture */ } }
-}
 async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
@@ -3796,9 +3798,12 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       if (p.tell) {
         const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
         const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
-        // An agent that handed off since the reading reads under the threshold now: no note, and its climb is not told.
-        if (now !== null && now < setting.threshold) { told.delete(p.session); continue; }
-        try { tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { /* best effort */ }
+        /* No note, and the climb left untold, for an agent the fresh reading no longer lists (removed since) or reads under
+           the threshold (handed off since), and for one whose rooms took no note. */
+        if ((Array.isArray(freshRoster) && !row) || (now !== null && now < setting.threshold)) { told.delete(p.session); continue; }
+        let wrote = 0;
+        try { wrote = tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { wrote = 0; }
+        if (!(wrote > 0)) told.delete(p.session);
       }
     }
     return swept;
