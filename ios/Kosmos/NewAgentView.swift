@@ -100,8 +100,8 @@ struct NewAgentView: View {
     @State private var pickerOnTeam = false            // review 8: which screen's .task last read the picker        // review 1: /api/accounts answered or failed, or 5 s went by
     // Review 1: the team's choice as its first run made members on it (the desktop's TC.model); Try again uses it.
     @State private var teamChoice: (provider: NewAgentPicker.Provider, account: String, model: String)?
-    // kosmos#11471: the marketplace, when the board's switch is on (Market). nil until the board answers: the sheet
-    // shows the old chooser until then, and for good when the switch is off or the board does not know the route.
+    // kosmos#11471: the marketplace, when the board's switch is on (Market). false until the board answers; the sheet
+    // shows the old chooser for good when the switch is off or the board does not know the route.
     @State private var marketOn = false
     @State private var marketSettled = false          // the switch answered (or 4 s went by): no more waiting to choose
     @State private var marketLayout: Market.Layout?
@@ -121,7 +121,7 @@ struct NewAgentView: View {
                     case .role: roleScreen
                     case .otherRoles: otherRolesScreen
                     case .setup: setupScreen
-                    case .made: madeScreen
+                    case .made: madeScreen.navigationBarTitleDisplayMode(.inline)
                     case .team: teamScreen
                     case .teamMade: teamMadeScreen
                     case .marketCategory(let id): marketCategoryScreen(id)
@@ -1519,6 +1519,8 @@ extension NewAgentView {
     fileprivate func addMarketAgent(_ item: Market.Item) {
         if item.kind == .role {
             fromMarket = false
+            // An imported file's words, if the person imported one and came back, are not this role's.
+            if draft.roleKey == "own" { draft.name = ""; draft.ownWords = ""; draft.ownFull = false }
             draft.kind = .single
             draft.roleKey = item.createKey
             fillLabel()
