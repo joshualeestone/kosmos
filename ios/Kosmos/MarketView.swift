@@ -339,6 +339,10 @@ struct MarketAgentView: View {
                     }
                 }
                 // Mona Lisa (m16854): Add skips the old role screen, so a role's limit is said here, before Add.
+                if item.plus {
+                    Text(Market.Words.plus).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
+                        .accessibilityIdentifier("market-plus")
+                }
                 if let caution = item.caution {
                     Text(caution).font(.subheadline).foregroundColor(Palette.askedWord).accessibilityIdentifier("market-caution")
                 }
@@ -373,6 +377,8 @@ struct MarketImportView: View {
     let client: BoardClient
     let imported: (Market.Imported) -> Bool     // false: this board cannot take an import (no Describe it yourself)
     @State private var found: [Market.Found]?
+    @State private var complete = false            // the scan's last answer was its whole one (not scanning: true)
+    @State private var bounds = (more: false, noFolders: false)
     @State private var failed = false
     @State private var busy: String?
     @State private var said: [String: String] = [:]
@@ -385,7 +391,7 @@ struct MarketImportView: View {
             }
             Section {
                 if let found {
-                    if found.isEmpty { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
+                    if found.isEmpty && !bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
                     ForEach(found) { f in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -399,6 +405,8 @@ struct MarketImportView: View {
                             if let s = said[f.file] { Text(s).font(.footnote).foregroundColor(Palette.dangerWord) }
                         }
                     }
+                    if bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
+                    if bounds.noFolders { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary) }
                 } else if failed {
                     HStack { Text(Market.Words.scanFailed).foregroundColor(Palette.secondary); Spacer()
                         Button(Market.Words.tryAgain) { Task { await scan() } } }
@@ -409,7 +417,8 @@ struct MarketImportView: View {
         }
         .navigationTitle(Market.Words.importTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .task { if found == nil { await scan() } }
+        // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
+        .task { if found == nil || !complete { await scan() } }
     }
 
     private func scan() async {
@@ -421,7 +430,9 @@ struct MarketImportView: View {
                 return
             }
             found = list   // a partial answer is shown while the rest is found
-            guard Market.scanStillRunning(got.0), attempt < Market.scanRetries else { return }
+            bounds = Market.scanBounds(got.0)
+            complete = !Market.scanStillRunning(got.0)
+            guard !complete, attempt < Market.scanRetries else { return }
             try? await Task.sleep(nanoseconds: Market.scanRetryNanos)
         }
     }

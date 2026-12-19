@@ -1477,7 +1477,9 @@ extension NewAgentView {
         // As the desktop's finishImport: the file's provider only when this computer offers it, else the default stays.
         if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)),
            NewAgentPicker.pickGone(p, pickAccounts, pickReady, swarm: false) == nil { provider = p; providerTouched = true }
-        path.append(.setup)
+        // The role screen, with Describe it yourself picked and the file's instructions open in its editor, so the person
+        // reads (and can change) what the agent will be told before Set up.
+        path.append(.role)
         return true
     }
 

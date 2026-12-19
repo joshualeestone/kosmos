@@ -47,6 +47,14 @@ main once that branch merges.
   limited to the folders that need no prompt, which would miss the downloaded files the feature is for. What would
   change it: a report of the prompt confusing someone.
 
+- An import opens the role screen with Describe it yourself picked and the file's instructions in its editor, then Set
+  up, so the person reads what the agent will be told. The scan's limits are said under its rows, in the desktop's
+  words, and a scan cut short by leaving the screen is asked again on the way back.
+- An item the board marks `plus` says "Comes with Kosmos+" on its page, the desktop's tag. Decided: the tag only, as on
+  the desktop's marketplace; a board without Kosmos+ still refuses at Create, as the old team list's path already does.
+  Rejected: a lock or a different button on the phone, which the desktop does not have. Weakest premise: that the
+  board's refusal text at Create is clear enough on the phone; a report that it is not would change this.
+
 ## Tests
 
 - ios/LogicTests/market (run-market.sh, in ios.yml) covers the switch, the real layout file, which art is asked for,
