@@ -391,7 +391,8 @@ struct MarketImportView: View {
             }
             Section {
                 if let found {
-                    if found.isEmpty && !bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
+                    if found.isEmpty && !complete { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
+                    if found.isEmpty && complete && !bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
                     ForEach(found) { f in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
