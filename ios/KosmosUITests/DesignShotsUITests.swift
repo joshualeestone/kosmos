@@ -181,6 +181,7 @@ final class DesignShotsUITests: XCTestCase {
             // also shows the scroll area is found by its identifier, which the "opened whole" check above relies on.
             if app.windows.firstMatch.frame.height < 700 {
                 XCTAssertTrue(app.descendants(matching: .any)["giphy-scroll"].exists, "the card is not scrolling with the keyboard back on a small phone")
+                XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt in the scrolling card")
             }
             keep(app, "11478-giphy-preview-largest-typing", dark: dark)
             app.terminate()

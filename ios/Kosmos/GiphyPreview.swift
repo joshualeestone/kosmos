@@ -90,30 +90,31 @@ struct GiphyPreview: View {
     }
 
     /// The heading, the GIF, the creator's credit and GIPHY's mark. `compactPicture`, when given, is the GIF's largest height and
-    /// puts the mark beside the GIF, at its bottom right (Mona Lisa, 12-19); the GIF's width is already held to 4/3 of its height,
-    /// so even a very wide one leaves the mark its room. The credit always has its own line, at full size.
+    /// puts the mark beside the GIF, at its bottom right (Mona Lisa, 12-19). There the GIF may be as wide as
+    /// `Giphy.compactPictureWidth`, so a wide one (16:9 is common) still keeps its height, and only a very wide one is held to
+    /// that width, which leaves the mark its room. The credit always has its own line, at full size.
     @ViewBuilder private func top(capped: Bool, compactPicture: Double? = nil) -> some View {
         Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
             .dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))
         if let compactPicture {
             HStack(alignment: .bottom, spacing: 8) {
-                gifView(maxHeight: compactPicture)
+                gifView(maxHeight: compactPicture, maxWidth: Giphy.compactPictureWidth)
                 mark
             }
             credit
         } else {
-            gifView(maxHeight: nil)
+            gifView(maxHeight: nil, maxWidth: nil)
             credit
             mark
         }
     }
 
-    @ViewBuilder private func gifView(maxHeight: Double?) -> some View {
+    @ViewBuilder private func gifView(maxHeight: Double?, maxWidth: Double?) -> some View {
         if let picture {
             let usual = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
             let tall = maxHeight.map { min(usual, $0) } ?? usual
             AnimatedGif(image: picture, still: reduceMotion)
-                .frame(maxWidth: CGFloat(tall) * 4 / 3, maxHeight: CGFloat(tall), alignment: .leading)
+                .frame(maxWidth: CGFloat(maxWidth ?? tall * 4 / 3), maxHeight: CGFloat(tall), alignment: .leading)
                 .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")

@@ -258,6 +258,10 @@ do {
           && previewView.contains(".accessibilityLabel(Giphy.attribution)")
           && !previewView.contains("Text(Giphy.attribution)"),
           "GiphyPreview shows the creator's line and GIPHY's mark (read as its words), not the words as text")
+    // Mona Lisa (12-19): never under 72 pt, a 16:9 GIF included, and the widest still leaves the mark room on an SE.
+    check(Giphy.compactPictureWidth * 9 / 16 >= Giphy.scrollingPictureHeight && Giphy.scrollingPictureHeight >= 72
+          && Giphy.compactPictureHeight >= Giphy.scrollingPictureHeight && Giphy.compactPictureWidth + 8 + 120 <= 375 - 56,
+          "a 16:9 GIF stays 72 pt or more beside the mark, and the row fits inside an iPhone SE's card")
     // Mona Lisa (12-18), the largest text sizes on a small phone: the keyboard goes as the preview opens, the card falls back to
     // scrolling above whole buttons, the credit wraps, and the line that repeats the buttons is left to VoiceOver.
     check(code("ChatView").contains("if typeSize.isAccessibilitySize { composerFocused = false }\n            giphyWords = words")
@@ -267,7 +271,8 @@ do {
           && previewView.contains("@ViewBuilder private func top(capped: Bool, compactPicture: Double? = nil) -> some View {")
           && previewView.contains("                top(capped: true, compactPicture: Giphy.compactPictureHeight)\n                buttonRow(gap: 6)")
           && previewView.contains("                        top(capped: true, compactPicture: Giphy.scrollingPictureHeight)")
-          && previewView.contains("HStack(alignment: .bottom, spacing: 8) {\n                gifView(maxHeight: compactPicture)\n                mark\n            }\n            credit")
+          && previewView.contains(".frame(maxWidth: CGFloat(maxWidth ?? tall * 4 / 3), maxHeight: CGFloat(tall), alignment: .leading)")
+          && previewView.contains("HStack(alignment: .bottom, spacing: 8) {\n                gifView(maxHeight: compactPicture, maxWidth: Giphy.compactPictureWidth)\n                mark\n            }\n            credit")
           && previewView.contains(".dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))")
           && previewView.contains("                top(capped: false)\n                buttonRow(gap: 8)")
           && previewView.contains("                top(capped: true)\n                buttonRow(gap: 8)")

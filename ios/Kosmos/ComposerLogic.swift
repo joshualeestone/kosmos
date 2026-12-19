@@ -166,6 +166,8 @@ enum Giphy {
     /// scrolls, which is never given a GIF under 72 pt, so the person can still see what Send sends.
     static let compactPictureHeight: Double = 76
     static let scrollingPictureHeight: Double = 72
+    /// The GIF's widest beside the mark: an iPhone SE's card has about 319 pt inside, less the 120 pt mark and an 8 pt gap.
+    static let compactPictureWidth: Double = 180
 
     /// The words of `/giphy <words>`, folded as the board folds them ("" for none), or nil when the text is not the
     /// command. Only the exact word, first in the text, any case: "/giphys" is ordinary text.
