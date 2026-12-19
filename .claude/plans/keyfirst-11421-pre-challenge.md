@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyfirst-11421
-diff_hash: f96bdb2ad9105e7af72775e17cd12e0795bb03276595dd013e925b9a4c2ac870
+diff_hash: 939be886bc3e51313cf7e1c5091445e2253c446d0458477f6df9f0a17f8031d1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T22:59:25Z
-iterations: 3
+timestamp: 2026-12-19T00:23:26Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
+**Iterations:** 4
 **Converged:** Yes
-**Total findings:** 2 (0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 0 actionable (the round 1 NITs were fixed too) | **Deferred:** 2 | **Asked (awaiting user):** 0
+**Total findings:** 4 (1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 1 (and the round 1 NITs) | **Deferred:** 3 | **Asked (awaiting user):** 0
 
 The branch was built on slotinuse-11414 (#11414). Rounds 1 and 2 read it there. Round 3 read it again after a rebase
 onto main, still with the #11414 commits under it. Round 3's brief named that base, so it reviewed only this branch's
@@ -47,12 +47,28 @@ same.
 - [NIT] engine/openaiaccounts.js: when the add has no name, there is no free-slot check before the call to OpenAI. It matters only when all the slots are taken.
 - [NIT] engine/openaiaccounts.js: the "Caught in challenge-loop iteration 2" comment now sits on `keyVerdict`.
 
+#### Final validation failure (CI, after iteration 3)
+**Found by:** the windows job on PR #11495 (shard 4), not a reviewer
+- [BLOCKER] tools/windows-tests.js: the only test in server.keyfirst-11421.test.js skips on Windows, because its stand-in codex is a shell script. The Windows job refuses a file whose every test skips unless ALL_SKIP_OK names it --> FIXED (7bf1b0447d): the file is listed with its own skipOnWin32 reason, as the list's own test requires. The order it guards runs on Windows in engine/openaiaccounts.test.js, which has no skips. Local: engine/windows-tests-1777.test.js 31/31, tools.windows-tests-args-9411.test.js 6/6, tools.windows-tests-schtasks-7247.test.js 37/37.
+
+#### Iteration 4
+**Reviewer model:** sonnet (Claude Sonnet 5.5)
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+**Converged:** no new actionable findings.
+- [WARNING] engine/openaiaccounts.js:655: two adds of the same key at once, both with no name, might pick the same free slot, and the second could overwrite the first's auth.json --> DEFERRED: addWithKey has no await between nextWorkDir and the key write (mkdirSync, then spawnSync), so in one Node process the second add picks its slot only after the first's auth.json exists, and nextWorkDir counts that slot as taken. What can happen is iteration 2's first warning: both are added, in different folders.
+- [NIT] engine/openaiaccounts.js:1789: a comment could name keyVerdict.
+- [NIT] engine/openaiaccounts.js:1302: the "iteration 2" comment in keyVerdict could be shortened.
+- [NIT] server.js:18848: the route comment could say the check now happens before anything is made.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
 | 1 | 2 | WARNING | engine/openaiaccounts.js (addWithKeyLive) | BRANCH | Two adds of the same key at once can both be added | DEFERRED | As before the change. The plan's weakest part and the PR's limits name it |
 | 2 | 2 | WARNING | engine/openaiaccounts.js (addWithKeyLive) | BRANCH | A Codex replacement during the wait fails the add with a plain error | DEFERRED | Adding again works. The plan's weakest part and the PR's limits name it |
+| 3 | CI | BLOCKER | tools/windows-tests.js (ALL_SKIP_OK) | BRANCH | The route test skips its only test on Windows and was not listed | FIXED | 7bf1b0447d |
+| 4 | 4 | WARNING | engine/openaiaccounts.js:655 | BRANCH | Two adds with no name might pick the same slot | DEFERRED | No await between the slot choice and the key write |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 - None.
@@ -61,7 +77,8 @@ same.
 - Four comment and wording notes (iteration 1), all fixed.
 - `installing('openai')` is not asked again after the wait (iteration 3).
 - There is no free-slot check before the network call when the add has no name (iteration 3).
-- A comment about the iteration 2 round sits on `keyVerdict` (iteration 3).
+- A comment about the iteration 2 round sits on `keyVerdict` (iteration 3, and again in iteration 4).
+- Two comments could name keyVerdict, and say the check now comes first (iteration 4).
 
 ### Strengths (across all iterations)
 - The race is removed rather than patched: nothing is made before OpenAI answers, so nothing needs undoing (iteration 3).
@@ -70,4 +87,5 @@ same.
 - The tests that described the old undo behaviour were rewritten, not deleted (iteration 3).
 
 ### Validation
+The fix in 7bf1b0447d changes only the Windows list. Its three tests pass locally (above), and CI's windows job runs it.
 Scoped pre-PR run on b7b2fb9063 (this is not the full suite): 85 test files and the gates, 900 tests, 899 passed, 0 failed, 1 skipped. The subdir audit passed. Own test files: `engine/openaiaccounts.test.js` 87 of 87, `server.keyfirst-11421.test.js` 1 of 1, `server.slotinuse-11414.test.js` 10 of 10.
