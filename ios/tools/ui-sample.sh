@@ -655,7 +655,7 @@ fi
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
-# The line written to the log before the relaunch run. Set here, above the functions, because launch_only reads it.
+# The line written to the log before the relaunch run. Set here, above the functions, because tries_carried_lines reads it.
 relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # kosmos#10478 (launchhang): the cold simulator's retry can also hang INSIDE the launch until the per-test allowance
 # stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
@@ -664,8 +664,8 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # result bundles decide: result-launch1.xcresult (the first run, kept when this block relaunched) and result.xcresult
 # (the latest run; #9811's result-try1 never held a test, since that retry runs only when none ran). launch_hung is
 # true only when, in every such bundle that holds the test (every copy of it there, its tries found at any depth below
-# it, kosmos#11514), each failed try's messages are all
-# the launch words or the allowance; and, across those bundles, at least one try was stopped at the allowance and at
+# it, kosmos#11514), each failed try's messages are all the
+# launch words or the allowance; and, across those bundles, at least one try was stopped at the allowance and at
 # least one timed out launching ("Timed out while launching application"); and in the activities, every try that shows
 # an allowance stop shows it only as a DIRECT child of "Launch <app>" inside its first step after its setup, and at
 # least as many tries show one as there are allowance messages. Those are counted, not paired try by try; the messages
@@ -797,29 +797,29 @@ launch_hung() {   # $1 a test (Class.test)
   rm -f "${tj:?}" "${aj:?}"
   [ "$stop" = 1 ] && [ "$words" = 1 ]
 }
+tries_carried_lines() {   # $1 a test (Class.test): false when a try of it failed with no error line and no allowance line
+  local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'" from=1
+  grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null && from=0
+  awk -v on="$from" -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
+    -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
+    function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
+    !on { if ($0 == m) on = 1; next }
+    index($0, s) { done_try(); next }
+    index($0, x) { failed = 1; said = 1; next }
+    index($0, fl) { failed = 1; next }
+    index($0, e) { said = 1 }
+    END { done_try(); exit bad }' "$log"
+}
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
   # and at least one is the launch TIMEOUT (review 1: a "Failed to launch" without it can be the app crashing at launch,
   # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
-  # kosmos#11514: after a relaunch, the log is read try by try from the relaunch mark (a try runs from its "started"
-  # line to the next), with an allowance stop or without (review 6): a try that failed ("failed" or stopped at its
-  # allowance) must have carried an error line or the allowance line; one that failed with neither (a crash) makes the
-  # test a real red. Totals over the whole log let a try with an extra line cover it, and the relaunch run may have
-  # left no bundle, or one that does not hold the test. A try with no result line at all (killed, #11064) is not
-  # counted as failed by this rule.
-  if grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
-    local tc="Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]'"
-    awk -v m="$relaunch_mark" -v s="$tc started" -v fl="$tc failed" -v x="$tc exceeded execution time allowance" \
-      -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
-      function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
-      !on { if ($0 == m) on = 1; next }
-      index($0, s) { done_try(); next }
-      index($0, x) { failed = 1; said = 1; next }
-      index($0, fl) { failed = 1; next }
-      index($0, e) { said = 1 }
-      END { done_try(); exit bad }' "$log" || return 1
-  fi
+  # kosmos#11514, kosmos#11523: the log is read try by try (a try runs from its "started" line to the next), from the
+  # relaunch mark when there is one and from the top when there is not: a try that failed ("failed" or stopped at its
+  # allowance) must have carried an error line or the allowance line, and one that failed with neither (a crash) makes
+  # the test a real red. A try with no result line at all (killed, #11064) is not counted as failed by this rule.
+  tries_carried_lines "$1" || return 1
   # launchhang: a try stopped at its time allowance is judged from the result bundle, never from the words alone.
   if grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null \
     || printf '%s\n' "$lines" | grep -q -F 'exceeded execution time allowance'; then
@@ -830,12 +830,7 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   fi
   [ -n "$lines" ] || return 1
   printf '%s\n' "$lines" | grep -v -q -E "$launch_words" && return 1
-  printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application' || return 1
-  # Review 2: every failed try must have carried such a line. A try that failed with no failure line (a crash) is not a
-  # launch timeout, so the test is not one either. (A try stopped at its time allowance went to launch_hung above.)
-  local tries
-  tries="$(grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed" "$log" 2>/dev/null)"
-  [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ]
+  printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application'
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
 relaunched=""; relaunched_tests=""

@@ -544,3 +544,21 @@ test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, an
   // The control: the same bundle, not hanging, is read and relaunched under the same limit.
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });
+
+test('#11523: before any relaunch, the first run is read try by try too: an extra line from a killed try does not cover a crash', MAC_ONLY, () => {
+  const killed = [tc(A, 'started'), err(A, LAUNCH)].join('\n') + '\n';   // killed after its launch-timeout line (#11064): no result line
+  const crashed = [tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n';
+  const launchFailed = [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.1')].join('\n') + '\n';
+  // One line, one failed try: equal totals, which is what the old check compared, yet the failed try carried no line.
+  const r = run([[killed + crashed, 65], [ok(A), 0]]);
+  assert.equal(r.err, '');
+  assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r.out.join('\n'));
+  assert.deepEqual(r.sim, []);
+  // The same in the summary: not named APP DID NOT LAUNCH.
+  assert.ok(!failSummary(killed + crashed).out.some((l) => l.includes('APP DID NOT LAUNCH')));
+  // Controls: the killed try beside a try that failed WITH its launch line is still a launch failure, and relaunched,
+  // and named so in the summary when it stays red.
+  const c = run([[killed + launchFailed, 65], [ok(A), 0]]);
+  assert.equal(c.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', c.out.join('\n'));
+  assert.ok(failSummary(killed + launchFailed).out.includes('APP DID NOT LAUNCH ' + A));
+});
