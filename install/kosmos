@@ -5279,6 +5279,104 @@ cmd_accounts() {
 # in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
 # a maybe (exit 3), since the key may have been saved. (The send could be one helper shared with cmd_connect; that
 # refactor is kosmos#11413, for a change that can run the Mac and Linux CLI tests, as this one could not on Windows.)
+# ---- sending a secret in a request body (kosmos#11413)
+# `kosmos connect` (a service token) and `kosmos accounts key` (a provider API key) both take a secret on stdin and send
+# it in the BODY of a request to the board. Both go through the two helpers below, so the refusals, the private files,
+# the interrupt cleanup and the answer's exit codes are written once and cannot drift apart between them.
+
+# _secret_body_unproven <board-token> <words>: kosmos#6464. The secret travels in the body, so it goes only to a board
+# this command can prove (the proof is keyed on the board token). Says why and returns 0 when it must NOT be sent;
+# returns 1 when sending may go ahead. <words> is what the person is told was not sent ("Nothing was sent.").
+_secret_body_unproven() {
+  # With no board token there is nothing to prove with: refuse rather than send a secret unproven. Only where the
+  # proof can run (the installed layout), as kosmos_board_proven.
+  if [ -z "$1" ] && kosmos_proof_runnable; then
+    say "Kosmos is running, but this computer could not read its board token, so it cannot check that Kosmos is what answers. $2 Restarting Kosmos usually fixes this; if it does not, reinstalling does."
+    return 0
+  fi
+  # An INSTALLED layout whose runtime or proof is gone (a damaged install) cannot run the board at all, so whatever
+  # answers on its address is not Kosmos. kosmos_board_proven sends unproven there by design (#1765, named by kosmos
+  # status, #6358); a secret in the body is refused instead. A source checkout (no app/server.js under KOSMOS_HOME)
+  # keeps the #1765 behaviour.
+  if [ -f "$KOSMOS_HOME/app/server.js" ] && ! kosmos_proof_runnable; then
+    say "This Kosmos install is missing part of itself, so it cannot check that Kosmos is what answers. $2 Reinstalling Kosmos fixes this."
+    return 0
+  fi
+  return 1
+}
+
+# _send_secret_body <prefix> <noun> <none-sent> <node> <board-token> <seconds> <path> <writer> [<writer-arg>...]
+#   Reads the secret on stdin through node: <writer> is an inline script run as `node -e`, with the private body file
+#   as its argv[1] and the writer args after it. It writes the request body there (mode 600) and exits 0, or exits 3
+#   (nothing came) or 4 (too long) having written nothing. The body is then POSTed to <path> as JSON.
+#   <prefix> names the temp files (<prefix>.*, <prefix>-answer.*, <prefix>-stop.*), <noun> the secret ("token"), and
+#   <none-sent> ends the sentences said when nothing was sent ("nothing was sent").
+#   Returns 0 when the request ran: _ssb_rc is kosmos_curl's exit code, _ssb_code the HTTP status (empty if none) and
+#   _ssb_body the answer. Returns 2 when the writer refused (_ssb_wrc is 3 or 4; the caller says its own words), and 1
+#   when it could not start, having said why. Nothing was sent unless it returned 0.
+_send_secret_body() {
+  local _sb_prefix="$1" _sb_noun="$2" _sb_none="$3" _sb_node="$4" _sb_bt="$5" _sb_secs="$6" _sb_path="$7" _sb_writer="$8"
+  shift 8
+  _ssb_rc=0; _ssb_code=""; _ssb_body=""; _ssb_wrc=0
+  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix.XXXXXX")" || { say "We could not make a private file for the $_sb_noun, so $_sb_none."; return 1; }
+  # An interrupt must not leave the secret on disk, and must not wait for the door (#4451 review rounds 1 and 2):
+  # bash runs a trap only after a FOREGROUND command returns, so the writer and the request below run in the
+  # background and are `wait`ed on, which a trap interrupts at once. 128 + the signal's number, by convention.
+  # The request is kosmos_curl, a shell FUNCTION: killing its subshell would skip its own cleanup and leave the board
+  # token's header file on disk (review round 3). So the trap marks a stop file the subshell checks before each step,
+  # removes the body file, stops the child running now, and lets the subshell remove that file. A request the board
+  # already received may still be completed there; the interrupt stops this command waiting for it.
+  # The WRITER is waited on the same way (review round 4): a producer that never closes stdin would otherwise hold
+  # node, and so this command, deaf to every interrupt.
+  # The stop file sits in a private folder (mktemp -d, mode 700, made just before the request), so no other account
+  # can plant or replace it, even in a shared /tmp; its existence is the signal.
+  local _out="" _cpid="" _npid="" _stopd=""
+  _ssb_stop() {
+    # `|| true`: this script runs under set -e, and pkill (nothing left to stop), kill (already gone) or wait (a
+    # killed job's 143) returning non-zero would end it before the cleanup below.
+    if [ -n "$_npid" ]; then kill -TERM "$_npid" 2>/dev/null || true; wait "$_npid" 2>/dev/null || true; fi
+    # #1765: the stop file first, so the later steps of kosmos_curl's board proof are skipped; then the body file,
+    # which keeps a request whose curl starts after this from going out (curl reads --data-binary @file before it
+    # connects; one that read it already is stopped by the kill); then one kill for the step running now. The proof's
+    # curl and the --verify node are the subshell's own children, so the kill reaches them; the #4933 route probes and
+    # the --key node run inside $(...), out of its reach, and are short.
+    [ -n "$_stopd" ] && { : > "$_stopd/stop"; } 2>/dev/null || true
+    rm -f "$tmp"
+    if [ -n "$_cpid" ]; then pkill -TERM -P "$_cpid" 2>/dev/null || true; wait "$_cpid" 2>/dev/null || true; fi
+    rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; exit "$1"
+  }
+  trap '_ssb_stop 130' INT
+  trap '_ssb_stop 143' TERM
+  trap '_ssb_stop 129' HUP
+  # The secret goes stdin -> node -> the private file; it is never an argument or an environment variable.
+  # `<&0`: a background job's stdin is /dev/null unless it is handed over explicitly.
+  "$_sb_node" -e "$_sb_writer" "$tmp" "$@" <&0 &
+  _npid=$!
+  wait "$_npid" || _ssb_wrc=$?
+  _npid=""
+  if [ "$_ssb_wrc" -ne 0 ]; then
+    rm -f "$tmp"; trap - INT TERM HUP
+    case "$_ssb_wrc" in 3|4) return 2 ;; esac
+    say "We could not hold the $_sb_noun in a private file, so $_sb_none."
+    return 1
+  fi
+  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so $_sb_none."; return 1; }
+  _stopd="$(mktemp -d "${TMPDIR:-/tmp}/$_sb_prefix-stop.XXXXXX")" || _stopd=""
+  # One line: the background & sits on the kosmos_curl line (#6968 reads each call by its own line). The -w newline is
+  # curl's own \n escape, not a shell one, so the request's arguments stay on one line.
+  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_sb_bt" "" -sS -m "$_sb_secs" -w '\n%{http_code}' -X POST "$URL$_sb_path" -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
+  _cpid=$!
+  wait "$_cpid" || _ssb_rc=$?
+  _cpid=""
+  _ssb_body="$(cat "$_out" 2>/dev/null)"
+  rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
+  case "$_ssb_body" in
+    *$'\n'*) _ssb_code="${_ssb_body##*$'\n'}"; _ssb_body="${_ssb_body%$'\n'*}" ;;
+    *) _ssb_code="$_ssb_body"; _ssb_body="" ;;   # only the status line came back, or nothing
+  esac
+  return 0
+}
+
 cmd_accounts_key() {
   local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
   local _mod; _mod="$(kosmos_engine_module accountkey).js"
@@ -5299,15 +5397,8 @@ cmd_accounts_key() {
   if [ -t 0 ]; then _ak_say empty; exit 2; fi
   if ! healthy; then say_not_up "no key can be changed"; exit 1; fi
   local _bt; _bt="$(board_token || true)"
-  # kosmos#6464, as cmd_connect: the key travels in the BODY, so it goes only to a board this command can prove.
-  if [ -z "$_bt" ] && kosmos_proof_runnable; then
-    say "Kosmos is running, but this computer could not read its board token, so it cannot check that Kosmos is what answers. No key was sent. Restarting Kosmos usually fixes this; if it does not, reinstalling does."
-    exit 1
-  fi
-  if [ -f "$KOSMOS_HOME/app/server.js" ] && ! kosmos_proof_runnable; then
-    say "This Kosmos install is missing part of itself, so it cannot check that Kosmos is what answers. No key was sent. Reinstalling Kosmos fixes this."
-    exit 1
-  fi
+  # kosmos#6464: the key travels in the BODY, so it goes only to a board this command can prove.
+  if _secret_body_unproven "$_bt" "No key was sent."; then exit 1; fi
   # Which account the name means, from the board's list: "<route>\t<dir>", or the refusal (exit 3).
   local body rc=0 code
   body=$(kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' "$URL/api/accounts" 2>/dev/null) || rc=$?
@@ -5326,56 +5417,27 @@ cmd_accounts_key() {
   if [ "$prc" -eq 3 ]; then say "$_t"; exit 1; fi
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts, so no key was changed."; exit 1; fi
   local _route="${_t%%$'\t'*}" _dir="${_t#*$'\t'}"
-  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-accountkey.XXXXXX")" || { say "We could not make a private file for the key, so no key was sent."; exit 1; }
-  # As cmd_connect: the writer and the request run in the background and are waited on, so an interrupt is acted on at
-  # once; the trap removes the key's file, marks the stop file kosmos_curl checks, and stops what is running.
-  local _out="" _cpid="" _npid="" _stopd=""
-  _akey_stop() {
-    if [ -n "$_npid" ]; then kill -TERM "$_npid" 2>/dev/null || true; wait "$_npid" 2>/dev/null || true; fi
-    [ -n "$_stopd" ] && { : > "$_stopd/stop"; } 2>/dev/null || true
-    rm -f "$tmp"
-    if [ -n "$_cpid" ]; then pkill -TERM -P "$_cpid" 2>/dev/null || true; wait "$_cpid" 2>/dev/null || true; fi
-    rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; exit "$1"
-  }
-  trap '_akey_stop 130' INT
-  trap '_akey_stop 143' TERM
-  trap '_akey_stop 129' HUP
   # stdin -> node -> the private file, as the request body. 3: nothing but white space came; 4: too long to be a key.
-  local wrc=0
-  "$_node" -e '
-    const { body } = require(process.argv[1]);
+  local src=0
+  _send_secret_body kosmos-accountkey key "no key was sent" "$_node" "$_bt" 60 "/api/accounts/$_route/key" '
+    const { body } = require(process.argv[2]);
     const chunks = []; let total = 0;
     process.stdin.on("data", (d) => { total += d.length; if (total > 4096) process.exit(4); chunks.push(d); }).on("end", () => {
       const k = Buffer.concat(chunks).toString("utf8").trim(); if (!k) process.exit(3);
-      require("fs").writeFileSync(process.argv[2], body(process.argv[3], k), { mode: 0o600 });
-    });' "$_mod" "$tmp" "$_dir" <&0 &
-  _npid=$!
-  wait "$_npid" || wrc=$?
-  _npid=""
-  if [ "$wrc" -ne 0 ]; then
-    rm -f "$tmp"; trap - INT TERM HUP
-    if [ "$wrc" -eq 3 ]; then _ak_say empty; exit 2; fi
-    if [ "$wrc" -eq 4 ]; then _ak_say tooLong; exit 2; fi
-    say "We could not hold the key in a private file, so no key was sent."
-    exit 1
+      require("fs").writeFileSync(process.argv[1], body(process.argv[3], k), { mode: 0o600 });
+    });' "$_mod" "$_dir" || src=$?
+  if [ "$src" -eq 2 ]; then
+    if [ "$_ssb_wrc" -eq 3 ]; then _ak_say empty; else _ak_say tooLong; fi
+    exit 2
   fi
-  local put="" prc2=0
-  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-accountkey-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so no key was sent."; exit 1; }
-  _stopd="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-accountkey-stop.XXXXXX")" || _stopd=""
-  # One line, as cmd_connect: the background & sits on the kosmos_curl line (#6968 reads each call by its own line).
-  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_bt" "" -sS -m 60 -w $'\n%{http_code}' -X POST "$URL/api/accounts/$_route/key" -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
-  _cpid=$!
-  wait "$_cpid" || prc2=$?
-  _cpid=""
-  put="$(cat "$_out" 2>/dev/null)"
-  rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
+  if [ "$src" -ne 0 ]; then exit 1; fi
+  local prc2="$_ssb_rc" put="$_ssb_body"
+  code="$_ssb_code"
   case "$prc2" in 7|96|97|98) say_unreached "put the new key on that account" "$prc2"; exit 1 ;; esac
   # kosmos#11125, as cmd_connect: a timeout or a cut after the key was sent may have saved it: exit 3.
   if [ "$prc2" -eq 28 ]; then say "Kosmos was slow to answer and we stopped waiting. The key may have been changed; check with: kosmos accounts"; exit 3; fi
   if _write_maybe_rc "$prc2"; then say "Kosmos did not finish answering. The key may have been changed; check with: kosmos accounts"; exit 3; fi
-  if [ "$prc2" -ne 0 ] || [ -z "$put" ]; then say "We could not reach Kosmos, so no key was changed."; exit 1; fi
-  code="${put##*$'\n'}"
-  put="${put%$'\n'*}"
+  if [ "$prc2" -ne 0 ] || [ -z "$code" ]; then say "We could not reach Kosmos, so no key was changed."; exit 1; fi
   local _said arc=0
   _said="$(printf '%s' "$put" | KOSMOS_HTTP_CODE="$code" "$_node" -e '
     const { answer } = require(process.argv[1]);
@@ -5643,80 +5705,18 @@ cmd_connect() {
     cloudflare) route="/api/cloudflare/token"; shown="Cloudflare" ;;
     *) route="/api/svc/$svc/token" ;;
   esac
-  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-connect.XXXXXX")" || { say "We could not make a private file for the token, so nothing was sent."; exit 1; }
-  # An interrupt must not leave the token on disk, and must not wait for the door (review rounds 1 and 2):
-  # bash runs a trap only after a FOREGROUND command returns, so the request below runs in the background
-  # and is `wait`ed on, which a trap interrupts at once. 128 + the signal's number, by convention.
-  # The background job is kosmos_curl, a shell FUNCTION: killing its subshell would skip its own cleanup and
-  # leave the board token's header file on disk (review round 3). So the trap marks a stop file the subshell checks
-  # before each step, removes the body file, stops the child running now, and lets the subshell remove that file. A request the board already received may
-  # still be completed there; the interrupt stops this command waiting for it.
-  # The token WRITER is waited on the same way (review round 4): a producer that never closes stdin would
-  # otherwise hold node, and so this command, deaf to every interrupt.
-  # The stop file sits in a private folder (mktemp -d, mode 700, made just before the request below), so no other
-  # account can plant or replace it, even in a shared /tmp; its existence is the signal.
-  local _out="" _cpid="" _npid="" _stopd=""
-  _connect_stop() {
-    # `|| true`: this script runs under set -e, and pkill (nothing left to stop), kill (already gone) or wait
-    # (a killed job's 143) returning non-zero would end it before the cleanup below.
-    if [ -n "$_npid" ]; then kill -TERM "$_npid" 2>/dev/null || true; wait "$_npid" 2>/dev/null || true; fi
-    # #1765: the stop file first, so the later steps of kosmos_curl's board proof are skipped; then the body file,
-    # which keeps a request whose curl starts after this from going out (curl reads --data-binary @file before it
-    # connects; one that read it already is stopped by the kill); then one kill for the step running now. The proof's
-    # curl and the --verify node are the subshell's own children, so the kill reaches them; the #4933 route probes and
-    # the --key node run inside $(...), out of its reach, and are short.
-    [ -n "$_stopd" ] && { : > "$_stopd/stop"; } 2>/dev/null || true
-    rm -f "$tmp"
-    if [ -n "$_cpid" ]; then pkill -TERM -P "$_cpid" 2>/dev/null || true; wait "$_cpid" 2>/dev/null || true; fi
-    rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; exit "$1"
-  }
-  trap '_connect_stop 130' INT
-  trap '_connect_stop 143' TERM
-  trap '_connect_stop 129' HUP
-  # The token goes stdin -> node -> the private file as JSON; it is never an argument or an environment variable.
-  local wrc=0
-  # `<&0`: a background job's stdin is /dev/null unless it is handed over explicitly.
-  "$_node" -e '
+  local _bt; _bt="$(board_token || true)"
+  # kosmos#6464: the service key travels in the BODY, so it goes only to a board this command can prove.
+  if _secret_body_unproven "$_bt" "Nothing was sent."; then exit 1; fi
+  local src=0
+  _send_secret_body kosmos-connect token "nothing was sent" "$_node" "$_bt" 30 "$route" '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       const t = s.trim(); if (!t) process.exit(3);
       require("fs").writeFileSync(process.argv[1], JSON.stringify({ token: t }), { mode: 0o600 });
-    });' "$tmp" <&0 &
-  _npid=$!
-  wait "$_npid" || wrc=$?
-  _npid=""
-  if [ "$wrc" -ne 0 ]; then
-    rm -f "$tmp"; trap - INT TERM HUP
-    if [ "$wrc" -eq 3 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
-    say "We could not hold the token in a private file, so nothing was sent."
-    exit 1
-  fi
-  local _bt; _bt="$(board_token || true)"
-  # kosmos#6464: the service key travels in the BODY, so the board proof (keyed on the board token) is what keeps it
-  # from whatever else listens on the board's address. With no board token there is nothing to prove with: refuse,
-  # rather than send a secret unproven. Only where the proof can run (the installed layout), as kosmos_board_proven.
-  if [ -z "$_bt" ] && kosmos_proof_runnable; then
-    rm -f "$tmp"; trap - INT TERM HUP
-    say "Kosmos is running, but this computer could not read its board token, so it cannot check that Kosmos is what answers. Nothing was sent. Restarting Kosmos usually fixes this; if it does not, reinstalling does."
-    exit 1
-  fi
-  # Review: an INSTALLED layout whose runtime or proof is gone (a damaged install) cannot run the board at all, so
-  # whatever answers on its address is not Kosmos. kosmos_board_proven sends unproven there by design (#1765, named by
-  # kosmos status, #6358); a service key in the body is refused instead. A source checkout (no app/server.js under
-  # KOSMOS_HOME) keeps the #1765 behaviour.
-  if [ -f "$KOSMOS_HOME/app/server.js" ] && ! kosmos_proof_runnable; then
-    rm -f "$tmp"; trap - INT TERM HUP
-    say "This Kosmos install is missing part of itself, so it cannot check that Kosmos is what answers. Nothing was sent. Reinstalling Kosmos fixes this."
-    exit 1
-  fi
-  local body rc=0
-  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/kosmos-connect-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so nothing was sent."; exit 1; }
-  _stopd="$(mktemp -d "${TMPDIR:-/tmp}/kosmos-connect-stop.XXXXXX")" || _stopd=""
-  KOSMOS_CURL_STOP="${_stopd:+$_stopd/stop}" kosmos_curl "$_bt" "" -sS -m 30 -X POST "$URL$route" -H 'content-type: application/json' --data-binary "@$tmp" > "$_out" 2>/dev/null &
-  _cpid=$!
-  wait "$_cpid" || rc=$?
-  _cpid=""
-  body="$(cat "$_out" 2>/dev/null)"
-  rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
+    });' || src=$?
+  if [ "$src" -eq 2 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
+  if [ "$src" -ne 0 ]; then exit 1; fi
+  local rc="$_ssb_rc" body="$_ssb_body"
   # #1765: refused before sending; #9606: 7, refused even on kosmos_curl's second try, says the #6968 passing-problem words
   case "$rc" in 7|96|97|98) say_unreached "connect $shown" "$rc"; exit 1 ;; esac   # the service named, as the Windows connect does
   # kosmos#11125: a timeout or a cut after the key was sent may have stored it (Windows says the same): exit 3.

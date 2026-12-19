@@ -287,30 +287,38 @@ test('#4451: an interrupt while the token is still arriving on stdin stops at on
 }));
 
 /* The stdin test above waits for the token writer through writerRunning, which looks for a child of the CLI whose
-   arguments name the kosmos-connect. file. That holds only while cmd_connect in install/kosmos starts the writer as
-   a background node of its own (a direct child) with "$tmp" in its arguments. Pinned here on the launch call itself,
+   arguments name the kosmos-connect. file. That holds only while _send_secret_body in install/kosmos (cmd_connect's
+   path since kosmos#11413) starts the writer as a background node of its own (a direct child) with "$tmp" in its
+   arguments, and cmd_connect still sends through it. Pinned here on the launch call itself,
    so a change to how the writer starts fails this test by name rather than turning the stdin test into a timeout.
    writerRunning also reads a running writer as the interrupt traps being set, so the traps are pinned above it.
    That does not cover the one line between the launch and _npid=$!: a signal there stops the CLI, not the writer. */
 test('#6432: cmd_connect starts the token writer as a background node naming "$tmp", which the stdin test waits on', () => {
   const src = fs.readFileSync(CLI, 'utf8');
-  const start = src.indexOf('\ncmd_connect() {\n');
-  assert.ok(start >= 0, 'CONTROL: cmd_connect was not found in install/kosmos, so nothing below is checked');
-  const end = src.indexOf('\n}\n', start);
-  assert.ok(end > start, 'CONTROL: the end of cmd_connect was not found');
-  const body = src.slice(start, end);
-  // The call, at the start of a line (never a comment): node, an inline script, "$tmp", stdin handed over, and a bare &.
-  const launchRe = /^[ \t]*"\$_node" -e '[^']*' "\$tmp" <&0 &[ \t]*$/gm;
+  const fn = (name) => {
+    const start = src.indexOf('\n' + name + '() {\n');
+    assert.ok(start >= 0, 'CONTROL: ' + name + ' was not found in install/kosmos, so nothing below is checked');
+    const end = src.indexOf('\n}\n', start);
+    assert.ok(end > start, 'CONTROL: the end of ' + name + ' was not found');
+    return src.slice(start, end);
+  };
+  // kosmos#11413: cmd_connect sends through _send_secret_body, a function run in the CLI's own shell (not a subshell),
+  // so the writer it starts is still a direct child of the CLI.
+  assert.match(fn('cmd_connect'), /^[ \t]*_send_secret_body kosmos-connect /m,
+    'cmd_connect no longer sends through _send_secret_body, so the launch pinned below is not its writer');
+  const body = fn('_send_secret_body');
+  // The call, at the start of a line (never a comment): node, the inline script, "$tmp" first, stdin handed over, a bare &.
+  const launchRe = /^[ \t]*"\$_sb_node" -e "\$_sb_writer" "\$tmp" "\$@" <&0 &[ \t]*$/gm;
   const launches = body.match(launchRe) || [];
-  assert.equal(launches.length, 1, 'cmd_connect no longer starts the token writer as a background node with "$tmp" in its '
+  assert.equal(launches.length, 1, '_send_secret_body no longer starts the writer as a background node with "$tmp" in its '
     + 'arguments, and the stdin test waits for exactly that child (writerRunning): update both together');
   // The stdin test reads a running writer as "the traps are set", so each interrupt trap must come before the launch
   // (true, though a trap that fires before _npid=$! has run has no writer pid to stop: the race in the plan).
   const launchAt = body.search(new RegExp(launchRe.source, 'm'));
   for (const sig of ['INT', 'TERM', 'HUP']) {
-    const at = body.search(new RegExp("^[ \\t]*trap '_connect_stop [0-9]+' " + sig + "[ \\t]*$", 'm'));
-    assert.ok(at >= 0, 'CONTROL: the ' + sig + ' trap in cmd_connect was not found, so its order is not checked');
-    assert.ok(at < launchAt, 'cmd_connect sets its ' + sig + ' trap after it starts the token writer, and the stdin test '
+    const at = body.search(new RegExp("^[ \\t]*trap '_ssb_stop [0-9]+' " + sig + "[ \\t]*$", 'm'));
+    assert.ok(at >= 0, 'CONTROL: the ' + sig + ' trap in _send_secret_body was not found, so its order is not checked');
+    assert.ok(at < launchAt, '_send_secret_body sets its ' + sig + ' trap after it starts the writer, and the stdin test '
       + 'relies on a running writer meaning the traps are set: set the traps first');
   }
 });
