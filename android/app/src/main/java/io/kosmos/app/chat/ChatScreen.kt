@@ -244,6 +244,8 @@ fun ChatScreen(
      *  (awaitingApproval): a question or permission row with no buttons then says where to answer (Chat.askingNow). */
     waiting: Boolean = false,
     approval: Boolean = false,
+    /** kosmos#11485: the bell in the top bar and its note; null draws no bell (no list to save against). */
+    mute: ChatMute? = null,
     /** kosmos#8046 slice B: the top of the chat is on screen once the open has settled at the newest message: load the
      *  page before what is shown, if one is owed (ChatPoller.loadEarlier decides). */
     onEarlier: () -> Unit = {},
@@ -341,7 +343,8 @@ fun ChatScreen(
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
-        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null)
+        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute)
+        mute?.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
         // The search field taking the keyboard closes the emoji panel, as the box does (agreed with Kano: wired by whichever
         // of the two rebased second).
         if (searchMode) Box(Modifier.onFocusChanged { if (it.hasFocus && emojiOpen) emojiOpen = false }) {
@@ -430,7 +433,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?, mute: ChatMute? = null) {
     // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
     // word reached the divider in a fixed 52 dp).
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -447,6 +450,8 @@ private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onB
                 fontWeight = if (header.strong) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
+        // kosmos#11485: before the magnifier, so search stays at the edge where it was.
+        if (mute != null) MuteButton(p, mute)
         if (onSearch != null) SearchButton(p, onSearch)
     }
 }

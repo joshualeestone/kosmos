@@ -192,6 +192,8 @@ fun ChatHost(
     agent: io.kosmos.app.board.Agents.Agent? = null,
     waiting: Boolean = false,
     approval: Boolean = false,
+    /** kosmos#11485: the top bar's bell; null draws none. */
+    mute: ChatMute? = null,
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -301,7 +303,7 @@ fun ChatHost(
         onPress = { option, choices -> ChatPollers.scope(poller).launch { ChatHaptics.press(view, poller, option, choices, macName) } },
         onHoldForPress = { poller.holdForPress() }, clock = poller::clock,
         onOpenBoard = onOpenBoard, onBack = onClose, currentDraft = { draft }, now = now,
-        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval,
+        macName = macName, agentRunning = agentRunning, agent = agent, session = poller.session, waiting = waiting, approval = approval, mute = mute,
         files = files, previews = previews, modifier = modifier,
     )
 }
