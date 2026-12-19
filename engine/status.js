@@ -4941,7 +4941,7 @@ function screenWaitStartFrom(tailText, nowMs = Date.now(), whole = true) {
     if (!lines[i].includes('"assistant"') && !lines[i].includes('"user"')) continue;
     let e;
     try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
-    if (!e || (e.type !== 'assistant' && e.type !== 'user') || e.isSidechain === true) continue;
+    if (!e || (e.type !== 'assistant' && e.type !== 'user') || e.isSidechain === true || e.isMeta === true) continue;   // a meta entry is not the person
     const content = e.message && Array.isArray(e.message.content) ? e.message.content : [];
     const calls = e.type === 'assistant' ? content.filter((c) => c && c.type === 'tool_use') : [];
     const results = e.type === 'user' ? content.filter((c) => c && c.type === 'tool_result') : [];
@@ -4962,7 +4962,7 @@ function screenWaitStartFrom(tailText, nowMs = Date.now(), whole = true) {
 const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
 const screenWaitRead = new Map();   // transcript path -> { mtimeMs, size, at }: read again only when the file changes
 const SCREEN_WAIT_READ_MAX = 200;
-const screenWaitPath = new Map();   // agent, session and registry ids -> that session's transcript path   // a bound on that map: the oldest entry goes first
+const screenWaitPath = new Map();   // agent, session and registry ids -> that session's transcript path (same bound)
 
 /** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (its registry session's file, or with no
  *  registry the folder's), or null. */
@@ -12281,6 +12281,8 @@ function snapshot() {
          (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Only
          the screens worded as a question or an approval; the trust and consent dialogs have their own words. The age
          shows only on a tick whose screen was read, not on a held reading. */
+      /* Both halves: the tag, so a runner tag this file does not know stays out; cardRunnerOf, so an untagged pane
+         whose command is another runner's stays out. */
       if (waitingSince === null && tied && (!pane.runner || pane.runner === 'claude') && cardRunnerOf(pane) === 'claude'
         && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
         && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {

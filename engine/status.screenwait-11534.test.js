@@ -69,6 +69,9 @@ test('kosmos#11534 screenWaitStartFrom: a pending tool call dates the wait; a fi
   assert.equal(status.screenWaitStartFrom(text([...WAITING, line({ type: 'assistant', isSidechain: true, timestamp: '2026-12-18T01:00:00.000Z', message: { content: [{ type: 'text', text: 'x' }] } })]), now), ASKED);
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), call('2026-12-19T15:00:30Z', 't1')]), now), null, 'ahead of the clock');
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), call('yesterday', 't1')]), now), null);
+  // A meta entry written mid-turn (a reminder Claude Code adds) is not the person's prompt.
+  const meta = line({ type: 'user', isMeta: true, timestamp: '2026-12-17T10:00:00.000Z', message: { content: 'a reminder' } });
+  assert.equal(status.screenWaitStartFrom(text([...pair.slice(0, 3), meta, pair[3]]), now), ASKED, "a's call, past the meta entry");
   // The end of a longer file: the turn's start must be in it, or an older pending call could be cut off.
   assert.equal(status.screenWaitStartFrom(text(WAITING), now, false), ASKED, 'the turn start is in the tail');
   assert.equal(status.screenWaitStartFrom(text(pair.slice(3, 4)), now, false), null, "a tail with no turn start: a pending call may lie before the cut");
@@ -169,6 +172,14 @@ test("kosmos#11534: a new session with no file yet is not dated from the previou
   fs.writeFileSync(reg, JSON.stringify({ session_name: 'swfresh-discord', session_id: 'sess-new' }));
   assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), null,
     'the registry names a session with no file yet: no age, not the old file');
+});
+
+test('kosmos#11534: an untagged pane running another runner by command is not read as Claude', () => {
+  plantTranscript('swcmd-discord', WAITING);
+  const card = cardsFor([fleet.agent('swcmd', { state: 'needs_you', command: 'codex', screen: 'Allow this command?\n› 1. Yes\n  2. No\n' })]).find((c) => c.sessionName === 'swcmd');
+  assert.equal(card.state, 'needs_you', 'PRE-CONTROL: it is asking');
+  assert.equal(card.runner, 'codex', 'PRE-CONTROL: read as Codex from its command, with no tag');
+  assert.equal(card.waitingSince, null);
 });
 
 test('kosmos#11534: a question menu (asking you something) is dated too, not only an approval', () => {
