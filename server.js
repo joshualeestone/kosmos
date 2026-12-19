@@ -17818,8 +17818,8 @@ const server = http.createServer(async (req, res) => {
   }
   /* kosmos#10781 slice 4b: the switch for Kosmos's own copy of Claude Code, for every agent on this computer (Settings >
      Computer, on the "Claude Code for your agents" row). The person's alone: isViaScreen refuses an agent token and a
-     request with no browser's mark. Not offered on Windows. Turning it on asks for the checked copy now (heldfetch.kick,
-     which does nothing until the board's own timer has started); off changes nothing until each agent next starts. */
+     request with no browser's mark. Not offered on Windows. Turning it on calls heldfetch.kick (nothing
+     until the board's own timer has started; a check already under way read it as off, so then the next pass fetches); off changes nothing until each agent next starts. */
   if (pathname === '/api/claude-held' && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
       const held = require('./engine/heldclaude');
