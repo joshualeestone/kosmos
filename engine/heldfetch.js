@@ -179,6 +179,8 @@ function sweep(r, now) {
 function lastNote(r) {
   try { const j = JSON.parse(fs.readFileSync(path.join(r, 'refresh.json'), 'utf8')); return j && typeof j === 'object' ? j : null; } catch { return null; }
 }
+/* A lasting failure's day: an `at` in the future (a clock that was wrong) counts as over. */
+const fresh = (at, now) => { const age = now - Date.parse(at); return age >= 0 && age < RETRY_MS; };
 const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFORM]);
 
 /* Writes refresh.json. A failure that repeats the last one counts its attempts (holding the checked version is not a
@@ -193,7 +195,7 @@ function note(r, out, now) {
   if (lasting) out = { ...out, lasting };
   const prevBy = !out.done && last && last.lastingBy && typeof last.lastingBy === 'object' ? last.lastingBy : {};
   const by = {};
-  for (const [v, rec] of Object.entries(prevBy)) if (VERSION.test(v) && rec && LASTING.has(rec.why) && now - Date.parse(rec.at) < RETRY_MS) by[v] = { why: rec.why, at: rec.at };
+  for (const [v, rec] of Object.entries(prevBy)) if (VERSION.test(v) && rec && LASTING.has(rec.why) && fresh(rec.at, now)) by[v] = { why: rec.why, at: rec.at };
   if (LASTING.has(out.why) && typeof out.version === 'string' && VERSION.test(out.version)) by[out.version] = { why: out.why, at: new Date(now).toISOString() };
   if (Object.keys(by).length) out = { ...out, lastingBy: by };
   try { heldclaude.saveText(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(now).toISOString(), ...out }) + '\n', 0o600); } catch { /* best effort */ }
@@ -257,26 +259,6 @@ async function refreshOnce(opts) {
   const get = opts.get || fetch;
   const verify = opts.verify || defaultVerify();
 
-  const cur = heldclaude.currentVersion(r);
-  // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
-  const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
-  const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
-  let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
-  if (want.why) {
-    // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
-    const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now) : null;
-    if (!newest) return note(r, { done: false, ...want }, now);
-    want = { version: newest, limit: true, passedWhy: want.why };
-  }
-  const passedVersion = want.limit ? null : want.version;   // read before the limit can replace want below
-  if (!want.limit && cur && cmp(want.version, cur) <= 0) {
-    if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
-    if (curWhole) {
-      const newest = await overLimit(get, r, cur, now);
-      if (!newest) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
-      want.version = newest; want.limit = true;
-    } else want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
-  }
   // A version that failed for a lasting reason (wrong bytes, unsigned, will not start, no build here) is not downloaded
   // again for a day; refresh.json keeps that attempt, so the day counts from it.
   const last = lastNote(r);
@@ -284,13 +266,36 @@ async function refreshOnce(opts) {
   const lastingFor = (v) => {
     const by = last && last.lastingBy && typeof last.lastingBy === 'object' ? last.lastingBy : {};
     const rec = Object.prototype.hasOwnProperty.call(by, v) ? by[v] : (held && held.version === v ? held : null);
-    return rec && LASTING.has(rec.why) && now - Date.parse(rec.at) < RETRY_MS ? rec : null;
+    return rec && LASTING.has(rec.why) && fresh(rec.at, now) ? rec : null;
   };
   const waits = (v) => Boolean(lastingFor(v));
+  // A version the last refresh failed on, or one waiting out its day: the limit does not chase it (overLimit).
+  const stuck = (v) => waits(v) || Boolean(last && last.done === false && last.why !== WHY.HAVE && last.version === v);
+  const cur = heldclaude.currentVersion(r);
+  // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
+  const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
+  const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
+  let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
+  if (want.why) {
+    // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
+    const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, stuck) : null;
+    if (!newest) return note(r, { done: false, ...want }, now);
+    want = { version: newest, limit: true, passedWhy: want.why };
+  }
+  const passedVersion = want.limit ? null : want.version;   // read before the limit can replace want below
+  if (!want.limit && cur && cmp(want.version, cur) <= 0) {
+    if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+    if (curWhole) {
+      const newest = await overLimit(get, r, cur, now, stuck);
+      if (!newest) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
+      want.version = newest; want.limit = true;
+    } else want.version = cur;   // the held version's program is gone or damaged: fetch the held one again, never an older one
+  }
   // After a refresh that failed (whatever it was fetching), a passed version must not hold the board for ever: the
   // limit still applies.
-  if (!want.limit && cur && curWhole && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
-    const newest = await overLimit(get, r, cur, now);
+  // A held program whose repair failed is rescued the same way (repair is still tried first).
+  if (!want.limit && cur && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
+    const newest = await overLimit(get, r, cur, now, stuck);
     // Only when it helps: the limit's version is above the passed one, or the passed one is waiting out its day.
     if (newest && newest !== want.version && !waits(newest) && (cmp(newest, want.version) > 0 || waits(want.version))) want = { version: newest, limit: true };
   }
@@ -335,7 +340,8 @@ async function refreshOnce(opts) {
 
 /* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's latest above the held one; the
    3 days count from then. Once they have passed it returns the version first seen, the one out 3 days, or `latest` if
-   that is lower (the first one was pulled); else null. */
+   that is lower (the first one was pulled), or `latest` when the first one failed last time or is waiting out its day;
+   else null. */
 const newerFile = (r) => path.join(r, 'newer.json');
 function readNewer(r) {
   try {
@@ -344,7 +350,7 @@ function readNewer(r) {
   } catch { /* none, or not ours */ }
   return null;
 }
-async function overLimit(get, r, cur, now) {
+async function overLimit(get, r, cur, now, stuck = () => false) {
   const latest = await getSmall(get, `${HOST}/latest`);
   const v = typeof latest.text === 'string' ? latest.text.trim() : '';
   if (!VERSION.test(v)) return null;   // digits and dots only, unlike connect.js (no prereleases on purpose); unreadable: nothing moves, and a first sighting already recorded is kept
@@ -355,6 +361,7 @@ async function overLimit(get, r, cur, now) {
     try { heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600); } catch { return null; }   // not counted, so never moved
   }
   if (now - Date.parse(seen.since) < LIMIT_MS) return null;
+  if (cmp(seen.version, v) < 0 && stuck(seen.version)) return v;   // the version out 3 days cannot be had: take latest
   return cmp(seen.version, v) <= 0 ? seen.version : v;
 }
 
