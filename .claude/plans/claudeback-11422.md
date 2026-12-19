@@ -17,6 +17,7 @@ again", which opened AI Models with nothing there for that account, and the boar
 
 ## Also changes
 - `kosmos accounts` lists the account too, and says when a Claude agent's account could not be checked.
+- Claude is now one of the providers the account walk counts: a Claude agent whose launch file cannot be read makes `kosmos accounts` say it could not check every account, as an OpenAI, Gemini or Grok agent already did. This is deliberate (`server.signedout-accounts-5948.test.js` says so), not a regression.
 
 ## Not in this card
 - OpenAI, Gemini and Grok rows in Settings: one follow-up card after #11414.
