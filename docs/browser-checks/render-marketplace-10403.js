@@ -1,4 +1,4 @@
-// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead createStart createBacks marketPlace marketSingleCats marketSingles marketRolePage marketOpenRole marketReadRoles mk-switch mk-side mkd-caution mkd-about openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B: New Agent > Create a Team of Agents opens the team marketplace while `kosmos marketplace on`.
@@ -75,13 +75,22 @@ DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purp
   workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c', asked: 'later' }] } },
 members: [{ slot: 'module', title: 'Data Tidier', name: 'Matilda', role: 'ops', reportsTo: null }] };
 
+/* kosmos#11471: ready-made roles in four of the page's sections, and one in a section it does not know. */
+const ROLES_11471 = [
+  { key: 'books1', label: 'Bookkeeper', blurb: 'Keeps the books', group: 'Numbers', firstAction: 'Tell me your bank.' },
+  { key: 'contracts', label: 'Contract Reader', blurb: 'Reads contracts', group: 'Contracts, hiring and suppliers', firstAction: 'Send me a contract.', caution: 'Not a lawyer.' },
+  { key: 'sleep', label: 'Sleep Coach', blurb: 'Helps you sleep', group: 'Health and wellbeing', firstAction: 'How did you sleep?' },
+  { key: 'newone', label: 'New One', blurb: 'From a newer catalogue', group: 'New section', firstAction: 'Hello.' },
+];
+
 async function run(engine, setting, viewport, opts) {
   const browser = await engine.launch({ headless: process.env.HEADED === '0' });
   try {
     const page = await browser.newPage({ viewport: viewport || { width: 1280, height: 900 }, ...(opts && opts.dark ? { colorScheme: 'dark', deviceScaleFactor: opts.dark } : {}) });
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
-    await page.addInitScript(([teams, detail, setting, mods, noTeams]) => {
+    await page.addInitScript(([teams, detail, setting, mods, noTeams, moreRoles]) => {
+      window.__moreRoles = moreRoles;
       if (noTeams) window.__noTeams = true;
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
       window.setInterval = () => 0;
@@ -128,14 +137,15 @@ async function run(engine, setting, viewport, opts) {
         // The roles answer carries the own entry, so the Team step shows its org chart option by the page's own path.
         if (u.includes('/api/roles') && window.__rolesFail) return enc({ error: 'x' }, 500);   // one arm: roles fail
         if (u.includes('/api/roles')) {
-          return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }],
+          if (window.__holdRoles) await window.__holdRoles;   // kosmos#11471: an arm reads the store before the roles are in
+          return enc({ roles: [{ key: 'pm', label: 'Project Manager', blurb: 'Runs the work.', group: 'Running the work' }].concat(window.__moreRoles || []),
             own: { key: 'own', label: 'Your own', blurb: 'Describe it yourself.' }, models: [], catalogue: { loaded: true } });
         }
         // Settings (the plusLead arm opens it) reads the history count; answer as an unreadable store, which the page handles.
         if (u.includes('/api/history')) return enc({ readable: false });
         return enc({});
       };
-    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams)]);
+    }, [TEAMS, DETAIL, setting, opts && opts.modules ? MODULES : null, Boolean(opts && opts.noTeams), opts && opts.roles ? ROLES_11471 : null]);
     // kosmos#11113: opts.tabCreate boots the page on /?tab=create, the deep link that does not go through openCreate.
     await page.goto(opts && opts.tabCreate ? PAGE + '?tab=create' : PAGE);
     await page.evaluate(async (tabCreate) => {
@@ -148,10 +158,14 @@ async function run(engine, setting, viewport, opts) {
       if (!tabCreate) openCreate();
       await new Promise((r) => setTimeout(r, 150));
     }, Boolean(opts && opts.tabCreate));
-    await page.click('#cstep-kind [data-path="team"]');
+    await toTeams(page);
     await page.waitForTimeout(300);
     return { page, browser, errs };
   } catch (e) { await browser.close(); throw e; }
+}
+/* kosmos#11471: where the marketplace is on, New Agent opens on it; where it is off, the Team card is pressed. */
+async function toTeams(page) {
+  if (await page.evaluate(() => document.getElementById('cstep-market').hidden)) await page.click('#cstep-kind [data-path="team"]');
 }
 const shown = (page, id) => page.evaluate((id) => !document.getElementById(id).hidden, id);
 const screen = (page) => page.evaluate(() => {
@@ -209,7 +223,7 @@ const screen = (page) => page.evaluate(() => {
     }
 
     const { page, browser, errs } = await run(engine, 'on');
-    chk(await shown(page, 'cstep-market'), `${name}: switch on: the Team card opens the marketplace`);
+    chk(await shown(page, 'cstep-market'), `${name}: switch on: New Agent opens the marketplace itself, with no choice in front of it (#11471)`);
     chk(!(await shown(page, 'cstep-team')), `${name}: switch on: not the Team step`);
     const s = await screen(page);
     /* kosmos#11093: the store. Discover opens on the week's covers, led by the team the catalogue features; editorial
@@ -224,14 +238,14 @@ const screen = (page) => page.evaluate(() => {
     // kosmos#11102: the Money top list's title counts the rows it shows, so it never promises nine it does not have.
     const money = await page.evaluate(() => { const m = document.querySelector('#mk-list [data-shelf="money"]');
       return m ? { title: m.querySelector('h3').textContent, rows: m.querySelectorAll('.mk-row').length } : null; });
-    chk(money && money.rows >= 1 && money.rows <= 9 && money.title === ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][money.rows] + ' for Money',
-      `${name}: the Money list's title is the number of rows it shows`, JSON.stringify(money));
-    chk(heads.map((x) => x.head).join('|') === 'Marketing and sales|Money|Strange|<b>Bold</b> heading|Home and family', `${name}: shelves by heading, business first, A to Z`, heads.map((x) => x.head).join('|'));
+    chk(money && money.rows >= 1 && money.rows <= 9 && money.title === ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][money.rows] + ' for Finance',
+      `${name}: the Finance list's title is the number of rows it shows`, JSON.stringify(money));
+    chk(heads.map((x) => x.head).join('|') === 'Marketing|Finance|Strange|<b>Bold</b> heading|Home', `${name}: shelves by heading in one word (#11471), business first`, heads.map((x) => x.head).join('|'));
     const last = s.sections[s.sections.length - 1] || { tiles: [] };
     chk(last.tiles.length === 1 && last.tiles[0].scratch && last.tiles[0].name === 'Start from scratch', `${name}: Build your own, from scratch, comes last`, JSON.stringify(last));
     chk(await page.evaluate(() => Boolean(document.querySelector('#mk-side [data-scratch]'))), `${name}: the sidebar offers Build my own too`);
     const side = await page.evaluate(() => [...document.querySelectorAll('#mk-side h4, #mk-side [data-side]')].map((e) => e.textContent).join('|'));
-    chk(side === 'Discover|For business|Marketing and sales|Money|Strange|For you and your family|<b>Bold</b> heading|Home and family', `${name}: the sidebar heads business and personal headings apart`, side);
+    chk(side === 'Discover|Business|Marketing|Finance|Strange|Personal|<b>Bold</b> heading|Home', `${name}: the sidebar heads business and personal headings apart`, side);
     // The workflow and Kosmos+ tags are on a heading's own list (its sidebar entry), on exactly the teams that have them.
     const listOf = async (side) => {
       await page.click(`#mk-side [data-side="${side}"]`);
@@ -279,25 +293,24 @@ const screen = (page) => page.evaluate(() => {
 
     // kosmos#11102: the line under Discover is true of what it shows: some teams planned, then (filter on) every one.
     const subAll = await page.evaluate(() => document.getElementById('mk-sub').textContent);
-    chk(subAll === 'Ready-made teams of agents, some with their work already planned.', `${name}: Discover says some teams come with their work planned`, subAll);
+    chk(subAll === 'Ready-made teams and agents, some with their work already planned.', `${name}: Discover says some teams come with their work planned`, subAll);
     await page.check('#mk-wf-only');
     const subWf = await page.evaluate(() => document.getElementById('mk-sub').textContent);
-    chk(subWf === 'Ready-made teams of agents, with their work already planned.', `${name}: with the workflow filter on, it says they all do`, subWf);
+    chk(subWf === 'Ready-made teams and agents, with their work already planned.', `${name}: with the workflow filter on, it says they all do`, subWf);
     const f = await screen(page);
     const fNames = f.sections.filter((x) => x.shelf.startsWith('g:')).flatMap((x) => x.tiles.map((t) => t.name)).sort().join();
     chk(fNames === '<img src=x onerror="window.__xss=1">Tag,Bookkeeping,Marketing', `${name}: the filter shows only workflow teams`, fNames);
-    // Opened afresh from the Team card, the marketplace starts with every team shown again.
-    await page.click('#create-path-back');
-    await page.waitForTimeout(100);
-    await page.click('#cstep-kind [data-path="team"]');
-    await page.waitForTimeout(200);
+    // Opened afresh, the marketplace starts with every team shown again.
+    await page.evaluate(() => openCreate());
+    await page.waitForTimeout(250);
+    await toTeams(page);
     chk(!(await page.evaluate(() => document.getElementById('mk-wf-only').checked)) && (await page.$$('#mk-list .mk-tile[data-key="sales"]')).length > 0, `${name}: a fresh open clears the filter`);
 
     // The board lists workflow teams only while the switch is on, so the team list is read again when it moves.
     const reopen = async () => {
       await page.evaluate(() => { openCreate(); });
       await page.waitForTimeout(150);
-      await page.click('#cstep-kind [data-path="team"]');
+      await toTeams(page);
       await page.waitForTimeout(250);
     };
     const reads = () => page.evaluate(() => window.__listReads || 0);
@@ -465,20 +478,15 @@ const screen = (page) => page.evaluate(() => {
     chk((await page.textContent('#create-path-back')).trim() === '\u2190 Discover', `${name}: inside a heading's list, the store's Back says Discover`, await page.textContent('#create-path-back'));
     await page.click('#mk-list .mk-tile[data-key="books"]');
     await page.waitForTimeout(250);
-    chk((await page.textContent('#mk-back')).trim() === '\u2190 Money', `${name}: opened from a heading's list, Back names the heading`, await page.textContent('#mk-back'));
+    chk((await page.textContent('#mk-back')).trim() === '\u2190 Finance', `${name}: opened from a heading's list, Back names the heading`, await page.textContent('#mk-back'));
     await page.click('#mk-back');
     await page.waitForTimeout(150);
     await page.click('#create-path-back');
     await page.waitForTimeout(150);
-    const up = await page.evaluate(() => ({ view: MARKET_VIEW, shown: !document.getElementById('cstep-market').hidden, back: document.getElementById('create-path-back').textContent }));
-    chk(up.view === null && up.shown && up.back === '\u2190 Choose another kind', `${name}: and it returns to Discover, inside the store`, JSON.stringify(up));
-    // kosmos#11102: at Discover itself, Back says where it goes, and goes there: the choice of kind.
-    await page.click('#create-path-back');
-    await page.waitForTimeout(150);
-    chk(await page.evaluate(() => !document.getElementById('cstep-kind').hidden && document.getElementById('cstep-market').hidden),
-      `${name}: from Discover, "Choose another kind" goes to the choice of kind`);
-    await page.click('#cstep-kind .nak-btn[data-path="team"]');   // and back into the store for what follows
-    await page.waitForTimeout(250);
+    const backs = () => page.evaluate(() => ({ view: MARKET_VIEW, shown: !document.getElementById('cstep-market').hidden,
+      path: document.getElementById('create-path-back').hidden, all: document.getElementById('create-back').hidden }));
+    const up = await backs();
+    chk(up.view === null && up.shown && up.path && !up.all, `${name}: and it returns to Discover, whose one Back is All agents (#11471)`, JSON.stringify(up));
     // The next team's page shows its tile line again: here a team whose detail does not answer, so the line is all.
     await page.click('#mk-list .mk-section:not(:first-child) .mk-tile[data-key="home"]');
     await page.waitForTimeout(250);
@@ -575,18 +583,14 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__gsBefore; window.__calls = []; showTab('agents'); });
     await page.waitForTimeout(150);
 
-    // Back on the marketplace itself: the three-way choice, on the Team card.
+    // kosmos#11471: Back on the marketplace itself leaves New Agent.
     await page.evaluate(() => { openCreate(); });
-    await page.waitForTimeout(150);
-    await page.click('#cstep-kind [data-path="team"]');
-    await page.waitForTimeout(200);
-    await page.click('#create-path-back');
+    await page.waitForTimeout(250);
+    await page.click('#create-back');
     await page.waitForTimeout(100);
-    const kindFocus = await page.evaluate(() => !document.getElementById('cstep-kind').hidden && document.activeElement && document.activeElement.dataset.path);
-    chk(kindFocus === 'team', `${name}: the marketplace's Back returns to the choice, on the Team card`, String(kindFocus));
-
-    await page.click('#cstep-kind [data-path="team"]');
-    await page.waitForTimeout(200);
+    chk(await page.evaluate(() => document.getElementById('panel-create').hidden), `${name}: the marketplace's Back leaves New Agent`);
+    await page.evaluate(() => { openCreate(); });
+    await page.waitForTimeout(250);
     await page.click('#mk-list .mk-scratch');
     chk(await shown(page, 'cstep-team'), `${name}: from scratch opens the Team step`);
     await page.click('#create-path-back');
@@ -723,6 +727,99 @@ const screen = (page) => page.evaluate(() => {
     chk(errs.length === 0, `${name}: no page errors`, errs.join(' | '));
     await browser.close();
 
+    /* --- kosmos#11471: the Teams | Single agents switch, the agents' categories, an agent's own page, and the ways out --- */
+    {
+      const sd = await run(engine, 'on', null, { modules: true, roles: true });
+      const p = sd.page;
+      const col = () => p.evaluate(() => ({ on: [...document.querySelectorAll('#mk-switch [aria-pressed="true"]')].map((b) => b.textContent).join(),
+        cats: [...document.querySelectorAll('#mk-side h4, #mk-side [data-side]')].map((e) => e.textContent).join('|'),
+        foot: [...document.querySelectorAll('#mk-side .mk-scratch')].map((e) => e.textContent).join('|'),
+        title: document.getElementById('cstep-market-title').textContent, focus: (document.activeElement.dataset || {}).mode || document.activeElement.id }));
+      const teams = await col();
+      chk(teams.on === 'Teams' && teams.foot === 'Build my own team|Import existing agent', `${name}: #11471 New Agent opens on Teams, with Build my own team and Import under it`, JSON.stringify(teams));
+      const row = await p.evaluate(() => [...document.querySelectorAll('#mk-list [data-shelf="modules"] .mk-tile')].map((t) => t.dataset.key));
+      chk(row[0] === 'csv-cleaner' && row.includes('role:pm') && row.includes('role:contracts'), `${name}: #11471 Discover's Single agents row mixes the faces and the ready-made roles`, row.join());
+      await p.click('#mk-switch [data-mode="single"]');
+      const single = await col();
+      // "New section" is not in the page's table and must still be listed; an empty category is not.
+      chk(single.on === 'Single agents' && single.cats === 'Discover|Business|Operations|Finance|Suppliers|Personal|Health|More|New section', `${name}: #11471 the switch lists the agents' categories, one word each, none empty, a new section last`, single.cats);
+      chk(single.title === 'Discover' && single.foot === 'Build my own agent|Import existing agent' && single.focus === 'single', `${name}: #11471 Discover stays, the build button is for one agent, and the keyboard stays on the switch`, JSON.stringify(single));
+      const open = async (side) => { await p.click('#mk-side [data-side="' + side + '"]'); await p.waitForTimeout(80);
+        return p.evaluate(() => ({ title: document.getElementById('cstep-market-title').textContent, sub: document.getElementById('mk-sub').textContent, bar: document.querySelector('#cstep-market .mk-bar').hidden,
+          keys: [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join(), msg: document.getElementById('mk-msg').textContent })); };
+      const fin = await open('c:Finance');
+      chk(fin.title === 'Finance' && fin.keys === 'csv-cleaner,role:books1' && fin.sub === '2 to choose from.' && fin.bar && !fin.msg, `${name}: #11471 a category lists its agents, with no workflow filter`, JSON.stringify(fin));
+      const fresh = await open('c:New section');
+      chk(fresh.keys === 'role:newone', `${name}: #11471 an agent in a section this page does not know is listed`, JSON.stringify(fresh));
+      // See All: every agent, by category.
+      await p.click('#mk-side [data-side="discover"]'); await p.click('#mk-switch [data-mode="teams"]');
+      await p.click('#mk-list [data-shelf="modules"] .mk-all'); await p.waitForTimeout(80);
+      const every = await p.evaluate(() => ({ title: document.getElementById('cstep-market-title').textContent, heads: [...document.querySelectorAll('#mk-list h3')].map((h) => h.textContent).join('|') }));
+      chk(every.title === 'Single agents' && every.heads === 'Operations|Finance|Suppliers|Health|New section' && (await col()).on === 'Single agents', `${name}: #11471 See All shows every single agent by category`, JSON.stringify(every));
+      // An agent's page: what it does, how it starts, its limit before Add.
+      const page1 = () => p.evaluate(() => { const v = (i) => { const e = document.getElementById(i); return e.hidden || !e.offsetParent ? null : e.textContent; };
+        return { title: v('mk-team-title'), by: v('mkd-by'), blurb: v('mk-team-blurb'), limit: v('mkd-caution'), about: v('mkd-about'), start: v('mk-team-purpose'), add: v('mk-add'), on: !document.getElementById('mk-add').disabled,
+          back: v('mk-back'), stats: v('mkd-stats'), wf: v('mk-team-wf'), msg: v('mk-team-msg') }; });
+      await open('c:Suppliers');
+      await p.click('#mk-list [data-key="role:contracts"]'); await p.waitForTimeout(80);
+      const role = await page1();
+      chk(role.title === 'Contract Reader' && role.blurb === 'Reads contracts' && role.limit === 'Not a lawyer.' && role.about === 'How it starts' && role.start === 'Send me a contract.'
+        && role.add === 'Add this agent' && role.on && role.back === '\u2190 Suppliers' && role.stats === null && role.wf === null && role.msg === null && /Single agent \u00b7 Suppliers$/.test(role.by),
+      `${name}: #11471 an agent's page says what it does, how it starts and what it is not, and Back names its category`, JSON.stringify(role));
+      // Add goes straight to its setup, as if picked on the role screen; an open's late roles answer does not undo it.
+      await p.click('#mk-add'); await p.waitForTimeout(80);
+      const set = () => p.evaluate(() => ({ name: !document.getElementById('cstep-name').hidden, meet: document.getElementById('create-meet').textContent, picked: PICKED, path: CREATE_PATH,
+        back: document.getElementById('create-path-back').hidden ? null : document.getElementById('create-path-back').textContent, all: !document.getElementById('create-back').hidden }));
+      const setup = await set();
+      chk(setup.name && setup.meet === 'Set up your Contract Reader' && setup.picked === 'contracts' && setup.path === 'single' && setup.back === '\u2190 Contract Reader' && !setup.all, `${name}: #11471 Add this agent goes straight to its setup, with one way back`, JSON.stringify(setup));
+      await p.click('#create-path-back'); await p.waitForTimeout(80);
+      chk((await page1()).title === 'Contract Reader', `${name}: #11471 Back from setup returns to the agent's page`);
+      await p.click('#mk-back'); await p.waitForTimeout(120);
+      const backAt = await p.evaluate(() => ({ title: document.getElementById('cstep-market-title').textContent, focus: document.activeElement.dataset.key }));
+      chk(backAt.title === 'Suppliers' && backAt.focus === 'role:contracts', `${name}: #11471 and Back again to its category, on the agent`, JSON.stringify(backAt));
+      // A team opened after an agent shows a team's page again, with nothing left of the agent's.
+      await p.evaluate(() => openMarketTeam('books')); await p.waitForTimeout(150);
+      const team = await page1();
+      chk(team.limit === null && team.about === 'About this team' && team.add === 'Add this team' && team.stats !== null, `${name}: #11471 a team's page after an agent's shows nothing left of it`, JSON.stringify(team));
+      await p.click('#mk-back'); await p.waitForTimeout(120);
+      // Build my own agent and Import: the screens that exist, and Back names the place it returns to.
+      const role2 = () => p.evaluate(() => ({ role: !document.getElementById('cstep-role').hidden, imp: !document.getElementById('importpick').hidden, back: document.getElementById('create-path-back').textContent, all: !document.getElementById('create-back').hidden }));
+      await p.click('#mk-side [data-scratch="single"]'); await p.waitForTimeout(120);
+      const own = await role2();
+      chk(own.role && !own.imp && own.back === '\u2190 Suppliers' && !own.all, `${name}: #11471 Build my own agent opens the role screen`, JSON.stringify(own));
+      await p.click('#create-path-back'); await p.waitForTimeout(120);
+      await p.click('#mk-side [data-import]'); await p.waitForTimeout(120);
+      const imp = await role2();
+      chk(imp.role && imp.imp && imp.back === '\u2190 Suppliers', `${name}: #11471 Import existing agent opens the import`, JSON.stringify(imp));
+      await p.click('#create-path-back'); await p.waitForTimeout(120);
+      chk((await col()).title === 'Suppliers', `${name}: #11471 and its Back returns to the store`);
+      // Swarms: only where they are on, only on the Teams side.
+      const swarm = await p.evaluate(() => { const was = SWARMS_ON, seen = () => Boolean(document.querySelector('#mk-side [data-swarm]')); const out = [seen()];
+        SWARMS_ON = true; MARKET_SIDE = 'teams'; paintMarketplace(); out.push(seen()); MARKET_SIDE = 'single'; paintMarketplace(); out.push(seen()); SWARMS_ON = was; return out.join(); });
+      chk(swarm === 'false,true,false', `${name}: #11471 Build a swarm shows only where swarms are on, on the Teams side`, swarm);
+      // The choice of three is never seen on a later open, however slow the answer; a fresh open is on Teams and Discover.
+      await p.evaluate(() => { window.__settingDelay = 500; openCreate(); });
+      const wait = await p.evaluate(() => ({ seen: [...document.querySelectorAll('#cstep-kind > *')].some((e) => getComputedStyle(e).visibility === 'visible') }));
+      await p.waitForTimeout(800);
+      const again = await col();
+      chk(!wait.seen && again.on === 'Teams' && again.title === 'Discover', `${name}: #11471 a later open never shows the choice of three, and starts on Teams`, JSON.stringify([wait, again]));
+      await p.evaluate(() => { window.__settingDelay = 2600; openCreate(); });
+      await p.waitForTimeout(2200);
+      const late = await p.evaluate(() => getComputedStyle(document.getElementById('nak-title')).visibility);
+      await p.waitForTimeout(700);
+      chk(late === 'visible' && (await shown(p, 'cstep-kind')), `${name}: #11471 with no answer in two seconds the choice shows, and a later answer leaves it`, late);
+      // Roles that arrive after the store is drawn join it without moving the keyboard.
+      await p.evaluate(() => { window.__settingDelay = 0; ROLES = null; let r; window.__holdRoles = new Promise((res) => { r = res; }); window.__rolesGo = r; openCreate(); });
+      await p.waitForTimeout(200);
+      await p.click('#mk-switch [data-mode="single"]'); await p.focus('#mk-side [data-scratch]');
+      const before = (await col()).cats;
+      await p.evaluate(() => { window.__holdRoles = null; window.__rolesGo(); }); await p.waitForTimeout(200);
+      const after = await p.evaluate(() => ({ cats: [...document.querySelectorAll('#mk-side [data-side]')].map((e) => e.textContent).join('|'), kept: document.activeElement.dataset.scratch === 'single' }));
+      chk(before === 'Discover|Business|Finance' && /Operations\|Finance\|Suppliers/.test(after.cats) && after.kept, `${name}: #11471 roles that arrive late join the column, and the keyboard stays put`, JSON.stringify([before, after]));
+      chk(sd.errs.length === 0, `${name}: #11471 no page errors`, sd.errs.join(' | '));
+      await sd.browser.close();
+    }
+
     /* --- kosmos#10432: modules in the marketplace, under their own heading; the Team screen's menu stays teams only --- */
     {
       const md = await run(engine, 'on', null, { modules: true });
@@ -730,13 +827,14 @@ const screen = (page) => page.evaluate(() => {
       await mp.waitForTimeout(200);
       const sc = await screen(mp);
       const heads = sc.sections.map((x) => x.head);
-      const mod = sc.sections.find((x) => x.head === 'Modules');
-      chk(Boolean(mod) && mod.tiles.length === 1 && mod.tiles[0].name === 'CSV Cleaner', `${name}: #10432 a Modules section lists CSV Cleaner`, JSON.stringify(heads));
+      const mod = sc.sections.find((x) => x.head === 'Single agents');
+      chk(Boolean(mod) && mod.tiles.length === 2 && mod.tiles[1].name === 'Project Manager' && mod.tiles[0].name === 'CSV Cleaner', `${name}: #10432 a Single agents section lists CSV Cleaner`, JSON.stringify(heads));
       const firstHeading = sc.sections.findIndex((x) => x.shelf.startsWith('g:'));
-      chk(heads.indexOf('Modules') > 0 && heads.indexOf('Modules') < firstHeading, `${name}: #10432 Modules comes before the teams' headings`, JSON.stringify(heads));
-      chk(sc.sections.filter((x) => x.head !== 'Modules').every((x) => x.tiles.every((t) => t.name !== 'CSV Cleaner')), `${name}: #10432 the module is in no team group`);
-      // Its own list (the sidebar's Modules) carries the count and the tags.
-      await mp.click('#mk-side [data-side="modules"]');
+      chk(heads.indexOf('Single agents') > 0 && heads.indexOf('Single agents') < firstHeading, `${name}: #10432 Single agents comes before the teams' headings`, JSON.stringify(heads));
+      chk(sc.sections.filter((x) => x.head !== 'Single agents').every((x) => x.tiles.every((t) => t.name !== 'CSV Cleaner')), `${name}: #10432 the module is in no team group`);
+      // Its category's list carries the count and the tags.
+      await mp.click('#mk-switch [data-mode="single"]');
+      await mp.click('#mk-side [data-side="c:Finance"]');
       await mp.waitForTimeout(100);
       const meta = await mp.evaluate(() => (document.querySelector('#mk-list .mk-catlist .mk-tile[data-key="csv-cleaner"] .mk-meta') || {}).textContent || '');
       await mp.click('#mk-side [data-side="discover"]');
@@ -812,7 +910,7 @@ const screen = (page) => page.evaluate(() => {
       await nt.page.waitForTimeout(200);
       const st = await nt.page.evaluate(() => ({ msg: document.getElementById('mk-msg').hidden ? '' : document.getElementById('mk-msg').textContent,
         bar: !document.querySelector('#cstep-market .mk-bar').hidden, tiles: [...document.querySelectorAll('#mk-list .mk-modules .mk-tile')].map((t) => t.dataset.key) }));
-      chk(st.msg === '' && st.bar && JSON.stringify(st.tiles) === '["csv-cleaner"]', `${name}: #10432 modules and no teams: the module shows, with its filter and no "coming soon"`, JSON.stringify(st));
+      chk(st.msg === '' && st.bar && JSON.stringify(st.tiles) === '["csv-cleaner","role:pm"]', `${name}: #10432 modules and no teams: the module shows, with its filter and no "coming soon"`, JSON.stringify(st));
       await nt.page.check('#mk-wf-only');
       await nt.page.waitForTimeout(100);
       const wf = await nt.page.evaluate(() => (document.getElementById('mk-msg').hidden ? '' : document.getElementById('mk-msg').textContent));
@@ -866,7 +964,7 @@ const screen = (page) => page.evaluate(() => {
       // The read fails. With no catalogue the board says to check it is online; a refused one is not about the internet.
       const fail = async (why) => { await p.evaluate((w) => { window.__teamsFail = w; SEEDED_TEAMS = null; MARKET_MODULES = null; MARKET_VIEW = null; return openMarketplace(); }, why); return say(); };
       const off = await fail('Kosmos has not downloaded the prebuilt teams to this computer yet. Check it is online and try again');
-      chk(off.msg === 'Kosmos could not load the ready-made teams. Check this computer is online, then try again.' && off.act === 'Try again' && !off.bar && off.teams === 0 && (!at || off.h >= 44),
+      chk(off.msg === 'Kosmos could not load the ready-made teams. Check this computer is online, then try again.' && off.act === 'Try again' && !off.bar && off.teams === 1 &&   /* #11471: the one ready-made agent still shows */ (!at || off.h >= 44),
         `${where}: #11166 a failed download says so with Try again, never "coming soon"`, JSON.stringify(off));
       const before = await p.evaluate(() => window.__failReads);
       await p.click('#mk-msg-act'); await p.waitForTimeout(200);
@@ -931,7 +1029,7 @@ const screen = (page) => page.evaluate(() => {
     /* --- kosmos#11113: New Agent reached without openCreate still asks whether the marketplace is on --- */
     {
       const tc = await run(engine, 'on', null, { tabCreate: true });
-      chk(await shown(tc.page, 'cstep-market') && !(await shown(tc.page, 'cstep-team')), `${name}: #11113 /?tab=create with the switch on: the Team card opens the marketplace`);
+      chk(await shown(tc.page, 'cstep-market') && !(await shown(tc.page, 'cstep-team')), `${name}: #11113 /?tab=create with the switch on: New Agent opens the marketplace itself, with no choice in front of it (#11471)`);
       chk(tc.errs.length === 0, `${name}: #11113 no page errors (?tab=create, on)`, tc.errs.join(' | '));
       await tc.browser.close();
       const tcOff = await run(engine, 'off', null, { tabCreate: true });

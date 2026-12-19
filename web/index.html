@@ -10999,6 +10999,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
    (#4356: 280px cards, 90px art, gold dots are agents), on the page's own tokens so light and dark follow the
    theme. At phone width the cards stack and the art shrinks. */
 #panel-create:has(#cstep-kind:not([hidden])) { max-width: 60rem; }
+/* kosmos#11471: the marketplace was on last time, so this choice stays blank for the moment it takes to ask again. */
+#cstep-kind.nak-wait > * { visibility: hidden; }
 .nak-buttons { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; width: 100%; margin-top: 8px; }
 .nak-btn { flex: 1 1 240px; max-width: 300px; min-height: 210px; box-sizing: border-box; padding: 26px 18px 18px;
            border-radius: 16px; border: 1px solid var(--separator); background: var(--bg-elevated); color: var(--k-ink);
@@ -11075,8 +11077,16 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 /* kosmos#11093: the marketplace as a store (April's v6 mock-ups, #9738). The art is each team's own (#9792), so the page
    draws only the frame around it: the sidebar, the shelf headings, the names under the pictures, and the detail page. */
 .mk-store { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 28px; align-items: start; }
-.mk-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; font-size: .9375rem; }
-.mk-side h4 { font: 600 .75rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--label-2); margin: 16px 10px 6px; }
+/* kosmos#11471 (Josh 12-18): a Teams | Single agents switch heads the column; its labels are one word, smaller. */
+.mk-sidecol { position: sticky; top: 12px; }
+.mk-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 10px;
+             background: color-mix(in srgb, var(--k-ink) 7%, transparent); }
+.mk-switch button { border: 0; border-radius: 8px; padding: 6px 4px; min-height: 32px; background: none; color: var(--label-2);
+                    font: 600 .8125rem/1.2 var(--font-ui); cursor: pointer; }
+.mk-switch button[aria-pressed="true"] { background: var(--k-surface, #fff); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.mk-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.mk-side { display: flex; flex-direction: column; gap: 1px; font-size: .875rem; }
+.mk-side h4 { font: 600 .6875rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--label-2); margin: 16px 10px 6px; }
 .mk-side button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; border: 0;
                   border-radius: 9px; background: none; color: var(--k-ink); font: inherit; cursor: pointer; }
 .mk-side button:hover { background: color-mix(in srgb, var(--k-ink) 6%, transparent); }
@@ -11085,6 +11095,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mk-side .mk-icon { width: 24px; height: 24px; border-radius: 7px; }
 .mk-side .mk-icon svg { width: 16px; height: 16px; }
 .mk-side .mk-tile.mk-scratch { min-height: 0; padding: 7px 10px; border: 1px dashed var(--separator); margin-top: 14px; flex-direction: row; }
+.mk-side .mk-tile.mk-scratch + .mk-tile.mk-scratch { margin-top: 6px; }
+.mk-side .mk-tile.mk-scratch .mk-name { font: 600 .875rem/1.2 var(--font-ui); white-space: nowrap; }
 .mk-main { min-width: 0; }
 .mk-main > h2 { font: 700 2rem/1.15 var(--font-ui); margin: 0 0 4px; letter-spacing: -.01em; }
 .mk-sub { margin: 0 0 6px; }
@@ -11251,6 +11263,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mkd-chips span { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--separator); font-size: .875rem; }
 @media (max-width: 60rem) {
   .mk-store { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mk-sidecol { position: static; min-width: 0; }
+  .mk-switch button { min-height: 40px; font-size: .9375rem; }
   .mk-side { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-bottom: 4px; }
   .mk-side::-webkit-scrollbar { display: none; }
   .mk-side h4 { display: none; }
@@ -18198,10 +18212,13 @@ window.kosmosMeasureScrollbarWidth();
        shelves (covers, pairs, three-ups, icon lists, a numbered nine), each team in its own art from the #9792 designs. -->
   <div id="cstep-market" hidden>
     <div class="mk-store">
-      <nav class="mk-side" id="mk-side" aria-label="Marketplace"></nav>
+      <div class="mk-sidecol">
+        <div class="mk-switch" id="mk-switch" role="group" aria-label="Show"><button type="button" data-mode="teams" aria-pressed="true">Teams</button><button type="button" data-mode="single" aria-pressed="false">Single agents</button></div>
+        <nav class="mk-side" id="mk-side" aria-label="Marketplace"></nav>
+      </div>
       <div class="mk-main">
         <h2 id="cstep-market-title" tabindex="-1">Discover</h2>
-        <p class="dhint mk-sub" id="mk-sub">Ready-made teams of agents, some with their work already planned.</p>
+        <p class="dhint mk-sub" id="mk-sub">Ready-made teams and agents, some with their work already planned.</p>
         <div class="mk-bar"><label class="mk-filter"><input type="checkbox" id="mk-wf-only"> Only teams with a workflow included</label></div>
         <p class="dhint" id="mk-msg" role="status" aria-live="polite" hidden></p>
         <button class="btn mk-msg-act" id="mk-msg-act" type="button" hidden></button>
@@ -18220,10 +18237,11 @@ window.kosmosMeasureScrollbarWidth();
         <div class="mkd-act"><button class="btn uprime" id="mk-add" type="button">Add this team</button><span class="mk-tag" id="mkd-plus" hidden>Comes with Kosmos+</span></div>
       </div>
     </header>
+    <p class="rolelimit" id="mkd-caution" hidden></p>
     <dl class="mkd-stats" id="mkd-stats"></dl>
     <div class="mkd-shots" id="mkd-shots"></div>
     <section class="mkd-flow" id="mkd-flow" hidden></section>
-    <section class="mkd-sec"><h3 class="mk-label">About this team</h3><p id="mk-team-purpose"></p></section>
+    <section class="mkd-sec"><h3 class="mk-label" id="mkd-about">About this team</h3><p id="mk-team-purpose"></p></section>
     <div class="mk-wf" id="mk-team-wf" hidden></div>
     <div id="mk-team-members"></div>
     <section class="mkd-sec" id="mkd-works" hidden></section>
@@ -74015,14 +74033,23 @@ function cstep(which) {
   ['kind', 'role', 'team', 'name', 'made', 'teammake', 'guided', 'market', 'marketteam'].forEach((s) => {
     document.getElementById('cstep-' + s).hidden = (s !== which);
   });
-  /* #4556: Back to the three-way choice, only from a path's second screen. */
-  document.getElementById('create-path-back').hidden = !(which === 'role' || which === 'team' || which === 'market');
-  // kosmos#10403: from scratch in the marketplace, this Back returns to the marketplace, so it says so.
-  document.getElementById('create-path-back').textContent = (which === 'team' && TEAM_VIA_MARKET) ? '\u2190 Discover' : (which === 'market' ? (MARKET_VIEW ? '\u2190 Discover' : '\u2190 Choose another kind') : '\u2190 Choose another kind');
+  createBacks(which);
   if (which === 'team') teamStepScratchLayout(TEAM_VIA_MARKET);
-  /* Mona's review: one back link on a second screen, "Choose another kind"; All agents is one step further back.
-     #4557 round 30: the same on the team step, whose own Back (#tc-back) returns to the Team screen. */
-  document.getElementById('create-back').hidden = (which === 'role' || which === 'team' || which === 'teammake' || which === 'guided' || which === 'market' || which === 'marketteam');
+}
+/* One back link on every screen of New Agent (Mona's review, #4557 round 30): the team steps and a team's page carry
+   their own, and the rest share these two. All agents leaves New Agent; the other goes back one screen and names it.
+   kosmos#11471: with no chooser in front, the store's first page leaves New Agent, and a screen reached from the store
+   returns to it. Painted again when the marketplace's answer comes in, so the words are always where the press goes. */
+function createBacks(which) {
+  const back = document.getElementById('create-path-back');
+  const inStore = which === 'market';
+  const to = which === 'team' && TEAM_VIA_MARKET ? 'Discover'
+    : inStore ? (MARKET_VIEW ? 'Discover' : '')
+      : (which === 'role' || which === 'name') && MARKET_RETURN ? (which === 'name' && !MARKET_RETURN.role ? '' : MARKET_RETURN.text)
+        : which === 'role' || which === 'team' ? (MARKET_ON ? 'Marketplace' : 'Choose another kind') : '';
+  back.hidden = !to;
+  back.textContent = '\u2190 ' + to;
+  document.getElementById('create-back').hidden = Boolean(to) || ['teammake', 'guided', 'marketteam'].includes(which);
 }
 
 /* #4556: which of New Agent's three paths the person chose on the first screen: 'single', 'team' or 'swarm'.
@@ -74117,7 +74144,7 @@ let SEEDED_STALE = false;
 function marketRead() {
   const gen = ++MARKET_GEN;
   MARKET_ON = false;
-  fetch('/api/marketplace-setting', { cache: 'no-store' })
+  return fetch('/api/marketplace-setting', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       if (gen !== MARKET_GEN) return;
@@ -74125,6 +74152,25 @@ function marketRead() {
       if (MARKET_ON !== MARKET_SEEN) { SEEDED_STALE = true; MARKET_SEEN = MARKET_ON; }
     })
     .catch(() => { if (gen === MARKET_GEN) { SEEDED_STALE = true; MARKET_SEEN = null; } });   // unread is off, and the board decides the list
+}
+/* kosmos#11471 (Josh 12-18): New Agent goes straight to the marketplace, on Discover, Teams side. The three-way choice is
+   left for a computer where the marketplace is off, or whose setting could not be read. `wait` keeps that choice blank
+   until the answer is in, for an open where the marketplace is expected; after two seconds it shows, and a later answer
+   no longer moves a person who may be reading it. */
+let CREATE_START = 0;
+function createStart(wait) {
+  const start = ++CREATE_START;
+  const kind = document.getElementById('cstep-kind');
+  let late = false;
+  kind.classList.toggle('nak-wait', wait);
+  const show = () => { if (start === CREATE_START) kind.classList.remove('nak-wait'); };
+  setTimeout(() => { late = true; show(); }, 2000);
+  marketRead().then(() => {
+    if (start !== CREATE_START) return;
+    if (MARKET_ON && !late && CREATE_PATH === null && !kind.hidden) chooseCreatePath('team');
+    else if (!document.getElementById('cstep-role').hidden) createBacks('role');
+    show();
+  });
 }
 /* The 16 icon names the catalogue builder allows (kosmos-catalogue build.js GROUP_ICONS), drawn in one line style.
    A name with no drawing here gets the plain square, so a newer catalogue never breaks a tile. */
@@ -74252,10 +74298,10 @@ const MARKET_SHELVES = [
     keys: ['weekly-ops-report', 'policy-answers', 'release-notes', 'pipeline-report', 'expense-review', 'social-replies'] },
   { id: 'new', kind: 'rows', title: 'New in the marketplace',
     keys: ['hiring-pipeline', 'nda-desk', 'pricing-and-catalog', 'refund-desk', 'on-call-summary', 'rfp-and-pitch'] },
-  { id: 'money', kind: 'top', group: 'Money', title: '{n} for Money', note: 'Bills, the monthly close and more.' },
+  { id: 'money', kind: 'top', group: 'Money', title: '{n} for Finance', note: 'Bills, the monthly close and more.' },
   { id: 'home', kind: 'pairs', title: 'At home', note: 'For the household: budget, trips, paperwork and a job search.',
     keys: ['family-budget', 'trip-planner', 'home-paperwork', 'job-search'] },
-  { id: 'modules', kind: 'modules', title: 'Modules', note: 'One agent for one job.' },
+  { id: 'modules', kind: 'modules', title: 'Single agents', note: 'One agent for one job.' },
 ];
 /* The catalogue names every team "<name> Team"; the store shows the name, as its art does. */
 function marketName(t) { return String(t.label || '').replace(/\s+Team$/, ''); }
@@ -74270,7 +74316,7 @@ function marketArt(t, piece) {
   return '<span class="mk-art mk-noart' + tone + '">' + marketIcon(t.look) + '<b>' + esc(marketName(t)) + '</b>' + (blurb ? '<i>' + esc(blurb) + '</i>' : '') + '</span>';
 }
 function marketLine(t) {
-  return t.kind === 'module' ? 'Module' : [typeof t.group === 'string' ? t.group : '', marketCount(t)].filter(Boolean).join(' · ');
+  return t.kind === 'module' || t.kind === 'role' ? 'Single agent' : [typeof t.group === 'string' ? marketWord(t.group) : '', marketCount(t)].filter(Boolean).join(' · ');
 }
 function marketPic(t, piece, under) {
   return '<button type="button" class="mk-tile mk-pic" data-key="' + esc(t.key) + '" aria-label="' + esc(t.label) + '">' + marketArt(t, piece)
@@ -74320,8 +74366,8 @@ function marketSayNoWorkflow(text, label) {
 function marketOrder(a, b) {
   return (b.workflow ? 1 : 0) - (a.workflow ? 1 : 0) || (a.rank || 0) - (b.rank || 0) || String(a.label).localeCompare(String(b.label));
 }
-/* What the marketplace shows: Discover (null), one heading ({ group }), the modules ({ modules: true }) or one shelf's
-   whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
+/* What the marketplace shows: Discover (null), one heading ({ group }), one category of single agents ({ cat }),
+   every single agent by category ({ singles: true }) or one shelf's whole list ({ shelf }). Kept while a team's page is open, so Back returns to the same place. */
 let MARKET_VIEW = null;
 const MARKET_COUNT_WORD = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 /* A shelf's title, with "{n}" as the number of rows it shows (at most nine); '' when it shows none, so the caller's
@@ -74331,13 +74377,20 @@ function marketShelfTitle(sh, n) {
   const word = MARKET_COUNT_WORD[Math.min(n, 9)];
   return t.includes('{n}') && !word ? '' : t.replace('{n}', word);
 }
+/* The name of the list on show: a heading, a category, every single agent, a shelf, or Discover. */
+function marketPlace() {
+  const v = MARKET_VIEW;
+  if (!v) return 'Discover';
+  if (v.group) return marketWord(v.group);
+  if (v.cat) return v.cat;
+  if (v.singles) return 'Single agents';
+  const sh = MARKET_SHELVES.find((s) => s.id === v.shelf);
+  return (sh && !String(sh.title || '').includes('{n}') && sh.title) || 'Discover';
+}
 /* The team page's Back names where it returns: the list it was opened from, else Discover. */
 function marketBackLabel() {
-  const v = MARKET_VIEW;
-  if (!document.getElementById('cstep-market').hidden) document.getElementById('create-path-back').textContent = v ? '\u2190 Discover' : '\u2190 Choose another kind';
-  const sh = v && v.shelf ? MARKET_SHELVES.find((s) => s.id === v.shelf) : null;
-  const to = v ? (v.group || (v.modules ? 'Modules' : (sh && !String(sh.title || '').includes('{n}') && sh.title) || 'Discover')) : 'Discover';
-  document.getElementById('mk-back').textContent = '\u2190 ' + to;
+  if (!document.getElementById('cstep-market').hidden) createBacks('market');
+  document.getElementById('mk-back').textContent = '\u2190 ' + marketPlace();
 }
 function marketShown() {
   const wfOnly = document.getElementById('mk-wf-only').checked;
@@ -74345,8 +74398,10 @@ function marketShown() {
   const modules = (MARKET_MODULES || []).filter((t) => !wfOnly || t.workflow);
   return { teams, modules, wfOnly };
 }
-function marketShelfTeams(sh, teams, modules) {
-  if (sh.kind === 'modules') return modules;
+function marketShelfTeams(sh, teams, modules, wfOnly) {
+  /* kosmos#11471: Discover mixes the two. The row leads with the agents that have a face, then the first of each category.
+     The workflow filter is about planned work, which a ready-made role does not carry. */
+  if (sh.kind === 'modules') return wfOnly ? modules : modules.concat(marketSingleCats(modules).flatMap((c) => marketSingles(c, []).slice(0, 1)));
   if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort(marketOrder);
   const byKey = new Map(teams.map((t) => [t.key, t]));
   const picked = (sh.keys || []).map((k) => byKey.get(k)).filter(Boolean);
@@ -74356,46 +74411,115 @@ function marketShelfTeams(sh, teams, modules) {
     .sort((a, b) => String(a.label).localeCompare(String(b.label), undefined, { sensitivity: 'base' }));
   return featured.concat(picked.filter((t) => !featured.includes(t)));
 }
-function paintMarketSide(groups, anyModule) {
-  const cur = MARKET_VIEW ? (MARKET_VIEW.group ? 'g:' + MARKET_VIEW.group : (MARKET_VIEW.modules ? 'modules' : 'discover')) : 'discover';   // a shelf's list is part of Discover
-  const item = (id, icon, text) => '<button type="button" data-side="' + esc(id) + '"' + (cur === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + esc(text) + '</span></button>';
-  document.getElementById('mk-side').innerHTML = item('discover', marketIcon({ icon: 'star', colour: 'gold' }), 'Discover')
-    /* The catalogue's headings fall under business or personal ("Money" is a business heading, "Money and
-       paperwork" a personal one), so the sidebar says which, rather than listing the two side by side. */
-    + [[0, 'For business'], [1, 'For you and your family'], [2, 'More']].map(([kind, title]) => {
-      const gs = groups.filter((g) => g.kind === kind);
-      return gs.length ? '<h4>' + title + '</h4>' + gs.map((g) => item('g:' + g.name, marketIcon(g.teams[0] && g.teams[0].look), g.name)).join('') : '';
-    }).join('')
-    + (anyModule ? '<h4>Single agents</h4>' + item('modules', marketIcon({ icon: 'chip', colour: 'slate' }), 'Modules') : '')
-    + '<button type="button" class="mk-tile mk-scratch" data-scratch="1">' + marketIcon({ icon: 'people' }) + '<span class="mk-name">Build my own</span></button>';
+/* kosmos#11471 (Josh 12-18): every category name in the column is one word. The catalogue keeps its own headings; only
+   the names shown change. Teams' headings, then the single agents' categories built from the roles' sections. */
+const MARKET_TEAM_WORD = { 'Marketing and sales': 'Marketing', Customers: 'Customers', Money: 'Finance', 'Strategy and research': 'Strategy',
+  'Operations and people': 'Operations', Technology: 'Technology', 'Home and family': 'Home', 'Money and paperwork': 'Money',
+  'Health, learning and work': 'Growth', 'Plans and projects': 'Plans' };
+function marketWord(name) { return MARKET_TEAM_WORD[name] || name; }
+const MARKET_SINGLE_CATS = [
+  { name: 'Operations', kind: 0, look: { icon: 'gear', colour: 'slate' }, groups: ['Running the work'], modules: ['meeting-notes'] },
+  { name: 'Research', kind: 0, look: { icon: 'book', colour: 'indigo' }, groups: ['Words and research'], modules: ['document-translator'] },
+  { name: 'Content', kind: 0, look: { icon: 'pen', colour: 'purple' }, groups: ['Content and media'], modules: ['slide-maker'] },
+  { name: 'Marketing', kind: 0, look: { icon: 'megaphone', colour: 'orange' }, groups: ['Marketing and growth'] },
+  { name: 'Design', kind: 0, look: { icon: 'star', colour: 'pink' }, groups: ['Websites and design'] },
+  { name: 'Sales', kind: 0, look: { icon: 'chart', colour: 'pink' }, groups: ['Customers and revenue'] },
+  { name: 'Finance', kind: 0, look: { icon: 'coins', colour: 'green' }, groups: ['Numbers'], modules: ['invoice-reader', 'invoice-chaser', 'receipt-matcher', 'csv-cleaner'] },
+  { name: 'Software', kind: 0, look: { icon: 'chip', colour: 'blue' }, groups: ['Building software'] },
+  { name: 'People', kind: 0, look: { icon: 'people', colour: 'teal' }, groups: ['People and HR'] },
+  { name: 'Suppliers', kind: 0, look: { icon: 'briefcase', colour: 'slate' }, groups: ['Contracts, hiring and suppliers'] },
+  { name: 'Fundraising', kind: 0, look: { icon: 'heart', colour: 'gold' }, groups: ['Fundraising and events'] },
+  { name: 'Strategy', kind: 0, look: { icon: 'compass', colour: 'indigo' }, groups: ['Strategy'] },
+  { name: 'Health', kind: 1, look: { icon: 'heart', colour: 'red' }, groups: ['Health and wellbeing'] },
+  { name: 'Money', kind: 1, look: { icon: 'folder', colour: 'teal' }, groups: ['Money and career'] },
+  { name: 'Family', kind: 1, look: { icon: 'house', colour: 'gold' }, groups: ['Personal and family'] },
+];
+/* 'teams' or 'single': which side of the switch the column shows. A fresh open starts on Teams. */
+let MARKET_SIDE = 'teams';
+/* The categories that have something in them. A section the catalogue adds later, and a module placed in no category, are
+   still listed: last, under More, so a newer catalogue never hides an agent. */
+function marketSingleCats(modules) {
+  const known = new Set(MARKET_SINGLE_CATS.flatMap((c) => c.groups));
+  const placed = new Set(MARKET_SINGLE_CATS.flatMap((c) => c.modules || []));
+  const look = { icon: 'star', colour: 'slate' };
+  const cats = MARKET_SINGLE_CATS.slice();
+  const extra = (name, part) => {
+    const at = cats.findIndex((c) => c.name === name);
+    if (at === -1) cats.push({ name, kind: 2, look, groups: [], ...part });
+    else cats[at] = { ...cats[at], groups: cats[at].groups.concat(part.groups || []), modules: (cats[at].modules || []).concat(part.modules || []) };
+  };
+  for (const g of new Set((ROLES || []).map((r) => r.group || ''))) if (!known.has(g)) extra(g || 'Other', { groups: [g] });
+  const loose = (modules || []).filter((t) => !placed.has(t.key)).map((t) => t.key);
+  if (loose.length) extra('Other', { modules: loose });
+  return cats.filter((c) => marketSingles(c, modules).length);
 }
-/* kosmos#11102 (Mona Lisa's review): Discover's line under the title, true of the teams it shows. Only a workflow team
-   comes with its work planned, and the filter can show only those. */
-function marketSubline(teams) {
-  const planned = teams.filter((t) => t.workflow).length;
-  if (teams.length && planned === teams.length) return 'Ready-made teams of agents, with their work already planned.';
-  return planned ? 'Ready-made teams of agents, some with their work already planned.' : 'Ready-made teams of agents.';
+/* The single agents in one category: its modules (with their faces) first, then the ready-made roles of its sections, each
+   drawn in the category's look as a team without art is. Role keys carry "role:" so they never meet a team's key. */
+function marketSingles(cat, modules) {
+  const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key));
+  const roles = (ROLES || []).filter((r) => cat.groups.includes(r.group || ''))
+    .map((r) => ({ key: 'role:' + r.key, label: r.label, blurb: r.blurb, look: cat.look, kind: 'role' }));
+  return mods.concat(roles);
+}
+function paintMarketSide(groups) {
+  document.querySelectorAll('#mk-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === MARKET_SIDE)));
+  const cur = MARKET_VIEW ? (MARKET_VIEW.group ? 'g:' + MARKET_VIEW.group : (MARKET_VIEW.cat ? 'c:' + MARKET_VIEW.cat : 'discover')) : 'discover';
+  const item = (id, icon, text) => '<button type="button" data-side="' + esc(id) + '"' + (cur === id ? ' aria-current="page"' : '') + '>' + icon + '<span>' + esc(text) + '</span></button>';
+  const foot = (data, icon, text) => '<button type="button" class="mk-tile mk-scratch" ' + data + '>' + marketIcon({ icon }) + '<span class="mk-name">' + esc(text) + '</span></button>';
+  let list = '';
+  if (MARKET_SIDE === 'single') {
+    list = [[0, 'Business'], [1, 'Personal'], [2, 'More']].map(([kind, title]) => {
+      const cs = marketSingleCats(MARKET_MODULES).filter((c) => c.kind === kind);
+      return cs.length ? '<h4>' + title + '</h4>' + cs.map((c) => item('c:' + c.name, marketIcon(c.look), c.name)).join('') : '';
+    }).join('');
+  } else {
+    list = [[0, 'Business'], [1, 'Personal'], [2, 'More']].map(([kind, title]) => {
+      const gs = groups.filter((g) => g.kind === kind);
+      return gs.length ? '<h4>' + title + '</h4>' + gs.map((g) => item('g:' + g.name, marketIcon(g.teams[0] && g.teams[0].look), marketWord(g.name))).join('') : '';
+    }).join('');
+  }
+  document.getElementById('mk-side').innerHTML = item('discover', marketIcon({ icon: 'star', colour: 'gold' }), 'Discover') + list
+    + (MARKET_SIDE === 'single' ? foot('data-scratch="single"', 'pen', 'Build my own agent') : foot('data-scratch="1"', 'people', 'Build my own team'))
+    + (MARKET_SIDE === 'teams' && SWARMS_ON ? foot('data-swarm="1"', 'star', 'Build a swarm') : '')
+    + foot('data-import="1"', 'folder', 'Import existing agent');
+}
+/* kosmos#11102 (Mona Lisa's review): Discover's line under the title, true of what it shows. Only a workflow team comes
+   with its work planned, and the ready-made roles beside it do not; the filter leaves only what is planned. */
+function marketSubline(teams, wfOnly) {
+  if (wfOnly && teams.length) return 'Ready-made teams and agents, with their work already planned.';
+  return teams.some((t) => t.workflow) ? 'Ready-made teams and agents, some with their work already planned.' : 'Ready-made teams and agents.';
 }
 function paintMarketplace() {
   const { teams, modules, wfOnly } = marketShown();
   const all = SEEDED_TEAMS || [];
   const anyModule = Boolean(MARKET_MODULES && MARKET_MODULES.length);   // kosmos#10432 review 1: modules count as something listed
-  document.querySelector('#cstep-market .mk-bar').hidden = !all.length && !anyModule;   // no filter when nothing is listed
+  document.querySelector('#cstep-market .mk-bar').hidden = (!all.length && !anyModule) || Boolean(MARKET_VIEW && (MARKET_VIEW.cat || MARKET_VIEW.singles));   // no filter when nothing is listed, nor on single agents (kosmos#11471)
   const failed = SEEDED_FAILED && !all.length && !anyModule;
   const reading = SEEDED_READING && !all.length && !anyModule;   // repainted (the sidebar) while the list is still being read
   const groups = seededTeamGroups(teams);
   for (const g of groups) g.teams.sort(marketOrder);
-  paintMarketSide(seededTeamGroups(all), anyModule);
+  paintMarketSide(seededTeamGroups(all));
   const title = document.getElementById('cstep-market-title');
   const sub = document.getElementById('mk-sub');
   let html = '';
+  if (MARKET_VIEW && (MARKET_VIEW.cat || MARKET_VIEW.singles)) {   // kosmos#11471: single agents, whatever the workflow filter says
+    const cats = marketSingleCats(MARKET_MODULES);
+    const cat = cats.find((c) => c.name === MARKET_VIEW.cat);
+    const list = cat ? marketSingles(cat, MARKET_MODULES) : [];
+    title.textContent = marketPlace();
+    sub.textContent = list.length ? list.length + ' to choose from.' : '';
+    document.getElementById('mk-list').innerHTML = MARKET_VIEW.singles
+      ? cats.map((c) => { const of = marketSingles(c, MARKET_MODULES); return marketShelf('c:' + c.name, c.name, '', '<div class="mk-rows">' + of.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', of.length > 6); }).join('')
+      : '<section class="mk-section mk-catlist"><div class="mk-rows mk-two">' + list.map((t) => marketRow(t, 0, true)).join('') + '</div></section>';
+    marketSay(cats.length && (cat || MARKET_VIEW.singles) ? '' : (MARKET_ROLES_READING ? 'Loading the agents...' : 'Kosmos could not load the ready-made agents just now.'));
+    return;
+  }
   if (MARKET_VIEW) {
     let list = [];
-    if (MARKET_VIEW.group) { list = (groups.find((g) => g.name === MARKET_VIEW.group) || { teams: [] }).teams; title.textContent = MARKET_VIEW.group; }
-    else if (MARKET_VIEW.modules) { list = modules; title.textContent = 'Modules'; }
+    if (MARKET_VIEW.group) { list = (groups.find((g) => g.name === MARKET_VIEW.group) || { teams: [] }).teams; title.textContent = marketWord(MARKET_VIEW.group); }
     else {
       const sh = MARKET_SHELVES.find((x) => x.id === MARKET_VIEW.shelf);
-      list = sh ? marketShelfTeams(sh, teams, modules) : [];
+      list = sh ? marketShelfTeams(sh, teams, modules, wfOnly) : [];
       title.textContent = sh ? (marketShelfTitle(sh, list.length) || 'Featured') : 'Discover';
     }
     sub.textContent = list.length ? (list.length === 1 ? '1 to choose from.' : list.length + ' to choose from.') : '';
@@ -74403,14 +74527,14 @@ function paintMarketplace() {
     document.getElementById('mk-list').innerHTML = html;
     if (reading) marketSay('Loading the teams...');
     else if (failed) marketSayFailed();
-    else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', MARKET_VIEW.modules ? 'View All Modules' : 'View All Teams Here');
+    else if (!list.length && wfOnly) marketSayNoWorkflow('No team here has a workflow included yet.', 'View All Teams Here');
     else marketSay(list.length ? '' : 'Nothing here yet.');
     return;
   }
   title.textContent = 'Discover';
-  sub.textContent = all.length || anyModule ? marketSubline(teams) : '';
+  sub.textContent = all.length || anyModule ? marketSubline(teams, wfOnly) : '';
   for (const sh of MARKET_SHELVES) {
-    const list = marketShelfTeams(sh, teams, modules);
+    const list = marketShelfTeams(sh, teams, modules, wfOnly);
     if (!list.length) continue;
     if (sh.kind === 'heroes') {
       html += '<section class="mk-section mk-shelf mk-week" data-shelf="' + esc(sh.id) + '"><div class="mk-heroes" id="mk-heroes">' + list.map((t) => marketPic(t, 'hero', false)).join('') + '</div>'
@@ -74426,13 +74550,13 @@ function paintMarketplace() {
       html += marketShelf(sh.id, marketShelfTitle(sh, list.length), sh.note, '<div class="mk-rows">' + list.slice(0, 9).map((t, i) => marketRow(t, i + 1, false)).join('') + '</div>', list.length > 9, 'g:' + sh.group);
     } else {
       const cls = sh.kind === 'modules' ? ' mk-modules' : '';
-      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows' + cls + '">' + list.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', list.length > 6)
+      html += marketShelf(sh.id, sh.title, sh.note, '<div class="mk-rows' + cls + '">' + list.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', sh.kind === 'modules' || list.length > 6, sh.kind === 'modules' ? 'singles' : '')
         .replace('class="mk-section mk-shelf"', 'class="mk-section mk-shelf' + cls + '"');
     }
   }
   /* Every heading after the editorial shelves, so each team is on Discover at least once. */
   for (const g of groups) {
-    html += marketShelf('g:' + g.name, g.name, '', '<div class="mk-rows">' + g.teams.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', g.teams.length > 6);
+    html += marketShelf('g:' + g.name, marketWord(g.name), '', '<div class="mk-rows">' + g.teams.slice(0, 6).map((t) => marketRow(t, 0, false)).join('') + '</div>', g.teams.length > 6);
   }
   html += '<section class="mk-section mk-shelf"><div class="mk-shelf-head"><div><h3>Build your own</h3><p>Pick the team yourself, or upload an org chart.</p></div></div>'
     + '<div class="mk-rows"><button type="button" class="mk-tile mk-row mk-scratch" data-scratch="1"><span class="mk-app" aria-hidden="true">' + marketIcon({ icon: 'people' }) + '</span>'
@@ -74451,11 +74575,11 @@ function paintMarketplace() {
   else if (wfOnly && !teams.length && !modules.length) marketSayNoWorkflow('No team has a workflow included yet.', 'View All Teams');
   else marketSay('');
 }
-function marketGo(view) {
+function marketGo(view, keep) {
   MARKET_VIEW = view;
   marketBackLabel();
   paintMarketplace();
-  document.getElementById('cstep-market-title').focus();
+  (keep || document.getElementById('cstep-market-title')).focus();
   const panel = document.getElementById('panel-create');
   if (panel && panel.scrollTo) panel.scrollTo({ top: 0 });
   window.scrollTo({ top: 0 });
@@ -74463,10 +74587,88 @@ function marketGo(view) {
 document.getElementById('mk-side').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.dataset.scratch === 'single') { marketLeave(); chooseCreatePath('single'); return; }
   if (b.dataset.scratch) { MARKET_VIEW = null; chooseCreatePath('team', 'scratch'); return; }   // its Back returns to Discover
+  if (b.dataset.swarm) { marketLeave(); chooseCreatePath('swarm'); return; }
+  if (b.dataset.import) { marketLeave(); chooseCreatePath('single'); loadRoles('import'); return; }
   const id = b.dataset.side || '';
-  marketGo(id === 'discover' ? null : (id === 'modules' ? { modules: true } : { group: id.slice(2) }));
+  marketGo(id === 'discover' ? null : (id.startsWith('c:') ? { cat: id.slice(2) } : { group: id.slice(2) }));
 });
+/* kosmos#11471: the person left the store for a build, import or setup screen, and where that screen's Back returns:
+   { text, go }, with role set when it is an agent's own page, which the setup screen's Back goes to as well. */
+let MARKET_RETURN = null;
+function marketLeave() { MARKET_RETURN = { text: marketPlace(), go: () => { CREATE_PATH = 'team'; openMarketplace(); } }; }
+document.getElementById('mk-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-mode]');
+  if (!b || b.dataset.mode === MARKET_SIDE) return;
+  MARKET_SIDE = b.dataset.mode;
+  marketGo(null, b);   // the keyboard stays on the switch
+});
+/* kosmos#11471: a ready-made role's own page, in the store's frame: what it does, how it starts, Add this agent. */
+function marketRolePage(key) {
+  const r = roleByKey(key);
+  if (!r) return;
+  const cat = marketSingleCats(MARKET_MODULES).find((c) => c.groups.includes(r.group || ''));
+  MARKET_KEY = 'role:' + key;
+  MARKET_PLUS = null;
+  cstep('marketteam');
+  SEEDED_GEN += 1;
+  document.getElementById('mk-team-icon').innerHTML = marketApp({ key: 'role:' + key, look: cat && cat.look });
+  document.getElementById('mk-team-title').textContent = r.label;
+  document.getElementById('mkd-by').textContent = 'Made by Kosmos \u00b7 Single agent' + (cat ? ' \u00b7 ' + cat.name : '');
+  document.getElementById('mk-team-blurb').textContent = r.blurb || '';
+  document.getElementById('mkd-plus').hidden = true;
+  /* What this role must not be taken for ("Not a lawyer"). Add goes past the role screen, the only other place it is said. */
+  const limit = document.getElementById('mkd-caution'); limit.textContent = r.caution || ''; limit.hidden = !r.caution;
+  document.getElementById('mkd-stats').innerHTML = ''; document.getElementById('mkd-stats').hidden = true;
+  document.getElementById('mkd-shots').innerHTML = ''; document.getElementById('mkd-shots').hidden = true;
+  marketFlowShow(document.getElementById('mkd-flow'), '');
+  ['mkd-works', 'mkd-more', 'mk-team-wf', 'mk-team-msg'].forEach((id) => { document.getElementById(id).hidden = true; });
+  document.getElementById('mkd-about').textContent = 'How it starts'; document.getElementById('mkd-about').hidden = !r.firstAction;
+  document.getElementById('mk-team-purpose').textContent = r.firstAction || '';
+  document.getElementById('mk-team-members').innerHTML = '';
+  const add = document.getElementById('mk-add');
+  add.textContent = 'Add this agent'; add.disabled = false;
+  document.getElementById('mk-team-title').focus();
+}
+/* Add this agent: straight to its setup, as if picked on the role screen. Its Back returns to the agent's page. */
+function marketOpenRole(key) {
+  const r = roleByKey(key);
+  if (!r) { openMarketplace(); return; }   // the roles were read again without it
+  CREATE_PATH = 'single';
+  document.querySelector('input[name="create-kind"][value="agent"]').checked = true;
+  swarmCreatePaint();
+  personChoseRole();   // an open's late answer must not put the default back over this
+  if (!ROLES_BUILT) { buildPicker(); ROLES_BUILT = true; } else paintPathOptions();
+  if (key !== 'pm') document.getElementById('rolesel').value = key;
+  pickMode(key === 'pm' ? 'pm' : 'list');
+  MARKET_RETURN = { text: r.label, role: true, go: () => { CREATE_PATH = 'team'; marketRolePage(key); } };
+  document.getElementById('role-next').click();
+}
+let MARKET_ROLES_READING = false;
+/* kosmos#11471: the single agents are the ready-made roles too. Read once, then drawn again without moving the person:
+   the covers stay where they were scrolled and the keyboard stays on its button. */
+function marketReadRoles() {
+  if ((ROLES && ROLES.length) || MARKET_ROLES_READING) return;
+  MARKET_ROLES_READING = true;
+  if (MARKET_VIEW) paintMarketplace();
+  fetchRoles().catch(() => {}).then(() => {
+    MARKET_ROLES_READING = false;
+    const store = document.getElementById('cstep-market');
+    if (store.hidden) return;
+    const at = document.activeElement, had = store.contains(at) ? at : null;
+    const heroes = document.getElementById('mk-heroes'), left = heroes ? heroes.scrollLeft : 0;
+    const pick = had && ['data-side', 'data-scratch', 'data-swarm', 'data-import', 'data-all', 'data-dot', 'data-key'].filter((a) => had.hasAttribute(a))
+      .map((a) => '[' + a + '="' + CSS.escape(had.getAttribute(a)) + '"]')[0];
+    const shelf = had && had.closest('[data-shelf]');
+    paintMarketplace();
+    if (left) document.getElementById('mk-heroes').scrollLeft = left;
+    if (had && !had.isConnected && pick) {
+      const again = store.querySelector((had.closest('#mk-side') ? '#mk-side ' : (shelf ? '#mk-list [data-shelf="' + CSS.escape(shelf.dataset.shelf) + '"] ' : '')) + pick);
+      if (again) again.focus({ preventScroll: true });
+    }
+  });
+}
 async function openMarketplace(focusOn) {
   cstep('market');
   marketFlowShow(document.getElementById('mkd-flow'), '');   // the team page's lane, and its watcher, go with it
@@ -74493,6 +74695,7 @@ async function openMarketplace(focusOn) {
     if (gen !== SEEDED_GEN) return;
   }
   paintMarketplace();
+  marketReadRoles();
   const sel = focusOn === 'scratch' ? '#mk-list .mk-scratch'
     : (focusOn ? '#mk-list .mk-tile[data-key="' + CSS.escape(focusOn) + '"]' : null);
   /* A team can sit on more than one shelf: Back goes to the tile it was opened from, else its first. */
@@ -74521,7 +74724,7 @@ function marketDetailStats(t, d, waits) {
     /* kosmos#11166: a team with no planned workflow has no setup and no workflow to count, so neither figure is drawn. */
     /* Mona's review: the big number is the whole setup, and the small line says how much is asked when you add it. */
     + (planned ? cell('Setup', now + later ? String(now + later) : '-', now + later ? (later ? now + ' when you add it, ' + later + ' later' : (now === 1 ? 'question' : 'questions')) : '') : '')
-    + cell('Category', t.kind === 'module' ? 'Module' : (t.group || 'Team'), '')
+    + cell('Category', t.kind === 'module' ? 'Single agent' : (t.group ? marketWord(t.group) : 'Team'), '')
     /* Once the lane is drawn, its gold boxes are the count of steps that wait for you; until then, whether a plan comes. */
     + (typeof waits === 'number' ? cell('Waits for you', String(waits), waits === 1 ? 'step' : 'steps')
       : (planned ? cell('Workflow', 'Included', 'planned for you') : ''));
@@ -74556,7 +74759,7 @@ function marketDetailMore(t) {
   const pool = t.kind === 'module' ? (MARKET_MODULES || []) : (SEEDED_TEAMS || []).filter((x) => x.group === t.group).sort(marketOrder);
   const more = pool.filter((x) => x.key !== t.key).slice(0, 6);
   el.hidden = !more.length;
-  el.innerHTML = more.length ? '<h3 class="mk-label">' + esc(t.kind === 'module' ? 'More modules' : 'More in ' + (t.group || 'the marketplace')) + '</h3><div class="mk-rows">'
+  el.innerHTML = more.length ? '<h3 class="mk-label">' + esc(t.kind === 'module' ? 'More single agents' : 'More in ' + (t.group ? marketWord(t.group) : 'the marketplace')) + '</h3><div class="mk-rows">'
     + more.map((x) => marketRow(x, 0, false)).join('') + '</div>' : '';
 }
 document.getElementById('mkd-more').addEventListener('click', (e) => {
@@ -74790,10 +74993,13 @@ async function openMarketTeam(key) {
   MARKET_KEY = key;
   MARKET_PLUS = null;
   cstep('marketteam');
+  document.getElementById('mkd-about').textContent = t.kind === 'module' ? 'About this agent' : 'About this team'; document.getElementById('mkd-about').hidden = false;   // a role's page says How it starts
+  document.getElementById('mkd-caution').hidden = true;
+  document.getElementById('mkd-stats').hidden = false; document.getElementById('mkd-shots').hidden = false;
   const gen = ++SEEDED_GEN;
   document.getElementById('mk-team-icon').innerHTML = marketApp(t);
   document.getElementById('mk-team-title').textContent = marketName(t);
-  document.getElementById('mkd-by').textContent = 'Made by Kosmos' + (t.kind === 'module' ? ' \u00b7 Module' : (typeof t.group === 'string' && t.group ? ' \u00b7 ' + t.group : ''));
+  document.getElementById('mkd-by').textContent = 'Made by Kosmos' + (t.kind === 'module' ? ' \u00b7 Single agent' : (typeof t.group === 'string' && t.group ? ' \u00b7 ' + marketWord(t.group) : ''));
   document.getElementById('mk-team-blurb').textContent = t.blurb ? String(t.blurb).trim() : '';
   document.getElementById('mk-team-blurb').hidden = false;
   document.getElementById('mkd-plus').hidden = t.plus !== true;
@@ -74860,7 +75066,11 @@ async function openMarketTeam(key) {
 }
 document.getElementById('mk-list').addEventListener('click', (e) => {
   const all = e.target.closest('.mk-all');
-  if (all) { const id = all.dataset.all || ''; marketGo(id.startsWith('g:') ? { group: id.slice(2) } : (id === 'modules' ? { modules: true } : { shelf: id })); return; }
+  if (all) {
+    const id = all.dataset.all || '';
+    if (id === 'singles') { MARKET_SIDE = 'single'; marketGo({ singles: true }); return; }
+    marketGo(id.startsWith('g:') ? { group: id.slice(2) } : (id.startsWith('c:') ? { cat: id.slice(2) } : { shelf: id })); return;
+  }
   const dot = e.target.closest('.mk-dots button');
   if (dot) { const h = document.getElementById('mk-heroes'); if (h) h.scrollTo({ left: h.clientWidth * Number(dot.dataset.dot), behavior: 'smooth' }); return; }
   const tile = e.target.closest('.mk-tile');
@@ -74868,6 +75078,7 @@ document.getElementById('mk-list').addEventListener('click', (e) => {
   if (tile.dataset.scratch) { MARKET_VIEW = null; chooseCreatePath('team', 'scratch'); return; }   // its Back returns to Discover
   const shelf = tile.closest('[data-shelf]');
   MARKET_FROM = shelf ? shelf.dataset.shelf : '';
+  if (String(tile.dataset.key || '').startsWith('role:')) { marketRolePage(tile.dataset.key.slice(5)); return; }
   openMarketTeam(tile.dataset.key);
 });
 document.getElementById('mk-wf-only').addEventListener('change', paintMarketplace);
@@ -74877,6 +75088,7 @@ document.getElementById('mk-back').addEventListener('click', () => { openMarketp
    team step (openTeamCreate), as the Team screen's Create does. */
 document.getElementById('mk-add').addEventListener('click', () => {
   const key = MARKET_KEY;
+  if (String(key || '').startsWith('role:')) { marketOpenRole(key.slice(5)); return; }   // kosmos#11471
   const t = marketEntry(key);
   if (!t) return;
   /* Without Kosmos+ for a team that comes with it: to Kosmos+ in Settings (plusLead, #10414), before any setup question.
@@ -75084,11 +75296,14 @@ document.getElementById('create-path-back').addEventListener('click', () => {
   if (TEAM_VIA_MARKET && CREATE_PATH === 'team' && !document.getElementById('cstep-team').hidden) {
     resetTeamStep(); openMarketplace('scratch'); return;
   }
+  if (CREATING) return;   // the agent is being made: nothing to go back to
   resetTeamStep();
   /* Review round 5: an import still being read must not move the person on to "Set up your agent" after they went
      back to the choice (the panel stays open now, unlike All agents). The import's own generation check bails. */
   IMPORT_GEN += 1;
   const imp = document.getElementById('import-load'); if (imp) imp.disabled = false;
+  if (MARKET_RETURN) { const back = MARKET_RETURN; MARKET_RETURN = null; back.go(); return; }   // kosmos#11471
+  if (MARKET_ON) { chooseCreatePath('team'); return; }
   const from = CREATE_PATH;
   CREATE_PATH = null;
   cstep('kind');
@@ -76984,9 +77199,11 @@ function openCreate(initialMode) {
   CREATE_ACCOUNT_TOUCHED = false;
   CREATE_MODEL_TOUCHED = false;
   PICKED = null;
-  /* #4556: every visit starts on the three-way choice; the first-run import link goes straight to Single. */
+  /* #4556: every visit starts on the three-way choice, or the marketplace where it is on (kosmos#11471, createStart);
+     the first-run import link goes straight to Single. */
   CREATE_PATH = initialMode === 'import' ? 'single' : null;
-  marketRead();   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
+  MARKET_SIDE = 'teams'; MARKET_RETURN = null;
+  createStart(CREATE_PATH === null && MARKET_SEEN === true);   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
   TEAM_VIA_MARKET = false; TEAM_BACK = null;
   document.getElementById('nak-swarm').hidden = !SWARMS_ON;
   resetTeamStep();
@@ -108287,7 +108504,8 @@ if (BOOT_TAB === 'settings' && PARAMS.get('sec')) settingsOpen(PARAMS.get('sec')
 // exactly the failure the instruction editor had when it shipped enabled and
 // empty on its own deep link.
 // kosmos#11113: and asks whether the marketplace is on, as openCreate does; this deep link never goes through it.
-if (BOOT_TAB === 'create') { marketRead(); loadRoles(undefined, true); }
+if (BOOT_TAB === 'create') { createStart(true); loadRoles(undefined, true); }
+else marketRead();   // kosmos#11471: known before the first New Agent, so it need not show the choice and then leave it
 /* 🔑 THE BOARD NEEDS THE CATALOGUE TOO, and until now only the create form
    ever fetched it. An agent card reads its role out of the agent's own
    instruction file as prose, so "project manager" is what is on disk and what
