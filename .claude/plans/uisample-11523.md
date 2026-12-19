@@ -4,7 +4,7 @@
 Before any relaunch, a red test whose failed try carried no error line (a crash) is never relaunched or named APP DID NOT LAUNCH, even when another try killed after its launch-timeout line left an extra line that evens the totals.
 
 ## Change
-- ios/tools/ui-sample.sh: the try-by-try awk that #11514 ran only after the relaunch mark is now one function, tries_carried_lines, run for every red test: from the mark when there is one, from the top of the log when there is not. The old totals comparison (error lines >= "failed" lines) is removed; it was the only other copy of the check. The header comment's short rewrap line is joined.
+- ios/tools/ui-sample.sh: the try-by-try awk that #11514 ran only after the relaunch mark is now one function, tries_carried_lines, run for every red test: from the mark when there is one, from the top of the log when there is not. The old totals comparison (error lines >= "failed" lines) is removed; it was the only other copy of the check. One word of the header comment moves up a line.
 - ios.ui-sample-relaunch-10478.test.js: a new test for the no-mark case, with controls (a killed try beside a try that failed with its launch line is still relaunched and named).
 
 ## Not done

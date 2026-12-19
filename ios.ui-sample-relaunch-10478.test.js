@@ -554,12 +554,14 @@ test('#11523: before any relaunch, the first run is read try by try too: an extr
   assert.equal(r.err, '');
   assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r.out.join('\n'));
   assert.deepEqual(r.sim, []);
+  assert.ok(r.out.includes('ui-sample: ' + A + ': a try failed with no error line, so it is a real red and is not run again (kosmos#11523)'), r.out.join('\n'));
   // The same in the summary: not named APP DID NOT LAUNCH.
   assert.ok(!failSummary(killed + crashed).out.some((l) => l.includes('APP DID NOT LAUNCH')));
   // Controls: the killed try beside a try that failed WITH its launch line is still a launch failure, and relaunched,
   // and named so in the summary when it stays red.
   const c = run([[killed + launchFailed, 65], [ok(A), 0]]);
   assert.equal(c.last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST', c.out.join('\n'));
+  assert.ok(!c.out.some((l) => l.includes('a try failed with no error line')), c.out.join('\n'));
   assert.ok(failSummary(killed + launchFailed).out.includes('APP DID NOT LAUNCH ' + A));
   // A second failed line with no started line between is a try of its own, so one error line cannot cover two failures.
   const noStarts = [err(A, LAUNCH), tc(A, 'failed', '65.1'), tc(A, 'failed', '3.2')].join('\n') + '\n';
