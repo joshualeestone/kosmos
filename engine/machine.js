@@ -2504,8 +2504,8 @@ function check(opts) {
   };
 }
 
-/* kosmos#10781 slice 3c: which Claude Code the agents run, and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
-   `checks`: whatever the check for a newer one does, a start still gets a working program (the held copy while it is
+/* kosmos#10781 slice 3c: which Claude Code the agents run, and how the board's last check for a newer one went. Its
+   OWN field on the report, like appLocation, never one of `checks`: whatever the check for a newer one does, a start still gets a working program (the held copy while it is
    usable, else the person's own; heldclaude.pick decides), so it has no bearing on whether an agent runs, and the
    first-run counts must not say it does. null (no row) on Windows, where the hold is not offered, and when reading it
    throws (an optional row never takes the page down). Slice 4b: every row carries `hold.on`, the
@@ -2567,8 +2567,8 @@ function heldClaudeCheck(opts = {}) {
     if (!n || !Number.isFinite(at)) {
       if (Number.isFinite(since) && now - since > late) return row(STATE.ATTENTION, stale);
       // Slice 4b: just turned on, the first check has written nothing yet. Calm until a download could have finished.
-      if (!onHeld && Number.isFinite(since) && now - since >= 0 && now - since <= fetch.LONGEST_MS && !fs.existsSync(path.join(r, 'refresh.json'))) {
-        return row(STATE.OK, 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.');
+      if (Number.isFinite(since) && now - since >= 0 && now - since <= fetch.LONGEST_MS && !fs.existsSync(path.join(r, 'refresh.json'))) {
+        return row(STATE.OK, onHeld ? fine : 'Kosmos is getting its own copy of Claude Code. Your agents use yours until it is ready.');
       }
       return row(STATE.UNKNOWN, fs.existsSync(path.join(r, 'refresh.json'))
         ? 'Kosmos could not read when it last looked for a newer version.'

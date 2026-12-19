@@ -662,3 +662,18 @@ test('#10781 4b: kick after the hold is turned on runs a fresh refresh, even whi
   } finally { t.stop(); }
   assert.equal(hf.kick(), null, 'after stop, kick does nothing again');
 });
+
+test('#10781 4b: a kick waiting on a running pass does nothing once the timer has stopped', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  held.setOn(false, { root: r });
+  let calls = 0;
+  const get = async () => { calls++; return { ok: false, status: 404 }; };
+  const t = hf.start({ root: r, get, key: KEY, every: 1e9 });
+  const first = t.once();
+  held.setOn(true, { root: r });
+  const waiting = hf.kick();
+  t.stop();
+  await waiting;
+  await first;
+  assert.equal(calls, 0, 'a refresh ran after the timer stopped');
+});

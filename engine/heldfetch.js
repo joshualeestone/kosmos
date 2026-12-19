@@ -433,7 +433,7 @@ function kick() {
   if (!started) return null;
   const go = started;
   // A refresh already running may have read the switch before it was turned on, so a fresh one follows it.
-  return running ? running.then(() => go()) : go();
+  return running ? running.then(() => (started === go ? go() : null)) : go();
 }
 
 module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, kick, prune };
