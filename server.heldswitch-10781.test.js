@@ -36,6 +36,7 @@ const fleet = require('./test-support/fleet');
 let kicked = 0;
 const realKick = heldfetch.kick;
 let kickBeforeStart;
+let restoreStart = () => {};
 let agentToken = '';
 let port = 0;
 test.before(async () => {
@@ -43,7 +44,7 @@ test.before(async () => {
   heldfetch.kick = () => { kicked += 1; return null; };
   const realStart = heldfetch.start;
   heldfetch.start = () => ({ once: () => null, stop: () => {} });   // the board's own timer never runs here, so nothing is fetched
-  test.after(() => { heldfetch.start = realStart; });
+  restoreStart = () => { heldfetch.start = realStart; };
   const minted = require('./engine/sendertoken').mint('heldswitch-agent');
   assert.ok(minted.ok, 'could not mint an agent token: ' + minted.because);
   agentToken = minted.token;   // the route looks it up at call time; never a real fetch here
@@ -52,6 +53,7 @@ test.before(async () => {
 });
 test.after(() => {
   heldfetch.kick = realKick;
+  restoreStart();
   fleet.restore();
   try { server.close(); } catch { /* best effort */ }
   fs.rmSync(SANDBOX, { recursive: true, force: true });

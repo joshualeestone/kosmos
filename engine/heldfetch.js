@@ -429,6 +429,11 @@ function start(opts = {}) {
 }
 /* kosmos#10781 slice 4b: a refresh now, when the hold was just turned on. Only once the board's timer has started, so
    a test or a script that loads this module never fetches anything. */
-function kick() { return started ? started() : null; }
+function kick() {
+  if (!started) return null;
+  const go = started;
+  // A refresh already running may have read the switch before it was turned on, so a fresh one follows it.
+  return running ? running.then(() => go()) : go();
+}
 
 module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, kick, prune };

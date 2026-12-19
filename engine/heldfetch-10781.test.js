@@ -645,3 +645,20 @@ test('#10781 3b: a refresh removes an expired ask', { skip: HOLD_OFFERED }, asyn
   assert.notEqual(out.why, hf.WHY.REQUIRED, 'CONTROL: the expired ask was not acted on');
   assert.equal(fs.existsSync(f), false);
 });
+
+test('#10781 4b: kick after the hold is turned on runs a fresh refresh, even while one that read it off is running', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  held.setOn(false, { root: r });
+  let calls = 0;
+  const get = async () => { calls++; return { ok: false, status: 404 }; };
+  assert.equal(hf.kick(), null, 'CONTROL: before the timer starts, kick does nothing');
+  const t = hf.start({ root: r, get, key: KEY, every: 1e9 });
+  try {
+    const first = t.once();   // the timer's pass: it reads the switch, off, before it is turned on
+    held.setOn(true, { root: r });
+    await hf.kick();
+    await first;
+    assert.ok(calls >= 1, 'turning it on during a pass that read it off fetched nothing');
+  } finally { t.stop(); }
+  assert.equal(hf.kick(), null, 'after stop, kick does nothing again');
+});
