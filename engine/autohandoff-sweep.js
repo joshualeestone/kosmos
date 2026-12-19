@@ -115,19 +115,20 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
   return { prompted, lastBand: bands };
 }
 
-/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt: the
-   person, and any agent that reads the room (a note wakes nobody), learns the agent is nearly full and how to restart it with a handoff. It says
-   nothing about the prompt's delivery, so it is true whatever the delivery was. Its own words, never the agent's
-   (messages.roomNote writes it as Kosmos). The labels are the board's agent page: its AI Settings section, the Fresh start
-   box there, and the restart dialog's rst-handoff-go ("Write a handoff, then restart"). The board, because the iPhone
-   app's restart dialog has no handoff choice (kosmos#11535). */
+/* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt, so
+   the person (and any agent that reads the room; a note wakes nobody) learns the agent is nearly full and how to
+   restart it with a handoff. It says nothing about the prompt's delivery, so it is true whatever the delivery was. Its
+   own words, never the agent's (messages.roomNote writes it as Kosmos). The labels are the board's agent page, as
+   web/index.html draws them: the AI Settings section, the Fresh start box's "Restart: stop and start <name>"
+   (freshStartLabel; "it" with no name), and the restart dialog's rst-handoff-go ("Write a handoff, then restart").
+   The board, because the iPhone app's restart dialog has no handoff choice (kosmos#11535). */
 function nearFullNote(name, fill) {
   const named = String(name || '').trim();
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
   return (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%')
     + ' full. To restart it with a handoff before it summarises its older context, open '
-    + (named ? named + '\u2019s page' : 'its page') + ' on the board in a browser, choose AI Settings, press Restart under'
-    + ' Fresh start, then'
+    + (named ? named + '\u2019s page' : 'its page') + ' on the board in a browser, choose AI Settings, and under Fresh'
+    + ' start press \u201cRestart: stop and start ' + (named || 'it') + '\u201d, then'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }
 

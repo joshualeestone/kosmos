@@ -17,7 +17,8 @@ On auto-save's first handoff prompt of a climb, whatever its delivery said, Kosm
 (messages.roomNote), in every project room the agent is on:
 
 > Dana's memory is 86% full. To restart it with a handoff before it summarises its older context, open Dana's page on
-> the board in a browser, choose AI Settings, press Restart under Fresh start, then "Write a handoff, then restart".
+> the board in a browser, choose AI Settings, and under Fresh start press "Restart: stop and start Dana", then "Write
+> a handoff, then restart".
 
 "On the board in a browser": the iPhone app's restart dialog has no handoff choice, so its Restart would lose the
 context the note is about (recorded on kosmos#11535).
