@@ -85,7 +85,7 @@ function bundleFor(t, tries, acts) {
 // does not hold: a wrong spelling of the id in the script then fails these tests (launchhang review 2).
 // A bundle folder holding fx-hang makes xcresulttool hang (kosmos#11514: the time limit on it).
 const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
-  + '[ -f "$6/fx-hang" ] && sleep 20; '
+  + '[ -f "$6/fx-hang" ] && exec sleep 20; '
   + 'if [ "$4" = activities ]; then grep -qF "\\"testIdentifier\\":\\"$8\\"" "$f" 2>/dev/null || return 1; fi; '
   + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
 function writeBundle(dir, bundle, name = 'result.xcresult') {
@@ -436,6 +436,8 @@ test('#11514 item 1: after a relaunch that left no bundle, a try that failed the
   for (const [name, after] of [
     ['one try that failed with no line', crashed],
     ['a launch timeout, then a try that failed with no line', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.1'), tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n'],
+    // Review 1: a try stopped at its allowance carries a line but prints no "failed"; it must not cover a crash beside it.
+    ['a try stopped in the launch, then one that failed with no line', hungLog(A, false).split('\n').slice(3).join('\n') + crashed],
   ]) {
     const r = failSummary(hungLog(A) + MARK + '\n' + after, { relaunchedTests: A, launch1: hung, noBundle: true });
     assert.equal(r.err, '', name);
