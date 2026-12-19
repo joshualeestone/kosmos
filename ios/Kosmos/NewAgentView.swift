@@ -1460,7 +1460,14 @@ extension NewAgentView {
                 marketLayout = layout
                 return
             }
-            let preparing = list.map { Market.storeStillPreparing($0.1.statusCode) } ?? false
+            // A board with the switch but from before the layout route answers 404: an older board, so the chooser, which
+            // works there, and not a failure Try again can never mend. Only on the first screen, as loadMarket.
+            if lay?.1.statusCode == 404 {
+                if path.isEmpty { marketOn = false }
+                return
+            }
+            let layoutRead = lay.map { (200...299).contains($0.1.statusCode) } ?? false
+            let preparing = layoutRead && (list.map { Market.storeStillPreparing($0.1.statusCode) } ?? false)
             guard preparing, attempt < Market.storeRetries else { break }
             try? await Task.sleep(nanoseconds: Market.storeRetryNanos)
             if Task.isCancelled { return }
