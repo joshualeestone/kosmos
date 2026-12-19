@@ -3418,6 +3418,9 @@ do {
     check(marks(partial) == ["m3": "m4"], "an ok:false copy without the board's word keeps the mark: \(marks(partial))")
     let good = newest(partial, page([post(4, corrects: 1), post(5, "dana")], older: 8))
     check(marks(good) == ["m3": "m4"], "and the good read after it, without m3, still has it: \(marks(good))")
+    // A mark worked out from a correction (no board's word on the post) stays through an ok:false read whose rows lack it.
+    let lost = Board.withCorrections(page([post(1)], ok: false).rows, newest: true, unread: true, before: a)
+    check(marks(lost) == ["m1": "m5"], "a worked-out mark shown before stays when an ok:false read lacks its correction: \(marks(lost))")
     // The archive: the board's mark as sent, its post in the live room
     check(marks(Board.mergeEarlier(page([post(1, by: 90)]).rows, under: page([post(2, by: 91)]).rows)) == ["m1": "m90", "m2": "m91"], "an archive page's marks stay as sent")
 
