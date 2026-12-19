@@ -659,13 +659,16 @@ launch_words='Timed out while launching application|Failed to get background ass
 # stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
 # allowance of 7 minutes" as the direct child of "Launch io.kosmos.app", no step run). The log's words cannot tell that
 # from a test that hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the
-# result bundles decide. launch_hung is true only when, in every bundle of this run that holds the test, each failed
-# try's messages are all the launch words or the allowance; and, across those bundles, at least one try was stopped at
-# the allowance and at least one timed out launching ("Timed out while launching application"); and in the activities,
-# every try that shows an allowance stop shows it only as a DIRECT child of "Launch <app>" inside its first step after
-# its setup, and at least as many tries show one as there are allowance messages (counted, not paired try by try: the
-# messages themselves already had to be launch failures or the allowance). Not direct means the launch had got further (an "idle" wait, where the
-# app's own start can be what hangs; launchhang review 2), and a later launch means a step had run (review 1). A bundle
+# result bundles decide: result-launch1.xcresult (the first run, kept when this block relaunched) and result.xcresult
+# (the latest run; #9811's result-try1 never held a test, since that retry runs only when none ran). launch_hung is
+# true only when, in every such bundle that holds the test (every copy of it there), each failed try's messages are all
+# the launch words or the allowance; and, across those bundles, at least one try was stopped at the allowance and at
+# least one timed out launching ("Timed out while launching application"); and in the activities, every try that shows
+# an allowance stop shows it only as a DIRECT child of "Launch <app>" inside its first step after its setup, and at
+# least as many tries show one as there are allowance messages. Those are counted, not paired try by try; the messages
+# themselves already had to be launch failures or the allowance. Not direct means the launch had got further (an
+# "idle" wait, where the app's own start can be what hangs; launchhang review 2), and a later launch means a step had
+# run (review 1). A bundle
 # that does not hold the test is skipped; one that cannot be read, or anything else, is false, and false is always the
 # safe answer (a real red). So these read as real reds on purpose: a launch from inside "Set Up" (only the first step
 # after it is the launch), a try with two allowance messages, and an unreadable first bundle even if the other could
@@ -685,23 +688,27 @@ launch_hung() {   # $1 a test (Class.test)
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
+    # The program is in single quotes: no apostrophe anywhere in it, comments included.
     perl -MJSON::PP -e '
       $SIG{__DIE__} = sub { exit 3 };   # any unexpected error is the safe answer, never an exit code that means something
       my ($id, $tf, $af, $lw) = @ARGV;
       my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; return decode_json(<$h>) };   # bad JSON dies: exit 3
       my $t = $rd->($tf) or exit 3;
-      my $case; my $find; $find = sub { my $n = shift; return if $case;
-        if (($n->{nodeType} // "") eq "Test Case" && ($n->{nodeIdentifier} // "") eq $id) { $case = $n; return }
+      my @cases; my $find; $find = sub { my $n = shift;   # every copy of the test (another configuration is another)
+        if (($n->{nodeType} // "") eq "Test Case" && ($n->{nodeIdentifier} // "") eq $id) { push @cases, $n; return }
         $find->($_) for @{ $n->{children} // [] } };
       $find->($_) for @{ $t->{testNodes} // [] };
-      exit 4 unless $case;
-      my @reps = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
-      if (@reps) {   # a message on the test itself, beside its tries, must be a launch failure or the allowance too
-        for (map { $_->{name} // "" } grep { ($_->{nodeType} // "") eq "Failure Message" } @{ $case->{children} // [] }) {
-          exit 1 unless /exceeded execution time allowance/ || /$lw/;
-        }
+      exit 4 unless @cases;
+      my @reps;
+      for my $case (@cases) {
+        my @r = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
+        if (@r) {   # a message on the test itself, beside its tries, must be a launch failure or the allowance too
+          for (map { $_->{name} // "" } grep { ($_->{nodeType} // "") eq "Failure Message" } @{ $case->{children} // [] }) {
+            exit 1 unless /exceeded execution time allowance/ || /$lw/;
+          }
+          push @reps, @r;
+        } else { push @reps, $case }   # one try: its messages hang off the test itself
       }
-      @reps = ($case) unless @reps;   # one try: its messages hang off the test itself
       my ($failed, $stopped, $timedout) = (0, 0, 0);
       for my $r (@reps) {
         next unless ($r->{result} // "") eq "Failed";
