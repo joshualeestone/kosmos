@@ -207,7 +207,14 @@ class AgentsMuteTest {
     @Test fun theRowSaysMutedInWords() {
         val dana = Agents.parseAgents(mapOf("agents" to listOf(row("dana", "muted"))))!!.single()
         assertTrue(Agents.rowLabel(dana, stale = false, muted = true).contains("notifications muted"))
-        assertFalse(Agents.rowLabel(dana, stale = false).contains("muted"))
+        // The label follows the level it is given (the held one), not the row: a row still saying muted, held unmuted.
+        assertTrue("premise: the row says muted", dana.muted)
+        assertFalse(Agents.rowLabel(dana, stale = false, muted = false).contains("muted"))
+    }
+
+    @Test fun aPressThatCannotBeSentSaysSignedOut() {
+        assertNull("not an agent: no press", Agents.muteStarted(listed(), "not an agent!", want = true, now = 2_000L))
+        assertTrue(Agents.muteFailure(true, 401, null).contains("signed you out"))
     }
 
     // The poller end to end: one list read, then the press saves through the same network and the row takes the answer.

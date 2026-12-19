@@ -31,6 +31,9 @@ pin the parse, the request, the words, the hold against a late poll, and the not
 
 ## Known limits (decided)
 
+- One set of words the iPhone does not have: a 401, or no session to send, says "This computer has signed you out.
+  Sign in again, then try." instead of "try again in a moment", which could not help.
+
 - The bell is 44dp, the same as the magnifier beside it; moving both to 48dp is a change to the top bar, not this card.
 - A chat whose agent has left the list shows no bell (nothing to save against); a failure note for it stays in the
   Agents list.
