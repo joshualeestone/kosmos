@@ -3876,7 +3876,8 @@ function askingWithoutTask(rows, roster, scope, projectList, keepArchived) {
  * When any of those cards has no known start (it never said when, or it waits for a reason that has none, such as
  * a trust wait), the answer is null: an age taken from the others could be shorter than the real wait. The start is
  * the self-report's askedAt (#5943), dated per run of identical reports about the same project, or for a question read
- * off a Claude agent's screen, its transcript's pending tool call (status.js screenWaitStartFrom, kosmos#11534).
+ * off a Claude agent's screen, the oldest tool call still pending in its transcript's current turn (status.js
+ * screenWaitStartFrom, kosmos#11534).
  */
 function waitingSinceOf(task, roster, members) {
   let oldest = null;
