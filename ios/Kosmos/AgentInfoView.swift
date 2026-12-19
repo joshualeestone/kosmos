@@ -48,6 +48,7 @@ struct AgentInfoView: View {
     // kosmos#11536: the line shown while the agent is asked for, then writes, its handoff; nil when nothing is waiting.
     @State private var handoffWaiting: String?
     @State private var handoffWait: (key: String, number: Int)?   // the wait this page shows
+    @State private var handoffRestarts: Int?   // this agent's restarts when the wait began; another since then is under way
     @State private var pointing = false   // restarted after a handoff, and the fresh session not yet pointed at it
     @State private var pageID = UUID()
     // kosmos#8626: the provider switch. The accounts are /api/accounts (nil until read, the board's ACCOUNTS_LOADED;
@@ -113,9 +114,9 @@ struct AgentInfoView: View {
         // kosmos#11536: leaving the page leaves the agent running, as closing the board's dialog does.
         .onAppear {
             if handoffWaiting != nil || pointing { keepAwake(true) }   // back from a page opened over this one
-            if let line = AgentInfoView.unseen.removeValue(forKey: restartKey), restartLine == nil { restartLine = (line, true) }
+            if let last = AgentInfoView.unseen.removeValue(forKey: restartKey), restartLine == nil, Date().timeIntervalSince(last.at) < 3600 { restartLine = (last.line, true) }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AgentInfoView.boardCovers)) { _ in if handoffWaiting != nil { leaveHandoff() } }
+        .onReceive(NotificationCenter.default.publisher(for: AgentInfoView.boardCovers)) { _ in if handoffWaiting != nil { leaveHandoff(seen: true) } }   // this page is still under it, with the line on it
         .onDisappear { if handoffWaiting != nil { leaveHandoff() } else { keepAwake(false) } }
         // The person is asked to keep the page open with nothing to touch, so the phone does not lock itself meanwhile.
         .onChange(of: handoffWaiting != nil || pointing) { waiting in keepAwake(waiting) }
@@ -640,16 +641,17 @@ struct AgentInfoView: View {
 
     // ContentView draws the board over the whole app, and this page never hears that it disappeared.
     static let boardCovers = Notification.Name("kosmos.boardCovers")
-    // Said to a page that was already closed, so kept for the next time this agent's page opens.
-    @MainActor private static var unseen: [String: String] = [:]
+    // Said to a page that was already closed, so kept for the next time this agent's page opens, within the hour: after
+    // that it may no longer be true.
+    @MainActor private static var unseen: [String: (line: String, at: Date)] = [:]
 
     // The wait is over with no restart. A newer number is what stops it, wherever it has got to.
     @MainActor private func leaveHandoff(seen: Bool = false) {
         // Another page's wait may have taken over, and may still restart it: then this page says nothing of the kind.
-        if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number {
+        if let w = handoffWait, AgentInfoView.handoffTokens[w.key] == w.number, AgentInfoView.restartTokens[w.key] == handoffRestarts {
             AgentInfoView.handoffTokens[w.key] = w.number + 1
             restartLine = (Board.handoffLeft(live.name), true)
-            if !seen { AgentInfoView.unseen[w.key] = restartLine?.text }
+            if !seen { AgentInfoView.unseen[w.key] = (Board.handoffLeft(live.name), Date()) }
         }
         handoffWait = nil
         handoffWaiting = nil
@@ -664,6 +666,7 @@ struct AgentInfoView: View {
         AgentInfoView.handoffTokens[key] = mine
         let restarts = AgentInfoView.restartTokens[key]
         handoffWait = (key, mine)
+        handoffRestarts = restarts
         AgentInfoView.unseen[key] = nil
         // Until it is left, a newer wait takes over, or a restart of this agent begins anywhere in the app.
         let wanted = { AgentInfoView.handoffTokens[key] == mine && AgentInfoView.restartTokens[key] == restarts }
@@ -699,7 +702,7 @@ struct AgentInfoView: View {
             missed = fresh == nil ? missed + 1 : 0
             switch Board.handoffStep(fresh: fresh, waited: Date().timeIntervalSince(began), missed: missed) {
             case .keepWaiting: continue
-            case .tooLate: end(Board.handoffTooLate(shown)); return
+            case .tooLate: end(Board.handoffTooLate(shown, ask.path)); return
             case .gaveUp: end(Board.handoffNotWritten(shown, checked: fresh != nil)); return
             case .restart:
                 guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown, ask.path)); return }
@@ -721,6 +724,11 @@ struct AgentInfoView: View {
         AgentInfoView.unseen[key] = nil
         let current = { AgentInfoView.restartTokens[key] == mine }
         // A newer restart of this agent (from another page) owns the wait and its line; this page lets go of its hold.
+        // The page was left meanwhile (it holds the phone awake for as long as it is there): its line may be the only word of
+        // where the handoff is.
+        let keepIfGone = { (line: String?) in
+            if handoff != nil, let line, !AgentInfoView.awake.contains(pageID) { AgentInfoView.unseen[key] = (line, Date()) }
+        }
         let superseded = { restartBusy = false; restartLine = nil }
         restartBusy = true
         pointing = handoff != nil
@@ -736,6 +744,7 @@ struct AgentInfoView: View {
             restartBusy = false
             let why = said.sentence ?? "We could not restart them."
             restartLine = (handoff.map { Board.handoffRestartLine(shown, $0.path, status: res?.1.statusCode ?? 0, body: res?.0) } ?? why, false)
+            keepIfGone(restartLine?.text)
             UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
             return
         }
@@ -767,6 +776,7 @@ struct AgentInfoView: View {
         guard current() else { superseded(); return }
         restartBusy = false
         restartLine = (line, true)
+        keepIfGone(line)
         UIAccessibility.post(notification: .announcement, argument: line)
         await load()
     }
