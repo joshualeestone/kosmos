@@ -4925,14 +4925,17 @@ function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
  * no result for yet. The answer is the time of the OLDEST such call in the current turn: every prompt shows at or after
  * its own call, and calls can run side by side, so the oldest pending call is never later than the prompt on screen.
  * Null unless the newest main-thread entry is a tool call or a tool result (a turn that ended in a reply or a prompt
- * from the person has no prompt of its own), and null when nothing is pending or a time is unreadable or ahead of the
- * clock. Sub-agent (isSidechain) entries are skipped. Pure over the text.
+ * from the person has no prompt of its own), and null when nothing is pending, when any pending call's time is
+ * unreadable, or when the time is ahead of the clock. Sub-agent (isSidechain) entries are skipped. `whole` false says
+ * the text is the END of a longer file: then the turn's start must be in it, or an older pending call could lie before
+ * the cut, and the answer is null. Pure over the text.
  */
-function screenWaitStartFrom(tailText, nowMs = Date.now()) {
+function screenWaitStartFrom(tailText, nowMs = Date.now(), whole = true) {
   const lines = String(tailText == null ? '' : tailText).split('\n');
   const answered = new Set();
   let first = true;
   let oldest = null;
+  let turnStart = false;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     if (!lines[i].includes('"assistant"') && !lines[i].includes('"user"')) continue;
     let e;
@@ -4941,7 +4944,7 @@ function screenWaitStartFrom(tailText, nowMs = Date.now()) {
     const content = e.message && Array.isArray(e.message.content) ? e.message.content : [];
     const calls = e.type === 'assistant' ? content.filter((c) => c && c.type === 'tool_use') : [];
     const results = e.type === 'user' ? content.filter((c) => c && c.type === 'tool_result') : [];
-    if (e.type === 'user' && !results.length) break;          // a prompt from the person: the turn began here
+    if (e.type === 'user' && !results.length) { turnStart = true; break; }   // a prompt from the person: the turn began here
     if (first && !calls.length && !results.length) return null;   // the turn ended in a reply
     first = false;
     for (const c of results) answered.add(c.tool_use_id);
@@ -4951,6 +4954,7 @@ function screenWaitStartFrom(tailText, nowMs = Date.now()) {
       oldest = at;
     }
   }
+  if (!whole && !turnStart) return null;
   return oldest !== null && oldest <= nowMs ? new Date(oldest).toISOString() : null;
 }
 
@@ -4964,7 +4968,8 @@ function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
   /* The registry's own session when it names one: before a new session writes its first entry, the folder fallback
      would hand back the previous session's file. With no registry (an install that keeps none), the folder. */
   try {
-    file = sessionIdsFor(agentName, exactSession).length ? transcriptForSession(agentName, exactSession) : transcriptFor(agentName, exactSession);
+    file = transcriptForSession(agentName, exactSession)
+      || (sessionIdsFor(agentName, exactSession).length ? null : transcriptFor(agentName, exactSession));
   } catch { file = null; }
   if (!file) return null;
   let st;
@@ -4981,7 +4986,7 @@ function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
         text = buf.toString('utf8');
       } finally { fs.closeSync(fd); }
     } catch { return null; }
-    hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity) };
+    hit = { mtimeMs: st.mtimeMs, size: st.size, at: screenWaitStartFrom(text, Infinity, st.size <= SCREEN_WAIT_TAIL_BYTES) };
     screenWaitRead.delete(file);
     screenWaitRead.set(file, hit);
     if (screenWaitRead.size > SCREEN_WAIT_READ_MAX) screenWaitRead.delete(screenWaitRead.keys().next().value);
