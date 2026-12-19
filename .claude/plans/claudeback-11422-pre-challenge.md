@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: claudeback-11422
-diff_hash: 73da3670ab1560a84b0530e60341ac61faf435a2eec9df0231eb1f14d3abee75
+diff_hash: 5fcf1b4b13f764917bf41d733fb5d16d588d7786536173a18d41e61c20dde165
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T07:20:21Z
+timestamp: 2026-12-19T07:50:36Z
 iterations: 8
 converged: false
 ---
@@ -15,7 +15,7 @@ converged: false
 **Iterations:** 8 blind rounds after the rebase onto main 1085676490 (the cap), then one fresh final reader. Before the rebase: 2 blind rounds and 2 hand-merge readers (listed below).
 **Converged:** No. Round 8 still raised a new WARNING (deferred with reasons), and the cap is 8, so the loop stopped there, as the rule for this fleet says, and one fresh reader read the result. No BLOCKER was raised in any round.
 **Total findings after the rebase:** 0 BLOCKERs, 18 WARNINGs (16 in the 8 rounds, 2 from the final reader), 0 CONVENTIONs, about 25 NITs
-**Fixed:** 10 | **Deferred:** 6 | **Open from the final reader (known, named on the PR):** 2 | **Asked:** 0
+**Fixed:** 8 | **Deferred:** 8 (2 of them first fixed, then taken out after CI, see below) | **Open from the final reader (known, named on the PR):** 2 | **Asked:** 0
 
 ### Before the rebase (on the stack above #11421)
 - Round 1, Opus 5.5: 3 WARNINGs and NITs, all FIXED (71c1bf35c7).
@@ -52,14 +52,14 @@ converged: false
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] server.js a walk that could not read everything answered "we do not know that account" --> FIXED (2d200fe85e: 503 "try again"; measured both arms, 503 with, 400 without)
+- [WARNING] server.js a walk that could not read everything answered "we do not know that account" --> first FIXED (2d200fe85e: 503 "try again"), then TAKEN OUT after CI (14ea863c3d, see "After the PR opened"): now DEFERRED
 - [WARNING] server.js `known` is a stand-in record --> DEFERRED: the route reads only `dir` and `isDefault` from it (checked)
 
 #### Iteration 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 1 of the above (the 503 arm came from iteration 4's fix)
-- [WARNING] server.js the 503 covered folders that can never be offered, and another provider's unreadable job set it --> FIXED (9c89bb870a: only a `.claude-*` folder under the home with no row; the incomplete mark is scoped to `only`; measured: 400 with, 503 on the previous commit)
+- [WARNING] server.js the 503 covered folders that can never be offered, and another provider's unreadable job set it --> first FIXED (9c89bb870a), then moot: the 503 itself was taken out (14ea863c3d)
 - [WARNING] web/index.html:27937 loginAdvGo comment named the old destination --> FIXED (9c89bb870a: the clause deleted)
 
 #### Iteration 6
@@ -87,6 +87,9 @@ converged: false
 - [WARNING] engine/signedoutaccounts.js:60-67 a torn `.claude.json` reads "Kosmos could not look in its folder", when it looked and could not parse it (safe direction: never "signed out")
 - [WARNING] server.js the repair runs only when `projects` is missing; a dangling or misdirected `projects` link is not repaired, and the comment there says more than the code does
 
+### After the PR opened (#11516)
+CI on 066fc00dfe: windows shard 4 red. `server.connect.test.js` "#1492 CONTROL: an unknown folder is REFUSED, never quietly made into an account" got 503 "we could not check every account..." instead of 400: on the Windows runner the account walk is incomplete even in plain tests, so iteration 4's 503 answered every unknown `.claude-*` folder. Iteration 4's warning is therefore deferred instead: a walk that can stay incomplete must not turn "unknown" into "try again". Commit 14ea863c3d takes the 503 out (an unknown folder gets main's 400 again), returns the walk's completeness rule to main's text, and deletes the 503's test. One blind reader (Sonnet 5.5) read that commit: no findings. Locally: `server.connect.test.js` 78/78, `server.claudeback-11422.test.js` 11/11.
+
 ### Final Ledger (after the rebase)
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -99,9 +102,9 @@ converged: false
 | 6 | 2 | WARNING | web/index.html acctSignedOutClaude | BRANCH | index pairing | DEFERRED | built in one loop |
 | 7 | 3 | WARNING | web/index.html:33756 | BRANCH | heading counted signed-out row | FIXED | 506004d6da |
 | 8 | 3 | WARNING | server.js:4656 | BRANCH | incomplete line fires more | FIXED | 506004d6da (plan) |
-| 9 | 4 | WARNING | server.js route | BRANCH | incomplete walk said unknown | FIXED | 2d200fe85e |
+| 9 | 4 | WARNING | server.js route | BRANCH | incomplete walk said unknown | DEFERRED | 503 taken out 14ea863c3d: the walk is incomplete on the Windows runner in plain tests, so 503 would answer every unknown folder |
 | 10 | 4 | WARNING | server.js route | BRANCH | stand-in known record | DEFERRED | only dir, isDefault read |
-| 11 | 5 | WARNING | server.js route | SELF | 503 too broad | FIXED | 9c89bb870a |
+| 11 | 5 | WARNING | server.js route | SELF | 503 too broad | DEFERRED | moot, 503 taken out 14ea863c3d |
 | 12 | 5 | WARNING | web/index.html:27937 | BRANCH | stale comment | FIXED | 9c89bb870a |
 | 13 | 6 | WARNING | server.js route | BRANCH | spelling compare | FIXED | b7451199a5 |
 | 14 | 7 | WARNING | server.claudeback-11422.test.js | BRANCH | Windows symlinks | FIXED | dc2e77af75 |
@@ -127,4 +130,4 @@ None.
 - A folder set up again uses its agents' own folder, never one rebuilt from a label (the `.claude-my_work` test).
 
 ### Validation
-Scoped pre-PR on dc2e77af75 (base 1085676490), not the full suite: 631 test files and the gates, 6185 tests, 6178 passed, 0 failed, 7 skipped; the subdir audit passed. The page check `render-claudeback-11422.js` passed on the same head, and its pictures were taken from that run.
+Scoped pre-PR on dc2e77af75 (base 1085676490), not the full suite: 631 test files and the gates, 6185 tests, 6178 passed, 0 failed, 7 skipped; the subdir audit passed. After the CI fix (14ea863c3d): the same scoped run again, 0 failed, 7 skipped (the 503 test is gone, so one fewer test); recorded below once it ran on a clean tree. The page check `render-claudeback-11422.js` passed on the same head, and its pictures were taken from that run.
