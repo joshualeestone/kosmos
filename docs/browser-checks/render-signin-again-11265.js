@@ -63,6 +63,7 @@ function chk(ok, label, extra) {
     let cancelFails = false;    // true: the stop request never reaches Kosmos
     let cancelRefused = false;  // true: another Kosmos window owns the sign-in, so the engine answers with its live phase
     let cancelErrors = false;   // true: the engine stops the sign-in but answers 500 (it failed tidying up)
+    let pollsHeld = false;      // true: polls answer 503, which the page treats as a missed poll (no verdict)
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
     await p.route('**/api/connect/cancel', (route) => {
       if (cancelFails) return route.abort();
@@ -71,7 +72,9 @@ function chk(ok, label, extra) {
       if (cancelEnds) phase = 'idle';
       return route.fulfill({ json: { phase: 'idle' } });   // the engine's own answer to a stop
     });
-    await p.route(/\/api\/connect(\?.*)?$/, (route) => route.fulfill({ json: { phase } }));
+    await p.route(/\/api\/connect(\?.*)?$/, (route) => (pollsHeld
+      ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
+      : route.fulfill({ json: { phase } })));
     await p.route('**/api/first-run', async (route) => {
       try {
         const res = await route.fetch();
@@ -172,11 +175,16 @@ function chk(ok, label, extra) {
 
     // Arm 3a3: the engine stops the sign-in but answers with an error. The box claims nothing it cannot know (not
     // "still waiting"), and the poll then shows the sign-in has ended, which empties the field.
+    // The polls are held from just before Stop until the error answer's words have been read: without that, a
+    // poll reading idle raced the answer and rewrote the note within a second (3 of 8 runs failed on main, 12-18).
     cancelErrors = true;
+    pollsHeld = true;
+    await p.waitForTimeout(1500);   // any poll answered before the hold (live phase) is read before Stop is pressed
     await p.click('#acct-cancel');
     const unsureSaid = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsureSaid, 'arm 3a3: an error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
     chk(!/still waiting/.test(await p.textContent('#acct-add-note')), 'arm 3a3: and does not say the sign-in is still waiting');
+    pollsHeld = false;
     chk(await flowGone(), 'arm 3a3: the next poll shows the sign-in ended');
     chk(await codeVal() === '', 'arm 3a3: and the ended sign-in empties the field', JSON.stringify(await codeVal()));
     const settled = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
