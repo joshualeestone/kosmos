@@ -11,7 +11,8 @@ main once that branch merges.
 - New agent reads the board's marketplace switch (GET /api/marketplace-setting). When the switch is exactly on, and the
   layout (GET /api/market/layout) and the list (GET /api/teams/seeded?modules=1) both read, the first screen is the
   marketplace. Otherwise it stays the existing chooser (What would you like to create?). That covers a switch that is
-  off (the default until #11111), an older board, and a failed read. Production is unchanged until the switch is on.
+  off (the default until #11111), an older board, and a failed read. Until the switch is on, the only change a person sees is
+  a short loading mark (at most 4 s, usually one quick read) before the chooser.
 - The marketplace (MarketView.swift), drawn as the approved pictures (Files, marketplace-11471-iphone):
   - a large "New agent" title, and a Teams | Single agents switch;
   - Discover: the layout's shelves in its order, with the covers shelf led by the catalogue's featured teams; the
@@ -29,8 +30,9 @@ main once that branch merges.
 - Add on a role opens Set up your agent with that role chosen. Add on one of the catalogue's single agents, or a tap on
   a team, opens the existing team screen on that one item, without the team list.
 - Import existing agent lists the agent files the board finds (GET /api/scan-import). Add to Kosmos reads one
-  (POST /api/agent-import-file, which refuses any path its own scan did not offer) and opens Set up your agent filled
-  from it as Describe it yourself, as the desktop's finishImport does. Nothing is made until Create.
+  (POST /api/agent-import-file, which refuses any path its own scan did not offer) and fills the new agent from it as
+  Describe it yourself, as the desktop's finishImport does: the role screen opens on the file's instructions, then Set
+  up. Nothing is made until Create.
 - Art: a team's cover, tile and icon come from the board (/market-art/<key>-<piece>.webp), but only for a key and piece
   the layout names, read once per sheet. A piece that cannot be read draws the team's look: its symbol and colour.
 - Mona's point 3: "Module" is shown nowhere. The words are "Single agent" and "Single agents".
