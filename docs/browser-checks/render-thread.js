@@ -384,6 +384,14 @@ async function main() {
     && new RegExp('/api/agent/' + UNTIED_NAME + '/removal(\\?|$)').test(url);
   const exempt404Files = (text, url) => /Failed to load resource.*404/.test(text)
     && new RegExp('/api/agent/' + UNTIED_NAME + '/files(\\?|$)').test(url);
+  /* kosmos#10781 slice 4a (#11513): the agent panel asks GET /api/agent/<name>/claude-follow whether to show the
+     "Use your own Claude Code" switch. The route answers 404 for a name with no agent job on this computer, and this
+     board's agents are drawn from the pipeline without job files, so every agent page here gets that 404. The page
+     reads it as "no switch" (st stays null, the row stays hidden), which is right. Exempted on that one route and
+     that one status, for any name: a 404 elsewhere, or a 500 here, still fails this. Found by the 0.8.67 cut, which
+     was the first full run after #11513 (this check is not in the PR allowlist). */
+  const exempt404Follow = (text, url) => /Failed to load resource.*404/.test(text)
+    && /\/api\/agent\/[^/]+\/claude-follow(\?|$)/.test(url);
   let expectUntiedRefusals = false;
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -397,6 +405,7 @@ async function main() {
     // Keyed on scope (the untied name's URL), not on the armed window, like exempt400: the Files
     // list re-polls every 5 s, so a 404 can land just after the window closes.
     if (exempt404Files(m.text(), url)) return;
+    if (exempt404Follow(m.text(), url)) return;
     /* 🔑 THE OPERATOR'S OWN PICTURE, WHICH A FRESH MACHINE DOES NOT HAVE. The
        route answers 404 for "no picture is set" and the page reads exactly that
        (`YOU_PIC = r.ok`), so this is the fixture's normal state rather than a
@@ -573,6 +582,19 @@ async function main() {
     check(!exempt404Files('Failed to load resource: the server responded with a status of 500 (Server Error)',
       'http://127.0.0.1/api/agent/' + UNTIED_NAME + '/files'),
       'CONTROL: the /files exemption does not swallow statuses other than 404 on that route');
+    // The same controls for the #11513 claude-follow exemption.
+    check(exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
+      'http://127.0.0.1/api/agent/mara/claude-follow'),
+      'CONTROL: the claude-follow exemption covers the switch read\'s 404');
+    check(!exempt404Follow('Failed to load resource: the server responded with a status of 500 (Server Error)',
+      'http://127.0.0.1/api/agent/mara/claude-follow'),
+      'CONTROL: the claude-follow exemption does not swallow statuses other than 404 on that route');
+    check(!exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
+      'http://127.0.0.1/api/agent/mara/claude-follow/extra'),
+      'CONTROL: the claude-follow exemption does not swallow a different route under it');
+    check(!exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
+      'http://127.0.0.1/api/agent/mara/model'),
+      'CONTROL: the claude-follow exemption does not swallow a 404 on a sibling route');
     expectUntiedRefusals = true;
     await rookCard.click();
     await page.waitForSelector('#panel-detail:not([hidden])', { timeout: 10000 });
