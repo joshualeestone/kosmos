@@ -177,6 +177,21 @@ test('#11564: an agent hears the review line on its first message since the mark
   assert.equal(stored(work.number).builtWaitingOn, 'review', 'CONTROL: still waiting, so only the once-rule held it back');
 });
 
+test('#11564: a new built mark says the review line again to an agent that already heard it', async () => {
+  const work = tasks.create(projectId, { sentence: 'Draft the budget', who: 'lead' }, roster);
+  mark(work.number, 'lead', { waitingOn: 'review' });
+  const first = await say(work.number, { text: 'Reading it.', from_pane: target('rev') });
+  assert.match(first.summary, REVIEW, 'CONTROL: heard on the first mark');
+  const again = await say(work.number, { text: 'Still reading.', from_pane: target('rev') });
+  assert.doesNotMatch(again.summary, REVIEW, 'CONTROL: once on that mark');
+  const was = stored(work.number).builtAt;
+  await new Promise((r) => setTimeout(r, 5));   // a new mark in a later millisecond
+  mark(work.number, 'lead', { note: 'Done again: lead, with the fix', waitingOn: 'review' });
+  assert.notEqual(stored(work.number).builtAt, was, 'fixture: the second mark has a new time');
+  const after = await say(work.number, { text: 'Looking at the new one.', from_pane: target('rev') });
+  assert.match(after.summary, REVIEW, 'the new mark is said again');
+});
+
 test('#11564: a wait switched to a review later says it again, though the agent wrote before the switch', async () => {
   const work = tasks.create(projectId, { sentence: 'Draft the agenda', who: 'lead' }, roster);
   mark(work.number, 'lead');   // built, waiting on nothing
