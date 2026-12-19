@@ -42,10 +42,20 @@ final class TextSizeUITests: XCTestCase {
     // #10068: read the row first. A 3 s wait for Reset at the default failed, XCTest then spent seconds on triage, and on
     // a loaded runner the value check after it timed out with the row reading the default. Off the default, Reset gets
     // the same 10 s as tearDown.
-    private func resetIfNeeded(_ app: XCUIApplication) {
-        if (element(app, "settings-text-size-row").value as? String) == "100% (default)" { return }
+    // kosmos#11525: up to three tries, each ending when the row reads the default (a CI run on main failed "the row's value
+    // at the default" after this helper and the 15 s wait). Reset is tapped again on each try the row is still off it.
+    // failOnMiss false is for a cleanup call, which must not end a test before its own checks (tearDown resets again).
+    private func resetIfNeeded(_ app: XCUIApplication, failOnMiss: Bool = true) {
+        let row = element(app, "settings-text-size-row")
         let reset = element(app, "settings-text-size-reset")
-        if reset.waitForExistence(timeout: 10) { reset.tap(); _ = reset.waitForNonExistence(timeout: 5) }
+        for n in 1...3 {
+            if (row.value as? String) == "100% (default)" { if n > 1 { print("TEXTSIZE reset reached the default after \(n - 1) tries") }; return }
+            let found = reset.waitForExistence(timeout: 10)
+            if found { reset.tap() }
+            if waitValue(row, "100% (default)", timeout: 5) { if n > 1 { print("TEXTSIZE reset reached the default after \(n) tries") }; return }
+            print("TEXTSIZE reset try \(n): Reset \(found ? "tapped" : "not found"), the row \(reads(row))")
+        }
+        if failOnMiss { XCTFail("the row did not reach the default in 3 tries on Reset (the row \(reads(row)))") }
     }
 
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
@@ -58,8 +68,19 @@ final class TextSizeUITests: XCTestCase {
         return false
     }
 
-    private func waitValue(_ row: XCUIElement, _ value: String) -> Bool {
-        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: 15) == .completed   // #10068: returns at the match, so only a miss pays the 15 s
+    private func reads(_ row: XCUIElement) -> String { row.exists ? "reads \(row.value as? String ?? "nothing")" : "is gone" }
+
+    private func waitValue(_ row: XCUIElement, _ value: String, timeout: TimeInterval = 15) -> Bool {
+        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: row)], timeout: timeout) == .completed   // #10068: returns at the match, so only a miss pays the timeout
+    }
+
+    private func stepDown(_ row: XCUIElement, from: String, to: String, in app: XCUIApplication) {
+        press(row, up: false, in: app)
+        if !waitValue(row, to, timeout: 10), row.exists, (row.value as? String) == from {
+            print("TEXTSIZE retap: a tap on minus from \(from) did not take in 10 s")
+            press(row, up: false, in: app)
+        }
+        XCTAssertTrue(waitValue(row, to), "a tap on minus from \(from) did not read \(to) (the row \(reads(row)))")
     }
 
     func testTheRowIsOneStepperAndAStepGrowsThePreview() {
@@ -77,7 +98,7 @@ final class TextSizeUITests: XCTestCase {
         press(row, up: true, in: app)
         if !waitValue(row, "112.5%") {
             print("TEXTSIZE-TREE after one tap on plus:\n\(app.debugDescription)")
-            XCTFail("one tap on plus did not read 112.5% (the row \(row.exists ? "reads \(row.value as? String ?? "nothing")" : "is gone"))")
+            XCTFail("one tap on plus did not read 112.5% (the row \(reads(row)))")
             return
         }
         XCTAssertTrue(element(app, "settings-text-size-reset").waitForExistence(timeout: 5), "no Reset once off the default")
@@ -88,8 +109,14 @@ final class TextSizeUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.5)
         let top = row.frame.minY
 
-        press(row, up: false, in: app); press(row, up: false, in: app)
-        XCTAssertTrue(waitValue(row, "87.5%"), "two taps on minus did not read 87.5%")
+        // kosmos#11525: one step at a time. A step whose row still reads the size it had after 10 s is tapped once more,
+        // and the log says so (TEXTSIZE retap), so a saved tap still shows in a count. A row reading any other size fails,
+        // named by what it reads. A first tap applied after those 10 s, plus the retap, is two steps: from 112.5% the row
+        // reads 87.5% and fails; from 100% the extra tap meets a disabled minus (87.5% is the smallest) and is not seen.
+        // Half a second between the steps, as after the step up, in case the row is still settling (not observed).
+        stepDown(row, from: "112.5%", to: "100% (default)", in: app)
+        Thread.sleep(forTimeInterval: 0.5)
+        stepDown(row, from: "100% (default)", to: "87.5%", in: app)
         XCTAssertTrue(heldAt(row, top), "the row moved on screen with steps down: \(top) before, \(row.exists ? "\(row.frame.minY)" : "gone") after")
         XCTAssertLessThan(preview.frame.height, before, "the preview's bubble did not shrink below the default")
     }
@@ -287,7 +314,7 @@ final class TextSizeUITests: XCTestCase {
         let newestFresh = message(app, 260).frame.height
         let nearFresh = height(app, 252), farFresh = height(app, 230)
         leaveChat(app)
-        inSettings(app) { _ in resetIfNeeded(app) }   // leave the default for the next test
+        inSettings(app) { _ in resetIfNeeded(app, failOnMiss: false) }   // leave the default for the next test
         app.terminate()
 
         print("TEXTSIZE chat newest default=\(newestBefore) again=\(newestAfter) fresh=\(newestFresh) near again=\(nearAfter ?? -1) fresh=\(nearFresh ?? -1) far again=\(farAfter ?? -1) fresh=\(farFresh ?? -1)")
