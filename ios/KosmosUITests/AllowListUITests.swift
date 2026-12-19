@@ -58,8 +58,8 @@ final class AllowListUITests: XCTestCase {
                 XCTWaiter().wait(for: [XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac."), object: next)], timeout: 20) == .completed
             }
-            // kosmos#11526: on an overloaded simulator iOS can cancel a tap after it has reached the app (1 of 121 recorded
-            // on a hosted Mac), and Skip then rightly does nothing. So one tap may be made again, in the whole test: a Skip
+            // kosmos#11526: on a hosted Mac iOS cancelled 4 of 230 recorded taps after they reached the app (why is not
+            // known), and Skip then rightly did nothing. So one tap may be made again, in the whole test: a Skip
             // that always needs two taps needs them in both appearances, and still fails. One that loses a single tap a
             // run passes, and only the UI-NOTE shows it (ui-sample.sh prints it, ui-flaky-count.sh counts it). Only while
             // both rows are unchanged, so a tap that did work is not followed by one on the next computer's Skip
