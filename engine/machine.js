@@ -2508,8 +2508,9 @@ function check(opts) {
    and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
    `checks`: whatever the check for a newer one does, a start still gets a working program (the held copy while it is
    usable, else the person's own; heldclaude.pick decides), so it has no bearing on whether an agent runs, and the
-   first-run counts must not say it does. null (no row) on a board that never holds, and
-   also when its files cannot be read at all (an optional row never takes the page down). */
+   first-run counts must not say it does. null (no row) on Windows, where the hold is not offered, and when its files
+   cannot be read at all (an optional row never takes the page down). Slice 4b: every row carries `hold.on`, the
+   switch for the whole board, so the row is there even while the hold is off and nothing is held. */
 const HELD_REPEATS = 3;   // this many failures in a row is no longer a passing hiccup
 // Plain words for each reason heldfetch can record, keyed by its own names: a renamed reason leaves no row, which this
 // row's tests see. `todo` is what the person can do about it; a reason without one gets the "?" row, never "Needs a look".
@@ -2532,17 +2533,20 @@ function heldClaudeCheck(opts = {}) {
       if (!fetch.WHY[k]) throw new Error('heldfetch has no reason ' + k);
       failed[fetch.WHY[k]] = f;
     }
+    const platform = opts.platform || process.platform;
+    if (!held.offered(platform)) return null;
     const r = opts.heldRoot || held.root();
-    if (!held.summary({ root: r })) return null;
+    const title = 'Claude Code for your agents';
+    const hold = { on: held.isOn(r, platform) };
+    const row = (state, detail) => ({ key: 'claude-held', state, title, detail, hold });
+    if (!held.summary({ root: r })) return row(STATE.OK, 'Your agents use your own copy of Claude Code.');
     const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());
     const v = held.currentVersion(r);
     // What the next agent start gets, from the one function that decides it (never a guess from `current` alone): the
     // held copy, or the person's own while the held one is missing, damaged or older than Anthropic requires.
     const next = held.pick('', { root: r });
     const onHeld = next.copy === 'held';
-    const title = 'Claude Code for your agents';
-    const row = (state, detail) => ({ key: 'claude-held', state, title, detail });
-    if (!held.isOn(r)) return row(STATE.OK, 'Each agent goes back to your own copy of Claude Code when it next starts.');
+    if (!hold.on) return row(STATE.OK, 'Each agent goes back to your own copy of Claude Code when it next starts.');
     // An agent keeps the program it started with, and new starts get what pick gives, so after a failure they keep this.
     const keepOn = onHeld ? ' Your agents keep working on ' + v + '.' : ' Meanwhile your agents use your own copy of Claude Code.';
     const ownBecause = {

@@ -41,9 +41,17 @@ function board({ on = true, held: h = 0, own = 0, note = null } = {}) {
 const row = (r) => machine.heldClaudeCheck({ heldRoot: r, now: NOW });
 const ago = (h) => new Date(NOW - h * HOUR).toISOString();
 
-test('no row on a board that never holds (every board today)', () => {
-  assert.strictEqual(row(board({ on: false })), null);
-  assert.strictEqual(row(path.join(SANDBOX, 'nothing-here')), null);
+const rowOn = (r, platform) => machine.heldClaudeCheck({ heldRoot: r, now: NOW, platform });
+const OWN_ONLY = 'Your agents use your own copy of Claude Code.';
+test('slice 4b: off with nothing held is a row carrying the switch, off; never a row on Windows', () => {
+  for (const platform of ['darwin', 'linux']) {
+    const got = rowOn(board({ on: false }), platform);
+    assert.deepStrictEqual([got.state, got.detail, got.hold], ['ok', OWN_ONLY, { on: false }], platform + ': the place to turn it on is there');
+    assert.deepStrictEqual(rowOn(path.join(SANDBOX, 'nothing-here'), platform).hold, { on: false }, platform + ': a board with no held folder yet too');
+  }
+  assert.strictEqual(rowOn(board({ on: false }), 'win32'), null, 'not offered on Windows');
+  assert.strictEqual(rowOn(board({ on: true, held: 1 }), 'win32'), null, 'CONTROL: not even with a settings file saying on');
+  assert.deepStrictEqual(rowOn(board({ on: true, held: 1 }), 'darwin').hold, { on: true }, 'CONTROL: on is reported as on');
 });
 
 test('the row is its own report field: an attention row is not counted by the first-run counts', { skip: HOLD_OFFERED }, () => {
@@ -110,9 +118,10 @@ test('nothing recorded for a day, a check and the longest download asks for atte
 });
 
 test('with the hold off but an agent still on a held copy, one sentence on what happens next', () => {
-  const got = row(board({ on: false, held: 1, note: { at: ago(200), done: false, why: 'already-held' } }));
-  assert.deepStrictEqual([got.state, got.detail], ['ok', 'Each agent goes back to your own copy of Claude Code when it next starts.']);
-  assert.strictEqual(row(board({ on: false, own: 2, note: { at: ago(1), done: false, why: 'already-held' } })), null, 'nothing held and the hold off: no row');
+  const got = rowOn(board({ on: false, held: 1, note: { at: ago(200), done: false, why: 'already-held' } }), 'darwin');
+  assert.deepStrictEqual([got.state, got.detail, got.hold], ['ok', 'Each agent goes back to your own copy of Claude Code when it next starts.', { on: false }]);
+  const none = rowOn(board({ on: false, own: 2, note: { at: ago(1), done: false, why: 'already-held' } }), 'darwin');
+  assert.deepStrictEqual([none.detail, none.hold], [OWN_ONLY, { on: false }], 'nothing held and the hold off: the plain sentence and the switch');
 });
 
 test('the page draws the row after the checks, escaped, and leaves it out when the field is absent', () => {
