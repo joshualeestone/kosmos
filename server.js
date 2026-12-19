@@ -14994,7 +14994,7 @@ const server = http.createServer(async (req, res) => {
   }
   /* kosmos#11471: the marketplace's layout (its shelves, which teams have art, the one-word category names, the single
      agents' categories), from web/market-layout.json. The iPhone reads it here, so it never keeps a copy of its own; the
-     desktop page keeps its constants and a test holds them equal to this file. Read on each request (it is small). */
+     desktop page keeps its constants, and a test on Mona Lisa's page branch (marketfront-11471) will hold them equal to this file. Read on each request (it is small). */
   if (pathname === '/api/market/layout' && (req.method === 'GET' || req.method === 'HEAD')) {
     fs.readFile(path.join(__dirname, 'web', 'market-layout.json'), 'utf8', (err, text) => {
       let layout = null;

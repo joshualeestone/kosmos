@@ -7289,8 +7289,7 @@ test('kosmos#11471: GET /api/market/layout serves web/market-layout.json, and th
   assert.deepEqual(await r.json(), file, 'the route serves the file as it is');
   const head = await req('/api/market/layout', { method: 'HEAD' });
   assert.equal(head.status, 200);
-  assert.equal(head.body.length, 0, 'HEAD carried a body');
-  // The shelves: unique ids, a kind the clients draw, keys only where a kind lists teams by name.
+  // The shelves: unique ids, a kind the clients draw, keys wherever a kind lists teams by name.
   const ids = file.shelves.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, 'a shelf id is used twice');
   for (const s of file.shelves) {

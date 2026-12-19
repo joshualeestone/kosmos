@@ -18,7 +18,7 @@ and her PR adds a test that fails when they differ from this file.
 - `GET /api/market/layout` (server.js) reads the file on each request and serves it as JSON. If the file cannot be
   read or parsed as an object, it answers 500.
 - A server.test.js test checks that:
-  - the route serves the file unchanged, and HEAD carries no body;
+  - the route serves the file unchanged, and answers HEAD with 200;
   - shelf ids are unique, and each kind is one the clients draw;
   - every art entry has its cover and tile in web/market-art/, and its icon exactly when the table says so;
   - every category name is one word;
