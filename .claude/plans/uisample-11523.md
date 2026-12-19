@@ -14,10 +14,13 @@ Before any relaunch, a red test whose failed try carried no error line (a crash)
 - Keeping the totals check alongside the try-by-try read: the two would drift (Ice Cream Kitty's tip), and the try-by-try read is strictly the finer test.
 
 ## Weakest premise
-That a first run with no mark reads correctly from line 1: #9811's second try runs only when no test started, so the log above has no test lines of this test to misread. Built on launchhang2-11514 (PR #11524, unmerged); rebased onto main when it merges. Second premise: xcodebuild prints a try's error lines before its "failed" line, which the try boundary relies on when no "started" lines are printed.
+That a first run with no mark reads correctly from line 1: #9811's second try runs only when no test started, so the log above has no test lines of this test to misread. Built on launchhang2-11514 (PR #11524); rebased onto main a824f3b173 after #11524 merged (12-19 17:38), the same change byte for byte. Second premise: xcodebuild prints a try's error lines before its "failed" line, which the try boundary relies on when no "started" lines are printed.
 
 ## Review notes
 - Review 1 and 2: a try ends at its own "failed" line (xcodebuild prints each try's error line before it), or at the next "started" for a try killed with no result. So with no "started" lines one error line cannot cover two failures, while a launch timeout and its retry's assertion line still count as two tries that each carried a line, and a stop at the allowance followed by its failed line stays one try. All three pinned by tests.
 
 ## Measured
 The new test passes; with the old totals check restored it fails (17/1). Relaunch, crashed, zero-ran and tally files: 39/39 together.
+
+## The ordering premise, checked 12-19 (rebased review)
+A reviewer asked for a real log showing an error line before its "failed" line. None of the hosted runs keep one: the 12-13 run 49083655211's job log echoes only ui-sample's "Test Case ... started/failed/passed" lines (0 error lines), and its result bundle holds a structured action log, not xcodebuild's text output. So the premise stays reasoned, not measured: XCTest prints an issue's error line when the issue is recorded, which is before the test case reports "failed". If it were ever wrong, a try's error line would be read as the next try's, and the script would refuse a relaunch and report the failure, which is the safe direction.
