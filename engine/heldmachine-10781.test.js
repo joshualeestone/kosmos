@@ -33,6 +33,9 @@ function board({ on = true, held: h = 0, own = 0, note = null } = {}) {
   for (let i = 0; i < h; i++) held.record('held' + i, { copy: 'held', version: '2.1.353', why: held.WHY.HELD }, { root: r });
   for (let i = 0; i < own; i++) held.record('own' + i, { copy: 'own', version: '2.1.353', why: held.WHY.BELOW_REQUIRED }, { root: r });
   if (note) fs.writeFileSync(path.join(r, 'refresh.json'), JSON.stringify(note));
+  // The hold went on at a time on this file's own clock (NOW), never the real one: a real time read against NOW drops
+  // every result older than the moment the test ran. oldHold() moves it.
+  fs.utimesSync(path.join(r, 'settings.json'), new Date(NOW - 8 * HOUR), new Date(NOW - 8 * HOUR));
   return r;
 }
 const row = (r) => machine.heldClaudeCheck({ heldRoot: r, now: NOW });
