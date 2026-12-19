@@ -47,3 +47,7 @@ The design shot failed on the SE at the largest size: as the card opened, the cr
 - The credit keeps its own line under the GIF, at full size.
 
 If that still does not fit, the card scrolls with the same compact top and a 72 pt GIF (`Giphy.scrollingPictureHeight`), and that ships; no further layout. Four layouts, the first that fits is used: usual; heading capped; compact; scrolling. The design shot asserts the GIF is at least 72 pt as the card opens and, on an SE, in the scrolling card with the keyboard back (the sample is 4:3), and that the GIF, the credit and the mark open in view above Send. A composer check covers a 16:9 GIF by the constants. The weakest premise is the 50 pt, read from one measurement; the design shot decides it.
+
+## The SE run of the compact layout (12-19)
+
+On the SE at the largest size the card still opens in the scrolling layout, but with the compact top every check before "opened whole" passed: the GIF in view below the header and above Send, at least 72 pt, and the credit and GIPHY's mark in view above Send. That is the case Mona Lisa ruled fine to ship (m16827: "let it scroll with the GIF at 72 and the credit in view, and the mark beside the GIF is in view too ... do not add another layout"). So "opened whole" is asserted only on a phone 700 pt or taller; on an SE the in-view checks are what hold.

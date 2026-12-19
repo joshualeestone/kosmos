@@ -165,7 +165,11 @@ final class DesignShotsUITests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(el.frame.minY, header, "\(what) starts above the screen")
                 XCTAssertLessThanOrEqual(el.frame.maxY, sendTop, "\(what) is not in view above Send as the card opens")
             }
-            XCTAssertFalse(app.descendants(matching: .any)["giphy-scroll"].exists, "the card opened scrolled, not whole")
+            // On a phone the size of an SE the compact card may still open scrolling, with the GIF, the credit and the mark in view
+            // above Send (asserted above): Mona Lisa ruled that fine to ship (12-19). A taller phone opens it whole.
+            if app.windows.firstMatch.frame.height >= 700 {
+                XCTAssertFalse(app.descendants(matching: .any)["giphy-scroll"].exists, "the card opened scrolled, not whole")
+            }
             keep(app, "11478-giphy-preview-largest", dark: dark)
             // A tap on the box brings the keyboard back; the card then scrolls above its buttons, which stay whole above the box.
             box.tap()
