@@ -352,13 +352,13 @@ async function main() {
        - the agent's Files list (#3614), a 404 for a name with no folder of
          its own here (#3542).
 
-     A FOURTH exemption, for ANY name and not armed around anything, is the
+     Another exemption, for ANY name and not armed around anything, is the
      claude-follow switch read (#11513): see exempt404Follow below. Every agent
      on this board answers it 404, so the "any other agent still fails" rule
      below does not hold for that one route. What stands in for it is asserted
      where mara's page opens: the 404 carries the route's own sentence.
 
-     The three above are the product refusing correctly, and none is suppressible
+     The three listed above are the product refusing correctly, and none is suppressible
      from the page: a browser logs any 4xx response as a failed resource.
      The thread one is armed only around that block; the removal and Files
      ones are keyed on the untied name's URL instead (see below). Either way
@@ -394,7 +394,7 @@ async function main() {
      "Use your own Claude Code" switch. The route answers 404 for a name with no agent job on this computer, and this
      board's agents are drawn from the pipeline without job files, so every agent page here gets that 404. The page
      reads it as "no switch" (st stays null, the row stays hidden), which is right. Exempted on that one route and
-     that one status, for any name and either method (this board never POSTs to it): a 404 elsewhere, or a 500
+     that one status, for any name: a 404 elsewhere, or a 500
      here, still fails this. A 404 from a route that no longer exists would also pass the exemption, which is
      why mara's page below asserts the route's own 404 sentence. Found by the 0.8.67 cut, which
      was the first full run after #11513 (this check is not in the PR allowlist). */
