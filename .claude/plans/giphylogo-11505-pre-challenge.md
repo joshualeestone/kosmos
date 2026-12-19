@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphylogo-11505
-diff_hash: 3bb882de953cde115191ba16cca2084eab948f66f51e88bd83dbfff2cc095e7d
+diff_hash: 63ea1df23cf2e5dbe66e94bb7b58bac3a007e2edcc9d08ff2316cf201efb2dd3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T14:16:26Z
-iterations: 18
+timestamp: 2026-12-19T23:31:22Z
+iterations: 20
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 18
+**Iterations:** 20
 **Converged:** Yes
-**Total findings:** 20 actionable (2 BLOCKERs, 18 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 16 | **Deferred:** 3 (the bounded-height concern, raised in several rounds and settled by measurement; the ScrollView height; the creator-label wait; the SE keyboard-back scroll premise) | **Asked (awaiting user):** 0
+**Total findings:** 26 actionable (2 BLOCKERs, 24 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 19 | **Listed on the PR (round 20, past the 8-round rule, no blocker open):** 3 | **Deferred:** 3 (the bounded-height concern, raised in several rounds and settled by measurement; the ScrollView height; the creator-label wait; the SE keyboard-back scroll premise) | **Asked (awaiting user):** 0
 
 Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 93f9e2844a. The SE design-shot runs are on a scratch branch that is never merged.
 
@@ -163,10 +163,30 @@ Every in-view check passed on the SE (the GIF at 72 pt or more, the credit and t
 **Converged**: no new actionable findings.
 - [NIT] the creator label could be read after the Send-enabled wait; [NIT] the 200 px marks are the computer's own bytes, may look soft at 3x
 
+#### Iteration 19 (after the CI red on 9f41726519, run 50497783760: bf5439f855 and 2229409e16)
+The run's only finished iOS run failed DesignShotsUITests.testGiphyPreviewAboveTheBox at "the card opened scrolled, not whole" on the CI phone (taller than an SE) at the largest size; every in-view check before it passed (continueAfterFailure = false). Mona Lisa's m16827 ruling (scrolling ships with the GIF at 72 pt or more, the credit and the mark in view above Send) is the standard; "opened whole" was this branch's stand-in and is no longer asserted.
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 3 of the above
+- [WARNING] .claude/plans/giphylogo-11505.md:20 - the asserted list still named "not scrolling on a phone 700 pt or taller" --> FIXED (ab5b7a6e69)
+- [WARNING] .claude/plans/giphylogo-11505.md:34 - history read as current assertions --> FIXED (ab5b7a6e69)
+- [WARNING] ios/KosmosUITests/DesignShotsUITests.swift:186 - nothing on CI proved the giphy-scroll identifier, the in-view bound's anchor --> FIXED (ab5b7a6e69): scrolling with the keyboard back is asserted on every phone the test runs on
+- [NIT] the SE-only comment (gone with the gate)
+
+#### Iteration 20 (whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 3 of the above
+- [WARNING] DesignShotsUITests.swift:186 - "scrolls with the keyboard back on every phone" is proven for the phones the test runs on (CI's and the SE), not any phone; a new device taking the compact layout would fail loudly --> LISTED on the PR (past the 8-round rule, no blocker)
+- [WARNING] the typing pass does not re-check the credit and mark in view (the ruling is about the card as it opens) --> LISTED, reviewer judged acceptable
+- [WARNING] scroll.exists is read at one instant as the card opens; a bound read mid-animation would be stricter, not looser --> LISTED, reviewer judged acceptable
+- [NIT] the compact-only 72 pt floor; the tuple array compiles
+**Converged** (past the 8-round rule with no blocker open; the warnings are listed on the PR).
+
 ### Strengths
 - Giphy.user accepts exactly what the board's userOf accepts, newline cases included
 - The two PNGs are byte-identical to the computer's marks
 - Announcements come once per new line from the card, whichever layout draws it
 - Every source-reading check matches the code, whitespace included
 
-ITER_COMMITS: 93f9e2844abe0f95ffda455ae22135f27090b03b 7a097bdf74d349515371aaf8b3cf9babdb03d6f8 6c20468b4df7de907a9b894b7d7ee1b2411041a4 177ebbdcfb59e5fa4a7ad1abfa511a717cd52444 edcff9ffa1e4a2a1ce9b1f0d78d5ce389a4fa809 f4f90d6b004ee91de1273f7e42535025a02641ac b51dbc1d2d4df794427dd465d42cdadb805fbeac 371f7d9dd5b34be5d4a2cf5b39f1ce348f4d85b8 5e05447c46e3c151fad9564f7612354e67c1ff35 9d6b0a67533a176439cfda146ccba040450c6af1 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
+ITER_COMMITS: 93f9e2844abe0f95ffda455ae22135f27090b03b 7a097bdf74d349515371aaf8b3cf9babdb03d6f8 6c20468b4df7de907a9b894b7d7ee1b2411041a4 177ebbdcfb59e5fa4a7ad1abfa511a717cd52444 edcff9ffa1e4a2a1ce9b1f0d78d5ce389a4fa809 f4f90d6b004ee91de1273f7e42535025a02641ac b51dbc1d2d4df794427dd465d42cdadb805fbeac 371f7d9dd5b34be5d4a2cf5b39f1ce348f4d85b8 5e05447c46e3c151fad9564f7612354e67c1ff35 9d6b0a67533a176439cfda146ccba040450c6af1 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282 bf5439f85575e5f12949e9a8958db86e500e5aba 2229409e1625358af4e0afa7d911467d6316b7e1 ab5b7a6e69f4439ed38048605aa23c6abbff9d4d
