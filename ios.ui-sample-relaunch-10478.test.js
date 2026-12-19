@@ -394,6 +394,16 @@ test('#10478 launchhang review 1: after a relaunch, both bundles are read: a han
   const BG = 'Failed to get background assertion for target app with pid 4242';
   const bg = failSummary(log, { relaunchedTests: A, launch1: bundleFor(A, [{ words: BG }, { words: HANG, inLaunch: true }]), bundle: bundleFor(A, [{ words: BG }, { words: BG }]) });
   assert.ok(!bg.out.some((l) => l.includes('APP DID NOT LAUNCH')), bg.out.join('\n'));
+  // Review 7: a log with only launch failures and a failed check in the relaunch run's bundle: the bundle alone makes
+  // it a real red (the log check above cannot, as it sees no other line).
+  const inBundle = failSummary(log, { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: LAUNCH }, { words: CHECK }]) });
+  assert.ok(!inBundle.out.some((l) => l.includes('APP DID NOT LAUNCH')), inBundle.out.join('\n'));
+  // Review 7: two copies of the test in one bundle (two configurations): a failed check in the second is a real red.
+  const twice = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  const suite = twice.tests.testNodes[0].children[0].children[0];
+  suite.children.push(Object.assign(JSON.parse(JSON.stringify(suite.children[0])), { children: [{ nodeType: 'Repetition', name: 'First Run', result: 'Failed', children: [{ nodeType: 'Failure Message', name: CHECK }] }] }));
+  assert.ok(!failSummary(hungLog(A), { bundle: twice }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
+  assert.ok(failSummary(hungLog(A), { bundle: hung }).out.includes('APP DID NOT LAUNCH ' + A));   // its control
   // Review 4: the relaunch run left no bundle and its log shows a failed check: a real red, not APP DID NOT LAUNCH.
   const nob = failSummary(hungLog(A) + MARK + '\n' + red(A, CHECK), { relaunchedTests: A, launch1: hung, noBundle: true });
   assert.ok(!nob.out.some((l) => l.includes('APP DID NOT LAUNCH')), nob.out.join('\n'));
