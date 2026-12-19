@@ -75,6 +75,8 @@ test('the record keeps the higher ask, takes only plain versions, and is not wri
   held.markRequired(r, '2.1.362');
   assert.strictEqual(held.requiredVersion(r), '2.1.362');
   assert.strictEqual(held.markRequired(r, '2.1.x'), false);
+  assert.strictEqual(held.markRequired(r, '2.1'), false, 'only three-part versions, the shape heldfetch can fetch');
+  assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.2 or'), '2.1.353'), null);
   const off = board('off', { on: false });
   assert.strictEqual(held.markRequired(off, '2.1.360'), false);
   assert.strictEqual(fs.existsSync(path.join(off, 'required.json')), false);

@@ -168,9 +168,10 @@ test('#10781 3b: the same words from a held copy that exits any other way are no
     await f.until(() => f.record() && f.record().copy === 'held', 'the held start');
     await f.ends(one);
     assert.match(fs.readFileSync(f.died, 'utf8'), / status 2\n$/, 'CONTROL: it exited with status 2');
-    assert.ok(fs.existsSync(f.screen), 'CONTROL: the screen was kept (the gate is at the next start)');
-    f.start();
-    await f.until(() => !fs.existsSync(f.screen), 'the next start reading the kept screen');
+    assert.equal(fs.existsSync(f.screen), false, 'no screen is kept for any exit but status 1');
+    fs.writeFileSync(f.screen, 'It looks like your version of Claude Code (2.1.353) needs an update.\nA newer version (2.1.360 or higher) is required to continue.\n');
+    f.start();   // a refusal screen left beside a status-2 death: the next start's own gate refuses it too
+    await f.until(() => !fs.existsSync(f.screen), 'the next start reading the screen');
     await f.until(() => f.record() && f.record().copy === 'held', 'the next start, on the held copy again');
     assert.equal(f.required(), null, 'no ask recorded');
     assert.equal(f.noisy(), '', 'the supervisor printed a shell error');

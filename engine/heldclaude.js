@@ -79,8 +79,9 @@ function cmp(a, b) {
 
 /* kosmos#10781 slice 3b. Claude Code reads a minimum version from Anthropic at every start and, when it is older,
    prints the lines below and exits with code 1 (measured on Claude Code 1.0.100's source; 2.1.353 carries the same
-   words). A held copy would then be started again and refused again, for as long as the hold lasts. So the supervisor
-   hands the dead pane's screen to `required`, which records the version asked for; the pick then starts the person's
+   words). A held copy would then be started again and refused again, for as long as the hold lasts. So, when the
+   agent's pane-died hook kept its screen (bin/agent-supervisor.sh arm_death_record; a start whose hook never ran keeps
+   none, and is not caught), the next start hands it to `required`, which records the version asked for; the pick then starts the person's
    own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
      It looks like your version of Claude Code (2.1.353) needs an update.
      A newer version (2.1.360 or higher) is required to continue.
@@ -88,7 +89,7 @@ function cmp(a, b) {
    is a policy that moving up could break, so it is not read here. The refusal must be the last thing on the screen
    (its lines among the last TAIL non-blank ones), and when `held` is given the version it names must be that one, so
    the same words shown by the agent's own work (a diff, a test, this file) do not count. */
-const REFUSED = /needs an update\. A newer version \((\d+(?:\.\d+){1,3}) or higher\) is required to continue/;
+const REFUSED = /needs an update\. A newer version \((\d+\.\d+\.\d+) or higher\) is required to continue/;   // Claude Code's three-part versions, as heldfetch fetches
 const TAIL = 12;
 function screenRequires(text, held) {
   const lines = String(text == null ? '' : text).split('\n').filter((l) => l.trim());
@@ -111,7 +112,7 @@ function requiredVersion(r) {
 /* Records it, keeping the higher of this and any earlier ask. Only while the hold is on: a board that never holds
    gains no files. -> true when written or already recorded. */
 function markRequired(r, v, now = Date.now()) {
-  if (!VERSION.test(String(v)) || !isOn(r)) return false;
+  if (!/^\d+\.\d+\.\d+$/.test(String(v)) || !isOn(r)) return false;   // three parts: the only shape heldfetch can fetch
   const had = requiredVersion(r);
   if (had && cmp(had, v) >= 0) return true;
   try { save(path.join(r, 'required.json'), JSON.stringify({ version: v, at: new Date(now).toISOString() }) + '\n', 0o600); return true; }
@@ -250,22 +251,6 @@ module.exports = { WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVer
    (and, for a held copy, `SETTINGS <path>` on the next line: the settings file that keeps its updater off)
    to start, and records the choice (or, with the hold off, removes the record). Prints nothing if it cannot answer, and
    the supervisor then starts the person's own copy as before. */
-/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <agent> <held folder>
-   Records the version Anthropic asked for when the screen is its refusal of the held version this agent last started
-   (its record says so); silent either way. */
-if (require.main === module && process.argv[2] === 'required') {
-  const [, , , name, given] = process.argv;
-  if (given && path.isAbsolute(given)) {
-    const last = read(name, { root: given });
-    if (last && last.copy === 'held' && last.version) {
-      let text = '';
-      try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
-      const v = screenRequires(text, last.version);
-      if (v) markRequired(given, v);
-    }
-  }
-}
-
 if (require.main === module && process.argv[2] === 'pick') {
   const [, , , name, own, given, other, shape] = process.argv;
   if (!own) process.exit(0);
@@ -280,4 +265,20 @@ if (require.main === module && process.argv[2] === 'pick') {
   if (got.copy === 'held' && !settings) got = { bin: own, copy: 'own', version: got.version, why: WHY.NO_SETTINGS };
   if (got.why === WHY.OFF) forget(name, opts); else record(name, got, opts);
   process.stdout.write('BIN ' + got.bin + '\n' + (settings ? 'SETTINGS ' + settings + '\n' : ''));
+}
+
+/* The supervisor's call when an agent's pane has died:  <dead pane's screen> | node heldclaude.js required <agent> <held folder>
+   Records the version Anthropic asked for when the screen is its refusal of the held version this agent last started
+   (its record says so); silent either way. */
+if (require.main === module && process.argv[2] === 'required') {
+  const [, , , name, given] = process.argv;
+  if (given && path.isAbsolute(given)) {
+    const last = read(name, { root: given });
+    if (last && last.copy === 'held' && last.version) {
+      let text = '';
+      try { text = fs.readFileSync(0, 'utf8').slice(-20000); } catch { /* nothing to read */ }
+      const v = screenRequires(text, last.version);
+      if (v) markRequired(given, v);
+    }
+  }
 }
