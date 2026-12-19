@@ -209,10 +209,10 @@ const screen = (page) => page.evaluate(() => {
       chk(await shown(page, 'cstep-team'), `${name}: switch ${setting}: the team step's Back returns to the Team step`);
       if (setting === 'off') {
         // The switch turned on while the Team step is open: the list it shows stays usable, the next open reads anew.
-        await page.evaluate(() => { window.__mkSetting = 'on'; window.__settingDelay = 600; openCreate(); });
-        await page.waitForTimeout(100);
-        await page.click('#cstep-kind [data-path="team"]');
-        await page.waitForTimeout(900);
+        await page.evaluate(() => { window.__mkSetting = 'on'; window.__settingDelay = 2600; openCreate(); });
+        await page.click('#cstep-kind [data-path="team"]');   // the choice shows after two seconds with no answer (kosmos#11471)
+        await page.waitForFunction(() => MARKET_ON, null, { timeout: 5000 });
+        await page.waitForTimeout(50);
         const late = await page.evaluate(() => {
           const sel = document.getElementById('team-seeded'); sel.value = 'sales'; sel.dispatchEvent(new Event('change'));
           return { desc: document.getElementById('team-seeded-desc').textContent, go: !document.getElementById('team-seeded-go').disabled };
@@ -956,9 +956,20 @@ const screen = (page) => page.evaluate(() => {
         document.getElementById('create-path-back').click(); await new Promise((r) => setTimeout(r, 150)); SWARMS_ON = false; paintMarketplace(); return a + ',' + k() + ',' + !document.getElementById('cstep-market').hidden; });
       chk(kinds === 'swarm,agent,true', `${name}: #11471 Back from Build a swarm returns to the store, no longer making a swarm`, kinds);
       // Team pressed on the choice before the answer is in: Back's words follow the answer.
-      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 400; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
-      const b1 = await p.textContent('#create-path-back'); await p.waitForTimeout(600); const b2 = await p.textContent('#create-path-back');
+      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 400; openCreate(); });
+      const off8 = await p.evaluate(() => getComputedStyle(document.getElementById('nak-title')).visibility);
+      await p.waitForFunction(() => !document.getElementById('cstep-market').hidden, null, { timeout: 2500 }).catch(() => {});
+      chk(off8 === 'hidden' && (await shown(p, 'cstep-market')), `${name}: #11471 switched on since the last open: the choice is not flashed on the way to the store`, off8);
+      await p.evaluate(() => { MARKET_SEEN = false; window.__settingDelay = 2600; openCreate(); }); await p.click('#cstep-kind [data-path="team"]');
+      const b1 = await p.textContent('#create-path-back'); await p.waitForFunction(() => MARKET_ON, null, { timeout: 4000 }).catch(() => {}); await p.waitForTimeout(50); const b2 = await p.textContent('#create-path-back');
       chk(b1 === '\u2190 Choose another kind' && b2 === '\u2190 Discover', `${name}: #11471 the Team step's Back names the marketplace once it is known to be on`, JSON.stringify([b1, b2]));
+      // Opened on the strength of last time, and the answer is off: the choice, not a store that is off.
+      await p.evaluate(() => { window.__mkWas = window.__mkSetting; window.__mkSetting = 'off'; MARKET_SEEN = true; window.__settingDelay = 2600; openCreate(); });
+      await p.waitForFunction(() => !document.getElementById('cstep-market').hidden, null, { timeout: 3500 }).catch(() => {}); const was8 = await shown(p, 'cstep-market');
+      await p.waitForFunction(() => document.getElementById('cstep-market').hidden, null, { timeout: 3000 }).catch(() => {});
+      const now8 = await p.evaluate(() => [!document.getElementById('cstep-kind').hidden, getComputedStyle(document.getElementById('nak-title')).visibility, document.activeElement.classList.contains('nak-btn')].join());
+      await p.evaluate(() => { window.__mkSetting = window.__mkWas; window.__settingDelay = null; });
+      chk(was8 && now8 === 'true,visible,true', `${name}: #11471 a slow answer of off takes the person from the store to the choice`, was8 + ' ' + now8);
       chk(sd.errs.length === 0, `${name}: #11471 no page errors`, sd.errs.join(' | '));
       await sd.browser.close();
     }

@@ -74165,13 +74165,13 @@ function marketRead() {
 }
 /* kosmos#11471 (Josh 12-18): New Agent goes straight to the marketplace, on Discover, Teams side. The three-way choice is
    left for a computer where the marketplace is off, or has never been seen on. `wait` keeps that choice blank until the
-   answer is in. After two seconds the marketplace opens anyway where it was on last time (Splinter 12-19, on Josh's
+   answer is in, every time. After two seconds the marketplace opens anyway where it was on last time (Splinter 12-19, on Josh's
    "get rid of that screen"); elsewhere the choice shows, and a later answer no longer moves a person who may be reading it. */
 let CREATE_START = 0;
 function createStart(wait) {
   const start = ++CREATE_START;
   const kind = document.getElementById('cstep-kind');
-  let late = false;
+  let late = false, opened = false;   // opened: by the timer, on the strength of last time
   kind.classList.toggle('nak-wait', wait);
   const show = () => {
     if (start !== CREATE_START || !kind.classList.contains('nak-wait')) return;
@@ -74182,13 +74182,16 @@ function createStart(wait) {
   setTimeout(() => {
     if (start !== CREATE_START) return;
     late = true;
-    if (kind.classList.contains('nak-wait') && MARKET_SEEN === true && CREATE_PATH === null && !kind.hidden) chooseCreatePath('team');
+    if (kind.classList.contains('nak-wait') && MARKET_SEEN === true && CREATE_PATH === null && !kind.hidden) { opened = true; chooseCreatePath('team'); }
     show();
   }, 2000);
   marketRead().then(() => {
     if (start !== CREATE_START) return;
     if (MARKET_ON && !late && CREATE_PATH === null && !kind.hidden) chooseCreatePath('team');
-    else for (const s of ['role', 'team']) if (!document.getElementById('cstep-' + s).hidden) createBacks(s);
+    else if (opened && !MARKET_ON && !document.getElementById('cstep-market').hidden) {   // switched off since: not a store that is off
+      CREATE_PATH = null; cstep('kind');
+      const first = kind.querySelector('.nak-btn'); if (first) first.focus();
+    } else for (const s of ['role', 'team']) if (!document.getElementById('cstep-' + s).hidden) createBacks(s);
     show();
   });
 }
@@ -77269,7 +77272,7 @@ function openCreate(initialMode) {
      the first-run import link goes straight to Single. */
   CREATE_PATH = initialMode === 'import' ? 'single' : null;
   MARKET_RETURN = null;
-  createStart(CREATE_PATH === null && MARKET_SEEN !== false);   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
+  createStart(CREATE_PATH === null);   // kosmos#10403: read each time New Agent opens, so `kosmos marketplace on|off` needs no restart
   TEAM_VIA_MARKET = false; TEAM_BACK = null;
   document.getElementById('nak-swarm').hidden = !SWARMS_ON;
   resetTeamStep();
