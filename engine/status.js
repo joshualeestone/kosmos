@@ -4927,7 +4927,9 @@ function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
  * its own call, and calls can run side by side, so the oldest pending call is never later than the prompt on screen.
  * Null unless the newest main-thread entry is a tool call or a tool result (a turn that ended in a reply or a prompt
  * from the person has no prompt of its own), and null when nothing is pending, when any pending call's time is
- * unreadable, or when the time is ahead of the clock. Sub-agent (isSidechain) entries are skipped. `whole` false says
+ * unreadable, or when the time is ahead of the clock. Sub-agent (isSidechain) and meta (isMeta) entries are skipped.
+ * engine/onestep.js openStep reads the same open call for another purpose; a change to how a turn or a pending call
+ * is read belongs in both. `whole` false says
  * the text is the END of a longer file: then the turn's start must be in it, or an older pending call could lie before
  * the cut, and the answer is null. Pure over the text.
  */
@@ -4974,11 +4976,11 @@ function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
   try {
     const ids = sessionIdsFor(agentName, exactSession);
     const key = agentName + '\0' + (exactSession || '') + '\0' + ids.join(',');
-    file = ids.length ? screenWaitPath.get(key) || null : null;
+    file = ids.length === 1 ? screenWaitPath.get(key) || null : null;   // one id: with several, an earlier one may write later
     if (file && !fs.existsSync(file)) file = null;
     if (!file) {
       file = ids.length ? transcriptForSession(agentName, exactSession) : transcriptFor(agentName, exactSession);
-      if (file && ids.length) {
+      if (file && ids.length === 1) {
         screenWaitPath.set(key, file);
         if (screenWaitPath.size > SCREEN_WAIT_READ_MAX) screenWaitPath.delete(screenWaitPath.keys().next().value);
       }

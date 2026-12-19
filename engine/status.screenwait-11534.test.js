@@ -145,7 +145,7 @@ test('kosmos#11534: another runner on its question is not read as a Claude trans
   plantTranscript('swcodex-discord', WAITING);
   const card = cardsFor([fleet.agent('swcodex', { state: 'needs_you', runner: 'codex', command: 'node', screen: 'Allow this command?\n› 1. Yes\n  2. No\n' })]).find((c) => c.sessionName === 'swcodex');
   assert.equal(card.state, 'needs_you', 'PRE-CONTROL: it is asking');
-  assert.equal(card.because, 'it is asking you something', 'PRE-CONTROL: in the words a Claude question uses, so only the runner guard keeps it out');
+  assert.equal(card.because, 'it is asking you something', 'PRE-CONTROL: in the words a Claude question uses, so only the runner checks keep it out');
   assert.equal(card.waitingSince, null);
 });
 
