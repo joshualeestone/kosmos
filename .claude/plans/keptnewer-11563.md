@@ -19,11 +19,16 @@ on this task follow it]". The last carries none.
 
 ## Iteration 1 (review)
 - messages.js laterRoom (#6065's reserved room for text added to a kept line later) now also measures a task line's
-  note with the largest count (MAX_KEPT - 1). Today's room was already larger by chance; a new latemark-8016 test holds
-  it, red when the room ignores the count and the clause grows.
+  note with the largest count (MAX_KEPT - 1). Today's room is set by a longer note, so no test can go red on the
+  current text; the new latemark-8016 test compares laterRoom (now exported) with the counted note and guards the next
+  change: with the clause 80 characters longer it passes when laterRoom measures it and fails when it does not.
 - Entries already typed or dropped this run whose removal failed (`done`) are not counted.
 - A built notice on the same task is counted on purpose: it is news about the task the reader should see first.
 - New test: a run capped at PER_RUN still counts the lines left for the next sweep.
+
+## Iteration 2 (review)
+- The room test reworded and retitled to say what it can catch (above); the withNewer comment rewrapped and the count's
+  comment says an entry claimed by another path is still counted, since it is still coming.
 
 ## Rejected
 - Newest first: a correction often makes sense only after what it corrects.

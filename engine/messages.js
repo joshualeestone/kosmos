@@ -6228,6 +6228,7 @@ module.exports = { MAX_BODY /* kosmos#10148 */,
   laterOwnPost,   // kosmos#4926
   lastPostAt, recommenderNoted,   // #6341
   spillLimit,   // #6065: the longest line typed whole
+  laterRoom,   // kosmos#11563: the room left for a later note (tests compare it with each note directly)
   spillLine, requestIn, fitOrBare,   // #6065 N1: the shortened line, its request, and the re-measure (tests)
   HELD_STATE, heldAccepted, logHeldDelivered, logHeldDropped, tellHeldDropped,   // kosmos#5805 slice 2a
   secureLog,   // #1760
