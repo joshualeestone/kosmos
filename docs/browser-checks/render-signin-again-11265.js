@@ -247,7 +247,7 @@ function chk(ok, label, extra) {
     chk(connected5, 'arm 3a5: a pre-Stop connected answer still says Connected', JSON.stringify(await p.textContent('#acct-add-note')));
     await p.click('#acct-success-close').catch(() => {});
     await p.waitForTimeout(300);
-    pollsHeld = false;   // here, not inside the arm, so a failed 3a5 assertion cannot leave later arms' polls held
+    pollsHeld = false;
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 

@@ -254,7 +254,7 @@ test('kosmos#4903 S5 review 1: a link that arrives on the SAME phase still lands
 /* kosmos#11265: a poll answer asked for before a Stop and read after it. A live-step answer is dropped (read as current,
    it cleared the could-not-confirm line); a connected one still lands. */
 const UNSURE = 'Kosmos could not confirm the sign-in stopped. What shows here next is where it really is.';
-async function heldPoll({ answer, bump }) {
+async function heldPoll({ bump }) {
   const gate = {};
   const connect = { phase: 'signin-awaiting-code' };
   const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
@@ -265,7 +265,6 @@ async function heldPoll({ answer, bump }) {
   const inFlight = h.tick();          // asked now, answered later
   await new Promise((ok) => setImmediate(ok));
   gate.hold = null;
-  Object.assign(connect, answer);     // the engine moves on; the held answer keeps what it read
   if (bump) h.page.bumpSeq();
   h.page.forgetLast();                // the Stop handler resets the key in both cases
   h.document.getElementById('acct-add-note').textContent = UNSURE;
@@ -275,12 +274,12 @@ async function heldPoll({ answer, bump }) {
 }
 
 test('kosmos#11265: a live-step answer asked for before a Stop does not clear the could-not-confirm line', async () => {
-  const h = await heldPoll({ answer: { phase: 'idle' }, bump: true });
+  const h = await heldPoll({ bump: true });
   assert.equal(h.document.getElementById('acct-add-note').textContent, UNSURE);
 });
 
 test('kosmos#11265 CONTROL: without the Stop, the same held answer is read as current and clears the line', async () => {
-  const h = await heldPoll({ answer: { phase: 'idle' }, bump: false });
+  const h = await heldPoll({ bump: false });
   assert.equal(h.document.getElementById('acct-add-note').textContent, '');
 });
 

@@ -29,3 +29,6 @@ New arm 3a4 forces the stale order every run: it holds one pre-Stop poll (which 
 ## Measured
 - Hold only (b76a81a24c): 10 of 10 clean (57 passes each); control (product says "still waiting" on an error answer) fails the three 3a3 assertions.
 - With the guard and 3a4 (744fb5e36d): 10 of 10 clean (63 passes each); control (main's web/index.html, no guard) fails 3a4's two assertions both runs with an empty note.
+- With the live-step-only guard and 3a5 (4efb25bce5): 8 of 8 clean (69 passes each); controls: main's page fails 3a4 (empty note), the blanket-drop guard fails 3a5 (says Stopped). Full suite 4868 pass, 0 fail.
+- With the unit arms (5fc127ebaa): 3 of 3 clean (69 passes each); full suite 4872 pass, 0 fail. Unit arms: removing the guard fails the live-step arm only; the blanket guard fails the connected arm only.
+- Not covered by a behavioural unit arm: the second bump (polls asked while the Stop was out); it is pinned by source order. On a Stop that never reaches Kosmos only the first bump runs, which lets polls asked meanwhile paint, as they should.
