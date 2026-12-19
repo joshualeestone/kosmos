@@ -301,7 +301,7 @@ test('kosmos#11265: a connected answer asked for before a Stop still lands', asy
   assert.match(h.document.getElementById('acct-add-note').innerHTML, /Connected/);
 });
 
-test('kosmos#11265: a live-step answer asked for WHILE the Stop was out is dropped by the second bump', async () => {
+test('kosmos#11265: a live-step answer asked for while the Stop was out is dropped when the sequence moves in flight', async () => {
   const gate = {};
   const connect = { phase: 'signin-awaiting-code' };
   const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });

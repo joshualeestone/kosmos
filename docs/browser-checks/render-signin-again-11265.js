@@ -215,7 +215,8 @@ function chk(ok, label, extra) {
     const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
     // Count the bodies the page reads, so the next line is read after the held answer was handed to the page's poll
-    // (which decides on it in the same turn), not after a guessed wait.
+    // (which decides on it in the same turn), not after a guessed wait. The counting wrapper stays for the rest of the
+    // run; it returns what the page's own json() returns.
     const readsBefore = await p.evaluate(() => {
       if (!window.__aw11265reads) {
         window.__aw11265reads = 0;
@@ -260,7 +261,7 @@ function chk(ok, label, extra) {
     chk(await read5, 'arm 3a5 control: the held answer reached the page');
     const connected5 = await p.waitForFunction(() => /Connected/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(connected5, 'arm 3a5: a pre-Stop connected answer still says Connected', JSON.stringify(await p.textContent('#acct-add-note')));
-    await p.click('#acct-success-close').catch(() => {});
+    await p.click('#acct-success-close', { timeout: 2000 }).catch(() => {});
     await p.waitForTimeout(300);
     pollsHeld = false;
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
