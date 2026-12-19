@@ -24,7 +24,6 @@ enum Market {
         static let buildSwarm = "Build a swarm"
         static let importAgent = "Import existing agent"
         static let add = "Add this agent"
-        static let unread = "Kosmos could not read the marketplace from your computer."
         static let tryAgain = "Try again"
         static let empty = "Nothing here yet."
         static func agents(_ n: Int) -> String { n == 1 ? "1 agent" : "\(n) agents" }
@@ -33,6 +32,7 @@ enum Market {
         static let importNone = "Kosmos found no agent files on your computer."
         static let noName = "An agent file with no name in it"
         static let addToKosmos = "Add to Kosmos"
+        static let fileUnread = "Kosmos could not read this file from your computer. Try again."
         static let cannotImport = "That is not an agent file Kosmos can bring in."
         static let plus = "Comes with Kosmos+"          // the desktop's mk-tag, the same words
         static let scanMore = "There may be more than shown here."

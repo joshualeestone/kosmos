@@ -338,11 +338,11 @@ struct MarketAgentView: View {
                         if !item.blurb.isEmpty { Text(item.blurb).foregroundColor(Palette.primary) }
                     }
                 }
-                // Mona Lisa (m16854): Add skips the old role screen, so a role's limit is said here, before Add.
                 if item.plus {
                     Text(Market.Words.plus).font(.footnote.weight(.semibold)).foregroundColor(Palette.secondary)
                         .accessibilityIdentifier("market-plus")
                 }
+                // Mona Lisa (m16854): Add skips the old role screen, so a role's limit is said here, before Add.
                 if let caution = item.caution {
                     Text(caution).font(.subheadline).foregroundColor(Palette.askedWord).accessibilityIdentifier("market-caution")
                 }
@@ -434,6 +434,7 @@ struct MarketImportView: View {
             complete = !Market.scanStillRunning(got.0)
             guard !complete, attempt < Market.scanRetries else { return }
             try? await Task.sleep(nanoseconds: Market.scanRetryNanos)
+            if Task.isCancelled { return }   // the screen was left: its return asks again
         }
     }
 
@@ -442,7 +443,7 @@ struct MarketImportView: View {
         defer { busy = nil }
         said[f.file] = nil
         let got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
-        guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.scanFailed; return }
+        guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.fileUnread; return }
         switch answer {
         case .success(let a): if !imported(a) { said[f.file] = Market.Words.cannotOpen }
         case .failure(let r): said[f.file] = r.because
