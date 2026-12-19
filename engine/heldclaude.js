@@ -160,6 +160,12 @@ function followList(r) {
     return Array.isArray(j.agents) ? j.agents.filter((n) => typeof n === 'string' && NAME.test(n)) : [];
   } catch { return []; }
 }
+// The one write, sorted. Read, change, write with no lock: safe inside one board process (synchronous); a removal run
+// in another process at the same moment as a POST could lose one of the two changes.
+function writeFollow(r, names) {
+  if (!names.length) { fs.rmSync(path.join(r, FOLLOW_FILE), { force: true }); return; }
+  save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: [...names].sort() }) + '\n', 0o600);
+}
 function follows(name, opts = {}) {
   return typeof name === 'string' && NAME.test(name) && followList(opts.root || root()).includes(name);
 }
@@ -171,11 +177,7 @@ function setFollow(name, on, opts = {}) {
   const had = followList(r);
   const next = on ? [...new Set([...had, name])] : had.filter((n) => n !== name);
   if (next.length === had.length && next.every((n, i) => n === had[i])) return true;
-  try {
-    if (!next.length) { fs.rmSync(path.join(r, FOLLOW_FILE), { force: true }); return true; }
-    save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: next.sort() }) + '\n', 0o600);
-    return true;
-  } catch { return false; }
+  try { writeFollow(r, next); return true; } catch { return false; }
 }
 
 function recordFile(name, r) { return NAME.test(String(name)) ? path.join(r || root(), 'agents', name + '.json') : null; }
@@ -218,11 +220,7 @@ function forget(name, opts = {}) {
   if (opts.removed) try {
     const r = opts.root || root();
     const had = followList(r);
-    if (had.includes(name)) {
-      const next = had.filter((n) => n !== name);
-      if (next.length) save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: next }) + '\n', 0o600);
-      else fs.rmSync(path.join(r, FOLLOW_FILE), { force: true });
-    }
+    if (had.includes(name)) writeFollow(r, had.filter((n) => n !== name));
   } catch { /* best effort, like the record below */ }
   try { fs.unlinkSync(path.join(path.dirname(path.dirname(f)), 'settings', name + '.json')); } catch { /* none */ }
   try { fs.unlinkSync(f); return true; } catch { return false; }
