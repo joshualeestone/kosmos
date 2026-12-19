@@ -239,6 +239,12 @@ do {
           && Giphy.user("dana\n") == "" && Giphy.user("a\nb") == "" && Giphy.user("\u{e9}") == "",
           "anything else is left out, never cleaned")
     check(Giphy.creatorLine("dana_k") == "by dana_k" && Giphy.creatorLine("") == nil, "the creator's line, only when GIPHY names one")
+    let previewView = code("GiphyPreview")
+    check(previewView.contains("if let by = gif.flatMap({ Giphy.creatorLine($0.user) }) {")
+          && previewView.contains("Image(colorScheme == .dark ? \"GiphyMarkDark\" : \"GiphyMarkLight\")")
+          && previewView.contains(".accessibilityLabel(Giphy.attribution)")
+          && !previewView.contains("Text(Giphy.attribution)"),
+          "GiphyPreview shows the creator's line and GIPHY's mark (read as its words), not the words as text")
     check(boardPage.contains("from.textContent = body.gif.user ? 'by ' + body.gif.user : '';"), "the computer's creator line is the same words")
     let withUser = Data(#"{"ok":true,"gif":{"id":"a","title":"","user":"dana_k","preview":{"src":"/api/gifs/image?url=x","width":1,"height":1},"send":{"url":"https://media.giphy.com/b.gif"}}}"#.utf8)
     let gUser: String = { if case .gif(let x) = Giphy.found(status: 200, data: withUser) { return x.user }; return "?" }()
