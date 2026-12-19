@@ -56,9 +56,10 @@ final class AllowListUITests: XCTestCase {
             let moved = XCTNSPredicateExpectation(
                 predicate: NSPredicate(format: "label == %@", "Studio Mac, Press Allow on Studio Mac."), object: next)
             // kosmos#11526: 5 s was missed once in 42 tries, and the log could not say why. One tap only, since a second
-            // would hide a Skip that needs two. The message tells a lost tap (10102026 still asked) from a slow screen.
-            XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 20), .completed,
-                           "\(look): 20 s after one tap on Skip: \(said(asked)); \(said(next))")
+            // would hide a Skip that needs two. Both rows change together, so if 10102026 is still asked after 20 s the tap
+            // was lost or the app stalled, not merely slow.
+            let done = XCTWaiter().wait(for: [moved], timeout: 20) == .completed
+            XCTAssertTrue(done, "\(look): the asking did not move on 20 s after one tap on Skip. 10102026: \(said(asked)). Studio Mac: \(said(next)).")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-10102026"].label, "10102026, Skipped",
                            "\(look): the skipped computer is not marked Skipped")
             XCTAssertEqual(app.descendants(matching: .any)["allow-row-Attic"].label, "Attic, Offline, ask later",
