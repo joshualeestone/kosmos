@@ -5272,8 +5272,9 @@ cmd_accounts() {
 
 # ---- sending a secret in a request body (kosmos#11413)
 # `kosmos connect` (a service token) and `kosmos accounts key` (a provider API key) both take a secret on stdin and send
-# it in the BODY of a request to the board. Both go through the two helpers below, so the refusals, the private files,
-# the interrupt cleanup and the answer's exit codes are written once and cannot drift apart between them.
+# it in the BODY of a request to the board. Both go through the two helpers below, so the #6464 refusals, the private
+# files and the interrupt cleanup are written once. Each command still reads the request's outcome itself (the 28 /
+# _write_maybe_rc / 7|96|97|98 mapping), because each says it in its own words: keep those two in step by hand.
 
 # _secret_body_unproven <board-token> <words>: kosmos#6464. The secret travels in the body, so it goes only to a board
 # this command can prove (the proof is keyed on the board token). Says why and returns 0 when it must NOT be sent;
@@ -5361,11 +5362,12 @@ _send_secret_body() {
   _cpid=$!
   wait "$_cpid" || _ssb_rc=$?
   _cpid=""
-  _ssb_body="$(cat "$_out" 2>/dev/null)"
-  rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
+  rm -f "$tmp"   # the secret's file first, so nothing below can leave it on disk
+  _ssb_body="$(cat "$_out" 2>/dev/null || true)"
+  rm -f "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
   case "$_ssb_body" in
     *$'\n'*) _ssb_code="${_ssb_body##*$'\n'}"; _ssb_body="${_ssb_body%$'\n'*}" ;;
-    *) _ssb_code="$_ssb_body"; _ssb_body="" ;;   # only the status line came back, or nothing
+    *) _ssb_code=""; _ssb_body="" ;;   # curl's -w never ran (nothing came, or an answer cut short): no status
   esac
   _ssb_status=0
 }
@@ -5381,7 +5383,6 @@ _send_secret_body() {
 # in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
 # a maybe (exit 3), since the key may have been saved. The proof and the send are the helpers above, shared with
 # cmd_connect (kosmos#11413).
-
 cmd_accounts_key() {
   local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
   local _mod; _mod="$(kosmos_engine_module accountkey).js"
@@ -5717,7 +5718,8 @@ cmd_connect() {
       const t = s.trim(); if (!t) process.exit(3);
       require("fs").writeFileSync(process.argv[1], JSON.stringify({ token: t }), { mode: 0o600 });
     });'
-  if [ "$_ssb_status" -eq 2 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
+  if [ "$_ssb_status" -eq 2 ] && [ "$_ssb_wrc" -eq 3 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
+  if [ "$_ssb_status" -eq 2 ]; then say "We could not hold the token in a private file, so nothing was sent."; exit 1; fi
   if [ "$_ssb_status" -ne 0 ]; then exit 1; fi
   local rc="$_ssb_rc" body="$_ssb_body"
   # #1765: refused before sending; #9606: 7, refused even on kosmos_curl's second try, says the #6968 passing-problem words
