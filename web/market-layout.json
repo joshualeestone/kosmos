@@ -1,0 +1,453 @@
+{
+  "shelves": [
+    {
+      "id": "week",
+      "kind": "heroes",
+      "keys": [
+        "month-end-close",
+        "support-inbox",
+        "job-search",
+        "content-calendar",
+        "year-end-close"
+      ]
+    },
+    {
+      "id": "staff",
+      "kind": "pairs",
+      "title": "Staff favorites",
+      "note": "The teams we would add first.",
+      "keys": [
+        "help-desk",
+        "deal-desk",
+        "cash-and-collections",
+        "inbox-zero",
+        "vendor-onboarding",
+        "payroll-prep"
+      ]
+    },
+    {
+      "id": "start",
+      "kind": "threes",
+      "title": "Start here",
+      "note": "Small teams to begin with.",
+      "keys": [
+        "weekly-ops-report",
+        "policy-answers",
+        "release-notes",
+        "pipeline-report",
+        "expense-review",
+        "social-replies"
+      ]
+    },
+    {
+      "id": "new",
+      "kind": "rows",
+      "title": "New in the marketplace",
+      "keys": [
+        "hiring-pipeline",
+        "nda-desk",
+        "pricing-and-catalog",
+        "refund-desk",
+        "on-call-summary",
+        "rfp-and-pitch"
+      ]
+    },
+    {
+      "id": "money",
+      "kind": "top",
+      "group": "Money",
+      "title": "{n} for Finance",
+      "note": "Bills, the monthly close and more."
+    },
+    {
+      "id": "home",
+      "kind": "pairs",
+      "title": "At home",
+      "note": "For the household: budget, trips, paperwork and a job search.",
+      "keys": [
+        "family-budget",
+        "trip-planner",
+        "home-paperwork",
+        "job-search"
+      ]
+    },
+    {
+      "id": "modules",
+      "kind": "modules",
+      "title": "Single agents",
+      "note": "One agent for one job."
+    }
+  ],
+  "art": {
+    "accounts-payable": {
+      "dark": false,
+      "icon": true
+    },
+    "ad-campaign-ops": {
+      "dark": true,
+      "icon": true
+    },
+    "billing-reconciliation": {
+      "dark": true,
+      "icon": true
+    },
+    "budget-vs-actual": {
+      "dark": false,
+      "icon": true
+    },
+    "bug-triage": {
+      "dark": true,
+      "icon": true
+    },
+    "cash-and-collections": {
+      "dark": false,
+      "icon": true
+    },
+    "content-calendar": {
+      "dark": true,
+      "icon": true
+    },
+    "contract-redlines": {
+      "dark": true,
+      "icon": true
+    },
+    "csv-cleaner": {
+      "dark": true,
+      "icon": true
+    },
+    "deal-desk": {
+      "dark": false,
+      "icon": true
+    },
+    "document-translator": {
+      "dark": true,
+      "icon": true
+    },
+    "expense-review": {
+      "dark": true,
+      "icon": true
+    },
+    "family-budget": {
+      "dark": false,
+      "icon": true
+    },
+    "help-desk": {
+      "dark": true,
+      "icon": true
+    },
+    "hiring-pipeline": {
+      "dark": true,
+      "icon": true
+    },
+    "home-paperwork": {
+      "dark": true,
+      "icon": true
+    },
+    "inbox-zero": {
+      "dark": false,
+      "icon": true
+    },
+    "invoice-chaser": {
+      "dark": false,
+      "icon": true
+    },
+    "invoice-reader": {
+      "dark": true,
+      "icon": true
+    },
+    "job-search": {
+      "dark": false,
+      "icon": true
+    },
+    "lead-router": {
+      "dark": true,
+      "icon": false
+    },
+    "meeting-notes": {
+      "dark": true,
+      "icon": true
+    },
+    "month-end-close": {
+      "dark": true,
+      "icon": true
+    },
+    "nda-desk": {
+      "dark": true,
+      "icon": true
+    },
+    "new-hire-onboarding": {
+      "dark": true,
+      "icon": true
+    },
+    "on-call-summary": {
+      "dark": true,
+      "icon": true
+    },
+    "payroll-prep": {
+      "dark": true,
+      "icon": true
+    },
+    "pipeline-report": {
+      "dark": true,
+      "icon": true
+    },
+    "policy-answers": {
+      "dark": true,
+      "icon": true
+    },
+    "pricing-and-catalog": {
+      "dark": false,
+      "icon": true
+    },
+    "receipt-matcher": {
+      "dark": false,
+      "icon": true
+    },
+    "refund-desk": {
+      "dark": false,
+      "icon": true
+    },
+    "release-notes": {
+      "dark": true,
+      "icon": true
+    },
+    "rfp-and-pitch": {
+      "dark": true,
+      "icon": true
+    },
+    "risk-and-compliance-review": {
+      "dark": false,
+      "icon": true
+    },
+    "sales-lead-generation": {
+      "dark": true,
+      "icon": true
+    },
+    "sales-tax-prep": {
+      "dark": false,
+      "icon": true
+    },
+    "slide-maker": {
+      "dark": false,
+      "icon": false
+    },
+    "social-replies": {
+      "dark": true,
+      "icon": true
+    },
+    "support-inbox": {
+      "dark": true,
+      "icon": true
+    },
+    "trip-planner": {
+      "dark": true,
+      "icon": true
+    },
+    "vendor-onboarding": {
+      "dark": true,
+      "icon": true
+    },
+    "weekly-ops-report": {
+      "dark": true,
+      "icon": true
+    },
+    "year-end-close": {
+      "dark": true,
+      "icon": true
+    }
+  },
+  "teamWords": {
+    "Marketing and sales": "Marketing",
+    "Customers": "Customers",
+    "Money": "Finance",
+    "Strategy and research": "Strategy",
+    "Operations and people": "Operations",
+    "Technology": "Technology",
+    "Home and family": "Home",
+    "Money and paperwork": "Money",
+    "Health, learning and work": "Growth",
+    "Plans and projects": "Plans"
+  },
+  "singleCategories": [
+    {
+      "name": "Operations",
+      "kind": 0,
+      "look": {
+        "icon": "gear",
+        "colour": "slate"
+      },
+      "groups": [
+        "Running the work"
+      ],
+      "modules": [
+        "meeting-notes"
+      ]
+    },
+    {
+      "name": "Research",
+      "kind": 0,
+      "look": {
+        "icon": "book",
+        "colour": "indigo"
+      },
+      "groups": [
+        "Words and research"
+      ],
+      "modules": [
+        "document-translator"
+      ]
+    },
+    {
+      "name": "Content",
+      "kind": 0,
+      "look": {
+        "icon": "pen",
+        "colour": "purple"
+      },
+      "groups": [
+        "Content and media"
+      ],
+      "modules": [
+        "slide-maker"
+      ]
+    },
+    {
+      "name": "Marketing",
+      "kind": 0,
+      "look": {
+        "icon": "megaphone",
+        "colour": "orange"
+      },
+      "groups": [
+        "Marketing and growth"
+      ]
+    },
+    {
+      "name": "Design",
+      "kind": 0,
+      "look": {
+        "icon": "star",
+        "colour": "pink"
+      },
+      "groups": [
+        "Websites and design"
+      ]
+    },
+    {
+      "name": "Sales",
+      "kind": 0,
+      "look": {
+        "icon": "chart",
+        "colour": "pink"
+      },
+      "groups": [
+        "Customers and revenue"
+      ]
+    },
+    {
+      "name": "Finance",
+      "kind": 0,
+      "look": {
+        "icon": "coins",
+        "colour": "green"
+      },
+      "groups": [
+        "Numbers"
+      ],
+      "modules": [
+        "invoice-reader",
+        "invoice-chaser",
+        "receipt-matcher",
+        "csv-cleaner"
+      ]
+    },
+    {
+      "name": "Software",
+      "kind": 0,
+      "look": {
+        "icon": "chip",
+        "colour": "blue"
+      },
+      "groups": [
+        "Building software"
+      ]
+    },
+    {
+      "name": "People",
+      "kind": 0,
+      "look": {
+        "icon": "people",
+        "colour": "teal"
+      },
+      "groups": [
+        "People and HR"
+      ]
+    },
+    {
+      "name": "Suppliers",
+      "kind": 0,
+      "look": {
+        "icon": "briefcase",
+        "colour": "slate"
+      },
+      "groups": [
+        "Contracts, hiring and suppliers"
+      ]
+    },
+    {
+      "name": "Fundraising",
+      "kind": 0,
+      "look": {
+        "icon": "heart",
+        "colour": "gold"
+      },
+      "groups": [
+        "Fundraising and events"
+      ]
+    },
+    {
+      "name": "Strategy",
+      "kind": 0,
+      "look": {
+        "icon": "compass",
+        "colour": "indigo"
+      },
+      "groups": [
+        "Strategy"
+      ]
+    },
+    {
+      "name": "Health",
+      "kind": 1,
+      "look": {
+        "icon": "heart",
+        "colour": "red"
+      },
+      "groups": [
+        "Health and wellbeing"
+      ]
+    },
+    {
+      "name": "Money",
+      "kind": 1,
+      "look": {
+        "icon": "folder",
+        "colour": "teal"
+      },
+      "groups": [
+        "Money and career"
+      ]
+    },
+    {
+      "name": "Family",
+      "kind": 1,
+      "look": {
+        "icon": "house",
+        "colour": "gold"
+      },
+      "groups": [
+        "Personal and family"
+      ]
+    }
+  ]
+}
