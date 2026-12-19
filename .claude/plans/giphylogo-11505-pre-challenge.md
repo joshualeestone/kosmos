@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphylogo-11505
-diff_hash: 83573eb5d171dcd76c49c2e8bc7b539e2eb7f1650479e92a5dd0aee10ddaea4f
+diff_hash: 3bb882de953cde115191ba16cca2084eab948f66f51e88bd83dbfff2cc095e7d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T13:18:29Z
-iterations: 15
+timestamp: 2026-12-19T14:16:26Z
+iterations: 18
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 15
+**Iterations:** 18
 **Converged:** Yes
-**Total findings:** 17 actionable (2 BLOCKERs, 15 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 14 | **Deferred:** 3 (the bounded-height concern, raised in several rounds and settled by measurement; the ScrollView height; the creator-label wait) | **Asked (awaiting user):** 0
+**Total findings:** 20 actionable (2 BLOCKERs, 18 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 16 | **Deferred:** 3 (the bounded-height concern, raised in several rounds and settled by measurement; the ScrollView height; the creator-label wait; the SE keyboard-back scroll premise) | **Asked (awaiting user):** 0
 
-Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 177ebbdcfb. The SE design-shot runs are on a scratch branch that is never merged.
+Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 93f9e2844a. The SE design-shot runs are on a scratch branch that is never merged.
 
 ### Per-Iteration Breakdown
 
@@ -140,10 +140,33 @@ The SE design shot failed at the largest size: with the heading capped the card 
 - [NIT] the 1 pt VoiceOver element's visibility to XCUITest is unmeasured; the SE run will show it
 - [NIT] a long comment line; the xLarge figure is reasoned, the 44 pt outcome is asserted
 
+#### After iteration 15: the SE run of the compact layout
+Every in-view check passed on the SE (the GIF at 72 pt or more, the credit and the mark below the header and above Send), and the card opened in its scrolling layout, which Mona Lisa ruled fine to ship (m16827). The test stopped on its own "opened whole" check, so that check now runs only on a phone 700 pt or taller (6c20468b4d).
+
+#### Iteration 16
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above (the plan lines)
+- [WARNING] DesignShotsUITests.swift: with the card scrolling, the in-view checks stopped at Send's top, 12 pt below the scroll area's bottom (XCUITest does not clip frames) --> FIXED (7a097bdf74): bounded by the scroll area's bottom; local renamed visibleBottom apart from the inView helper (93f9e2844a)
+- [WARNING] plan: two lines said "not scrolling" unconditionally --> FIXED (7a097bdf74): they name the 700 pt condition
+
+#### Iteration 17
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] DesignShotsUITests.swift: "scrolling with the keyboard back on an SE" rests on an unmeasured premise --> DEFERRED: measured; the SE run on the compact layout opened scrolling with the keyboard away, and the keyboard only takes room
+
+#### Iteration 18 (whole branch)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Converged**: no new actionable findings.
+- [NIT] the creator label could be read after the Send-enabled wait; [NIT] the 200 px marks are the computer's own bytes, may look soft at 3x
+
 ### Strengths
 - Giphy.user accepts exactly what the board's userOf accepts, newline cases included
 - The two PNGs are byte-identical to the computer's marks
 - Announcements come once per new line from the card, whichever layout draws it
 - Every source-reading check matches the code, whitespace included
 
-ITER_COMMITS: 177ebbdcfb59e5fa4a7ad1abfa511a717cd52444 edcff9ffa1e4a2a1ce9b1f0d78d5ce389a4fa809 f4f90d6b004ee91de1273f7e42535025a02641ac b51dbc1d2d4df794427dd465d42cdadb805fbeac 371f7d9dd5b34be5d4a2cf5b39f1ce348f4d85b8 5e05447c46e3c151fad9564f7612354e67c1ff35 9d6b0a67533a176439cfda146ccba040450c6af1 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
+ITER_COMMITS: 93f9e2844abe0f95ffda455ae22135f27090b03b 7a097bdf74d349515371aaf8b3cf9babdb03d6f8 6c20468b4df7de907a9b894b7d7ee1b2411041a4 177ebbdcfb59e5fa4a7ad1abfa511a717cd52444 edcff9ffa1e4a2a1ce9b1f0d78d5ce389a4fa809 f4f90d6b004ee91de1273f7e42535025a02641ac b51dbc1d2d4df794427dd465d42cdadb805fbeac 371f7d9dd5b34be5d4a2cf5b39f1ce348f4d85b8 5e05447c46e3c151fad9564f7612354e67c1ff35 9d6b0a67533a176439cfda146ccba040450c6af1 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
