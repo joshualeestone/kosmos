@@ -455,7 +455,7 @@ async function main() {
     await page.goto(BASE, { waitUntil: 'networkidle' });
     // #6400: the card itself is the answer route (its pill says only Issue).
     await page.waitForSelector('.acard[data-agent="mara"][data-answer]', { timeout: 10000 });
-    /* #11513, kosmos-CARDNUM: mara's page reads the claude-follow switch. This board's agents have no job files, so the
+    /* #11513, kosmos#11543: mara's page reads the claude-follow switch. This board's agents have no job files, so the
        read is the no-job answer, which is a 200 saying there is nothing to choose (it was a 404, and every agent page
        logged it as a console error). Caught here so the answer is asserted, and the console guard above now fails a
        404 on this route like any other. */
@@ -476,7 +476,7 @@ async function main() {
       let frBody = null;
       try { frBody = fr ? await fr.json() : null; } catch { frBody = null; }
       check(!!fr && fr.status() === 200 && !!frBody && frBody.offered === false && frBody.on === false,
-        'kosmos-CARDNUM: the claude-follow read for an agent with no job answers 200, nothing to choose',
+        'kosmos#11543: the claude-follow read for an agent with no job answers 200, nothing to choose',
         `status ${fr ? fr.status() : 'no response'}, body ${JSON.stringify(frBody)}`);
     }
 
