@@ -37,6 +37,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 
 const SHOTS = process.env.SHOTS || '';
+const HOLD_SETTLE_MS = 1500;   // after holding polls: a poll answered just before the hold is read first (they come each second)
 const fail = [];
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
@@ -183,7 +184,7 @@ function chk(ok, label, extra) {
     // own guard against a pre-Stop answer; this hold keeps 3a3 about the error answer alone).
     cancelErrors = true;
     pollsHeld = true;
-    await p.waitForTimeout(1500);   // any poll answered before the hold (live phase) is read before Stop is pressed
+    await p.waitForTimeout(HOLD_SETTLE_MS);
     await p.click('#acct-cancel');
     const unsureSaid = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsureSaid, 'arm 3a3: an error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
@@ -208,15 +209,28 @@ function chk(ok, label, extra) {
     staleNext = null;
     chk(staleRead === 'signin-awaiting-code', 'arm 3a4 control: a poll read the live code step before Stop', JSON.stringify(staleRead));
     pollsHeld = true;
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(HOLD_SETTLE_MS);
     cancelErrors = true;
     await p.click('#acct-cancel');
     const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
-    const staleRead4 = p.waitForResponse((res) => /\/api\/connect(\?.*)?$/.test(res.url()) && res.status() === 200, { timeout: 15000 }).then(() => true, () => false);
+    // Count the bodies the page reads, so the next line is read after the held answer was handed to the page's poll
+    // (which decides on it in the same turn), not after a guessed wait.
+    const readsBefore = await p.evaluate(() => {
+      if (!window.__aw11265reads) {
+        window.__aw11265reads = 0;
+        const json = Response.prototype.json;
+        Response.prototype.json = function () {
+          const isPoll = /\/api\/connect(\?.*)?$/.test(this.url) && this.ok;
+          return json.call(this).then((v) => { if (isPoll) window.__aw11265reads += 1; return v; });
+        };
+      }
+      return window.__aw11265reads;
+    });
     if (releaseStale) await releaseStale();
-    chk(await staleRead4, 'arm 3a4 control: the held pre-Stop answer reached the page');
-    await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    const staleRead4 = await p.waitForFunction((n) => window.__aw11265reads > n, readsBefore, { timeout: 15000 }).then(() => true, () => false);
+    chk(staleRead4, 'arm 3a4 control: the page read the held pre-Stop answer');
+    await p.evaluate(() => new Promise((ok) => setTimeout(ok, 0)));
     chk(/could not confirm/.test(await p.textContent('#acct-add-note')), 'arm 3a4: the pre-Stop answer does not clear that line', JSON.stringify(await p.textContent('#acct-add-note')));
     pollsHeld = false;
     const settled4 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
@@ -226,7 +240,8 @@ function chk(ok, label, extra) {
 
     // Arm 3a5: the guard drops only a pre-Stop answer that shows the sign-in still running. A sign-in that finished in
     // the same moment the person pressed Stop answers connected, and that answer still lands: Connected, not a blank or
-    // a false Stopped.
+    // a false Stopped. The stub answers the Stop with idle first and only then lets the held connected answer in: the
+    // order in which the person would see it when the sign-in finished as the Stop landed.
     chk(await startToCode(), 'arm 3a5 setup: a new sign-in reaches the code step');
     let releaseDone = null;
     const captured5 = new Promise((ok) => {
@@ -236,7 +251,7 @@ function chk(ok, label, extra) {
     staleNext = null;
     chk(held5, 'arm 3a5 control: a poll was held before Stop');
     pollsHeld = true;
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(HOLD_SETTLE_MS);
     await p.click('#acct-cancel');
     const stopped5 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(stopped5, 'arm 3a5 control: the Stop was answered first', JSON.stringify(await p.textContent('#acct-add-note')));

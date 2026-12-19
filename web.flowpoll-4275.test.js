@@ -301,6 +301,25 @@ test('kosmos#11265: a connected answer asked for before a Stop still lands', asy
   assert.match(h.document.getElementById('acct-add-note').innerHTML, /Connected/);
 });
 
+test('kosmos#11265: a live-step answer asked for WHILE the Stop was out is dropped by the second bump', async () => {
+  const gate = {};
+  const connect = { phase: 'signin-awaiting-code' };
+  const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
+  await h.page.acctAddStart(true);
+  h.page.bumpSeq();                   // the first bump: the Stop is sent
+  let release;
+  gate.hold = new Promise((ok) => { release = ok; });
+  const inFlight = h.tick();          // asked while the Stop is out
+  await new Promise((ok) => setImmediate(ok));
+  gate.hold = null;
+  h.page.bumpSeq();                   // the second bump: the Stop's answer is in
+  h.page.forgetLast();
+  h.document.getElementById('acct-add-note').textContent = UNSURE;
+  release();
+  await inFlight;
+  assert.equal(h.document.getElementById('acct-add-note').textContent, UNSURE);
+});
+
 test('kosmos#11265: the Stop handler bumps ACCT_FLOW_SEQ before sending and again after the answer', () => {
   const at = SCRIPT.indexOf("getElementById('acct-cancel').addEventListener");
   assert.ok(at > 0, 'the Stop handler was not found');
