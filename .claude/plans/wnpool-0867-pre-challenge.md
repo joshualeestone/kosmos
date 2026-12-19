@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnpool-0867
-diff_hash: 76016db4d128b8ab0768971def36b2f9c3cb5b7e8b6a117865559c44beed628e
+diff_hash: fd8a9bee88ce13e5df0509dd1a6e9b3ef82d70b154e131858e48970e7456d037
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T22:56:33Z
-iterations: 1
+timestamp: 2026-12-19T00:42:44Z
+iterations: 2
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 1
+**Iterations:** 2
 **Converged:** Yes
-**Total actionable findings:** 0 must-fix, 1 nit (recorded here)
+**Total actionable findings:** 0 must-fix; 3 nits (1 recorded, 2 fixed)
 **Deferred:** 0 | **Asked (awaiting user):** 0
 
 #### Iteration 1 (sonnet, blind, whole branch at 8c19b15f40)
@@ -31,3 +31,16 @@ converged: true
 #### Validation
 - What's New tests: 15 files, 165 tests, 0 fail.
 - Full validation on Mortals at 8c19b15f40: clean, hash 76016db4d128.
+
+#### Iteration 2 (opus, blind, whole branch with the 4th line from PR #11452)
+- Checked: the new line is true to #11452: Claude only (isClaudeSignInBlock and answeredSinceRefusal need the claude runner); the block clears at the agent's normal end of turn; the card's label is "Sign-in Issue", so "sign-in problem" matches, as in 0.8.66.
+- Checked: messages still reach the agent while the block shows, so it can take the turn that clears it.
+- Checked: every desktop platform (the end-of-turn hook); no platforms tag. On Windows the old line can show for a moment at a re-check.
+- Checked: build 0.8.67 --out is byte-identical to the committed file; the four lines read well together.
+- Checked: every merge after the 0.8.66 pin is chosen, named as left out, or a tool or test change.
+- [NIT] "As soon as they answer" could read as clearing by itself. Fixed: "the next time they answer".
+- [NIT] The branch base was older than #11452's merge. Fixed: rebased onto main; merges to #11321 (23:34Z) read, none for the desktop list.
+- Converged.
+
+#### Final validation
+- What's New tests 165, 0 fail. Full validation on Mortals at d89354d760: clean, hash fd8a9bee88ce. (The run at a3a77b913b was also clean, before the two nits.)
