@@ -45,6 +45,8 @@ test('the refusal counts only as the last thing on the screen, and only for the 
   const tail = REFUSAL.split('\n').filter((l) => l.trim()).length;
   assert.strictEqual(held.screenRequires(edge(12 - tail), '2.1.353'), '2.1.360', 'the whole refusal exactly within the last 12 lines');
   assert.strictEqual(held.screenRequires(edge(13 - tail), '2.1.353'), null, 'its first line one past them');
+  const two = REFUSAL.replace('(2.1.353) needs', '(2.1.341) needs').replace('2.1.360 or', '2.1.345 or') + REFUSAL;
+  assert.strictEqual(held.screenRequires(two, '2.1.353'), '2.1.360', 'two refusals on the screen: the last one, both versions from it');
   const blanks = REFUSAL + '\n\n\n\n\n\n\n\n\n\n\n\n\n\n';
   assert.strictEqual(held.screenRequires(blanks, '2.1.353'), '2.1.360', 'blank lines after it do not push it out');
   assert.strictEqual(held.screenRequires(REFUSAL.replace('2.1.360 or', '2.1.353 or'), '2.1.353'), null, 'an ask at the refused version is not an ask');
