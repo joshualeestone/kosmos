@@ -526,6 +526,8 @@ test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, an
   const r2 = run([[hungLog(A) + hungLog(B), 65], [ok(A) + ok(B), 0]], { bundle: two, hang: ['tests'], env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } });
   assert.equal(r2.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r2.out.join('\n'));
   assert.deepEqual(r2.xc, ['XC tests'], r2.xc.join('\n'));
+  // Review 7: said once, so a reader can tell the bundles were skipped.
+  assert.equal(r2.out.filter((l) => l.includes('the result bundles are not read again in this run')).length, 1, r2.out.join('\n'));
   // The control: the same bundle, not hanging, is read and relaunched under the same limit.
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });
