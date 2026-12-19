@@ -683,8 +683,11 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # kosmos#11514: xcresulttool gets UI_SAMPLE_XCRESULT_LIMIT seconds (60; it takes a second or so on a large bundle), and
 # running out is the safe answer. Not pin_report's `perl -e 'alarm 20; exec @ARGV'`: that exec runs the program on PATH,
 # never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
-# ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac
-# this ends xcrun itself; a tool it started could outlive it, writing to a file this script removes anyway.
+# ends it. The watchdog's output goes to /dev/null, so a sleep of its that outlives it holds no pipe. On a real Mac the
+# process ended is xcrun's; anything it started may outlive it, writing to a file this script removes anyway. Once a
+# read has run out of time, xcresult_timed_out is 1 and launch_hung answers false at once for the rest of the run
+# (review 5: otherwise every red test with an allowance stop would wait out the limit again).
+xcresult_timed_out=0
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
@@ -697,12 +700,16 @@ launch_hung() {   # $1 a test (Class.test)
   local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()" lim="${UI_SAMPLE_XCRESULT_LIMIT:-60}"   # rc is local: the script's own $rc is xcodebuild's
   case "$lim" in ''|*[!0-9]*) lim=60 ;; esac
   [ "$lim" -gt 0 ] || lim=60   # 0, 00 and the like would end every read at once
+  [ "$xcresult_timed_out" = 1 ] && return 1
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
     # </dev/null: the callers read their test names from a here-document on stdin.
-    with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "${tj:?}" "${aj:?}"; return 1; }
-    with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
+    # A status of 128 or more is a signal: the watchdog ended the read.
+    with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null \
+      || { [ $? -ge 128 ] && xcresult_timed_out=1; rm -f "${tj:?}" "${aj:?}"; return 1; }
+    with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null \
+      || { [ $? -ge 128 ] && xcresult_timed_out=1; : > "$aj"; }
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
@@ -724,15 +731,16 @@ launch_hung() {   # $1 a test (Class.test)
         # The tries anywhere below the test, not only its direct children (kosmos#11514: an Xcode that puts them under
         # "Test Case Run" nodes would otherwise read as one try with no message). A message outside every try, on the
         # test or on a node between it and its tries, must be a launch failure or the allowance too.
-        # A node between that failed and has no try below it is a real red, whatever messages it holds: there is no try
-        # to read them against.
-        my (@r, @loose); my $walk; $walk = sub { my $n = 0; for my $c (@{ $_[0]{children} // [] }) {
+        # Where tries were found, a node between that failed and has no try below it is a real red, whatever messages
+        # it holds: there is no try to read them against. (A test with no tries is read as one try, as before.)
+        my (@r, @loose); my $lost = 0; my $walk; $walk = sub { my $n = 0; for my $c (@{ $_[0]{children} // [] }) {
           my $ty = $c->{nodeType} // "";
           if ($ty eq "Repetition") { push @r, $c; $n++ }
           elsif ($ty eq "Failure Message") { push @loose, $c->{name} // "" }
-          else { my $k = $walk->($c); exit 1 if !$k && ($c->{result} // "") eq "Failed"; $n += $k } } return $n };
+          else { my $k = $walk->($c); $lost++ if !$k && ($c->{result} // "") eq "Failed"; $n += $k } } return $n };
         $walk->($case);
         if (@r) {
+          exit 1 if $lost;
           for (@loose) { exit 1 unless /exceeded execution time allowance/ || /$lw/ }
           push @reps, @r;
         } else { push @reps, $case }   # one try: its messages hang off the test itself
@@ -802,9 +810,9 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
         -v e="error: -[KosmosUITests.${1%%.*} ${1##*.}] : " '
         function done_try() { if (failed && !said) bad = 1; failed = 0; said = 0 }
         !on { if ($0 == m) on = 1; next }
-        index($0, s) == 1 { done_try(); next }
-        index($0, x) == 1 { failed = 1; said = 1; next }
-        index($0, fl) == 1 { failed = 1; next }
+        index($0, s) { done_try(); next }
+        index($0, x) { failed = 1; said = 1; next }
+        index($0, fl) { failed = 1; next }
         index($0, e) { said = 1 }
         END { done_try(); exit bad }' "$log" || return 1
     fi

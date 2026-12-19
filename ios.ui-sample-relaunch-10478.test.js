@@ -84,7 +84,8 @@ function bundleFor(t, tries, acts) {
 // `activities` also answers only for the --test-id ($8) its fixture was made for, as the real tool fails for an id it
 // does not hold: a wrong spelling of the id in the script then fails these tests (launchhang review 2).
 // A bundle folder holding fx-hang-tests or fx-hang-activities makes that xcresulttool call hang (kosmos#11514: its time limit).
-const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
+// Every xcresulttool call is also written to xc.txt, so a test can count reads.
+const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then echo "XC $4" >> "$work/xc.txt"; case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
   + '[ -f "$6/fx-hang-$4" ] && exec sleep 20; '
   + 'if [ "$4" = activities ]; then grep -qF "\\"testIdentifier\\":\\"$8\\"" "$f" 2>/dev/null || return 1; fi; '
   + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
@@ -121,7 +122,8 @@ function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid
   const last = out.filter((l) => l.startsWith('RUNS='))[0] || '';
   const sim = fs.existsSync(path.join(dir, 'sim.txt')) ? fs.readFileSync(path.join(dir, 'sim.txt'), 'utf8').split('\n').filter(Boolean) : [];
   const kept = fs.readdirSync(dir).filter((f) => f.endsWith('.xcresult')).sort();
-  return { out, last, sim, kept, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', tally: spawnSync('/bin/bash', [path.join(TOOLS, 'ui-sample-tally.sh'), log], { encoding: 'utf8' }).stdout };
+  const xc = fs.existsSync(path.join(dir, 'xc.txt')) ? fs.readFileSync(path.join(dir, 'xc.txt'), 'utf8').split('\n').filter(Boolean) : [];
+  return { out, last, sim, kept, xc, err: r.stderr, status: r.status, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', tally: spawnSync('/bin/bash', [path.join(TOOLS, 'ui-sample-tally.sh'), log], { encoding: 'utf8' }).stdout };
 }
 
 const MARK = 'ui-sample: kosmos#10478 relaunch run starts here';
@@ -425,6 +427,10 @@ test('#10478 launchhang review 5: a test run once, with its messages on the test
     const c = x.tests.testNodes[0].children[0].children[0].children[0]; c.children = words.map((w) => ({ nodeType: 'Failure Message', name: w })); return x; };
   const log = [tc(A, 'started'), err(A, LAUNCH), "Test Case '-[KosmosUITests." + A.replace('.', ' ') + "]' exceeded execution time allowance of 7 minutes.", tc(A, 'failed', '420.1')].join('\n') + '\n';
   assert.ok(failSummary(log, { bundle: one([LAUNCH, HANG]) }).out.includes('APP DID NOT LAUNCH ' + A));
+  // Review 5: a failed node with nothing below it, beside the one try's messages, is ignored as before (no tries were
+  // found, so the test itself is the try).
+  const withNode = one([LAUNCH, HANG]); withNode.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Device', name: 'iPhone', result: 'Failed', children: [] });
+  assert.ok(failSummary(log, { bundle: withNode }).out.includes('APP DID NOT LAUNCH ' + A));
   // Its control: the same one try with a failed check among its messages.
   assert.ok(!failSummary(log, { bundle: one([LAUNCH, HANG, CHECK]) }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
 });
@@ -506,6 +512,13 @@ test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, an
     assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', h + ': ' + r.out.join('\n'));
     assert.ok(took < 15000, h + ': took ' + took + ' ms: the limit did not stop it');
   }
+  // Review 5: after one read runs out of time, the next red test reads nothing (one hanging read, not one per test).
+  const two = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  const bt = two.tests.testNodes[0].children[0].children;
+  bt.push(JSON.parse(JSON.stringify(bt[0]).split('A11yActionsUITests').join('AutomationUITests').split('testMessageActionsOnAnAgentsMessageOpensCopyWithoutDelete').join('testAutomationRowOpensTheNativeScreen')));
+  const r2 = run([[hungLog(A) + hungLog(B), 65], [ok(A) + ok(B), 0]], { bundle: two, hang: ['tests'], env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } });
+  assert.equal(r2.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r2.out.join('\n'));
+  assert.deepEqual(r2.xc, ['XC tests'], r2.xc.join('\n'));
   // The control: the same bundle, not hanging, is read and relaunched under the same limit.
   assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });

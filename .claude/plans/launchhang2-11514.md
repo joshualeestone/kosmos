@@ -7,4 +7,4 @@ Card: kosmos#11514. Base: main after PR 11515 (c39eb8c9af). Files: ios/tools/ui-
 3. The die handler skips a die caught in an eval ($^S), so "any unexpected error" means exactly that.
 4. xcresulttool runs under with_limit (UI_SAMPLE_XCRESULT_LIMIT, 60 s): a background run and a watchdog, so the tests' fake xcrun (a shell function) still runs; running out is false, the safe answer.
 
-Each item has a test with a control that fails without the change (proved by mutants before the PR).
+Each item has a test with a control that fails without the change; the mutants that showed it are listed in the PR body. Review 5: a read that ran out of time is remembered for the rest of the run (xcresult_timed_out), and the failed-node rule of item 2 applies only where tries were found.
