@@ -34,6 +34,7 @@ On a test board, a message held while the agent was signed out was delivered 81 
 
 ## Weakest part
 Not seen with a real Claude account, nor on Windows. The tests stop at "the sign-in starts in the account's own folder".
+On Windows, a folder whose link to the shared history is gone is set up by `accounts.prepareDir`, which makes that link with a plain symlink (older code). Without symlink rights that fails, and the route then refuses the sign-in rather than bring the agents back with no history; the three test arms that set a folder up skip on Windows for that reason.
 
 - Rebased on main 12-17 after #9760; one conflict in `paintAccountPicker` (web/index.html), resolved by hand by keeping both
   sides (they are adjacent and independent), then re-read by one blind reader (Opus 5.5). From that read: the agent page
