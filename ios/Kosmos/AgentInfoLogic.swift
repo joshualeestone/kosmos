@@ -931,10 +931,11 @@ extension Board {
     static func handoffAsking(_ shown: String) -> String { "Asking \(shown) to write a handoff\u{2026}" }
     // The phone's own second sentence: the board's dialog is in the way until it is done, this page is not.
     static func handoffWriting(_ shown: String) -> String { "\(shown) is writing its handoff\u{2026} Keep this page open until it restarts." }
-    // `checked`: the computer answered the last look. If it did not, "has not finished" would be a guess.
+    // `checked`: the computer said at the last look. If it did not (no answer, or an answer that cannot tell, such as a
+    // stopped agent), "has not finished" would be a guess.
     static func handoffNotWritten(_ shown: String, checked: Bool) -> String {
         checked ? "\(shown) has not finished its handoff yet. Restart anyway (its progress may be lost), or leave it running?"
-                : "We could not reach Kosmos to see whether \(shown) wrote its handoff, so it was not restarted."
+                : "Kosmos could not tell whether \(shown) wrote its handoff, so it was not restarted."
     }
     static func handoffTooLate(_ shown: String) -> String {
         "\(shown) wrote its handoff, but this phone only saw it much later, so it was not restarted. To restart it now, choose \u{201C}\(handoffGo)\u{201D} again."

@@ -437,10 +437,12 @@ for w in [">" + Board.handoffGo + "</button>", "let HANDOFF_WAIT_MS = 120000;", 
     check(boardPage.contains(w), "the board still says: \(w)")
 }
 check(!Board.boardOnlyFooter.contains("handoff"), "the board row no longer sends people there for a handoff")
+let startAt = infoView.range(of: "let began = Date()"), sendAt = infoView.range(of: "Board.handoffAskRequest(mac: $0, session: session)")
+check(startAt != nil && sendAt != nil && startAt!.lowerBound < sendAt!.lowerBound && infoView.components(separatedBy: "let began = Date()").count == 2, "the wait is timed from before the ask, so an ask answered an hour later is late too")
 let askAt = infoView.range(of: "Button(Board.handoffGo) { Task { await handoffThenRestart() } }"), goAt = infoView.range(of: "Button(Board.restartGo(live.name)) { Task { await restart() } }")
 check(askAt != nil && goAt != nil && askAt!.lowerBound < goAt!.lowerBound, "the dialog offers the handoff first, then the plain restart")
-check(infoView.contains(".onDisappear { if handoffWaiting != nil { leaveHandoff() } }") && infoView.contains("restartBusy || handoffWaiting != nil || removeBusy || removed"), "leaving the page ends the wait, and the wait holds the page's other controls")
-check(infoView.contains(".onChange(of: handoffWaiting != nil) { waiting in keepAwake(waiting) }") && infoView.contains("isIdleTimerDisabled = !AgentInfoView.awake.isEmpty") && infoView.contains("keepAwake(false)"), "the phone does not lock itself while any page waits, and may again after")
+check(infoView.contains(".onDisappear { if handoffWaiting != nil { leaveHandoff() } else { keepAwake(false) } }") && infoView.contains("restartBusy || handoffWaiting != nil || removeBusy || removed"), "leaving the page ends the wait, and the wait holds the page's other controls")
+check(infoView.contains(".onChange(of: handoffWaiting != nil || pointing) { waiting in keepAwake(waiting) }") && infoView.contains("defer { pointing = false }") && infoView.contains("isIdleTimerDisabled = !AgentInfoView.awake.isEmpty") && infoView.contains("keepAwake(false)"), "the phone does not lock itself while any page waits, and may again after")
 check(infoView.contains("AgentInfoView.handoffTokens[key] == mine && AgentInfoView.restartTokens[key] == restarts"), "asking for a handoff does not stop an earlier restart's hello, and any restart ends the wait")
 check(infoView.components(separatedBy: "guard wanted() else { letGo(); return }").count - 1 == 3 && infoView.components(separatedBy: "$0.host == host ? Board.handoff").count - 1 == 3 && infoView.contains("guard client.macURL?.host == host else { end(Board.handoffRestartFailed(shown)); return }"), "every step checks it is still wanted, and on the computer it began on")
 
