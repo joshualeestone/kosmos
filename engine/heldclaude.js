@@ -4,7 +4,7 @@
    copy, so until a later slice does, every agent runs exactly what it runs today.
 
    The held folder, inside this install's data root:
-     claude-held/settings.json      {"on": true} turns the hold on for this board (absent or unreadable: off)
+     claude-held/settings.json      {"on": true} turns the hold on for this board (absent or unreadable: off); written by setOn
      claude-held/current            the version to run, one line, digits and dots only
      claude-held/<version>/claude   that version's program
      claude-held/agents/<name>.json which copy each agent last started on, and why (written at every start)
@@ -64,6 +64,21 @@ function isOn(r, platform = process.platform) {
     const j = JSON.parse(fs.readFileSync(path.join(r, 'settings.json'), 'utf8'));
     return Boolean(j && j.on === true);
   } catch { return false; }
+}
+
+// kosmos#10781 slice 4b: the switch is offered wherever isOn can be true.
+const offered = (platform = process.platform) => platform !== 'win32';
+
+/* The switch for the whole board (Settings > Computer). Writes settings.json and nothing else. */
+function setOn(on, opts = {}) {
+  if (typeof on !== 'boolean') return { ok: false, because: 'that has to be on or off' };
+  if (!offered(opts.platform)) return { ok: false, because: 'Kosmos does not keep its own Claude Code on this computer yet' };
+  try {
+    const r = opts.root || root();
+    fs.mkdirSync(r, { recursive: true });
+    save(path.join(r, 'settings.json'), JSON.stringify({ on }) + '\n', 0o600);
+    return { ok: true, on };
+  } catch { return { ok: false, because: 'we could not save that setting' }; }
 }
 
 function currentVersion(r) {
@@ -293,7 +308,7 @@ function shown(name, opts = {}) {
   return on ? { copy: 'unknown', version: null, why: WHY.UNRECORDED, at: null } : null;
 }
 
-module.exports = { follows, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
+module.exports = { follows, setFollow, dropFollow, WHY, DIR, NO_UPDATE, noUpdateSettings, root, isOn, offered, setOn, currentVersion, cmp, screenRequires, requiredVersion, markRequired, pick, record, read, forget, shown, summary, summaryLine, saveText: save };
 
 /* The supervisor's call, once per start:  node heldclaude.js pick <agent> <own program> <held folder> [<its settings file>]
    The folder comes from the supervisor (the same root its runs file uses): a launchd or systemd job gives it no
