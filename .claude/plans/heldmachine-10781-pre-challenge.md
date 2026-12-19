@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldmachine-10781
-diff_hash: 1be4a623b71ff757d23170dfec3ce654f58da871a956de74016f85017dc4570d
+diff_hash: 0329065f84a8634fe38814a9769d35f93fdaf3e6446959e0e3158a91f407ebd5
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T06:35:05Z
-iterations: 11
+timestamp: 2026-12-19T07:23:27Z
+iterations: 12
 converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 11
+**Iterations:** 12
 **Converged:** No. The loop reached the 8-round cap this fleet sets with no BLOCKER open. The design review (Mona Lisa) then rewrote the row's words, so iteration 9 reviewed that change; it raised a BLOCKER, which earned iteration 10. Iteration 10 raised no BLOCKER and none is open.
 **Total findings:** 52 (2 BLOCKERs, 36 WARNINGs, 3 CONVENTIONs, NITs partly fixed)
 **Fixed:** 36 | **Deferred:** 3 | **Asked (awaiting user):** 0
@@ -105,6 +105,14 @@ Design review: Mona Lisa approved at 33fc5c55f1 (card comment 7861151579): atten
 - [NIT] reason-key test, summary comment, env before require, QUIET 404 note --> left
 
 Validation on the new base: passed at 1be4a623b71f (461bb15d12, clean tree).
+
+#### Iteration 12 (after the second rebase onto main, once slice 4a merged)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 0 of the above
+Slice 4a (#11513) merged first and added its own screens beside this branch's in docs/browser-checks/mobile-shots.js; the conflict was resolved by keeping both helpers and both screen sets. The reviewer confirmed the resolution is a pure addition against main (nothing of main's dropped or duplicated) and that no names collide with 4a's code. Validation passed on the rebased tree (hash 0329065f84a8).
+- [WARNING] engine/machine.js:2563 - with 4a, an agent can follow the person's own copy, and the row's held-copy sentences are then not true of it --> DEFERRED: in this slice the hold cannot be turned on (no switch until slice 4b), so no person can see that row; slice 4b adds the sentence Mona Lisa approved (m16772) with its test
+- [NIT] engine/heldmachine-10781.test.js:154 - no follower case --> covered in slice 4b with the fix
 
 ### Final Ledger
 
