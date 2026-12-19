@@ -66,11 +66,11 @@ final class FilesSortUITests: XCTestCase {
         sort.tap()
         let choice = app.buttons[label]
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "the sort menu has no \(label)")
-        choice.tap()
+        // kosmos#11541 (Mona Lisa, run 50537978937): a hosted simulator sometimes ignores a tap on an open menu's item, so the
+        // tap goes through BarMenu.tapItem, which taps once more when the menu is still open 3 s later and fails here, naming
+        // the item, if it stays open. The sort button's own label ("Sort: <order>") never matches an item's label exactly.
+        BarMenu.tapItem(choice, named: label)
         assertOrder(app, label, screen)
-        // The menu has closed before the next tap.
-        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: choice)
-        _ = XCTWaiter.wait(for: [closed], timeout: 5)
     }
 
     // `fresh`: this launch forgets both saved orders first (review 4), so a check starts on Newest first whatever a run
