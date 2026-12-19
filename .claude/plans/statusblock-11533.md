@@ -2,7 +2,7 @@
 
 **Finished looks like:** when Kosmos cannot say whether a message was read because the recipient has its own question or
 block standing, the sender is told which of the two, since when, whether it still stands, and, for a block, its short
-`--on` label. If the recipient has sent anything since, the sender is told it has been working.
+`--on` label. If the recipient has sent anything since, the sender is told when, and that it was working then.
 
 **Where:** `engine/msgstatus.js` (both CLIs print its sentence; `kosmos agent check` prints its reason), and the history
 reader in `server.js`, which now asks for a row's fields.
@@ -13,6 +13,9 @@ reader in `server.js`, which now asks for a row's fields.
   thing waited on, which is the ask. It is masked for secrets, one line, 80 characters, no quote or backslash.
 - Read marks while a wait stands are not added: `selfreport.record` refuses the hook's rows then on purpose (#900), so an
   automatic row cannot wipe an agent's question. The message record gives the weaker fact instead, as a time only.
+
+- Review 1: a label never carries another block's start (two blocks, two times); a message kept in the outbox while Kosmos
+  was closed is marked `fromOutbox` on its row and proves nothing; the label sits in square brackets it cannot close.
 
 **Rejected:** telling the question itself (private words to another agent), and recording turn marks beside a standing
 wait (a change to the guard every other reader relies on, for a fact the message record mostly gives).

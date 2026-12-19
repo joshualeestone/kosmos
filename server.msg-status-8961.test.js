@@ -298,10 +298,16 @@ test('#11533 both CLIs say a colleague is blocked, on what and since when, and n
     for (const cli of clis) {
       const got = await cli(['msg', '--status', id]);
       assert.equal(got.code, 0, got.text);
-      assert.match(got.text, /mara has a block of its own \(on: the 'vendor' key\) standing since \d{4}-.*Z, and while one stands/);
+      assert.match(got.text, /mara has a block of its own \[the 'vendor' key\] standing since \d{4}-.*Z, and while one stands/);
     }
     await tick();
     assert.equal(selfreport.record('mara', { state: 'needs_you', because: 'PRIVATE question', on: 'PRIVATE label' }).recorded, true);
+    await tick();
+    // Kept while Kosmos was closed and delivered now: not something it did since.
+    assert.equal(require('./engine/outbox').keep({ verb: 'msg', body: { to: 'kai', text: 'PRIVATE kept words' }, from: 'mara' }).ok, true);
+    assert.equal(app.drainOutboxNow().delivered, 1);
+    r = await post('/api/msg/status', 'writer', { id });
+    assert.equal('sentSince' in r.json, false, JSON.stringify(r.json));
     await tick();
     await send('mara', 'kai', 'PRIVATE words to kai');
     r = await post('/api/msg/status', 'writer', { id });
@@ -310,7 +316,7 @@ test('#11533 both CLIs say a colleague is blocked, on what and since when, and n
     for (const cli of clis) {
       const got = await cli(['msg', '--status', id]);
       assert.equal(got.code, 0, got.text);
-      assert.match(got.text, /mara has a question of its own for its person standing since .* It sent another message or post at .*, after yours arrived, so it has been working since\./);
+      assert.match(got.text, /mara has a question of its own for its person standing since .* It sent another message or post at .*, after yours arrived, so it was working then\./);
       assert.doesNotMatch(got.text, /PRIVATE/);
     }
   } finally { assert.equal(selfreport.record('mara', { state: 'idle', because: 'done' }).recorded, true); }

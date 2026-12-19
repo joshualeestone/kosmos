@@ -1774,7 +1774,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId, group, corrects, cites, fromOutbox }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -2054,7 +2054,8 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     + (replyExpected === false ? ' \u00b7 FYI, no reply requested'
       : ' \u00b7 to answer, if it needs one, run: kosmos msg --in-reply-to ' + id + ' ' + sayFrom)
     + '] ';
-  const ackRow = replyExpected === false ? { replyExpected: false } : {};
+  // fromOutbox (kosmos#11533): kept while this Kosmos was closed, so `at` is its delivery, not when the agent sent it.
+  const ackRow = { ...(replyExpected === false ? { replyExpected: false } : {}), ...(fromOutbox === true ? { fromOutbox: true } : {}) };
   let body = cleaned;
   let spillFile = null;
   if (spillsAt(prefix + cleaned)) {
@@ -3431,7 +3432,7 @@ function standingQuestionAsks({ projectId, to, answered, nowMs }) {
   return out;
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, corrects, check, holdUnreached }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers, corrects, check, holdUnreached, fromOutbox }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -4617,6 +4618,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      "refused" (the sender would post it again, and nothing could fold the twin): it is answered unconfirmed. */
   try {
     appendLog({ kind: 'post', id, project: projectId, from, to: recipients.filter((n) => !offHere.has(n)), text: stored, at, outcomes,
+      ...(fromOutbox === true ? { fromOutbox: true } : {}),   // kosmos#11533: as a message's
       ...(Object.keys(heldUntil).length ? { heldUntil } : {}),
       ...(quotes.length ? { quotes } : {}),
       ...(closing ? { closing: true } : {}),   // #6920: this member's one post through a held room
