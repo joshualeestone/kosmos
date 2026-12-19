@@ -2511,8 +2511,6 @@ function check(opts) {
    also when its files cannot be read at all (an optional row never takes the page down). */
 const HELD_REPEATS = 3;   // the same failure this many times in a row asks for attention
 const HELD_FAILED = {
-  'passed-file-unreadable': 'the list of tested versions could not be read',
-  'passed-file-not-understood': 'the list of tested versions could not be understood',
   'manifest-unreadable': 'Anthropic has not published it yet, or its details could not be read',
   'no-build-for-this-computer': 'there is no build for this computer',
   'download-failed': 'the download did not finish',
@@ -2522,7 +2520,7 @@ const HELD_FAILED = {
   'could-not-write': 'it could not be saved on this computer',
 };
 // Our own tested-versions list failing does not stop the board moving (the 3-day limit still applies), so it has its
-// own sentence and never asks for attention. A version with no details on Anthropic's site (often one asked for that is
+// own sentence (so no entry above) and never asks for attention. A version with no details on Anthropic's site (often one asked for that is
 // not published yet) leaves the agents on their copy too, so it is said but never counted toward attention.
 const HELD_OURS = new Set(['passed-file-unreadable', 'passed-file-not-understood']);
 const HELD_QUIET = new Set([...HELD_OURS, 'manifest-unreadable']);
@@ -2549,9 +2547,9 @@ function heldClaudeCheck(opts = {}) {
     const copies = (s.held + s.own === 0
       ? 'No agent has started since the hold went on.'
       : s.held
-        ? plural(s.held, 'agent runs', 'agents run') + ' a held copy of Claude Code'
-          + (s.own ? ', ' + plural(s.own, 'agent runs', 'agents run') + ' your own' : '') + '.'
-        : plural(s.own, 'agent runs', 'agents run') + ' your own copy of Claude Code.')
+        ? plural(s.held, 'agent', 'agents') + ' last started on a held copy of Claude Code'
+          + (s.own ? ', ' + plural(s.own, 'agent', 'agents') + ' on your own' : '') + '.'
+        : plural(s.own, 'agent', 'agents') + ' last started on your own copy of Claude Code.')
       + (v ? ' The board holds ' + v + '.' : '');
     const title = 'Claude Code for your agents';
     if (!held.isOn(r)) {
@@ -2559,7 +2557,7 @@ function heldClaudeCheck(opts = {}) {
         detail: copies + ' The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
     }
     // A version waiting out its day after a lasting failure is checked without a new note, so a day, one more check and
-    // the longest a download may take can pass with nothing written; only past that is anything late. The time is the
+    // the longest a download may take (the few seconds of checking after it are not counted) can pass with nothing written; only past that is anything late. The time is the
     // last RESULT's, never "checked", for the same reason.
     const late = fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
     const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
@@ -2573,7 +2571,7 @@ function heldClaudeCheck(opts = {}) {
       const tooLong = Number.isFinite(since) && now - since > late;
       const said = exists ? ' The board\'s last result could not be read.' : ' The board has not recorded a check for a newer Claude Code yet.';
       return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
-        detail: (tooLong ? 'Needs a look. ' : 'Not checked yet. ') + copies + said + (tooLong ? lateWords : '') };
+        detail: (tooLong ? 'Needs a look. ' : exists ? '' : 'Not checked yet. ') + copies + said + (tooLong ? lateWords : '') };
     }
     const days = Math.round(fetch.LIMIT_MS / 86400000);
     const every = Math.round(fetch.EVERY_MS / 3600000);
@@ -2582,12 +2580,13 @@ function heldClaudeCheck(opts = {}) {
     if (n.done && n.why === 'hold-limit') what = 'moved to ' + ver + '; a newer Claude Code had been out for ' + days + ' days.';
     else if (n.done && n.why === 'required-update') what = 'moved to ' + ver + ' because Anthropic required it.';
     else if (n.done && n.repaired) what = 'put back ' + ver + ', which was missing or damaged.';
+    else if (n.done && !n.was) what = 'got ' + ver + '.';
     else if (n.done) what = 'moved to ' + ver + '.';
     else if (n.why === 'already-held') what = 'nothing to move to yet.';
     else if (HELD_OURS.has(n.why)) what = 'could not read the list of tested versions; the ' + days + '-day rule still applies.';
     else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
       + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-    const repeated = !n.done && !HELD_QUIET.has(n.why) && Number(n.attempts) >= HELD_REPEATS;
+    const repeated = !n.done && !HELD_QUIET.has(n.why) && Math.max(Number(n.attempts) || 0, Number(n.failing) || 0) >= HELD_REPEATS;
     const stale = now - Math.max(at, Number.isFinite(since) ? since : -Infinity) > late;
     const attention = repeated || stale;
     // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.

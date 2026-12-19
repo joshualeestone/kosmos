@@ -14,6 +14,7 @@ const path = require('path');
 const { skipOnWin32 } = require('../test-support/skip-on-win32');
 const HOLD_OFFERED = skipOnWin32('it turns the hold on, and the hold is not offered on Windows in this slice (isOn is false there)');
 const held = require('./heldclaude');
+const fetch = require('./heldfetch');
 const machine = require('./machine');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'heldmachine-10781-'));
@@ -51,22 +52,23 @@ test('the row is its own report field: an attention row is not counted by the fi
 
 test('it says how many agents run which copy', { skip: HOLD_OFFERED }, () => {
   const note = { at: ago(1), done: false, why: 'already-held' };
-  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents run a held copy of Claude Code, 1 agent runs your own\. The board holds 2\.1\.353\. /);
-  assert.match(row(board({ held: 1, note })).detail, /^1 agent runs a held copy of Claude Code\. The board holds 2\.1\.353\. /);
-  assert.match(row(board({ own: 2, note })).detail, /^2 agents run your own copy of Claude Code\. The board holds 2\.1\.353\. /);
+  assert.match(row(board({ held: 3, own: 1, note })).detail, /^3 agents last started on a held copy of Claude Code, 1 agent on your own\. The board holds 2\.1\.353\. /);
+  assert.match(row(board({ held: 1, note })).detail, /^1 agent last started on a held copy of Claude Code\. The board holds 2\.1\.353\. /);
+  assert.match(row(board({ own: 2, note })).detail, /^2 agents last started on your own copy of Claude Code\. The board holds 2\.1\.353\. /);
   assert.match(row(board({ note })).detail, /^No agent has started since the hold went on\. /);
 });
 
 test('each outcome of the last check, in plain words, with how long ago', { skip: HOLD_OFFERED }, () => {
   const d = (note) => row(board({ held: 1, note })).detail.replace(/^.*?(?=Last result, )/, '');
   assert.strictEqual(d({ at: ago(2), done: false, why: 'already-held' }), 'Last result, 2 hours ago: nothing to move to yet.');
-  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358' }), 'Last result, 1 hour ago: moved to 2.1.358.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358', was: '2.1.353' }), 'Last result, 1 hour ago: moved to 2.1.358.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.358', was: null }), 'Last result, 1 hour ago: got 2.1.358.');
   assert.strictEqual(d({ at: ago(0), done: true, why: 'hold-limit', version: '2.1.362' }), 'Last result, just now: moved to 2.1.362; a newer Claude Code had been out for 3 days.');
   assert.strictEqual(d({ at: ago(3), done: true, why: 'required-update', version: '2.1.360' }), 'Last result, 3 hours ago: moved to 2.1.360 because Anthropic required it.');
   assert.strictEqual(d({ at: ago(5), done: false, why: 'not-signed-by-anthropic', version: '2.1.360', attempts: 1 }), 'Last result, 5 hours ago: could not get 2.1.360 (it was not signed by Anthropic).');
   assert.strictEqual(d({ at: ago(5), done: false, why: 'download-failed', version: '2.1.360', attempts: 2 }), 'Last result, 5 hours ago: could not get 2.1.360 (the download did not finish), 2 times in a row.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'something-new' }), 'Last result, 1 hour ago: could not get a newer one (it did not work).');
-  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched' }), 'Last result, 1 hour ago: moved to a newer one.');
+  assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', was: '2.1.353' }), 'Last result, 1 hour ago: moved to a newer one.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'passed-file-unreadable', attempts: 7 }), 'Last result, 1 hour ago: could not read the list of tested versions; the 3-day rule still applies.');
   assert.strictEqual(d({ at: ago(1), done: false, why: 'manifest-unreadable', version: '2.1.360', attempts: 2 }), 'Last result, 1 hour ago: could not get 2.1.360 (Anthropic has not published it yet, or its details could not be read), 2 times in a row.');
   assert.strictEqual(d({ at: ago(1), done: true, why: 'fetched', version: '2.1.353', repaired: true }), 'Last result, 1 hour ago: put back 2.1.353, which was missing or damaged.');
@@ -100,6 +102,7 @@ test('attention when the same failure repeats 3 times, or nothing written for a 
   const corrupt = board({ held: 1 });
   fs.writeFileSync(path.join(corrupt, 'refresh.json'), '{ not json');
   assert.match(row(corrupt).detail, /The board's last result could not be read\.$/);
+  assert.doesNotMatch(row(corrupt).detail, /Not checked yet/, 'a check did run');
   assert.strictEqual(row(board({ held: 1, note: { at: 'not a time', done: false, why: 'already-held' } })).state, 'unknown');
 });
 
@@ -140,4 +143,19 @@ test('edges: a result from before the hold went on again, a future time, the hol
   assert.match(future.detail, /Last result, just now: /);
   assert.strictEqual(row(board({ on: false, own: 2, note: { at: ago(1), done: false, why: 'already-held' } })), null, 'nothing held and the hold off: no row');
   assert.match(row(board({ held: 1, note: { at: ago(1), done: true, why: 'required-update', version: '2.1.360', repaired: true } })).detail, /moved to 2\.1\.360 because Anthropic required it\.$/);
+});
+
+test('failures that alternate between two versions still ask for attention after 3 in a row; a success ends the streak', { skip: HOLD_OFFERED }, () => {
+  const r = board({ held: 1 });
+  const at = (h) => NOW - h * HOUR;
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(18));
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(12));
+  assert.strictEqual(row(r).state, 'ok', 'CONTROL: twice is not yet');
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.362' }, at(6));
+  const third = row(r);
+  assert.strictEqual(fetch.lastNote(r).attempts, 1, 'the same-failure count restarted with the other version');
+  assert.strictEqual(third.state, 'attention', 'three failures in a row, whatever the version');
+  fetch.note(r, { done: false, why: 'already-held', version: '2.1.353' }, at(1));
+  fetch.note(r, { done: false, why: 'download-failed', version: '2.1.360' }, at(0));
+  assert.strictEqual(row(r).state, 'ok', 'nothing to fetch in between ended the streak');
 });
