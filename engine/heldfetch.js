@@ -277,8 +277,9 @@ async function refreshOnce(opts) {
   // Slice 3b: Anthropic refused the held version (heldclaude.markRequired). Its agents already run the person's own copy
   // (the pick), so this refresh fetches one at or above the version asked for, with no 3-day wait: the passed version if
   // it is high enough, else Claude Code's latest if that is (and is not waiting out a failed day), else the version asked
-  // for itself. The record is removed once the held version is at or above it, and when the version asked for is not
-  // offered on Claude Code's host (no manifest: an ask that cannot be met is not one to chase).
+  // for itself. The record is removed only once the held version is at or above it: while it stands, the pick keeps
+  // agents off the refused copy (each start would otherwise be refused again), so an ask whose version is not yet
+  // offered is simply asked for again at the next refresh.
   const need = heldclaude.requiredVersion(r);
   const dropNeed = () => { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } };
   if (need && cur && VERSION.test(cur) && cmp(cur, need) >= 0) dropNeed();
@@ -320,7 +321,6 @@ async function refreshOnce(opts) {
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
   const man = await getSmall(get, `${HOST}/${want.version}/manifest.json`);
-  if (man.text === undefined && want.required && want.version === need && man.status === 404) dropNeed();
   if (man.text === undefined) return note(r, { done: false, why: WHY.NO_MANIFEST, version: want.version, status: man.status || null }, now);
   const build = fromManifest(man.text, want.version, key);
   if (build.why) return note(r, { done: false, why: build.why, version: want.version }, now);
