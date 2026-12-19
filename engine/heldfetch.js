@@ -3,9 +3,12 @@
    into its held folder (engine/heldclaude.js), and points `current` at it. While the hold is off (everyone, until a
    later slice gives a person the setting) a refresh reads only that switch: it downloads and writes nothing.
 
+   Slice 3a adds the 3-day limit (overLimit): a newer Claude Code than the held one, out 3 days, is fetched though the
+   watch has not checked it; Claude Code's own `latest` names it.
+
    The passed file only CHOOSES a version: {"version":"2.1.351"}. Everything about the program itself comes from Claude
    Code's own download host, the one the watch and the installer use: that version's manifest gives the sha256 and the
-   size for this computer, and the program is downloaded beside it. Those two URLs are a constant host, a digits-and-dots
+   size for this computer, and the program is downloaded beside it. Those URLs, and `latest`, are a constant host, a digits-and-dots
    version and a platform from a fixed list, and refuse redirects. The passed file is asked of our own address and
    follows its redirects (it only names a version). On a Mac the program must also be signed by Anthropic's team.
 
@@ -36,7 +39,7 @@ const SIGNER = 'Q6L2SF6YDW';   // Anthropic's signing team, as tools/claude-redr
 
 const WHY = {
   DONE: 'fetched',
-  HAVE: 'already-held',            // the passed version is the one held, or older: never older
+  HAVE: 'already-held',            // nothing to fetch: the passed version is held or older, and no limit is due
   OFF: 'hold-off',
   NO_PASSED: 'passed-file-unreadable',
   BAD_PASSED: 'passed-file-not-understood',
@@ -232,7 +235,8 @@ async function download(get, url, file, size, idleMs = IDLE_MS) {
   }
 }
 
-/* One refresh. opts: { root, get (fetch), key (platform), verify and starts (file -> bool or Promise), now, url, idleMs }.
+/* One refresh. opts: { root, get (fetch), key (platform), verify and starts (file -> bool or Promise), now, url,
+   latestUrl, idleMs }.
    Never throws. */
 async function refresh(opts = {}) {
   try { return await refreshOnce(opts); } catch { return { done: false, why: WHY.WRITE }; }
@@ -248,15 +252,19 @@ async function refreshOnce(opts) {
   const get = opts.get || fetch;
   const verify = opts.verify || defaultVerify();
 
-  const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
-  if (passed.text === undefined) return note(r, { done: false, why: WHY.NO_PASSED, status: passed.status || null }, now);
-  const want = understand(passed.text);
-  if (want.why) return note(r, { done: false, why: want.why }, now);
   const cur = heldclaude.currentVersion(r);
   // Never older. The same version again only when its program is gone or damaged (pick would fall back for ever).
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
-  const passedVersion = want.version;
-  if (cur && cmp(want.version, cur) <= 0) {
+  const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
+  let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
+  if (want.why) {
+    // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
+    const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, opts.latestUrl) : null;
+    if (!newest) return note(r, { done: false, ...want }, now);
+    want = { version: newest, limit: true };
+  }
+  const passedVersion = want.limit ? null : want.version;
+  if (!want.limit && cur && cmp(want.version, cur) <= 0) {
     if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     if (curWhole) {
       const newest = await overLimit(get, r, cur, now, opts.latestUrl);
@@ -307,13 +315,13 @@ async function refreshOnce(opts) {
   }
 }
 
-/* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's newest version above the held
-   one; the 3 days count from then. Returns the newest version once that is 3 days old, else null. */
+/* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's latest above the held one; the
+   3 days count from then. Returns the latest version, or null. */
 const newerFile = (r) => path.join(r, 'newer.json');
 function readNewer(r) {
   try {
     const j = JSON.parse(fs.readFileSync(newerFile(r), 'utf8'));
-    if (j && typeof j.version === 'string' && VERSION.test(j.version) && typeof j.since === 'string' && Number.isFinite(Date.parse(j.since))) return j;
+    if (j && typeof j.version === 'string' && VERSION.test(j.version) && typeof j.since === 'string' && Number.isFinite(Date.parse(j.since))) return j;   // a since in the future is dropped by the caller
   } catch { /* none, or not ours */ }
   return null;
 }
@@ -323,9 +331,9 @@ async function overLimit(get, r, cur, now, url) {
   if (!VERSION.test(v)) return null;   // unreadable: nothing moves, and a first sighting already recorded is kept
   if (cmp(v, cur) <= 0) { try { fs.rmSync(newerFile(r), { force: true }); } catch { /* removed by a later refresh */ } return null; }
   let seen = readNewer(r);
-  if (!seen || cmp(seen.version, cur) <= 0) {
+  if (!seen || cmp(seen.version, cur) <= 0 || Date.parse(seen.since) > now) {
     seen = { version: v, since: new Date(now).toISOString() };
-    heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600);
+    try { heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600); } catch { return null; }   // not counted, so never moved
   }
   return now - Date.parse(seen.since) >= LIMIT_MS ? v : null;
 }
