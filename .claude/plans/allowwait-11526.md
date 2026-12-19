@@ -10,6 +10,7 @@ The change, in the test only:
 - Wait up to 20 s instead of 5. A passing run is no slower, because the wait ends when the label changes.
 - One tap only. Rejected: tapping again, which would hide a Skip button that really needs two taps.
 - On a failure, the message gives the words of both rows. The sample list changes both in one step, so "10102026" still
-  asked after 20 s means the tap was lost or the app stalled. The test cannot tell those two apart.
+  asked after 20 s means Skip did not act (broken, or the tap was lost) or the app stalled. The test cannot tell which.
 
-Weakest premise: that a longer wait helps at all. If the tap was lost it does not, and the next failure will say so.
+Weakest premise: that a longer wait helps at all. It does not if the tap was lost, and then the test fails again after
+20 s with both rows unchanged.
