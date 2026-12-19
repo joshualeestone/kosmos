@@ -25,3 +25,9 @@ That nothing is written to the main thread while a prompt waits. If something we
 
 ## Rejected
 - Paneless agents: they have no screen to read a question from, and their questions come from reports, which are already dated.
+
+## Known gaps (review 8, at the round cap; each fails toward no age, never a short one)
+- A turn that wrote more than 256 KB after the person's prompt (large reads or logs) gives no age, the same as before this change. Walking back in chunks to a larger cap would cover it.
+- A held screen reading gives no age for that tick, so the Tasks row's age can blink.
+- With no registry, the folder is searched each tick for each waiting Claude agent, as the context ring already does.
+- Untested: the kept path with several registry ids (the test sandbox has one config root) and a Tasks-row end-to-end assertion.
