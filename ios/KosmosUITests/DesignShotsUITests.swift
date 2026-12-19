@@ -111,7 +111,10 @@ final class DesignShotsUITests: XCTestCase {
             let only = app.staticTexts["Only you can see this"]
             XCTAssertTrue(only.waitForExistence(timeout: 10), "the preview did not open")
             XCTAssertTrue(app.buttons["giphy-send"].exists && app.buttons["giphy-shuffle"].exists && app.buttons["giphy-cancel"].exists, "the preview's three buttons")
-            XCTAssertTrue(app.staticTexts["Powered by GIPHY"].exists, "GIPHY's line")
+            // kosmos#11505: GIPHY's mark (its words for VoiceOver) and the creator's credit, as the computer shows them.
+            let mark = app.descendants(matching: .any)["giphy-attribution"]
+            XCTAssertTrue(mark.exists && mark.label == "Powered by GIPHY", "GIPHY's mark, read as its words")
+            XCTAssertEqual(app.staticTexts["giphy-creator"].label, "by sample-creator", "the creator's credit")
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: app.buttons["giphy-send"])
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed, "Send waits for a picture that never came")
             let posted = app.collectionViews["chat-list-uikit"].descendants(matching: .any)
