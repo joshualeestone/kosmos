@@ -1817,6 +1817,22 @@ function heldFollowShot(on) {
   };
 }
 
+/* kosmos#10781 slice 3c: one Settings > Computer shot of the "Claude Code for your agents" row (engine/machine.js
+   heldClaudeCheck), its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's
+   shape: one ordinary check above, then the given row. */
+function heldClaudeShot(held) {
+  return async (page) => {
+    const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
+      detail: 'Kosmos starts when you sign in, and your agents come back on their own.' }], attention: 0, unknown: 0, heldClaude: held };
+    await page.route('**/api/machine', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {}));
+    await at(page, '?tab=settings&sec=mac');
+    await page.evaluate(async () => { await refreshMachineRows(); });
+    await page.waitForFunction(() => /Claude Code for your agents/.test((document.getElementById('set-machine') || {}).textContent || ''), null, { timeout: 8000 });
+    await page.$eval('#set-machine', (el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(1, 1);
+  };
+}
+
 const SCREENS = [
   /* kosmos#10781 slice 4a: the follow-the-newest switch, off and on (heldFollowShot). */
   { name: 'agent-claude-follow-off-10781', owner: 'Angel', noServiceWorker: true, go: heldFollowShot(false) },
@@ -3589,26 +3605,14 @@ const SCREENS = [
     await page.$eval('[data-start-at-sign-in]', (el) => el.closest('.setrow').scrollIntoView({ block: 'center' }));
     await page.mouse.move(1, 1);
   } },
-  /* kosmos#10781 slice 3c: Settings, Computer, the "Claude Code for your agents" row (engine/machine.js heldClaudeCheck),
-     its own report field. The hold is off on every board, so /api/machine is stubbed in the engine's shape: one ordinary
-     check above it, then the row in the engine's words as ok, as attention (a download that keeps failing, which the
-     person can act on) and as "?" (a failure they cannot act on). */
-  ...[['ok', { key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
-      detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.' }],
-    ['attention', { key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
-      detail: 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Your agents keep working on 2.1.353.' }],
-    ['cannot', { key: 'claude-held', state: 'unknown', title: 'Claude Code for your agents',
-      detail: 'Kosmos could not get a newer version: it was not signed by Anthropic. Your agents keep working on 2.1.353.' }]]
-    .map(([tag, held]) => ({ name: 'settings-claude-held-' + tag + '-10781', owner: 'Angel', noServiceWorker: true, go: async (page) => {
-      const body = { checks: [{ key: 'restart', state: 'ok', title: 'Your agents come back after a restart',
-        detail: 'Kosmos starts when you sign in, and your agents come back on their own.' }], attention: 0, unknown: 0, heldClaude: held };
-      await page.route('**/api/machine', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {}));
-      await at(page, '?tab=settings&sec=mac');
-      await page.evaluate(async () => { await refreshMachineRows(); });
-      await page.waitForFunction(() => /Claude Code for your agents/.test((document.getElementById('set-machine') || {}).textContent || ''), null, { timeout: 8000 });
-      await page.$eval('#set-machine', (el) => el.scrollIntoView({ block: 'center' }));
-      await page.mouse.move(1, 1);
-    } })),
+  /* kosmos#10781 slice 3c: the "Claude Code for your agents" row as ok, as attention (a download that keeps failing,
+     which the person can act on) and as "?" (a failure they cannot act on), in the engine's words (heldClaudeShot). */
+  { name: 'settings-claude-held-ok-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
+      detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.' }) },
+  { name: 'settings-claude-held-attention-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
+      detail: 'Needs a look. Kosmos could not get a newer version: the download did not finish. Check this computer\'s internet connection. Your agents keep working on 2.1.353.' }) },
+  { name: 'settings-claude-held-cannot-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'unknown', title: 'Claude Code for your agents',
+      detail: 'Kosmos could not get a newer version: it was not signed by Anthropic. Your agents keep working on 2.1.353.' }) },
   /* kosmos#6254: Settings, This Mac, Phone notifications with the master on and connected, so the per-kind switch
      rows show (needs you, replied, a post naming you, work ready, other room posts), with replied OFF so On and Off
      both appear. Only /api/phone-notify is stubbed, in the shape render-push-718.js uses. */
