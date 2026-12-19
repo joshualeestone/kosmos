@@ -13,13 +13,20 @@ task's conversation after the mark. That first time teaches that a message does 
 replies do not repeat it.
 
 ## Change
-- `server.js`: saidSinceBuilt() counts the sender's "said" rows after the conversation's LAST "built" row, by position
-  (the task's builtAt is not the mark's own time, measured earlier than the built row, and rows in one millisecond
-  cannot be ordered by time). taskReviewHint returns '' when that count is above 1 (the message just recorded counts).
-  A conversation that cannot be read, or has no built row, counts 0, so the line reads as before.
-- Test (`server.task-final-word-6066.test.js`): a message before the mark does not count; the first message since the
-  mark carries the line (control); a later reply from the same agent does not; the task still waits on a review
-  (control that only the once-rule held it back). Mutation (the check removed): the new test goes red.
+- `server.js` onceReviewHint(), at the task message route: the line taskReviewHint gives (which stays a pure test of
+  the task) is passed on only the first time for each key: project, task, the mark's builtAt, what it waits on, and the
+  agent. A new mark, or a wait switched to a review, is a new key and says it again. The key is recorded at the moment
+  the line is said, so two quick messages cannot both miss it. Kept in memory, at most 2000 keys, oldest dropped; a
+  restart forgets and the line is said once more (the safe direction).
+- Tests (`server.task-final-word-6066.test.js`): the first message since the mark carries the line (control), a later
+  reply does not, the task still waits (control); and a wait switched to a review after the agent already wrote still
+  says it once. Mutation (the memory check removed): 2 red.
+
+## Iteration 1 (review)
+The first build counted the agent's messages after the conversation's last "built" row. Two faults: a wait switched
+to a review writes no row at all (tasks.js setBuilt, waitsOnly), so the count anchored on an older mark and the line
+never came; and the count was taken after the deliveries were awaited, so a second quick message made both miss it.
+Replaced by the keyed memory above, which also drops the per-message read of the conversation.
 
 ## Rejected
 - Reached-the-builder (above). Guessing a review from the words (#9515). Rewording only: it already says "If this was
