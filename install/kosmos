@@ -1528,10 +1528,11 @@ token_refused_hint() {   # <token-sent> <board-answer>
 KOSMOS_PROOF_LEFT=""
 # Is $1 a time limit curl's -m takes (digits and dots)? One rule for reading the caller's -m and for rewriting it.
 _kosmos_is_secs() { case "$1" in ''|*[!0-9.]*|.*|*.|*.*.*) return 1 ;; *) return 0 ;; esac; }
-# KOSMOS_CURL_STOP names a file whose existence means "stop now" (kosmos connect's interrupt creates it), checked
+# KOSMOS_CURL_STOP names a file whose existence means "stop now" (_send_secret_body's interrupt creates it, for
+# kosmos connect and kosmos accounts key), checked
 # before the proof's longer steps and once before the request, so later steps are skipped. Not a guarantee on its own:
 # an interrupt just after the last check still lets the request's curl start, and what stops that request is
-# connect removing its --data-binary body file (curl reads it before connecting, and exits 26).
+# _send_secret_body removing its --data-binary body file (curl reads it before connecting, and exits 26).
 _kosmos_stopped() { [ -n "${KOSMOS_CURL_STOP:-}" ] && [ -e "$KOSMOS_CURL_STOP" ]; }
 # KOSMOS_PROOF_DEBUG=1 names the step a refusal came from: on the terminal when there is one (the callers discard
 # stderr, so stderr alone would reach nobody), else on stderr.
@@ -1652,9 +1653,10 @@ kosmos_curl() {
   # it lands inside _kosmos_curl_once) and then re-raises the signal on this subshell, so the command ends exactly as
   # it would without the trap: a plain `exit` would read to the caller as a normal return, and a send the board may
   # already hold would be reported as stopped before anything was sent. Every caller of this path runs it in a
-  # subshell ($(...), a pipe, connect's &), so the trap is that subshell's own and replaces no caller's; a caller in
-  # the main shell must pass _KOSMOS_CURL_ONCE=1 (cli.refused-retry-6968.test.js checks every call). In connect's
-  # background job INT is ignored, so its own stop file and kill of the child end the call through the normal path.
+  # subshell ($(...), a pipe, _send_secret_body's &), so the trap is that subshell's own and replaces no caller's; a
+  # caller in the main shell must pass _KOSMOS_CURL_ONCE=1 (cli.refused-retry-6968.test.js checks every call). In
+  # _send_secret_body's background job INT is ignored, so its own stop file and kill of the child end the call through
+  # the normal path.
   local _me; _me="$(exec /bin/sh -c 'echo $PPID')"   # this subshell's pid: bash 3.2 has no BASHPID
   trap '_kosmos_curl_gone INT' INT; trap '_kosmos_curl_gone TERM' TERM; trap '_kosmos_curl_gone HUP' HUP
   case "${KOSMOS_REFUSED_RETRY_MS:-}" in ''|*[!0-9]*) ;; *) _pause_ms=$((10#${KOSMOS_REFUSED_RETRY_MS:0:6})) ;; esac
@@ -1684,10 +1686,10 @@ kosmos_curl() {
       _args=(${_next[@]+"${_next[@]}"})
     fi
     _try=2
-    # `|| true`: an interrupt that kills the sleep (connect's stop) must not end a set -e subshell before the cleanup.
+    # `|| true`: an interrupt that kills the sleep (a secret send's stop) must not end a set -e subshell before the cleanup.
     sleep "$(LC_ALL=C awk -v p="$_pause_ms" 'BEGIN { printf "%.3f", p / 1000 }')" || true
   done
-  cat "$_outf" || true; cat "$_errf" >&2 || true   # the rm below runs even where set -e is live (connect's job)
+  cat "$_outf" || true; cat "$_errf" >&2 || true   # the rm below runs even where set -e is live (the secret send's job)
   rm -f "$_outf" "$_errf"; [ -z "$_bodyf" ] || rm -f "$_bodyf"
   trap - INT TERM HUP
   return "$_rc"
@@ -5268,17 +5270,6 @@ cmd_accounts() {
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts."; exit 1; fi
 }
 
-# ---- kosmos accounts key     (kosmos#11389 slice 2)
-# A new key on a Gemini or Grok key account that exists (POST /api/accounts/<route>/key), so an account whose key lapsed
-# comes back with its name and its agents. The decisions and words live once, in engine/accountkey.js, which the Windows
-# CLI's verbAccountsKey calls too. A key is the person's: an agent is refused, by the marks cmd_marketplace uses.
-# The key is handled as cmd_connect handles a service token: it comes on standard input only (never an argument, which
-# shell history and process lists keep), goes stdin -> node -> a private (mode 600) file as the request body, and is
-# never a shell variable or an environment variable; it is sent only to a board this command can prove (kosmos#6464:
-# refused with no board token where the proof can run, and on an installed layout whose proof is gone); the request runs
-# in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
-# a maybe (exit 3), since the key may have been saved. (The send could be one helper shared with cmd_connect; that
-# refactor is kosmos#11413, for a change that can run the Mac and Linux CLI tests, as this one could not on Windows.)
 # ---- sending a secret in a request body (kosmos#11413)
 # `kosmos connect` (a service token) and `kosmos accounts key` (a provider API key) both take a secret on stdin and send
 # it in the BODY of a request to the board. Both go through the two helpers below, so the refusals, the private files,
@@ -5311,14 +5302,16 @@ _secret_body_unproven() {
 #   (nothing came) or 4 (too long) having written nothing. The body is then POSTed to <path> as JSON.
 #   <prefix> names the temp files (<prefix>.*, <prefix>-answer.*, <prefix>-stop.*), <noun> the secret ("token"), and
 #   <none-sent> ends the sentences said when nothing was sent ("nothing was sent").
-#   Returns 0 when the request ran: _ssb_rc is kosmos_curl's exit code, _ssb_code the HTTP status (empty if none) and
-#   _ssb_body the answer. Returns 2 when the writer refused (_ssb_wrc is 3 or 4; the caller says its own words), and 1
-#   when it could not start, having said why. Nothing was sent unless it returned 0.
+#   Always returns 0, so the caller runs it as a plain command and `set -e` stays live inside it and in the request's
+#   background job, as before the helper (a call on the left of || would switch -e off for everything it runs). The
+#   outcome is _ssb_status: 0 when the request ran (_ssb_rc is kosmos_curl's exit code, _ssb_code the HTTP status,
+#   empty if none, and _ssb_body the answer); 2 when the writer refused (_ssb_wrc is 3 or 4; the caller says its own
+#   words); 1 when it could not start, having said why. Nothing was sent unless _ssb_status is 0.
 _send_secret_body() {
   local _sb_prefix="$1" _sb_noun="$2" _sb_none="$3" _sb_node="$4" _sb_bt="$5" _sb_secs="$6" _sb_path="$7" _sb_writer="$8"
   shift 8
-  _ssb_rc=0; _ssb_code=""; _ssb_body=""; _ssb_wrc=0
-  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix.XXXXXX")" || { say "We could not make a private file for the $_sb_noun, so $_sb_none."; return 1; }
+  _ssb_status=1; _ssb_rc=0; _ssb_code=""; _ssb_body=""; _ssb_wrc=0
+  local tmp; tmp="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix.XXXXXX")" || { say "We could not make a private file for the $_sb_noun, so $_sb_none."; return 0; }
   # An interrupt must not leave the secret on disk, and must not wait for the door (#4451 review rounds 1 and 2):
   # bash runs a trap only after a FOREGROUND command returns, so the writer and the request below run in the
   # background and are `wait`ed on, which a trap interrupts at once. 128 + the signal's number, by convention.
@@ -5356,11 +5349,11 @@ _send_secret_body() {
   _npid=""
   if [ "$_ssb_wrc" -ne 0 ]; then
     rm -f "$tmp"; trap - INT TERM HUP
-    case "$_ssb_wrc" in 3|4) return 2 ;; esac
+    case "$_ssb_wrc" in 3|4) _ssb_status=2; return 0 ;; esac
     say "We could not hold the $_sb_noun in a private file, so $_sb_none."
-    return 1
+    return 0
   fi
-  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so $_sb_none."; return 1; }
+  _out="$(umask 077; mktemp "${TMPDIR:-/tmp}/$_sb_prefix-answer.XXXXXX")" || { rm -f "$tmp"; trap - INT TERM HUP; say "We could not make a private file for the answer, so $_sb_none."; return 0; }
   _stopd="$(mktemp -d "${TMPDIR:-/tmp}/$_sb_prefix-stop.XXXXXX")" || _stopd=""
   # One line: the background & sits on the kosmos_curl line (#6968 reads each call by its own line). The -w newline is
   # curl's own \n escape, not a shell one, so the request's arguments stay on one line.
@@ -5374,8 +5367,20 @@ _send_secret_body() {
     *$'\n'*) _ssb_code="${_ssb_body##*$'\n'}"; _ssb_body="${_ssb_body%$'\n'*}" ;;
     *) _ssb_code="$_ssb_body"; _ssb_body="" ;;   # only the status line came back, or nothing
   esac
-  return 0
+  _ssb_status=0
 }
+
+# ---- kosmos accounts key     (kosmos#11389 slice 2)
+# A new key on a Gemini or Grok key account that exists (POST /api/accounts/<route>/key), so an account whose key lapsed
+# comes back with its name and its agents. The decisions and words live once, in engine/accountkey.js, which the Windows
+# CLI's verbAccountsKey calls too. A key is the person's: an agent is refused, by the marks cmd_marketplace uses.
+# The key is handled as cmd_connect handles a service token: it comes on standard input only (never an argument, which
+# shell history and process lists keep), goes stdin -> node -> a private (mode 600) file as the request body, and is
+# never a shell variable or an environment variable; it is sent only to a board this command can prove (kosmos#6464:
+# refused with no board token where the proof can run, and on an installed layout whose proof is gone); the request runs
+# in the background with the same interrupt cleanup, so a ^C never leaves the key on disk; and a cut or slow answer is
+# a maybe (exit 3), since the key may have been saved. The proof and the send are the helpers above, shared with
+# cmd_connect (kosmos#11413).
 
 cmd_accounts_key() {
   local _node; _node="$(kosmos_engine_node)" || { say "Kosmos could not find its own runtime to put the key on that account."; exit 1; }
@@ -5418,19 +5423,18 @@ cmd_accounts_key() {
   if [ "$prc" -ne 0 ]; then say "Kosmos gave an answer we could not read about its accounts, so no key was changed."; exit 1; fi
   local _route="${_t%%$'\t'*}" _dir="${_t#*$'\t'}"
   # stdin -> node -> the private file, as the request body. 3: nothing but white space came; 4: too long to be a key.
-  local src=0
   _send_secret_body kosmos-accountkey key "no key was sent" "$_node" "$_bt" 60 "/api/accounts/$_route/key" '
     const { body } = require(process.argv[2]);
     const chunks = []; let total = 0;
     process.stdin.on("data", (d) => { total += d.length; if (total > 4096) process.exit(4); chunks.push(d); }).on("end", () => {
       const k = Buffer.concat(chunks).toString("utf8").trim(); if (!k) process.exit(3);
       require("fs").writeFileSync(process.argv[1], body(process.argv[3], k), { mode: 0o600 });
-    });' "$_mod" "$_dir" || src=$?
-  if [ "$src" -eq 2 ]; then
+    });' "$_mod" "$_dir"
+  if [ "$_ssb_status" -eq 2 ]; then
     if [ "$_ssb_wrc" -eq 3 ]; then _ak_say empty; else _ak_say tooLong; fi
     exit 2
   fi
-  if [ "$src" -ne 0 ]; then exit 1; fi
+  if [ "$_ssb_status" -ne 0 ]; then exit 1; fi
   local prc2="$_ssb_rc" put="$_ssb_body"
   code="$_ssb_code"
   case "$prc2" in 7|96|97|98) say_unreached "put the new key on that account" "$prc2"; exit 1 ;; esac
@@ -5708,14 +5712,13 @@ cmd_connect() {
   local _bt; _bt="$(board_token || true)"
   # kosmos#6464: the service key travels in the BODY, so it goes only to a board this command can prove.
   if _secret_body_unproven "$_bt" "Nothing was sent."; then exit 1; fi
-  local src=0
   _send_secret_body kosmos-connect token "nothing was sent" "$_node" "$_bt" 30 "$route" '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
       const t = s.trim(); if (!t) process.exit(3);
       require("fs").writeFileSync(process.argv[1], JSON.stringify({ token: t }), { mode: 0o600 });
-    });' || src=$?
-  if [ "$src" -eq 2 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
-  if [ "$src" -ne 0 ]; then exit 1; fi
+    });'
+  if [ "$_ssb_status" -eq 2 ]; then say "Nothing to connect: the token on stdin was empty."; exit 2; fi
+  if [ "$_ssb_status" -ne 0 ]; then exit 1; fi
   local rc="$_ssb_rc" body="$_ssb_body"
   # #1765: refused before sending; #9606: 7, refused even on kosmos_curl's second try, says the #6968 passing-problem words
   case "$rc" in 7|96|97|98) say_unreached "connect $shown" "$rc"; exit 1 ;; esac   # the service named, as the Windows connect does

@@ -23,6 +23,13 @@ Card: kosmos#11413 (follow-up from #11389 slice 2a). Owner: Ice Cream Kitty. Unp
   refused send never writes the token to disk at all.
 - `kosmos connect`'s request now also asks curl for the status line (stripped before the answer is read). Its answer
   handling is unchanged.
+- `kosmos connect` with an empty token AND an unproven board now says the board cannot be proven (exit 1) rather than
+  "Nothing to connect" (exit 2): the proof comes first now. `accounts key` already worked this way.
+- `kosmos accounts key` reads "could not reach Kosmos" from a missing status line instead of an empty answer (a
+  status-only answer is no longer read as a body).
+- The helper always returns 0 and reports through `_ssb_status`, so it runs as a plain command and `set -e` stays live
+  inside it and in the request's background job, as it was in both commands before (review round 1: a call on the
+  left of `||` switches `-e` off for everything it runs).
 
 ## Tests
 - `cli.connections-4451.test.js` #6432 pins the writer launch and the traps' order; it now reads them in
