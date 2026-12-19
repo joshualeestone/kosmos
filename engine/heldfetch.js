@@ -51,6 +51,7 @@ const WHY = {
   WONT_RUN: 'does-not-start-here',      // checked, but `claude --version` did not answer on this computer
   WRITE: 'could-not-write',
   LIMIT: 'hold-limit',                  // fetched a newer Claude Code than held, seen for 3 days (slice 3a, overLimit says which)
+  REQUIRED: 'required-update',          // fetched because Anthropic refused the held version (slice 3b, heldclaude required.json)
 };
 
 const parts = (v) => v.split('.').map(Number);
@@ -278,14 +279,29 @@ async function refreshOnce(opts) {
   const curWhole = (() => { try { return Boolean(cur) && require('./runners').isRunnable(path.join(r, cur, 'claude')); } catch { return false; } })();
   const passed = await getSmall(get, opts.url || PASSED_URL, 'follow');   // ours, and it only chooses a version
   let want = passed.text === undefined ? { why: WHY.NO_PASSED, status: passed.status || null } : understand(passed.text);
+  // Slice 3b: Anthropic refused the held version (heldclaude.markRequired). Its agents already run the person's own copy
+  // (the pick), so this refresh fetches one at or above the version asked for, with no 3-day wait: the passed version if
+  // it is high enough, else Claude Code's latest if that is, else the version asked for itself. Once the held version is
+  // at or above it, the record is removed.
+  const need = heldclaude.requiredVersion(r);
+  if (need && cur && VERSION.test(cur) && cmp(cur, need) >= 0) { try { fs.rmSync(path.join(r, 'required.json'), { force: true }); } catch { /* removed by a later refresh */ } }
+  else if (need) {
+    let to = !want.why && cmp(want.version, need) >= 0 ? want.version : null;
+    if (!to) {
+      const latest = await getSmall(get, `${HOST}/latest`);
+      const v = typeof latest.text === 'string' ? latest.text.trim() : '';
+      to = VERSION.test(v) && cmp(v, need) >= 0 ? v : need;
+    }
+    want = { version: to, required: true, passed: want.why ? null : want.version, ...(want.why ? { passedWhy: want.why } : {}) };
+  }
   if (want.why) {
     // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
     const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, stuck) : null;
     if (!newest) return note(r, { done: false, ...want }, now);
     want = { version: newest, limit: true, passedWhy: want.why };
   }
-  const passedVersion = want.limit ? null : want.version;   // read before the limit can replace want below
-  if (!want.limit && cur && cmp(want.version, cur) <= 0) {
+  const passedVersion = want.limit ? null : want.required ? want.passed : want.version;   // read before the limit can replace want below
+  if (!want.limit && !want.required && cur && cmp(want.version, cur) <= 0) {
     if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     if (curWhole) {
       const newest = await overLimit(get, r, cur, now, stuck);
@@ -296,7 +312,7 @@ async function refreshOnce(opts) {
   // After a refresh that failed (whatever it was fetching), a passed version must not hold the board for ever: the
   // limit still applies.
   // A held program whose repair failed is rescued the same way (repair is still tried first).
-  if (!want.limit && cur && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
+  if (!want.limit && !want.required && cur && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
     const newest = await overLimit(get, r, cur, now, stuck);
     // Only when it helps: the limit's version is above the passed one, or the passed one failed last time or is waiting
     // out its day (a pulled passed version above latest must not hold the board either).
@@ -332,6 +348,7 @@ async function refreshOnce(opts) {
     else { fs.renameSync(tmp, dest); tmp = null; }
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
     prune(r, [want.version, ...(cur ? [cur] : [])]);
+    if (want.required) return note(r, { done: true, why: WHY.REQUIRED, version: want.version, was: cur || null, required: need, passed: passedVersion, ...(want.passedWhy ? { passedWhy: want.passedWhy } : {}) }, now);
     if (want.limit) return note(r, { done: true, why: WHY.LIMIT, version: want.version, was: cur, passed: passedVersion, ...(want.passedWhy ? { passedWhy: want.passedWhy } : {}) }, now);
     return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null, repaired: want.version === cur }, now);
   } catch {
