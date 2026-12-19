@@ -3605,11 +3605,11 @@ const SCREENS = [
     await page.$eval('[data-start-at-sign-in]', (el) => el.closest('.setrow').scrollIntoView({ block: 'center' }));
     await page.mouse.move(1, 1);
   } },
-  /* kosmos#10781 slice 3c: the "Claude Code for your agents" row as ok, as attention (a download that keeps failing,
-     which the person can act on) and as "?" (a failure they cannot act on), in the engine's words (heldClaudeShot). */
   /* kosmos#10781 slice 4b: the row while the hold is off, as on every board until a person turns it on: the switch, off. */
   { name: 'settings-claude-held-off-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
       detail: 'Your agents use your own copy of Claude Code.', hold: { on: false } }) },
+  /* kosmos#10781 slice 3c: the "Claude Code for your agents" row as ok, as attention (a download that keeps failing,
+     which the person can act on) and as "?" (a failure they cannot act on), in the engine's words (heldClaudeShot). */
   { name: 'settings-claude-held-ok-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'ok', title: 'Claude Code for your agents',
       detail: 'Kosmos keeps its own copy of Claude Code for your agents, now version 2.1.362. Yours is left alone.', hold: { on: true } }) },
   { name: 'settings-claude-held-attention-10781', owner: 'Angel', noServiceWorker: true, go: heldClaudeShot({ key: 'claude-held', state: 'attention', title: 'Claude Code for your agents',
