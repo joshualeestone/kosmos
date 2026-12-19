@@ -81,26 +81,24 @@ function cmp(a, b) {
    prints the lines below and exits with code 1 (measured on Claude Code 1.0.100's source; 2.1.353 carries the same
    words). A held copy would then be started again and refused again, for as long as the hold lasts. So, when the
    agent's pane-died hook kept its screen (bin/agent-supervisor.sh arm_death_record; a start whose hook never ran keeps
-   none, and is not caught), the next start hands it to `required`, which records the version asked for; the pick then starts the person's
-   own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
+   none, and is not caught), the next start hands it to `required`, which records the version asked for; the pick
+   then starts the person's own copy instead, and the next refresh fetches one at or above it (engine/heldfetch.js).
      It looks like your version of Claude Code (2.1.353) needs an update.
      A newer version (2.1.360 or higher) is required to continue.
    Only this wording: an organisation's own minimum or maximum (requiredMinimumVersion, "required by your organization")
    is a policy that moving up could break, so it is not read here. The refusal must be the last thing on the screen
    (its lines among the last TAIL non-blank ones), and when `held` is given the version it names must be that one, so
    the same words shown by the agent's own work (a diff, a test, this file) do not count. */
-const REFUSED = /needs an update\. A newer version \((\d+\.\d+\.\d+) or higher\) is required to continue/;   // Claude Code's three-part versions, as heldfetch fetches
+const REFUSED = /version of Claude Code \((\d+\.\d+\.\d+)\) needs an update\. A newer version \((\d+\.\d+\.\d+) or higher\) is required to continue/g;
 const TAIL = 12;
 function screenRequires(text, held) {
   const lines = String(text == null ? '' : text).split('\n').filter((l) => l.trim());
   const flat = lines.slice(-TAIL).join(' ').replace(/\s+/g, ' ');   // the refusal is several lines; tmux -J has joined wrapped ones
-  const m = flat.match(REFUSED);
-  if (!m) return null;
-  if (held !== undefined) {
-    const named = flat.match(/version of Claude Code \((\d+\.\d+\.\d+)\) needs an update\./);
-    if (!named || named[1] !== held) return null;
-  }
-  return cmp(m[1], held || '0') > 0 ? m[1] : null;   // an ask at or below the version refused is not an ask
+  const all = [...flat.matchAll(REFUSED)];
+  if (!all.length) return null;
+  const [, named, ask] = all[all.length - 1];   // the last refusal, its named and asked versions from the same message
+  if (held !== undefined && named !== held) return null;
+  return cmp(ask, held || '0') > 0 ? ask : null;
 }
 const THREE = /^\d{1,4}\.\d{1,4}\.\d{1,5}$/;   // heldfetch's VERSION: the only shape it can fetch
 /* The version Anthropic last asked for, or null (none, unreadable, or not a three-part version). */

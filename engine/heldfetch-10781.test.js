@@ -623,3 +623,16 @@ test('#10781 3b: an ask above Claude Code\'s readable latest with no manifest is
   assert.deepEqual([k.why, k.version], [hf.WHY.NO_MANIFEST, '2.1.360'], 'CONTROL: the ask itself was not offered');
   assert.equal(held.requiredVersion(real), '2.1.360', 'with latest unreadable, an ask not offered yet is kept');
 });
+
+test('#10781 3b: a higher ask recorded while a refresh runs survives that refresh\'s drop', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.353', versions: ['2.1.353'] });
+  held.markRequired(r, '999.0.0');
+  const s = stand({ latest: '2.1.362', passed: { version: '2.1.353' }, manifestStatus: 404 });
+  const get = async (url, o) => {
+    if (url.endsWith('/999.0.0/manifest.json')) held.markRequired(r, '999.1.0');   // a supervisor, mid-refresh
+    return s.get(url, o);
+  };
+  const out = await refresh(r, { get });
+  assert.deepEqual([out.why, out.version], [hf.WHY.NO_MANIFEST, '999.0.0'], 'CONTROL: the drop path was taken');
+  assert.equal(held.requiredVersion(r), '999.1.0');
+});
