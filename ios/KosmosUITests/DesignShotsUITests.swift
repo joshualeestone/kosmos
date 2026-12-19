@@ -117,7 +117,10 @@ final class DesignShotsUITests: XCTestCase {
             let posted = app.collectionViews["chat-list-uikit"].descendants(matching: .any)
                 .matching(NSPredicate(format: "label CONTAINS %@", "/giphy")).firstMatch
             XCTAssertFalse(posted.exists, "the command was posted as a message")
-            Thread.sleep(forTimeInterval: 1.0)
+            // The chat's blank check reports within about 2 s of its last row leaving (Board.diagCheckWaits, then blankConfirm):
+            // the preview and the keyboard leave the list no room for a row, which is not a blank (12-18's shot showed it as one).
+            Thread.sleep(forTimeInterval: 3.0)
+            XCTAssertFalse(app.buttons["chat-diag-dismiss"].exists, "the open preview was reported as a chat that did not draw")
             keep(app, "11478-giphy-preview", dark: dark)
             app.terminate()
         }
