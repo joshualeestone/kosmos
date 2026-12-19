@@ -877,8 +877,6 @@ object Agents {
 
     /** kosmos#10105: the notification ask's key, in its own space beside the rows' and the banner's. */
     const val notifyAskKey = "ask:notifications"
-    /** kosmos#11485: the failed mute save's note, above the list. */
-    const val muteNoteKey = "note:mute"
 
     /**
      * Whether a tab press drives the board's own tab (AppTabs.pressScript) on the WebView, judged on the state before the
@@ -913,9 +911,11 @@ object Agents {
         return names.map { it as String }.toSet()
     }
 
-    /** The words when a mute does not save, by the board's answer: the iPhone's BoardLogic.muteFailure, word for word. */
+    /** The words when a mute does not save, by the board's answer: the iPhone's BoardLogic.muteFailure, word for word,
+     *  plus a 401 (signed out, or no session to send), which retrying cannot mend. */
     fun muteFailure(muted: Boolean, status: Int, body: Map<String, Any?>?): String {
         val error = body?.get("error") as? String
+        if (status == 401) return "This computer has signed you out. Sign in again, then try.
         if (status == 400 && error == "too many muted agents") return "That could not be saved: 500 agents are muted already. Unmute one first."
         if (status == 500) return "Notifications cannot be changed right now: Kosmos cannot read or save its list of muted agents."
         if (status == 404 || status == 405) return "This computer's Kosmos cannot mute an agent yet. Update Kosmos on it, then try again."
@@ -925,7 +925,7 @@ object Agents {
     /** The press: shows [want] at once and marks the save in the air. null when one for this agent is already in the
      *  air, or no list is shown (nothing to save against). */
     fun muteStarted(state: TabState, session: String, want: Boolean, now: Long): TabState? {
-        if (state.listMac == null || session in state.muting) return null
+        if (state.listMac == null || !isAgentSession(session) || session in state.muting) return null
         val id = state.muteSeq + 1
         return state.copy(muting = state.muting + (session to id), muteSeq = id,
             muteHeld = state.muteHeld + (session to MuteHold(want, now)), muteNote = state.muteNote?.takeIf { it.session != session })

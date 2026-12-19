@@ -118,7 +118,8 @@ class AgentsPoller(
             if (_state.compareAndSet(before, started)) break
         }
         val reply = try {
-            guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } }
+            // No request means no session to send (the session name was checked at the press): answered as signed out.
+            guarded { Agents.muteRequest(mac, cookie(mac), session, want)?.let { status(it) } ?: BoardReply(401, null) }
         } catch (e: CancellationException) {
             // The save's caller went away mid-save, so the outcome is unknown: the save ends, and the next read drops its
             // hold once it is old (Agents.pruneMuteHolds), after which the row decides.
