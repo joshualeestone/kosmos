@@ -20,6 +20,14 @@
       "icon": "shield",
       "title": "Claude agents recover after signing in",
       "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem the next time they answer."
+    },
+    {
+      "icon": "shield",
+      "title": "Choose which Claude Code your agents run",
+      "line": "Your agents can use a copy Kosmos keeps, so new versions usually wait until checked. It is in Settings, Computer.",
+      "platforms": [
+        "mac"
+      ]
     }
   ]
 }

@@ -6164,6 +6164,15 @@
       "rank": 4,
       "since": "0.8.67",
       "status": "pending"
+    },
+    {
+      "title": "Choose which Claude Code your agents run",
+      "line": "Your agents can use a copy Kosmos keeps, so new versions usually wait until checked. It is in Settings, Computer.",
+      "icon": "shield",
+      "rank": 5,
+      "since": "0.8.67",
+      "status": "pending",
+      "platforms": ["mac"]
     }
   ],
   "lastProdWin": "0.8.66",
