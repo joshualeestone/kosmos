@@ -4921,36 +4921,37 @@ function waitingSinceFrom(waitReport, cardState, nowMs = Date.now()) {
 
 /**
  * kosmos#11534: when a wait read off the SCREEN began, for a Claude agent stopped on a permission or question prompt it
- * never reported (so waitingSinceFrom has no askedAt). Such a prompt is a tool call the main thread made and has no
- * result for yet; the wait began at the newest main-thread entry (that call, or the result of an earlier call in the
- * same turn), since nothing is written while it waits. Null when no tool call is pending (a menu the person opened
- * over a finished turn, or a question asked in prose), when a time is unreadable or ahead of the clock. Sub-agent
- * (isSidechain) entries are not the main thread's and are skipped. Pure over the text.
+ * never reported (so waitingSinceFrom has no askedAt). Such a prompt belongs to a tool call the main thread made and has
+ * no result for yet. The answer is the time of the OLDEST such call in the current turn: every prompt shows at or after
+ * its own call, and calls can run side by side, so the oldest pending call is never later than the prompt on screen.
+ * Null unless the newest main-thread entry is a tool call or a tool result (a turn that ended in a reply or a prompt
+ * from the person has no prompt of its own), and null when nothing is pending or a time is unreadable or ahead of the
+ * clock. Sub-agent (isSidechain) entries are skipped. Pure over the text.
  */
 function screenWaitStartFrom(tailText, nowMs = Date.now()) {
   const lines = String(tailText == null ? '' : tailText).split('\n');
   const answered = new Set();
-  let newest = null;
+  let first = true;
+  let oldest = null;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     if (!lines[i].includes('"assistant"') && !lines[i].includes('"user"')) continue;
     let e;
     try { e = JSON.parse(lines[i]); } catch { continue; }   // the tail's first line can be cut
     if (!e || (e.type !== 'assistant' && e.type !== 'user') || e.isSidechain === true) continue;
-    const content = e.message && Array.isArray(e.message.content) ? e.message.content : null;
-    if (newest === null) {
+    const content = e.message && Array.isArray(e.message.content) ? e.message.content : [];
+    const calls = e.type === 'assistant' ? content.filter((c) => c && c.type === 'tool_use') : [];
+    const results = e.type === 'user' ? content.filter((c) => c && c.type === 'tool_result') : [];
+    if (e.type === 'user' && !results.length) break;          // a prompt from the person: the turn began here
+    if (first && !calls.length && !results.length) return null;   // the turn ended in a reply
+    first = false;
+    for (const c of results) answered.add(c.tool_use_id);
+    if (calls.some((c) => !answered.has(c.id))) {
       const at = typeof e.timestamp === 'string' ? Date.parse(e.timestamp) : NaN;
-      if (!Number.isFinite(at) || at > nowMs) return null;
-      newest = new Date(at).toISOString();
+      if (!Number.isFinite(at)) return null;
+      oldest = at;
     }
-    if (e.type === 'user') {
-      const results = content ? content.filter((c) => c && c.type === 'tool_result') : [];
-      if (!results.length) return null;   // a prompt from the person: the turn began here with no call pending
-      for (const c of results) answered.add(c.tool_use_id);
-      continue;
-    }
-    if (content && content.some((c) => c && c.type === 'tool_use' && !answered.has(c.id))) return newest;
   }
-  return null;
+  return oldest !== null && oldest <= nowMs ? new Date(oldest).toISOString() : null;
 }
 
 const SCREEN_WAIT_TAIL_BYTES = 256 * 1024;
@@ -4960,7 +4961,11 @@ const SCREEN_WAIT_READ_MAX = 200;   // a bound on that map: the oldest entry goe
 /** kosmos#11534: screenWaitStartFrom over the tail of this agent's own transcript (transcriptFor), or null. */
 function screenWaitStart(agentName, exactSession, nowMs = Date.now()) {
   let file = null;
-  try { file = transcriptFor(agentName, exactSession); } catch { file = null; }
+  /* The registry's own session when it names one: before a new session writes its first entry, the folder fallback
+     would hand back the previous session's file. With no registry (an install that keeps none), the folder. */
+  try {
+    file = sessionIdsFor(agentName, exactSession).length ? transcriptForSession(agentName, exactSession) : transcriptFor(agentName, exactSession);
+  } catch { file = null; }
   if (!file) return null;
   let st;
   try { st = fs.statSync(file); } catch { return null; }
@@ -12255,12 +12260,12 @@ function snapshot() {
       activeWhileWaiting = activeWhileWaitingFrom(status.state, fresh, waitReport.found === true ? Date.parse(waitReport.at || '') : NaN);
       waitingSince = waitingSinceFrom(waitReport, status.state, now);
       /* kosmos#11534: a prompt on the screen now that the agent never reported is dated from its Claude transcript
-         (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Not a
-         dialog with a reason (the trust or a consent dialog), which a session shows before it writes anything. The age
+         (screenWaitStart, which answers only while a tool call is pending), so it shows how long it has waited. Only
+         the screens worded as a question or an approval; the trust and consent dialogs have their own words. The age
          shows only on a tick whose screen was read, not on a held reading. */
       if (waitingSince === null && tied && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane && !isMusePane
         && status.state === STATE.NEEDS_YOU && scrapedStatus.state === STATE.NEEDS_YOU && scrapedNow
-        && !scrapedStatus.reason && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
+        && (scrapedStatus.because === APPROVAL_WAITING || scrapedStatus.because === ASKING_GENERIC)) {
         waitingSince = screenWaitStart(pane.name, pane.session, now);
       }
     }
@@ -12897,7 +12902,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   BACKGROUND_AGENT_WAIT,   // kosmos#10775: its test checks it matches what the old two-run form matched
   trimEndFrame,   // kosmos#10775: its test checks it cuts what `[\s│]+$` cut
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
-  waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
+  waitingSinceFrom,   // kosmos#5942: a card's waitingSince from the self-report's askedAt (#5943)
   screenWaitStartFrom, screenWaitStart,   // kosmos#11534: a screen-read question's start, from the transcript
   waitingTotal,   // #3996: the Dock badge's number
   waitingBadgeOn, // #4025: the switch for it

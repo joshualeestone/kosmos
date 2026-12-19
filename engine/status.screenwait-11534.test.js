@@ -1,7 +1,7 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11534: a question an agent never reported, read off its screen (a permission or confirmation question),
-   carries waitingSince from its Claude transcript's last assistant entry, so its age shows wherever questions do. */
+   carries waitingSince from its Claude transcript's oldest pending tool call in the turn, so its age shows wherever questions do. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,10 +52,19 @@ test('kosmos#11534 screenWaitStartFrom: a pending tool call dates the wait; a fi
     'the call was answered and nothing else is pending');
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), reply(ASKED)]), now), null, 'a question in prose: no call pending');
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z')]), now), null, 'a prompt alone');
-  // Two calls in one turn: the second prompt shows after the first is answered, so its wait starts at that result.
-  const second = [prompt('2026-12-17T09:14:00.000Z'), line({ type: 'assistant', timestamp: ASKED, message: { content: [
-    { type: 'tool_use', id: 'a', name: 'Bash' }, { type: 'tool_use', id: 'b', name: 'Bash' }] } }), result('2026-12-17T11:00:00.000Z', 'a')];
-  assert.equal(status.screenWaitStartFrom(text(second), now), '2026-12-17T11:00:00.000Z', "the second prompt's wait, not the first's");
+  // Claude Code writes one entry per block. Two calls side by side; the second's prompt shows after the first returns,
+  // or (in parallel) while it still runs. Either way the oldest pending call is never later than the prompt.
+  const pair = [prompt('2026-12-17T09:14:00.000Z'), line({ type: 'assistant', timestamp: '2026-12-17T09:14:30.000Z', message: { content: [{ type: 'text', text: 'Running both.' }] } }),
+    call(ASKED, 'a'), call('2026-12-17T09:15:01.000Z', 'b'), result('2026-12-17T11:00:00.000Z', 'a')];
+  assert.equal(status.screenWaitStartFrom(text(pair), now), '2026-12-17T09:15:01.000Z', "b's own call, not a's later result");
+  assert.equal(status.screenWaitStartFrom(text(pair.slice(0, 4)), now), ASKED, 'both pending: the older call');
+  // A call refused or interrupted gets an error result and a closing text: the turn ended.
+  assert.equal(status.screenWaitStartFrom(text([...WAITING,
+    line({ type: 'user', timestamp: '2026-12-17T09:20:00.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true }] } }),
+    line({ type: 'user', timestamp: '2026-12-17T09:20:00.100Z', message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } })]), now), null);
+  // An orphan call (a crash) under a later turn or a closing reply: a menu opened now is not that wait.
+  assert.equal(status.screenWaitStartFrom(text([...WAITING, prompt('2026-12-17T10:00:00.000Z'), reply('2026-12-17T10:01:00.000Z')]), now), null);
+  assert.equal(status.screenWaitStartFrom(text([...WAITING, reply('2026-12-17T10:01:00.000Z')]), now), null, 'a reply after an orphan call ends the turn');
   // A sub-agent's entries are not the main thread's.
   assert.equal(status.screenWaitStartFrom(text([...WAITING, line({ type: 'assistant', isSidechain: true, timestamp: '2026-12-18T01:00:00.000Z', message: { content: [{ type: 'text', text: 'x' }] } })]), now), ASKED);
   assert.equal(status.screenWaitStartFrom(text([prompt('2026-12-17T09:14:00.000Z'), call('2026-12-19T15:00:30Z', 't1')]), now), null, 'ahead of the clock');
@@ -80,10 +89,9 @@ test('kosmos#11534: a pane card asking a question it never reported carries the 
 test('kosmos#11534 CONTROLS: no transcript, or a card that is not asking, carries no time', () => {
   plantTranscript('swidle-discord', WAITING);
   const cards = cardsFor([fleet.agent('swnofile', { state: 'needs_you' }), fleet.agent('swidle', { state: 'idle' })]);
-  const again = cards;
   assert.equal(cards.find((c) => c.sessionName === 'swnofile').state, 'needs_you');
   assert.equal(cards.find((c) => c.sessionName === 'swnofile').waitingSince, null, 'no transcript: no age, never "just now"');
-  assert.equal(again.find((c) => c.sessionName === 'swidle').waitingSince, null, 'idle: not waiting, no time');
+  assert.equal(cards.find((c) => c.sessionName === 'swidle').waitingSince, null, 'idle: not waiting, no time');
 });
 
 test("kosmos#11534: an agent's own report still dates its question; the transcript is not read over it", () => {
@@ -140,6 +148,15 @@ test('kosmos#11534: a menu opened over a finished turn is not dated from its las
   assert.equal(card.state, 'needs_you', 'PRE-CONTROL: the menu reads as asking');
   assert.equal(card.because, 'it is asking you something', 'PRE-CONTROL: in the same words as a question menu');
   assert.equal(card.waitingSince, null);
+});
+
+test("kosmos#11534: a new session with no file yet is not dated from the previous session's file", () => {
+  plantTranscript('swfresh-discord', WAITING);   // the previous session, stopped on a prompt
+  const reg = path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'agent-registry', 'swfresh-discord_0.0.json');
+  fs.writeFileSync(reg, JSON.stringify({ session_name: 'swfresh-discord', session_id: 'sess-new' }));
+  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), null);
+  fs.writeFileSync(reg, JSON.stringify({ session_name: 'swfresh-discord', session_id: 'sess-swfresh-discord' }));
+  assert.equal(status.screenWaitStart('swfresh', 'swfresh-discord', Date.parse('2026-12-19T15:00:00Z')), ASKED, 'CONTROL: its own file is read');
 });
 
 test('kosmos#11534: the transcript is read again only when it changes', () => {
