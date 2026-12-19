@@ -457,6 +457,12 @@ test('#11514 item 1: after a relaunch, a try that failed there with no line is a
     const r = failSummary(hungLog(A) + MARK + '\n' + after, { relaunchedTests: A, launch1: hung, noBundle: true });
     assert.ok(r.out.includes('APP DID NOT LAUNCH ' + A), name + ': ' + r.out.join('\n'));
   }
+  // Review 6: a relaunch with no allowance stop anywhere: a try killed after its launch-timeout line (no result line)
+  // gives an extra line, which must not cover a crashed try beside it.
+  const plainLog = neverLaunched(A) + MARK + '\n' + [tc(A, 'started'), err(A, LAUNCH)].join('\n') + '\n' + crashed;
+  assert.ok(!failSummary(plainLog, { relaunchedTests: A, bundle: bundleFor(A, [{ words: LAUNCH }, { words: LAUNCH }]) }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
+  // Its control: launch failures after the mark, no allowance stop, are named.
+  assert.ok(failSummary(neverLaunched(A) + MARK + '\n' + neverLaunched(A), { relaunchedTests: A }).out.includes('APP DID NOT LAUNCH ' + A));
   // Review 4: a relaunch bundle that says launch failure does not cover a try the log shows crashing.
   assert.ok(!failSummary(hungLog(A) + MARK + '\n' + crashed, { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) })
     .out.some((l) => l.includes('APP DID NOT LAUNCH')));
@@ -510,6 +516,7 @@ test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, an
     const r = run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, hang: h, env: { UI_SAMPLE_XCRESULT_LIMIT: '3' } });
     const took = Date.now() - t0;
     assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', h + ': ' + r.out.join('\n'));
+    // 15 s sits between the limit (3 s) and the fake's hang (sleep 20 in FAKE_XCRUN): keep the hang above it.
     assert.ok(took < 15000, h + ': took ' + took + ' ms: the limit did not stop it');
   }
   // Review 5: after one read runs out of time, the next red test reads nothing (one hanging read, not one per test).
