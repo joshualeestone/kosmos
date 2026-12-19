@@ -264,10 +264,17 @@ async function rolesStub11471(page) {
     const body = await resp.json();
     const have = new Set((body.roles || []).map((x) => x.key));
     body.roles = (body.roles || []).concat(extra.filter((x) => !have.has(x.key)).map((x) => ({ ...x, instructions: '' })));
+    body.catalogue = { ...body.catalogue, loaded: true };   // this board downloaded nothing, and the page rightly says so when told
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
   });
 }
+/* A store picture with a message on it ("could not load") is not the design: the shot fails instead. */
 async function store11471(page, at) {
+  await store11471At(page, at);
+  const said = await page.evaluate(() => { const m = document.getElementById('mk-msg'); return m.offsetParent ? m.textContent : ''; });
+  if (said) throw new Error('store11471: the store shows a message: ' + said);
+}
+async function store11471At(page, at) {
   await rolesStub11471(page);
   await marketOpen11093(page);
   await page.waitForFunction(() => typeof ROLES !== 'undefined' && ROLES && ROLES.length > 100, null, { timeout: 8000 });
