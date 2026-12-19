@@ -499,14 +499,17 @@ extension Board {
         }
         var stands: [String: String] = [:]
         for (id, root) in roots { stands[root] = later(id, stands[root]) }
-        var was: [String: String] = [:]
-        if unread { for r in before ?? [] { if let by = r.replacedBy { was[r.id] = by } } }
+        var was: [String: String] = [:], wasSent: [String: String] = [:]
+        if unread { for r in before ?? [] { if let by = r.replacedBy { was[r.id] = by }; if let by = r.replacedBySent { wasSent[r.id] = by } } }
         var marked = rows.map { r -> RoomRow in
             guard r.kind == .post else { return r }
             var out = r
+            // Review 2: an ok:false copy of a post may lack the board's word; the one held before is kept, so the next good
+            // read still has it (the mark alone would be worked out again without it).
+            if unread { out.replacedBySent = later(out.replacedBySent, wasSent[r.id]) }
             // The post the board named is not held, but a later one of the same agent's corrects it: that one stands (Android's
             // rule too), and the board's word stays as the link to it.
-            let next = r.replacedBySent.flatMap { by in posts[by] == nil ? r.from.flatMap { stands[by + "|" + $0] } : nil }
+            let next = out.replacedBySent.flatMap { by in posts[by] == nil ? r.from.flatMap { stands[by + "|" + $0] } : nil }
             if !unread, next == nil, let by = r.replacedBySent, posts[by] == nil, newest || postNumber(by) <= top { out.replacedBySent = nil }
             let found = roots[r.id].flatMap { stands[$0] }.flatMap { $0 == r.id ? nil : $0 }
             out.replacedBy = later(later(later(found, next), out.replacedBySent), was[r.id])
