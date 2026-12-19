@@ -3872,7 +3872,7 @@ test('the settings screen renders the engine\'s three answers', () => {
   })();
   const chkRow = pageFunction('chkRow', constLine('CHK_CLASS') + constLine('CHK_MARK') + escSlice);
   assert.match(chkRow({ state: 'ok', title: 'T', detail: 'D' }), /class="chk ok"/);
-  assert.match(chkRow({ state: 'attention', title: 'T', detail: 'D' }), /class="chk att"/);
+  assert.match(chkRow({ state: 'attention', title: 'T', detail: 'D' }), /class="chk chk-att"/);
   assert.match(chkRow({ state: 'unknown', title: 'T', detail: 'D' }), /class="chk unk"/);
   assert.match(chkRow({ state: 'martian', title: 'T', detail: 'D' }), /class="chk unk"/,
     'an unrecognised check state must degrade to could-not-check, never to fine');
