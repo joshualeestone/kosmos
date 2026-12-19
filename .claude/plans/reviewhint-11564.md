@@ -14,8 +14,9 @@ replies do not repeat it.
 
 ## Change
 - `server.js` onceReviewHint(), at the task message route: the line taskReviewHint gives (which stays a pure test of
-  the task) is passed on only the first time for each key: project, task, the mark's builtAt, what it waits on, and the
-  agent. A new mark, or a wait switched to a review, is a new key and says it again. The key is recorded at the moment
+  the task) is passed on only the first time for each key: project, task, the mark's builtAt and the agent. A new mark
+  is a new key and says it again; nothing is recorded before a review is waited on, so a wait switched to a review is
+  told the first time too. The key is recorded at the moment
   the line is said, so two quick messages cannot both miss it. Kept in memory, at most 2000 keys, oldest dropped; a
   restart forgets and the line is said once more (the safe direction).
 - Tests (`server.task-final-word-6066.test.js`): the first message since the mark carries the line (control), a later
@@ -34,6 +35,12 @@ Replaced by the keyed memory above, which also drops the per-message read of the
 - Deferred: the key is spent when the line is built, even if the sender never reads the answer. A send that fails
   before the answer still throws first; the rest is the weakest premise below.
 - Taken: the comment rewrapped; a Set in place of a Map whose values were never read; a test comment corrected.
+
+## Iteration 3 (review)
+- What the task waits on is out of the key: a key is recorded only when the line is said, which is only while a review
+  is waited on, so the term was always the same. The comment now says why a switched wait is told.
+- Added: a new built mark says it again to an agent that already heard it (red if the mark time leaves the key).
+- The comment says the key is spent whatever happened to the delivery.
 
 ## Rejected
 - Reached-the-builder (above). Guessing a review from the words (#9515). Rewording only: it already says "If this was

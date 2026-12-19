@@ -8887,15 +8887,16 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
 
 /* kosmos#11564: the task message route says the review hint below (taskReviewHint, a pure test of the task) once per
    agent per built mark. The first time an agent writes after the mark it learns that a message does not record an
-   acceptance; its later replies, often to a colleague rather than a review, do not repeat it. Keyed on the mark as it
-   stands (its time and what it waits on, so a new mark, or a wait switched to a review, says it again) and the agent,
-   and recorded at the moment it is said, so two quick messages cannot both miss it. A restart forgets, and the line is
-   said once more: the safe direction. At most REVIEW_HINT_SAID_MAX keys, the oldest dropped first. */
+   acceptance; its later replies, often to a colleague rather than a review, do not repeat it. Keyed on the project,
+   the task, the mark's time and the agent, and recorded only when the line is said. A new mark has a new time, so it
+   is said again. The key is spent once the answer carries the line, whatever happened to the delivery: the agent
+   reads its answer either way. A restart forgets, and the line is said once more: the safe direction. At most
+   REVIEW_HINT_SAID_MAX keys, the oldest dropped first. */
 const REVIEW_HINT_SAID_MAX = 2000;
 const reviewHintSaid = new Set();
 function onceReviewHint(projectId, t, line, senderName) {
   if (!line) return '';
-  const key = [String(projectId), String(t.number), String(t.builtAt || ''), String(t.builtWaitingOn || ''), String(senderName).toLowerCase()].join('\u0000');
+  const key = [String(projectId), String(t.number), String(t.builtAt || ''), String(senderName).toLowerCase()].join('\u0000');
   if (reviewHintSaid.has(key)) return '';
   reviewHintSaid.add(key);
   while (reviewHintSaid.size > REVIEW_HINT_SAID_MAX) reviewHintSaid.delete(reviewHintSaid.values().next().value);
