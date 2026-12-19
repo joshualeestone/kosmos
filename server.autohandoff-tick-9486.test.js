@@ -124,9 +124,11 @@ test('kosmos#11532: tell runs once per climb on the first prompt, delivered or n
   const tell = (session, name, fill) => { told.push({ session, name, fill }); return 1; };   // 1: one room took it
   const bands = new Map();
   const climb = new Map();
-  const lost = harness([card('a', 86)], new Error('tmux'));
-  await tick(bands, new Map(), lost.read, lost.fresh, ON, lost.send, tell, climb);
-  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 86 }], 'a first prompt that reached nothing told nobody');
+  const lost = harness([card('a', 85)], [card('a', 86)]);
+  const busy = (session, text, roster) => { lost.seen.sent.push({ session, roster }); return { state: chat.DELIVERY.COULD_NOT, because: 'busy' }; };
+  await tick(bands, new Map(), lost.read, lost.fresh, ON, busy, tell, climb);
+  assert.equal(lost.seen.sent.length, 1, 'control: the prompt was tried and held');
+  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 86 }], 'a held first prompt told nobody, or not with the fresh fill');
   const retry = harness([card('a', 87)], [card('a', 87)]);
   await tick(bands, new Map(), retry.read, retry.fresh, ON, retry.send, tell, climb);
   assert.equal(retry.seen.sent.length, 1, 'the retry was not sent (control: the tick ran)');
@@ -174,6 +176,21 @@ test('kosmos#11532: an agent the fresh reading no longer lists is not told, by i
   await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, (session) => { calls.push(session); return 1; }, climb);
   assert.deepEqual(calls, [S.b], 'a note went out for an agent removed since the reading (control: b was told)');
   assert.equal(climb.has(S.a), false);
+});
+
+test('kosmos#11532: a failed fresh read or an unreadable fill tells nobody, as it sends nothing', async () => {
+  const calls = [];
+  const tell = (session) => { calls.push(session); return 1; };
+  const climb = new Map();
+  const failed = harness([card('a', 90)], new Error('tmux'));
+  await tick(new Map(), new Map(), failed.read, failed.fresh, ON, failed.send, tell, climb);
+  const unread = Object.assign({}, card('b', 0), { context: { percent: null } });
+  const blank = harness([card('b', 92)], [unread]);
+  await tick(new Map(), new Map(), blank.read, blank.fresh, ON, blank.send, tell, climb);
+  assert.equal(failed.seen.fresh + blank.seen.fresh, 2, 'control: both ticks read fresh');
+  assert.equal(failed.seen.sent.length + blank.seen.sent.length, 0, 'control: neither prompt was sent');
+  assert.deepEqual(calls, [], 'a note went out on a reading that could not confirm the fill');
+  assert.equal(climb.size, 0, 'an untold climb was kept as told');
 });
 
 test('kosmos#11532: the tick defaults to the real tell and its own told map', () => {

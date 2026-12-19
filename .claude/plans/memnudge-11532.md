@@ -16,8 +16,11 @@ coordinator) unless they open that agent's page.
 On auto-save's first handoff prompt of a climb, whatever its delivery said, Kosmos posts one note, in its own voice
 (messages.roomNote), in every project room the agent is on:
 
-> Dana's memory is 86% full. To restart it with a handoff before it summarises its older context, open Dana's page,
-> choose AI Settings, press Restart under Fresh start, then "Write a handoff, then restart".
+> Dana's memory is 86% full. To restart it with a handoff before it summarises its older context, open Dana's page on
+> the board in a browser, choose AI Settings, press Restart under Fresh start, then "Write a handoff, then restart".
+
+"On the board in a browser": the iPhone app's restart dialog has no handoff choice, so its Restart would lose the
+context the note is about (recorded on kosmos#11535).
 
 The page opens on its direct conversation; Fresh start is in AI Settings (as chat.js's "Restart under its AI Settings"
 says). The note claims no "soon": auto-save can start at 75%, where the page itself still says "Room to spare".
@@ -33,9 +36,10 @@ it"), and "Write a handoff, then restart" asks for a new handoff, so it does not
   archived projects (as describe's activeMembershipCount does). Paused projects still get the note.
 - server.js: `autohandoffTellRooms` posts the note; `autohandoffTick` (seams `tell` and `told` after `send`; `told`
   defaults to a module-level map, so the timer's pinned call is unchanged) calls it for each prompt marked `tell`, with
-  the card's display name (its session name when the card has none). No note, and the climb stays untold (so a later
-  prompt of the same climb can tell), for an agent the fresh reading no longer lists, one whose fresh fill is under the
-  threshold (it handed off since the reading), and one whose rooms took no note (no project yet, or every write failed).
+  the card's display name (its session name when the card has none) and the FRESH fill. It follows the prompt's own
+  rule: only a fresh reading at or over the threshold. No note, and the climb stays untold (so a later prompt of the
+  same climb can tell), when the fresh read failed, the agent is not in it, its fill is unreadable or under the
+  threshold, or no room took the note (no project yet, or every write failed).
 - A room note is read in the room (the room view, `kosmos room`); it is not typed into any agent's session, so it wakes
   nobody, the full agent included.
 

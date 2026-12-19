@@ -3796,14 +3796,15 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
       // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
       if (p.tell) {
-        const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
+        /* The note follows the prompt's own rule: only a fresh reading at or over the threshold. A fresh read that failed,
+           an agent it no longer lists (removed since), one with no fill (a new session not yet readable) or under the
+           threshold (handed off since) gets no note, and neither does one whose rooms took none: the climb stays untold
+           and the next prompt of it tells. The note carries the fresh fill. */
+        const row = Array.isArray(freshRoster) ? freshRoster.find((c) => c && c.sessionName === p.session) : null;
         const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
-        /* No note, and the climb left untold, for an agent the fresh reading no longer lists (removed since) or reads under
-           the threshold (handed off since), and for one whose rooms took no note. A fresh reading with no fill for it
-           (unreadable) does not stop the note: the decision's fill stands, as it does for the prompt. */
-        if ((Array.isArray(freshRoster) && !row) || (now !== null && now < setting.threshold)) { told.delete(p.session); continue; }
+        if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
         let wrote = 0;
-        try { wrote = tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { wrote = 0; }
+        try { wrote = tell(p.session, typeof row.name === 'string' && row.name ? row.name : p.session, now); } catch { wrote = 0; }
         if (!(wrote > 0)) told.delete(p.session);
       }
     }
