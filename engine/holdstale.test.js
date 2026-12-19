@@ -152,7 +152,11 @@ test('#6209 part 3 review 4: Kosmos\'s hold-stale note does not count as the tas
   assert.equal(typeof tasks.lastActivityOf, 'function', 'fixture: lastActivityOf is not exported');
   assert.ok(taskchat.record(id, n, { kind: 'hold-stale', hold: iso(NOW - 3 * HOUR), told: REX, posts: 3, reached: true }));
   assert.equal(tasks.lastActivityOf(id, stored(id, n)), t0, 'the note moved the task\'s last activity');
-  // CONTROL: a real event does move it.
+  // CONTROL: a real event does move it. record() stamps the wall clock, and on a fast runner that can be
+  // the same millisecond as t0, which reads as "did not move" though the code is right (kosmos#11510).
+  // So let the clock pass t0 first; then this control fails only if a message really stops counting.
+  const t0ms = Date.parse(t0);
+  while (Number.isFinite(t0ms) && Date.now() <= t0ms) { /* under a millisecond */ }
   assert.ok(taskchat.record(id, n, { kind: 'said', who: REX, text: 'still on it' }));
   assert.notEqual(tasks.lastActivityOf(id, stored(id, n)), t0, 'control: a message did not move the last activity');
 });
