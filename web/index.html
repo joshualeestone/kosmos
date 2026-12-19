@@ -15213,8 +15213,8 @@ window.kosmosMeasureScrollbarWidth();
          hides when the model cannot be changed here; this choice does not depend on that. -->
     <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
       <div><b id="d-follow-label">Use your own Claude Code</b>
-        <p class="dhint" style="margin:2px 0 0;">Your copy may get new versions sooner than the one Kosmos keeps. Takes effect the next time this agent starts.</p></div>
-      <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label"><i></i></button>
+        <p class="dhint" id="d-follow-hint" style="margin:2px 0 0;">Your copy may get new versions sooner than the one Kosmos keeps. Takes effect the next time this agent starts.</p></div>
+      <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label" aria-describedby="d-follow-hint"><i></i></button>
     </div>
     <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
   </section>
@@ -69185,7 +69185,7 @@ async function paintFollowRow(a) {
   const btn = document.getElementById('d-follow-toggle');
   const msg = document.getElementById('d-follow-msg');
   if (!row || !btn) return;
-  row.hidden = true; if (msg) msg.textContent = '';
+  row.hidden = true; btn.disabled = false; btn.onclick = null; if (msg) msg.textContent = '';   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
   if (!forWhom || (a.runner && a.runner !== 'claude')) return;
   let st = null;

@@ -39,10 +39,10 @@ const fakeRun = (file, args) => systemd(file, args) || (Array.isArray(args) && a
 create.setRunner(fakeRun);
 require('./engine/remove').setRunner(fakeRun);
 
-function born(name) {
+function born(name, runner = 'claude') {
   fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
   fs.mkdirSync(create.workerDir(name), { recursive: true });
-  fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, CLAUDE_BIN, TMUX_BIN, null, null, 'claude'), 'utf8');
+  fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, CLAUDE_BIN, TMUX_BIN, null, null, runner), 'utf8');
   assert.ok(create.readJob(name), 'fixture: the agent\'s job is readable');
   return name;
 }
@@ -97,4 +97,13 @@ test('an unknown agent is 404, a bad body is 400, and neither writes', { skip: H
   born('bo');
   for (const bad of [{}, { on: 'yes' }, { on: 1 }, null]) assert.equal((await post('bo', bad)).status, 400, JSON.stringify(bad));
   assert.equal(held.follows('bo'), false);
+});
+
+test('an agent that does not run Claude Code is never offered the choice, and setting it is refused', { skip: HOLD_OFFERED }, async () => {
+  hold(true);
+  born('cody', 'codex');
+  assert.equal(create.readJob('cody').runner, 'codex', 'fixture: the job reads as a Codex agent');
+  assert.deepEqual((await get('cody')).body, { offered: false, on: false });
+  assert.equal((await post('cody', { on: true })).status, 409);
+  assert.equal(held.follows('cody'), false);
 });
