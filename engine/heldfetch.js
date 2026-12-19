@@ -417,15 +417,16 @@ async function overLimit(get, r, cur, now, stuck = () => false) {
 let running = null;
 let timer = null;
 let started = null;   // start()'s refresh, for kick
+let soon = null;      // start()'s first pass, until it runs
 function start(opts = {}) {
   const once = () => { if (!running) running = refresh(opts).finally(() => { running = null; }); return running; };
   if (!timer) {
-    setImmediate(once);   // after the board's start has finished
+    soon = setImmediate(() => { soon = null; once(); });   // after the board's start has finished
     timer = setInterval(once, opts.every || EVERY_MS);
     if (timer.unref) timer.unref();
   }
   started = once;
-  return { once, stop: () => { clearInterval(timer); timer = null; started = null; } };
+  return { once, stop: () => { clearInterval(timer); timer = null; started = null; if (soon) { clearImmediate(soon); soon = null; } } };
 }
 /* kosmos#10781 slice 4b: a refresh now, when the hold was just turned on. Only once the board's timer has started, so
    a test or a script that loads this module never fetches anything. */
@@ -433,7 +434,8 @@ function kick() {
   if (!started) return null;
   const go = started;
   // A refresh already running may have read the switch before it was turned on, so a fresh one follows it.
-  return running ? running.then(() => (started === go ? go() : null)) : go();
+  const next = () => (started === go ? go() : null);
+  return running ? running.then(next, next) : go();
 }
 
 module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, kick, prune };
