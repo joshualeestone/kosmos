@@ -98,6 +98,7 @@ enum NewAgent {
         // kosmos#10851: own only: the board serves `own.job: true` when its create takes `job` (#10833). A board without
         // it drops `job`, so the person's words would be lost: the phone then keeps the full editor.
         var takesJob = false
+        var firstAction: String? = nil   // kosmos#11471: what it says first, shown as How it starts on its marketplace page
         var id: String { key }
     }
     struct Model: Equatable, Identifiable {
@@ -150,7 +151,8 @@ enum NewAgent {
             guard let label else { return nil }
             return Role(key: key, label: label, blurb: row["blurb"] as? String ?? "",
                         instructions: row["instructions"] as? String ?? "", group: row["group"] as? String,
-                        caution: (row["caution"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 })
+                        caution: (row["caution"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 },
+                        firstAction: (row["firstAction"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 })
         }
         let roles = rows.compactMap { role($0) }
         // own has no label of its own (the person's words are its label); it is shown under its radio's name.
