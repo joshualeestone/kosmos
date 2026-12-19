@@ -121,7 +121,7 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
    threshold (it handed off since the reading), whose next climb is then told. */
 test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and the fill', async () => {
   const told = [];
-  const tell = (session, name, fill) => told.push({ session, name, fill });
+  const tell = (session, name, fill) => { told.push({ session, name, fill }); return 1; };   // 1: one room took it
   const bands = new Map();
   const climb = new Map();
   const lost = harness([card('a', 86)], new Error('tmux'));
@@ -138,7 +138,7 @@ test('kosmos#11532: tell runs once per climb on the first prompt, delivered or n
 
 test('kosmos#11532: an agent that handed off since the reading is not told, and its next climb is', async () => {
   const told = [];
-  const tell = (session) => told.push(session);
+  const tell = (session) => { told.push(session); return 1; };
   const climb = new Map();
   const gone = harness([card('a', 90)], [card('a', 12)]);
   await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, tell, climb);
