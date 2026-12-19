@@ -48,7 +48,7 @@ final class TextSizeUITests: XCTestCase {
         let row = element(app, "settings-text-size-row")
         let reset = element(app, "settings-text-size-reset")
         for n in 1...3 {
-            if (row.value as? String) == "100% (default)" { return }
+            if (row.value as? String) == "100% (default)" { if n > 1 { print("TEXTSIZE reset took \(n - 1) tries (seen at the next read)") }; return }
             let found = reset.waitForExistence(timeout: 10)
             if found { reset.tap() }
             if waitValue(row, "100% (default)", timeout: 5) { if n > 1 { print("TEXTSIZE reset took \(n) tries") }; return }
@@ -110,7 +110,8 @@ final class TextSizeUITests: XCTestCase {
 
         // kosmos#11525: one step at a time. A step whose row still reads the size it had after 10 s is tapped once more, and
         // the log says so (TEXTSIZE retap), so a saved tap still shows in a count; a row reading any other size fails, named
-        // by what it reads. A first tap applied after those 10 s would make the retap a second step (a 75% reading). Half a
+        // by what it reads. A first tap applied after those 10 s plus the retap is two steps: from 112.5% the row reads 87.5% and fails;
+        // from 100% the extra tap meets a disabled minus (87.5% is the smallest) and cannot be seen. Half a
         // second between the steps lets the row settle, as after the step up.
         stepDown(row, from: "112.5%", to: "100% (default)", in: app)
         Thread.sleep(forTimeInterval: 0.5)

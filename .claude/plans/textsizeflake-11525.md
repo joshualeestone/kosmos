@@ -32,7 +32,8 @@ question even with every run green. A failure reading another size ("a tap on mi
 ios/tools/ui-flaky-count.sh does not read the TEXTSIZE lines (and cannot read these job logs today, per the card), so the
 count is by hand, the card's method: `gh run view --job <id> --log` for the UI jobs of the next 30 ios.yml runs, counting
 `FLAKY, failed once: TextSizeUITests.testTheRowIsOneStepperAndAStepGrowsThePreview`, `TEXTSIZE retap` and `TEXTSIZE reset`
-lines. The card stays open until that count is posted.
+lines. The card stays open until that count is posted. Retap or reset-retry lines in more than 2 of the 30 runs are a
+new card against the app's step handling (a dropped tap a person would also meet), even with every run green.
 
 ## Left as is
 
