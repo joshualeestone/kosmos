@@ -455,3 +455,35 @@ test('#6359 review 1: a new built notice for the same task replaces the one stil
     assert.deepEqual(lines.sort(), ['a message', 'mona built it', 'other task', 'second note'], 'kept: ' + JSON.stringify(lines));
   });
 });
+
+/* kosmos#11563: kept task lines are typed in order; each says how many newer lines on its task are still kept behind it,
+   so an old line is not acted on alone. A line for another task between them is not counted. */
+test('#11563: a kept task line says how many newer lines on the same task follow it; the last says none', async () => {
+  const L = (n, w) => '[Kosmos task ' + n + ' - Launch] leo said: "' + w + '" - reply in the task: kosmos task message launch ' + n + ' "..."';
+  await withFleet(AHEAD(), 'rate_limited', async (board) => {
+    messages.keepTaskLine('casey', L(12, 'draft one'), board.agents, 'leo', 'task 12 in Launch', WHERE(12));
+    messages.keepTaskLine('casey', L(13, 'other task'), board.agents, 'leo', 'task 13 in Launch', WHERE(13));
+    messages.keepTaskLine('casey', L(12, 'draft two'), board.agents, 'leo', 'task 12 in Launch', WHERE(12));
+    messages.keepTaskLine('casey', L(12, 'draft three'), board.agents, 'leo', 'task 12 in Launch', WHERE(12));
+  });
+  assert.equal(kept().length, 4, 'CONTROL: all four kept');
+  await withFleet(undefined, 'idle', async (board, tmux) => {
+    assert.equal((await limitqueue.flush(board.agents, limitqueue.sweepHooks({ chat, messages }))).length, 4);
+    const typed = tmux.pastedTo('casey');
+    assert.equal(typed.length, 4);
+    assert.ok(typed[0].includes('"draft one"') && /; sent [^\]]*; 2 newer messages on this task follow it\]$/.test(typed[0]), typed[0]);
+    assert.ok(typed[1].includes('"other task"') && !/newer message/.test(typed[1]), 'a lone line on its task says nothing: ' + typed[1]);
+    assert.ok(typed[2].includes('"draft two"') && /; 1 newer message on this task follows it\]$/.test(typed[2]), typed[2]);
+    assert.ok(typed[3].includes('"draft three"') && !/newer message/.test(typed[3]), 'the newest says nothing: ' + typed[3]);
+  });
+});
+
+test('#11563: the count is left off when the longer line would not fit, so it never holds the queue', () => {
+  const e = { id: 'a', kind: limitqueue.TASK_KIND, projectId: 'p', task: 3, envelope: 'x'.repeat(100), at: '2026-12-19T00:00:00Z' };
+  const behind = { id: 'b', kind: limitqueue.TASK_KIND, projectId: 'p', task: 3, envelope: 'y', at: e.at };
+  const fits = limitqueue.withNewer(e, [e, behind], 1000);
+  assert.equal(fits.newer, 1, 'CONTROL: it fits, so it is counted');
+  const tight = 100 + limitqueue.keptNote(e).length + 5;
+  assert.equal(limitqueue.withNewer(e, [e, behind], tight).newer, undefined, 'too long with the count: typed as it was');
+  assert.equal(limitqueue.withNewer({ ...e, projectId: undefined }, [e, behind], 1000).newer, undefined, 'a line with no task (an older entry) is not counted');
+});
