@@ -17840,7 +17840,7 @@ const server = http.createServer(async (req, res) => {
         // An unchanged position is not saved again: the row reads the file's time as when the hold last changed.
         const saved = held.isOn(held.root()) === body.on ? { ok: true } : held.setOn(body.on);
         if (!saved.ok) { sendJson(res, 500, { error: saved.because }); return; }
-        if (body.on) { try { require('./engine/heldfetch').kick(); } catch { /* the next 6-hour pass takes it */ } }
+        if (body.on) { try { Promise.resolve(require('./engine/heldfetch').kick()).catch(() => {}); } catch { /* the next 6-hour pass takes it */ } }
         sendJson(res, 200, { on: held.isOn(held.root()), offered: true });
       })
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
