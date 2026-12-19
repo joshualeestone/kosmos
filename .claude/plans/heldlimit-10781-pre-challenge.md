@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldlimit-10781
-diff_hash: 72cd28991efad86c9dde81a4b9305880c032af7835d88f5d9c87c20ed730ac2b
+diff_hash: 38c565240f4330cbe4de67c1b456cac1304fbf69988c9cb5b2f025faf236aea7
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T02:29:38Z
+timestamp: 2026-12-19T02:33:29Z
 iterations: 8
 converged: false
 ---
@@ -17,7 +17,7 @@ converged: false
 **Total findings:** 21 actionable (0 BLOCKERs, 19 WARNINGs, 2 CONVENTION-class doc drifts) plus NITs
 **Fixed:** 18 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
-Scope: the slice 3a diff on top of heldfetch-10781 (PR #11335, in the merge pool). The hash covers origin/main...HEAD, the base the PR gate uses.
+Scope: the slice 3a diff. Reviewed stacked on heldfetch-10781; #11335 then merged (7a0b3796ef) and this branch was rebased onto main with no conflicts and no hand fix. The slice diff is byte-identical before and after (same sha of the diff), all 34 tests pass on the new base, and validation passed there; the hash below is re-stamped for origin/main...HEAD.
 
 ### Per-Iteration Breakdown
 
