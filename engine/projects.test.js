@@ -707,6 +707,8 @@ test('kosmos#11532: idsFor returns the project ids for an agent and writes nothi
   projects.create({ name: 'Two', folder: folder('two'), agents: ['claudebot'] });
   const c = projects.create({ name: 'Three', folder: folder('three'), agents: ['mara'] });
   assert.deepEqual(projects.idsFor('mara').sort(), [a.id, c.id].sort());
+  projects.edit(c.id, { archived: true });
+  assert.deepEqual(projects.idsFor('mara'), [a.id], 'an archived project\u2019s room got the note');
   assert.deepEqual(projects.idsFor('nobody'), []);
   assert.deepEqual(projects.idsFor(''), []);
   const before = fs.readFileSync(projects.file(), 'utf8');
