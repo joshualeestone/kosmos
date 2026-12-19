@@ -655,6 +655,8 @@ fi
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
+# The line written to the log before the relaunch run. Set here, above the functions, because launch_only reads it.
+relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # kosmos#10478 (launchhang): the cold simulator's retry can also hang INSIDE the launch until the per-test allowance
 # stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
 # allowance of 7 minutes" as the direct child of "Launch io.kosmos.app", no step run). The log's words cannot tell that
@@ -677,20 +679,37 @@ launch_words='Timed out while launching application|Failed to get background ass
 # LAUNCH (a launch timeout, not a failed check), which points at the simulator rather than the app.
 # Uncached on purpose: it runs only for a red test with an allowance stop, once in the relaunch decision and once in
 # the summary, and reads the whole run's tests answer each time (a second or so for a large one).
+# kosmos#11514: xcresulttool gets UI_SAMPLE_XCRESULT_LIMIT seconds (60; it takes a second or so on a large bundle), and
+# running out is the safe answer. Not pin_report's `perl -e 'alarm 20; exec @ARGV'`: that exec runs the program on PATH,
+# never a shell function, so the tests' fake xcrun would be bypassed. The command runs in the background and a watchdog
+# ends it; the watchdog ends its own sleep when it is told to stop, so no stray sleep is left holding anything. Known
+# limit: on a real Mac this ends xcrun itself; a tool it started and did not replace itself with could outlive it,
+# writing to a file this script removes anyway.
+with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
+  local s="$1" p w r; shift
+  "$@" & p=$!
+  ( trap 'kill "$!" 2>/dev/null; exit 0' TERM; sleep "$s" & wait "$!"; kill "$p" 2>/dev/null ) >/dev/null 2>&1 </dev/null & w=$!
+  wait "$p"; r=$?
+  kill "$w" 2>/dev/null; wait "$w" 2>/dev/null
+  return "$r"
+}
 launch_hung() {   # $1 a test (Class.test)
-  local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()"   # rc is local: the script's own $rc is xcodebuild's
+  local b rc stop=0 words=0 tj aj id="${1%%.*}/${1##*.}()" lim="${UI_SAMPLE_XCRESULT_LIMIT:-60}"   # rc is local: the script's own $rc is xcodebuild's
+  case "$lim" in ''|*[!0-9]*|0) lim=60 ;; esac
   tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
   for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
     [ -d "$b" ] || continue
     # </dev/null: the callers read their test names from a here-document on stdin.
-    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "${tj:?}" "${aj:?}"; return 1; }
-    xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
+    with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null || { rm -f "${tj:?}" "${aj:?}"; return 1; }
+    with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null || : > "$aj"
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
     # The program is in single quotes: no apostrophe anywhere in it, comments included.
     perl -MJSON::PP -e '
-      $SIG{__DIE__} = sub { exit 3 };   # any unexpected error is the safe answer, never an exit code that means something
+      # Any unexpected error is the safe answer, never an exit code that means something. $^S is true inside an eval:
+      # a die a module catches there itself is not an error of ours (kosmos#11514).
+      $SIG{__DIE__} = sub { exit 3 unless $^S };
       my ($id, $tf, $af, $lw) = @ARGV;
       my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; return decode_json(<$h>) };   # bad JSON dies: exit 3
       my $t = $rd->($tf) or exit 3;
@@ -701,11 +720,17 @@ launch_hung() {   # $1 a test (Class.test)
       exit 4 unless @cases;
       my @reps;
       for my $case (@cases) {
-        my @r = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
-        if (@r) {   # a message on the test itself, beside its tries, must be a launch failure or the allowance too
-          for (map { $_->{name} // "" } grep { ($_->{nodeType} // "") eq "Failure Message" } @{ $case->{children} // [] }) {
-            exit 1 unless /exceeded execution time allowance/ || /$lw/;
-          }
+        # The tries anywhere below the test, not only its direct children (kosmos#11514: an Xcode that puts them under
+        # "Test Case Run" nodes would otherwise read as one try with no message). A message outside every try, on the
+        # test or on a node between it and its tries, must be a launch failure or the allowance too.
+        my (@r, @loose); my $walk; $walk = sub { for my $c (@{ $_[0]{children} // [] }) {
+          my $ty = $c->{nodeType} // "";
+          if ($ty eq "Repetition") { push @r, $c }
+          elsif ($ty eq "Failure Message") { push @loose, $c->{name} // "" }
+          else { $walk->($c) } } };
+        $walk->($case);
+        if (@r) {
+          for (@loose) { exit 1 unless /exceeded execution time allowance/ || /$lw/ }
           push @reps, @r;
         } else { push @reps, $case }   # one try: its messages hang off the test itself
       }
@@ -764,6 +789,17 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
     # The log's own error lines still count (launchhang review 4): one that is neither a launch failure nor the
     # allowance is a real red, whatever the bundles say (a relaunch run can leave no bundle of its own).
     printf '%s\n' "$lines" | grep -v -E "$launch_words|exceeded execution time allowance" | grep -q . && return 1
+    # kosmos#11514: a relaunch run that left no result.xcresult has only the log to show what its tries did, and the
+    # bundles would decide from the first run alone. So each try that failed after the relaunch mark must have carried
+    # an error line or an allowance line there; one that failed with neither (a crash) is a real red.
+    if [ ! -d "$work/result.xcresult" ] && grep -q -x -F "$relaunch_mark" "$log" 2>/dev/null; then
+      local after ftries flines
+      after="$(awk -v m="$relaunch_mark" 'f; $0 == m { f = 1 }' "$log")"
+      ftries="$(printf '%s\n' "$after" | grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed")"
+      flines="$(printf '%s\n' "$after" | grep -c -E -e "error: -\[KosmosUITests\.${1%%.*} ${1##*.}\] : " \
+        -e "Test Case '-\[KosmosUITests\.${1%%.*} ${1##*.}\]' exceeded execution time allowance")"
+      [ "$flines" -ge "$ftries" ] || return 1
+    fi
     launch_hung "$1"; return
   fi
   [ -n "$lines" ] || return 1
@@ -776,7 +812,7 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ]
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
-relaunched=""; relaunched_tests=""; relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
+relaunched=""; relaunched_tests=""
 if [ "$rc" -ne 0 ]; then
   red="$(still_red)"
   nred="$(printf '%s' "$red" | grep -c .)"

@@ -83,7 +83,9 @@ function bundleFor(t, tries, acts) {
 // Each bundle folder holds its own two answers ($6 is the --path), so a run with two bundles reads each one's.
 // `activities` also answers only for the --test-id ($8) its fixture was made for, as the real tool fails for an id it
 // does not hold: a wrong spelling of the id in the script then fails these tests (launchhang review 2).
+// A bundle folder holding fx-hang makes xcresulttool hang (kosmos#11514: the time limit on it).
 const FAKE_XCRUN = 'xcrun() { if [ "$1" = xcresulttool ]; then case "$4" in tests|activities) f="$6/fx-$4.json" ;; *) return 1 ;; esac; '
+  + '[ -f "$6/fx-hang" ] && sleep 20; '
   + 'if [ "$4" = activities ]; then grep -qF "\\"testIdentifier\\":\\"$8\\"" "$f" 2>/dev/null || return 1; fi; '
   + '[ -f "$f" ] || return 1; cat "$f"; return; fi; echo "XCRUN $*" >> "$work/sim.txt"; }';
 function writeBundle(dir, bundle, name = 'result.xcresult') {
@@ -95,13 +97,14 @@ function writeBundle(dir, bundle, name = 'result.xcresult') {
 
 // Each run is [what xcodebuild writes to the log, its exit code]; the first has happened when the block starts, as in the
 // script. Simulator calls are counted, never made.
-function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid = '', bundle = null } = {}) {
+function run(runs, { env = {}, seconds = 0, keepFor = false, allow = '', oldUdid = '', bundle = null, hang = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uirl-'));
   const log = path.join(dir, 'xcodebuild.log');
   runs.forEach(([text], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.txt'), text));
   runs.forEach(([, rc], i) => fs.writeFileSync(path.join(dir, 'run' + (i + 1) + '.rc'), String(rc)));
   fs.mkdirSync(path.join(dir, 'result.xcresult'));
   writeBundle(dir, bundle);
+  if (hang) fs.writeFileSync(path.join(dir, 'result.xcresult', 'fx-hang'), '');
   const sh = [
     'set -u', 'here=' + JSON.stringify(TOOLS), 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log),
     'udid=FIRST', 'old_udid=' + oldUdid, 'n=0', 'made=0', 'only=" -only-testing:KosmosUITests/AllOfThem"', 'allow=' + JSON.stringify(allow), 'SECONDS=' + seconds,
@@ -424,4 +427,72 @@ test('#10478 launchhang review 5: a test run once, with its messages on the test
   assert.ok(failSummary(log, { bundle: one([LAUNCH, HANG]) }).out.includes('APP DID NOT LAUNCH ' + A));
   // Its control: the same one try with a failed check among its messages.
   assert.ok(!failSummary(log, { bundle: one([LAUNCH, HANG, CHECK]) }).out.some((l) => l.includes('APP DID NOT LAUNCH')));
+});
+
+// kosmos#11514, the leftovers of the launchhang review.
+test('#11514 item 1: after a relaunch that left no bundle, a try that failed there with no line is a real red', MAC_ONLY, () => {
+  const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  const crashed = [tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n';
+  for (const [name, after] of [
+    ['one try that failed with no line', crashed],
+    ['a launch timeout, then a try that failed with no line', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.1'), tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n'],
+  ]) {
+    const r = failSummary(hungLog(A) + MARK + '\n' + after, { relaunchedTests: A, launch1: hung, noBundle: true });
+    assert.equal(r.err, '', name);
+    assert.ok(!r.out.some((l) => l.includes('APP DID NOT LAUNCH')), name + ': ' + r.out.join('\n'));
+  }
+  // The controls: launch failures there, and the 12-13 shape there (its stopped try has only the allowance line), are
+  // still named from the first bundle.
+  for (const [name, after] of [['launch failures', neverLaunched(A)], ['a hang in the launch', hungLog(A, false)], ['a hang with its failed line', hungLog(A)]]) {
+    const r = failSummary(hungLog(A) + MARK + '\n' + after, { relaunchedTests: A, launch1: hung, noBundle: true });
+    assert.ok(r.out.includes('APP DID NOT LAUNCH ' + A), name + ': ' + r.out.join('\n'));
+  }
+  // The crashed try BEFORE the mark is not counted here (the bundles judge the first run), and with a bundle of its own
+  // the relaunch run is judged from it, as before.
+  assert.ok(failSummary(hungLog(A) + MARK + '\n' + crashed, { relaunchedTests: A, launch1: hung, bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) })
+    .out.includes('APP DID NOT LAUNCH ' + A));
+});
+
+test('#11514 item 2: tries nested under a node between them and the test are found, and judged the same way', MAC_ONLY, () => {
+  const nest = (x, loose) => { const c = x.tests.testNodes[0].children[0].children[0].children[0];
+    c.children = [{ nodeType: 'Test Case Run', name: 'Run 1', children: c.children.concat(loose ? [{ nodeType: 'Failure Message', name: loose }] : []) }]; return x; };
+  const hung = () => bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: nest(hung()) }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
+  for (const [name, bundle] of [
+    ['a failed check on the node between', nest(hung(), CHECK)],
+    ['a failed check in a nested try', nest(bundleFor(A, [{ words: LAUNCH }, { words: CHECK }, { words: HANG, inLaunch: true }]))],
+  ]) {
+    assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle }).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', name);
+  }
+});
+
+test('#11514 item 3: a die the program catches itself is not an error; any other is', () => {
+  const a = SCRIPT.indexOf("perl -MJSON::PP -e '");
+  const b = SCRIPT.indexOf("' \"$id\" \"$tj\" \"$aj\" \"$launch_words\"", a);
+  assert.ok(a > 0 && b > a, 'the bundle program moved in ui-sample.sh: re-anchor this test');
+  const prog = SCRIPT.slice(a + "perl -MJSON::PP -e '".length, b);
+  const handler = '$SIG{__DIE__} = sub { exit 3 unless $^S };';
+  assert.ok(prog.includes(handler), 'the die handler changed: re-read this test');
+  const lw = /launch_words='([^']*)'/.exec(SCRIPT)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uird-'));
+  const x = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  fs.writeFileSync(path.join(dir, 't.json'), JSON.stringify(x.tests));
+  fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify(x.activities));
+  const go = (p) => spawnSync('perl', ['-MJSON::PP', '-e', p, A.replace('.', '/') + '()', path.join(dir, 't.json'), path.join(dir, 'a.json'), lw], { encoding: 'utf8' }).status;
+  assert.equal(go(prog), 0, 'the hang in the launch, as it is');
+  const caught = prog.replace(handler, handler + ' eval { die "caught\\n" };');
+  assert.equal(go(caught), 0, 'a die caught in an eval');
+  assert.equal(go(caught.replace(handler, '$SIG{__DIE__} = sub { exit 3 };')), 3, 'the control: the old handler turns it into 3');
+  assert.equal(go(prog.replace(handler, handler + ' die "not caught\\n";')), 3, 'a die nothing catches is still 3');
+});
+
+test('#11514 item 4: an xcresulttool that hangs is stopped at its time limit, and that is a real red', MAC_ONLY, () => {
+  const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
+  const t0 = Date.now();
+  const r = run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, hang: true, env: { UI_SAMPLE_XCRESULT_LIMIT: '1' } });
+  const took = Date.now() - t0;
+  assert.equal(r.last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', r.out.join('\n'));
+  assert.ok(took < 10000, 'took ' + took + ' ms: the limit did not stop it');
+  // The control: the same bundle, not hanging, is read and relaunched.
+  assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle: hung, env: { UI_SAMPLE_XCRESULT_LIMIT: '1' } }).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
 });
