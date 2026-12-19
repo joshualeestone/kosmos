@@ -33,3 +33,7 @@ From #11487's last review round: an ordinary send records `lastSent` before it c
 `Board.refilledWithSent`). The /giphy path cleared the box without recording it, so a late refill could bring the
 command back, and the next Send would replace the open preview. Both views now record it, at the same point a send
 does: after `dictation.stop()`, before the box is cleared.
+
+## 4. The blank check stands down only with the keyboard up (fixed here)
+
+From #11487's round 10: its fix for the false "did not draw properly" line exempted the chat's blank check whenever a GIF preview was open. Only the keyboard and the preview together leave the list too short for a row, so with the keyboard down a real blank behind an open preview went unreported. The exemption now needs both, and a look again comes when the keyboard goes down under an open preview as well as when the preview closes.
