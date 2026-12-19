@@ -21,6 +21,7 @@ again", which opened AI Models with nothing there for that account, and the boar
 ## Not in this card
 - OpenAI, Gemini and Grok rows in Settings: one follow-up card after #11414.
 - The main account (`~/.claude`): it has its own rules (#10943).
+- An unlisted Claude folder that is not signed out (outside the home, a `.claude.json` that cannot be read, a folder that could not be looked in): `kosmos accounts` reports it, but Settings and the agent page draw only signed-out rows, because only those can be signed in to again. Drawing the others is for the follow-up card above.
 
 ## "No restart needed"
 Checked with Claude Code 2.1.351, a pretend API and made-up sign-ins: the running agent used the new sign-in in all 13 cases.

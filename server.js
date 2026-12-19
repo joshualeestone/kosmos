@@ -4632,7 +4632,8 @@ function accountFolderInUse(runner) {
 /* #5948: accounts an agent uses whose sign-in or key is gone (engine/signedoutaccounts.js), beside the rows each list
    already gives. `complete` is false when an agent or its job could not be read. kosmos#11422: one walk for the accounts
    list and for signing in again, so a folder the list shows as signed out is exactly one that can be signed in to. */
-function unlistedAccountsNow(listed) {
+// kosmos#11422: `only` names one provider; a job on any other provider is then not looked at (the sign-in route asks only about Claude).
+function unlistedAccountsNow(listed, only = null) {
   let rows = [];
   let complete = true;
   try {
@@ -4658,6 +4659,10 @@ function unlistedAccountsNow(listed) {
         let j;
         try { j = create.readJob(n); } catch (e) { if (counts) complete = false; throw e; }
         if (!j && counts) { let absent = false; try { absent = create.jobMissing(n); } catch { absent = false; } if (!absent) complete = false; }
+        if (only && j) {
+          const prov = Object.prototype.hasOwnProperty.call(soa.PROVIDER_OF_RUNNER, j.runner) ? soa.PROVIDER_OF_RUNNER[j.runner].provider : null;
+          if (prov !== only) return null;   // no folder without a job, so its files and names are never read
+        }
         return j;
       },
       (p, d) => readers[p].readName(d),
@@ -22506,12 +22511,13 @@ const server = http.createServer(async (req, res) => {
              account that is genuinely here and send the person back to the
              duplicate-making route. */
           const want = path.resolve(body.accountDir);
-          let known = accounts.list().find((a) => a.dir === want);
+          const listedNow = accounts.list();
+          let known = listedNow.find((a) => a.dir === want);
           /* kosmos#11422: signing out takes an account off that list while its agents still use it, so one of those may
              be signed in to again: the folder is its agents' own, never a new account. With the folder or its link to
              the shared history gone, it is set up first as a new one is, or its agents would come back with no history. */
           if (!known) {
-            const gone = unlistedAccountsNow({ anthropic: accounts.list() }).rows
+            const gone = unlistedAccountsNow({ anthropic: listedNow }, 'anthropic').rows
               .find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
             if (gone) {
               let bare = false;
