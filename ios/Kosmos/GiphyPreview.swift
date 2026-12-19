@@ -42,7 +42,8 @@ struct GiphyPreview: View {
             }
             Text(Giphy.attribution).font(.caption2).foregroundColor(Palette.secondary)
             HStack(spacing: 8) {
-                Button("Send") { Task { await sendIt() } }
+                // Palette.card, as every prominent button here: the default white is unreadable on the dark mode's light fill.
+                Button { Task { await sendIt() } } label: { Text("Send").foregroundColor(Palette.card) }
                     .accessibilityIdentifier("giphy-send")
                     .buttonStyle(.borderedProminent)
                     .disabled(picture == nil || busy || sending)

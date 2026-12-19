@@ -914,6 +914,8 @@ struct ChatView: View {
         }
         // kosmos#7420 (build 79): the new list's blank check, on the same tick the lazy list's uses (bumped by row() when the last
         // row leaves), at the same waits. It reports; it never moves the list.
+        // kosmos#11478: a /giphy preview closing gives the list its room back; a list still showing nothing is then looked at.
+        .onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }
         .onChange(of: diagTick) { _ in
             for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheckUIKit(count: items.count, newest: Board.newestRowIds(items)) } }
         }
@@ -1094,6 +1096,12 @@ struct ChatView: View {
             if Self.diagRing.last?.contains("diag: keyboard leaves the list no height") != true { Self.trace("diag: keyboard leaves the list no height, not acting") }
             return
         }
+        // kosmos#11478: an open /giphy preview, with the keyboard up, can leave the list a strip too short for any row. That is the
+        // preview's doing, not a blank; the look again comes when the preview closes (the onChange on giphyWords).
+        if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {
+            if Self.diagRing.last?.contains("diag: the GIF preview leaves the list no room") != true { Self.trace("diag: the GIF preview leaves the list no room, not acting") }
+            return
+        }
         // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
         // return to the chat keeps it, so a blank would never pass. The messages having been here past the clock is enough.
         let settled = (diagThreadAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
@@ -1112,6 +1120,7 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
                   !squeezeHeld,
+                  giphyWords == nil,   // kosmos#11478: a preview opened during the wait
                   !(thread?.rows.isEmpty ?? true) else { return }
             guard !scrollBox.underFinger else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true

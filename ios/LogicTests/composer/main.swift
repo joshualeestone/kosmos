@@ -72,6 +72,16 @@ for name in ["ChatView", "RoomView"] {
     check(stopAt != nil && clearAt != nil && stopAt! < clearAt!, "\(name): send() stops dictation before it clears the box")
     check(src.contains("dictation.boxChanged(to:"), "\(name): the box's changes reach dictation")
 }
+// kosmos#11478 (its design shot, 12-18): an open /giphy preview with the keyboard up left the chat list a strip too short for any
+// row, and the blank check said "This conversation did not draw properly". It stands down while a preview is open, in its first
+// look and in its confirmed one, and looks again when the preview closes.
+let blankCheck = body(of: "private func diagCheckUIKit(count: Int, newest: [String]) {", in: code("ChatView"))
+check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {")
+      && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
+      && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }"),
+      "ChatView: the blank check stands down under an open GIF preview, and looks again when it closes")
+check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card) }"),
+      "GiphyPreview: Send's label is the card colour, readable on the dark mode's light fill")
 // Review 3: the room keeps its draft on every change of the box, so a stop there ended dictation after one word.
 let keep = body(of: "private func keepDraft() {", in: code("RoomView"))
 check(!keep.isEmpty && !keep.contains("dictation.stop") && !keep.contains("dictation.reset"), "RoomView: keeping the draft (on every keystroke) never stops dictation")
