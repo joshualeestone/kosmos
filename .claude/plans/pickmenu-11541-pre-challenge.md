@@ -1,6 +1,10 @@
 ---
+pre_challenge: true
+method: challenge-loop
 branch: pickmenu-11541
 diff_hash: 9a12a2a8628fb4c1a32cd6c1003768d61fc1460379db5dc6c93ec1faade05adc
+validation: passed
+subdir_audit: passed
 timestamp: 2026-12-19T23:35:26Z
 iterations: 1
 converged: true
