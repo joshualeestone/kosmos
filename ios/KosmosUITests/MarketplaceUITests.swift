@@ -20,6 +20,12 @@ final class MarketplaceUITests: XCTestCase {
         return app
     }
 
+    /// Mona Lisa (m16854): "Module" is gone as a word everywhere a person reads it.
+    private func noModule(_ app: XCUIApplication, _ screen: String) {
+        let module = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "module"))
+        XCTAssertEqual(module.count, 0, "\(screen): the word Module is shown")
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let s = XCTAttachment(screenshot: app.screenshot()); s.name = "design-shot-marketplace-" + name; s.lifetime = .keepAlways; add(s)
     }
@@ -33,20 +39,21 @@ final class MarketplaceUITests: XCTestCase {
             XCTAssertTrue(app.buttons["Teams"].waitForExistence(timeout: 20), "\(look): no Teams | Single agents switch")
             XCTAssertTrue(app.descendants(matching: .any)["market-item-month-end-close"].waitForExistence(timeout: 5), "\(look): the featured team is not on the first shelf")
             XCTAssertTrue(app.buttons["market-build-team"].exists || app.descendants(matching: .any)["market-build-team"].exists, "\(look): no Build my own team")
-            let module = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "module"))
-            XCTAssertEqual(module.count, 0, "\(look): the word Module is shown")
+            noModule(app, "\(look) Teams")
             shot(app, "teams-" + look)
             app.terminate()
 
             app = launch("marketsingle", dark: dark)
             XCTAssertTrue(app.descendants(matching: .any)["market-category-Finance"].waitForExistence(timeout: 20), "\(look): no Finance category on the Single agents side")
             XCTAssertTrue(app.descendants(matching: .any)["market-build-agent"].exists, "\(look): no Build my own agent")
+            noModule(app, "\(look) Single agents")
             shot(app, "single-" + look)
             app.terminate()
 
             app = launch("marketfinance", dark: dark)
             XCTAssertTrue(app.descendants(matching: .any)["market-item-role:bookkeeper"].waitForExistence(timeout: 20), "\(look): the Finance page does not list the Bookkeeper")
             XCTAssertTrue(app.descendants(matching: .any)["market-item-invoice-reader"].exists, "\(look): the Finance page does not list its single agents")
+            noModule(app, "\(look) Finance")
             shot(app, "finance-" + look)
             app.terminate()
 
