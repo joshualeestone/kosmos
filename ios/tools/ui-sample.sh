@@ -724,7 +724,8 @@ launch_hung() {   # $1 a test (Class.test)
         # The tries anywhere below the test, not only its direct children (kosmos#11514: an Xcode that puts them under
         # "Test Case Run" nodes would otherwise read as one try with no message). A message outside every try, on the
         # test or on a node between it and its tries, must be a launch failure or the allowance too.
-        # A node between that failed and has no try below it is a failed run nobody can read (a crash): not a launch.
+        # A node between that failed and has no try below it is a real red, whatever messages it holds: there is no try
+        # to read them against.
         my (@r, @loose); my $walk; $walk = sub { my $n = 0; for my $c (@{ $_[0]{children} // [] }) {
           my $ty = $c->{nodeType} // "";
           if ($ty eq "Repetition") { push @r, $c; $n++ }

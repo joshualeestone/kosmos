@@ -433,11 +433,13 @@ test('#10478 launchhang review 5: a test run once, with its messages on the test
 test('#11514 item 1: after a relaunch that left no bundle, a try that failed there with no line is a real red', MAC_ONLY, () => {
   const hung = bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]);
   const crashed = [tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n';
+  const stoppedTry = hungLog(A, false).split('\n').slice(3).join('\n');   // the second try of the 12-13 shape alone
+  assert.ok(stoppedTry.startsWith(tc(A, 'started')) && stoppedTry.includes('exceeded execution time allowance') && !stoppedTry.includes('failed'), stoppedTry);
   for (const [name, after] of [
     ['one try that failed with no line', crashed],
     ['a launch timeout, then a try that failed with no line', [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.1'), tc(A, 'started'), tc(A, 'failed', '3.2')].join('\n') + '\n'],
     // Review 1: a try stopped at its allowance carries a line but prints no "failed"; it must not cover a crash beside it.
-    ['a try stopped in the launch, then one that failed with no line', hungLog(A, false).split('\n').slice(3).join('\n') + crashed],
+    ['a try stopped in the launch, then one that failed with no line', stoppedTry + crashed],
   ]) {
     const r = failSummary(hungLog(A) + MARK + '\n' + after, { relaunchedTests: A, launch1: hung, noBundle: true });
     assert.equal(r.err, '', name);
@@ -465,6 +467,8 @@ test('#11514 item 2: tries nested under a node between them and the test are fou
     ['a failed check in a nested try', nest(bundleFor(A, [{ words: LAUNCH }, { words: CHECK }, { words: HANG, inLaunch: true }]))],
     // Review 2: a sibling run that failed with no try and no message below it (a crash).
     ['a failed run beside them with nothing below it', (() => { const x = nest(hung()); x.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Test Case Run', name: 'Run 2', result: 'Failed', children: [] }); return x; })()],
+    // Review 3: a failed run with only a launch message below it, no try: no try to read the message against.
+    ['a failed run beside them holding only a launch message', (() => { const x = nest(hung()); x.tests.testNodes[0].children[0].children[0].children[0].children.push({ nodeType: 'Test Case Run', name: 'Run 2', result: 'Failed', children: [{ nodeType: 'Failure Message', name: LAUNCH }] }); return x; })()],
   ]) {
     assert.equal(run([[hungLog(A), 65], [ok(A), 0]], { bundle }).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST', name);
   }
