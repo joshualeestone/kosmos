@@ -652,7 +652,7 @@ test('#10781 4b: kick after the hold is turned on runs a fresh refresh, even whi
   let calls = 0;
   const get = async () => { calls++; return { ok: false, status: 404 }; };
   assert.equal(hf.kick(), null, 'CONTROL: before the timer starts, kick does nothing');
-  const t = hf.start({ root: r, get, key: KEY, every: 1e9 });
+  const t = hf.start({ root: r, get, key: KEY, every: 2 ** 31 - 1 });
   try {
     const first = t.once();   // the timer's pass: it reads the switch, off, before it is turned on
     held.setOn(true, { root: r });
@@ -661,6 +661,9 @@ test('#10781 4b: kick after the hold is turned on runs a fresh refresh, even whi
     assert.ok(calls >= 1, 'turning it on during a pass that read it off fetched nothing');
   } finally { t.stop(); }
   assert.equal(hf.kick(), null, 'after stop, kick does nothing again');
+  const after = calls;
+  await new Promise((d) => setTimeout(d, 20));
+  assert.equal(calls, after, 'nothing ran on after stop');
 });
 
 test('#10781 4b: a kick waiting on a running pass does nothing once the timer has stopped', { skip: HOLD_OFFERED }, async () => {
@@ -668,12 +671,13 @@ test('#10781 4b: a kick waiting on a running pass does nothing once the timer ha
   held.setOn(false, { root: r });
   let calls = 0;
   const get = async () => { calls++; return { ok: false, status: 404 }; };
-  const t = hf.start({ root: r, get, key: KEY, every: 1e9 });
+  const t = hf.start({ root: r, get, key: KEY, every: 2 ** 31 - 1 });
   const first = t.once();
   held.setOn(true, { root: r });
   const waiting = hf.kick();
   t.stop();
   await waiting;
   await first;
+  await new Promise((d) => setTimeout(d, 20));   // past the timer's own first pass, which stop() must also cancel
   assert.equal(calls, 0, 'a refresh ran after the timer stopped');
 });
