@@ -154,8 +154,8 @@ function pick(own, opts = {}) {
   return { bin, copy: 'held', version: v, why: WHY.HELD };
 }
 
-/* kosmos#10781 slice 4a: the agents the person chose to keep on their own Claude Code (which updates itself, so it
-   follows the newest), in the held folder's follow.json: { "agents": [names] }. Added to only while the hold is on (a removal takes a name out at any time). */
+/* kosmos#10781 slice 4a: the agents the person chose to keep on their own Claude Code, in the held folder's
+   follow.json: { "agents": [names] }. */
 const FOLLOW_FILE = 'follow.json';
 function followList(r) {
   try {
@@ -164,8 +164,7 @@ function followList(r) {
   } catch { return []; }
 }
 // An unreadable follow.json reads as nobody (followList), so the next write starts it afresh.
-// The one write, sorted. Read, change, write with no lock: safe inside one board process (synchronous); a removal run
-// in another process at the same moment as a POST could lose one of the two changes.
+// The one write, sorted. Read, change, write, with no lock.
 function writeFollow(r, names) {
   if (!names.length) { fs.rmSync(path.join(r, FOLLOW_FILE), { force: true }); return; }
   save(path.join(r, FOLLOW_FILE), JSON.stringify({ agents: [...names].sort() }) + '\n', 0o600);

@@ -69182,6 +69182,10 @@ async function paintOpenaiDetailModel(a, forWhom) {
 /* kosmos#10781 slice 4a: the follow-the-newest switch for the open agent. Hidden unless the board keeps its own copy of
    Claude Code (offered) and the agent runs Claude Code; a panel that moved on while the read was out is left alone. */
 let FOLLOW_PAINT = 0; const FOLLOW_SAVING = new Set();   // the latest paint wins; each agent's save in flight survives a redraw
+// The busy mark always shows whether the agent on screen has a save in flight, whichever agent's save just ended.
+function followBusyMark(btn) {
+  if (CURRENT && FOLLOW_SAVING.has(CURRENT.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
+}
 async function paintFollowRow(a) {
   const row = document.getElementById('d-follow-row');
   const btn = document.getElementById('d-follow-toggle');
@@ -69189,7 +69193,7 @@ async function paintFollowRow(a) {
   if (!row || !btn) return;
   const mine = ++FOLLOW_PAINT;
   row.hidden = true; btn.onclick = null; if (msg) msg.textContent = '';
-  if (a && FOLLOW_SAVING.has(a.sessionName)) btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
+  if (a && FOLLOW_SAVING.has(a.sessionName)) { btn.setAttribute('aria-disabled', 'true'); if (msg) msg.textContent = 'Saving…'; } else btn.removeAttribute('aria-disabled');   // nothing from the last agent's save carries over
   const forWhom = a && a.sessionName;
   if (!forWhom || (a.runner && a.runner !== 'claude')) return;
   let st = null;
@@ -69216,13 +69220,13 @@ async function paintFollowRow(a) {
       if (!res.ok || !out) { out = { error: (out && out.error) || '' }; throw out; }
     } catch (e) {
       FOLLOW_SAVING.delete(forWhom);
-      btn.removeAttribute('aria-disabled');
+      followBusyMark(btn);
       // Only the server's own sentence is shown; a network failure gets the plain one.
       if (CURRENT && CURRENT.sessionName === forWhom && msg) msg.textContent = 'Not saved: ' + ((e && e.error) || 'the choice could not be saved') + '.';
       return;
     }
     FOLLOW_SAVING.delete(forWhom);
-    btn.removeAttribute('aria-disabled');
+    followBusyMark(btn);
     if (!CURRENT || CURRENT.sessionName !== forWhom) return;
     show(out.on);
     if (msg) msg.textContent = out.on ? 'Saved. This agent uses your own Claude Code from its next start.' : 'Saved. This agent uses Kosmos\'s copy from its next start.';
