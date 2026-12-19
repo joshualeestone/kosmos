@@ -1453,7 +1453,7 @@ extension Board {
         }
         return String(json.dropLast(2)) + rows.joined() + "]}"
     }
-    // kosmos#10153: the same eight on the Website project's own summary, as a board counts them (summary.missedForYou).
+    // kosmos#10153: eight missed runs on the Website project's own summary (summary.missedForYou), in every mode.
     static func sampleMissedProject(_ json: String) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil else { return json }
         let plain = #""summary":{}},{"id":"oldlaunch""#
