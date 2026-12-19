@@ -41,7 +41,7 @@ struct GiphyPreview: View {
         // taller than the room above the box. The first layout that fits is used: the usual one; else the same with the heading
         // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else that made
         // compact (Mona Lisa 12-19, for an SE at the largest size): GIPHY's mark beside the GIF instead of on its own line, the GIF
-        // a little smaller and never under 72 pt, and 6 pt between stacked buttons; else the buttons stay whole at the bottom and
+        // a little smaller (not under 72 pt unless it is wider than 2.5:1, held in width so the mark fits), and 6 pt between stacked buttons; else the buttons stay whole at the bottom and
         // the compact top (the status line too) scrolls above them, a small gap clear of Send. The buttons and the credit are
         // never capped, and the buttons are never the part that goes.
         ViewThatFits(in: .vertical) {
