@@ -31790,7 +31790,9 @@ function machineRows(report) {
         + '</div>'
         + '<button class="toggle' + (c.keepAwake.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + c.keepAwake.on + '"'
         + ' aria-label="Keep this computer awake while agents are working" data-keep-awake><i></i></button></div>'
-      : ''))).join('');
+      : ''))).join('')
+    /* kosmos#10781 slice 3c: its own report field (engine/machine.js heldClaudeCheck), absent on a board that never holds. */
+    + (report.heldClaude ? chkRow(report.heldClaude) : '');
 }
 /* The controls the machine rows carry, wired after every paint of `#set-machine`. */
 function wireMachineRows(mach) {

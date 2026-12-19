@@ -2500,8 +2500,70 @@ function check(opts) {
     // Separating it at the SOURCE means no screen has to remember to
     // exclude it.
     appLocation: appLocationCheck(opts),
+    heldClaude: heldClaudeCheck(opts),
   };
 }
 
+/* kosmos#10781 slice 3c: which Claude Code the agents run, while the hold is on (or an agent still runs a held copy),
+   and how the board's last check for a newer one went. Its OWN field on the report, like appLocation, never one of
+   `checks`: a check that keeps failing leaves the agents on the person's own Claude Code, so it has no bearing on
+   whether an agent runs, and the first-run counts must not say it does. null (no row) on a board that never holds. */
+const HELD_REPEATS = 3;                     // the same failure this many times in a row asks for attention
+const HELD_STALE_MS = 24 * 60 * 60 * 1000;  // the board checks every 6 hours; a day without one asks for attention
+const HELD_FAILED = {
+  'passed-file-unreadable': 'the list of tested versions could not be read',
+  'passed-file-not-understood': 'the list of tested versions could not be understood',
+  'manifest-unreadable': 'Anthropic\'s site did not answer',
+  'no-build-for-this-computer': 'there is no build for this computer',
+  'download-failed': 'the download did not finish',
+  'checksum-mismatch': 'the download did not match what Anthropic published',
+  'not-signed-by-anthropic': 'it was not signed by Anthropic',
+  'does-not-start-here': 'it did not start on this computer',
+  'could-not-write': 'it could not be saved on this computer',
+};
+function heldAgo(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + (m === 1 ? ' minute ago' : ' minutes ago');
+  const h = Math.floor(m / 60);
+  if (h < 48) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  return Math.floor(h / 24) + ' days ago';
+}
+function heldClaudeCheck(opts = {}) {
+  let held, fetch;
+  try { held = require('./heldclaude'); fetch = require('./heldfetch'); } catch { return null; }
+  const r = opts.heldRoot || held.root();
+  let s;
+  try { s = held.summary({ root: r }); } catch { return null; }
+  if (!s) return null;
+  const now = typeof opts.now === 'number' ? opts.now : Date.now();
+  const v = held.currentVersion(r);
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const copies = s.held + s.own === 0
+    ? 'No agent has started since the hold went on.'
+    : (s.held ? plural(s.held, 'agent runs', 'agents run') + ' the held copy of Claude Code' + (v ? ' (' + v + ')' : '') : '')
+      + (s.held && s.own ? ', ' : '')
+      + (s.own ? plural(s.own, 'agent runs', 'agents run') + ' your own' : '') + '.';
+  const n = fetch.lastNote(r);
+  const at = n ? Date.parse(n.at) : NaN;
+  if (!n || !Number.isFinite(at)) {
+    return { key: 'claude-held', state: STATE.UNKNOWN, title: 'Claude Code for your agents',
+      detail: copies + ' The board has not checked for a newer Claude Code yet.' };
+  }
+  const when = 'Checked ' + heldAgo(Math.max(0, now - at)) + ': ';
+  let what;
+  if (n.done && n.why === 'hold-limit') what = 'moved to ' + n.version + ', the newest for 3 days.';
+  else if (n.done && n.why === 'required-update') what = 'moved to ' + n.version + ' because Anthropic required it.';
+  else if (n.done) what = 'moved to ' + n.version + '.';
+  else if (n.why === 'already-held') what = 'up to date.';
+  else if (n.why === 'hold-off') what = 'the hold is off.';
+  else what = 'could not get ' + (n.version || 'a newer one') + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
+    + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
+  const repeated = !n.done && Number(n.attempts) >= HELD_REPEATS;
+  const stale = now - at > HELD_STALE_MS && held.isOn(r);
+  return { key: 'claude-held', state: repeated || stale ? STATE.ATTENTION : STATE.OK, title: 'Claude Code for your agents',
+    detail: copies + ' ' + when + what + (stale ? ' That was over a day ago; the board checks every 6 hours.' : '') };
+}
+
 /* linuxCached, linuxLid, linuxHasBattery and __clearLinuxReadingsForTests are exported for engine/machine.linux-8384.test.js. */
-module.exports = { check, parsePmset, sleepCheck, sleepGate, readLinuxSleep, linuxLid, linuxHasBattery, linuxCached, setLinuxTimeoutForTests, __linuxRunForTests: linuxRun, __budgetedForTests: linuxBudgeted, __clearLinuxReadingsForTests: clearLinuxReadingsForTests, linuxSleepCheck, linuxSleepGate, parsePowercfgSleep, win32SleepCheck, setPlatform, setWin32SleepClockForTests, resetWin32SleepReading, installedCheck, appLocationCheck, appLocationUnknown, findAppHint, restartCheck, labelTruthCheck, boardAutostartCheck, win32BoardAutostartCheck, linuxBoardAutostartCheck, readLinuxBoardAutostart, agentAutostartCheck, sleepPaneUrl, openSleepSettings, resetSleepPaneCache, a11yPaneUrl, openAccessibilitySettings, resetA11yPaneCache, fileAccessPaneUrl, openFileAccessSettings, revealApp, setAppRevealRunner, STATE };
+module.exports = { check, parsePmset, sleepCheck, sleepGate, readLinuxSleep, linuxLid, linuxHasBattery, linuxCached, setLinuxTimeoutForTests, __linuxRunForTests: linuxRun, __budgetedForTests: linuxBudgeted, __clearLinuxReadingsForTests: clearLinuxReadingsForTests, linuxSleepCheck, linuxSleepGate, parsePowercfgSleep, win32SleepCheck, setPlatform, setWin32SleepClockForTests, resetWin32SleepReading, installedCheck, appLocationCheck, appLocationUnknown, findAppHint, restartCheck, labelTruthCheck, boardAutostartCheck, win32BoardAutostartCheck, linuxBoardAutostartCheck, readLinuxBoardAutostart, agentAutostartCheck, sleepPaneUrl, openSleepSettings, resetSleepPaneCache, a11yPaneUrl, openAccessibilitySettings, resetA11yPaneCache, fileAccessPaneUrl, openFileAccessSettings, revealApp, setAppRevealRunner, heldClaudeCheck, STATE };
