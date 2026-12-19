@@ -2484,6 +2484,14 @@ final class BoardClient: ObservableObject {
 
     /// kosmos#6255: ask the board once per connection whether the "Help Kosmos grow" step is due.
     func checkInviteStep() async {
+        #if DEBUG
+        // kosmos#11550: screenshots only: KOSMOS_SAMPLE_INVITE=1 offers the step with the board's own words (engine/invitestep.js).
+        let sample = ProcessInfo.processInfo.environment
+        if sample["KOSMOS_SAMPLE_AGENTS"] == "1", sample["KOSMOS_SAMPLE_INVITE"] == "1" {
+            inviteStep = Board.inviteStep(Data(Board.sampleInviteStep.utf8))
+            return
+        }
+        #endif
         guard let url = macURL, inviteStepAskedOf != url else { return }
         inviteStepAskedOf = url
         inviteStep = nil

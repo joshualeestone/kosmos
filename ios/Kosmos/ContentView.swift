@@ -30,7 +30,16 @@ struct ContentView: View {
     // Receives the session the coordinator sign-in page hands over (#718).
     @ObservedObject var pushManager: PushNotificationManager
     // Starts unlocked when the gate is off, so default behavior is unchanged.
-    @State private var isUnlocked = !KosmosConfig.requireBiometricUnlock
+    @State private var isUnlocked = !KosmosConfig.requireBiometricUnlock && !ContentView.sampleLocked
+    // kosmos#11550: screenshots only (a Debug build with KOSMOS_SAMPLE_AGENTS=1): KOSMOS_SAMPLE_LOCKED=1 holds the lock screen.
+    private static let sampleLocked: Bool = {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        return env["KOSMOS_SAMPLE_AGENTS"] == "1" && env["KOSMOS_SAMPLE_LOCKED"] == "1"
+        #else
+        return false
+        #endif
+    }()
     @State private var firstAgentNative: Bool?   // kosmos#8954: which way Make an agent goes, for its note (nil: not read)
     @State private var firstAgentGen = 0   // kosmos#8954 review 3: only the newest check may store its answer
     @State private var firstAgentBusy = false   // kosmos#8954: the empty state's read is under way (repeat taps ignored)
@@ -1087,6 +1096,7 @@ struct ContentView: View {
     }
 
     private func unlock() {
+        if Self.sampleLocked { return }   // a simulator has no passcode, so it would fall open
         let generation = unlockGeneration
         BiometricAuth.authenticate { result in
             // Discard a completion that resolved after a background re-lock bumped
@@ -1127,8 +1137,10 @@ struct LockView: View {
                 .font(.system(size: 56))
             Text("Kosmos is locked")
                 .font(.headline)
-            Button("Unlock", action: onUnlock)
+            // kosmos#11550: shown outside the tabs, so it sets the app's ink itself, and the label takes the card colour.
+            Button(action: onUnlock) { Text("Unlock").foregroundColor(Palette.card) }
                 .buttonStyle(.borderedProminent)
+                .tint(Palette.primary)
         }
     }
 }

@@ -353,6 +353,26 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11550: the two main buttons shown outside the tabs wear the app's ink, not system blue: near black in light,
+    // near white in dark. System blue is in the middle in both, so each bound also goes red on the old fill.
+    func testMainButtonsOutsideTheTabs() throws {
+        try gate()
+        for (name, title, key) in [("invite", "Share your invite link", "KOSMOS_SAMPLE_INVITE"), ("locked", "Unlock", "KOSMOS_SAMPLE_LOCKED")] {
+            for dark in [false, true] {
+                let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", key: "1"], dark: dark, chat: false)
+                let button = app.buttons[title]
+                XCTAssertTrue(button.waitForExistence(timeout: 30), "\(title) did not show")
+                Thread.sleep(forTimeInterval: 1.5)   // the sheet has come to rest
+                keep(app, "11550-\(name)", dark: dark)
+                guard let b = brightness(button.screenshot().image) else { return XCTFail("\(title): the button could not be read") }
+                print("UI-NOTE 11550 \(name) \(dark ? "dark" : "light"): mean brightness of the button's top half \(b)")
+                if dark { XCTAssertGreaterThan(b, 0.65, "\(title) is not the light ink in dark (\(b))") }
+                else { XCTAssertLessThan(b, 0.38, "\(title) is not the dark ink in light (\(b))") }
+                app.terminate()
+            }
+        }
+    }
+
     private func missedRuns(_ mode: String, largest: Bool = false) -> XCUIApplication {
         let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "tasks", "KOSMOS_SAMPLE_MISSED": mode], dark: false,
                          chat: false, arguments: ["-kosmos.app.tasksTab", "YES"]

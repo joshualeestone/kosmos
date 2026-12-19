@@ -1453,6 +1453,8 @@ extension Board {
         }
         return String(json.dropLast(2)) + rows.joined() + "]}"
     }
+    // kosmos#11550: the invite step as the board sends it (engine/invitestep.js, the plain words), with an invented link.
+    static let sampleInviteStep = #"{"show":true,"link":"https://sample.invalid/signup?invite=sample","headline":"Help Kosmos grow","line":"Know someone who would use this? Send them your link.","fine":""}"#
     // kosmos#10153: eight missed runs on the Website project's own summary (summary.missedForYou), in every mode.
     static func sampleMissedProject(_ json: String) -> String {
         guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MISSED"] != nil else { return json }
