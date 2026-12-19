@@ -95,14 +95,14 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
     // Advance the band ONLY on confirmed delivery. See the docblock.
     const advanced = state === DELIVERY.PLACED;
     if (advanced) bands.set(key, autohandoff.fillBand(fill));
-    /* kosmos#8021: what the delivery said beyond its state, so the board log can say it (promptLogLine). `unsubmitted`:
-       the line was pasted and its Enter did not take; `remembered`: chat kept it as an unsent line of its own (its
-       unsentSeq), which is what lets a retry, the next delivery or the stuck-input sweep press it later; `keptMixed`:
-       it was kept beside other text in the box, so it is pressed only once the whole line shows alone (#6249). */
     /* kosmos#11532: the rooms are told once per climb, on its first prompt whatever the delivery said: an agent whose box
        is busy can climb to the wall with every prompt held, and that is when the person most needs to know. */
     const tell = toldOn !== null && !toldOn.has(key);
     if (tell) toldOn.set(key, true);
+    /* kosmos#8021: what the delivery said beyond its state, so the board log can say it (promptLogLine). `unsubmitted`:
+       the line was pasted and its Enter did not take; `remembered`: chat kept it as an unsent line of its own (its
+       unsentSeq), which is what lets a retry, the next delivery or the stuck-input sweep press it later; `keptMixed`:
+       it was kept beside other text in the box, so it is pressed only once the whole line shows alone (#6249). */
     prompted.push({ session: key, fill, verdict: state || null, advanced, tell,
       unsubmitted: !!(verdict && verdict.unsubmitted === true),
       remembered: !!(verdict && Number.isInteger(verdict.unsentSeq)),
