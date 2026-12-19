@@ -183,13 +183,19 @@ const LASTING = new Set([WHY.CHECKSUM, WHY.UNSIGNED, WHY.WONT_RUN, WHY.NO_PLATFO
 
 /* Writes refresh.json. A failure that repeats the last one counts its attempts (holding the checked version is not a
    failure). The last lasting failure is kept across other notes until a fetch succeeds, so the day's wait survives a
-   refresh that failed for another reason in between. */
+   refresh that failed for another reason in between. lastingBy keeps one such record per version (slice 3a: a refresh
+   can chase the passed version and the limit's newest, and one's failure must not end the other's wait). */
 function note(r, out, now) {
   const last = lastNote(r);
   const same = (a, b) => (a || null) === (b || null);
   if (!out.done && out.why !== WHY.HAVE) out = { ...out, attempts: last && !last.done && last.why === out.why && same(last.version, out.version) ? (Number(last.attempts) || 1) + 1 : 1 };
   const lasting = LASTING.has(out.why) ? { version: out.version || null, why: out.why, at: new Date(now).toISOString() } : (out.done ? null : (last && last.lasting) || null);
   if (lasting) out = { ...out, lasting };
+  const prevBy = !out.done && last && last.lastingBy && typeof last.lastingBy === 'object' ? last.lastingBy : {};
+  const by = {};
+  for (const [v, rec] of Object.entries(prevBy)) if (VERSION.test(v) && rec && LASTING.has(rec.why) && now - Date.parse(rec.at) < RETRY_MS) by[v] = { why: rec.why, at: rec.at };
+  if (LASTING.has(out.why) && typeof out.version === 'string' && VERSION.test(out.version)) by[out.version] = { why: out.why, at: new Date(now).toISOString() };
+  if (Object.keys(by).length) out = { ...out, lastingBy: by };
   try { heldclaude.saveText(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(now).toISOString(), ...out }) + '\n', 0o600); } catch { /* best effort */ }
   return out;
 }
@@ -262,7 +268,7 @@ async function refreshOnce(opts) {
     if (!newest) return note(r, { done: false, ...want }, now);
     want = { version: newest, limit: true, passedWhy: want.why };
   }
-  const passedVersion = want.limit ? null : want.version;
+  const passedVersion = want.limit ? null : want.version;   // read before the limit can replace want below
   if (!want.limit && cur && cmp(want.version, cur) <= 0) {
     if (!VERSION.test(cur)) return note(r, { done: false, why: WHY.HAVE, version: cur }, now);
     if (curWhole) {
@@ -275,14 +281,20 @@ async function refreshOnce(opts) {
   // again for a day; refresh.json keeps that attempt, so the day counts from it.
   const last = lastNote(r);
   const held = last && last.lasting;
-  const waits = (v) => Boolean(held && held.version === v && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS);
+  const lastingFor = (v) => {
+    const by = last && last.lastingBy && typeof last.lastingBy === 'object' ? last.lastingBy : {};
+    const rec = Object.prototype.hasOwnProperty.call(by, v) ? by[v] : (held && held.version === v ? held : null);
+    return rec && LASTING.has(rec.why) && now - Date.parse(rec.at) < RETRY_MS ? rec : null;
+  };
+  const waits = (v) => Boolean(lastingFor(v));
   // After a refresh that failed (whatever it was fetching), a passed version must not hold the board for ever: the
   // limit still applies.
   if (!want.limit && cur && curWhole && VERSION.test(cur) && last && last.done === false && last.why !== WHY.HAVE) {
     const newest = await overLimit(get, r, cur, now);
-    if (newest && newest !== want.version && !waits(newest)) want = { version: newest, limit: true };
+    // Only when it helps: the limit's version is above the passed one, or the passed one is waiting out its day.
+    if (newest && newest !== want.version && !waits(newest) && (cmp(newest, want.version) > 0 || waits(want.version))) want = { version: newest, limit: true };
   }
-  if (waits(want.version)) return { done: false, why: held.why, version: want.version, waiting: true };
+  if (waits(want.version)) return { done: false, why: lastingFor(want.version).why, version: want.version, waiting: true };
   const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
@@ -322,7 +334,8 @@ async function refreshOnce(opts) {
 }
 
 /* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's latest above the held one; the
-   3 days count from then. Returns the latest version once those 3 days have passed, else null. */
+   3 days count from then. Once they have passed it returns the version first seen, the one out 3 days, or `latest` if
+   that is lower (the first one was pulled); else null. */
 const newerFile = (r) => path.join(r, 'newer.json');
 function readNewer(r) {
   try {
@@ -334,14 +347,15 @@ function readNewer(r) {
 async function overLimit(get, r, cur, now) {
   const latest = await getSmall(get, `${HOST}/latest`);
   const v = typeof latest.text === 'string' ? latest.text.trim() : '';
-  if (!VERSION.test(v)) return null;   // unreadable: nothing moves, and a first sighting already recorded is kept
+  if (!VERSION.test(v)) return null;   // digits and dots only, unlike connect.js (no prereleases on purpose); unreadable: nothing moves, and a first sighting already recorded is kept
   if (cmp(v, cur) <= 0) { try { fs.rmSync(newerFile(r), { force: true }); } catch { /* removed by a later refresh */ } return null; }
   let seen = readNewer(r);
   if (!seen || cmp(seen.version, cur) <= 0 || Date.parse(seen.since) > now) {
     seen = { version: v, since: new Date(now).toISOString() };
     try { heldclaude.saveText(newerFile(r), JSON.stringify(seen) + '\n', 0o600); } catch { return null; }   // not counted, so never moved
   }
-  return now - Date.parse(seen.since) >= LIMIT_MS ? v : null;
+  if (now - Date.parse(seen.since) < LIMIT_MS) return null;
+  return cmp(seen.version, v) <= 0 ? seen.version : v;
 }
 
 /* The board's timer: a refresh now and every 6 hours, one at a time. While the hold is off each one reads only the switch. */

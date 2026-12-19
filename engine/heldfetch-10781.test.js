@@ -287,25 +287,39 @@ const NOW = 1765000000000;
 const DAY = 24 * 60 * 60 * 1000;
 const newerOf = (r) => { try { return JSON.parse(fs.readFileSync(path.join(r, 'newer.json'), 'utf8')); } catch { return null; } };
 
-test('#10781 3a: a newer Claude Code is only noted for 3 days, then the newest is fetched and said', { skip: HOLD_OFFERED }, async () => {
+test('#10781 3a: a newer Claude Code is only noted for 3 days, then the version out 3 days is fetched and said', { skip: HOLD_OFFERED }, async () => {
   const r = board({ current: '2.1.351', versions: ['2.1.351'] });
-  const s1 = stand({ latest: '2.1.355\n', manifest: MANIFEST('2.1.355') });
+  const both = { '2.1.355': MANIFEST('2.1.355'), '2.1.356': MANIFEST('2.1.356') };
+  const s1 = stand({ latest: '2.1.355\n', manifestFor: both });
   assert.equal((await refresh(r, s1)).why, hf.WHY.HAVE, 'day 0: the board moved before the 3 days');
   assert.deepEqual(s1.asked, [hf.PASSED_URL, `${hf.HOST}/latest`]);
   assert.deepEqual(newerOf(r), { version: '2.1.355', since: new Date(NOW).toISOString() }, 'the first sighting was not recorded');
-  const s2 = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
+  const s2 = stand({ latest: '2.1.356', manifestFor: both });
   assert.equal((await refresh(r, s2, { now: NOW + 3 * DAY - 1 })).why, hf.WHY.HAVE, 'CONTROL: one millisecond short of 3 days moved the board');
   assert.equal(newerOf(r).since, new Date(NOW).toISOString(), 'a newer newest restarted the 3 days');
-  const s3 = stand({ latest: '2.1.356', manifest: MANIFEST('2.1.356') });
+  const s3 = stand({ latest: '2.1.356', manifestFor: both });
   const out = await refresh(r, s3, { now: NOW + 3 * DAY });
   assert.equal(out.done, true, JSON.stringify(out));
-  assert.equal(held.currentVersion(r), '2.1.356', 'the limit did not move to the newest');
-  assert.deepEqual(s3.asked, [hf.PASSED_URL, `${hf.HOST}/latest`, `${hf.HOST}/2.1.356/manifest.json`, `${hf.HOST}/2.1.356/${KEY}/claude`], 'the newest was not fetched through the checked path');
-  assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.LIMIT, version: '2.1.356', was: '2.1.351', passed: '2.1.351' });
+  assert.equal(held.currentVersion(r), '2.1.355', 'the limit did not move to the version out 3 days (2.1.356 is an hour old)');
+  assert.deepEqual(s3.asked, [hf.PASSED_URL, `${hf.HOST}/latest`, `${hf.HOST}/2.1.355/manifest.json`, `${hf.HOST}/2.1.355/${KEY}/claude`], 'it was not fetched through the checked path');
+  assert.deepEqual({ ...noted(r), at: null }, { at: null, done: true, why: hf.WHY.LIMIT, version: '2.1.355', was: '2.1.351', passed: '2.1.351' });
   assert.ok(fs.existsSync(path.join(r, '2.1.351', 'claude')), 'the version it replaced was not kept');
-  const s4 = stand({ latest: '2.1.356' });
-  assert.equal((await refresh(r, s4, { now: NOW + 3 * DAY + 1 })).why, hf.WHY.HAVE);
+  // The next newest gets its own 3 days, counted from when the board first saw it above what it holds.
+  assert.equal((await refresh(r, stand({ latest: '2.1.356', manifestFor: both }), { now: NOW + 3 * DAY + 1 })).why, hf.WHY.HAVE);
+  assert.deepEqual(newerOf(r), { version: '2.1.356', since: new Date(NOW + 3 * DAY + 1).toISOString() }, 'the next count did not start');
+  assert.equal((await refresh(r, stand({ latest: '2.1.356', manifestFor: both }), { now: NOW + 6 * DAY + 1 })).why, hf.WHY.LIMIT);
+  assert.equal(held.currentVersion(r), '2.1.356');
+  assert.equal((await refresh(r, stand({ latest: '2.1.356' }), { now: NOW + 6 * DAY + 2 })).why, hf.WHY.HAVE);
   assert.equal(newerOf(r), null, 'newer.json outlived current catching up');
+});
+
+test('#10781 3a: a pulled release is never fetched: the limit takes latest when it is lower than the first sighting', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.351', versions: ['2.1.351'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 4 * DAY).toISOString() }));
+  const s = stand({ latest: '2.1.355', manifestFor: { '2.1.355': MANIFEST('2.1.355') } });
+  assert.equal((await refresh(r, s)).why, hf.WHY.LIMIT);
+  assert.equal(held.currentVersion(r), '2.1.355', 'a release pulled from latest was fetched');
+  assert.equal(s.asked.some((u) => u.includes('/2.1.356/')), false);
 });
 
 test('#10781 3a: an unreadable or not-newer latest moves nothing and starts no count', { skip: HOLD_OFFERED }, async () => {
@@ -421,6 +435,32 @@ test('#10781 3a: the rescue holds when the last failure was another version, and
   const s = stand({ latest: '2.1.360' });
   assert.equal((await refresh(h, s)).why, hf.WHY.DONE);
   assert.equal(s.asked.includes(`${hf.HOST}/latest`), false, 'a held note read latest');
+});
+
+test('#10781 3a: when the passed version and the newest both fail for a lasting reason, each waits its own day', { skip: HOLD_OFFERED }, async () => {
+  const H = 6 * 60 * 60 * 1000;
+  const bad = (v) => ({ version: v, platforms: { [KEY]: { checksum: 'f'.repeat(64), size: PROGRAM.length } } });
+  const both = { '2.1.351': bad('2.1.351'), '2.1.356': bad('2.1.356') };
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.356', since: new Date(NOW - 4 * DAY).toISOString() }));
+  assert.equal((await refresh(r, stand({ latest: '2.1.356', manifestFor: both }))).version, '2.1.351');
+  const r2 = await refresh(r, stand({ latest: '2.1.356', manifestFor: both }), { now: NOW + H });
+  assert.deepEqual([r2.why, r2.version], [hf.WHY.CHECKSUM, '2.1.356'], 'the limit did not try the newest: ' + JSON.stringify(r2));
+  const s3 = stand({ latest: '2.1.356', manifestFor: both });
+  const r3 = await refresh(r, s3, { now: NOW + 2 * H });
+  assert.equal(r3.waiting, true, 'one failure ended the other version\'s day: ' + JSON.stringify(r3));
+  assert.equal(s3.asked.some((u) => u.endsWith('/claude')), false, 'a program that failed its checksum was downloaded again within its day');
+  const s4 = stand({ latest: '2.1.356', manifestFor: both });
+  await refresh(r, s4, { now: NOW + hf.RETRY_MS + 1 });
+  assert.equal(s4.asked.some((u) => u.endsWith('/claude')), true, 'CONTROL: after its day neither version was tried again');
+});
+
+test('#10781 3a: after a failed refresh a newer passed version is not traded for an older limit version', { skip: HOLD_OFFERED }, async () => {
+  const r = board({ current: '2.1.341', versions: ['2.1.341'] });
+  fs.writeFileSync(path.join(r, 'newer.json'), JSON.stringify({ version: '2.1.355', since: new Date(NOW - 4 * DAY).toISOString() }));
+  fs.writeFileSync(path.join(r, 'refresh.json'), JSON.stringify({ at: new Date(NOW - 60000).toISOString(), done: false, why: hf.WHY.DOWNLOAD, version: '2.1.341', attempts: 1 }));
+  const out = await refresh(r, stand({ passed: { version: '2.1.358' }, latest: '2.1.360', manifestFor: { '2.1.358': MANIFEST('2.1.358'), '2.1.355': MANIFEST('2.1.355') } }));
+  assert.deepEqual([out.why, held.currentVersion(r)], [hf.WHY.DONE, '2.1.358'], 'the older limit version was fetched instead: ' + JSON.stringify(out));
 });
 
 test('#10781 3a: with the hold off, latest is never asked', async () => {
