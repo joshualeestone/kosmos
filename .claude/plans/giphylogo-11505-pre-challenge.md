@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphylogo-11505
-diff_hash: 9cc29709b506c93a089f90fd82bc4f42cbe3460f7dd50e4cf7677f7e2f60208f
+diff_hash: 83573eb5d171dcd76c49c2e8bc7b539e2eb7f1650479e92a5dd0aee10ddaea4f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T11:54:20Z
-iterations: 9
+timestamp: 2026-12-19T13:18:29Z
+iterations: 15
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 9
+**Iterations:** 15
 **Converged:** Yes
-**Total findings:** 9 actionable (2 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs) plus NITs
-**Fixed:** 7 | **Deferred:** 2 (one concern raised in three rounds, settled by measurement) | **Asked (awaiting user):** 0
+**Total findings:** 17 actionable (2 BLOCKERs, 15 WARNINGs, 0 CONVENTIONs) plus NITs
+**Fixed:** 14 | **Deferred:** 3 (the bounded-height concern, raised in several rounds and settled by measurement; the ScrollView height; the creator-label wait) | **Asked (awaiting user):** 0
 
-Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 63627c9d6a. The SE design-shot runs are on a scratch branch that is never merged.
+Design review by Mona Lisa ran alongside (m16739, m16800, m16813). Her changes for the largest text sizes landed between iterations 2 and 3 and between 5 and 6, and each was reviewed by the rounds after it. Validation passed at 177ebbdcfb. The SE design-shot runs are on a scratch branch that is never merged.
 
 ### Per-Iteration Breakdown
 
@@ -98,10 +98,52 @@ Asked to read every changed Swift file as a compiler would: no other compile err
 - [NIT] the one-parameter onChange is deprecated from the iOS 17 SDK, as elsewhere in the app
 - [NIT] the nested literal in the sample's sent text could be a local
 
+#### After iteration 9: the SE run, and Mona Lisa's compact layout
+The SE design shot failed at the largest size: with the heading capped the card still opened scrolling (the credit ended 9 pt below Send's top). A 40 pt GIF layout was built (9d6b0a6753) and never run: Mona Lisa ruled it too small (m16827) and laid out the compact layout instead, built at 5e05447c46 (the mark beside a 76 pt GIF, 6 pt between stacked buttons, scrolling at 72 pt).
+
+#### Iteration 10
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] GiphyPreview.swift gifView: the 4/3 width cap held a 16:9 GIF to about 57 pt in the compact layout, under Mona's 72 --> FIXED (371f7d9dd5): up to 180 pt wide beside the mark, and a composer check by the constants
+- [WARNING] DesignShotsUITests.swift: the scrolling card's GIF height was never measured --> FIXED (371f7d9dd5): measured on the SE with the keyboard back
+
+#### Iteration 11
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (from 371f7d9dd5)
+- [WARNING] GiphyPreview.swift gifView: a 180x76 frame drew a 4:3 picture centred, apart from the mark, and the height check measured the frame --> FIXED (b51dbc1d2d): beside the mark the frame takes the picture's own shape
+
+#### Iteration 12
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+- [WARNING] ComposerLogic.swift / GiphyPreview.swift comments: "never under 72 pt" holds only up to 2.5:1 --> FIXED (f4f90d6b00): comments name the limit, as Mona's rule allows
+
+#### Iteration 13
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above
+- [WARNING] plan: a pointer to the assertion list named the wrong place --> FIXED (edcff9ffa1), with where the width cap binds (about 2.4:1 compact)
+
+#### Iteration 14
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 1 NIT
+**Self-generated:** 1 of the above
+- [WARNING] plan: the pointer called one list "full" while two checks were listed later --> FIXED (177ebbdcfb): the pointer names both sections; no single list is claimed full
+
+#### Iteration 15 (whole branch)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] DesignShotsUITests.swift: the creator label is read without a wait --> DEFERRED: that assert predates the layout work and passed on CI and on the SE (runs 50466141926, 50474381571); the sample path sets the GIF in the preview's first task
+- [NIT] the 1 pt VoiceOver element's visibility to XCUITest is unmeasured; the SE run will show it
+- [NIT] a long comment line; the xLarge figure is reasoned, the 44 pt outcome is asserted
+
 ### Strengths
 - Giphy.user accepts exactly what the board's userOf accepts, newline cases included
 - The two PNGs are byte-identical to the computer's marks
 - Announcements come once per new line from the card, whichever layout draws it
 - Every source-reading check matches the code, whitespace included
 
-ITER_COMMITS: 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
+ITER_COMMITS: 177ebbdcfb59e5fa4a7ad1abfa511a717cd52444 edcff9ffa1e4a2a1ce9b1f0d78d5ce389a4fa809 f4f90d6b004ee91de1273f7e42535025a02641ac b51dbc1d2d4df794427dd465d42cdadb805fbeac 371f7d9dd5b34be5d4a2cf5b39f1ce348f4d85b8 5e05447c46e3c151fad9564f7612354e67c1ff35 9d6b0a67533a176439cfda146ccba040450c6af1 63627c9d6a998ea40dc815e63fd7bcdf4d79251a adeca52d76b2bd44fa114c472df6c559c70e48fc 9a670c024b0882cba2d535068b20d864c33b5923 6fb572ba7c6efdff3587a8b790554722423fdf87 5a4fdfe1a8c93f0a4a6ed44fdfbd2277c24a9ced c214ea69769bf47d2f6bb84578caea7c78456da1 62cdb8e281e66da9a36057095250888d715c7b1f aed1f629f6b9c917236f3d685f37c4ba75c3dce8 dbc917fe3fab7d8744cf2b4665e0e57dfa328768 1cd3ab5f5a3312de2bd81b16b08d55d51b1bf9e9 a58c5e33bf97b6fa55ffe40986d843768eb07282
