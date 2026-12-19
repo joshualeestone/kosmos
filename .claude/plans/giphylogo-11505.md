@@ -1,6 +1,6 @@
 # giphylogo-11505: GIPHY's mark and the creator's credit in the iPhone's /giphy preview
 
-Card #11505, from Mona Lisa's design review of #11487 (12-18). It follows #11487 (merged 12-19), and the composer suite reads the computer's #10798 lines from `web/index.html` on main.
+Card #11505, from Mona Lisa's design review of #11487 (12-18). It follows #11487 (merged 12-19), and the composer suite reads the computer's #10798 lines from the checkout's own `web/index.html`, which has them since main gained #10798.
 
 ## What it does
 
