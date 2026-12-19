@@ -2513,7 +2513,7 @@ const HELD_REPEATS = 3;   // the same failure this many times in a row asks for 
 const HELD_FAILED = {
   'passed-file-unreadable': 'the list of tested versions could not be read',
   'passed-file-not-understood': 'the list of tested versions could not be understood',
-  'manifest-unreadable': 'Anthropic\'s site did not answer',
+  'manifest-unreadable': 'Anthropic has not published it yet, or its details could not be read',
   'no-build-for-this-computer': 'there is no build for this computer',
   'download-failed': 'the download did not finish',
   'checksum-mismatch': 'the download did not match what Anthropic published',
@@ -2521,9 +2521,11 @@ const HELD_FAILED = {
   'does-not-start-here': 'it did not start on this computer',
   'could-not-write': 'it could not be saved on this computer',
 };
-// Our own tested-versions list failing does not stop the board moving (the 3-day limit still applies), so it never
-// asks for attention.
+// Our own tested-versions list failing does not stop the board moving (the 3-day limit still applies), so it has its
+// own sentence and never asks for attention. A version with no details on Anthropic's site (often one asked for that is
+// not published yet) leaves the agents on their copy too, so it is said but never counted toward attention.
 const HELD_OURS = new Set(['passed-file-unreadable', 'passed-file-not-understood']);
+const HELD_QUIET = new Set([...HELD_OURS, 'manifest-unreadable']);
 function heldAgo(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return 'just now';
@@ -2556,32 +2558,41 @@ function heldClaudeCheck(opts = {}) {
       return { key: 'claude-held', state: STATE.OK, title,
         detail: copies + ' The hold is off, so the board no longer checks for a newer one, and each agent moves to your own copy when it next starts.' };
     }
+    // A version waiting out its day after a lasting failure is checked without a new note, so a day, one more check and
+    // the longest a download may take can pass with nothing written; only past that is anything late. The time is the
+    // last RESULT's, never "checked", for the same reason.
+    const late = fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
+    const lateWords = ' This is expected if this computer was asleep or Kosmos was not running; otherwise, restarting Kosmos starts the checks again.';
     const n = fetch.lastNote(r);
     const at = n ? Date.parse(n.at) : NaN;
     if (!n || !Number.isFinite(at)) {
-      return { key: 'claude-held', state: STATE.UNKNOWN, title, detail: 'Not checked yet. ' + copies + ' The board has not checked for a newer Claude Code yet.' };
+      const exists = fs.existsSync(path.join(r, 'refresh.json'));
+      let since = NaN;
+      try { since = fs.statSync(path.join(r, 'settings.json')).mtimeMs; } catch { /* unknown */ }
+      const tooLong = Number.isFinite(since) && now - since > late;
+      const said = exists ? ' The board\'s last result could not be read.' : ' The board has not recorded a check for a newer Claude Code yet.';
+      return { key: 'claude-held', state: tooLong ? STATE.ATTENTION : STATE.UNKNOWN, title,
+        detail: (tooLong ? 'Needs a look. ' : 'Not checked yet. ') + copies + said + (tooLong ? lateWords : '') };
     }
     const days = Math.round(fetch.LIMIT_MS / 86400000);
     const every = Math.round(fetch.EVERY_MS / 3600000);
     const ver = n.version || 'a newer one';
     let what;
-    if (n.done && n.why === 'hold-limit') what = 'moved to ' + ver + ', the newest for ' + days + ' days.';
+    if (n.done && n.why === 'hold-limit') what = 'moved to ' + ver + '; a newer Claude Code had been out for ' + days + ' days.';
     else if (n.done && n.why === 'required-update') what = 'moved to ' + ver + ' because Anthropic required it.';
-    else if (n.done && n.repaired) what = 'put back ' + ver + ', which had been damaged.';
+    else if (n.done && n.repaired) what = 'put back ' + ver + ', which was missing or damaged.';
     else if (n.done) what = 'moved to ' + ver + '.';
-    else if (n.why === 'already-held') what = 'up to date.';
+    else if (n.why === 'already-held') what = 'nothing to move to yet.';
+    else if (HELD_OURS.has(n.why)) what = 'could not read the list of tested versions; the ' + days + '-day rule still applies.';
     else what = 'could not get ' + ver + ' (' + (HELD_FAILED[n.why] || 'it did not work') + ')'
       + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
-    const repeated = !n.done && !HELD_OURS.has(n.why) && Number(n.attempts) >= HELD_REPEATS;
-    // A version waiting out its day after a lasting failure is checked without a new note, so a day, one more check and
-    // the longest a download may take can pass with nothing written; only past that is the board's checking late. The
-    // time is the last RESULT's, never "checked", for the same reason.
-    const stale = now - at > fetch.RETRY_MS + fetch.EVERY_MS + fetch.LONGEST_MS;
+    const repeated = !n.done && !HELD_QUIET.has(n.why) && Number(n.attempts) >= HELD_REPEATS;
+    const stale = now - at > late;
     const attention = repeated || stale;
     // The title says nothing about the state and the page hides the mark from screen readers, so the words say it.
     return { key: 'claude-held', state: attention ? STATE.ATTENTION : STATE.OK, title,
       detail: (attention ? 'Needs a look. ' : '') + copies + ' Last result, ' + heldAgo(Math.max(0, now - at)) + ': ' + what
-        + (stale ? ' Nothing newer has been recorded for over a day; the board checks every ' + every + ' hours.' : '') };
+        + (stale ? ' Nothing newer has been recorded for over a day; the board checks every ' + every + ' hours.' + lateWords : '') };
   } catch { return null; }
 }
 
