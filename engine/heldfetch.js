@@ -261,7 +261,7 @@ async function refreshOnce(opts) {
     // An unusable passed file still lets the limit move a whole held version (slice 3a decision).
     const newest = cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, opts.latestUrl) : null;
     if (!newest) return note(r, { done: false, ...want }, now);
-    want = { version: newest, limit: true };
+    want = { version: newest, limit: true, passedWhy: want.why };
   }
   const passedVersion = want.limit ? null : want.version;
   if (!want.limit && cur && cmp(want.version, cur) <= 0) {
@@ -276,7 +276,13 @@ async function refreshOnce(opts) {
   // again for a day; refresh.json keeps that attempt, so the day counts from it.
   const last = lastNote(r);
   const held = last && last.lasting;
-  if (held && held.version === want.version && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS) return { done: false, why: held.why, version: want.version, waiting: true };
+  const waits = (v) => Boolean(held && held.version === v && LASTING.has(held.why) && now - Date.parse(held.at) < RETRY_MS);
+  if (waits(want.version)) {
+    // A passed version that keeps failing must not hold the board for ever: the limit still applies (slice 3a review 2).
+    const newest = !want.limit && cur && curWhole && VERSION.test(cur) ? await overLimit(get, r, cur, now, opts.latestUrl) : null;
+    if (!newest || newest === want.version || waits(newest)) return { done: false, why: held.why, version: want.version, waiting: true };
+    want = { version: newest, limit: true };
+  }
   const key = opts.key !== undefined ? opts.key : platformKey();   // asked only when there is something to fetch
   if (!key) return note(r, { done: false, why: WHY.NO_PLATFORM, version: want.version }, now);
 
@@ -306,7 +312,7 @@ async function refreshOnce(opts) {
     else { fs.renameSync(tmp, dest); tmp = null; }
     heldclaude.saveText(path.join(r, 'current'), want.version + '\n', 0o600);
     prune(r, [want.version, ...(cur ? [cur] : [])]);
-    if (want.limit) return note(r, { done: true, why: WHY.LIMIT, version: want.version, was: cur, passed: passedVersion }, now);
+    if (want.limit) return note(r, { done: true, why: WHY.LIMIT, version: want.version, was: cur, passed: passedVersion, ...(want.passedWhy ? { passedWhy: want.passedWhy } : {}) }, now);
     return note(r, { done: true, why: WHY.DONE, version: want.version, was: cur || null, repaired: want.version === cur }, now);
   } catch {
     return note(r, { done: false, why: WHY.WRITE, version: want.version }, now);
@@ -316,7 +322,7 @@ async function refreshOnce(opts) {
 }
 
 /* Slice 3a, the 3-day limit. newer.json records the first refresh that saw Claude Code's latest above the held one; the
-   3 days count from then. Returns the latest version, or null. */
+   3 days count from then. Returns the latest version once those 3 days have passed, else null. */
 const newerFile = (r) => path.join(r, 'newer.json');
 function readNewer(r) {
   try {
