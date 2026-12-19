@@ -2,22 +2,22 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphyfollow-11478
-diff_hash: f0b24d4e99a0f17e7e5511ac65da7b014fcb16bcaf9853f2f711a5415d85bc7b
+diff_hash: 58bfc3738e2f79a5e42037231293be30bd03e6b2e04d0166e232fb430657d449
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T00:45:59Z
-iterations: 8
+timestamp: 2026-12-19T08:38:00Z
+iterations: 9
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
+**Iterations:** 9
 **Converged:** Yes
-**Total findings:** 10 actionable (0 BLOCKERs, 10 WARNINGs, 0 CONVENTIONs) plus 20 NITs
-**Fixed:** 9 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Total findings:** 10 actionable (0 BLOCKERs, 10 WARNINGs, 0 CONVENTIONs) plus 22 NITs
+**Fixed:** 10 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
-This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 after #11487's CI fix. After iteration 4 it also took #11487's round 9 WARNING (/giphy did not set `lastSent`), so iteration 5 reviewed that change on the rebased branch. The reviewers read the whole branch against origin/main and its own commits closely.
+This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 after #11487's CI fix. After iteration 4 it also took #11487's round 9 WARNING (/giphy did not set `lastSent`), so iteration 5 reviewed that change on the rebased branch. After #11487 merged (main 8ddf69905b) the branch was rebased onto main, keeping main's newer composer-suite lines where the two met, and iteration 9 read the whole rebased branch. The reviewers read the whole branch against origin/main and its own commits closely.
 
 ### Per-Iteration Breakdown
 
@@ -90,6 +90,14 @@ This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 af
 - [NIT] the plan should name the new text check; "180 pt" is the picture's most; a Reply's mention is part of lastSent in the room
 **Converged** — no BLOCKER open.
 
+#### Iteration 9
+**Reviewer model:** opus (whole branch, after the rebase onto main)
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [NIT] .claude/plans/giphyfollow-11478.md:16: section 1 could say the composer suite pins the refusal line
+- [NIT] ios/LogicTests/composer/main.swift:104: the room's lastSent string also occurs in the ordinary post; the order test still catches a removal
+**Converged** — no new actionable findings; every composer-suite check confirmed against the rebased code.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -103,7 +111,7 @@ This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 af
 | 7 | 6 | WARNING | .claude/plans/giphyfollow-11478.md:39 | SELF | "keyboard down has room" false | FIXED | b0d8738581 |
 | 8 | 6 | WARNING | ios/LogicTests/composer/main.swift:75 | SELF | header comment stale | FIXED | b0d8738581 |
 | 9 | 7 | WARNING | ios/Kosmos/ChatView.swift:1099 | BRANCH | comment narrower than the code | FIXED | 4f55faf44a |
-| 10 | 8 | WARNING | .claude/plans/giphyfollow-11478.md:31 | BRANCH | chat order claim in the plan | DEFERRED | wording; fixed at the rebase onto main |
+| 10 | 8 | WARNING | .claude/plans/giphyfollow-11478.md:31 | BRANCH | chat order claim in the plan | FIXED | 5101a1e781 (after the rebase onto main) |
 
 ### NITs (non-blocking, across all iterations)
 - VoiceOver may stay silent when the same refused words are sent again in a chat (predates the branch; shared with sendOrSayWhy)
@@ -114,4 +122,4 @@ This branch sits on iosgiphy-11478 (#11487), rebased onto its head 96c697d871 af
 - The fix reuses the existing `blocked` guard and its onChange, which clears only the line it set (every iteration)
 - The plan records the deliberate difference from the computer and the Shuffle decision with what was rejected (iterations 1, 3, 4)
 
-ITER_COMMITS: cfbc5035b05ccf1e54f40126572a461fcbc1e9e7 37fa4ee9f21510b5e6fb1449c74a2be34d9b0f64 5d54d5ac922ef987ff2f233a9939f22302a314bd 8d9d8200528485864493f9db630f9dde1b26f9f7 d7cf67ec9d1eba4d3100c420227d74405f73a449 b0d8738581044109515ebce35dd037280fe0482c 4f55faf44ab97dad14ad3f4566a42ed89182fda4 
+ITER_COMMITS: 5101a1e781ab7cbe7f8240d946e3c338067bffed 4241584d78805b4afee88a3ccf6bb59c92512728 d90b06e9dbbfc506dccdf8f3f3d2d0b9ac759d63 7555541f631259d83bdb7322dd7fd6bbfa8d6aaf 9fef99d404210dedce22dc6e645e7941958596c5 399188693e0016171269dbeaa5547e77dff76fe4 fef0187dba7903fb60b757b3c0897a64d457755f fde668fe9c0a225c9bec0959e069e023901cc637 388cfdfcc67096a2b4c5e9d7430f018167a86f1c 
