@@ -8,7 +8,7 @@ The 0.8.67 cut went red: GET /api/agent/<name>/claude-follow answered 404 for an
 
 ## Change
 - server.js: a GET for a name with no job answers 200 { offered: false, on: false }. A POST for it keeps its 404.
-- render-thread.js: the claude-follow exemption, its five controls and its header paragraph are removed; mara's page now asserts the 200 nothing-to-choose answer and the hidden row. The console guard fails a 404 on that route like any other.
+- render-thread.js: the claude-follow exemption, its five controls and its header paragraph are removed; mara's page now asserts the 200 nothing-to-choose answer. The console guard fails a 404 on that route like any other. (A hidden-row check was tried and dropped in review: the page hides the row before it asks, so it could not fail.)
 - server.heldfollow-10781.test.js: the unknown-agent and world-session arms read 200 offered:false for a GET (with a control that an agent with a job is offered), and 404 for a POST.
 
 ## Rejected
@@ -16,4 +16,4 @@ The 0.8.67 cut went red: GET /api/agent/<name>/claude-follow answered 404 for an
 - Keeping the 404 and suppressing it in the page: a browser logs any 4xx on a resource, so the page cannot hide it.
 
 ## Weakest premise
-That nothing reads the GET 404 as "no such agent". No CLI uses the route (searched origin/main); the page treats any non-ok answer and offered:false the same way (hidden row).
+That nothing reads the GET 404 as "no such agent". No CLI uses the route (searched origin/main). The page handles the two differently: a non-ok answer returned early and kept whatever row was drawn, offered:false hides it. So an agent whose job disappears while its panel is open now loses a stale switch instead of keeping it.

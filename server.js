@@ -14755,9 +14755,9 @@ const server = http.createServer(async (req, res) => {
      whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it,
      refused 409 while it is not offered and 404 for an agent this board does not have (or one in a named world, which
      create.readJob does not read; the same lookup the model route makes). A GET for such a name answers 200
-     { offered: false, on: false } (kosmos-CARDNUM): there is nothing to choose, and every agent page asks, so a 404 put
-     an error in the browser console of each page whose agent has no job here. Reads are guarded like the model route's; writes by crossSiteWrite,
-     which runs before every route. */
+     { offered: false, on: false } (kosmos-CARDNUM): there is nothing to choose, and every agent page asks, so a 404
+     put an error in the browser console of each page whose agent has no job here. Reads are guarded like the model
+     route's; writes by crossSiteWrite, which runs before every route. */
   const hfol = pathname.match(/^\/api\/agent\/([^/]+)\/claude-follow$/);
   if (hfol && (req.method === 'GET' || req.method === 'POST')) {
     if (req.method === 'GET') {

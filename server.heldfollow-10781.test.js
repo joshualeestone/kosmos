@@ -327,7 +327,9 @@ test('#10781 4a: a save that fails is a 500; another website\'s read is refused;
   assert.equal((await post('wes', { on: true })).status, 200, 'CONTROL: with the folder gone the same save works');
   const r = await fetch(base + '/api/agent/wes/claude-follow', { headers: { 'sec-fetch-site': 'cross-site' } });
   assert.equal(r.status, 403, 'another website cannot read it');
-  assert.deepEqual((await get('wes+blue')).body, { offered: false, on: false }, 'the switch is on the agent\'s own panel, not a world session\'s');
+  const world = await get('wes+blue');
+  assert.equal(world.status, 200);
+  assert.deepEqual(world.body, { offered: false, on: false }, 'the switch is on the agent\'s own panel, not a world session\'s');
   assert.equal((await post('wes+blue', { on: true })).status, 404, 'and a world session cannot set it');
 });
 
