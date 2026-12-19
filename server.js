@@ -17837,7 +17837,8 @@ const server = http.createServer(async (req, res) => {
         if (typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'that has to be on or off' }); return; }
         const held = require('./engine/heldclaude');
         if (!held.offered()) { sendJson(res, 409, { error: 'Kosmos does not keep its own Claude Code on this computer yet' }); return; }
-        const saved = held.setOn(body.on);
+        // An unchanged position is not saved again: the row reads the file's time as when the hold last changed.
+        const saved = held.isOn(held.root()) === body.on ? { ok: true } : held.setOn(body.on);
         if (!saved.ok) { sendJson(res, 500, { error: saved.because }); return; }
         if (body.on) { try { require('./engine/heldfetch').kick(); } catch { /* the next 6-hour pass takes it */ } }
         sendJson(res, 200, { on: held.isOn(held.root()), offered: true });
@@ -35513,7 +35514,7 @@ function start(port = PORT) {
     setInterval(() => { try { attachments.sweepUnnamed(); } catch { /* best effort */ } }, 24 * 60 * 60 * 1000).unref();
   }, 10 * 60 * 1000).unref();
   /* kosmos#10781 slice 2a: while the hold is on, fetch the Claude Code our watch checked, now and every 6 hours. While
-     it is off (every board until a person is given the setting) a refresh reads only the switch. Not on Windows. */
+     it is off (every board until a person turns it on) a refresh reads only the switch. Not on Windows. */
   if (process.platform !== 'win32') { try { require('./engine/heldfetch').start(); } catch { /* the held copy stays as it is */ } }
   // kosmos#9655 slice B: when Kosmos was not running, so a repeating task's missed run can say so (engine/boardup.js).
   try { const up = require('./engine/boardup'); up.atStart(); up.startBeating(); } catch { /* best effort */ }

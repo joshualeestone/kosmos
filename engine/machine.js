@@ -2533,11 +2533,10 @@ function heldClaudeCheck(opts = {}) {
       if (!fetch.WHY[k]) throw new Error('heldfetch has no reason ' + k);
       failed[fetch.WHY[k]] = f;
     }
-    const platform = opts.platform || process.platform;
-    if (!held.offered(platform)) return null;
+    if (!held.offered(platformOf(opts))) return null;
     const r = opts.heldRoot || held.root();
     const title = 'Claude Code for your agents';
-    const hold = { on: held.isOn(r, platform) };
+    const hold = { on: held.isOn(r) };
     const row = (state, detail) => ({ key: 'claude-held', state, title, detail, hold });
     if (!held.summary({ root: r })) return row(STATE.OK, 'Your agents use your own copy of Claude Code.');
     const now = typeof opts.now === 'function' ? opts.now() : (typeof opts.now === 'number' ? opts.now : Date.now());

@@ -416,6 +416,7 @@ async function overLimit(get, r, cur, now, stuck = () => false) {
 /* The board's timer: a refresh now and every 6 hours, one at a time. While the hold is off each one reads only the switch. */
 let running = null;
 let timer = null;
+let started = null;   // start()'s refresh, for kick
 function start(opts = {}) {
   const once = () => { if (!running) running = refresh(opts).finally(() => { running = null; }); return running; };
   if (!timer) {
@@ -428,7 +429,6 @@ function start(opts = {}) {
 }
 /* kosmos#10781 slice 4b: a refresh now, when the hold was just turned on. Only once the board's timer has started, so
    a test or a script that loads this module never fetches anything. */
-let started = null;
 function kick() { return started ? started() : null; }
 
 module.exports = { lastNote, note, QUIET, WHY, HOST, PASSED_URL, STALE_MS, RETRY_MS, LIMIT_MS, EVERY_MS, LONGEST_MS, signedByAnthropic, defaultVerify, platformKey, understand, fromManifest, refresh, start, kick, prune };
