@@ -11084,6 +11084,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .mk-switch button { border: 0; border-radius: 8px; padding: 6px 4px; min-height: 32px; background: none; color: var(--label-2);
                     font: 600 .8125rem/1.2 var(--font-ui); cursor: pointer; }
 .mk-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--k-surface) 82%, var(--k-knob)); color: var(--k-ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.mkd-limit { margin: 12px 0 0; font-size: .8125rem; line-height: 1.5; color: var(--label-2); }
 .mk-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .mk-side { display: flex; flex-direction: column; gap: 1px; font-size: .875rem; }
 .mk-side h4 { font: 600 .6875rem/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--label-2); margin: 16px 10px 6px; }
@@ -18237,7 +18238,7 @@ window.kosmosMeasureScrollbarWidth();
         <div class="mkd-act"><button class="btn uprime" id="mk-add" type="button">Add this team</button><span class="mk-tag" id="mkd-plus" hidden>Comes with Kosmos+</span></div>
       </div>
     </header>
-    <p class="rolelimit" id="mkd-caution" hidden></p>
+    <p class="mkd-limit" id="mkd-caution" hidden></p>
     <dl class="mkd-stats" id="mkd-stats"></dl>
     <div class="mkd-shots" id="mkd-shots"></div>
     <section class="mkd-flow" id="mkd-flow" hidden></section>
