@@ -23,7 +23,7 @@ final class AllowListUITests: XCTestCase {
     private func said(_ row: XCUIElement) -> String { row.exists ? "'\(row.label)'" : "a row is missing" }
 
     func testEveryComputerIsListedAndAskedOneByOne() {
-        var spareTaps = 1   // for both appearances together (kosmos#11526, at the tap)
+        var spareTaps = 1   // for both appearances together; why is at the tap below (kosmos#11526)
         for dark in [false, true] {
             let app = launch(dark: dark)
             let look = dark ? "dark" : "light"
@@ -62,7 +62,8 @@ final class AllowListUITests: XCTestCase {
             // on a hosted Mac), and Skip then rightly does nothing. So one tap may be made again, in the whole test: a Skip
             // that always needs two taps needs them in both appearances, and still fails. One that loses a single tap a
             // run passes, and only the UI-NOTE shows it (ui-sample.sh prints it, ui-flaky-count.sh counts it). Only while
-            // both rows are unchanged, so a tap that did work is never followed by one on the next computer's Skip.
+            // both rows are unchanged, so a tap that did work is not followed by one on the next computer's Skip
+            // (a tap landing between that look and the second tap would fail this test, not pass it).
             var done = moved()
             if !done, spareTaps > 0, asked.exists, asked.label == rows["10102026"], next.exists, next.label == rows["Studio Mac"] {
                 spareTaps -= 1
