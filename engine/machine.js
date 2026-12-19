@@ -2584,15 +2584,17 @@ function heldClaudeCheck(opts = {}) {
     const every = Math.round(fetch.EVERY_MS / 3600000);
     const ver = n.version || 'a newer one';
     let what;
-    if (n.done && n.why === 'hold-limit') what = 'moved to ' + ver + '; a newer Claude Code had been out for ' + days + ' days.';
-    else if (n.done && n.why === 'required-update') what = 'moved to ' + ver + ' because Anthropic required it.';
+    if (!fetch.WHY.LIMIT || !fetch.WHY.REQUIRED) throw new Error('heldfetch reasons renamed');
+    if (n.done && n.why === fetch.WHY.LIMIT) what = 'moved to ' + ver + '; a newer Claude Code had been out for ' + days + ' days.';
+    else if (n.done && n.why === fetch.WHY.REQUIRED) what = 'moved to ' + ver + ' because Anthropic required it.';
     else if (n.done && n.repaired) what = 'put back ' + ver + ', which was missing or damaged.';
     else if (n.done && !n.was) what = 'got ' + ver + '.';
     else if (n.done) what = 'moved to ' + ver + '.';
     else if (n.why === fetch.WHY.HAVE) what = 'nothing to move to yet.';
     else if (ours.has(n.why)) what = 'could not read the list of tested versions; Kosmos still moves to a newer Claude Code once it has been out for ' + days + ' days.';
     else what = 'could not get ' + ver + ' (' + (failedWords[n.why] || 'it did not work') + ')'
-      + (Number(n.attempts) > 1 ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
+      // A quiet failure's own count is left out: the streak sentence below gives the one count that matters.
+      + (Number(n.attempts) > 1 && !fetch.QUIET.has(n.why) ? ', ' + Number(n.attempts) + ' times in a row.' : '.');
     // A result from before the hold last went on says nothing about this time: its streak does not count.
     const current = !(Number.isFinite(since) && at < since);
     const failing = current ? Number(n.failing) || 0 : 0;
