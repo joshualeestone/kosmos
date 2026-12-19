@@ -8,6 +8,7 @@
 ## Decisions
 - Same endpoint (`gh api .../jobs/<id>/logs`), retried with `--allow-escape-sequences` only when gh's error names the flag, as `tools/ci-tree-reuse.sh` does (kosmos#9526). Rejected: switching to `gh run view --job --log`, whose lines carry two tab-separated columns (job, step) before the timestamp, so every anchored pattern in the script would change; and passing the flag always, which an older gh rejects as an unknown flag.
 - Exit 3, not 1: 1 already means the list of runs could not be read.
+- Exit 3 also when runs were listed and no job list could be read (review 3): the same count of nothing by another route.
 - Partly unreadable: the count stands (exit 0) and stderr says how many were left out.
 
 ## Validation
