@@ -27,8 +27,8 @@ main once that branch merges.
       agents in no category, share one Other;
   - the foot rows: Build my own team (Teams), Build a swarm (Teams, only where swarms are on), Build my own agent
     (Single agents), and Import existing agent.
-- A category page lists its agents. A single agent's page shows its icon, name, "Made by Kosmos · Single agent ·
-  <category>", its blurb, the role's caution (Mona's point 1: Add skips the old role screen, so the caution shows here,
+- A category page lists its agents. A single agent's page shows its icon, name, "Made by Kosmos ·
+  <category>" (Mona Lisa: not "Single agent" too, as the person came from that side), its blurb, the role's caution (Mona's point 1: Add skips the old role screen, so the caution shows here,
   before Add), Add this agent, and How it starts (the role's firstAction).
 - Add on a role opens Set up your agent with that role chosen. Add on one of the catalogue's single agents, or a tap on
   a team, opens the existing team screen on that one item, without the team list.
@@ -73,9 +73,13 @@ main once that branch merges.
 - ios/LogicTests/market (run-market.sh, in ios.yml) covers the switch, the real layout file, which art is asked for,
   the list, Discover's order and titles, both sides' sections (More, Other, one-word names), the absent word Module,
   and import's parsing.
-- ios/KosmosUITests/MarketplaceUITests: four screens, light and dark, from a DEBUG sample that reads the repo's own
+- Mona Lisa's design review (12-19): covers are drawn at their art's own shape (a hero 1590 x 572, wider at 320 pt;
+  a tile 720 x 415), so a hero no longer loses both ends of its headline; a shelf's title lines up with its covers,
+  while a grouped list's title stays inset; cover rows run to the screen's edges, so a cut cover reads as more to swipe.
+  The shots use a small DEBUG sample list; a real board lists its whole catalogue, as the desktop does.
+- ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
   layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the caution sits
-  above Add and that Add opens Set up your agent. Its screenshots are the design shots for Splinter.
+  above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.
 
 ## Not here
 

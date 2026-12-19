@@ -175,14 +175,15 @@ struct MarketHome: View {
         return out
     }
 
-    private func header(_ t: String) -> some View {
-        Text(t.uppercased()).font(.footnote).foregroundColor(Palette.secondary).padding(.leading, 16).accessibilityAddTraits(.isHeader)
+    /// A grouped list's title sits in from the card, as Form's do; a shelf's title lines up with its covers (Mona Lisa).
+    private func header(_ t: String, inset: Bool = true) -> some View {
+        Text(t.uppercased()).font(.footnote).foregroundColor(Palette.secondary).padding(.leading, inset ? 16 : 0).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func shelf(_ row: Market.Row) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                header(row.title)
+                header(row.title, inset: false)
                 Spacer()
                 if row.kind == "modules" && side == .teams {
                     Button(Market.Words.seeAll) { side = .single }.font(.footnote).accessibilityIdentifier("market-see-all")
@@ -192,13 +193,17 @@ struct MarketHome: View {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(row.items) { item in
                         Button { open(item) } label: {
-                            if row.kind == "modules" { singleTile(item) } else if row.kind == "heroes" { cover(item, width: 280) } else { cover(item, width: 220) }
+                            if row.kind == "modules" { singleTile(item) } else if row.kind == "heroes" { cover(item, width: 320) } else { cover(item, width: 220) }
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("market-item-" + item.key)
                     }
                 }
+                .padding(.horizontal, 16)
             }
+            // The row runs to the screen's edges, so a cut cover reads as more to swipe to (Mona Lisa); the first cover
+            // still starts at the page margin.
+            .padding(.horizontal, -16)
         }
     }
 
@@ -227,7 +232,7 @@ struct MarketHome: View {
                     MarketIcon(look: item.look, size: 44).padding(14)
                 }
             }
-            .frame(width: width, height: width * 0.56)
+            .frame(width: width, height: width * (piece == "hero" ? Market.heroRatio : Market.tileRatio))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Palette.separator))
             .onAppear { if hasArt { art.load(item.key, piece, layout: layout, client: client) } }
@@ -367,7 +372,8 @@ struct MarketAgentView: View {
     }
 
     private var by: String {
-        (["Made by Kosmos", "Single agent"] + [MarketHome.categoryName(item, layout)].compactMap { $0 }).joined(separator: " · ")
+        // Mona Lisa: not "Single agent" too; the person came from that side, and it wrapped onto a line starting with a dot.
+        (["Made by Kosmos"] + [MarketHome.categoryName(item, layout)].compactMap { $0 }).joined(separator: " · ")
     }
 }
 
