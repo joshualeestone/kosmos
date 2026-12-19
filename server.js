@@ -3799,7 +3799,8 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
         const row = (Array.isArray(freshRoster) ? freshRoster : roster).find((c) => c && c.sessionName === p.session);
         const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
         /* No note, and the climb left untold, for an agent the fresh reading no longer lists (removed since) or reads under
-           the threshold (handed off since), and for one whose rooms took no note. */
+           the threshold (handed off since), and for one whose rooms took no note. A fresh reading with no fill for it
+           (unreadable) does not stop the note: the decision's fill stands, as it does for the prompt. */
         if ((Array.isArray(freshRoster) && !row) || (now !== null && now < setting.threshold)) { told.delete(p.session); continue; }
         let wrote = 0;
         try { wrote = tell(p.session, row && typeof row.name === 'string' && row.name ? row.name : p.session, p.fill); } catch { wrote = 0; }
