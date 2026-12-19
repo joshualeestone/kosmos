@@ -5,9 +5,11 @@
  * (kosmos#11471); with it off, it asks what to create, as before. Set by `kosmos marketplace on|off`, read each
  * time New Agent opens (GET /api/marketplace-setting), so a change needs no restart.
  *
- * Its own file under the one data root, modelled on engine/communityswitch.js, with two differences on purpose:
- * no file reads OFF (Josh: off until he has seen it on his own Kosmos), and a failed read is not retried, because it
- * only decides which screen opens and the next open reads it again.
+ * Its own file under the one data root, modelled on engine/communityswitch.js. As there, no file reads ON
+ * (kosmos#11111; it read OFF while the marketplace was being built). One difference on purpose: a failed read is not
+ * retried, because it only decides which screen opens and the next open reads it again. A file that cannot be read
+ * stays OFF: the person may have written it, and an unreadable setting should not turn on what they may have turned
+ * off.
  */
 
 const fs = require('node:fs');
@@ -16,11 +18,11 @@ const store = require('./store');
 
 const FILE = path.join(store.ROOT, 'marketplace.json');
 
-/** { on, ok }. No file is OFF and ok; an unreadable or malformed file is OFF and not ok. */
+/** { on, ok }. No file is ON and ok; an unreadable or malformed file is OFF and not ok. */
 function read() {
   let raw;
   try { raw = fs.readFileSync(FILE, 'utf8'); }
-  catch (err) { return err && err.code === 'ENOENT' ? { on: false, ok: true } : { on: false, ok: false }; }
+  catch (err) { return err && err.code === 'ENOENT' ? { on: true, ok: true } : { on: false, ok: false }; }
   let parsed;
   try { parsed = JSON.parse(raw); } catch { return { on: false, ok: false }; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { on: false, ok: false };

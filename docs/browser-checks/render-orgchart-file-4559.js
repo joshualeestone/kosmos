@@ -87,7 +87,10 @@ const PICTURE_ROWS = [
 
 async function run() {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
-  const page = (opts = {}) => browser.newContext({ viewport: { width: 1280, height: 1000 }, ...opts }).then((c) => c.newPage());
+  // kosmos#11111: the marketplace is on unless set off. This check is about the plain Team step's org chart, so its
+  // page reads the setting as off.
+  const page = (opts = {}) => browser.newContext({ viewport: { width: 1280, height: 1000 }, ...opts })
+    .then(async (c) => { await c.route('**/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' })); return c.newPage(); });
   try {
     // CSV (unmocked read; the team create is answered at the browser and recorded)
     const p1 = await page();
