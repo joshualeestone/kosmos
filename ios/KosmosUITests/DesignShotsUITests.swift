@@ -152,6 +152,7 @@ final class DesignShotsUITests: XCTestCase {
             XCTAssertGreaterThan(header, 0, "no conversation header to measure from")
             XCTAssertGreaterThanOrEqual(pic.frame.minY, header, "the GIF starts above the screen")
             XCTAssertLessThanOrEqual(pic.frame.maxY, app.buttons["giphy-send"].frame.minY, "the GIF is not above Send")
+            XCTAssertGreaterThanOrEqual(pic.frame.height, 71.5, "the GIF is under 72 pt at the largest size")   // Mona Lisa, 12-19 (a 4:3 sample)
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,
                            "the line repeating the buttons is drawn at the largest size")
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Showing a GIF'")).firstMatch.exists,

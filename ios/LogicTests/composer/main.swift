@@ -89,7 +89,7 @@ let preview = code("GiphyPreview")
 check(preview.contains("Text(\"Shuffle\").padding(.vertical, 4).frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").padding(.vertical, 4).frame(minHeight: 30)")
       && !preview.contains("Button(\"Shuffle\")") && !preview.contains("Button(\"Cancel\")"),
       "GiphyPreview: Shuffle and Cancel are 44 pt tall, as Send")
-check(preview.contains("ViewThatFits(in: .horizontal) {\n            HStack(spacing: 8) { buttons }\n            VStack(alignment: .leading, spacing: 8) { buttons }"),
+check(preview.contains("ViewThatFits(in: .horizontal) {\n            HStack(spacing: 8) { buttons }\n            VStack(alignment: .leading, spacing: gap) { buttons }"),
       "GiphyPreview: the buttons stack when their words do not fit in one row")
 check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight:")
       && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: composerFocused || trayOpen || emojiOpen,")
@@ -264,13 +264,14 @@ do {
           && code("RoomView").contains("if typeSize.isAccessibilitySize { typing = false }\n            giphyWords = words"),
           "both conversations put the keyboard away as a preview opens at the accessibility sizes")
     check(previewView.contains("ViewThatFits(in: .vertical) {") && previewView.contains("ScrollView {")
-          && previewView.contains("@ViewBuilder private func top(capped: Bool, smallPicture: Bool = false) -> some View {")
-          && previewView.contains("                top(capped: true, smallPicture: true)\n                buttonRow")
-          && previewView.contains("let tall = smallPicture ? min(usual, Giphy.smallPictureHeight) : usual")
+          && previewView.contains("@ViewBuilder private func top(capped: Bool, compactPicture: Double? = nil) -> some View {")
+          && previewView.contains("                top(capped: true, compactPicture: Giphy.compactPictureHeight)\n                buttonRow(gap: 6)")
+          && previewView.contains("                        top(capped: true, compactPicture: Giphy.scrollingPictureHeight)")
+          && previewView.contains("HStack(alignment: .bottom, spacing: 8) {\n                gifView(maxHeight: compactPicture)\n                mark\n            }\n            credit")
           && previewView.contains(".dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))")
-          && previewView.contains("                top(capped: false)\n                buttonRow")
-          && previewView.contains("                top(capped: true)\n                buttonRow")
-          && previewView.contains(".accessibilityIdentifier(\"giphy-scroll\")\n                buttonRow")
+          && previewView.contains("                top(capped: false)\n                buttonRow(gap: 8)")
+          && previewView.contains("                top(capped: true)\n                buttonRow(gap: 8)")
+          && previewView.contains(".accessibilityIdentifier(\"giphy-scroll\")\n                buttonRow(gap: 6)")
           && previewView.contains("private var lineRepeatsButtons: Bool { typeSize.isAccessibilitySize && line == Giphy.showing(words) }")
           && previewView.contains("if let line, !lineRepeatsButtons {") && previewView.contains("if let line, lineRepeatsButtons { Color.clear")
           && previewView.contains("Text(by).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)"),

@@ -39,36 +39,37 @@ struct GiphyPreview: View {
     var body: some View {
         // kosmos#11505 (Mona Lisa, 12-18): at the largest text sizes on a small phone with the keyboard up the whole card is
         // taller than the room above the box. The first layout that fits is used: the usual one; else the same with the heading
-        // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else that with a
-        // smaller GIF (the picture is the part to shrink, Mona Lisa 12-18; an SE at the largest size needs it); else the buttons
-        // stay whole at the bottom and everything else (the status line too) scrolls above them, a small gap clear of Send.
-        // The buttons and the credit are never capped, and the buttons are never the part that goes.
+        // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else that made
+        // compact (Mona Lisa 12-19, for an SE at the largest size): GIPHY's mark beside the GIF instead of on its own line, the GIF
+        // a little smaller and never under 72 pt, and 6 pt between stacked buttons; else the buttons stay whole at the bottom and
+        // the compact top (the status line too) scrolls above them, a small gap clear of Send. The buttons and the credit are
+        // never capped, and the buttons are never the part that goes.
         ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 8) {
                 top(capped: false)
-                buttonRow
+                buttonRow(gap: 8)
                 status
             }
             VStack(alignment: .leading, spacing: 8) {
                 top(capped: true)
-                buttonRow
+                buttonRow(gap: 8)
                 status
             }
             VStack(alignment: .leading, spacing: 8) {
-                top(capped: true, smallPicture: true)
-                buttonRow
+                top(capped: true, compactPicture: Giphy.compactPictureHeight)
+                buttonRow(gap: 6)
                 status
             }
             VStack(alignment: .leading, spacing: 12) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        top(capped: true)
+                        top(capped: true, compactPicture: Giphy.scrollingPictureHeight)
                         status
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityIdentifier("giphy-scroll")
-                buttonRow
+                buttonRow(gap: 6)
             }
         }
         .padding(12)
@@ -88,24 +89,47 @@ struct GiphyPreview: View {
         .task { guard !started else { return }; started = true; await look(0) }
     }
 
-    @ViewBuilder private func top(capped: Bool, smallPicture: Bool = false) -> some View {
+    /// The heading, the GIF, the creator's credit and GIPHY's mark. `compactPicture`, when given, is the GIF's largest height and
+    /// puts the mark beside the GIF, at its bottom right (Mona Lisa, 12-19); the GIF's width is already held to 4/3 of its height,
+    /// so even a very wide one leaves the mark its room. The credit always has its own line, at full size.
+    @ViewBuilder private func top(capped: Bool, compactPicture: Double? = nil) -> some View {
         Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
             .dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))
+        if let compactPicture {
+            HStack(alignment: .bottom, spacing: 8) {
+                gifView(maxHeight: compactPicture)
+                mark
+            }
+            credit
+        } else {
+            gifView(maxHeight: nil)
+            credit
+            mark
+        }
+    }
+
+    @ViewBuilder private func gifView(maxHeight: Double?) -> some View {
         if let picture {
             let usual = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
-            let tall = smallPicture ? min(usual, Giphy.smallPictureHeight) : usual
+            let tall = maxHeight.map { min(usual, $0) } ?? usual
             AnimatedGif(image: picture, still: reduceMotion)
                 .frame(maxWidth: CGFloat(tall) * 4 / 3, maxHeight: CGFloat(tall), alignment: .leading)
                 .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")
         }
-        // kosmos#11505, as the computer's (#10798): GIPHY's terms ask for its logo and, where GIPHY names one, the creator.
-        // The two marks are GIPHY's approved files, one for a light ground and one for a dark; the words stay for VoiceOver.
+    }
+
+    // kosmos#11505, as the computer's (#10798): GIPHY's terms ask for its logo and, where GIPHY names one, the creator.
+    // The two marks are GIPHY's approved files, one for a light ground and one for a dark; the words stay for VoiceOver.
+    @ViewBuilder private var credit: some View {
         if let by = gif.flatMap({ Giphy.creatorLine($0.user) }) {
             Text(by).font(.footnote).foregroundColor(Palette.secondary).fixedSize(horizontal: false, vertical: true)   // the whole credit, wrapped
                 .accessibilityIdentifier("giphy-creator")
         }
+    }
+
+    private var mark: some View {
         Image(colorScheme == .dark ? "GiphyMarkDark" : "GiphyMarkLight")
             .resizable().scaledToFit()
             .frame(width: 120, height: colorScheme == .dark ? 16 : 25)
@@ -114,12 +138,12 @@ struct GiphyPreview: View {
             .accessibilityIdentifier("giphy-attribution")
     }
 
-    private var buttonRow: some View {
+    private func buttonRow(gap: CGFloat) -> some View {
         // Mona's review (12-18): the buttons side by side when their words fit, else one under another, so no label is cut
         // at the largest text sizes.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { buttons }
-            VStack(alignment: .leading, spacing: 8) { buttons }
+            VStack(alignment: .leading, spacing: gap) { buttons }
         }
     }
 
