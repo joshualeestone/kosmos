@@ -147,6 +147,7 @@ struct AgentInfoView: View {
             }
             .pickerStyle(.segmented)
             .padding(.top, 6)
+            .disabled(handoffWaiting != nil || pointing)   // kosmos#11536: the wait and its way out stay in sight
             }
         }
         .frame(maxWidth: .infinity)
@@ -721,7 +722,8 @@ struct AgentInfoView: View {
         guard current() else { superseded(); return }
         guard said.ok else {
             restartBusy = false
-            restartLine = (handoff != nil && res == nil ? Board.handoffRestartFailed(shown) : said.sentence ?? "We could not restart them.", false)
+            let why = said.sentence ?? "We could not restart them."
+            restartLine = (handoff.map { res == nil ? Board.handoffRestartUnknown(shown, $0.path) : Board.handoffRestartRefused(why) } ?? why, false)
             UIAccessibility.post(notification: .announcement, argument: restartLine?.text ?? "")
             return
         }

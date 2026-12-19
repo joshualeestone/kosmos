@@ -669,6 +669,7 @@ extension Board {
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data("{}".utf8)   // a plain Restart: no cause, no job offer (the board's other callers send those)
+        r.timeoutInterval = 60   // the computer answers when the restart is done, and may wait 25 s for the old session to stop
         return r
     }
     // restartTook and restartFailureLine. ok is true only for a restart that took.
@@ -894,7 +895,8 @@ extension Board {
     // The ask's answer: what to wait for, or the board's sentence for why not (handoffAskRefusal).
     static func handoffAsked(_ shown: String, status: Int, body: Data?) -> (ask: HandoffAsk?, sentence: String?) {
         guard status != 0 else {
-            return (nil, "We could not reach Kosmos to ask \(shown) for a handoff. You can Restart without one, or leave it running.")
+            // No answer is not the same as never asked: the ask may have reached the agent.
+            return (nil, "We could not reach Kosmos to ask \(shown) for a handoff. You can Restart without one, or leave it running. " + handoffMaybeAsked)
         }
         let out = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let delivery = out?["delivery"] as? [String: Any]
@@ -911,7 +913,8 @@ extension Board {
             return (nil, "\(shown) is not running, so there is no session to write a handoff. You can Restart without one, or leave it running.")
         }
         let because = (delivery?["because"] as? String).flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""
-        return (nil, "We could not ask \(shown) to write a handoff\(because). You can Restart without one, or leave it running.")
+        let maybe = (delivery?["state"] as? String) == "unconfirmed" ? " " + handoffMaybeAsked : ""
+        return (nil, "We could not ask \(shown) to write a handoff\(because). You can Restart without one, or leave it running." + maybe)
     }
     // One look at the handoff file: newly written or not, nil when the computer did not say.
     static func handoffFresh(status: Int, body: Data?) -> Bool? {
@@ -945,9 +948,17 @@ extension Board {
     static func handoffLeft(_ shown: String) -> String {
         "Not restarted. \(shown) may have stopped work to write its handoff, so tell it to carry on."
     }
+    static let handoffMaybeAsked = "If it has stopped work, tell it to carry on."
     static func handoffRestartFailed(_ shown: String) -> String {
-        "The handoff was written, but we could not reach Kosmos to restart \(shown). Try Restart again."
+        "The handoff was written, but we could not reach Kosmos to restart \(shown). Try Restart again, or tell it to carry on."
     }
+    // The restart was sent and nothing came back: it may well have happened, so the person is told where the handoff is.
+    static func handoffRestartUnknown(_ shown: String, _ path: String) -> String {
+        "The handoff was written, but Kosmos did not say whether \(shown) restarted. If it did, tell it to read its handoff"
+            + (path.isEmpty ? "." : " at \(path).") + " If not, try Restart again."
+    }
+    // The computer refused the restart after the handoff was written: its reason, then what the agent needs.
+    static func handoffRestartRefused(_ why: String) -> String { why + " The handoff was written. If you leave it running, tell it to carry on." }
     static let handoffPointing = "Restarted. Pointing the fresh session at its handoff\u{2026}"
     static let handoffPointed = "Restarted, and pointed the fresh session at its handoff to pick up where it left off."
     static func handoffManual(_ path: String) -> String {

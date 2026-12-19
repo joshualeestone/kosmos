@@ -24,6 +24,10 @@ iPhone's Restart had only the plain one, which comes back with nothing in memory
 - **Only the computer it began on.** The phone can switch computers during the wait; every request checks.
 - **Leaving the page leaves the agent running**, as closing the board's dialog does. The waiting line says to keep it open.
 - **Every ending that leaves the agent running says to tell it to carry on**, since it was told to stop work. The board does not say this.
+- **A restart that gives no answer is not called failed.** The computer answers only when the restart is done, which can
+  take longer than the phone's usual 15 s, so this request waits 60. With still no answer, the person is told it may have
+  restarted and where the handoff is.
+- **The Profile, AI Settings and Files switch is held during the wait**, so the wait and its way out stay in sight.
 
 ## Rejected
 
