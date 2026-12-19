@@ -227,7 +227,11 @@ struct MarketHome: View {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MarketLooks.colour(item.look?.colour).opacity(0.16))
                 if hasArt, let img = art.image(item.key, piece) {
-                    Image(uiImage: img).resizable().scaledToFill()
+                    if piece == "hero" {
+                        Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Image(uiImage: img).resizable().scaledToFill()
+                    }
                 } else {
                     MarketIcon(look: item.look, size: 44).padding(14)
                 }
