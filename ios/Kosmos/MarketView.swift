@@ -320,7 +320,7 @@ struct MarketCategoryView: View {
 /// One single agent's own page: what it does, its limit, how it starts, and Add this agent.
 struct MarketAgentView: View {
     let item: Market.Item
-    let start: String?            // how it starts (a role's firstAction; a single agent's planned promise)
+    let start: String?            // how it starts: a role's firstAction, when it has one
     let layout: Market.Layout
     @ObservedObject var art: MarketArtStore
     let client: BoardClient
@@ -413,8 +413,16 @@ struct MarketImportView: View {
 
     private func scan() async {
         failed = false
-        let got = await client.throughMac { Market.scanRequest(mac: $0) }
-        if let got, (200...299).contains(got.1.statusCode), let list = Market.parseFound(got.0) { found = list } else { failed = true }
+        for attempt in 0...Market.scanRetries {
+            let got = await client.throughMac { Market.scanRequest(mac: $0) }
+            guard let got, (200...299).contains(got.1.statusCode), let list = Market.parseFound(got.0) else {
+                if found == nil { failed = true }
+                return
+            }
+            found = list   // a partial answer is shown while the rest is found
+            guard Market.scanStillRunning(got.0), attempt < Market.scanRetries else { return }
+            try? await Task.sleep(nanoseconds: Market.scanRetryNanos)
+        }
     }
 
     private func add(_ f: Market.Found) async {
@@ -424,7 +432,7 @@ struct MarketImportView: View {
         let got = await client.throughMac { Market.importFileRequest(mac: $0, file: f.file) }
         guard let got, let answer = Market.parseImported(got.0) else { said[f.file] = Market.Words.unread; return }
         switch answer {
-        case .success(let a): if !imported(a) { said[f.file] = Market.Words.tooOld }
+        case .success(let a): if !imported(a) { said[f.file] = Market.Words.cannotOpen }
         case .failure(let r): said[f.file] = r.because
         }
     }

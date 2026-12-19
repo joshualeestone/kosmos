@@ -307,6 +307,10 @@ if [ "$uikit" = 1 ]; then
   #   kosmos#10691: the rating ask's whole screen; kosmos#11478: the /giphy preview above a chat's box;
   #   kosmos#10153: a project row that says Missed run.
   classes="$classes DesignShotsUITests:15"
+  # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
+  #   agent's page with its caution above Add, Add opening Set up), light and dark, kept as design shots. This arm only,
+  #   in 1/2 with DesignShotsUITests, since only that half exports shots.
+  classes="$classes MarketplaceUITests:1"
 fi
 # kosmos#8453: the UIKit arm in two halves, so each CI job (ios.yml "uikit list (sample board) 1/2" and "2/2") ends well
 # inside its limit: the one job took 75 of its 80 minutes on PR #8447. The classes in 1/2 are the ones named in `earlier`
@@ -315,7 +319,7 @@ fi
 # kosmos#10692: over the 23 runs before 12-10 evening 1/2 jobs took 17 to 36 minutes (median 28) and passing 2/2 jobs 45
 # to 66, with one cancelled at 75. So RoomListUITests moved to 1/2: median 11.6 minutes of tests over 18 passing runs,
 # the largest class in 2/2. kosmos#7348: DesignShotsUITests is in 1/2 too.
-earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests DesignShotsUITests "
+earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests EarlierDoubleAskUITests ChatSearchUITests ChatDragUITests StopAddingUITests RoomListUITests DesignShotsUITests MarketplaceUITests "
 # kosmos#9582: the plain arm (the "ui tests (sample board)" jobs) in two halves the same way, as the one job ran 46 to 76
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582;
