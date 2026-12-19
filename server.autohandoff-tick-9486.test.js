@@ -116,30 +116,42 @@ test('kosmos#9486: the minute timer runs autohandoffTick, and its decision readi
   assert.match(src, /async function autohandoffTick\(bands, postAsked, read = sweepRosterWait, fresh = safeRoster,/);
 });
 
-/* kosmos#11532: the tick tells the rooms once per climb, on the first prompt that was confirmed delivered, with the card's
-   display name and the fill; a prompt that reached nothing tells nobody, and a higher band of the same climb is quiet. */
-test('kosmos#11532: tell runs once per climb, only on a placed first prompt, with the name and the fill', async () => {
+/* kosmos#11532: the tick tells the rooms once per climb, on its first prompt whatever its delivery, with the card's
+   display name and the fill; not on a retry or a higher band; and not at all for an agent whose fresh fill is under the
+   threshold (it handed off since the reading), whose next climb is then told. */
+test('kosmos#11532: tell runs once per climb on the first prompt, delivered or not, with the name and the fill', async () => {
   const told = [];
   const tell = (session, name, fill) => told.push({ session, name, fill });
   const bands = new Map();
+  const climb = new Map();
   const lost = harness([card('a', 86)], new Error('tmux'));
-  await tick(bands, new Map(), lost.read, lost.fresh, ON, lost.send, tell);
-  assert.equal(told.length, 0, 'a prompt that reached nothing told the rooms');
-  const first = harness([card('a', 87)], [card('a', 87)]);
-  await tick(bands, new Map(), first.read, first.fresh, ON, first.send, tell);
-  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 87 }]);
+  await tick(bands, new Map(), lost.read, lost.fresh, ON, lost.send, tell, climb);
+  assert.deepEqual(told, [{ session: S.a, name: BASE.a.name, fill: 86 }], 'a first prompt that reached nothing told nobody');
+  const retry = harness([card('a', 87)], [card('a', 87)]);
+  await tick(bands, new Map(), retry.read, retry.fresh, ON, retry.send, tell, climb);
+  assert.equal(retry.seen.sent.length, 1, 'the retry was not sent (control: the tick ran)');
   const higher = harness([card('a', 91)], [card('a', 91)]);
-  await tick(bands, new Map(), higher.read, higher.fresh, ON, higher.send, tell);
+  await tick(bands, new Map(), higher.read, higher.fresh, ON, higher.send, tell, climb);
   assert.equal(higher.seen.sent.length, 1, 'the 90 band was not prompted (control: the tick ran)');
-  assert.equal(told.length, 1, 'the 90 band of the same climb told the rooms again');
+  assert.equal(told.length, 1, 'the retry or the 90 band of the same climb told the rooms again');
 });
 
-test('kosmos#11532: the default tell posts nearFullNote in every room the agent is on, and nowhere else', () => {
+test('kosmos#11532: an agent that handed off since the reading is not told, and its next climb is', async () => {
+  const told = [];
+  const tell = (session) => told.push(session);
+  const climb = new Map();
+  const gone = harness([card('a', 90)], [card('a', 12)]);
+  await tick(new Map(), new Map(), gone.read, gone.fresh, ON, gone.send, tell, climb);
+  assert.equal(gone.seen.sent.length, 0, 'control: the prompt was refused on the fresh fill');
+  assert.deepEqual(told, [], 'a note said an agent that had just handed off was nearly full');
+  const next = harness([card('a', 88)], [card('a', 88)]);
+  await tick(new Map(), new Map(), next.read, next.fresh, ON, next.send, tell, climb);
+  assert.deepEqual(told, [S.a], 'the next climb was not told');
+});
+
+test('kosmos#11532: the tick defaults to the real tell and its own told map', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms\)/);
-  const body = src.slice(src.indexOf('function autohandoffTellRooms('), src.indexOf('async function autohandoffTick('));
-  assert.match(body, /autohandoffSweep\.nearFullNote\(name, fill\)/);
-  assert.match(body, /for \(const id of projects\.idsFor\(session\)\) \{ try \{ messages\.roomNote\(id, text\); \}/);
+  assert.match(src, /send = chat\.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold\)/);
 });
 
 /* kosmos#11532: the real tell, end to end through projects and messages: one Kosmos note in each active room the agent
@@ -158,5 +170,4 @@ test('kosmos#11532: autohandoffTellRooms writes the note as Kosmos into each act
   assert.deepEqual(notes.map((r) => r.project), [on.id], 'the note went to the wrong rooms');
   assert.equal(notes[0].from, 'kosmos');
   assert.equal(notes[0].text, require('./engine/autohandoff-sweep').nearFullNote('Dana', 86));
-  assert.ok(other.id && old.id);
 });
