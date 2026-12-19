@@ -129,9 +129,10 @@ test('the page shows the switch only when offered, for a Claude agent still on s
   assert.equal(msg.textContent, 'Not saved: nothing to choose.');
   assert.equal(btn.attrs['aria-checked'], 'true', 'a refusal leaves the switch as it was');
   const codex = { sessionName: 'cody', runner: 'codex' };
-  ctx.CURRENT = codex;
+  ctx.CURRENT = codex; ctx.answers.push({ status: 200, body: { offered: true, on: false } });   // offered, so only the runner rule can hide it
   await ctx.paintFollowRow(codex);
   assert.equal(row.hidden, true, 'a Codex agent never gets the switch');
+  ctx.answers.length = 0;
   ctx.CURRENT = { sessionName: 'bo', runner: 'claude' }; ctx.answers.push({ status: 200, body: { offered: true, on: true } });
   await ctx.paintFollowRow(ava);
   assert.equal(row.hidden, true, 'the panel moved to another agent while the read was out: not drawn');
