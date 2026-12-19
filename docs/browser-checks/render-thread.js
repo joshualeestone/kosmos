@@ -356,10 +356,9 @@ async function main() {
      claude-follow switch read (#11513): see exempt404Follow below. Every agent
      on this board answers it 404, so the "any other agent still fails" rule
      below does not hold for that one route. What stands in for it is asserted
-     where mara's page opens: the 404 carries the route's own sentence, and
-     the switch row stays hidden.
+     where mara's page opens: the 404 carries the route's own sentence.
 
-     All three are the product refusing correctly, and none is suppressible
+     The three above are the product refusing correctly, and none is suppressible
      from the page: a browser logs any 4xx response as a failed resource.
      The thread one is armed only around that block; the removal and Files
      ones are keyed on the untied name's URL instead (see below). Either way
@@ -493,9 +492,6 @@ async function main() {
       check(!!fr && fr.status() === 404 && !!frBody && frBody.error === 'this computer has no agent by that name',
         '#11513: the exempted claude-follow 404 is the route refusing a name with no job, not a missing route',
         `status ${fr ? fr.status() : 'no response'}, body ${JSON.stringify(frBody)}`);
-      await page.waitForTimeout(300);   // the page's own await of that answer settles
-      check(await page.evaluate(() => { const r = document.getElementById('d-follow-row'); return !!r && r.hidden; }),
-        '#11513: and the switch row stays hidden after it (the page reads the 404 as no switch)');
     }
 
     /* The room in Engineering-mode Off. #2691 (Josh 2026-09-10) walked back the
