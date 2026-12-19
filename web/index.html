@@ -15195,14 +15195,6 @@ window.kosmosMeasureScrollbarWidth();
           </div>
           <p class="dhint" id="d-model-why" style="margin:8px 0 0;" hidden></p>
           <p class="dhint" id="d-model-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
-          <!-- kosmos#10781 slice 4a: this agent's "always use your own Claude Code" choice, shown only while Kosmos keeps
-               its own copy (GET /api/agent/<name>/claude-follow says offered). -->
-          <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
-            <div><b id="d-follow-label">Always use your own Claude Code</b>
-              <p class="dhint" style="margin:2px 0 0;">Your own copy updates itself, so this agent runs the newest version. Takes effect the next time it starts.</p></div>
-            <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label"><i></i></button>
-          </div>
-          <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
           <!-- #2802: for a ChatGPT-subscription (Codex) agent the model selector is
                honestly disabled (OpenAI picks the model on a subscription), but the
                prose "sign in with an API key to choose a specific model" left the
@@ -15216,6 +15208,15 @@ window.kosmosMeasureScrollbarWidth();
     </div>
     <p class="dhint d-current-hint" id="d-model-restart-hint" style="margin:12px 0 0;">Changing the model restarts the agent. It comes back with nothing in its memory, and anything it was part way through ends, including anything it agreed to and has not done yet. Its instructions and its files are untouched.</p>
     <p class="dhint d-current-hint" id="d-move-hint" style="margin:8px 0 0;">Moving it to another account takes everything it has done with it. Moving is how you take an agent off an account that is running out.</p>
+    <!-- kosmos#10781 slice 4a: this agent's "always use your own Claude Code" choice, shown only while Kosmos keeps
+         its own copy (GET /api/agent/<name>/claude-follow says offered). Outside the model block, which
+         hides when the model cannot be changed here; this choice does not depend on that. -->
+    <div class="setrow" id="d-follow-row" style="margin-top:12px;" hidden>
+      <div><b id="d-follow-label">Always use your own Claude Code</b>
+        <p class="dhint" style="margin:2px 0 0;">Your own copy updates itself, so this agent runs the newest version. Takes effect the next time it starts.</p></div>
+      <button class="toggle" type="button" id="d-follow-toggle" role="switch" aria-checked="false" aria-labelledby="d-follow-label"><i></i></button>
+    </div>
+    <p class="dhint" id="d-follow-msg" role="status" aria-live="polite" style="margin:8px 0 0;"></p>
   </section>
   </section>
   <section class="dsec" id="d-sec-memory" data-sec="memory" tabindex="-1" aria-label="Memory" hidden>
