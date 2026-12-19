@@ -22581,8 +22581,12 @@ const server = http.createServer(async (req, res) => {
              be signed in to again: the folder is its agents' own, never a new account. With the folder or its link to
              the shared history gone, it is set up first as a new one is, or its agents would come back with no history. */
           if (!known) {
-            const gone = unlistedAccountsNow({ anthropic: listedNow }, 'anthropic').rows
-              .find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
+            const walk = unlistedAccountsNow({ anthropic: listedNow }, 'anthropic');
+            const gone = walk.rows.find((r) => r.provider === 'anthropic' && r.signedOut && path.resolve(r.dir) === want);
+            if (!gone && !walk.complete) {   // not found by a walk that could not read everything: not the same as unknown
+              sendJson(res, 503, { error: 'we could not check every account on this computer just now, so we did not start the sign-in; try again in a moment' });
+              return null;
+            }
             if (gone) {
               let bare = false;
               try { fs.lstatSync(path.join(want, 'projects')); } catch { bare = true; }
