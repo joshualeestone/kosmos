@@ -37,7 +37,7 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 
 const SHOTS = process.env.SHOTS || '';
-const HOLD_SETTLE_MS = 1500;   // after holding polls: a poll answered just before the hold is read first (they come each second)
+const HOLD_SETTLE_MS = 1500;   // after holding polls: lets a poll answered just before the hold reach the page before Stop
 const fail = [];
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
@@ -177,7 +177,8 @@ function chk(ok, label, extra) {
     // Arm 3a3: the engine stops the sign-in but answers with an error. The box claims nothing it cannot know (not
     // "still waiting"), and the poll then shows the sign-in has ended, which empties the field.
     // kosmos#11265: polls are held from just before Stop until the error answer's words have been read. Otherwise a poll
-    // that reads the ended sign-in first rightly turns the line into Stopped before it is read (the 0.8.67 re-cut red).
+    // that reads the ended sign-in first rightly turns the line into Stopped before it is read (the 0.8.67 re-cut red),
+    // and a poll answered before the hold with the live step, landing after Stop, can clear the line (the settle wait).
     cancelErrors = true;
     pollsHeld = true;
     await p.waitForTimeout(HOLD_SETTLE_MS);
