@@ -5417,8 +5417,8 @@ const MEMORY_ROW_ID_PREFIX = 'kosmos-memory:';
  *   - the fill is known (`card.context.percent` a number) and at or over the threshold;
  *   - the agent is working or idle: a stopped, restarting or rate-limited agent has another line or none, and "start
  *     it fresh" is not the remedy there;
- *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or a first
- *     message that was not picked up (`firstLine`), each with its own remedy.
+ *   - nothing more urgent is in the conversation: a question (`asking`, read or not), an account problem, or an
+ *     agent the route's firstLineNeverTaken says launched and never took a turn (`firstLine`), each with its own remedy.
  * The words name no percentage (it would change under the reader; the ring shows it) and say nothing about a handoff
  * having been asked for, so they are true with auto-save on or off. They send the person to the computer's page, because
  * the phone apps draw this line too and their Restart has no handoff choice (Mona Lisa, 12-19).

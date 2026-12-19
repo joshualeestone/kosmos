@@ -2351,7 +2351,7 @@ const SCREENS = [
      nothing is written to the board. The name in it is the served card's, so it fits every data set. */
   { name: 'agent-chat-memline-11535', owner: 'Renet Tilley', noServiceWorker: true, go: async (page, data) => {
     const chatEng = require(path.join(REPO, 'engine', 'chat'));
-    await page.route('**/thread*', async (r) => {
+    await page.route('**/api/agent/*/thread*', async (r) => {
       try {
         if (r.request().method() !== 'GET') { await r.continue(); return; }
         const res = await r.fetch();

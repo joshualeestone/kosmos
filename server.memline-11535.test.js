@@ -38,6 +38,7 @@ const create = require('./engine/create');
 const chat = require('./engine/chat');
 const store = require('./engine/store');
 const fleet = require('./test-support/fleet');
+const selfreport = require('./engine/selfreport');
 
 const MODEL = 'claude-sonnet-4-5';
 let base;
@@ -68,13 +69,14 @@ async function percentOf(name) {
 const memLines = (rows) => rows.filter((m) => m && String(m.id || '').startsWith('kosmos-memory:'));
 const put = (name, text) => assert.equal(chat.appendMessage(chat.DIRECT, name, { at: new Date().toISOString(), text, from: name }).recorded, true);
 
-const NAMES = ['dana', 'low', 'ask', 'gone'];
+const NAMES = ['dana', 'low', 'ask', 'gone', 'nova'];
 test.before(async () => {
   fleet.install([
     fleet.agent('dana', { state: 'idle' }),
     fleet.agent('low', { state: 'idle' }),
     fleet.agent('ask', { state: 'needs_you' }),
     fleet.agent('gone', { state: 'stopped' }),
+    fleet.agent('nova', { state: 'idle' }),
   ]);
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
@@ -128,7 +130,9 @@ test('#11535 CONTROLS: under the threshold, at a question, and stopped (an unkno
   assert.ok((await percentOf('low')) < 85, 'the staging is wrong: low should read under 85%');
   assert.equal(memLines(await thread('low')).length, 0, 'an agent under the threshold got the line');
   fill('ask', 900000);
-  assert.ok((await percentOf('ask')) >= 85, 'the staging is wrong: ask should read at or over 85%, so its zero is about the question');
+  assert.ok((await percentOf('ask')) >= 85, 'the staging is wrong: ask should read at or over 85%');
+  // A needs_you card: the route sees a question only on one, so the state gate and the question gate both hold here.
+  // Each is checked alone on the function (engine/chat.memline-11535.test.js); the route wiring is checked below on nova.
   assert.equal(memLines(await thread('ask')).length, 0, 'an agent at a question got the line');
   fill('gone', 900000);
   assert.ok((await percentOf('gone')) >= 85, 'the staging is wrong: gone should read at or over 85%, so its zero is about the state');
@@ -136,4 +140,17 @@ test('#11535 CONTROLS: under the threshold, at a question, and stopped (an unkno
   // The positive control in this same harness, so the zeros above are about the state, not the staging.
   fill('dana', 900000);
   assert.equal(memLines(await thread('dana')).length, 1, 'the control agent got no line, so the checks above prove nothing');
+});
+
+test('#11535 the route passes its own first-message verdict: an idle agent that never took a turn gets no memory line', async () => {
+  // nova is idle and at 90%, so only the route's firstLineNeverTaken can hold the line back: its hook reported a start
+  // and never a turn (the card's neverTurned). The control is the same agent once it reports a turn.
+  assert.equal(selfreport.record('nova', { state: 'started', because: 'session started', auto: true }).recorded, true);
+  fill('nova', 900000);
+  assert.ok((await percentOf('nova')) >= 85, 'the staging is wrong: nova should read at or over 85%');
+  assert.equal(selfreport.turnTakenOf('nova'), false, 'the staging is wrong: nova should read as started with no turn');
+  assert.equal(memLines(await thread('nova')).length, 0, 'an agent whose first message may not have been picked up got the memory line');
+  assert.equal(selfreport.record('nova', { state: 'working', because: 'answering a prompt', auto: true }).recorded, true);
+  assert.equal(selfreport.record('nova', { state: 'idle', because: 'finished responding', auto: true }).recorded, true);
+  assert.equal(memLines(await thread('nova')).length, 1, 'the control: once nova has taken a turn the line shows, so the zero above was the first-message gate');
 });
