@@ -352,12 +352,6 @@ async function main() {
        - the agent's Files list (#3614), a 404 for a name with no folder of
          its own here (#3542).
 
-     Another exemption, for ANY name and not armed around anything, is the
-     claude-follow switch read (#11513): see exempt404Follow below. Every agent
-     on this board answers it 404, so the "any other agent still fails" rule
-     below does not hold for that one route. What stands in for it is asserted
-     where mara's page opens: the 404 carries the route's own sentence.
-
      The three listed above are the product refusing correctly, and none is suppressible
      from the page: a browser logs any 4xx response as a failed resource.
      The thread one is armed only around that block; the removal and Files
@@ -390,16 +384,6 @@ async function main() {
     && new RegExp('/api/agent/' + UNTIED_NAME + '/removal(\\?|$)').test(url);
   const exempt404Files = (text, url) => /Failed to load resource.*404/.test(text)
     && new RegExp('/api/agent/' + UNTIED_NAME + '/files(\\?|$)').test(url);
-  /* kosmos#10781 slice 4a (#11513): the agent panel asks GET /api/agent/<name>/claude-follow whether to show the
-     "Use your own Claude Code" switch. The route answers 404 for a name with no agent job on this computer, and this
-     board's agents are drawn from the pipeline without job files, so every agent page here gets that 404. The page
-     reads it as "no switch" (st stays null, the row stays hidden), which is right. Exempted on that one route and
-     that one status, for any name: a 404 elsewhere, or a 500
-     here, still fails this. A 404 from a route that no longer exists would also pass the exemption, which is
-     why mara's page below asserts the route's own 404 sentence. Found by the 0.8.67 cut, which
-     was the first full run after #11513 (this check is not in the PR allowlist). */
-  const exempt404Follow = (text, url) => /Failed to load resource.*404/.test(text)
-    && /\/api\/agent\/[^/]+\/claude-follow(\?|$)/.test(url);
   let expectUntiedRefusals = false;
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -413,7 +397,6 @@ async function main() {
     // Keyed on scope (the untied name's URL), not on the armed window, like exempt400: the Files
     // list re-polls every 5 s, so a 404 can land just after the window closes.
     if (exempt404Files(m.text(), url)) return;
-    if (exempt404Follow(m.text(), url)) return;
     /* 🔑 THE OPERATOR'S OWN PICTURE, WHICH A FRESH MACHINE DOES NOT HAVE. The
        route answers 404 for "no picture is set" and the page reads exactly that
        (`YOU_PIC = r.ok`), so this is the fixture's normal state rather than a
@@ -472,7 +455,10 @@ async function main() {
     await page.goto(BASE, { waitUntil: 'networkidle' });
     // #6400: the card itself is the answer route (its pill says only Issue).
     await page.waitForSelector('.acard[data-agent="mara"][data-answer]', { timeout: 10000 });
-    // #11513: mara's page reads the claude-follow switch; caught here so the exempted 404 is asserted, not just tolerated.
+    /* #11513, kosmos#11543: mara's page reads the claude-follow switch. This board's agents have no job files, so the
+       read is the no-job answer, which is a 200 saying there is nothing to choose (it was a 404, and every agent page
+       logged it as a console error). Caught here so the answer is asserted, and the console guard above now fails a
+       404 on this route like any other. */
     const followRead = page.waitForResponse((r) => /\/api\/agent\/mara\/claude-follow(\?|$)/.test(r.url())
       && r.request().method() === 'GET', { timeout: 10000 }).catch(() => null);
     await page.click('.acard[data-agent="mara"][data-answer]');
@@ -489,8 +475,8 @@ async function main() {
       const fr = await followRead;
       let frBody = null;
       try { frBody = fr ? await fr.json() : null; } catch { frBody = null; }
-      check(!!fr && fr.status() === 404 && !!frBody && frBody.error === 'this computer has no agent by that name',
-        '#11513: the exempted claude-follow 404 is the route refusing a name with no job, not a missing route',
+      check(!!fr && fr.status() === 200 && !!frBody && frBody.offered === false && frBody.on === false,
+        'kosmos#11543: the claude-follow read for an agent with no job answers 200, nothing to choose',
         `status ${fr ? fr.status() : 'no response'}, body ${JSON.stringify(frBody)}`);
     }
 
@@ -601,22 +587,6 @@ async function main() {
     check(!exempt404Files('Failed to load resource: the server responded with a status of 500 (Server Error)',
       'http://127.0.0.1/api/agent/' + UNTIED_NAME + '/files'),
       'CONTROL: the /files exemption does not swallow statuses other than 404 on that route');
-    // The same controls for the #11513 claude-follow exemption.
-    check(exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
-      'http://127.0.0.1/api/agent/mara/claude-follow'),
-      'CONTROL: the claude-follow exemption covers the switch read\'s 404');
-    check(!exempt404Follow('Failed to load resource: the server responded with a status of 500 (Server Error)',
-      'http://127.0.0.1/api/agent/mara/claude-follow'),
-      'CONTROL: the claude-follow exemption does not swallow statuses other than 404 on that route');
-    check(!exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
-      'http://127.0.0.1/api/agent/mara/claude-follow/extra'),
-      'CONTROL: the claude-follow exemption does not swallow a different route under it');
-    check(!exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
-      'http://127.0.0.1/api/agent/mara/model'),
-      'CONTROL: the claude-follow exemption does not swallow a 404 on a sibling route');
-    check(!exempt404Follow('Failed to load resource: the server responded with a status of 404 (Not Found)',
-      'http://127.0.0.1/api/agent/a/b/claude-follow'),
-      'CONTROL: the claude-follow exemption does not swallow a path with an extra segment before it');
     expectUntiedRefusals = true;
     await rookCard.click();
     await page.waitForSelector('#panel-detail:not([hidden])', { timeout: 10000 });

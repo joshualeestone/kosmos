@@ -14754,8 +14754,10 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#10781 slice 4a: one agent's "use your own Claude Code" choice. GET -> { offered, on }: offered is
      whether the hold is on and the agent runs Claude Code (the choice means nothing otherwise); POST { on } sets it,
      refused 409 while it is not offered and 404 for an agent this board does not have (or one in a named world, which
-     create.readJob does not read; the same lookup the model route makes). Reads are guarded like the model route's; writes by crossSiteWrite,
-     which runs before every route. */
+     create.readJob does not read, or whose job file cannot be read; the same lookup the model route makes). A GET for such a name answers 200
+     { offered: false, on: false } (kosmos#11543): there is nothing to choose, and every agent page asks, so a 404
+     put an error in the browser console of each page whose agent has no job here. Reads are guarded like the model
+     route's; writes by crossSiteWrite, which runs before every route. */
   const hfol = pathname.match(/^\/api\/agent\/([^/]+)\/claude-follow$/);
   if (hfol && (req.method === 'GET' || req.method === 'POST')) {
     if (req.method === 'GET') {
@@ -14767,6 +14769,7 @@ const server = http.createServer(async (req, res) => {
     const heldc = require('./engine/heldclaude');
     let job = null;
     try { job = create.readJob(name); } catch { job = null; }
+    if (!job && req.method === 'GET') { sendJson(res, 200, { offered: false, on: false }); return; }
     if (!job) { sendJson(res, 404, { error: 'this computer has no agent by that name' }); return; }
     const claude = !job.runner || job.runner === 'claude';
     const state = () => { let offered = false; try { offered = claude && heldc.isOn(heldc.root()); } catch { offered = false; } return { offered, on: offered && heldc.follows(name) }; };
