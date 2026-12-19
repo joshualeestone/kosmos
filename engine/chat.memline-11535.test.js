@@ -15,7 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const chat = require('./chat');
 
-const card = (extra = {}) => ({ sessionName: 'dana', name: 'Dana', state: 'working', context: { percent: 90 }, ...extra });
+const card = (extra = {}) => ({ name: 'Dana', state: 'working', context: { percent: 90 }, ...extra });
 
 test('#11535 memoryNearFull: at or over the threshold, working or idle, nothing more urgent', () => {
   assert.equal(chat.memoryNearFull(card(), 85), true, 'the control: a working agent at 90% against 85');
