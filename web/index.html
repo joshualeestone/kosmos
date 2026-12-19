@@ -31833,7 +31833,7 @@ function wireMachineRows(mach) {
     sw.addEventListener('click', () => claudeHeldClick(sw));
   }
 }
-/* kosmos#10781 slice 4b: "Use Kosmos's own Claude Code", the same way. */
+/* kosmos#10781 slice 4b: the switch for Kosmos's copy of Claude Code, the same way. */
 async function claudeHeldClick(sw) {
   return machineSwitchClick(sw, (want) => fetch('/api/claude-held', {
     method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: want }),
