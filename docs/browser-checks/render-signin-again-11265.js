@@ -65,6 +65,7 @@ function chk(ok, label, extra) {
     let cancelRefused = false;  // true: another Kosmos window owns the sign-in, so the engine answers with its live phase
     let cancelErrors = false;   // true: the engine stops the sign-in but answers 500 (it failed tidying up)
     let pollsHeld = false;      // true: polls answer 503, which the page treats as a missed poll (no verdict)
+    let staleNext = null;       // set to a function: the next poll's answer is held, with the phase it read, until released
     await p.route('**/api/connect/start', (route) => { phase = startsInto; route.fulfill({ json: { ok: true } }); });
     await p.route('**/api/connect/cancel', (route) => {
       if (cancelFails) return route.abort();
@@ -73,9 +74,12 @@ function chk(ok, label, extra) {
       if (cancelEnds) phase = 'idle';
       return route.fulfill({ json: { phase: 'idle' } });   // the engine's own answer to a stop
     });
-    await p.route(/\/api\/connect(\?.*)?$/, (route) => (pollsHeld
-      ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
-      : route.fulfill({ json: { phase } })));
+    await p.route(/\/api\/connect(\?.*)?$/, (route) => {
+      if (staleNext) { const take = staleNext; staleNext = null; return take(route, phase); }
+      return pollsHeld
+        ? route.fulfill({ status: 503, json: { error: 'held by the check' } })
+        : route.fulfill({ json: { phase } });
+    });
     await p.route('**/api/first-run', async (route) => {
       try {
         const res = await route.fetch();
@@ -179,6 +183,7 @@ function chk(ok, label, extra) {
     // kosmos#11265: polls are held from just before Stop until the error answer's words have been read. Otherwise a poll
     // that reads the ended sign-in first rightly turns the line into Stopped before it is read (the 0.8.67 re-cut red),
     // and a poll answered before the hold with the live step, landing after Stop, can clear the line (the settle wait).
+    // Arm 3a4 covers the page's own guard against such a pre-Stop answer; this hold keeps 3a3 about the error answer alone.
     cancelErrors = true;
     pollsHeld = true;
     await p.waitForTimeout(HOLD_SETTLE_MS);
@@ -192,6 +197,76 @@ function chk(ok, label, extra) {
     const settled = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(settled, 'arm 3a3: and once the poll shows it ended, the note says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
     cancelErrors = false;
+
+    // Arm 3a4: a poll answered with the live step BEFORE the Stop is read only after the error answer. The page must
+    // drop it: read as current, it cleared the could-not-confirm line, and the ended poll after it then had no line to
+    // turn into Stopped, so the note went blank (the 12-18 "empty note" failures). The order is forced here, not raced.
+    chk(await startToCode(), 'arm 3a4 setup: a new sign-in reaches the code step');
+    await p.fill('#acct-code', '555555');
+    let releaseStale = null;
+    const captured = new Promise((ok) => {
+      staleNext = (route, readPhase) => { releaseStale = () => route.fulfill({ json: { phase: readPhase } }); ok(readPhase); };
+    });
+    const staleRead = await Promise.race([captured, new Promise((ok) => setTimeout(() => ok(null), 5000))]);
+    staleNext = null;
+    chk(staleRead === 'signin-awaiting-code', 'arm 3a4 control: a poll read the live code step before Stop', JSON.stringify(staleRead));
+    pollsHeld = true;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    cancelErrors = true;
+    await p.click('#acct-cancel');
+    const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
+    // Count the bodies the page reads, so the next line is read after the held answer was handed to the page's poll
+    // (which decides on it in the same turn), not after a guessed wait. The counting wrapper stays for the rest of the
+    // run; it returns what the page's own json() returns.
+    const readsBefore = await p.evaluate(() => {
+      if (!window.__aw11265reads) {
+        window.__aw11265reads = 0;
+        const json = Response.prototype.json;
+        Response.prototype.json = function () {
+          const isPoll = /\/api\/connect(\?.*)?$/.test(this.url) && this.ok;
+          return json.call(this).then((v) => { if (isPoll) window.__aw11265reads += 1; return v; });
+        };
+      }
+      return window.__aw11265reads;
+    });
+    if (releaseStale) await releaseStale();
+    const staleRead4 = await p.waitForFunction((n) => window.__aw11265reads > n, readsBefore, { timeout: 15000 }).then(() => true, () => false);
+    chk(staleRead4, 'arm 3a4 control: the page read the held pre-Stop answer');
+    await p.evaluate(() => new Promise((ok) => setTimeout(ok, 0)));
+    chk(/could not confirm/.test(await p.textContent('#acct-add-note')), 'arm 3a4: the pre-Stop answer does not clear that line', JSON.stringify(await p.textContent('#acct-add-note')));
+    pollsHeld = false;
+    const settled4 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(settled4, 'arm 3a4: and the ended poll then says Stopped', JSON.stringify(await p.textContent('#acct-add-note')));
+    chk(await codeVal() === '', 'arm 3a4: and the field is empty', JSON.stringify(await codeVal()));
+    cancelErrors = false;
+
+    // Arm 3a5: the guard drops only a pre-Stop answer that shows the sign-in still running. A sign-in that finished in
+    // the same moment the person pressed Stop answers connected, and that answer still lands: Connected, not a blank or
+    // a false Stopped. The stub answers the Stop with idle first and only then lets the held connected answer in: the
+    // order in which the person would see it when the sign-in finished as the Stop landed.
+    chk(await startToCode(), 'arm 3a5 setup: a new sign-in reaches the code step');
+    let releaseDone = null;
+    const captured5 = new Promise((ok) => {
+      staleNext = (route) => { releaseDone = () => route.fulfill({ json: { phase: 'connected' } }); ok(true); };
+    });
+    const held5 = await Promise.race([captured5, new Promise((ok) => setTimeout(() => ok(false), 5000))]);
+    staleNext = null;
+    chk(held5, 'arm 3a5 control: a poll was held before Stop');
+    pollsHeld = true;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    await p.click('#acct-cancel');
+    const stopped5 = await p.waitForFunction(() => /^Stopped/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(stopped5, 'arm 3a5 control: the Stop was answered first', JSON.stringify(await p.textContent('#acct-add-note')));
+    const read5 = p.waitForResponse((res) => /\/api\/connect(\?.*)?$/.test(res.url()) && res.status() === 200, { timeout: 15000 }).then(() => true, () => false);
+    if (releaseDone) await releaseDone();
+    chk(await read5, 'arm 3a5 control: the held answer reached the page');
+    const connected5 = await p.waitForFunction(() => /Connected/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(connected5, 'arm 3a5: a pre-Stop connected answer still says Connected', JSON.stringify(await p.textContent('#acct-add-note')));
+    await p.click('#acct-success-close', { timeout: 2000 }).catch(() => {});
+    await p.waitForTimeout(300);
+    pollsHeld = false;
+    await openFor('/sandbox/accounts/bea', 'bea@example.com');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
     // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live
