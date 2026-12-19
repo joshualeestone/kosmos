@@ -13,7 +13,8 @@ and her PR adds a test that fails when they differ from this file.
   - `shelves`: `MARKET_SHELVES` from main, with Mona's two changes ("{n} for Money" -> "{n} for Finance", "Modules" ->
     "Single agents");
   - `art`: `MARKET_ART` from main;
-  - `teamWords` and `singleCategories`: `MARKET_TEAM_WORD` and `MARKET_SINGLE_CATS` from the mkpics-11471 prototype.
+  - `teamWords` and `singleCategories`: `MARKET_TEAM_WORD` and `MARKET_SINGLE_CATS` from the mkpics-11471 prototype
+    (local branch, commit 12f4cc5e44; not on main, which is why Mona's equality test is what holds them from here).
 - `GET /api/market/layout` (server.js) reads the file on each request and serves it as JSON. If the file cannot be
   read or parsed as an object, it answers 500.
 - A server.test.js test checks that:
@@ -21,7 +22,8 @@ and her PR adds a test that fails when they differ from this file.
   - shelf ids are unique, and each kind is one the clients draw;
   - every art entry has its cover and tile in web/market-art/, and its icon exactly when the table says so;
   - every category name is one word;
-  - single-agent category names are unique, and each uses one of the catalogue's 16 icons and one of the page's 10 colours.
+  - single-agent category names are unique, and each uses an icon and a colour from lists copied into the test from the
+    page's MARKET_ICONS and MARKET_COLOURS (a copy: Mona's index.html branch adds the test that reads the page itself).
 
 ## Not here
 
