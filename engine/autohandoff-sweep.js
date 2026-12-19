@@ -117,14 +117,14 @@ function sweepOnce({ setting, roster, lastBand, deliver, pathFor, autohandoff, D
 /* kosmos#11532: the line Kosmos posts in each room the agent is on, once per climb, on its first handoff prompt: the
    person (and any coordinator in the room) learns the agent is nearly full and how to restart it with a handoff. It says
    nothing about the prompt's delivery, so it is true whatever the delivery was. Its own words, never the agent's
-   (messages.roomNote writes it as Kosmos). The labels are the agent page's: the Fresh start box, its Restart button, and
-   the restart dialog's rst-handoff-go ("Write a handoff, then restart"). */
+   (messages.roomNote writes it as Kosmos). The labels are the agent page's: its AI Settings section, the Fresh start box
+   there, and the restart dialog's rst-handoff-go ("Write a handoff, then restart"). */
 function nearFullNote(name, fill) {
   const named = String(name || '').trim();
   const pct = Number.isFinite(fill) ? Math.min(100, Math.max(0, Math.round(fill))) : null;
   return (named ? named + '\u2019s memory' : 'An agent\u2019s memory') + ' is ' + (pct === null ? 'nearly' : pct + '%')
-    + ' full, and it will soon summarise its older context. To restart it with a handoff first, open '
-    + (named ? named + '\u2019s page' : 'its page') + ', press Restart under Fresh start, then'
+    + ' full. To restart it with a handoff before it summarises its older context, open '
+    + (named ? named + '\u2019s page' : 'its page') + ', choose AI Settings, press Restart under Fresh start, then'
     + ' \u201cWrite a handoff, then restart\u201d.';
 }
 

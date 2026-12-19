@@ -16,8 +16,11 @@ coordinator) unless they open that agent's page.
 On auto-save's first handoff prompt of a climb, whatever its delivery said, Kosmos posts one note, in its own voice
 (messages.roomNote), in every project room the agent is on:
 
-> Dana's memory is 86% full, and it will soon summarise its older context. To restart it with a handoff first, open
-> Dana's page, press Restart under Fresh start, then "Write a handoff, then restart".
+> Dana's memory is 86% full. To restart it with a handoff before it summarises its older context, open Dana's page,
+> choose AI Settings, press Restart under Fresh start, then "Write a handoff, then restart".
+
+The page opens on its direct conversation; Fresh start is in AI Settings (as chat.js's "Restart under its AI Settings"
+says). The note claims no "soon": auto-save can start at 75%, where the page itself still says "Room to spare".
 
 Whatever its delivery: an agent whose box is busy or holds the person's text can climb to the wall with every prompt
 held, and that is when the person most needs to know. So the note says nothing about the prompt (not "Kosmos asked
