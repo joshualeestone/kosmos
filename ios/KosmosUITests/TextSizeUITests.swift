@@ -44,17 +44,18 @@ final class TextSizeUITests: XCTestCase {
     // the same 10 s as tearDown.
     // kosmos#11525: up to three tries, each ending when the row reads the default (a CI run on main failed "the row's value
     // at the default" after this helper and the 15 s wait). Reset is tapped again on each try the row is still off it.
-    private func resetIfNeeded(_ app: XCUIApplication) {
+    // failOnMiss false is for a cleanup call, which must not end a test before its own checks (tearDown resets again).
+    private func resetIfNeeded(_ app: XCUIApplication, failOnMiss: Bool = true) {
         let row = element(app, "settings-text-size-row")
         let reset = element(app, "settings-text-size-reset")
         for n in 1...3 {
-            if (row.value as? String) == "100% (default)" { if n > 1 { print("TEXTSIZE reset reached the default after \(n - 1) taps") }; return }
+            if (row.value as? String) == "100% (default)" { if n > 1 { print("TEXTSIZE reset reached the default after \(n - 1) tries") }; return }
             let found = reset.waitForExistence(timeout: 10)
             if found { reset.tap() }
-            if waitValue(row, "100% (default)", timeout: 5) { if n > 1 { print("TEXTSIZE reset reached the default after \(n) taps") }; return }
+            if waitValue(row, "100% (default)", timeout: 5) { if n > 1 { print("TEXTSIZE reset reached the default after \(n) tries") }; return }
             print("TEXTSIZE reset try \(n): Reset \(found ? "tapped" : "not found"), the row \(reads(row))")
         }
-        XCTFail("the row did not reach the default in 3 tries on Reset (the row \(reads(row)))")
+        if failOnMiss { XCTFail("the row did not reach the default in 3 tries on Reset (the row \(reads(row)))") }
     }
 
     // The row is held at the height it had (Mona Lisa 12-03): after a step settles, its top is within 2 points of before.
@@ -97,7 +98,7 @@ final class TextSizeUITests: XCTestCase {
         press(row, up: true, in: app)
         if !waitValue(row, "112.5%") {
             print("TEXTSIZE-TREE after one tap on plus:\n\(app.debugDescription)")
-            XCTFail("one tap on plus did not read 112.5% (the row \(row.exists ? "reads \(row.value as? String ?? "nothing")" : "is gone"))")
+            XCTFail("one tap on plus did not read 112.5% (the row \(reads(row)))")
             return
         }
         XCTAssertTrue(element(app, "settings-text-size-reset").waitForExistence(timeout: 5), "no Reset once off the default")
@@ -313,7 +314,7 @@ final class TextSizeUITests: XCTestCase {
         let newestFresh = message(app, 260).frame.height
         let nearFresh = height(app, 252), farFresh = height(app, 230)
         leaveChat(app)
-        inSettings(app) { _ in resetIfNeeded(app) }   // leave the default for the next test
+        inSettings(app) { _ in resetIfNeeded(app, failOnMiss: false) }   // leave the default for the next test
         app.terminate()
 
         print("TEXTSIZE chat newest default=\(newestBefore) again=\(newestAfter) fresh=\(newestFresh) near again=\(nearAfter ?? -1) fresh=\(nearFresh ?? -1) far again=\(farAfter ?? -1) fresh=\(farFresh ?? -1)")
