@@ -689,6 +689,11 @@ relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
 # false at once for the rest of the run (review 5: otherwise every red test with an allowance stop would wait out the
 # limit again).
 xcresult_gave_up=0
+xcresult_give_up() {   # said once, so a reader can tell bundles skipped from bundles read (review 7)
+  [ "$xcresult_gave_up" = 1 ] && return
+  xcresult_gave_up=1
+  echo "ui-sample: xcresulttool ended on a signal (its time limit, or a crash): the result bundles are not read again in this run, so a test stopped at its allowance stays a real red (kosmos#11514)"
+}
 with_limit() {   # $1 seconds, then the command: its status, or not 0 when the time ran out
   local s="$1" p w r; shift
   "$@" & p=$!
@@ -708,9 +713,9 @@ launch_hung() {   # $1 a test (Class.test)
     # </dev/null: the callers read their test names from a here-document on stdin.
     # A status of 128 or more: the read ended on a signal.
     with_limit "$lim" xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null </dev/null \
-      || { [ $? -ge 128 ] && xcresult_gave_up=1; rm -f "${tj:?}" "${aj:?}"; return 1; }
+      || { [ $? -ge 128 ] && xcresult_give_up; rm -f "${tj:?}" "${aj:?}"; return 1; }
     with_limit "$lim" xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null </dev/null \
-      || { [ $? -ge 128 ] && xcresult_gave_up=1; : > "$aj"; }
+      || { [ $? -ge 128 ] && xcresult_give_up; : > "$aj"; }
     rc=0
     # Exit 0: a stop and a launch timeout in this bundle; 6: a stop only; 5: a launch timeout only; 7: launch failures
     # only, none of them the timeout; 4: the bundle does not hold the test (skipped); anything else: not a launch.
@@ -729,11 +734,12 @@ launch_hung() {   # $1 a test (Class.test)
       exit 4 unless @cases;
       my @reps;
       for my $case (@cases) {
-        # The tries anywhere below the test, not only its direct children (kosmos#11514: an Xcode that puts them under
-        # "Test Case Run" nodes would otherwise read as one try with no message). A message outside every try, on the
-        # test or on a node between it and its tries, must be a launch failure or the allowance too.
-        # Where tries were found, a node between that failed and has no try below it is a real red, whatever messages
-        # it holds: there is no try to read them against. (A test with no tries is read as one try, as before.)
+        # The tries at any depth below the test (not inside another try), not only its direct children (kosmos#11514: an
+        # Xcode that puts them under "Test Case Run" nodes would otherwise read as one try with no message). A message
+        # outside every try, on the test or on a node between it and its tries, must be a launch failure or the
+        # allowance too. Where tries were found, a node between that failed and has no try below it is a real red,
+        # whatever messages it holds: there is no try to read them against. (A test with no tries is read as one try, as
+        # before.)
         my (@r, @loose); my $lost = 0; my $walk; $walk = sub { my $n = 0; for my $c (@{ $_[0]{children} // [] }) {
           my $ty = $c->{nodeType} // "";
           if ($ty eq "Repetition") { push @r, $c; $n++ }
