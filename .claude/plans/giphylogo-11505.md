@@ -32,3 +32,7 @@ Light and dark at the ordinary size are approved as they are. At the largest tex
 - Decided: the GIF stays below "Only you can see this". Mona's fallback was to put it first if it were not in view with the keyboard away. The design shot asserts it is in view (below the header, above Send) on the SE at the largest size, so that test decides.
 
 The design shot's largest-text pass now measures all of it and keeps two pictures: as the card opens, and with the keyboard brought back.
+
+## Mona Lisa's review of the largest-size pictures (12-19, m16813)
+
+The GIF in view above Send, the buttons and the wrapped layout are approved. As the card opened, the credit and GIPHY's mark were in the scrolling part below the GIF, out of view. Her ruling: cap "Only you can see this" at the first accessibility size, only when the card is too tall for the room, so the GIF, the credit and the mark show together; never cap the credit or the buttons (a very long creator name may still scroll). So the card has three layouts, the first that fits is used: the usual one, the same with the heading capped, then the scrolling one (heading capped there too, which keeps it to one line with the keyboard back, and 12 pt between the scrolling part and Send so no text touches the button). The design shot now asserts that the credit and the mark are in view above Send as the card opens, and that the card opened whole, not scrolled. One new picture of the card as it opens closes her review.

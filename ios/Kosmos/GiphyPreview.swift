@@ -38,18 +38,25 @@ struct GiphyPreview: View {
 
     var body: some View {
         // kosmos#11505 (Mona Lisa, 12-18): at the largest text sizes on a small phone with the keyboard up the whole card is
-        // taller than the room above the box. The first layout that fits is used: the usual one; else the buttons stay whole
-        // at the bottom and everything else (the status line too) scrolls above them. The buttons are never the part that goes.
+        // taller than the room above the box. The first layout that fits is used: the usual one; else the same with the heading
+        // capped (12-19: the one line that can give way, so the GIF, the credit and GIPHY's mark show together); else the buttons
+        // stay whole at the bottom and everything else (the status line too) scrolls above them, a small gap clear of Send.
+        // The buttons and the credit are never capped, and the buttons are never the part that goes.
         ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 8) {
-                top
+                top(capped: false)
                 buttonRow
                 status
             }
             VStack(alignment: .leading, spacing: 8) {
+                top(capped: true)
+                buttonRow
+                status
+            }
+            VStack(alignment: .leading, spacing: 12) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        top
+                        top(capped: true)
                         status
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,8 +82,9 @@ struct GiphyPreview: View {
         .task { guard !started else { return }; started = true; await look(0) }
     }
 
-    @ViewBuilder private var top: some View {
+    @ViewBuilder private func top(capped: Bool) -> some View {
         Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
+            .dynamicTypeSize(...(capped ? DynamicTypeSize.accessibility1 : DynamicTypeSize.accessibility5))
         if let picture {
             let tall = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
             AnimatedGif(image: picture, still: reduceMotion)
