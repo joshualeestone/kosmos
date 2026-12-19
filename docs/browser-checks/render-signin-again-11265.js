@@ -93,6 +93,16 @@ function chk(ok, label, extra) {
     await p.evaluate(() => { try { settingsGo('accounts'); } catch (e) { const s = document.querySelector('[data-go="accounts"]'); if (s) s.click(); } });
     await p.waitForTimeout(500);
 
+    // Counts the poll bodies the page reads (arms 3a4 and 3a6 wait on it). It stays for the rest of the run and
+    // returns what the page's own json() returns.
+    await p.evaluate(() => {
+      window.__aw11265reads = 0;
+      const json = Response.prototype.json;
+      Response.prototype.json = function () {
+        const isPoll = /\/api\/connect(\?.*)?$/.test(this.url) && this.ok;
+        return json.call(this).then((v) => { if (isPoll) window.__aw11265reads += 1; return v; });
+      };
+    });
     const codeVal = () => p.inputValue('#acct-code');
     const spinState = () => p.evaluate(() => {
       const s = document.getElementById('acct-flow-spin');
@@ -217,17 +227,8 @@ function chk(ok, label, extra) {
     const unsure4 = await p.waitForFunction(() => /could not confirm/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
     chk(unsure4, 'arm 3a4: the error answer says Kosmos could not confirm it', JSON.stringify(await p.textContent('#acct-add-note')));
     // Count the bodies the page reads, so the next line is read after the held answer was handed to the page's poll
-    // (which decides on it in the same turn), not after a guessed wait. The counting wrapper stays for the rest of the
-    // run; it returns what the page's own json() returns.
+    // (which decides on it in the same turn), not after a guessed wait.
     const readsBefore = await p.evaluate(() => {
-      if (!window.__aw11265reads) {
-        window.__aw11265reads = 0;
-        const json = Response.prototype.json;
-        Response.prototype.json = function () {
-          const isPoll = /\/api\/connect(\?.*)?$/.test(this.url) && this.ok;
-          return json.call(this).then((v) => { if (isPoll) window.__aw11265reads += 1; return v; });
-        };
-      }
       return window.__aw11265reads;
     });
     if (releaseStale) await releaseStale();
@@ -241,10 +242,10 @@ function chk(ok, label, extra) {
     chk(await codeVal() === '', 'arm 3a4: and the field is empty', JSON.stringify(await codeVal()));
     cancelErrors = false;
 
-    // Arm 3a5: the guard drops only a pre-Stop answer that shows the sign-in still running. A sign-in that finished in
-    // the same moment the person pressed Stop answers connected, and that answer still lands: Connected, not a blank or
-    // a false Stopped. The stub answers the Stop with idle first and only then lets the held connected answer in: the
-    // order in which the person would see it when the sign-in finished as the Stop landed.
+    // Arm 3a5: after a Stop the guard keeps a late connected answer. A sign-in that finished in the same moment the
+    // person pressed Stop answers connected, and that answer still lands: Connected, not a blank or a false Stopped.
+    // The stub answers the Stop with idle first and only then lets the held connected answer in: the order in which
+    // the person would see it when the sign-in finished as the Stop landed.
     chk(await startToCode(), 'arm 3a5 setup: a new sign-in reaches the code step');
     let releaseDone = null;
     const captured5 = new Promise((ok) => {
@@ -267,6 +268,35 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(300);
     pollsHeld = false;
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
+
+    // Arm 3a6 (kosmos#11529): Stop is refused (another Kosmos window owns the live sign-in), and an idle answer asked
+    // for before the Stop comes back after it. The live sign-in keeps its panel and its poll.
+    chk(await startToCode(), 'arm 3a6 setup: a new sign-in reaches the code step');
+    let releaseIdle = null;
+    const captured6 = new Promise((ok) => {
+      staleNext = (route) => { releaseIdle = () => route.fulfill({ json: { phase: 'idle' } }); ok(true); };
+    });
+    const held6 = await Promise.race([captured6, new Promise((ok) => setTimeout(() => ok(false), 5000))]);
+    staleNext = null;
+    chk(held6, 'arm 3a6 control: a poll was held before Stop');
+    pollsHeld = true;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    cancelRefused = true;
+    await p.click('#acct-cancel');
+    const refused6 = await p.waitForFunction(() => /another Kosmos window/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(refused6, 'arm 3a6 control: the Stop was refused', JSON.stringify(await p.textContent('#acct-add-note')));
+    const reads6 = await p.evaluate(() => window.__aw11265reads);
+    if (releaseIdle) await releaseIdle();
+    const read6 = await p.waitForFunction((n) => window.__aw11265reads > n, reads6, { timeout: 15000 }).then(() => true, () => false);
+    chk(read6, 'arm 3a6 control: the page read the held idle answer');
+    await p.evaluate(() => new Promise((ok) => setTimeout(ok, 0)));
+    chk(await p.isVisible('#acct-code'), 'arm 3a6: the live sign-in keeps its code step');
+    chk(!(await p.evaluate(() => document.getElementById('acct-flow').hidden)), 'arm 3a6: and its panel');
+    cancelRefused = false;
+    pollsHeld = false;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    phase = 'idle';
+    chk(await flowGone(), 'arm 3a6: the live sign-in is still polled (a later idle answer ends it)');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
     // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live
