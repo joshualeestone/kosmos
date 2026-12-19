@@ -655,11 +655,67 @@ fi
 # the longest UI test measured is under 2). Once only, like #9811's.
 # Review 2: the words themselves, never the bare "Failed to launch" prefix, which an app crashing at launch also prints.
 launch_words='Timed out while launching application|Failed to get background assertion for target app'
+# kosmos#10478 (launchhang): the cold simulator's retry can also hang INSIDE the launch until the per-test allowance
+# stops it (run 49083655211, 12-13: the first try "Timed out while launching", the retry "Test exceeded execution time
+# allowance of 7 minutes" under "Launch io.kosmos.app", no step run). The log's words cannot tell that from a test that
+# hung after launching (a real red, review 2), so for a test with a try stopped at its allowance the result bundle
+# decides: launch_hung is true only when a bundle of this run holds the test, and in every bundle that holds it each
+# failed try has failure messages, all of them the launch words or the allowance, at least one is the allowance, and
+# every allowance stop came inside an activity "Launch <app>". Anything else, or a bundle it cannot read, is false.
+launch_hung() {   # $1 a test (Class.test)
+  local b rc seen=0 tj aj id="${1%%.*}/${1##*.}()"
+  tj="$work/launchhang-tests.json"; aj="$work/launchhang-activities.json"
+  for b in "$work/result-launch1.xcresult" "$work/result.xcresult"; do
+    [ -d "$b" ] || continue
+    xcrun xcresulttool get test-results tests --path "$b" > "$tj" 2>/dev/null || { rm -f "$tj" "$aj"; return 1; }
+    xcrun xcresulttool get test-results activities --path "$b" --test-id "$id" > "$aj" 2>/dev/null || : > "$aj"
+    rc=0
+    perl -MJSON::PP -e '
+      my ($id, $tf, $af) = @ARGV;
+      my $rd = sub { open(my $h, "<", $_[0]) or return undef; local $/; my $j = eval { decode_json(<$h>) }; return $j };
+      my $t = $rd->($tf) or exit 3;
+      my $case; my $find; $find = sub { my $n = shift; return if $case;
+        if (($n->{nodeType} // "") eq "Test Case" && ($n->{nodeIdentifier} // "") eq $id) { $case = $n; return }
+        $find->($_) for @{ $n->{children} // [] } };
+      $find->($_) for @{ $t->{testNodes} // [] };
+      exit 4 unless $case;   # not in this bundle
+      my @reps = grep { ($_->{nodeType} // "") eq "Repetition" } @{ $case->{children} // [] };
+      @reps = ($case) unless @reps;   # one try: its messages hang off the test itself
+      my ($failed, $stopped) = (0, 0);
+      for my $r (@reps) {
+        next unless ($r->{result} // "") eq "Failed";
+        $failed++;
+        my @m = map { $_->{name} // "" } grep { ($_->{nodeType} // "") eq "Failure Message" } @{ $r->{children} // [] };
+        exit 1 unless @m;   # a try that failed with no message (a crash) is not a launch
+        for (@m) {
+          if (/exceeded execution time allowance/) { $stopped++ }
+          elsif (!/Timed out while launching application|Failed to get background assertion for target app/) { exit 1 }
+        }
+      }
+      exit 1 unless $failed && $stopped;
+      my $a = $rd->($af) or exit 3;
+      my ($in, $out) = (0, 0); my $walk; $walk = sub { my ($n, $l) = @_; my $ti = $n->{title} // "";
+        if ($ti =~ /exceeded execution time allowance/) { $l ? $in++ : $out++ }
+        my $nl = $l || $ti =~ /^Launch \S+$/;
+        $walk->($_, $nl) for @{ $n->{childActivities} // [] } };
+      for my $run (@{ $a->{testRuns} // [] }) { $walk->($_, 0) for @{ $run->{activities} // [] } }
+      exit(($in >= $stopped && !$out) ? 0 : 1);
+    ' "$id" "$tj" "$aj" || rc=$?
+    case "$rc" in 0) seen=1 ;; 4) ;; *) rm -f "$tj" "$aj"; return 1 ;; esac
+  done
+  rm -f "$tj" "$aj"
+  [ "$seen" = 1 ]
+}
 launch_only() {   # $1 a test (Class.test): true when it has failure lines in $log, every one is a launch failure,
   # and at least one is the launch TIMEOUT (review 1: a "Failed to launch" without it can be the app crashing at launch,
   # which is the app's fault, not the simulator's, and is never run again here).
   local lines
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
+  # launchhang: a try stopped at its time allowance is judged from the result bundle, never from the words alone.
+  if grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null \
+    || printf '%s\n' "$lines" | grep -q -F 'exceeded execution time allowance'; then
+    launch_hung "$1"; return
+  fi
   [ -n "$lines" ] || return 1
   printf '%s\n' "$lines" | grep -v -q -E "$launch_words" && return 1
   printf '%s\n' "$lines" | grep -q -F 'Timed out while launching application' || return 1
@@ -667,8 +723,7 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   # stopped at its time allowance is not a launch timeout, so the test is not one either.
   local tries
   tries="$(grep -c -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' failed" "$log" 2>/dev/null)"
-  [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ] || return 1
-  ! grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null
+  [ "$(printf '%s\n' "$lines" | grep -c .)" -ge "${tries:-0}" ]
 }
 still_red() { "$here/ui-sample-tally.sh" "$log" | sed -n 's/ failed$//p'; }
 relaunched=""; relaunched_tests=""; relaunch_mark="ui-sample: kosmos#10478 relaunch run starts here"
