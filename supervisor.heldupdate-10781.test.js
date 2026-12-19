@@ -35,7 +35,7 @@ const REFUSAL = [
   '    claude update',
 ];
 
-function fixture(tag, { hold = true } = {}) {
+function fixture(tag, { hold = true, heldExit = 1 } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hu-' + tag)));
   for (const dir of ['bin', 'data', 'work', 'shim', 'home']) fs.mkdirSync(path.join(root, dir), { recursive: true });
   fs.symlinkSync(SHIPPED, path.join(root, 'bin', 'agent-supervisor.sh'));
@@ -48,7 +48,7 @@ function fixture(tag, { hold = true } = {}) {
     `[ "\${1:-}" = --version ] && { echo "${version} (Claude Code)"; exit 0; }`,
     ...REFUSAL.map((l) => `printf '%s\\n' ${JSON.stringify(l)} >&2`),
     '/bin/sleep 0.3',
-    'exit 1',
+    `exit ${heldExit}`,
   ].join('\n') + '\n';
   // The person's own copy: refuses too when told (own-refuses), else stays up.
   const own = path.join(root, 'own.sh');
@@ -157,6 +157,22 @@ test('#10781 3b: with the hold on, the person\'s own copy (already moved to) ref
     assert.ok(fs.existsSync(f.died), 'CONTROL: the death was recorded, so the hook ran');
     assert.equal(fs.existsSync(f.screen), false, 'no screen is written for the person\'s own copy, hold on or not');
     assert.equal(f.required().version, '2.1.360', 'the ask is unchanged');
+    assert.equal(f.noisy(), '', 'the supervisor printed a shell error');
+  } finally { f.cleanup(); }
+});
+
+test('#10781 3b: the same words from a held copy that exits any other way are not a refusal', { skip: SKIP }, async () => {
+  const f = fixture('x', { heldExit: 2 });
+  try {
+    const one = f.start();
+    await f.until(() => f.record() && f.record().copy === 'held', 'the held start');
+    await f.ends(one);
+    assert.match(fs.readFileSync(f.died, 'utf8'), / status 2\n$/, 'CONTROL: it exited with status 2');
+    assert.ok(fs.existsSync(f.screen), 'CONTROL: the screen was kept (the gate is at the next start)');
+    f.start();
+    await f.until(() => !fs.existsSync(f.screen), 'the next start reading the kept screen');
+    await f.until(() => f.record() && f.record().copy === 'held', 'the next start, on the held copy again');
+    assert.equal(f.required(), null, 'no ask recorded');
     assert.equal(f.noisy(), '', 'the supervisor printed a shell error');
   } finally { f.cleanup(); }
 });
