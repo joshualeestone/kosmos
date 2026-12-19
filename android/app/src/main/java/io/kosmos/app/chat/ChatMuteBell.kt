@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -79,7 +80,8 @@ internal fun MuteNoteLine(words: String, p: ChatPalette, onDismiss: () -> Unit) 
             .background(p.banner, RoundedCornerShape(10.dp))
             .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismiss)
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .wrapContentHeight(Alignment.CenterVertically),
     )
 }
 
