@@ -34,6 +34,11 @@ From #11487's last review round: an ordinary send records `lastSent` before it c
 command back, and the next Send would replace the open preview. Both views now record it, at the same point a send
 does: after `dictation.stop()`, before the box is cleared.
 
-## 4. The blank check stands down only with the keyboard up (fixed here)
+## 4. The blank check under an open preview: kept as #11487 has it (decided, not changed)
 
-From #11487's round 10: its fix for the false "did not draw properly" line exempted the chat's blank check whenever a GIF preview was open. Only the keyboard and the preview together leave the list too short for a row, so with the keyboard down a real blank behind an open preview went unreported. The exemption now needs both, and a look again comes when the keyboard goes down under an open preview as well as when the preview closes.
+#11487's round 10 asked whether the blank check should stand down under an open GIF preview only while the keyboard is up, so a real blank behind a preview is reported while the preview is still open. Tried here and taken back out after this branch's round 6: the keyboard is not what takes the list's height. In landscape, or at the larger text sizes, the preview (its picture alone is 180 pt) leaves the list no room for a row with the keyboard down too, so the narrower rule reported a false "did not draw properly", which a person sees.
+
+- Call: the check stands down whenever a preview is open, and looks again when it closes (every close sets giphyWords to nil: Send, Cancel, another agent, another computer).
+- Rejected: the keyboard condition (false report, above); a height floor (a row's least height changes with the text size, so any number is a guess).
+- Weakest premise: that a preview stays open only briefly. A blank behind a long-open preview is reported late, when the preview closes, not missed.
+- What would change it: a measured row height to compare the list's height with, which would let the check stand down only when the preview really squeezes the list.

@@ -916,8 +916,6 @@ struct ChatView: View {
         // row leaves), at the same waits. It reports; it never moves the list.
         // kosmos#11478: a /giphy preview closing gives the list its room back; a list still showing nothing is then looked at.
         .onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }
-        // The same when the keyboard goes down under an open preview: the list has room again, so one still showing nothing is looked at.
-        .onChange(of: diagKeyboard > 0) { up in if !up, giphyWords != nil, onScreen.isEmpty { diagLookAgain() } }
         .onChange(of: diagTick) { _ in
             for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheckUIKit(count: items.count, newest: Board.newestRowIds(items)) } }
         }
@@ -1099,9 +1097,8 @@ struct ChatView: View {
             return
         }
         // kosmos#11478: an open /giphy preview, with the keyboard up, can leave the list a strip too short for any row. That is the
-        // preview's doing, not a blank; the look again comes when the preview closes (the onChange on giphyWords) or the keyboard
-        // goes down. With the keyboard down the list has room, so a blank behind an open preview is still a blank.
-        if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil, diagKeyboard > 0 {
+        // preview's doing, not a blank; the look again comes when the preview closes (the onChange on giphyWords).
+        if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {
             if Self.diagRing.last?.contains("diag: the GIF preview leaves the list no room") != true { Self.trace("diag: the GIF preview leaves the list no room, not acting") }
             return
         }
@@ -1123,7 +1120,7 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
                   !squeezeHeld,
-                  !(giphyWords != nil && diagKeyboard > 0),   // kosmos#11478: a preview opened during the wait, over the keyboard
+                  giphyWords == nil,   // kosmos#11478: a preview opened during the wait
                   !(thread?.rows.isEmpty ?? true) else { return }
             guard !scrollBox.underFinger else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true

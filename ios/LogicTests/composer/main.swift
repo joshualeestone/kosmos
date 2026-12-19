@@ -76,11 +76,10 @@ for name in ["ChatView", "RoomView"] {
 // row, and the blank check said "This conversation did not draw properly". It stands down while a preview is open, in its first
 // look and in its confirmed one, and looks again when the preview closes.
 let blankCheck = body(of: "private func diagCheckUIKit(count: Int, newest: [String]) {", in: code("ChatView"))
-check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil, diagKeyboard > 0 {")
-      && blankCheck.contains("!squeezeHeld,\n                  !(giphyWords != nil && diagKeyboard > 0),")
-      && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }")
-      && code("ChatView").contains(".onChange(of: diagKeyboard > 0) { up in if !up, giphyWords != nil, onScreen.isEmpty { diagLookAgain() } }"),
-      "ChatView: the blank check stands down under an open GIF preview over the keyboard, and looks again when it closes or the keyboard goes down")
+check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, giphyWords != nil {")
+      && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
+      && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }"),
+      "ChatView: the blank check stands down under an open GIF preview, and looks again when it closes")
 check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).frame(minHeight: 30) }"),
       "GiphyPreview: Send's label is the card colour, readable on the dark mode's light fill")
 // Mona's review (12-18), as the computer's preview on a phone (#10648): the three buttons are 44 pt tall (a 30 pt label inside
