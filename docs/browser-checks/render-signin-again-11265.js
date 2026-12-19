@@ -265,6 +265,36 @@ function chk(ok, label, extra) {
     await p.waitForTimeout(300);
     pollsHeld = false;
     await openFor('/sandbox/accounts/bea', 'bea@example.com');
+
+    // Arm 3a6 (kosmos#11529): Stop is refused (another Kosmos window owns the live sign-in), and an idle answer asked
+    // for before the Stop comes back after it. The live sign-in keeps its panel and its poll.
+    chk(await startToCode(), 'arm 3a6 setup: a new sign-in reaches the code step');
+    let releaseIdle = null;
+    const captured6 = new Promise((ok) => {
+      staleNext = (route) => { releaseIdle = () => route.fulfill({ json: { phase: 'idle' } }); ok(true); };
+    });
+    const held6 = await Promise.race([captured6, new Promise((ok) => setTimeout(() => ok(false), 5000))]);
+    staleNext = null;
+    chk(held6, 'arm 3a6 control: a poll was held before Stop');
+    pollsHeld = true;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    cancelRefused = true;
+    await p.click('#acct-cancel');
+    const refused6 = await p.waitForFunction(() => /another Kosmos window/.test(document.getElementById('acct-add-note').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    chk(refused6, 'arm 3a6 control: the Stop was refused', JSON.stringify(await p.textContent('#acct-add-note')));
+    const reads6 = await p.evaluate(() => window.__aw11265reads);
+    if (releaseIdle) await releaseIdle();
+    const read6 = await p.waitForFunction((n) => window.__aw11265reads > n, reads6, { timeout: 15000 }).then(() => true, () => false);
+    chk(read6, 'arm 3a6 control: the page read the held idle answer');
+    await p.evaluate(() => new Promise((ok) => setTimeout(ok, 0)));
+    chk(await p.isVisible('#acct-code'), 'arm 3a6: the live sign-in keeps its code step');
+    chk(!(await p.evaluate(() => document.getElementById('acct-flow').hidden)), 'arm 3a6: and its panel');
+    cancelRefused = false;
+    pollsHeld = false;
+    await p.waitForTimeout(HOLD_SETTLE_MS);
+    chk(await p.isVisible('#acct-code'), 'arm 3a6: and the next poll (live) keeps it');
+    phase = 'idle';
+    chk(await flowGone(), 'arm 3a6 teardown: the sign-in ends');
     chk(await startToCode(), 'arm 3b setup: a new sign-in reaches the code step');
 
     // Arm 3b: Stop this sign-in empties the field itself, as soon as the stop is accepted. The polls still read the live

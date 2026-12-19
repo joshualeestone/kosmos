@@ -329,3 +329,48 @@ test('kosmos#11265: the Stop handler bumps ACCT_FLOW_SEQ before sending and agai
   assert.equal(bumps.length, 2, 'expected two bumps, found ' + bumps.length);
   assert.ok(bumps[0] < send && bumps[1] > send, 'one bump before the request and one after it');
 });
+
+/* kosmos#11529: an ENDED answer asked for before a new start, or before a Stop another Kosmos window refused, must not
+   end the sign-in that is live now (it hid the panel and stopped the poll). */
+async function heldIdle({ after }) {
+  const gate = {};
+  const connect = { phase: 'signin-awaiting-code' };
+  const h = harness({ start: { phase: 'signin-awaiting-code' }, connect, gate });
+  await h.page.acctAddStart(true);
+  connect.phase = 'idle';             // what the engine said when this poll was asked
+  let release;
+  gate.hold = new Promise((ok) => { release = ok; });
+  const inFlight = h.tick();
+  await new Promise((ok) => setImmediate(ok));
+  gate.hold = null;
+  connect.phase = 'signin-awaiting-code';   // live again by the time the answer is read
+  await after(h);
+  release();
+  await inFlight;
+  return h;
+}
+
+test('kosmos#11529: an idle answer asked for before a new start does not end the new sign-in', async () => {
+  const h = await heldIdle({ after: (x) => x.page.acctAddStart(true) });
+  assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the new sign-in lost its panel');
+  assert.equal(h.timers.size, 1, 'the new sign-in lost its poll');
+});
+
+test('kosmos#11529: an idle answer asked for before a refused Stop does not end the live sign-in', async () => {
+  const h = await heldIdle({ after: (x) => { x.page.bumpSeq(); x.page.bumpSeq(); x.page.forgetLast(); } });
+  assert.equal(h.document.getElementById('acct-flow').hidden, false, 'the live sign-in lost its panel');
+  assert.equal(h.timers.size, 1, 'the live sign-in lost its poll');
+});
+
+test('kosmos#11529 CONTROL: with nothing in between, the same held idle answer ends the flow', async () => {
+  const h = await heldIdle({ after: (x) => { x.page.forgetLast(); } });
+  assert.equal(h.document.getElementById('acct-flow').hidden, true);
+  assert.equal(h.timers.size, 0);
+});
+
+test('kosmos#11529: a start bumps ACCT_FLOW_SEQ before it asks the engine', () => {
+  const body = lift(SCRIPT, 'acctAddStart');
+  const bump = body.indexOf('ACCT_FLOW_SEQ += 1');
+  assert.ok(bump > 0, 'acctAddStart does not bump ACCT_FLOW_SEQ');
+  assert.ok(bump < body.indexOf("fetch('/api/connect/start'"), 'the bump comes after the start request');
+});
