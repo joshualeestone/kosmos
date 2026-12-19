@@ -701,6 +701,21 @@ test('#1899: namesFor returns the project names for an agent and writes nothing'
   assert.equal(fs.readFileSync(projects.file(), 'utf8'), before, 'namesFor wrote to the registry during a read');
 });
 
+test('kosmos#11532: idsFor returns the project ids for an agent and writes nothing', () => {
+  reset();
+  const a = projects.create({ name: 'One', folder: folder('one'), agents: ['mara'] });
+  projects.create({ name: 'Two', folder: folder('two'), agents: ['claudebot'] });
+  const c = projects.create({ name: 'Three', folder: folder('three'), agents: ['mara'] });
+  assert.deepEqual(projects.idsFor('mara').sort(), [a.id, c.id].sort());
+  projects.edit(c.id, { archived: true });
+  assert.deepEqual(projects.idsFor('mara'), [a.id], 'an archived project\u2019s room got the note');
+  assert.deepEqual(projects.idsFor('nobody'), []);
+  assert.deepEqual(projects.idsFor(''), []);
+  const before = fs.readFileSync(projects.file(), 'utf8');
+  projects.idsFor('mara');
+  assert.equal(fs.readFileSync(projects.file(), 'utf8'), before, 'idsFor wrote to the registry during a read');
+});
+
 test('adding the same agent twice does not put it on twice', () => {
   reset();
   const p = projects.create({ name: 'Dup', folder: folder('dup'), agents: ['mara'] });

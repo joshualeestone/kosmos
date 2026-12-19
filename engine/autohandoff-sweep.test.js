@@ -120,3 +120,34 @@ test('handoffPathFor resolves through store.ROOT to a string path (guards the st
   assert.equal(typeof p, 'string', 'the handoff path must be a string, not a thrown TypeError');
   assert.match(p, /[/\\]handoffs[/\\][^/\\]+\.md$/, 'it lands under handoffs/ as a .md file');
 });
+
+/* kosmos#11532: the rooms are told once per climb, on its first prompt whatever its delivery (a busy box can hold every
+   prompt to the wall); not on its retries or higher bands; again after a drop below the threshold. No told map, no tell. */
+test('kosmos#11532: tell is true on the first prompt of a climb whatever its delivery, and only then', () => {
+  const bands = new Map();
+  const told = new Map();
+  const run = (pct, state) => sweepOnce({ setting: ON, roster: [agentAt('a', pct)], lastBand: bands, told,
+    deliver: scriptedDeliver(state).fn, pathFor, autohandoff, DELIVERY }).prompted[0];
+  const lost = run(86, DELIVERY.COULD_NOT);
+  assert.equal(lost.tell, true, 'a first prompt that reached nothing did not tell');
+  assert.equal(run(87, DELIVERY.PLACED).tell, false, 'the retry of the first prompt told again');
+  assert.equal(run(91, DELIVERY.PLACED).tell, false, 'the 90 band of the same climb told again');
+  run(10, DELIVERY.PLACED);   // under the threshold: the climb ends
+  assert.equal(run(88, DELIVERY.UNCONFIRMED).tell, true, 'a fresh climb after a drop did not tell');
+  const none = sweepOnce({ setting: ON, roster: [agentAt('b', 90)], lastBand: new Map(),
+    deliver: scriptedDeliver(DELIVERY.PLACED).fn, pathFor, autohandoff, DELIVERY }).prompted[0];
+  assert.equal(none.tell, false, 'a caller with no told map was told to tell');
+});
+
+test('kosmos#11532: nearFullNote names the agent, the rounded fill and the page\u2019s labels', () => {
+  const { nearFullNote } = require('./autohandoff-sweep');
+  assert.equal(nearFullNote('Dana', 86.4), 'Dana\u2019s memory is 86% full. To start it fresh without losing its place, open'
+    + ' Dana\u2019s AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a'
+    + ' handoff, then restart\u201d.');
+  assert.equal(nearFullNote('', 86), 'An agent\u2019s memory is 86% full. To start it fresh without losing its place, open'
+    + ' its AI Settings in Kosmos on your computer, press Restart under Fresh start, then choose \u201cWrite a handoff,'
+    + ' then restart\u201d.');
+  assert.match(nearFullNote('', null), /^An agent\u2019s memory is nearly full\. /);
+  assert.match(nearFullNote('Dana', 140), /is 100% full/);
+  assert.doesNotMatch(nearFullNote('Dana', 86), /—/, 'an em dash in a note the person reads');
+});

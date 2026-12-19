@@ -3741,13 +3741,23 @@ async function sweepRosterWait({ person = false } = {}) {
   return null;
 }
 
+/* kosmos#11532: tell the rooms an agent is on that it is nearly full (the note's words are autohandoff-sweep.nearFullNote).
+   Returns how many rooms took the note: an agent on no project, or whose writes all failed, gets 0, and the tick then
+   leaves its climb untold. A direct-conversation notice is the card's follow-up. */
+const autohandoffTold = new Map();   // kosmos#11532: agents whose rooms were told on this climb (autohandoff-sweep's told)
+function autohandoffTellRooms(session, name, fill) {
+  const text = autohandoffSweep.nearFullNote(name, fill);
+  let wrote = 0;
+  for (const id of projects.idsFor(session)) { try { if (messages.roomNote(id, text)) wrote += 1; } catch { /* the note is furniture */ } }
+  return wrote;
+}
 /* kosmos#9486 slice 9: one minute of the auto-handoff sweep (#1724), off the board's thread. It decides on the shared
    reading (sweepRosterWait, up to 20 s old: a context fill that old only moves a prompt by seconds, and the band
    advances only on a confirmed delivery). Its send reads fresh, once per tick and only when a prompt is due, so most
    minutes take no snapshot at all; a fresh read that fails, or a fresh fill no longer over the threshold, reaches
    nothing (COULD_NOT with its reason: the band stays; the next minute decides again). A tick still waiting is not joined by the next. The parameters after the first two are seams for tests. */
 let autohandoffBusy = false;
-async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic) {
+async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh = safeRoster, settings = () => store.readSettings(), send = chat.deliverAutomatic, tell = autohandoffTellRooms, told = autohandoffTold) {
   if (autohandoffBusy) return null;
   autohandoffBusy = true;
   try {
@@ -3779,10 +3789,25 @@ async function autohandoffTick(bands, postAsked, read = sweepRosterWait, fresh =
       DELIVERY: chat.DELIVERY,
       community: (session) => autohandoffSweep.communityFor(session),   // #5307
       postAsked,
+      told,
     });
     // kosmos#8021: each prompt's delivery verdict in the board log, so a box left full can be read against it.
     for (const p of (swept && swept.prompted) || []) {
       try { const line = autohandoffSweep.promptLogLine(p); if (line) process.stdout.write(line); } catch { /* best effort */ }
+      // kosmos#11532: sweepOnce marks the climb's first prompt (p.tell); the later bands and retries of that climb do not.
+      if (p.tell) {
+        /* The note follows the prompt's own rule: only a fresh reading at or over the threshold. A fresh read that failed,
+           an agent it no longer lists (removed since), one with no fill (a new session not yet readable) or under the
+           threshold (handed off since) gets no note, and neither does one whose rooms took none: the climb stays untold
+           and the next prompt of it tells. The note carries the fresh fill. */
+        const row = Array.isArray(freshRoster) ? freshRoster.find((c) => c && c.sessionName === p.session) : null;
+        const now = row && row.context && Number.isFinite(row.context.percent) ? row.context.percent : null;
+        if (now === null || now < setting.threshold) { told.delete(p.session); continue; }
+        let wrote = 0;
+        // No name: '' gives nearFullNote's nameless words ("its AI Settings"), never a tmux session id.
+        try { wrote = tell(p.session, typeof row.name === 'string' ? row.name.trim() : '', now); } catch { wrote = 0; }
+        if (!(wrote > 0)) told.delete(p.session);
+      }
     }
     return swept;
   } finally { autohandoffBusy = false; }
@@ -37995,6 +38020,7 @@ module.exports = { _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefa
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autohandoffTickForTest: autohandoffTick,   // kosmos#9486 slice 9
+  _autohandoffTellRoomsForTest: autohandoffTellRooms,   // kosmos#11532
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
   _promptCommunityOnTaskDoneForTest: promptCommunityOnTaskDone,   // kosmos#7649: the task-done chain, for its test
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member
