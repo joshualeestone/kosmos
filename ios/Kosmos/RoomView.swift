@@ -2442,7 +2442,7 @@ struct RoomView: View {
         VStack(spacing: 0) {
             if let words = giphyWords {
                 let session = giphySession, reply = giphyReply
-                GiphyPreview(words: words, scope: .project, owner: project.id, client: client,
+                GiphyPreview(words: words, scope: .project, keyboardUp: roomKeyboardUp, owner: project.id, client: client,
                              send: { copied in
                                  guard giphySession == session else { return Giphy.couldNotSend(nil) }
                                  // The Reply open now, as the computer reads it at Send: closed meanwhile, the GIF answers nothing

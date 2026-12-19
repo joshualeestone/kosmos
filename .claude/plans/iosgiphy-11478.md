@@ -29,3 +29,15 @@ The first pictures of the preview showed two faults, both fixed here:
 - **Send unreadable in dark mode.** `.borderedProminent` fills with `Palette.primary`, which is light in dark mode, and the label stayed white. It now uses `Palette.card`, as every other prominent button in the app does.
 
 The composer suite pins both, and the design-shot test now fails if the blank line shows under the preview.
+
+## Mona Lisa's design review (12-18, m16734)
+
+The look is approved, light and dark. Her two changes, as the computer's preview on a phone (#10648), are done here:
+
+- **Send, Shuffle and Cancel are 44 pt tall** (they measured about 34). Each label is at least 30 pt, inside the bordered styles' 7 pt above and below. Shuffle and Cancel sit side by side, so a missed tap does the wrong thing.
+- **The picture is at most 96 pt tall while the keyboard is up, or on a screen 700 pt tall or less** (`Giphy.pictureHeight`), as the computer's `.gif-preview-pic`; 180 otherwise. The conversation passes in whether the keyboard is up (the chat's `diagKeyboard`, the room's `roomKeyboardUp`): a preview opened with the keyboard already up would never hear it appear.
+- **At the largest text sizes the buttons stack** (`ViewThatFits`) instead of cutting a label.
+
+She asked for a picture on the smallest iPhone the app supports (iOS 16: the iPhone SE, 667 pt tall), with the keyboard up. CI draws its design shots on the smallest current phone (the 16e), so that picture comes from a one-off hosted run on a scratch branch, not from this PR's CI.
+
+Not in this PR: the computer's preview now shows GIPHY's logo and a line naming who made the GIF, as GIPHY's terms ask. A card covers both for the iPhone.

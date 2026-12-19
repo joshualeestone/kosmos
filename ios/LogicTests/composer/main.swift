@@ -80,8 +80,21 @@ check(blankCheck.contains("if onScreen.isEmpty, visible, count > 0, !diagDone, g
       && blankCheck.contains("!squeezeHeld,\n                  giphyWords == nil,")
       && code("ChatView").contains(".onChange(of: giphyWords) { now in if now == nil, onScreen.isEmpty { diagLookAgain() } }"),
       "ChatView: the blank check stands down under an open GIF preview, and looks again when it closes")
-check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card) }"),
+check(code("GiphyPreview").contains("label: { Text(\"Send\").foregroundColor(Palette.card).frame(minHeight: 30) }"),
       "GiphyPreview: Send's label is the card colour, readable on the dark mode's light fill")
+// Mona's review (12-18), as the computer's preview on a phone (#10648): the three buttons are 44 pt tall (a 30 pt label inside
+// the bordered styles' 7 pt above and below), side by side only when their words fit, and the conversation says whether the
+// keyboard is up, so the picture is smaller then.
+let preview = code("GiphyPreview")
+check(preview.contains("Text(\"Shuffle\").frame(minHeight: 30)") && preview.contains("Text(\"Cancel\").frame(minHeight: 30)")
+      && !preview.contains("Button(\"Shuffle\")") && !preview.contains("Button(\"Cancel\")"),
+      "GiphyPreview: Shuffle and Cancel are 44 pt tall, as Send")
+check(preview.contains("ViewThatFits(in: .horizontal) {\n                HStack(spacing: 8) { buttons }\n                VStack(alignment: .leading, spacing: 8) { buttons }"),
+      "GiphyPreview: the buttons stack when their words do not fit in one row")
+check(preview.contains("Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight:")
+      && code("ChatView").contains("GiphyPreview(words: words, scope: .agent, keyboardUp: diagKeyboard > 0,")
+      && code("RoomView").contains("GiphyPreview(words: words, scope: .project, keyboardUp: roomKeyboardUp,"),
+      "GiphyPreview: both conversations pass the keyboard in, and the picture's height follows it")
 // Review 3: the room keeps its draft on every change of the box, so a stop there ended dictation after one word.
 let keep = body(of: "private func keepDraft() {", in: code("RoomView"))
 check(!keep.isEmpty && !keep.contains("dictation.stop") && !keep.contains("dictation.reset"), "RoomView: keeping the draft (on every keystroke) never stops dictation")
@@ -188,6 +201,12 @@ do {
           && gifsJS.contains("const ATTRIBUTION = '\(Giphy.attribution)';"), "the limits and the attribution are the board's")
     check(Giphy.command("/giphy high five") == "high five" && Giphy.command("  /GIPHY   high \n five ") == "high five", "the command and its words, any case, folded")
     check(Giphy.command("/giphy") == "" && Giphy.command("/giphy   ") == "", "the command with no words")
+    // The computer's .gif-preview-pic: 96 with the keyboard up or at max-height 700px, 220 (180 here, the phone's own) otherwise.
+    check(Giphy.pictureHeight(keyboardUp: true, screenHeight: 932) == 96, "keyboard up: the small picture, even on a tall phone")
+    check(Giphy.pictureHeight(keyboardUp: false, screenHeight: 667) == 96 && Giphy.pictureHeight(keyboardUp: false, screenHeight: 700) == 96,
+          "a screen 700 pt tall or less: the small picture")
+    check(Giphy.pictureHeight(keyboardUp: false, screenHeight: 701) == 180 && Giphy.pictureHeight(keyboardUp: false, screenHeight: 844) == 180,
+          "CONTROL: a taller screen with the keyboard down keeps the larger picture")
     check(Giphy.command("/giphys party") == nil && Giphy.command("say /giphy party") == nil && Giphy.command("hello") == nil, "anything else is ordinary text")
     check(Giphy.command("/giphy a\u{0007}b") == "a b", "control characters become spaces")
     check(Giphy.refusal(words: "") == "Type some words after /giphy, like /giphy high five."

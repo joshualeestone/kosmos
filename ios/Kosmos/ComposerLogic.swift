@@ -153,6 +153,13 @@ enum Giphy {
     static let maxWords = 50      // engine/gifs.js MAX_QUERY_CHARS
     static let maxOffset = 49     // engine/gifs.js MAX_OFFSET: Shuffle starts again from the first result past it
 
+    /// The tallest the preview's picture may be, as the computer's page on a phone (web/index.html, .gif-preview-pic): 96 pt
+    /// while the keyboard is up or on a screen 700 pt tall or less, so the line above, the buttons and the box still show
+    /// (Mona's review, 12-18); 180 otherwise.
+    static func pictureHeight(keyboardUp: Bool, screenHeight: Double) -> Double {
+        keyboardUp || screenHeight <= 700 ? 96 : 180
+    }
+
     /// The words of `/giphy <words>`, folded as the board folds them ("" for none), or nil when the text is not the
     /// command. Only the exact word, first in the text, any case: "/giphys" is ordinary text.
     static func command(_ text: String) -> String? {

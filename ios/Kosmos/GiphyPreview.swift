@@ -10,6 +10,8 @@ import UIKit
 struct GiphyPreview: View {
     let words: String
     let scope: Giphy.Scope
+    // The keyboard as the conversation reads it: a preview opened with the keyboard already up never hears it appear.
+    var keyboardUp = false
     let owner: String
     let client: BoardClient   // asked, never watched: the preview draws none of its state
     /// Starts the copied GIF on its way as a message, as the computer does: the preview closes at once and the conversation
@@ -34,27 +36,19 @@ struct GiphyPreview: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(Giphy.onlyYou).font(.footnote).foregroundColor(Palette.secondary)
             if let picture {
+                let tall = Giphy.pictureHeight(keyboardUp: keyboardUp, screenHeight: Double(UIScreen.main.bounds.height))
                 AnimatedGif(image: picture, still: reduceMotion)
-                    .frame(maxWidth: 240, maxHeight: 180, alignment: .leading)
+                    .frame(maxWidth: CGFloat(tall) * 4 / 3, maxHeight: CGFloat(tall), alignment: .leading)
                     .aspectRatio(CGFloat(gif?.width ?? 4) / CGFloat(gif?.height ?? 3), contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .accessibilityLabel(gif?.title.isEmpty == false ? "GIF: " + gif!.title : "GIF for \(words)")
             }
             Text(Giphy.attribution).font(.caption2).foregroundColor(Palette.secondary)
-            HStack(spacing: 8) {
-                // Palette.card, as every prominent button here: the default white is unreadable on the dark mode's light fill.
-                Button { Task { await sendIt() } } label: { Text("Send").foregroundColor(Palette.card) }
-                    .accessibilityIdentifier("giphy-send")
-                    .buttonStyle(.borderedProminent)
-                    .disabled(picture == nil || busy || sending)
-                Button("Shuffle") { Task { await look(gif == nil ? max(offset, 0) : Giphy.next(after: offset)) } }
-                    .buttonStyle(.bordered)
-                    .disabled(busy || sending || empty)
-                    .accessibilityIdentifier("giphy-shuffle")
-                // Not while a Send is on its way: the copy would still post after the preview had gone.
-                Button("Cancel") { if sending { line = Giphy.stillSending } else { close(false) } }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("giphy-cancel")
+            // Mona's review (12-18): the buttons side by side when their words fit, else one under another, so no label is cut
+            // at the largest text sizes.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buttons }
+                VStack(alignment: .leading, spacing: 8) { buttons }
             }
             if let line {
                 Text(line).font(.footnote).foregroundColor(Palette.secondary)
@@ -72,6 +66,24 @@ struct GiphyPreview: View {
         .accessibilityLabel("GIF preview for \(words), only you can see this")
         // Once per preview: coming back to the screen keeps the GIF shown, its place in the results and its copy.
         .task { guard !started else { return }; started = true; await look(0) }
+    }
+
+    // 44 pt tall, as the computer's on a phone (#10648): Shuffle and Cancel sit side by side, so a missed tap does the wrong thing.
+    // The bordered styles add 7 pt above and below their label.
+    @ViewBuilder private var buttons: some View {
+        // Palette.card, as every prominent button here: the default white is unreadable on the dark mode's light fill.
+        Button { Task { await sendIt() } } label: { Text("Send").foregroundColor(Palette.card).frame(minHeight: 30) }
+            .accessibilityIdentifier("giphy-send")
+            .buttonStyle(.borderedProminent)
+            .disabled(picture == nil || busy || sending)
+        Button { Task { await look(gif == nil ? max(offset, 0) : Giphy.next(after: offset)) } } label: { Text("Shuffle").frame(minHeight: 30) }
+            .buttonStyle(.bordered)
+            .disabled(busy || sending || empty)
+            .accessibilityIdentifier("giphy-shuffle")
+        // Not while a Send is on its way: the copy would still post after the preview had gone.
+        Button { if sending { line = Giphy.stillSending } else { close(false) } } label: { Text("Cancel").frame(minHeight: 30) }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("giphy-cancel")
     }
 
     private func look(_ at: Int) async {
