@@ -81,7 +81,10 @@ test('engine: setOn writes only the switch, 0600, refuses anything but true or f
   assert.deepEqual(held.setOn(true, { root: r, platform: 'darwin' }), { ok: true, on: true });
   assert.deepEqual(fs.readdirSync(r), ['settings.json'], 'the switch and nothing else');
   assert.equal(held.isOn(r, 'darwin'), true, 'CONTROL: on reads as on');
-  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(r, 'settings.json')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(path.join(r, 'settings.json')).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(r).mode & 0o777, 0o700, 'the held folder is this user\'s alone, as heldfetch makes it');
+  }
   assert.deepEqual(held.setOn(false, { root: r, platform: 'linux' }), { ok: true, on: false });
   assert.equal(held.isOn(r, 'linux'), false, 'off reads as off');
   assert.equal(held.offered('darwin') && held.offered('linux') && !held.offered('win32'), true);
@@ -110,11 +113,17 @@ test('route: off when never set; only a screen may change it, only to true or fa
   assert.deepEqual(on.json, { on: true, offered: true });
   assert.equal(kicked, 1, 'turning it on asks for the checked copy now');
   assert.equal(held.isOn(held.root()), true, 'the board\'s own switch file says on');
+  const sf = path.join(held.root(), 'settings.json');
+  const then = new Date(Date.now() - 3600000);
+  fs.utimesSync(sf, then, then);
+  assert.equal((await call('PUT', '/api/claude-held', { on: true }, screen())).status, 200, 'asking for the position it already has');
+  assert.equal(fs.statSync(sf).mtimeMs, then.getTime(), 'an unchanged position was saved again, so the row would read the hold as just changed');
+  assert.equal(kicked, 2, 'CONTROL: the request did reach the route');
   const machine = await call('GET', '/api/machine');
   assert.deepEqual(machine.json.heldClaude && machine.json.heldClaude.hold, { on: true }, 'the row carries the position');
   const off = await call('PUT', '/api/claude-held', { on: false }, screen());
   assert.deepEqual([off.status, off.json], [200, { on: false, offered: true }]);
-  assert.equal(kicked, 1, 'turning it off asks for nothing');
+  assert.equal(kicked, 2, 'turning it off asks for nothing');
   assert.deepEqual((await call('GET', '/api/machine')).json.heldClaude.hold, { on: false }, 'off is still a row, with the switch');
 });
 
@@ -129,7 +138,8 @@ test('page: the switch rides on the row only with a position the engine read, an
   const off = ctx.machineRows({ checks: [], heldClaude: row({ on: false }) });
   assert.match(off, /role="switch" aria-checked="false"[^>]*data-claude-held/);
   assert.match(off, /class="toggle" type="button"/, 'off is not drawn on');
-  assert.match(off, /Use Kosmos&rsquo;s own Claude Code/);
+  assert.match(off, /<b>Use Kosmos&rsquo;s copy<\/b>/);
+  assert.match(off, /aria-label="Use Kosmos&rsquo;s copy of Claude Code"/, 'the spoken name says what the copy is');
   assert.match(off, /aria-describedby="claude-held-hint"/);
   assert.ok(off.indexOf('Your agents use your own copy') < off.indexOf('data-claude-held'), 'inside the row, after its sentence');
   assert.match(ctx.machineRows({ checks: [], heldClaude: row({ on: true }) }), /class="toggle on"[^>]*aria-checked="true"/);

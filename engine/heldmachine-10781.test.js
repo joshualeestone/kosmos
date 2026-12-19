@@ -51,7 +51,7 @@ test('slice 4b: off with nothing held is a row carrying the switch, off; never a
   }
   assert.strictEqual(rowOn(board({ on: false }), 'win32'), null, 'not offered on Windows');
   assert.strictEqual(rowOn(board({ on: true, held: 1 }), 'win32'), null, 'CONTROL: not even with a settings file saying on');
-  assert.deepStrictEqual(rowOn(board({ on: true, held: 1 }), 'darwin').hold, { on: true }, 'CONTROL: on is reported as on');
+  if (process.platform !== 'win32') assert.deepStrictEqual(rowOn(board({ on: true, held: 1 }), 'darwin').hold, { on: true }, 'CONTROL: on is reported as on (the hold itself reads the host platform)');
 });
 
 test('the row is its own report field: an attention row is not counted by the first-run counts', { skip: HOLD_OFFERED }, () => {

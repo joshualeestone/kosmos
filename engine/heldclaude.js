@@ -75,7 +75,7 @@ function setOn(on, opts = {}) {
   if (!offered(opts.platform)) return { ok: false, because: 'Kosmos does not keep its own Claude Code on this computer yet' };
   try {
     const r = opts.root || root();
-    fs.mkdirSync(r, { recursive: true });
+    fs.mkdirSync(r, { recursive: true, mode: 0o700 });
     save(path.join(r, 'settings.json'), JSON.stringify({ on }) + '\n', 0o600);
     return { ok: true, on };
   } catch { return { ok: false, because: 'we could not save that setting' }; }

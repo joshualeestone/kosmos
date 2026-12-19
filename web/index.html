@@ -31800,10 +31800,10 @@ function machineRows(report) {
 }
 function heldClaudeSwitch(hold) {
   if (!hold || typeof hold.on !== 'boolean') return '';
-  return '<div class="setrow" style="margin-top:12px;align-items:center;"><div><b>Use Kosmos&rsquo;s own Claude Code</b>'
-    + '<p class="dhint" id="claude-held-hint" style="margin:4px 0 0;">Kosmos runs your agents on a version it has checked, and leaves yours alone. Takes effect the next time each agent starts.</p></div>'
+  return '<div class="setrow" style="margin-top:12px;align-items:center;"><div><b>Use Kosmos&rsquo;s copy</b>'
+    + '<p class="dhint" id="claude-held-hint" style="margin:4px 0 0;">New versions usually wait until Kosmos has checked them. Takes effect the next time each agent starts.</p></div>'
     + '<button class="toggle' + (hold.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + hold.on + '"'
-    + ' aria-label="Use Kosmos&rsquo;s own Claude Code" aria-describedby="claude-held-hint" data-claude-held><i></i></button></div>';
+    + ' aria-label="Use Kosmos&rsquo;s copy of Claude Code" aria-describedby="claude-held-hint" data-claude-held><i></i></button></div>';
 }
 /* The controls the machine rows carry, wired after every paint of `#set-machine`. */
 function wireMachineRows(mach) {
