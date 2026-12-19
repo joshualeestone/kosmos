@@ -48,7 +48,7 @@ let listJSON = #"""
  {"key":"family-budget","label":"Family Budget Team","blurb":"b","group":"Money and paperwork","kind":"personal","count":3},
  {"key":"brand-new","label":"Brand New Team","blurb":"b","group":"A Newer Heading","kind":"business","count":2},
  {"key":"odd-kind","label":"Odd Team","blurb":"b","group":"Odd heading","kind":"community","count":2},
- {"key":"invoice-reader","label":"Invoice Reader","blurb":"b","kind":"module","module":true,"count":1},
+ {"key":"invoice-reader","label":"Invoice Reader","blurb":"b","kind":"module","module":true,"count":1,"plus":true},
  {"key":"stray-module","label":"Stray","blurb":"b","kind":"module","module":true,"count":1},
  {"key":"BAD KEY","label":"Bad","count":1}
 ]}
@@ -56,6 +56,7 @@ let listJSON = #"""
 let items = M.parseItems(Data(listJSON.utf8)) ?? []
 check(items.count == 8, "a key the route would refuse is dropped")
 check(items.filter { $0.kind == .single }.map(\.key) == ["invoice-reader", "stray-module"], "the catalogue's single agents")
+check(items.filter(\.plus).map(\.key) == ["invoice-reader"], "only an item the board marks plus comes with Kosmos+")
 check(M.name(items[0]) == "Month-End Close", "a team is shown by its name, without Team")
 
 let roles = NewAgent.parseCatalogue(Data(#"""
@@ -98,6 +99,8 @@ check(M.importFileRequest(mac: mac, file: "/x/a.md").httpMethod == "POST", "impo
 check(M.parseFound(Data(#"{"importable":[{"file":"/x/a.md","name":"Ada"},{"file":"/x/b.md"},{"name":"no file"}]}"#.utf8)) == [Market.Found(file: "/x/a.md", name: "Ada"), Market.Found(file: "/x/b.md", name: nil)], "the found files, with or without a name")
 check(M.parseFound(Data(#"{"ok":false,"importable":[]}"#.utf8)) == nil, "a scan that could not run")
 check(M.scanStillRunning(Data(#"{"scanning":true,"importable":[]}"#.utf8)), "a partial scan is asked again")
+check(M.scanBounds(Data(#"{"importable":[],"bounded":{"importable":true,"tccUnavailable":true}}"#.utf8)) == (true, true), "what the scan could not cover is said")
+check(M.scanBounds(Data(#"{"importable":[]}"#.utf8)) == (false, false), "a whole scan says nothing more")
 check(!M.scanStillRunning(Data(#"{"scanning":false,"importable":[]}"#.utf8)) && !M.scanStillRunning(Data(#"{"importable":[]}"#.utf8)), "a complete scan is not")
 if case .failure(let r)? = M.parseImported(Data(#"{"ok":false,"because":"That file is not one we found."}"#.utf8)) { check(r.because == "That file is not one we found.", "a refusal says why") } else { check(false, "a refusal says why") }
 if case .success(let a)? = M.parseImported(Data(#"{"ok":true,"name":"ada","displayName":"Ada","instructions":"You are Ada.","provider":"OpenAI"}"#.utf8)) {

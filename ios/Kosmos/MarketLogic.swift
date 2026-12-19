@@ -34,6 +34,9 @@ enum Market {
         static let noName = "An agent file with no name in it"
         static let addToKosmos = "Add to Kosmos"
         static let cannotImport = "That is not an agent file Kosmos can bring in."
+        static let plus = "Comes with Kosmos+"          // the desktop's mk-tag, the same words
+        static let scanMore = "There may be more than shown here."
+        static let scanNoFolders = "Could not scan Documents, Downloads, or Desktop this time."
         static let scanFailed = "Kosmos could not look for agent files on your computer."
         static let cannotOpen = "Kosmos could not open the agent setup for this file. Try again."
         static let howItStarts = "How it starts"
@@ -135,6 +138,12 @@ enum Market {
     }
     /// The scan is two-phase (engine/importscan.js): `scanning: true` is a partial answer, without the Downloads,
     /// Documents and Desktop rows yet, so the caller asks again, as the desktop's fetchImportScanComplete does.
+    /// What the scan could not cover, as the desktop says under its rows: more files than it lists, and the protected
+    /// folders it could not read this time.
+    static func scanBounds(_ data: Data) -> (more: Bool, noFolders: Bool) {
+        let b = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["bounded"] as? [String: Any]
+        return ((b?["importable"] as? Bool) == true, (b?["tccUnavailable"] as? Bool) == true)
+    }
     static func scanStillRunning(_ data: Data) -> Bool {
         ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["scanning"] as? Bool) == true
     }
@@ -177,6 +186,7 @@ enum Market {
         let featured: Bool
         let planned: Bool          // comes with its work planned (a workflow)
         let caution: String?       // a role's limit (/api/roles), shown before Add
+        var plus: Bool = false     // the board's plus: comes with Kosmos+ (every single agent with a workflow does)
         var id: String { key }
         /// The key the create screens take: a role's own key, without "role:".
         var createKey: String { kind == .role ? String(key.dropFirst(5)) : key }
@@ -195,7 +205,8 @@ enum Market {
                         teamKind: single ? nil : (t["kind"] as? String),
                         group: (t["group"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 },
                         look: look, count: t["count"] as? Int ?? 0, rank: t["rank"] as? Int ?? 0,
-                        featured: (wf?["featured"] as? Bool) == true, planned: wf != nil, caution: nil)
+                        featured: (wf?["featured"] as? Bool) == true, planned: wf != nil, caution: nil,
+                        plus: (t["plus"] as? Bool) == true)
         }
     }
 
