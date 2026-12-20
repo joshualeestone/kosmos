@@ -1,30 +1,15 @@
 {
-  "version": "0.8.67",
+  "version": "0.8.68",
   "highlights": [
     {
       "icon": "swarm",
-      "title": "See what your team is doing",
-      "line": "A team's project has Messages and Work. Work shows each agent and the task it is on, and what is waiting on you."
+      "title": "Know when an agent's memory is nearly full",
+      "line": "Kosmos says so in its conversation and its projects' rooms, with how to start it fresh without losing its place."
     },
     {
-      "icon": "spark",
-      "title": "Pictures stay where they are",
-      "line": "Clicking a picture, icon or tile no longer picks it up and drags it around. A task row still moves when you drag it."
-    },
-    {
-      "icon": "chat",
-      "title": "A reaction stays in view",
-      "line": "A reaction on the newest message no longer slips behind the box you type in."
-    },
-    {
-      "icon": "shield",
-      "title": "Claude agents recover after signing in",
-      "line": "Once a Claude account is signed in again, its agents stop showing a sign-in problem the next time they answer."
-    },
-    {
-      "icon": "shield",
-      "title": "Choose which Claude Code your agents run",
-      "line": "Your agents can use a copy Kosmos keeps, so new versions usually wait until checked. It is in Settings, Computer.",
+      "icon": "tasks",
+      "title": "See how long a question has waited",
+      "line": "When a Claude agent stops to ask your permission, Tasks now says how long it has been waiting for you.",
       "platforms": [
         "mac"
       ]
