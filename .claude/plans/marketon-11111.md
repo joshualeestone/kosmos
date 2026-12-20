@@ -17,10 +17,9 @@ Card: kosmos#11111. Splinter's call (2026-12-14 16:21): with no setting saved, t
 
 ## Left out
 - Opening New Agent from a `?tab=create` link did not read the setting, so "Create a Team of Agents" there opened the plain Team step even while the marketplace was on. Filed as kosmos#11113, and fixed on main before this branch was rebased: the link and a kept form read it now, and render-marketplace-10403 checks both.
-- Until the board answers, the page treats the switch as off, so a click on "Create a Team of Agents" in that moment opens the Team step. It was so before; with on as the default it can reach anyone on a slow board. Left as it is: an unread setting stays on the safe side.
 - Windows had no `kosmos marketplace` verb, so a Windows board could not turn the default off. kosmos#11131 added it on main before this branch was rebased; its usage line now says "on, the default" as the Mac's does, and its test compares the two word for word. The page still has no switch of its own.
 - **Backups do not carry the switch** (`engine/backupboard.js`, pinned by its tests). A restored board starts at the default, on, so someone who turned it off turns it off again after a restore. Recorded on #11111; changing what a backup carries is the backup's own decision.
-- The page's fallback when it cannot read the setting stays off (an old server, or a failed fetch). That is the safe side, and it only applies when the server does not answer.
+- **No answer from the board at all.** Since #11471 the page keeps the last answer it had, and before any answer it goes by the default, on. So a person who turned it off can still meet the marketplace when every read since the page loaded has failed, or the first takes over two seconds (a late answer of off then takes them back). Decided: showing the old choice to everyone on a slow board is the screen Josh asked to be rid of (#11471). The engine still reads a damaged file as off, and the page follows any answer it gets.
 
 ## Weakest premise
 That nobody depends on the default being off. Two unit tests and one browser check did, and are updated (items 4 and 7); anything else that did would be a test the 20-file run and the full suite did not cover.

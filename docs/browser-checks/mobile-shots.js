@@ -1692,9 +1692,17 @@ async function frPane(page, n, win) {
   await page.waitForTimeout(600);
   await frIsWin(page, win);
 }
+/* kosmos#11111: the marketplace is on unless set off, and New Agent then opens it with no choice in front. A shot of the
+   three-way choice or of a screen behind it reads off. Every screen that calls this declares noServiceWorker (#6206). */
+async function marketOff11111(page) {
+  await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }).catch(() => {}));
+}
+// What New Agent opens on this board, once it has settled: the marketplace, or the choice when that is off.
+const NEW_AGENT_SETTLED = '#cstep-market:not([hidden]), #cstep-kind:not([hidden]):not(.nak-wait)';
 async function frBoard(page, win, then) {
   if (!['board', 'new', 'role'].includes(then)) throw new Error('frBoard: no step ' + then);
   await frPrep(page, win);
+  if (then === 'role') await marketOff11111(page);
   await at(page, '');
   await frIsWin(page, win);
   if (then === 'new' || then === 'role') {
@@ -1702,7 +1710,7 @@ async function frBoard(page, win, then) {
     if (then === 'role') {
       await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
       await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
-    } else await page.waitForSelector('#panel-create', { state: 'visible', timeout: 5000 });
+    } else await page.waitForSelector(NEW_AGENT_SETTLED, { state: 'visible', timeout: 5000 });
   }
 }
 /* kosmos#9827: the notice box in one state, the app's bridge stood in for (see the mac-notice-box-*-9827 screens). */
@@ -4005,16 +4013,18 @@ const SCREENS = [
   { name: 'create-agent', owner: 'unowned', go: async (page) => {
     // A real tap (visible, not covered), the way a phone user reaches it; a hidden button fails the shot.
     await page.click('#new-agent', { timeout: 5000 });
-    await page.waitForSelector('#panel-create', { state: 'visible', timeout: 5000 });
+    await page.waitForSelector(NEW_AGENT_SETTLED, { state: 'visible', timeout: 5000 });
   } },
   // #4556: New Agent's second screens, each reached by a real tap on its card from the first screen.
-  { name: 'create-single', owner: 'Angel', go: async (page) => {
+  { name: 'create-single', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    await marketOff11111(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
   /* #10833: "Describe it yourself" opens on one short box for the job, not the whole standard text. */
-  { name: 'create-own-job-10833', owner: 'Scorpion', go: async (page) => {
+  { name: 'create-own-job-10833', owner: 'Scorpion', noServiceWorker: true, go: async (page) => {
+    await marketOff11111(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.click('#pick-own', { timeout: 5000 });
@@ -4024,15 +4034,15 @@ const SCREENS = [
     await page.evaluate(() => document.getElementById('create-job-field').scrollIntoView({ block: 'center' }));
   } },
   /* #4470: Create an agent in the new look, for the side by side with 'create-single'. */
-  { name: 'nl-create-single', owner: 'Mona Lisa', go: async (page) => {
+  { name: 'nl-create-single', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
+    await marketOff11111(page);
     await newLook(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
   { name: 'create-team', owner: 'Angel', noServiceWorker: true, go: async (page) => {
-    // kosmos#11111: the marketplace is on unless set off; this shot is the plain Team step, so it reads off.
-    await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }).catch(() => {}));
+    await marketOff11111(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
@@ -4059,13 +4069,11 @@ const SCREENS = [
   { name: 'market', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
-    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-market .mk-tile', { state: 'visible', timeout: 5000 });
   } },
   { name: 'market-team', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
-    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.click('#mk-list .mk-tile[data-key="bookkeeping"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-marketteam', { state: 'visible', timeout: 5000 });
     await page.waitForTimeout(300);
@@ -4073,8 +4081,7 @@ const SCREENS = [
   { name: 'market-scratch', owner: 'April', noServiceWorker: true, go: async (page) => {
     await marketStub10403(page);
     await page.click('#new-agent', { timeout: 5000 });
-    await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
-    await page.click('#mk-list .mk-scratch', { timeout: 5000 });
+    await page.click('#mk-side [data-scratch="1"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
   } },
   /* kosmos#11093: the marketplace as a store, with the real catalogue's teams and their #9792 art: Discover from the top,
@@ -4113,14 +4120,14 @@ const SCREENS = [
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
   { name: 'nl-create-team', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
-    // kosmos#11111: the marketplace is on unless set off; this shot is the plain Team step, so it reads off.
-    await page.route((u) => new URL(u).pathname === '/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }).catch(() => {}));
+    await marketOff11111(page);
     await newLook(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
   } },
-  { name: 'create-swarm', owner: 'Angel', go: async (page) => {
+  { name: 'create-swarm', owner: 'Angel', noServiceWorker: true, go: async (page) => {
+    await marketOff11111(page);
     // Shown only when the board can run swarms; a board that cannot fails this shot (the card is hidden).
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="swarm"]', { timeout: 5000 });
