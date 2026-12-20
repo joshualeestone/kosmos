@@ -1208,6 +1208,22 @@ const screen = (page) => page.evaluate(() => {
       chk(kf.errs.length === 0, `${name}: #11113 no page errors (kept form)`, kf.errs.join(' | '));
       await kf.browser.close();
     }
+    /* kosmos#11471: New Agent leaves the screen when it is pressed, so the focus it held must land on what opened, not
+       drop to the page (0.8.68's cut found it from Add an account, render-settings-agy-3874). */
+    for (const [setting, step] of [['off', 'cstep-kind'], ['on', 'cstep-market']]) {
+      const fo = await run(engine, setting);
+      const before = await fo.page.evaluate(async () => {
+        showTab('agents'); await new Promise((r) => setTimeout(r, 200));
+        const b = document.getElementById('new-agent'); b.focus(); return document.activeElement === b;
+      });
+      chk(before, `${name}: #11471 control: New Agent holds the focus before it is pressed (${setting})`);
+      await fo.page.keyboard.press('Enter');
+      await fo.page.waitForTimeout(500);
+      const at = await fo.page.evaluate((id) => { const a = document.activeElement; return { open: !document.getElementById(id).hidden, inside: a !== document.body && document.getElementById(id).contains(a), on: a.id || a.className || a.tagName }; }, step);
+      chk(at.open && at.inside, `${name}: #11471 New Agent pressed from the keyboard puts the focus in what it opens (${setting})`, JSON.stringify(at));
+      chk(fo.errs.length === 0, `${name}: #11471 no page errors (focus, ${setting})`, fo.errs.join(' | '));
+      await fo.browser.close();
+    }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
        must fit is the scroller and everything outside one. */

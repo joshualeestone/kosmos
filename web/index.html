@@ -74187,8 +74187,10 @@ function createStart(wait) {
   const show = () => {
     if (start !== CREATE_START || !kind.classList.contains('nak-wait')) return;
     kind.classList.remove('nak-wait');
-    // A caller's focus on the first card did nothing while it was blank.
-    if (!kind.hidden && document.activeElement === document.body) { const first = kind.querySelector('.nak-btn'); if (first) first.focus(); }
+    /* A caller's focus on the first card did nothing while it was blank. A button that just left the screen (a closed
+       dialog's) still counts as focused for a moment, and then the focus drops to the page: that is nowhere too. */
+    const at = document.activeElement;
+    if (!kind.hidden && (!at || at === document.body || !at.getClientRects().length)) { const first = kind.querySelector('.nak-btn'); if (first) first.focus(); }
   };
   setTimeout(() => {
     if (start !== CREATE_START) return;
