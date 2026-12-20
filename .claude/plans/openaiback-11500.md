@@ -41,6 +41,8 @@ another folder, and the agents stayed on the empty one.
 - The new sign-in goes into the folder with a hard link, which refuses an auth.json already there; a rename would
   replace it. Until the staging copy is removed a moment later, both folders hold it, as they already do from the time
   Codex writes it to when Kosmos moves it.
+- A disk without hard links (some network or FAT homes) takes an exclusive copy instead, which also refuses an existing
+  file but is not one atomic step. Tested with a link that fails, not on such a disk.
 - Not seen with a real ChatGPT account or on Windows. The engine test fakes Codex with a bash script, which Windows
   skips, as the #2584 tests do.
 

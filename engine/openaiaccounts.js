@@ -1001,15 +1001,23 @@ function reauthTarget(dir, { signedOut = false } = {}) {
  * staging copy is gone in the same syscall (no #1492 duplicate window). The live dir
  * is touched ONLY here, and ONLY after the sign-in verified AND the identity matched,
  * so no failure of the sign-in itself can reach it. */
-function promoteReauth(stagingDir, liveDir, { exclusive = false } = {}) {
+/* kosmos#11500: one folder, however it is spelled (a link to it, or the home spelled another way). */
+function samePath(a, b) {
+  const real = (d) => { try { return fs.realpathSync(d); } catch { return path.resolve(d); } };
+  return real(a) === real(b);
+}
+function promoteReauth(stagingDir, liveDir, { exclusive = false, link = fs.linkSync } = {}) {
   const src = authFile(stagingDir);
   const dst = authFile(liveDir);
   if (exclusive) {
     // kosmos#11500: into a signed-out folder, never over a sign-in that landed there meanwhile: link refuses an existing
-    // auth.json (EEXIST), where rename would replace it.
-    try { fs.linkSync(src, dst); } catch (e) {
-      return { ok: false, because: e && e.code === 'EEXIST' ? 'this account was signed in another way meanwhile, so it was left unchanged'
-        : 'we signed in but could not update this account on the computer' };
+    // auth.json (EEXIST), where rename would replace it. A disk without hard links takes an exclusive copy instead.
+    const meanwhile = { ok: false, because: 'this account was signed in another way meanwhile, so it was left unchanged' };
+    const failed = { ok: false, because: 'we signed in but could not update this account on the computer' };
+    try { link(src, dst); } catch (e) {
+      if (e && e.code === 'EEXIST') return meanwhile;
+      if (!(e && ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'].includes(e.code))) return failed;
+      try { fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL); } catch (c) { return c && c.code === 'EEXIST' ? meanwhile : failed; }
     }
     try { fs.unlinkSync(src); } catch { /* the caller's dropDirIfOurs removes the staging dir whole */ }
     return { ok: true };
@@ -1165,9 +1173,9 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
           } else if (session.signedOutDir && authPresent(session.reauthDir) !== false) {
             session.error = 'this account was signed in another way meanwhile, so it was left unchanged';
           } else if (session.signedOutDir && list().some((a) => a && a.email === newEmail
-            && path.resolve(a.dir) !== path.resolve(session.dir) && path.resolve(a.dir) !== path.resolve(session.reauthDir))) {
+            && !samePath(a.dir, session.dir) && !samePath(a.dir, session.reauthDir))) {
             // kosmos#11500: the same account in two folders is listed twice (#1492); its own folder already has it.
-            session.error = 'that account is already on this computer, so this account was left unchanged';
+            session.error = 'that account is already on this computer, so this account was left unchanged. Sign in with another account, or move its agents from their own pages';
           } else if (!session.signedOutDir && !(session.expectEmail && newEmail && newEmail === session.expectEmail)) {
             session.error = (session.expectEmail && newEmail)
               ? 'that sign-in was for a different account, so this account was left unchanged'
@@ -1926,5 +1934,6 @@ module.exports = {
   chatgptDeviceLinkToOpen, setChatgptBrowserOpener,   // 0.6.96: win32 opens the device page itself; the link guard and the test seam
   accountModels, chatModelsFromList, openaiSnapshotBase, chatRunnableIds, runnableAllowlist, openaiModelClass,
   readName, writeName,   // #2095: the human-chosen display name (sidecar file)
+  promoteReauth,   // kosmos#11500: its exclusive arm is tested directly
   authFile,   // #5948: the credential file, so signedoutaccounts can be pinned to it
 };

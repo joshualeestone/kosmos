@@ -69991,7 +69991,7 @@ async function paintAccountPicker(a) {
        computer yet, so say that instead of asking for a sign-in it does not have. */
     msg.textContent = acctLive && acctLive.authMode === 'aws' && acctLive.connection && acctLive.connection.profileMissing === true
       ? 'The AWS profile this agent runs on is not set up on this computer yet, so it cannot run.' + (signedInTarget ? ' Set it up, or pick another account above and press Move.' : ' Set it up, or add another AWS profile in Settings, AI Models.')
-      : goneRow   // kosmos#11422: this account can be signed back in, and that needs no restart, so it is named first
+      : goneRow   // kosmos#11422: this account can be signed back in, so it is named first
       ? 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models' + (signedInTarget ? ', or pick a signed-in account above and press Move.' : '.')
       : signedInTarget
       ? 'The account this agent runs on is signed out, so it cannot run. Pick a signed-in account above and press Move.'
