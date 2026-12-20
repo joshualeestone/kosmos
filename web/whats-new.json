@@ -4,14 +4,14 @@
     {
       "icon": "shield",
       "title": "Sign back in to an OpenAI account",
-      "line": "If an OpenAI account added in Kosmos that your agents use gets signed out, it now stays in Settings, AI Models to sign in again.",
+      "line": "If an OpenAI account added in Kosmos that your agents use gets signed out, it now stays in Settings, AI Models, so you can sign in again.",
       "platforms": [
         "mac"
       ]
     },
     {
       "icon": "chat",
-      "title": "Pictures loading together no longer move you",
+      "title": "Stay at the newest message while pictures load",
       "line": "While you read the newest messages, you now stay at the bottom even when pictures in them load one after another."
     }
   ]
