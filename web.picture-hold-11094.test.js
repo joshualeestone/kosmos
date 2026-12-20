@@ -290,6 +290,13 @@ test('#11094: every place in the hold that moves a reader to the newest message 
   }
 });
 
+test('#11094: the project room\'s own pins, outside the hold, are recorded too', () => {
+  const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  const pins = [...raw.matchAll(/\b(room|roomEl)\.scrollTop = \1\.scrollHeight;([^\n]*\n[^\n]*)/g)];
+  assert.ok(pins.length >= 4, 'found ' + pins.length + ' room pins; this arm expects the keyboard fit and the three around a send');
+  for (const [, el, after] of pins) assert.ok(new RegExp('^\\s*' + el + '\\.__pinnedTop = ' + el + '\\.scrollTop;').test(after), 'a room pin is not recorded, before: ' + after.trim());
+});
+
 test('#11094: a box shown again reads the reader\'s place from its rows before any scroll', () => {
   /* Hidden, every row has no height, so a repaint then reads no place at all. Shown again with no scroll, a picture
      loading above the reader would find nothing to hold unless the place is read when the box gets its height back. */
