@@ -38,7 +38,7 @@ test('withdraw takes the one line out of today\'s report, says so, and says what
   const r = await run(['feedback', 'withdraw', 'the client', 'name'], h);
   assert.equal(r.code, 0, r.both);
   assert.match(r.out, /^\s*Withdrew the line from today's product-feedback report/, r.out);
-  assert.match(r.out, /a card, a summary\) is not changed by this\. Only that one line was taken out: if the point went on over more lines, withdraw each of them too \(kosmos feedback show lists the report\)\.\n$/);
+  assert.match(r.out, /a card, a summary\) is not changed by this\. Only the line itself was taken out: if the point went on over more lines, withdraw each of them too \(kosmos feedback show lists the report\)\.\n$/);
   assert.doesNotMatch(r.out, /SAVED/, 'the save line is the CLI\'s, not the person\'s');
   const show = (await run(['feedback', 'show'], h)).out;
   assert.doesNotMatch(show, /client name/);
@@ -74,6 +74,15 @@ test('an earlier day: --date withdraws from that day\'s report, with the earlier
   const show = (await run(['feedback', 'show', '2026-11-05'], h)).out;
   assert.doesNotMatch(show, /old secret line/);
   assert.match(show, /old kept/);
+});
+
+test('a line pasted twice: both copies go, and the answer says how many', async () => {
+  const h = makeHome();
+  assert.equal((await run(['feedback', 'write', 'kept\nsecret pasted\nsecret pasted'], h)).code, 0);
+  const r = await run(['feedback', 'withdraw', 'secret'], h);
+  assert.equal(r.code, 0, r.both);
+  assert.match(r.out, /^\s*That line was in your report 2 times, and each copy was withdrawn\. Withdrew the line from today's/);
+  assert.doesNotMatch((await run(['feedback', 'show'], h)).out, /secret pasted/);
 });
 
 test('help lists feedback withdraw', async () => {

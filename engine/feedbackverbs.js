@@ -160,7 +160,7 @@ const VERBS = {
       let state; try { const s = await fbs.sendNow(r.date, undefined, { withdrawn: true }); state = s && s.state; } catch { state = 'failed'; }
       try { said = fbs.withdrawMessage(state); } catch { return { code: 1 }; }
     }
-    x.say(said + ' ' + fbs.WITHDRAW_REACH);
+    x.say((r.count > 1 ? 'That line was in your report ' + r.count + ' times, and each copy was withdrawn. ' : '') + said + ' ' + fbs.WITHDRAW_REACH);
     return { code: 0 };
   },
 

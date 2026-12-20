@@ -331,7 +331,8 @@ function lineWords(l) { return String(l).replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)?/,
 /**
  * kosmos#11560: take one line out of a report already written, so its words are no longer in the copy on this computer
  * or in what is sent next. The line is named by the words it starts with (after its indent and any list mark), within
- * THIS writer's section of that day only; it must match exactly one line. The line is replaced by withdrawnLine (its
+ * THIS writer's section of that day only; it must match exactly one line, or one line that is exactly those words, or
+ * several copies of the same line (each is withdrawn; `count` says how many). The line is replaced by withdrawnLine (its
  * indent and list mark kept), and the day's frontmatter is restamped as note() does, so the changed report is sent
  * again and replaces the one the Kosmos team already has for that day.
  * Returns { ok: true, path, date } or { ok: false, why, lines? }: 'none' (no report of this writer's that day), 'empty'
@@ -360,17 +361,23 @@ function withdraw(from, start, date, now) {
     const hits = [];
     lines.forEach((l, i) => { const w = lineWords(l).trim(); if (w.startsWith(want) && !WITHDRAWN_RE.test(w)) hits.push(i); });
     if (!hits.length) return { ok: false, why: 'nomatch' };
-    if (hits.length > 1) return { ok: false, why: 'many', lines: hits.map((i) => lineWords(lines[i]).trim().slice(0, 100)) };
-    const i = hits[0];
-    const lead = lines[i].slice(0, lines[i].length - lineWords(lines[i]).length);
+    // Several: a line that is exactly the words given wins (so "foo" can be singled out beside "foo bar"), and when every
+    // match is the same line, each copy goes (a detail pasted twice could otherwise never be withdrawn).
+    let take = hits;
+    if (hits.length > 1) {
+      const exact = hits.filter((i) => lineWords(lines[i]).trim() === want);
+      const same = new Set(hits.map((i) => lineWords(lines[i]).trim())).size === 1;
+      if (exact.length === 1) take = exact;
+      else if (!same) return { ok: false, why: 'many', lines: hits.map((i) => lineWords(lines[i]).trim().slice(0, 100)) };
+    }
     const stamp = new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-    lines[i] = lead + withdrawnLine(stamp);
+    for (const i of take) lines[i] = lines[i].slice(0, lines[i].length - lineWords(lines[i]).length) + withdrawnLine(stamp);
     secs[at] = { key: secs[at].key, text: lines.join('\n') };
     let head = fm ? (fm[0].endsWith('\n') ? fm[0] : fm[0] + '\n') : '';
     if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());   // as note(): the digest picks reports by it
     if (head) head = restampVersion(head);
     require('./store').saveFlushed(dest, head + render(secs));
-    return { ok: true, path: dest, date: day };
+    return { ok: true, path: dest, date: day, count: take.length };
   });
 }
 /** The raw file contents for a day, or null when there is no report. */

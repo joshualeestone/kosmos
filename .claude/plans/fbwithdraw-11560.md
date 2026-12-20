@@ -29,7 +29,7 @@ should not share) has no way to take it back once the report is sent; `feedback 
 
 - `engine/feedback.js`: `withdraw(from, start, date, now)`; only the caller's own section; saved with saveFlushed,
   generated_at and version restamped.
-- `engine/feedbacksend.js`: `sendNow(date, now, { withdrawn: true })` skips the floor; WITHDRAW_MESSAGES,
+- `engine/feedbacksend.js`: `sendNow(date, now, { withdrawn: true })` lists the day as withdrawn (the 10-minute floor below); WITHDRAW_MESSAGES,
   withdrawMessage, withdrawEarlierDay (shares earlierDay with noteEarlierDay, whose text is unchanged), WITHDRAW_REACH.
 - `engine/feedbackverbs.js`: the `withdraw` verb (codes 3 not saved, 4 no report, 5 no words, 6 bad date, 7 no match,
   8 several). The board route runs it for a sandboxed session's own token, as `note`; the route's comment says so.
@@ -38,7 +38,7 @@ should not share) has no way to take it back once the report is sent; `feedback 
 ## Tests
 
 - engine/feedback-withdraw-11560.test.js (the engine), engine/feedbackverbs-withdraw-11560.test.js (codes, printing,
-  the send option), feedbacksend.test.js (the floor is skipped only for a withdrawal, with a control), and both CLIs
+  the send option), feedbacksend.test.js (the 10-minute floor only for a withdrawn day, with the 3-hour control), and both CLIs
   end to end against the real engine: cli.feedback-withdraw-11560.test.js, tools.windows-kosmos-cli-feedback-withdraw-11560.test.js.
 - Mutations: the Windows dispatch entry removed, 2 red; the Mac branch renamed, 2 red; the save skipped inside
   withdraw, red in the engine test and both CLI tests.
@@ -77,6 +77,17 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - A send that finds the team already has the report as it is on disk clears the mark, so the ordinary 3-hour wait
   comes back.
 - Tests for all three; each mutation goes red alone.
+
+## Iteration 5 (review)
+- The single pending mark is now a list of days (at most 31, newest kept). A day leaves it only when the team has its
+  report as it is on disk (a delivery, a send that finds them up to date, or the queue's delivery). At every hourly
+  check with sending on, a listed earlier day not on the correction queue is put back on it, so a withdrawal survives
+  an overwrite by a later day, switching sending off and on, and a queue that ran out of tries.
+- Matching: a line that is exactly the words given is singled out beside longer lines that start the same, and when
+  every match is the same line each copy is withdrawn (the answer says how many). Different lines with one start are
+  still refused.
+- The "one report per 10 minutes" bound holds once a version was delivered that day; before any delivery the existing
+  1-minute retry floor applies, as it always has for writes.
 
 ## Rejected
 

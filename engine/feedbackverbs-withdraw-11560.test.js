@@ -1,6 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-/* kosmos#11560: the `withdraw` feedback verb's codes, what it prints, and that it sends without waiting out the floor. */
+/* kosmos#11560: the `withdraw` feedback verb's codes, what it prints, and that it asks for the send as a withdrawal. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -29,7 +29,7 @@ async function run(answer, input, today) {
   return { code, out: out.join(''), err: err.join('') };
 }
 
-test('a withdrawal from today is saved, sent with the floor skipped, and says what it cannot reach', async () => {
+test('a withdrawal from today is saved, sent as a withdrawal, and says what it cannot reach', async () => {
   const r = await run({ ok: true, date: '2026-12-19' }, { start: 'the client name' });
   assert.equal(r.code, 0, r.err);
   assert.equal(r.out, 'SAVED 2026-12-19\nMSG sent. REACH.');
