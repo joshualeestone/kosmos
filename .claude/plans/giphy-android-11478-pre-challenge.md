@@ -2,86 +2,135 @@
 pre_challenge: true
 method: challenge-loop
 branch: giphy-android-11478
-diff_hash: 809e4f3706d9b320deb970a525ff22144d7b24b11d473a6185a53573567c57f8
+diff_hash: 3daf792c178c7e2b5b9635b2ccdbe81af25d3d1acfc66580d45a3d04565b9ace
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T19:03:26Z
-iterations: 3
+timestamp: 2026-12-20T14:33:52Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
-**Converged:** Yes
-**Total findings:** 21 (1 BLOCKER, 6 WARNINGs, 1 CONVENTION, 13 NITs)
-**Fixed:** 6 | **Deferred:** 2 | **Asked (awaiting user):** 0
+Re-run after the pool refused the head de646da200 on a stale proof (its diff against fec4798fb1 no longer matched the
+recorded hash). Eight fresh blind reviewers, alternating opus and sonnet, against the diff on fec4798fb1. The run was
+capped at 8 rounds; round 8 raised no finding that survived checking, so it converged on the last allowed round.
 
-Initial validation (6.0): passed, 524 pass, 0 fail.
+**Iterations:** 8
+**Converged:** Yes (on round 8 of the 8-round cap)
+**Total findings:** 17 actionable after dedup (0 BLOCKERs, 17 WARNINGs, 0 CONVENTIONs), 20+ NITs
+**Fixed:** 11 | **Deferred:** 6 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
 **Reviewer model:** opus
-**New findings:** 1 BLOCKER, 3 WARNINGs, 0 CONVENTIONs, 5 NITs
-**Self-generated:** 0 of the above (no loop commit existed yet)
-- [BLOCKER] android/app/src/main/java/io/kosmos/app/rooms/RoomsScreen.kt:478: the room's Send read the box as composed; a post started during the copy made submit return silently and the GIF was lost --> FIXED (6778cb2cfb: blocked read live from the poller, submit started undispatched, post answers at the tap)
-- [WARNING] android/app/src/main/java/io/kosmos/app/board/RoomsPoller.kt:476: submit with a GIF on a busy box returned with no line --> FIXED (6778cb2cfb: says Gifs.roomBusy plus how to send again)
-- [WARNING] android/app/src/main/java/io/kosmos/app/chat/ChatHost.kt:322: the chat could drop the GIF silently (dead scope, press in the air) after the preview had closed --> FIXED (6778cb2cfb: ChatPoller.queue answers at the tap; refusal keeps the preview with its copy)
-- [WARNING] android/app/src/test/java/io/kosmos/app/GifsTest.kt:261: no test for blocked turning true during the copy, nor a busy room --> FIXED (6778cb2cfb: aSendStartedDuringTheCopyKeepsThePreviewAndItsCopy, aComposerThatDoesNotTakeTheGifKeepsThePreview, aGifArrivingWhileARoomPostIsOnItsWaySaysSo, queueStandsTheBubbleAtOnceOrSaysNoWithoutAsking)
-- [NIT] ChatScreen.kt:414: onHoldForPress used as blocked (fixed: blocked is now false, the chat answers through queue)
-- [NIT] GifsLogic.kt:11: KDoc named GifsLogicTest (fixed)
-- [NIT] GifPreviewCard.kt:84: settings read on every recomposition (fixed: remembered per picture)
-- [NIT] RoomsScreen.kt:479: Cancel in the room does not return focus
-- [NIT] ChatHost.kt:278: rotation drops an open preview (documented in the plan)
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, NITs
+**Self-generated:** 0 of the above
+- [WARNING] GifsLogic.kt - the GIF's "by <user>" credit the desktop shows was missing, and the copy did not carry the user --> FIXED (3c15d7da16): `Gif.user`, `userOf` (mirrors engine/gifs.js without a regex), `byLine`, `copyRequest` sends user; tests
+- [WARNING] ChatHost.kt / RoomsHost.kt - an open preview was lost on rotation --> FIXED (3c15d7da16): `KeepGifPreview` keeps the words with rememberSaveable and reopens; GifPreviewKeptTest (StateRestorationTester)
+- [WARNING] GifPreview.kt - "Still sending" could stick if the previewer's scope died --> DEFERRED: clear() runs only from the sign-in screen, and a new poller and previewer are made after it; no preview is shown on a dead scope
 
 #### Iteration 2
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 4 NITs
-**Self-generated:** 0 of the above
-**Duplicates of prior findings (confirmed resolved):** 0
-- [WARNING] android/app/src/main/java/io/kosmos/app/board/RoomsPoller.kt:487: a GIF post cleared the room's saved draft --> FIXED (c16e93f2f0: setDraft only for typed words; test asserts the draft is kept)
-- [WARNING] android/app/src/main/java/io/kosmos/app/board/GifPreview.kt:38: a second /giphy during the copy cancelled it, leaving the copy unsent --> FIXED (c16e93f2f0: open refuses while sending and the box keeps the command; test aSecondGiphyWhileCopyingIsRefusedSoTheCopyIsSent). close() on leaving is DEFERRED: leaving ends the preview as on desktop, and the board sweeps unattached copies after an hour (engine/attachments.js ORPHAN_AGE_MS)
-- [WARNING] android/app/src/main/java/io/kosmos/app/rooms/RoomsHost.kt:291: preview disposed when roomDrawn flips --> DEFERRED: roomDrawn stays true across list reloads (it needs the list non-null, which a reload keeps); it turns false only when the room is no longer shown (another tab, a board page over it, the session ended), which is leaving, as on desktop
-- [CONVENTION] plan: rotation drops the preview: already stated in the plan ("a rotation drops it, like leaving"); confirmed resolved
-- [NIT] GifPreview.kt:117: gif null check after the sending write (fixed: read first)
-- [NIT] RoomsScreen.kt:340: stale gifLine after a non-command post (fixed: cleared on Post)
-- [NIT] RoomsPoller.kt: gifWaited string in the poller (fixed: Gifs.roomBusy)
-- [NIT] GifsTest.kt: Unconfined dispatcher hides interleavings (the two races now have gated tests)
+**New findings:** 0 BLOCKERs, 2 new WARNINGs, 0 CONVENTIONs, NITs
+**Self-generated:** 1 of the above (plan line written in iteration 1)
+**Duplicates of prior findings:** 1 (dead scope, iteration 1)
+- [WARNING] plan - the Design line said leaving or rotating drops the preview, after rotation was kept --> FIXED (20f4d6dd3e)
+- [WARNING] GifPreview.kt - a copy made and then cancelled before the post is orphaned --> DEFERRED: post does not suspend, so there is no cancellation point between the copy and the post
 
 #### Iteration 3
 **Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 7 NITs
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, NITs
 **Self-generated:** 0 of the above
-**Converged**: no new actionable findings.
+- [WARNING] composer refusal - the preview said only "Still sending" when the chat refused the message outright (raised for the third time, wider than before) --> FIXED (d1c23a7007): the post answers the reason (`Gifs.chatRefusal`, `Gifs.roomRefusal`); tested
+- [WARNING] RoomsHost.kt - the room GIF skipped the typed post's room-read check --> FIXED (d1c23a7007): `roomRefusal` takes `read`
+- [WARNING] host wiring untested --> FIXED in part (d1c23a7007): the refusal rules are pure functions with tests; the hosts only call them
+- [NIT] plan should say unsent copies are swept after about a week --> done (d1c23a7007)
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] RoomsHost.kt:307 - rotation restore in a room depends on the close-on-dispose running after the words are saved, untested --> FIXED (165d92c242): GifPreviewKeptTest.aPreviewClosedAsTheScreenGoesStillComesBack
+- [WARNING] GifPreview.kt - the send doc claimed a GIF is never dropped with nothing said, true for rooms only through their line --> FIXED (165d92c242): claim removed
+- Validation after this round found one test still returning the old Boolean post answer --> FIXED (f91c018c65)
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ChatScreen.kt:418 - a GIF sent while the chat's search is open got no "sent while searching" line, so it could vanish behind the filter --> FIXED (66ab356c2c): `ChatSearch.gifSentWhileSearching`, tested in ChatSearchTest
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 new WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 1 of the above
+**Duplicates of prior findings:** 1 (room copy orphaned after a refused post, plan line)
+- [WARNING] ChatSearch.kt:97 - the new function sat between `sending` and its doc comment --> FIXED (152fe94a74)
+- [WARNING] ChatHost.kt - `queue` calls `holdForPress`, which sets a press line for a GIF --> DEFERRED: the line is "Still sending your choice. Try again in a moment.", true for a GIF too; it says nothing about words in the box
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
+**Self-generated:** 0 of the above
+- [WARNING] RoomsPoller.kt:539 - an unsure room GIF post was told "To send a GIF again, type /giphy again.", which the desktop says only when the post did not go --> FIXED (e29dba9703): only a refused post gets the ending; GifsTest.anUnsureRoomGifIsNotToldToSendAgain
+- [WARNING] GifsLogic.kt:38 - `roomBusy` is not a desktop sentence while the plan said every sentence is --> FIXED (e29dba9703): marked as Android's own at the constant and in the plan (the desktop says nothing there)
+- [NIT] ChatScreen.kt - search state was read at the tap, not when the post goes out --> done (e29dba9703, rememberUpdatedState)
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 new WARNINGs after checking, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] RoomsHost.kt:291 - the preview is lost if `roomDrawn` flickers --> DEFERRED: traced, it does not flicker; a failed read keeps the list (Rooms.listAfterRead counts failures), so it goes false only when the room is left (another tab, a board page over it, the session ending, the project archived or removed), and the plan says leaving drops the preview
+- [WARNING] GifPreview.kt:46 - a /giphy after a refused send drops a copy already made --> duplicate of the orphaned-copy entry: the plan records it, the Mac sweeps unsent copies after about a week (kosmos#11488), the desktop does the same
+- [WARNING] GifsLogic.kt command - newline or tab after /giphy might not fold --> DEFERRED: checked, `Chat.sameWords` folds every white space, and GifsTest already passes "/GIPHY high \n five"
+- [NIT] RoomsPoller.kt busy branch is a guard, not a live path
+- [NIT] GifPreviewCard.kt spacing; close-on-dispose ordering (now tested)
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | BLOCKER | rooms/RoomsScreen.kt:478 | BRANCH | Stale box in room Send loses the GIF silently | FIXED | 6778cb2cfb |
-| 2 | 1 | WARNING | board/RoomsPoller.kt:476 | BRANCH | GIF on a busy room box returns with no line | FIXED | 6778cb2cfb |
-| 3 | 1 | WARNING | chat/ChatHost.kt:322 | BRANCH | Chat can drop the GIF after the preview closed | FIXED | 6778cb2cfb |
-| 4 | 1 | WARNING | GifsTest.kt:261 | BRANCH | No test for the second blocked check or busy room | FIXED | 6778cb2cfb |
-| 5 | 2 | WARNING | board/RoomsPoller.kt:487 | BRANCH | GIF post clears the saved draft | FIXED | c16e93f2f0 |
-| 6 | 2 | WARNING | board/GifPreview.kt:38 | BRANCH | open() during the copy leaves it unsent | FIXED | c16e93f2f0 (close on leaving deferred: desktop parity, board sweeps orphans) |
-| 7 | 2 | WARNING | rooms/RoomsHost.kt:291 | BRANCH | Preview disposed when roomDrawn flips | DEFERRED | flips only on leaving the room |
-| 8 | 2 | CONVENTION | .claude/plans/ | BRANCH | Rotation limit not noted | DEFERRED | already in the plan |
+| 1 | 1 | WARNING | GifsLogic.kt | BRANCH | GIF credit missing | FIXED | 3c15d7da16 |
+| 2 | 1 | WARNING | ChatHost/RoomsHost | BRANCH | Preview lost on rotation | FIXED | 3c15d7da16 |
+| 3 | 1 | WARNING | GifPreview.kt | BRANCH | Still sending on a dead scope | DEFERRED | clear() only before sign-in; new previewer after |
+| 4 | 2 | WARNING | plan | SELF | Design line wrong after rotation fix | FIXED | 20f4d6dd3e |
+| 5 | 2 | WARNING | GifPreview.kt | BRANCH | Copy orphaned between copy and post | DEFERRED | post does not suspend |
+| 6 | 3 | WARNING | composer | BRANCH | Refusal reason not said | FIXED | d1c23a7007 |
+| 7 | 3 | WARNING | RoomsHost.kt | BRANCH | Room GIF skipped the read check | FIXED | d1c23a7007 |
+| 8 | 3 | WARNING | hosts | BRANCH | Host wiring untested | FIXED | d1c23a7007 (pure rules, tested) |
+| 9 | 4 | WARNING | RoomsHost.kt:307 | BRANCH | Close-on-dispose ordering untested | FIXED | 165d92c242 |
+| 10 | 4 | WARNING | GifPreview.kt | SELF | Send doc claim too wide | FIXED | 165d92c242 |
+| 11 | 5 | WARNING | ChatScreen.kt:418 | BRANCH | No sent-while-searching line for a GIF | FIXED | 66ab356c2c |
+| 12 | 6 | WARNING | ChatSearch.kt:97 | SELF | Function between a doc and its function | FIXED | 152fe94a74 |
+| 13 | 6 | WARNING | ChatHost.kt | BRANCH | holdForPress line for a GIF | DEFERRED | Line is true for a GIF |
+| 14 | 7 | WARNING | RoomsPoller.kt:539 | BRANCH | Unsure GIF told to send again | FIXED | e29dba9703 |
+| 15 | 7 | WARNING | GifsLogic.kt:38 | BRANCH | roomBusy not a desktop sentence | FIXED | e29dba9703 (marked Android's own) |
+| 16 | 8 | WARNING | RoomsHost.kt:291 | BRANCH | roomDrawn flicker | DEFERRED | Goes false only on leaving |
+| 17 | 8 | WARNING | GifsLogic.kt command | BRANCH | Newline/tab after /giphy | DEFERRED | sameWords folds all white space; tested |
 
-### Failure check (rules removed on purpose, then restored)
-Three rules were broken at once: the second blocked check after the copy, the room's draft guard for a GIF, and the command's word boundary. GifsTest ran 27, 3 failed, exactly the three tests named for them: aSendStartedDuringTheCopyKeepsThePreviewAndItsCopy, theRoomPostsTheCopyAsAnAttachmentAndNeverPutsItsLineInTheBox, onlyTheExactWordFirstInTheBoxIsTheCommand. The tree was clean afterwards.
+### Outstanding questions (ASKED, still unresolved when the run ended)
+- None.
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] RoomsScreen.kt: Cancel in the room does not return focus to the box (iterations 1, 3)
-- [NIT] ChatHost.kt: refusal for a dead scope or a press in the air says "Still sending" (iteration 3)
-- [NIT] ChatScreen.kt: the reply strip stays after a GIF is sent without reply_to (iteration 3)
-- [NIT] RoomsPoller.kt: the busy-box GIF line is overwritten when the post in the air settles; unreachable from the UI (iteration 3)
-- [NIT] GifsTest.kt: aSecondGiphyReplacesTheFirst does not gate the first search (iteration 3)
-- [NIT] GifPreviewCard.kt: disabled() repeats clickable(enabled) (iteration 3)
-- [NIT] GifPreview.kt: a copy may be left stored when the screen closes mid-copy, as on desktop (iteration 3)
+- GifPreviewCard.kt - BackHandler order against the emoji panel (iterations 3, 5, 7)
+- RoomsHost.kt - room read check could also match the project id (iterations 5, 7)
+- RoomsScreen.kt - Cancel in a room does not put focus back in the box, as the chat does (iterations 5, 7)
+- GifsLogic.kt - command folds U+001C to U+001F as the known Chat.isSpace difference (iterations 5, 7)
+- RoomsPoller.kt - the busy branch is a guard, not a live path (iterations 4, 5, 8)
+- ChatScreen.kt - the card's `blocked` is always false in chat; the check is in onSendGif (iteration 4)
+- Fully qualified names mixed with imports in ChatScreen, RoomsScreen, ChatHost (iterations 3, 4)
+- GifPreviewCard.kt - blank-line spacing (iterations 4, 8)
 
 ### Strengths (across all iterations)
-- Every decision is pure and tested in Gifs, mirroring gifPreviewOpen's sentences and transitions (iterations 1, 2, 3)
-- Tight security posture: board-only picture route, GIF label and magic checked, 5 MB cap, names checked before any copy (iterations 1, 2, 3)
-- Send learns at the tap whether the GIF was taken; a copy is reused, never made twice (iteration 3)
-- Accessibility: polite live region, 48 dp buttons, Back cancels first, reduced motion honoured (iteration 2)
+- Every decision is in the pure `Gifs` object and `GifPreviewer`; the screens only draw (all)
+- The phone talks only to the board: strict picture route, GIF magic bytes, https-only send address, `userOf` matching engine/gifs.js (all)
+- `queue` plus `deliverQueued` lets the Send tap know at once whether the chat took the GIF; attachments ride Try again (iterations 4, 5, 6, 8)
+- Copy reused, never made twice; Cancel and /giphy refused while copying; stale picture answers ignored (iterations 4, 8)
+- Rotation keep is tested with StateRestorationTester, including the room's close-on-dispose order (iterations 7, 8)
+
+### Validation
+- Full validation on e29dba9703 (diff hash 3daf792c178c): passed, worktree clean; subdir audit passed.
+- Full Android unit tests on e29dba9703: 1124 pass, 0 fail (GifsTest 29).
