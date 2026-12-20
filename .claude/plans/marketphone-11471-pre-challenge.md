@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: 499094d4533445f9475a31fe842e766304f72a958115ca777950151d3710bb54
+diff_hash: 9713708e913bc1e030a1f0c8edf2c3933b6e23b74c4b2502175d74e783eecebf
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T23:43:25Z
-iterations: 19
+timestamp: 2026-12-20T05:57:13Z
+iterations: 20
 converged: true
 ---
 
@@ -190,6 +190,21 @@ commits from 51e29a6db5 on were moved, and the shas listed above before this one
 - [WARNING] .claude/plans/marketphone-11471.md:20 - "What it does" still says a large New agent title --> LISTED on the PR (past the 8-round rule, no blocker)
 - [NIT] the title check reads firstMatch only (reasoned to fail on a large title, not run); [NIT] "every other solid-bar screen has the small title" is too broad (Agents, Projects, Tasks show none); [NIT] the made screen's inline override is now redundant
 **Converged** (past the 8-round rule with no blocker open; the warning and nits are listed on the PR).
+
+#### Iteration 20 (whole branch, after 066720edc6: the titles drawn in ink, and the title-ink pixel check)
+Mona Lisa (m17015): run 50555274785 drew the system's inline title near-white on the light bar at the foot, so
+marketBarTitle draws it as the bar's centre item in ink (New agent, a category, Import), and MarketplaceUITests reads the
+title's pixels on Teams, Single agents, Finance and twice at the foot. Control on that run's pictures: teams-light 0.00,
+the broken foot-light 0.98, against the light arm's 0.35. Validation passed (hash 9713708e913b).
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 5 NITs
+**Self-generated:** 0 of the above (the cited lines are 066720edc6's, a feature commit Mona asked for, not a loop fix)
+- [WARNING] ios/KosmosUITests/MarketplaceUITests.swift:101 - XCUITest waits for the app to go idle before a frame read or a screenshot, so the "straight after the swipe" foot shot is likely already at rest, and the comment's "while the page scrolls" is unproven --> LISTED on the PR (past the 8-round rule, no blocker), and said to Mona Lisa
+- [WARNING] ios/KosmosUITests/MarketplaceUITests.swift:102 - waitForScrollToStop returns silently after 5 s on a page that never stops, and compares CGRect exactly --> LISTED on the PR
+- [WARNING] ios/Kosmos/MarketView.swift:40 - the other New agent screens (role, other roles, setup, team) keep the system title; scope is Mona's marketplace screens --> LISTED on the PR
+- [CONVENTION] commit trailers name Opus 5.5 (the session's model; correct) --> no change
+- [NIT] .headline weight; [NIT] VoiceOver may hear the title twice, no minimumScaleFactor; [NIT] the dark arm's failure case was not measured, and mid-grey titles pass both arms; [NIT] firstMatch does not prove the principal item; [NIT] the plan's "five screens" now has a sixth shot
+**Converged** (past the 8-round rule with no blocker open; listed on the PR).
 
 ### Final Ledger
 
