@@ -3,6 +3,7 @@ package io.kosmos.app
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
 import io.kosmos.app.board.ChatSearch
+import io.kosmos.app.board.Gifs
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -172,6 +173,12 @@ class ChatSearchTest {
             job.cancel(); job.join()
         }
         assertFalse("a cancelled wait takes the line away", marked)
+    }
+
+    @Test fun aGifSentWhileSearchingGetsTheSentLineOnlyWhenItWent() {
+        assertEquals(true, ChatSearch.gifSentWhileSearching(searching = true, refused = null))
+        assertEquals(false, ChatSearch.gifSentWhileSearching(searching = true, refused = Gifs.sendFailed))
+        assertEquals(false, ChatSearch.gifSentWhileSearching(searching = false, refused = null))
     }
 
     @Test fun noAskAtAllKeepsNothingToGuard() {

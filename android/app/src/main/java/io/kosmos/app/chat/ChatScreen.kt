@@ -415,7 +415,8 @@ fun ChatScreen(
         if (gif != null) GifPreviewCard(
             gif, GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary, accent = p.send, onAccent = p.ground),
             // Whether it went is the chat's own answer at the tap (ChatPoller.queue), so nothing is asked beforehand.
-            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text) } },
+            // Sent while searching, the new bubble can be filtered out, so it gets the search's line as a typed send does.
+            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text).also { if (ChatSearch.gifSentWhileSearching(searching, it)) sentWhileSearching = true } } },
             onCancelled = { runCatching { field.requestFocus() } },
         )
         Composer(
