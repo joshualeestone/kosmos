@@ -17,7 +17,11 @@ loading mark for as long as it stayed open. An ask that failed after a partial, 
 - One search at a time: Try again restarts the screen's own task, so leaving the screen ends it (review round 1).
 
 ## Decided
-- No new words. Rejected: a "still looking" line. The loading mark says that, and the sentence at the end says the rest.
+- No new words. Rejected: a "still looking" line. The loading mark says that, under the files found so far too (review
+  round 3: it showed only while there were none), and the sentence at the end says the rest.
+- No Try again when the board itself gave up on the folders (a whole answer with tccUnavailable). The board keeps that
+  answer for 30 s (server.js SCAN_CACHE_MS), so the button would repeat the same sentence. Opening the screen again asks
+  again. The desktop has no button there either.
 - Rejected: asking for as long as the screen is open. Each ask makes the board scan again.
 - Weakest point: `look()` itself, the loop and its cancelling, has no test; only what it decides with does.
 - Not tested on a phone or a simulator: no board in the UI tests holds its scan open.
