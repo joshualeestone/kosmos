@@ -13,7 +13,9 @@ a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) alread
   - the holder's own mark: "You marked it built (when), so this is about what it was waiting for, not about doing your
     part again.";
   - a mark that frees everyone (builtFreesAll): it covers everyone on it;
-  - nothing for no mark, a repeating task, or a holder with no open part of its own.
+  - nothing for no mark or a repeating task; for a colleague's or an unnamed mark, nothing when the holder has no open
+    part of its own (the agent that set the wake, told when nobody holds a part). The own-mark and everyone sentences
+    do not depend on a part.
   The sweep passes the picked holder and its clock.
   A record the mark facts cannot read drops only that sentence (caught), never the reminder. The task rides on owed()
   items as a non-enumerable field, so sweep's results do not copy the whole record.

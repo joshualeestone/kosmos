@@ -92,6 +92,7 @@ test('#11569 a repeating task, or a tell with no task snapshot, adds nothing', (
   assert.doesNotMatch(taskwake.tellText({ ...item, task: undefined }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText({ ...item, task: { ...item.task, repeat: { every: 'day' } } }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no open part of its own');
+  assert.doesNotMatch(taskwake.tellText(item, null), /marked built/, 'no card and no holder named: nobody to say it about');
 });
 
 test('#11569 the person\'s mark covers everyone; an unnamed mark covers nobody, in the nudge\'s words', () => {
