@@ -16,10 +16,12 @@ function home() {
   const env = Object.assign({}, process.env, { AGENT_WORKFORCE_DATA: root, AGENT_WORKFORCE_FEEDBACK_URL: 'http://127.0.0.1:9/api/feedback',
     KOSMOS_AGENT_TOKEN: '', TMUX: '', TMUX_PANE: '' });
   delete env.KOSMOS_WORLD;
-  return (args) => {
+  const cli = (args) => {
     const r = cp.spawnSync(process.execPath, [CLI_FILE, ...args], { env, input: '', encoding: 'utf8', timeout: 60000 });
     return { code: r.status, out: String(r.stdout).replace(/\r?\n$/, ''), err: String(r.stderr).replace(/\r?\n$/, '') };
   };
+  cli.data = root;
+  return cli;
 }
 
 test('withdraw takes the one line out of today\'s report and says what it cannot reach', () => {
@@ -50,6 +52,20 @@ test('refusals change nothing and say why, as on the Mac', () => {
   const bad = cli(['feedback', 'withdraw', '--date', '2999-01-01', 'other']);
   assert.equal(bad.code, 2); assert.match(bad.err, /real day/);
   assert.match(cli(['feedback', 'show']).out, /point a one\npoint a two\nother/, 'nothing was changed by any refusal');
+});
+
+test('an earlier day: --date withdraws from that day\'s report, with the earlier-day sentence', () => {
+  const cli = home();
+  const fbPath = path.join(__dirname, 'engine', 'feedback.js');
+  const env = { ...process.env, AGENT_WORKFORCE_DATA: cli.data };
+  const w = cp.spawnSync(process.execPath, ['-e', `require(${JSON.stringify(fbPath)}).write('old kept\\nold secret line', { date: '2026-11-05' })`], { env });
+  assert.equal(w.status, 0, String(w.stderr));
+  const r = cli(['feedback', 'withdraw', '--date', '2026-11-05', 'old secret']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^Withdrew the line from your report of 2026-11-05, on this computer\. Kosmos has no record of sending that day, so this change stays on this computer\. Anything already copied out/);
+  const show = cli(['feedback', 'show', '2026-11-05']).out;
+  assert.doesNotMatch(show, /old secret line/);
+  assert.match(show, /old kept/);
 });
 
 test('help lists feedback withdraw', () => {

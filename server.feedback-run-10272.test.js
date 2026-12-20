@@ -292,3 +292,20 @@ test('#10272 the CLI with no board listening: the save is refused in words, and 
   assert.doesNotMatch(r.out + r.err, /We could not save that report/, 'one account of what happened, not two that disagree');
   assert.equal(got.filter(Boolean).length, 0, 'the listener never saw the token');
 });
+
+test('#11560 a withdrawal goes through the same way, and only ever touches the caller\'s own section', async (t) => {
+  const w = world(t);
+  assert.equal((await run('write', { body: 'mara keeps this\nmara shared words 11560' }, asAgent(w.mara))).j.code, 0);
+  assert.equal((await run('write', { body: 'nina shared words 11560' }, asAgent(w.nina))).j.code, 0);
+  const r = await run('withdraw', { start: 'nina shared' }, asAgent(w.mara));
+  assert.equal(r.j.code, 7, 'mara has no line starting so: another agent\'s line is not hers to withdraw');
+  assert.match(feedback.showText(feedback.today(), 'nina', false), /nina shared words 11560/, 'CONTROL: nina\'s line is untouched');
+  const ok = await run('withdraw', { start: 'mara shared' }, asAgent(w.mara));
+  assert.equal(ok.j.code, 0, ok.text);
+  assert.match(ok.j.out, /^SAVED \d{4}-\d{2}-\d{2}\n/);
+  assert.doesNotMatch(feedback.showText(feedback.today(), 'mara', false), /mara shared words/);
+  assert.match(feedback.showText(feedback.today(), 'mara', false), /mara keeps this/);
+  const nobody = await run('withdraw', { start: 'mara keeps' }, {});
+  assert.notEqual(nobody.j && nobody.j.code, 0, 'no token: nobody is named, nothing is withdrawn');
+  assert.match(feedback.showText(feedback.today(), 'mara', false), /mara keeps this/);
+});

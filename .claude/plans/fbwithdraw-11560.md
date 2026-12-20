@@ -12,11 +12,17 @@ should not share) has no way to take it back once the report is sent; `feedback 
   the agent can give more words.
 - The line is replaced, keeping its indent and list mark, by "(a line was withdrawn by the agent, <time> UTC)", so the
   report says honestly that something was taken out and the rest keeps its shape. The words are gone from the file.
-- The changed report is sent again: today's at once, skipping the 3-hour floor for a changed report (a withdrawal is
-  exactly the change that should not wait), an earlier day's queued for the hourly check, as `note` does. The collector
+- The changed report is sent again. Today's: the withdrawal is recorded as pending in the send state, and while it is,
+  a changed report waits 10 minutes after the last send instead of 3 hours, in `sendNow` and on the hourly check alike.
+  Inside the 10 minutes the answer is `held` and the hourly check sends it; a failed send is retried the same way. A
+  delivery of the report as it is on disk ends the pending mark. So a withdrawal goes out within the hour, and a loop of
+  writes and withdrawals still sends at most one report per 10 minutes. An earlier day's is queued for the hourly check,
+  as `note` does. The collector
   keeps one report per install per day and replaces the older copy, so the team's copy loses the line too.
-- Every outcome ends with one sentence saying what it cannot reach: anything already copied out of a sent report (a
-  card, a summary) is not changed.
+- Every outcome ends with one sentence saying what it cannot reach: anything already copied out of a sent report (a copy
+  the team downloaded, a card, a summary) is not changed. Every answer that sent nothing also says an earlier copy that
+  reached the team still has the line.
+- Lines are withdrawn one at a time: a point written over several lines needs one withdrawal per line.
 
 ## Where
 
@@ -25,7 +31,7 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - `engine/feedbacksend.js`: `sendNow(date, now, { withdrawn: true })` skips the floor; WITHDRAW_MESSAGES,
   withdrawMessage, withdrawEarlierDay (shares earlierDay with noteEarlierDay, whose text is unchanged), WITHDRAW_REACH.
 - `engine/feedbackverbs.js`: the `withdraw` verb (codes 3 not saved, 4 no report, 5 no words, 6 bad date, 7 no match,
-  8 several), in WRITES, so a sandboxed session runs it through the board for its own token as with `note`.
+  8 several). The board route runs it for a sandboxed session's own token, as `note`; the route's comment says so.
 - `install/kosmos` and `tools/windows/kosmos-cli.js`: the command and its help line.
 
 ## Tests
@@ -35,6 +41,14 @@ should not share) has no way to take it back once the report is sent; `feedback 
   end to end against the real engine: cli.feedback-withdraw-11560.test.js, tools.windows-kosmos-cli-feedback-withdraw-11560.test.js.
 - Mutations: the Windows dispatch entry removed, 2 red; the Mac branch renamed, 2 red; the save skipped inside
   withdraw, red in the engine test and both CLI tests.
+
+## Iteration 1 (review)
+- The floor: the first version skipped it outright for a withdrawal, which let a loop POST every time. Now the
+  10-minute pending-withdrawal floor above; tests for held, the hourly check, a failed send and a withdrawal made while
+  a send was in flight. Mutations: each of the three goes red alone.
+- Wording: `sent` no longer says the line is gone from the team's side; the answers that sent nothing say an earlier
+  copy keeps it; failed, soon and held say "usually within the hour", which the floor now makes true.
+- Tests of the real sentences (feedbacksend), the earlier-day path in both CLIs, and the board route.
 
 ## Rejected
 

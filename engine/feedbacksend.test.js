@@ -813,18 +813,73 @@ test('#5294 sendNow again with the same body is "already": no second POST', asyn
   assert.equal(calls, 1);
 });
 
-test('#11560 a withdrawal is sent within the 3 h floor (sendNow withdrawn), and nothing else is', async () => {
+const settle = () => new Promise((r) => setTimeout(r, 20));
+const MIN = 60 * 1000;
+test('#11560 a withdrawal waits 10 min after the last send, not 3 h, and only it does', async () => {
   feedback.write('first version\nthe line to take out', { date: '2026-09-04' });
   feedbacksend.setOn(true);
   const sent = [];
   feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body)); return Promise.resolve({ ok: true }); });
   assert.equal((await feedbacksend.sendNow('2026-09-04', 1000)).state, 'sent');
   feedback.write('first version\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)', { date: '2026-09-04' });
-  assert.equal((await feedbacksend.sendNow('2026-09-04', 61 * 1000)).state, 'later', 'CONTROL: an ordinary change waits');
-  assert.equal((await feedbacksend.sendNow('2026-09-04', 62 * 1000, { withdrawn: true })).state, 'sent');
-  assert.equal(sent.length, 2);
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + MIN)).state, 'later', 'CONTROL: an ordinary change waits 3 h');
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 2 * MIN, { withdrawn: true })).state, 'held', 'inside 10 min: held, not POSTed');
+  assert.equal(feedbacksend.read().withdrawn, '2026-09-04', 'the withdrawal is recorded as pending');
+  assert.equal(sent.length, 1);
+  feedbacksend.sendDailyOnce('2026-09-04', 1000 + 9 * MIN); await settle();
+  assert.equal(sent.length, 1, 'the hourly check also waits the 10 min');
+  feedbacksend.sendDailyOnce('2026-09-04', 1000 + 10 * MIN); await settle();
+  assert.equal(sent.length, 2, 'and sends it once they have passed, not 3 h later');
   assert.ok(!JSON.stringify(sent[1]).includes('the line to take out'), 'the second send no longer carries the line');
-  assert.equal((await feedbacksend.sendNow('2026-09-04', 63 * 1000, { withdrawn: true })).state, 'already', 'unchanged since: not sent again');
+  assert.equal(feedbacksend.read().withdrawn, null, 'delivered: the withdrawal is no longer pending');
+  feedback.write('first version\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)\nan ordinary addition', { date: '2026-09-04' });
+  feedbacksend.sendDailyOnce('2026-09-04', 1000 + 25 * MIN); await settle();
+  assert.equal(sent.length, 2, 'CONTROL: after it, an ordinary change waits the 3 h again');
+});
+
+test('#11560 a withdrawal whose send failed goes on the next hourly check after 10 min, not 3 h', async () => {
+  feedback.write('v1\nsecret line', { date: '2026-09-04' });
+  feedbacksend.setOn(true);
+  let ok = true; let calls = 0;
+  feedbacksend.setSender(() => { calls += 1; return Promise.resolve({ ok }); });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000)).state, 'sent');
+  feedback.write('v1\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)', { date: '2026-09-04' });
+  ok = false;
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 11 * MIN, { withdrawn: true })).state, 'failed');
+  ok = true;
+  feedbacksend.sendDailyOnce('2026-09-04', 1000 + 15 * MIN); await settle();
+  assert.equal(calls, 2, 'CONTROL: not before 10 min after the failed try');
+  feedbacksend.sendDailyOnce('2026-09-04', 1000 + 22 * MIN); await settle();
+  assert.equal(calls, 3, 'sent within the hour');
+});
+
+test('#11560 a withdrawal made while a send was in flight stays pending after that send lands', async () => {
+  feedback.write('v1\nline a\nline b', { date: '2026-09-04' });
+  feedbacksend.setOn(true);
+  let release; const gate = new Promise((r) => { release = r; });
+  feedbacksend.setSender(() => gate.then(() => ({ ok: true })));
+  const first = feedbacksend.sendNow('2026-09-04', 1000, { withdrawn: true });
+  feedback.write('v1\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)\nline b', { date: '2026-09-04' });
+  release(); assert.equal((await first).state, 'sent');
+  assert.equal(feedbacksend.read().withdrawn, '2026-09-04', 'the report on disk is not the one delivered');
+});
+
+test('#11560 the withdraw sentences: what was sent, and an earlier copy whenever nothing was', () => {
+  const m = feedbacksend.WITHDRAW_MESSAGES;
+  assert.match(m.sent, /^Withdrew the line from today's product-feedback report and sent the changed report/);
+  for (const k of ['off', 'unreadable', 'unsent', 'blocked']) assert.match(m[k], /If an earlier copy of today's report reached the Kosmos team, it still has the line\.$/, k);
+  for (const k of ['failed', 'soon', 'held']) assert.match(m[k], /usually within the hour; until then their copy may still have the line\.$/, k);
+  assert.equal(feedbacksend.withdrawMessage('nonsense'), m.none);
+  assert.match(feedbacksend.WITHDRAW_REACH, /a copy the team downloaded/);
+  for (const t of Object.values(m)) assert.doesNotMatch(t, /\u2014|this Mac|#\d/);
+});
+
+test('#11560 an earlier day: the withdraw sentence, and the note sentence unchanged beside it', () => {
+  feedback.write('old\n(a line was withdrawn by the agent, 2026-09-03 00:01 UTC)', { date: '2026-09-03' });
+  feedbacksend.setOn(false);
+  const w = feedbacksend.withdrawEarlierDay('2026-09-03');
+  assert.match(w, /^Withdrew the line from your report of 2026-09-03, on this computer\. Sending feedback .* switched off .* If a copy of that day's report already reached the Kosmos team, it still has the line\.$/);
+  assert.doesNotMatch(feedbacksend.noteEarlierDay('2026-09-03'), /still has the line/, 'CONTROL: the note sentence is as it was');
 });
 
 test('#5294 a CHANGED report within 3 h is "later" (the #4766 floor), and goes after it', async () => {
