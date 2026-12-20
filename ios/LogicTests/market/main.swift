@@ -12,6 +12,17 @@ let repo = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOSMOS_REPO
 let M = Market.self
 let mac = URL(string: "https://studio.kosmosplus.com/")!
 
+section("an import's fields are dropped (kosmos#11584)")
+do {
+    var d = NewAgent.Draft()
+    d.kind = .single; d.roleKey = "own"; d.name = "Ledger"; d.label = "Bookkeeper"; d.ownWords = "Reconcile."; d.jobWords = "x"
+    d.ownFull = true; d.model = "opus"; d.maxHelpers = 3; d.capMillions = 7
+    NewAgent.dropImported(&d)
+    check(d.name.isEmpty && d.label.isEmpty && d.ownWords.isEmpty && d.jobWords.isEmpty, "the file's name, title and words are gone")
+    check(!d.ownFull && d.roleKey == nil, "Describe it yourself is no longer picked")
+    check(d.model == "opus" && d.maxHelpers == 3 && d.capMillions == 7, "the person's model, helpers and cap stay")
+}
+
 section("the switch")
 check(M.parseSetting(Data(#"{"on":true,"ok":true}"#.utf8)), "on is JSON true")
 check(!M.parseSetting(Data(#"{"on":false}"#.utf8)), "off")
