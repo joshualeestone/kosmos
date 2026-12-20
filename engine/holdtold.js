@@ -226,6 +226,31 @@ function markAnswered(answered, at = Date.now(), reached) {
   }
 }
 
+/* kosmos#11611: record the FIRST time the person's page showed a for-you hold's question (`onHoldShownAt`, ISO), so its
+   holder can tell "not shown to them yet" from "shown, not answered". Shown, never read: the page says only that the
+   question was drawn on a visible tab (web/index.html, holdShownSweep). Set once: a later showing changes nothing, and the
+   mark goes with the hold's other marks (tasks.HOLD_TOLD_FIELDS), so a new question starts unshown.
+   Returns { shownAt, recorded } (recorded false: it was already shown, at shownAt), or null when the task is not on a
+   for-you hold. A failure to read or write throws: the caller (the route) says so.
+   It reads before it writes: projects.mutate rewrites the registry and moves the project's updatedAt even when nothing
+   changes, and the page may ask again for a question already shown (another tab, a reload). */
+function markShown(projectId, n, at = Date.now()) {
+  const iso = new Date(Number.isFinite(at) ? at : Date.parse(at) || Date.now()).toISOString();
+  const shownOf = (x) => (x && typeof x.onHoldShownAt === 'string' && x.onHoldShownAt ? x.onHoldShownAt : null);
+  const p0 = (require('./projects').readAll() || []).find((x) => x && x.id === projectId);
+  const t0 = p0 && Array.isArray(p0.tasks) ? p0.tasks.find((x) => x && x.number === Number(n)) : null;
+  if (!isForYou(t0)) return null;
+  if (shownOf(t0)) return { shownAt: shownOf(t0), recorded: false };
+  let before = null;
+  const wrote = stamp(projectId, Number(n), (x) => {
+    if (!isForYou(x)) return false;
+    if (typeof x.onHoldShownAt === 'string' && x.onHoldShownAt) { before = x.onHoldShownAt; return false; }
+    return true;
+  }, { onHoldShownAt: iso });
+  if (wrote) return { shownAt: iso, recorded: true };
+  return before ? { shownAt: before, recorded: false } : null;
+}
+
 /* The sentence added to the line typed into `who` for the holds `answered` names (noteAnswered's answer), or ''. */
 function clauseFor(answered, who) {
   const mine = (Array.isArray(answered) ? answered : []).filter((x) => x && Array.isArray(x.holders) && x.holders.includes(who));
@@ -247,4 +272,4 @@ function clauseFor(answered, who) {
     + shown.map(off).join(', ') + (more ? '; the rest: kosmos task list' : '') + '). For the rest, tell them what you still need, naming the task.';
 }
 
-module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, answeredTargets, noteAnswered, markAnswered, clauseFor };
+module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, answeredTargets, noteAnswered, markAnswered, markShown, clauseFor };
