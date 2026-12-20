@@ -19,8 +19,9 @@ use until a known date fits neither.
 - No hold: a hold means parked, which work in use is not.
 
 ## Weakest premise
-That a timed wake set for any reason means the agent has answered. One set for something else also keeps the line
-back until its day; the line can still come after, and the wake tells the holder on the day, so the cost is a delay.
+That a timed wake a builder set, for any reason, means it has answered. The line goes once per mark, so this only
+matters for a wake set before the line went out; such a builder is then never sent it for that mark. The cost is one
+reminder, and the wake itself still reminds a holder on its day.
 
 ## Iteration 1 (review)
 - The several-task line named the timed wake even when every task was one the reader only reviews; it now names it only
@@ -52,3 +53,10 @@ back until its day; the line can still come after, and the wake tells the holder
   only that this reminder does not come before the date, which holds; the agent chose the date. Any timed wake that
   agent set, for whatever reason, holds its line the same way.
 - The comment now says the timed wake is how the line asks for the answer, not that every such wake is that answer.
+
+## Iteration 5 (review)
+- The line goes once per mark (markTold), so "this reminder does not come to you before then" sold a benefit that did
+  not exist. The text now says what the date does: on that day Kosmos reminds whoever holds the task.
+- Only a builder that set a timed wake is held back. A reviewer's own wake (set for its own reasons) does not answer a
+  review, so the reviewer keeps its line. Tests for a reviewer's wake and for a wake the person set; three mutations red.
+- `wakeLater` is no longer exported.
