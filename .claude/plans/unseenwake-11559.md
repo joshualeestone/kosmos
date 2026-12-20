@@ -27,7 +27,12 @@ back until its day; the line can still come after, and the wake tells the holder
   when one of them is the reader's own. Test with a control; mutation red.
 - The text promised Kosmos "asks nothing" before the date; other prompts can still come, so it now says this reminder
   does not come before, and says "within a year" (a wake can be set at most a year ahead).
-- A timed wake holds the line for everyone on the task, reviewers too: the wake, when it comes, tells every holder with
-  an open part. Said at wakeLater and in the module header's list of what is skipped.
+- (Superseded in iteration 2.) A timed wake held the line for everyone on the task.
 - The pull-request arm now carries a stray future `at`, so it fails if the kind check is removed (mutation red).
 - Not changed: `--at "YYYY-MM-DD HH:MM"` is read in the board's time zone; that is the existing wake command's rule.
+
+## Iteration 2 (review)
+- The wake tells the agents with an open part, or the agent that set it when nobody holds one (taskwake.owed). A
+  builder holding no open part was kept from the reminder and never told on the day. The line is now held back only
+  from an agent the wake will tell (`wakeTells`, the same rule); everyone else keeps it. Test with a control; three
+  mutations red.

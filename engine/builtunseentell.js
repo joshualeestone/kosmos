@@ -14,7 +14,8 @@
  *  - one waiting on a release: what it waits for is not the person's look;
  *  - one the person marked built: they know of it;
  *  - a subtask of an open task: the person looks at the parent, and its holder carries it;
- *  - one with a timed wake still to come (kosmos#11559): an agent said it is in use until that day (wakeLater).
+ *  - for an agent the wake will tell, one with a timed wake still to come (kosmos#11559): an agent said it is in use
+ *    until that day (wakeLater, wakeTells).
  * Who: the builder (the last marker; one of the other agents the mark names when that one has left the project or is
  * switched off in it). For a mark that says it waits on a review, also each other agent with an open part the mark does
  * not cover: Kosmos stores no reviewer on a task, and that is who else is on it.
@@ -46,11 +47,19 @@ const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
 /* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is the agent's answer "in use until that day":
    the wake tells the holder on that day, so this line does not ask before it. A wake on a pull request, branch or file
-   names no day, and is not that answer. It holds the line for everyone on the task, reviewers too: the wake, when it
-   comes, tells every holder with an open part (engine/taskwake.js), so nobody is left without word on that day. */
+   names no day, and is not that answer. It holds the line back only from an agent the wake will tell on that day
+   (wakeTells), so nobody loses the reminder without getting the wake instead. */
 function wakeLater(t, now) {
   const w = t && t.wake;
   return !!(w && w.kind === 'at' && !t.wakeMet && Number.isFinite(w.at) && w.at > now);
+}
+/* Whom the wake tells, as taskwake.owed picks them: every agent with an open part, or, when nobody holds one, the agent
+   that set it. `here` maps a stored name to the member it names (null when gone or switched off). */
+function wakeTells(t, open, here) {
+  const holders = open.map((x) => x && x.who && here(x.who)).filter(Boolean);
+  if (holders.length) return new Set(holders);
+  const by = t.wake && t.wake.setBy ? here(t.wake.setBy) : null;
+  return new Set(by ? [by] : []);
 }
 
 /** One item per agent and project owed a line now. `projects` as projects.readAll() gives them. `o`: { told (a Set, the
@@ -70,7 +79,7 @@ function owed(projects, now = Date.now(), o = {}) {
       if (!t || typeof t.number !== 'number' || t.repeat || t.builtByPerson === true || t.builtWaitingOn === 'release') continue;
       const at = typeof t.builtAt === 'string' ? Date.parse(t.builtAt) : NaN;
       if (!Number.isFinite(at) || now - at < UNSEEN_DAYS * DAY_MS) continue;
-      if (tasks.progressOf(t).closed || tasks.isOnHold(t) || wakeLater(t, now)) continue;
+      if (tasks.progressOf(t).closed || tasks.isOnHold(t)) continue;
       const parent = t.parent ? tasks.byNumber(p, t.parent) : null;
       if (parent && !tasks.progressOf(parent).closed) continue;
       const told = t.builtUnseenTold && t.builtUnseenTold.at === t.builtAt && Array.isArray(t.builtUnseenTold.who) ? t.builtUnseenTold.who : [];
@@ -78,7 +87,8 @@ function owed(projects, now = Date.now(), o = {}) {
       const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
       const reviewers = t.builtWaitingOn === 'review'
         ? [...new Set(open.map((x) => here(x.who)).filter(Boolean))].filter((who) => who !== builder && !tasks.builtFor(t, (n) => memberNamed(members, n) === who)) : [];
-      const owe = (builder ? [builder] : []).concat(reviewers).filter((who) => !told.includes(who) && !(o.told instanceof Set && o.told.has(toldKey(p.id, t.number, t.builtAt, who))));
+      const waking = wakeLater(t, now) ? wakeTells(t, open, here) : new Set();
+      const owe = (builder ? [builder] : []).concat(reviewers).filter((who) => !waking.has(who) && !told.includes(who) && !(o.told instanceof Set && o.told.has(toldKey(p.id, t.number, t.builtAt, who))));
       if (!owe.length) continue;
       // The seen record is one small file: read last, so only a task somebody is owed a line about reads it.
       let seen = null;
@@ -173,4 +183,4 @@ function sweep(o) {
   } });
 }
 
-module.exports = { owed, tellText, markTold, sweep, wakeLater, UNSEEN_DAYS };
+module.exports = { owed, tellText, markTold, sweep, wakeLater, wakeTells, UNSEEN_DAYS };
