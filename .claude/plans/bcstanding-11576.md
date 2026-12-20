@@ -13,13 +13,17 @@ that runs the page layer, so a change that breaks it is caught on its own PR.
 ## The measurement
 
 - **Mac-only checks** (docs/browser-checks/mac-only.txt) run in the PR's macos-latest job, so the evidence is the
-  nightly full run (browser-checks-full.yml, macos-latest, no retries): its 14 runs from 12-06 to 12-19.
+  nightly full run (browser-checks-full.yml, macos-latest): its 14 runs from 12-06 to 12-19.
   render-settings-agy-3874, render-pjsettings, render-create-made, render-settings-nav and render-teamcreate-4557
   passed in all 14.
 - **The others** run on ubuntu-latest at PR time, which the nightly does not cover, so a one-time branch
   (bcmeasure-11576, never merged, acked in the stranded list) ran nine of them (the eight added and
   render-newagent-paths-4556) 10 times each with the PR job's own
   steps: run 50614239723, 10 of 10 jobs green, 0 FAIL lines for every check.
+- **Retries:** every failure is retried once (`run_one` in tools/browser-checks.sh), in the nightly and in the PR job,
+  so a passing job can hide a first-attempt red. The `failed once, retrying` lines were counted for the nine added
+  checks: 0 in the 14 nightly logs and 0 in run 50614239723. The nightly logs hold 31 such lines for other checks,
+  so the count can see one.
 - The candidates are every check whose name is a New agent, create or Settings check (17). The ones already on the
   list (render-settings-403-2047, render-createnav-2190, render-create-prefs-3081) are unchanged.
 
@@ -38,7 +42,7 @@ The list admits DOM-state checks, never timing or animation. Measured against th
 - **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
   the page against the page's own timers, to check that a press too soon does nothing and a later one counts.
   agy-3874 presses 200 ms after arming against AGY_SWITCH_ARM_MS = 700 (3.5x), then about 1100 ms after (1.6x);
-  leftover-7825 clicks 80 ms after the repaint against DEL_CHANGED_PAUSE_MS = 1000 (12x), then 1100 ms after. A late
+  leftover-7825 clicks 80 ms after the repaint against DEL_CHANGED_PAUSE_MS = 1000 (12x), then about 1180 ms after (80 + 1100). A late
   timer only errs safe on the second side. agy-3874 also sleeps inside the page elsewhere (1500, 1800 and 2800 ms) to
   let reads finish. agy-3874 is the check this card is about, so leaving it out would leave the card's own failure
   uncaught; both passed every run.
@@ -52,7 +56,8 @@ The list admits DOM-state checks, never timing or animation. Measured against th
 - **render-pjcreate-nav-3134** sleeps a fixed 1200 ms for its server to boot (no readiness poll), a third timing
   admission; #11590 replaces it with a poll.
 - **In-page sleeps:** render-settings-agy-3874 and render-settings-leftover-7825 also sleep inside the page for reads
-  and repaints (about 25 and 10 waits, 30 ms to 2800 ms). render-create-openai-model-2140 has a 40 ms in-page settle.
+  and repaints (about 25 and 10 waits, 30 ms to 2800 ms). render-create-openai-model-2140 has a 40 ms in-page settle, and render-settings-openai-goldbox sleeps 500 ms in
+  the page after its click before reading the success box.
 - **Layout and computed style:** render-settings-fit-5510, render-create-form, render-consolidated-settings-2842,
   render-settings-openai-goldbox and render-settings-agy-3874 assert rects or computed colours. The list already
   holds such a check (render-tophead-consolidated-2282); these are admitted on the same measured record, and the
@@ -62,7 +67,7 @@ The list admits DOM-state checks, never timing or animation. Measured against th
 
 ## Cost
 
-From the nightly's timings, the eight Linux checks take about 30 s together on a Mac (not measured on Linux), and
+From the nightly's timings, the eight Linux checks take about 30 s together on a Mac, and
 render-settings-agy-3874 about 31 s in a Mac job that already runs on every page PR.
 
 ## Tests

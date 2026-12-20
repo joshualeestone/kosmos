@@ -258,11 +258,11 @@ jobs:
           # runner). Keep this to assertion TYPE (DOM-state that is ALSO
           # headless-robust), never timing/animation/paint, never a check that leans
           # on a screenshot or a completing animation.
-          # kosmos#11576: the last nine (from render-consolidated-newagent-3053) had 0 reds: eight checks 10 times each on
+          # kosmos#11576: the last nine (from render-consolidated-newagent-3053) had 0 reds and 0 retries: eight 10 times each on
           # ubuntu-latest (run 50614239723), the Mac-only render-settings-agy-3874 in 14 nightly runs on macos-latest. Not
           # all are pure DOM-state: some assert layout or computed style, and render-settings-agy-3874,
-          # render-settings-leftover-7825 and render-pjcreate-nav-3134 sleep a fixed time against a timer (#11590 for the
-          # last). They are here on that measured record. If one goes red with no fault in the page, take it off and say
+          # render-settings-leftover-7825 sleep a fixed time against a page timer, and render-pjcreate-nav-3134 against its
+          # server's boot (#11590). They are here on that measured record. If one goes red with no fault in the page, take it off and say
           # so on #11576, which also lists the checks left out and why.
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
