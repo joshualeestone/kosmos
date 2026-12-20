@@ -279,8 +279,9 @@ object Chat {
         /** kosmos#10699: sent for the person without their typing it, so it answers nothing. */
         val automatic: Boolean = false,
     ) {
-        /** The person's row reached the agent as far as the Mac knows: no note under it and not held (kosmos#11466). Read
-         *  this, not `notSent == null`, wherever "did it go" matters. */
+        /** The person's row reached the agent as far as the Mac knows: no note under it and not held (kosmos#11466). This
+         *  is "the agent has it". [askingNow] reads `notSent == null` on purpose instead, since a held reply counts as given
+         *  there (kosmos#11600); no screen reads this today, only the tests. */
         val reached: Boolean get() = notSent == null && !held
 
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only

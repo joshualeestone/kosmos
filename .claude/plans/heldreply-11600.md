@@ -14,8 +14,9 @@ too.
 - `android/.../board/ChatLogic.kt` `Chat.askingNow`: a person row after the question counts when it has no note under it
   (`notSent == null`), as the iPhone's `Board.askingNow` does. Android had counted only `reached` rows, which leaves out
   a held one.
-- `Row.reached` is unchanged and still means "reached the agent": its other reader (the options close, which takes any
-  reply) is not touched.
+- `Row.reached` is unchanged and still means "reached the agent". After this change no screen reads it (the options
+  close never did); it is kept, with its doc saying so, because the test uses it to show a held row has not reached the
+  agent. Its doc no longer tells editors to read it instead of `notSent == null` (review 1).
 - Comments brought in line: the `held` field, `askingNow`, and `ChatSearch.view`'s note on what askingNow skips.
 
 ## Tests
@@ -26,6 +27,9 @@ too.
   line comes back.
 - Run on this Mac through the queue: ChatPermissionsTest 18/18, ChatSearchTest 19/19, ChatLogicTest 38/38.
 - Mutant: the old rule (`it.reached`) fails the held case (1 of 18 fails).
+- The missed case is a second thread in the could_not state, not one row changing from held to could_not: it proves
+  the rule for each state, not the change over time. The card names ChatLogicTest; the cases live in
+  ChatPermissionsTest, beside the other askingNow cases.
 
 ## Weakest premise
 
