@@ -513,13 +513,6 @@ enum NewAgentPicker {
     }
 }
 
-#if DEBUG
-/* kosmos#8954, design shots and FirstAgentUITests on CI (kosmos#8783; removing it turns that job red): KOSMOS_SAMPLE_FIRSTAGENT=native|board, with KOSMOS_SAMPLE_AGENTS=1, gives the sample
-   board no agents and a computer that answers the empty state's two reads, so the simulator can show both ways Make an
-   agent goes. The sample board has no real computer, which is why this exists: without it the tap always takes the
-   board path. The answers go through the real parsers and the real rule (emptyStateGoesNative), so the shot shows
-   what the rule decides for them, not a value set here. native: first-run done, one connected Claude account. board:
-   first-run not done (a computer not set up yet), the same account. Anything else: no hold. */
 extension NewAgentPicker {
     /// kosmos#11584: whose the provider pick is while an imported file fills in New agent. A file that names a provider
     /// replaces the person's own (kept in `before`), a hand pick makes it theirs again, and leaving the import gives back
@@ -550,6 +543,16 @@ extension NewAgentPicker {
             if let before { provider = before.provider; touched = before.touched } else { touched = false }
         }
     }
+}
+
+#if DEBUG
+/* kosmos#8954, design shots and FirstAgentUITests on CI (kosmos#8783; removing it turns that job red): KOSMOS_SAMPLE_FIRSTAGENT=native|board, with KOSMOS_SAMPLE_AGENTS=1, gives the sample
+   board no agents and a computer that answers the empty state's two reads, so the simulator can show both ways Make an
+   agent goes. The sample board has no real computer, which is why this exists: without it the tap always takes the
+   board path. The answers go through the real parsers and the real rule (emptyStateGoesNative), so the shot shows
+   what the rule decides for them, not a value set here. native: first-run done, one connected Claude account. board:
+   first-run not done (a computer not set up yet), the same account. Anything else: no hold. */
+extension NewAgentPicker {
     static var sampleFirstAgent: String? {
         let env = ProcessInfo.processInfo.environment
         guard env["KOSMOS_SAMPLE_AGENTS"] == "1", let v = env["KOSMOS_SAMPLE_FIRSTAGENT"], v == "native" || v == "board" else { return nil }
