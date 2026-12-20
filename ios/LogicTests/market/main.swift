@@ -24,6 +24,42 @@ do {
     check(d.kind == .single && d.reportsTo == "Ada", "the kind and who it reports to stay")
 }
 
+section("an import's provider gives back the person's own (kosmos#11584)")
+do {
+    typealias P = NewAgentPicker.Provider
+    let others = P.allCases.filter { $0 != .anthropic }
+    let a = others.first ?? .anthropic, b = others.dropFirst().first ?? a
+    var pick = NewAgentPicker.ImportPick(); var p: P = .anthropic; var t = false
+    pick.imported(a, provider: &p, touched: &t)
+    check(p == a && t && pick.fromFile, "a file's provider is set, as the file's")
+    check(pick.left(provider: &p, touched: &t) && p == .anthropic && !t, "leaving gives back the untouched default")
+
+    pick = .init(); p = b; t = true
+    pick.imported(a, provider: &p, touched: &t)
+    pick.left(provider: &p, touched: &t)
+    check(p == b && t, "a hand pick made before the import comes back")
+
+    pick = .init(); p = .anthropic; t = false
+    pick.imported(a, provider: &p, touched: &t)
+    p = b; t = true; pick.handPicked()
+    check(!pick.left(provider: &p, touched: &t) && p == b && t, "a hand pick made after the import stays")
+
+    pick = .init(); p = b; t = true
+    pick.imported(a, provider: &p, touched: &t)
+    pick.imported(nil, provider: &p, touched: &t)
+    check(p == b && t && !pick.fromFile, "a second file with no provider does not keep the first file's")
+
+    pick = .init(); p = .anthropic; t = false
+    pick.imported(a, provider: &p, touched: &t)
+    pick.imported(b, provider: &p, touched: &t)
+    pick.left(provider: &p, touched: &t)
+    check(p == .anthropic && !t, "two files in a row: leaving gives back what was there before the first")
+
+    pick = .init(); p = .anthropic; t = false
+    pick.imported(nil, provider: &p, touched: &t)
+    check(!pick.left(provider: &p, touched: &t) && p == .anthropic && !t, "a file with no provider changes nothing")
+}
+
 section("the switch")
 check(M.parseSetting(Data(#"{"on":true,"ok":true}"#.utf8)), "on is JSON true")
 check(!M.parseSetting(Data(#"{"on":false}"#.utf8)), "off")
