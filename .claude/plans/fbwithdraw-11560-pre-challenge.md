@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: fbwithdraw-11560
-diff_hash: 4d2d55407ef65a750f343f44937bad62fdd6890884dd2d79ee25365ae3ef28cd
-validation: targeted (225 tests across 15 related files; full suites run only through the queue, and in CI)
+diff_hash: f2097e875e2ebf1cad36dfa68543eaedd61fa314ae5ca21c055963fb538bbcdb
+validation: targeted (225 tests across 15 related files, then 650 across all 39 files naming the feedback CLI; full suites run only through the queue, and in CI)
 subdir_audit: passed (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-20T00:44:00Z
-iterations: 8
+timestamp: 2026-12-20T01:07:30Z
+iterations: 9
 converged: false
 ---
 
@@ -82,7 +82,15 @@ converged: false
 **Self-generated:** 0
 - [WARNING] engine/feedback.js - an exact short line wins over a longer one silently --> FIXED (09fac82122): the answer says how many longer lines were kept and points to `kosmos feedback show`
 
-### Final Ledger
+#### Iteration 9 (after the PR opened; CI found a gap)
+**Reviewer model:** opus
+**Trigger:** CI on the PR reddened three pin tests and the Mac-to-Windows parity test: the Mac CLI's did-you-mean list for `kosmos feedback` did not name withdraw. Fixed in f3e79f4beb with the three pins updated; this blind round reviewed that commit against the whole branch.
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [NIT] engine/feedbackday-7875.test.js:324 - the pin has no end anchor (predates the branch; the parity test covers it)
+- [NIT] cli.maybecodes-11125.test.js:92 - a count, not one match per verb (as before)
+
+
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
