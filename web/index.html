@@ -85110,8 +85110,10 @@ function tkMarkSeen(n, projectId, retried = false, onDone = null, current = null
    task's card in its project's column, its row in the Tasks view, and the reason row on its own page. Each carries
    data-hold-shown (the project id and task number) and data-hold-q (the question) while the board has no record of it
    being shown (holdShownKey). The sweep runs every 5 seconds and when the tab comes back: an element counts when the tab
-   is visible and the element has a layout box (getClientRects: not hidden, and on the page now), so a card drawn in a
-   background tab, or a page left behind another, has not been shown. A card scrolled out of view still counts: the words
+   is visible, the page has the focus (document.hasFocus: a window behind another, or one the app keeps loaded while
+   hidden, can still say visible), and the element has a layout box (getClientRects: not hidden, and on the page now).
+   So a question read on a second screen while another app has the focus is not counted, which only makes the agent ask
+   again. A card scrolled out of view still counts: the words
    the agent reads say "shown on the person's screen", never "read". The POST carries the question drawn, and the board
    records nothing if the hold's question has changed since. A (task, question) the board answered is not sent again for
    HOLD_SHOWN_AGAIN_MS: the marks go once the page redraws with the board's record, and one still there after that is a
@@ -85130,7 +85132,7 @@ function holdShownAttr(projectId, t) {
   return k ? ' data-hold-shown="' + esc(k.task) + '" data-hold-q="' + esc(k.question) + '"' : '';
 }
 function holdShownSweep(now = Date.now()) {
-  if (document.visibilityState !== 'visible') return 0;
+  if (document.visibilityState !== 'visible' || (typeof document.hasFocus === 'function' && !document.hasFocus())) return 0;
   let sent = 0;
   for (const el of document.querySelectorAll('[data-hold-shown]')) {
     const task = el.getAttribute('data-hold-shown') || '';
@@ -85156,6 +85158,7 @@ function holdShownSweep(now = Date.now()) {
 }
 setInterval(holdShownSweep, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) holdShownSweep(); });
+window.addEventListener('focus', () => holdShownSweep());
 /* #6953: the five-second read's gate, as a function so a test can run it: the task's page is up, the tab is visible
    and the person is there. */
 function tkPollIfThere() {

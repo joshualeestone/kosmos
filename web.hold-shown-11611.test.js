@@ -21,6 +21,8 @@ function load() {
   const els = [];
   const document = {
     visibilityState: 'visible',
+    focused: true,
+    hasFocus() { return this.focused; },
     querySelectorAll: (sel) => { assert.equal(sel, '[data-hold-shown]'); return els.filter((e) => e.attrs['data-hold-shown'] !== undefined); },
   };
   const ctx = {
@@ -82,7 +84,7 @@ test('a POST still in flight is not sent twice', () => {
   assert.equal(holdShownSweep(Date.now() + 120000), 0);
 });
 
-test('the sweep sends nothing from a hidden tab, or for an element with no layout box; it does once they are shown', async () => {
+test('the sweep sends nothing from a hidden tab, an unfocused window, or for an element with no layout box; it does once shown', async () => {
   const { holdShownSweep, posts, el, document } = load();
   const e = el('p1#4', 'q', 0);
   assert.equal(holdShownSweep(), 0, 'not laid out');
@@ -90,6 +92,9 @@ test('the sweep sends nothing from a hidden tab, or for an element with no layou
   document.visibilityState = 'hidden';
   assert.equal(holdShownSweep(), 0, 'a background tab');
   document.visibilityState = 'visible';
+  document.focused = false;
+  assert.equal(holdShownSweep(), 0, 'visible, but another window has the focus');
+  document.focused = true;
   assert.equal(holdShownSweep(), 1, 'shown now');
   await tick();
   assert.equal(posts.length, 1);
@@ -136,4 +141,5 @@ test('the three places that draw the question carry the marks, and the sweep is 
   assert.match(SCRIPT, /shownRow\.dataset\.holdShown = shownKey\.task; shownRow\.dataset\.holdQ = shownKey\.question;/, 'the task page');
   assert.match(SCRIPT, /\nsetInterval\(holdShownSweep, 5000\);\n/);
   assert.match(SCRIPT, /addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) holdShownSweep\(\); \}\)/);
+  assert.match(SCRIPT, /\nwindow\.addEventListener\('focus', \(\) => holdShownSweep\(\)\);\n/);
 });
