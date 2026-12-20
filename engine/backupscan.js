@@ -540,7 +540,8 @@ function scanFile(rel, buf) {
     if (office) return officeScan(office[1].toLowerCase(), buf, binaryClean, compressed, pathDecision);
     // kosmos#10780: a PDF is read inside (backuppdf) and taken byte for byte or refused, never redacted.
     /* kosmos#10795: the header can start up to 1,024 bytes in. A header found further in, on a file with no PDF object
-       before its first non-PDF syntax (text that mentions one), goes on as other bytes. A damaged one stays refused. */
+       before its first non-PDF syntax (text that mentions one), goes on as other bytes (after the kosmos#11583 second
+       look below, which starts just past it). A damaged one stays refused. */
     const pdf = require('./backuppdf');
     const pdfAt = pdf.pdfHeaderAt(buf);
     if (pdfAt >= 0) {
