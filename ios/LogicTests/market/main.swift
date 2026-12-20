@@ -102,6 +102,26 @@ check(M.scanStillRunning(Data(#"{"scanning":true,"importable":[]}"#.utf8)), "a p
 check(M.scanBounds(Data(#"{"importable":[],"bounded":{"importable":true,"tccUnavailable":true}}"#.utf8)) == (true, true), "what the scan could not cover is said")
 check(M.scanBounds(Data(#"{"importable":[]}"#.utf8)) == (false, false), "a whole scan says nothing more")
 check(!M.scanStillRunning(Data(#"{"scanning":false,"importable":[]}"#.utf8)) && !M.scanStillRunning(Data(#"{"importable":[]}"#.utf8)), "a complete scan is not")
+// kosmos#11585: a scan that never finishes ends in a sentence, never in a loading mark that stays.
+var waits: [UInt64] = []
+while let w = M.scanWait(after: waits.count), waits.count < 1000 { waits.append(w) }
+check(waits.prefix(4).allSatisfy { $0 == 500_000_000 }, "the first asks are quick, as the desktop's are")
+let asked = waits.reduce(0, +)
+check(asked >= 24_000_000_000 && asked <= 40_000_000_000, "the asking outlasts the board's own 12 s twice over, and it ends")
+let partialNone = Data(#"{"scanning":true,"importable":[]}"#.utf8), partialOne = Data(#"{"scanning":true,"importable":[{"file":"/x/a.md","name":"Ada"}]}"#.utf8)
+var sc = M.Scan()
+check(sc.take(partialNone) && sc.found == [] && !sc.complete && !sc.failed, "still scanning, nothing found: the loading mark")
+sc.gaveUp()
+check(sc.found == nil && sc.failed && !sc.complete, "the asking ended with nothing found: the failure and Try again, not Loading")
+sc = M.Scan()
+check(sc.take(partialOne) && sc.found?.count == 1 && !sc.bounds.noFolders, "still scanning: what is found so far is shown")
+sc.gaveUp()
+check(sc.found?.count == 1 && !sc.failed && sc.bounds.noFolders, "the asking ended with some files: they stay, and the folders not read are named")
+check(sc.take(Data(#"{"importable":[]}"#.utf8)) && sc.found == [] && sc.complete && !sc.bounds.noFolders, "a later whole answer replaces all of it")
+sc = M.Scan()
+check(!sc.take(Data(#"{"ok":false}"#.utf8)) && sc.found == nil, "an answer that is no list is not taken")
+sc.gaveUp()
+check(sc.failed, "a first ask that fails says so")
 // The store asks the list again only while the board is still downloading its catalogue (503).
 check(M.storeStillPreparing(503), "a 503 list is asked again")
 check(!M.storeStillPreparing(200) && !M.storeStillPreparing(404) && !M.storeStillPreparing(500), "a 404 or 500 is a failure, not a wait")
