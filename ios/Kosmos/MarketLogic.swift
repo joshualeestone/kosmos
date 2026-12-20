@@ -160,30 +160,46 @@ enum Market {
     static let heroRatio: CGFloat = 572.0 / 1590.0
     static let tileRatio: CGFloat = 402.0 / 720.0
     /// How long to wait before asking a scan that is still running again, or nil to stop (kosmos#11585): four quick asks,
-    /// as the desktop makes, then one every 2 s for about 30 s in all. The board stops waiting for the protected folders
-    /// after 12 s (engine/discover.js TCC_GIVE_UP_MS) and answers whole, so a board that is working is heard out.
+    /// as the desktop makes, then one every 2 s: 30 s of waits, and the asks' own time on top. The board answers whole
+    /// when it is asked more than 12 s after it asked for the protected folders (engine/discover.js TCC_GIVE_UP_MS).
     static func scanWait(after attempt: Int) -> UInt64? {
         attempt < 4 ? 500_000_000 : attempt < 18 ? 2_000_000_000 : nil
     }
     /// What the import screen knows of the scan.
     struct Scan {
-        var found: [Found]?               // nil: nothing to show yet
+        var found: [Found]?               // nil: the board has not answered
         var complete = false              // the last answer was the whole one (not scanning: true)
-        var failed = false
+        var failed = false                // the asking ended without a whole answer: Try again is shown
         var bounds = (more: false, noFolders: false)
+        private var misses = 0            // asks in a row with no usable answer
 
+        /// The asking starts, or starts over: what the last one said at its end goes.
+        mutating func start() {
+            failed = false
+            misses = 0
+            if !complete { bounds.noFolders = false }
+        }
         /// Takes one answer from the board; false when it is not a list. A partial answer is shown while the rest is found.
         mutating func take(_ data: Data) -> Bool {
             guard let list = parseFound(data) else { return false }
             found = list
             bounds = scanBounds(data)
             complete = !scanStillRunning(data)
+            misses = 0
             return true
         }
-        /// The asking ended without a whole answer: say so rather than keep the loading mark. With nothing found that is
-        /// the failure and its Try again; with some files found they stay, under the words for the folders not read.
+        /// An ask got no usable answer. Whether to ask again: not when the board has never answered, and up to two
+        /// misses in a row once it has, so one dropped ask does not end a scan that is under way.
+        mutating func missed() -> Bool {
+            misses += 1
+            return found != nil && misses < 3
+        }
+        /// The asking ended without a whole answer: Try again, never a loading mark that stays. A board that answered in
+        /// part did look, all but its protected folders, so that is what is said and the files found stay.
         mutating func gaveUp() {
-            if (found ?? []).isEmpty { found = nil; failed = true } else { bounds.noFolders = true }
+            guard !complete else { return }
+            failed = true
+            if found != nil { bounds.noFolders = true }
         }
     }
     static func parseFound(_ data: Data) -> [Found]? {
