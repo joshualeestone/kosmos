@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnlines-0869
-diff_hash: fb25cbacd93e3324f4dd90b44997d7e79455efc0fd143dbe34db1a676ffdfaeb
+diff_hash: 1616f9148e3d1f3d87078e6a9fede59add43f109867c13317776c56a13c655b4
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-20T21:15:07Z
-iterations: 6
+timestamp: 2026-12-20T21:22:58Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes
-**Total findings:** 23 (0 BLOCKERs, 6 WARNINGs, 0 CONVENTIONs, 17 NITs)
-**Fixed:** 6 WARNINGs plus 7 NITs taken | **Deferred:** 0 | **Asked (awaiting user):** 0
+**Iterations:** 8
+**Converged:** Yes (round 6 converged; Mona Lisa's later rewording of the OpenAI line took rounds 7 and 8, the cap)
+**Total findings:** 33 (0 BLOCKERs, 9 WARNINGs, 0 CONVENTIONs, 24 NITs)
+**Fixed:** 9 WARNINGs plus 8 NITs taken | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
@@ -67,6 +67,27 @@ converged: true
 **Self-generated:** 0 of the above
 **Converged**: no new actionable findings.
 
+After round 6, Mona Lisa (owner of the words) rewrote the OpenAI line (14e3053f1e), so two more rounds ran on it.
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] release/whats-new-pool.json:6233: "for your agents" dropped the agents-use condition the row needs --> FIXED (d187099263, "that your agents use" in her shape)
+- [WARNING] .claude/plans/wnlines-0869.md:27: the plan quoted the old wording --> FIXED (d187099263)
+- [NIT] .claude/plans/wnlines-0869.md:10: "Settings > AI Models" vs the comma form --> taken (d187099263)
+- [NIT] picture line accurate; no change
+
+#### Iteration 8 (whole branch, the last round allowed)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/wnlines-0869-pre-challenge.md:9: the proof described round 6 --> FIXED by this regenerated proof
+- [NIT] the plan cites round 7, not in the old proof (resolved by this proof)
+- [NIT] the OpenAI line is exactly 140 characters, at the limit; passes
+- [NIT] the picture line's "every platform" is reasoned from shared web code, not measured on Windows (listed on the PR)
+No finding about the words; the review cap is reached.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -77,6 +98,9 @@ converged: true
 | 4 | 4 | WARNING | release/whats-new-pool.json:6234 | BRANCH | agent-uses condition missing | FIXED | 06f2485bf4 |
 | 5 | 4 | WARNING | release/whats-new-pool.json:6244 | BRANCH | "at once" looser than the fix | FIXED | 06f2485bf4 |
 | 6 | 5 | WARNING | release/whats-new-pool.json:6244 | BRANCH | picture title still said "together" | FIXED | 9dd61b0d8d |
+| 7 | 7 | WARNING | release/whats-new-pool.json:6233 | BRANCH | agents-use condition dropped in the rewording | FIXED | d187099263 |
+| 8 | 7 | WARNING | .claude/plans/wnlines-0869.md:27 | BRANCH | plan quoted the old line | FIXED | d187099263 |
+| 9 | 8 | WARNING | .claude/plans/wnlines-0869-pre-challenge.md:9 | BRANCH | proof stale | FIXED | this proof |
 
 ### NITs (non-blocking, across all iterations)
 - [NIT] plan Windows premise (1, taken); "now stays" accurate (1); agent-named condition covered (2); "above" loose (2)
