@@ -35,7 +35,7 @@ the setter's own mark with two open checks and no part; checks met or moved, not
 colleague's mark, the setter told (the no-part guard's own case). Mutations: the call removed, the own-mark branch
 removed, the no-part guard removed, the repeat
 guard removed, the everyone branch removed, the catch removed, the task made enumerable; each reds. All 33 test files
-naming agentnudge or taskwake pass (659).
+naming agentnudge or taskwake pass (663).
 
 ## Rejected
 - Skipping the reminder for a holder whose colleague marked it built: the wake was set for a reason, and a colleague's
