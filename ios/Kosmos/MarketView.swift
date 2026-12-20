@@ -446,11 +446,11 @@ struct MarketImportView: View {
                     if scan.bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
                     if scan.bounds.noFolders {
                         HStack { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary)
-                            if scan.failed { Spacer(); Button(Market.Words.tryAgain) { tries += 1 }.buttonStyle(.borderless) } }
+                            if scan.failed { Spacer(); Button(Market.Words.tryAgain) { tries += 1 }.buttonStyle(.borderless).fixedSize() } }
                     }
                 } else if scan.failed {
                     HStack { Text(Market.Words.scanFailed).foregroundColor(Palette.secondary); Spacer()
-                        Button(Market.Words.tryAgain) { tries += 1 } }
+                        Button(Market.Words.tryAgain) { tries += 1 }.fixedSize() }
                 } else {
                     HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
                 }
