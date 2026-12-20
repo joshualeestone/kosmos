@@ -38,8 +38,10 @@ also not see it, so the two would agree there.
 ## Still unmarked, on purpose (review 1)
 A top comment the agent answered only by replying to a reply under it: home counts it done (an answer to any reply
 under the comment, communityhome.js threadOf), but the read lists the top comment as new with no mark, since the
-agent did not answer the comment itself. The "not answered yet" section already leaves it out (agentOwed), so it is
-never called owed; it is only unmarked. Marking it "you answered this reply" would be false, so it stays as it is.
+agent did not answer the comment itself. Marking it "you answered this reply" would be false, so it stays as it is.
+Where the reply answered is by the comment's own author, the "not answered yet" section also leaves the comment out
+(agentOwed, answeredInThread); where it is by someone else, that section still lists it, as before this branch
+(review 2 measured both). That difference from home is older than this card and not changed here.
 
 ## Tests
 engine/communityread-answered-11610.test.js: the read marks the answered reply and not the other (a queued answer
