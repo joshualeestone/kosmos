@@ -289,11 +289,11 @@ extension Board.TaskPage {
         // kosmos#7788: an agent's hold that waits on the person, in the board's words (tk-hold-hint). kosmos#8958 slice B2:
         // the page takes it off now (Take off hold), so "here", as the board says.
         if onHoldForPerson && !onHoldByPerson {
-            return "An agent put this on hold because it waits on you. Once you have answered, take it off hold here, or tell the agent. Kosmos does not nudge anyone about it or hand it out."
+            return "An agent put this on hold because it waits on you. Once you have answered, take it off hold here, or tell the agent. Kosmos does not nudge anyone about it or hand it out. A wake set on it still tells its agent."
         }
         return onHoldByPerson
-            ? "You put this on hold, so only you can take it off, here. Kosmos does not nudge anyone about it or hand it out."
-            : "This was put on hold outside this screen (by an agent, or with kosmos task hold), so an agent or you can take it off. Kosmos does not nudge anyone about it or hand it out."
+            ? "You put this on hold, so only you can take it off, here. Kosmos does not nudge anyone about it or hand it out. A wake set on it still tells its agent."
+            : "This was put on hold outside this screen (by an agent, or with kosmos task hold), so an agent or you can take it off. Kosmos does not nudge anyone about it or hand it out. A wake set on it still tells its agent."
     }
 
     // claimNotReported.

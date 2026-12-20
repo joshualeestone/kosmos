@@ -9860,7 +9860,7 @@ KOSMOS_PIECES
                 *'"forPersonCleared":false'*) say "Task $num on ${project:-the project} stays on hold as it was. It was not on the list of what is waiting on your person." ;;
                 *) say "Task $num on ${project:-the project} is on hold." ;;
               esac
-            else say "Put task $num on ${project:-the project} on hold. Kosmos will not nudge anyone about it or hand it out."
+            else say "Put task $num on ${project:-the project} on hold. Kosmos will not nudge anyone about it or hand it out. A wake set on it still tells its agent."
             fi
             [ -z "$_hold_because" ] || say "Why, as shown on the task: $_hold_because"
             # kosmos#8395: only when the board's answer carries it (an older board ignores suggest).

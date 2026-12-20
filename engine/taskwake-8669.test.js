@@ -361,7 +361,7 @@ test('#8669: one holder is told once after the wake happens, and never before', 
   }
 });
 
-test('#8669: a held task, a busy holder and a holder off the project are not told now', () => {
+test('#8669: a busy holder and a holder off the project are not told now (a held task is told: #11562)', () => {
   {
     const p = setupProject('Gates', ['ann']);
     const t = tasks.create(p.id, { sentence: 'Gated', who: 'ann' });
@@ -377,9 +377,10 @@ test('#8669: a held task, a busy holder and a holder off the project are not tol
     assert.equal(r.results[0].because, 'the holder has only just gone idle');
     r = taskwake.sweep(w.o(only(p), { allowed: false }));
     assert.equal(r.results[0].because, 'Kosmos does not type into agents yet');
-    tasks.setOnHold(p.id, t.number, true);
-    assert.equal(taskwake.owed(projects.readAll()).filter((x) => x.projectId === p.id).length, 0, 'a held task waits');
-    tasks.setOnHold(p.id, t.number, false);
+    // kosmos#11562: a held task is told too (the #11562 tests); the words for each hold are theirs to check.
+    tasks.setOnHold(p.id, t.number, true, { viaScreen: true });
+    assert.equal(taskwake.owed(projects.readAll()).filter((x) => x.projectId === p.id).length, 1, 'a task the person held is still told');
+    tasks.setOnHold(p.id, t.number, false, { viaScreen: true });
     r = taskwake.sweep(w.o(only(p)));
     assert.equal(w.typed.length, 1);
     assert.match(w.typed[0].text, /was set to wake you .*, and that time has come\./);
@@ -494,4 +495,47 @@ test('#8669: the board forgets a gone wake\'s memory even when nothing is left t
   const seen = new Map([['gone#1@x#missing', true]]);
   await taskwake.checkTick({ projects: [], state, seen, save: () => false });
   assert.equal(state.size + seen.size, 0);
+});
+
+/* kosmos#11562: the wake fired on a task its agent had put on hold (waiting on the person), and nobody was told. */
+test('#11562: no hold keeps a wake from its holder: an agent\'s hold, waiting on the person or not, and the person\'s own', () => {
+  for (const [name, hold, says] of [
+    ['for the person', { forPerson: true, because: 'Which venue do you want?' }, /, and that time has come\. The task is still on hold, waiting on your person: check whether this changes that; kosmos task unhold [^ ]+ \d+ takes it off\. Kosmos tells you this once;/],
+    ['plain', {}, /, and that time has come\. The task is still on hold: check whether this changes that; kosmos task unhold [^ ]+ \d+ takes it off\. Kosmos tells you this once;/],
+    ['by the person', { viaScreen: true }, /, and that time has come\. Your person put the task on hold: ask them whether this changes that\. Kosmos tells you this once;/],
+  ]) {
+    const p = setupProject('Held ' + name, ['ann']);
+    const t = tasks.create(p.id, { sentence: 'Ask again on Friday', who: 'ann' });
+    tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+    tasks.setOnHold(p.id, t.number, true, hold);
+    assert.equal(stored(p.id, t.number).onHoldForPerson === true, hold.forPerson === true, name + ': CONTROL, the hold is as asked');
+    assert.equal(stored(p.id, t.number).onHoldByPerson === true, hold.viaScreen === true, name + ': CONTROL, whose hold it is');
+    tasks.saveWakeMet(p.id, t.number, stored(p.id, t.number).wake.setAt, { at: new Date().toISOString(), words: 'the time came' });
+    const w = world(['ann']);
+    taskwake.sweep(w.o(only(p)));
+    assert.equal(w.typed.length, 1, name + ': the holder is told');
+    assert.match(w.typed[0].text, says, name);
+    assert.ok(!w.typed[0].text.includes('Pick it up now'), name);
+    assert.ok(tasks.isOnHold(stored(p.id, t.number)), name + ': the hold stays');
+  }
+});
+
+/* kosmos#11562: "a wake set on it still tells its agent" holds when nobody holds the task (the agent that set it), and
+   a paused project's held task is still not told (liveTask), as the screen's paused line says. */
+test('#11562: a held task nobody holds tells the agent that set its wake; a held task in a paused project tells nobody', () => {
+  const p = setupProject('Held nobody', ['ann']);
+  const t = tasks.create(p.id, { sentence: 'Unassigned and held' });
+  tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+  tasks.setOnHold(p.id, t.number, true);
+  tasks.saveWakeMet(p.id, t.number, stored(p.id, t.number).wake.setAt, { at: new Date().toISOString(), words: 'the time came' });
+  assert.ok(tasks.isOnHold(stored(p.id, t.number)), 'CONTROL: held');
+  assert.equal(taskwake.owed(only(p)).filter((x) => x.n === t.number).length, 1, 'CONTROL: told while the project runs');
+  projects.edit(p.id, { paused: true });
+  assert.equal(taskwake.owed(only(p)).filter((x) => x.n === t.number).length, 0, 'a paused project: nobody is told');
+  projects.edit(p.id, { paused: false });
+  const w = world(['ann']);
+  taskwake.sweep(w.o(only(p)));
+  assert.equal(w.typed.length, 1);
+  assert.equal(w.typed[0].s, 'ann', 'the agent that set it');
+  assert.match(w.typed[0].text, /The task is still on hold: check whether this changes that; kosmos task unhold /);
 });

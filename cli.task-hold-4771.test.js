@@ -72,6 +72,7 @@ test('#4771 Mac CLI: task hold / unhold POST {onHold} to the task\'s hold route 
     const on = await runCli(['task', 'hold', 'p1', '3'], env);
     assert.equal(on.code, 0, on.stdout + on.stderr);
     assert.match(on.stdout, /Put task 3 on p1 on hold/);
+    assert.match(on.stdout, /hand it out\. A wake set on it still tells its agent\./);   // kosmos#11562
     const off = await runCli(['task', 'unhold', 'p1', '3'], env);
     assert.equal(off.code, 0, off.stdout + off.stderr);
     assert.match(off.stdout, /Took task 3 on p1 off hold/);

@@ -23,6 +23,8 @@
  *    unless a wake is set again.
  *
  * A busy holder is never typed into: it is told when it is next at its prompt, as a due repeat is told when idle.
+ * kosmos#11562: a hold does not keep a met wake back (a hold stops Kosmos handing work out, not the holder learning what
+ * it asked to learn); the line says whose hold it is and what the holder can do about it.
  * Not here (slice 1): more than one condition per task, and the Kosmos-held GitHub token road (githubdevice.js): only the
  * gh road is read.
  */
@@ -603,7 +605,9 @@ function owed(projects) {
   const out = [];
   for (const p of Array.isArray(projects) ? projects : []) {
     for (const t of Array.isArray(p && p.tasks) ? p.tasks : []) {
-      if (!t || !t.wake || !t.wakeMet || t.wakeToldAt || !liveTask(p, t, tasks, P) || tasks.isOnHold(t)) continue;
+      /* kosmos#11562: a wake is the agent asking to be told, so no hold keeps it back. As duepasttell: a hold stops Kosmos
+         handing work out, not its holder learning a fact about it; the line says which hold it is. */
+      if (!t || !t.wake || !t.wakeMet || t.wakeToldAt || !liveTask(p, t, tasks, P)) continue;
       if (wakeProblem(t.wake)) continue;
       let everyHolder = [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))]
         .filter((who) => !P.isSwarmOff(p, who));
@@ -615,6 +619,7 @@ function owed(projects) {
       const item = {
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         setAt: t.wake.setAt || '', wake: t.wake, met: t.wakeMet, holders, members: Array.isArray(p.agents) ? p.agents.slice() : [],
+        ...(tasks.isOnHold(t) ? { held: true, forPerson: t.onHoldForPerson === true, byPerson: t.onHoldByPerson === true } : {}),
       };
       // kosmos#11569: tellText reads the task's built mark for the holder told. Not enumerable, so sweep's results,
       // which spread the item, do not carry the whole task record.
@@ -663,7 +668,10 @@ function tellText(item, holderCard = null, who = holderCard && holderCard.sessio
   return 'Kosmos: your task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + what
     + (item.wake.kind === 'at' ? ', and that time has come.' : ', and ' + plain(item.met && item.met.words, 120) + '.')
     + markWords(item, who, id, now)
-    + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
+    + (!item.held ? ' Pick it up now.'
+      : item.byPerson ? ' Your person put the task on hold: ask them whether this changes that.'
+      : ' The task is still on hold' + (item.forPerson ? ', waiting on your person' : '') + ': check whether this changes that; kosmos task unhold ' + id + ' ' + item.n + ' takes it off.')
+    + ' Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
     // A blocked report stands through the agent's next turns (automatic reports do not replace it), so say how to end it.
     // Only the agent's own report reaches here blocked (tellableCard): widen that and this sentence must be re-read.
     + (holderCard && holderCard.state === 'blocked' ? ' Your card still says you are blocked; if this was what you were waiting for, run kosmos report clear.' : '');
