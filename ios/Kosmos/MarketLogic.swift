@@ -206,6 +206,28 @@ enum Market {
             if found != nil { bounds.noFolders = true }
         }
     }
+    /// The import screen's one search: asks, shows each answer, waits and asks again until an answer is whole or the
+    /// asking ends. Cancelled (the screen left, or Try again pressed), it shows nothing more: the next search says the
+    /// rest. `ask` gives the answer's body, or nil for no usable answer.
+    @MainActor static func search(from before: Scan, ask: () async -> Data?, sleep: (UInt64) async -> Void, show: (Scan) -> Void) async {
+        var scan = before
+        scan.start()
+        show(scan)
+        var attempt = 0
+        while true {
+            let data = await ask()
+            if Task.isCancelled { return }
+            let answered = data.map { scan.take($0) } ?? false
+            if answered { show(scan) }
+            if scan.complete { return }
+            guard answered || scan.missed(), let wait = scanWait(after: attempt) else { break }
+            await sleep(wait)
+            if Task.isCancelled { return }
+            attempt += 1
+        }
+        scan.gaveUp()
+        show(scan)
+    }
     static func parseFound(_ data: Data) -> [Found]? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if (obj["ok"] as? Bool) == false { return nil }
