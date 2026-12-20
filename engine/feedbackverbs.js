@@ -160,7 +160,9 @@ const VERBS = {
       let state; try { const s = await fbs.sendNow(r.date, undefined, { withdrawn: true }); state = s && s.state; } catch { state = 'failed'; }
       try { said = fbs.withdrawMessage(state); } catch { return { code: 1 }; }
     }
-    x.say((r.count > 1 ? 'That line was in your report ' + r.count + ' times, and each copy was withdrawn. ' : '') + said + ' ' + fbs.WITHDRAW_REACH);
+    const kept = r.kept > 0 ? ' ' + (r.kept === 1 ? 'One longer line also starts with those words and was kept' : r.kept + ' longer lines also start with those words and were kept')
+      + ': if that is the one you meant, withdraw it with more of its words, and check with kosmos feedback show.' : '';
+    x.say((r.count > 1 ? 'That line was in your report ' + r.count + ' times, and each copy was withdrawn. ' : '') + said + ' ' + fbs.WITHDRAW_REACH + kept);
     return { code: 0 };
   },
 

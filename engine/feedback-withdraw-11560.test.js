@@ -25,7 +25,7 @@ test('the one line that starts with the words is replaced by a marker; the rest 
   fb.write('Slow start today.\n- the person said keep this private: the client name\n- the rest is fine', { from: 'leo', date: DAY });
   assert.ok(raw(DAY).includes('the client name'), 'CONTROL: the line is there before');
   const r = fb.withdraw('Leo', 'the person said keep', DAY, NOW);
-  assert.deepEqual(r, { ok: true, path: fb.pathFor(DAY), date: DAY, count: 1 });
+  assert.deepEqual(r, { ok: true, path: fb.pathFor(DAY), date: DAY, count: 1, kept: 0 });
   assert.ok(!raw(DAY).includes('the client name'), 'the words are gone from the file');
   assert.equal(mine('leo'), 'Slow start today.\n- (a line was withdrawn by the agent, 2026-11-22 15:40 UTC)\n- the rest is fine');
   assert.equal(mine('mara'), 'mara saw a bug\n- the person said keep this private', 'another writer\'s line of the same words is untouched');
