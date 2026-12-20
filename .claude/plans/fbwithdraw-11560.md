@@ -60,6 +60,16 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - With sending off, the withdrawal is still recorded, so switching it back on sends it after the short wait.
 - Mutations: each of the three goes red alone.
 
+## Iteration 3 (review)
+- The hourly check itself, at the day change, now puts yesterday's pending withdrawal on the retried queue before any
+  send (before, it sent once directly and a failure left the mark stranded). Test drives `sweepTick` with a failing
+  first try; the mutation goes red.
+- `held` says a send was started, not that a report went (the last attempt may have failed).
+- With sending off, today's answer says the changed report goes on a later hourly check once it is switched back on.
+- An earlier day with no send record says reports from before that record kept are not listed.
+- The usage says the first few words are enough, so the agent need not retype what it is withdrawing.
+- Not done: CRLF reports keep a mixed ending on the replaced line (harmless; reports are written LF here).
+
 ## Rejected
 
 - Matching by line number: the agent does not see numbers in `feedback show`, and a number goes stale between reading

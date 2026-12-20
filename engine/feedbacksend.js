@@ -595,8 +595,11 @@ function sweepTick(now) {
     const st = read();
     // kosmos#8900 review 2: a queued yesterday is sent by drainCorrections alone, so it never goes twice.
     if (st.ok && st.sent === prev && !(st.pending || []).some((x) => x.date === prev)) {
+      // kosmos#11560: yesterday's pending withdrawal goes on the correction queue (retried, drained below), not on one try.
+      if (st.on && st.withdrawn === prev && queueCorrection(prev, t).ok) write((cur) => (cur.withdrawn === prev ? { withdrawn: null } : null));
       const body = feedback.readBody(prev);
-      if (body != null && bodyHash(body) !== st.sentHash) sendDailyOnce(prev, t);
+      const queued = (read().pending || []).some((x) => x.date === prev);
+      if (!queued && body != null && bodyHash(body) !== st.sentHash) sendDailyOnce(prev, t);
     }
     sendDailyOnce(feedback.dateKey(n), t);
     drainCorrections(t);   // kosmos#8900
@@ -869,12 +872,12 @@ const W_LATER = ' Kosmos sends it on a later hourly check while it is running, u
 const WITHDRAW_MESSAGES = Object.freeze({
   sent: W_HEAD + ' and sent the changed report to the Kosmos team (installkosmos.com), where it takes the place of the copy they had for today.',
   already: W_HEAD + ' on this computer. Nothing new was sent just now.',
-  off: W_HEAD + ' on this computer. Sending feedback to the Kosmos team is switched off (Settings, Automation), so nothing was sent.' + W_STILL,
+  off: W_HEAD + ' on this computer. Sending feedback to the Kosmos team is switched off (Settings, Automation), so nothing was sent. If sending is switched back on, the changed report goes on a later hourly check.' + W_STILL,
   unreadable: W_HEAD + ' on this computer. Kosmos could not read its feedback-sending setting, so it did not send the changed report.' + W_STILL,
   none: W_HEAD + ' on this computer.',
   failed: W_HEAD + ' on this computer, but Kosmos could not confirm the changed report reached the Kosmos team just now.' + W_LATER,
   soon: W_HEAD + ' on this computer. A send started less than a minute ago has not been confirmed yet.' + W_LATER,
-  held: W_HEAD + ' on this computer. A report went to the Kosmos team less than ten minutes ago.' + W_LATER,
+  held: W_HEAD + ' on this computer. A send of today\'s report was started less than ten minutes ago.' + W_LATER,
   unsent: W_HEAD + ' on this computer, but the changed report could not be sent: Kosmos could not record the send.' + W_STILL,
   blocked: W_HEAD + ' on this computer. Not sent: this is a test run (or its data is in a temporary folder).' + W_STILL,
 });
@@ -901,7 +904,7 @@ function earlierDay(date, now, lead, thing, still, until) {
   try { q = queueCorrection(date, now); } catch { q = { ok: false }; }
   // Review 3: "no record", not "not sent": a file written before `offered` existed knows only the record's own day.
   if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this ' + thing + ' stays on this computer.' + end;
-  if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this ' + thing + ' stays on this computer.';
+  if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this ' + thing + ' stays on this computer.' + (still ? ' Reports sent before Kosmos kept that record are not listed: if a copy of that day\'s report reached the Kosmos team then, it still has the line.' : '');
   if (!q || !q.ok) return head + 'Kosmos could not record it to be sent, so this ' + thing + ' stays on this computer.' + end;
   return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (tried up to three times; switching sending off cancels it), with home paths and the names and keys Kosmos recognises taken out first.' + (until ? ' ' + until : '');
 }
