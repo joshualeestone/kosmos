@@ -1,5 +1,6 @@
 package io.kosmos.app.chat
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -57,6 +58,27 @@ class GifPreviewKeptTest {
         assertEquals("the screen made again has its own previewer", 2, made.size)
         assertEquals("high five", made[1].state.value?.preview?.words)
         assertEquals("it searched again for the same words", 2, searched.size)
+    }
+
+    /** The room's host closes its previewer when the screen goes (DisposableEffect before KeepGifPreview): the words are
+     *  saved before that close can clear them, so the preview still comes back. */
+    @Test fun aPreviewClosedAsTheScreenGoesStillComesBack() {
+        val restore = StateRestorationTester(rule)
+        restore.setContent {
+            val p = remember { previewer() }
+            DisposableEffect(p) { onDispose { p.close() } }
+            KeepGifPreview(p, "room|website")
+        }
+        rule.waitForIdle()
+        rule.runOnIdle { made[0].open("party") }
+        rule.waitForIdle()
+
+        restore.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+
+        assertEquals(2, made.size)
+        assertNull("the old previewer was closed", made[0].state.value)
+        assertEquals("party", made[1].state.value?.preview?.words)
     }
 
     @Test fun aPreviewThatWentStaysGoneWhenTheScreenIsMadeAgain() {

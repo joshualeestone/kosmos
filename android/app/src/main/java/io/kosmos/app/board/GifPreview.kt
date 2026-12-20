@@ -108,8 +108,7 @@ class GifPreviewer<T>(
      * Send: copies the GIF into the conversation's attachments, then hands the copy to [post] (the composer's own send,
      * which shows it like any message the person sends) and closes. [blocked] is asked before the copy and again after
      * it: true keeps the preview, with its copy, to send again. [post] answers at once: null when the composer took it,
-     * or the line saying why not (Gifs.chatRefusal, Gifs.roomRefusal), which keeps the preview and its copy, so a GIF
-     * is never dropped with nothing said.
+     * or the line saying why not (Gifs.chatRefusal, Gifs.roomRefusal), which keeps the preview and its copy.
      */
     fun send(blocked: () -> Boolean, post: (attachment: String, text: String) -> String?) {
         val start = _state.value ?: return
