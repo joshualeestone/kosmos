@@ -18,15 +18,19 @@ const assert = require('node:assert/strict');
 const rem = require('./reminders');
 test.after(() => { fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
+// Node applies a TZ set at runtime on macOS and Linux; nothing here proves it on Windows, so there the file skips
+// when the zone did not take, rather than failing for a reason that is not the code's.
+const PINNED = new Date('2027-01-15T12:00:00Z').getTimezoneOffset() === 360 && new Date('2027-07-15T12:00:00Z').getTimezoneOffset() === 300;
+const SKIP = process.platform === 'win32' && !PINNED ? 'TZ set at runtime did not take on this Windows Node' : false;
 const MAR = Date.parse('2027-03-01T12:00:00Z');
 const OCT = Date.parse('2026-10-20T12:00:00Z');
 
-test('#11608: the zone is the one this file pinned (CONTROL: the other tests mean nothing without it)', () => {
+test('#11608: the zone is the one this file pinned (CONTROL: the other tests mean nothing without it)', { skip: SKIP }, () => {
   assert.equal(new Date('2027-01-15T12:00:00Z').getTimezoneOffset(), 360);
   assert.equal(new Date('2027-07-15T12:00:00Z').getTimezoneOffset(), 300);
 });
 
-test('#11608: a time the clock skips (2:30 the night it goes forward) is refused in words, not moved', () => {
+test('#11608: a time the clock skips (2:30 the night it goes forward) is refused in words, not moved', { skip: SKIP }, () => {
   const d = rem.dueOf({ at: '2027-03-14T02:30' }, MAR);
   assert.equal(d.ok, false);
   assert.match(d.because, /clock skips it/);
@@ -37,7 +41,7 @@ test('#11608: a time the clock skips (2:30 the night it goes forward) is refused
   assert.match(after.zoneAssumed, /UTC-05:00$/);
 });
 
-test('#11608: a time the clock passes twice (1:30 the night it goes back) is the first, and the reply names that offset', () => {
+test('#11608: a time the clock passes twice (1:30 the night it goes back) is the first, and the reply names that offset', { skip: SKIP }, () => {
   const d = rem.dueOf({ at: '2026-11-01T01:30' }, OCT);
   assert.equal(d.ok, true);
   assert.equal(d.at, '2026-11-01T06:30:00.000Z');
