@@ -13,6 +13,10 @@ a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) alread
   - the holder's own mark: "You marked it built (when), so this is about what it was waiting for, not about doing the
     work again.";
   - a mark that frees everyone (builtFreesAll): it covers everyone on it, with the same "what it was waiting for" clause;
+  - for those two, when done-when checks are not reported met, the count of them in place of "not about doing the work
+    again" (a mark can stand with a note of what is left);
+  - the borrowed sentence leaves out "and Kosmos stops nudging you about it" (markedLine's forWake), which is about the
+    idle nudge, not the wake. That is the only difference, and a test holds it to that.
   - nothing for no mark or a repeating task; for a colleague's or an unnamed mark, nothing when the holder has no open
     part of its own (the agent that set the wake, told when nobody holds a part). The own-mark and everyone sentences
     do not depend on a part.
@@ -23,7 +27,7 @@ a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) alread
 ## Tests
 engine/taskwake-built-11569.test.js: a colleague's mark gives the idle nudge's exact sentence for the same holder (and
 the nudge itself carries it, as a control); the holder's own mark; no mark (control); a repeating task, no snapshot, a
-holder with no part; the person's mark (covers everyone); an unnamed mark (the nudge's words); an unreadable record; nobody holding a part, a colleague's mark, the setter told (the no-part guard's own case). Mutations: the call removed, the own-mark branch removed, the no-part guard removed, the repeat
+holder with no part; the person's mark (covers everyone); an unnamed mark (the nudge's words); an unreadable record; the setter's own mark with two open checks and no part; nobody holding a part, a colleague's mark, the setter told (the no-part guard's own case). Mutations: the call removed, the own-mark branch removed, the no-part guard removed, the repeat
 guard removed, the everyone branch removed, the catch removed, the task made enumerable; each reds. All 33 test files
 naming agentnudge or taskwake pass (659).
 
@@ -39,5 +43,3 @@ turns up, it should call markedLine too.
 ## Review notes
 - A holder with two open parts gets the facts for its first one; the idle nudge writes one line per part. Rare, and
   one wake line per task is what the wake sends.
-- Borrowing the nudge's sentence brings "Kosmos stops nudging you about it": true of the idle nudge, which a holder's
-  own mark ends. Kept, so the two lines stay one wording.

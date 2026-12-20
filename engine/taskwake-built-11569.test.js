@@ -71,9 +71,11 @@ test('#11569 a colleague\'s mark: the wake line says it, in the idle nudge\'s ex
   assert.match(line.text, /that mark covers only bo/);
   const part = nudge.openParts('ann', only(p)).find((x) => x.n === n);
   assert.ok(part && part.marked, 'fixture: the idle nudge sees the mark for ann');
-  const words = nudge.markedLine(part.marked, p.id, n);
+  const words = nudge.markedLine(part.marked, p.id, n, { forWake: true });
   assert.ok(words && line.text.includes(words), 'the same sentence as the idle nudge:\n' + line.text + '\n' + words);
-  assert.ok(nudge.nudgeText(part).includes(words), 'CONTROL: the idle nudge carries that sentence itself');
+  assert.ok(nudge.nudgeText(part).includes(nudge.markedLine(part.marked, p.id, n)), 'CONTROL: the idle nudge carries the sentence itself');
+  assert.equal(nudge.markedLine(part.marked, p.id, n).replace(' and Kosmos stops nudging you about it', ''), words, 'they differ only by the idle nudge\'s promise');
+  assert.doesNotMatch(line.text, /stops nudging/, 'the wake does not promise what the idle nudge does');
 });
 
 test('#11569 the holder\'s own mark says so; no mark says nothing', () => {
@@ -107,7 +109,7 @@ test('#11569 the person\'s mark covers everyone; an unnamed mark covers nobody, 
   const said = told(nobody.p).text;
   assert.match(said, /the mark carries no name, so it covers nobody/);
   const part = nudge.openParts('ann', only(nobody.p)).find((x) => x.n === nobody.n);
-  assert.ok(said.includes(nudge.markedLine(part.marked, nobody.p.id, nobody.n)), 'the same sentence as the idle nudge');
+  assert.ok(said.includes(nudge.markedLine(part.marked, nobody.p.id, nobody.n, { forWake: true })), 'the same sentence as the idle nudge');
 });
 
 test('#11569 nobody holds a part: the setter told is not sent the colleague-mark sentence it has no part for', () => {
@@ -122,6 +124,21 @@ test('#11569 nobody holds a part: the setter told is not sent the colleague-mark
   assert.deepEqual(item.holders, ['ann'], 'fixture: the setter is the one told');
   assert.ok(item.task.builtAt && (item.task.builtWho || []).includes('bo'), 'fixture: bo marked it');
   assert.doesNotMatch(taskwake.tellText(item, null, 'ann'), /marked built/);
+});
+
+test('#11569 the setter told when nobody holds a part still hears its own mark; open checks are named, not called done', () => {
+  const p = projects.create({ name: 'OwnUnheld' });
+  for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
+  const t = tasks.create(p.id, { sentence: 'Watch the courier', doneWhen: ['the courier confirms', 'the invoice is filed'] });
+  assert.equal((tasks.byNumber(only(p)[0], t.number).doneWhen || []).length, 2, 'fixture: two checks');
+  tasks.setBuilt(p.id, t.number, { by: 'ann', note: 'sent; invoice left' });
+  tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+  tasks.saveWakeMet(p.id, t.number, tasks.byNumber(only(p)[0], t.number).wake.setAt, { at: new Date().toISOString(), words: 'the time came' });
+  const item = taskwake.owed(only(p)).find((x) => x.n === t.number);
+  assert.deepEqual(item.holders, ['ann'], 'fixture: nobody holds a part, so the setter is told');
+  const text = taskwake.tellText(item, null, 'ann');
+  assert.match(text, /You marked it built \([^)]+\)\. 2 of its done-when checks are not yet reported met\./);
+  assert.doesNotMatch(text, /not about doing the work again/, 'checks are open, so the work is not called done');
 });
 
 test('#11569 a record the mark facts cannot read drops only the sentence, never the reminder', () => {
