@@ -122,12 +122,16 @@ test('#11611: the list both CLIs read says null for not shown yet, then the time
     assert.ok(row, q + ': the held task is listed');
     assert.ok(Object.prototype.hasOwnProperty.call(row, 'onHoldShownAt'), q + ': the key is there');
     assert.equal(row.onHoldShownAt, null, q + ': not shown yet');
+    if (!q.includes('order=')) assert.match(tasklist.showLines({ tasks: rows }, b.forYou, b.id).lines.join('\n'), /its question not shown on the person's screen yet/, 'task show says not yet');
     const parked = rows.find((x) => x.number === b.parked);
     assert.ok(parked && !Object.prototype.hasOwnProperty.call(parked, 'onHoldShownAt'), q + ': an ordinary hold carries none');
   }
   const at = JSON.parse((await shown(b.id, b.forYou)).text).shownAt;
   const body = await listed('project=' + encodeURIComponent(b.id) + '&order=state&state=held');
   assert.equal(body.tasks.find((x) => x.number === b.forYou).onHoldShownAt, at);
+  // task show: both CLIs read GET /api/tasks?project=<id> and print showLines from it.
+  const plain = await listed('project=' + encodeURIComponent(b.id));
+  assert.match(tasklist.showLines(plain, b.forYou, b.id).lines.join('\n'), /its question shown on the person's screen at /);
   // And what the CLIs print from it (engine/tasklist.js: one copy for both).
   const compact = tasklist.compactLines(body, 'blocked', b.id).lines.join('\n');
   assert.match(compact, /its question shown on the person's screen at \d{4}-\d{2}-\d{2} \d{2}:\d{2}\)/);

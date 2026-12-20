@@ -113,7 +113,16 @@ test('a server error or a lost request is tried once more, then left', async () 
   assert.equal(holdShownSweep(), 1, 'the retry'); await tick();
   assert.equal(holdShownSweep(), 0, 'then left');
   assert.equal(posts.length, 2);
-  // A refusal (409: no longer waiting on the person) is an answer: never sent again.
+  // 403 (not taken as the screen) and 400 are failures too: tried once more, then left.
+  for (const status of [403, 400]) {
+    const c = load();
+    c.ctx.answer = { status, text: () => Promise.resolve('') };
+    c.el('p1#6', 'q');
+    c.holdShownSweep(); await tick();
+    assert.equal(c.holdShownSweep(), 1, status + ': the retry'); await tick();
+    assert.equal(c.holdShownSweep(Date.now() + 120000), 0, status + ': then left, even after the minute');
+  }
+  // A refusal (409: no longer waiting on the person) is an answer: not sent again within the minute.
   const b = load();
   b.ctx.answer = { status: 409, text: () => Promise.resolve('') };
   b.el('p1#5', 'q');
