@@ -289,6 +289,8 @@ fun ChatScreen(
     var sentWhileSearching by rememberSaveable(session) { mutableStateOf(false) }
     var searchFocus by remember { mutableIntStateOf(0) }
     val searching = ChatSearch.searching(query)
+    // Read when a GIF's post goes out, after its copy, not when Send was pressed: the search may have changed meanwhile.
+    val searchingNow = androidx.compose.runtime.rememberUpdatedState(searching)
     val searchMode = searchOpen || searching
     val putSearchAway = { query = ""; searchOpen = false; sentWhileSearching = false }
     // Android Back puts the search away before it closes the chat: this handler is composed after ChatHost's own
@@ -416,7 +418,7 @@ fun ChatScreen(
             gif, GifColors(card = p.card, edge = p.separator, primary = p.primary, secondary = p.secondary, accent = p.send, onAccent = p.ground),
             // Whether it went is the chat's own answer at the tap (ChatPoller.queue), so nothing is asked beforehand.
             // Sent while searching, the new bubble can be filtered out, so it gets the search's line as a typed send does.
-            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text).also { if (ChatSearch.gifSentWhileSearching(searching, it)) sentWhileSearching = true } } },
+            onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text).also { if (ChatSearch.gifSentWhileSearching(searchingNow.value, it)) sentWhileSearching = true } } },
             onCancelled = { runCatching { field.requestFocus() } },
         )
         Composer(

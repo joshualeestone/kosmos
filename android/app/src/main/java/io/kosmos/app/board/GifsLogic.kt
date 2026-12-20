@@ -35,6 +35,8 @@ object Gifs {
     const val didNotLoad = "That GIF did not load. Shuffle for another, or Cancel."
     const val searchFailed = "Could not search for a GIF. Try again in a moment."
     const val sendFailed = "Could not send that GIF. Try again."
+    /** Android's own line, not the desktop's: the desktop's room composer returns without a word while a post is out
+     *  (PJ_POSTING). The preview's Send already refuses then (roomRefusal), so this only guards a direct submit. */
     const val roomBusy = "A post is still on its way, so the GIF was not posted."
 
     fun showing(words: String) = "Showing a GIF for \"$words\". Send, Shuffle or Cancel."

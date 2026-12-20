@@ -10,7 +10,7 @@ Josh typed `/giphy test` in a phone chat on 2026-12-18 at 11:49, and it went out
 ## Shared choices with iPhone
 These are written on the card (issue comment 7848825668) so PigeonPete can match them or say where iPhone differs:
 - Both composers.
-- The desktop's words, verbatim.
+- The desktop's words, verbatim, except `Gifs.roomBusy`: the desktop says nothing when a room post is already out, and Android guards that path with its own line.
 - The command counts only as the exact first word, in any case.
 - With no words or too many words, the box keeps what was typed.
 - Shuffle wraps to the first result after offset 49.
@@ -40,7 +40,7 @@ These are written on the card (issue comment 7848825668) so PigeonPete can match
 - The room post gets `attachments` too.
   - `Rooms.postRequest`, `RoomsPoller.post` and `submit` carry them.
   - When a GIF post does not go, its line is never handed back into the box: the words are the board's line for the GIF, not words the person typed.
-  - The box line ends "To send a GIF again, type /giphy again.", which is the desktop's verdict.
+  - When the post is refused, the box line ends "To send a GIF again, type /giphy again.", which is the desktop's verdict. An unsure post gets no ending, since it may be in the room already.
 - Hosts: `ChatHost` and `RoomsHost` each make one previewer per conversation, through the same cookie and `UrlBoardNet` the link-preview pictures use.
 
 ## Not in this branch

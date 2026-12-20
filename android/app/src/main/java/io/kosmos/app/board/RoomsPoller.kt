@@ -483,7 +483,8 @@ class RoomsPoller(
     suspend fun submit(mac: String, project: String, words: String, attachments: List<String> = emptyList()) {
         if (words.isBlank()) return
         // kosmos#11478: a /giphy GIF's words are the board's line for it, not words the person typed: they never go back
-        // into the box, and a GIF that did not go says how to send one again (the desktop's verdict).
+        // into the box, and a GIF that was refused says how to send one again (the desktop's verdict, not when unsure:
+        // it may be in the room already).
         val gif = attachments.isNotEmpty()
         val back = { p: String, w: String -> if (!gif) giveBack(p, w) }
         // One post at a time per room: words sent meanwhile go back into the box (if empty), never dropped.
@@ -536,7 +537,7 @@ class RoomsPoller(
             is Rooms.PostResult.Posted -> result.note   // a held agent counts as placed: nothing said (#11466 ruling)
             is Rooms.PostResult.Refused -> Rooms.postLine(result)
             Rooms.PostResult.Unsure -> if (shown) null else Rooms.unsureLine
-        }?.let { if (gif && result !is Rooms.PostResult.Posted) Gifs.againLine(it) else it }
+        }?.let { if (gif && result is Rooms.PostResult.Refused) Gifs.againLine(it) else it }
         setBox(project, Box(line = line))
         if (result == Rooms.PostResult.Unsure && !shown) wake()   // read now: it may be in the room already
     }
