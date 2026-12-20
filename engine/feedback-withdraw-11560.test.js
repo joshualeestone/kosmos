@@ -79,3 +79,12 @@ test('#11560 a line that is exactly the words given is singled out beside a long
   fb.write('alpha one\nalpha two', { from: 'mia', date: DAY });
   assert.equal(fb.withdraw('mia', 'alpha', DAY, NOW).why, 'many', 'CONTROL: different lines with the same start are still refused');
 });
+
+test('#11560 two copies of the exact line beside a longer one: both copies go, the longer line stays', () => {
+  fresh();
+  fb.write('secret\nsecret\nsecret plus more', { from: 'leo', date: DAY });
+  const r = fb.withdraw('leo', 'secret', DAY, NOW);
+  assert.equal(r.ok, true); assert.equal(r.count, 2);
+  assert.match(mine('leo'), /\nsecret plus more$/);
+  assert.ok(!/^secret$/m.test(mine('leo')), 'no bare copy is left');
+});
