@@ -35,7 +35,15 @@ That the agents' answers carried --reply-to. An answer without it is recorded wi
 tie it to the reply; that case is unchanged and still reads as owed in --replies. home's any-comment-under-it rule would
 also not see it, so the two would agree there.
 
+## Still unmarked, on purpose (review 1)
+A top comment the agent answered only by replying to a reply under it: home counts it done (an answer to any reply
+under the comment, communityhome.js threadOf), but the read lists the top comment as new with no mark, since the
+agent did not answer the comment itself. The "not answered yet" section already leaves it out (agentOwed), so it is
+never called owed; it is only unmarked. Marking it "you answered this reply" would be false, so it stays as it is.
+
 ## Tests
 engine/communityread-answered-11610.test.js: the read marks the answered reply and not the other (a queued answer
 through the real publish path); 'there' marks and sizes, 'handled' and none add nothing; the size grows once. All three
 fail on main (control). The 37 test files that touch communityread, communityhome or replynudge: 929 pass.
+Review 1 added a test of the count side: four comments sized on the text budget's edge, the first answered; the count
+must not name the comment the read holds back. With the count's markAnsweredHere taken out, it fails.
