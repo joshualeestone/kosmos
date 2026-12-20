@@ -72,6 +72,43 @@ final class MarketplaceUITests: XCTestCase {
                           "\(screen): the \"\(title)\" title is not on the bar's row beside \(first.label) (a large title, which the solid bar hides at rest)")
     }
 
+    /// The darkest and the brightest pixel inside the bar's title, 0 to 1 (Mona Lisa m17015). Run 50555274785 drew the title
+    /// near-white on the light bar after a scroll; it is ink on light and light on dark, so light's darkest pixel is dark and
+    /// dark's brightest pixel is bright, at rest and while the page scrolls.
+    private func assertTitleInk(_ app: XCUIApplication, _ title: String, dark: Bool, _ screen: String) {
+        let text = app.navigationBars[title].staticTexts[title].firstMatch
+        XCTAssertTrue(text.exists, "\(screen): the top bar does not show \"\(title)\"")
+        let image = app.screenshot().image
+        guard let whole = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return XCTFail("\(screen): the picture could not be read") }
+        let f = text.frame, k = image.scale
+        let box = CGRect(x: f.minX * k, y: f.minY * k, width: f.width * k, height: f.height * k).integral
+            .intersection(CGRect(x: 0, y: 0, width: whole.width, height: whole.height))
+        guard !box.isEmpty, let cg = whole.cropping(to: box) else { return XCTFail("\(screen): the title \(f) is not on the picture") }
+        let w = cg.width, h = cg.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return XCTFail("\(screen): the title could not be read") }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var lo: CGFloat = 1, hi: CGFloat = 0
+        for i in 0..<(w * h) {
+            let l = (0.2126 * CGFloat(px[i * 4]) + 0.7152 * CGFloat(px[i * 4 + 1]) + 0.0722 * CGFloat(px[i * 4 + 2])) / 255
+            lo = min(lo, l); hi = max(hi, l)
+        }
+        if dark { XCTAssertGreaterThan(hi, 0.65, "\(screen): the \"\(title)\" title is not light on the dark bar (brightest \(hi))") }
+        else { XCTAssertLessThan(lo, 0.35, "\(screen): the \"\(title)\" title is not dark on the light bar (darkest \(lo))") }
+    }
+
+    /// Waits until the row stops moving: two reads of its frame a quarter second apart agree, for up to 5 seconds.
+    private func waitForScrollToStop(_ row: XCUIElement) {
+        var last = row.frame
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.25)
+            let now = row.frame
+            if now == last { return }
+            last = now
+        }
+    }
+
     func testTheMarketplaceShowsBothSidesAndAnAgentsPage() {
         XCTAssertTrue(FileManager.default.fileExists(atPath: webDir + "/market-layout.json"), "no layout file at \(webDir)")
         for dark in [false, true] {
@@ -84,13 +121,20 @@ final class MarketplaceUITests: XCTestCase {
             noModule(app, "\(look) Teams")
             assertTitleInBar(app, "New agent", "\(look) Teams")
             shot(app, "teams-" + look)
+            assertTitleInk(app, "New agent", dark: dark, "\(look) Teams")
             // Splinter (12-19): the page's foot, Build my own team (and Build a swarm, on a board with swarms), then Import.
             let importRow = app.buttons["market-import"]
             for _ in 0..<8 where !(importRow.exists && importRow.frame.maxY < app.frame.maxY - 40) { app.swipeUp() }
             XCTAssertTrue(importRow.exists && importRow.frame.maxY < app.frame.maxY - 40, "\(look): Import existing agent is not on the page")
             let buildRow = app.buttons["market-build-team"]
             XCTAssertLessThan(buildRow.frame.minY, importRow.frame.minY, "\(look): Import is not under Build my own team")
+            // Mona Lisa (m17015): two pictures of the foot, one straight after the last swipe and one once the page has
+            // stopped, and the title is drawn in its own colour in both.
             shot(app, "foot-" + look)
+            assertTitleInk(app, "New agent", dark: dark, "\(look) foot, just after the swipe")
+            waitForScrollToStop(importRow)
+            shot(app, "foot-settled-" + look)
+            assertTitleInk(app, "New agent", dark: dark, "\(look) foot, once the page stopped")
             app.terminate()
 
             app = launch("marketsingle", dark: dark)
@@ -99,6 +143,7 @@ final class MarketplaceUITests: XCTestCase {
             noModule(app, "\(look) Single agents")
             assertTitleInBar(app, "New agent", "\(look) Single agents")
             shot(app, "single-" + look)
+            assertTitleInk(app, "New agent", dark: dark, "\(look) Single agents")
             app.terminate()
 
             app = launch("marketfinance", dark: dark)
@@ -108,6 +153,7 @@ final class MarketplaceUITests: XCTestCase {
             assertTitleInBar(app, "Finance", "\(look) Finance")
             assertTheme(app, dark: dark, "\(look) Finance")
             shot(app, "finance-" + look)
+            assertTitleInk(app, "Finance", dark: dark, "\(look) Finance")
             app.terminate()
 
             // Mona Lisa (m16854): Add skips the old role screen, so the role's caution shows on its page, before Add.
