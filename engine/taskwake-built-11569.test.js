@@ -93,7 +93,6 @@ test('#11569 a repeating task, or a tell with no task snapshot, adds nothing', (
   assert.ok(taskwake.tellText(item, null, 'ann').includes('marked built by bo'), 'CONTROL');
   assert.doesNotMatch(taskwake.tellText({ ...item, task: undefined }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText({ ...item, task: { ...item.task, repeat: { every: 'day' } } }, null, 'ann'), /marked built/);
-  assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no part (on this two-holder task the shared facts throw and are caught; the guard\'s own case is the Unheld test)');
   assert.doesNotMatch(taskwake.tellText(item, null), /marked built/, 'no card and no holder named: nobody to say it about');
 });
 
@@ -112,7 +111,7 @@ test('#11569 the person\'s mark covers everyone; an unnamed mark covers nobody, 
   assert.ok(said.includes(nudge.markedLine(part.marked, nobody.p.id, nobody.n, { forWake: true })), 'the same sentence as the idle nudge');
 });
 
-test('#11569 nobody holds a part: the setter told is not sent the colleague-mark sentence it has no part for', () => {
+test('#11569 nobody holds a part: the setter told hears who marked it, not the sentence about a part it does not have', () => {
   const p = projects.create({ name: 'Unheld' });
   for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
   const t = tasks.create(p.id, { sentence: 'Watch the venue reply' });
@@ -123,7 +122,9 @@ test('#11569 nobody holds a part: the setter told is not sent the colleague-mark
   const item = taskwake.owed(only(p)).find((x) => x.n === t.number);
   assert.deepEqual(item.holders, ['ann'], 'fixture: the setter is the one told');
   assert.ok(item.task.builtAt && (item.task.builtWho || []).includes('bo'), 'fixture: bo marked it');
-  assert.doesNotMatch(taskwake.tellText(item, null, 'ann'), /marked built/);
+  const text = taskwake.tellText(item, null, 'ann');
+  assert.match(text, /It is already marked built by bo \([^)]+\), so this is about why the wake was set, not about doing the work again\./);
+  assert.doesNotMatch(text, /your own part|mark it yourself/);
 });
 
 test('#11569 the setter told when nobody holds a part still hears its own mark; open checks are named, not called done', () => {
