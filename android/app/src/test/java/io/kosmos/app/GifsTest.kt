@@ -251,7 +251,7 @@ class GifsTest {
         val g = previewer(b)
         g.open("w")
         val posted = mutableListOf<Pair<String, String>>()
-        g.send({ false }) { id, text -> posted += id to text; true }
+        g.send({ false }) { id, text -> posted += id to text; null }
         assertEquals(listOf("f00d" to "GIF: w (Powered by GIPHY)"), posted)
         assertNull("the preview is gone once sent", g.state.value)
         assertEquals("https://studio.kosmosplus.com/api/agent/dana/gif", b.asked[1].url)
