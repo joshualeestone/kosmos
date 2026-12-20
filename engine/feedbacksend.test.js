@@ -978,6 +978,17 @@ test('#11560 a queued withdrawal cancelled by switching sending off goes again o
   assert.equal(feedbacksend.read().withdrawn, null);
 });
 
+test('#11560 a withdrawal whose changed report already reached the team leaves no mark behind', async () => {
+  feedbacksend.setOn(true);
+  feedbacksend.setSender(() => Promise.resolve({ ok: true }));
+  feedback.write('v1\nsecret', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000)).state, 'sent');
+  feedback.write('v1\n(a line was withdrawn by the agent, 2026-09-04 04:00 UTC)', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 4 * 3600000)).state, 'sent', 'the hourly send delivers it first');
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 4 * 3600000 + MIN, { withdrawn: true })).state, 'already');
+  assert.equal(feedbacksend.read().withdrawn, null);
+});
+
 test('#11560 a send that finds the team already has the report clears the mark, so the 3 h wait is back', async () => {
   feedbacksend.setOn(true);
   feedbacksend.setSender(() => Promise.resolve({ ok: true }));

@@ -89,6 +89,13 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - The "one report per 10 minutes" bound holds once a version was delivered that day; before any delivery the existing
   1-minute retry floor applies, as it always has for writes.
 
+## Iteration 6 (review)
+- A withdrawal whose changed report the team already had (an hourly send got there first) left its day listed, because
+  the check read the state from before the day was listed. It now clears; test and mutation.
+- Known and accepted: the words given to `withdraw` are its arguments (and on the computer, an environment variable for
+  the board route), so another process can see them while it runs, and a shell may keep them in its history. The usage
+  says the first few words are enough, which keeps that to the line's start.
+
 ## Rejected
 
 - Matching by line number: the agent does not see numbers in `feedback show`, and a number goes stale between reading
