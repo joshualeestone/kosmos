@@ -137,7 +137,7 @@ function archPage({ reads }) {
   const ctx = vm.createContext({
     document: doc, PJ_CURRENT: 'p1', PJ_ROOM_QUERY: '', PJ_WIN_PAGE: 200, Number, Array, Map, Object, JSON, Promise,
     pjById: () => ({ id: 'p1', agents: [] }), pjRoomRow: (m) => '<div class="msg">' + m.text + '</div>',
-    threadAnchor: () => ({ mid: 'm-live' }), restoreThreadAnchor: (b, a) => restored.push(a),
+    threadAnchor: () => ({ mid: 'm-live' }), restoreThreadAnchor: (b, a) => restored.push(a), pinToBottom: (b) => { b.scrollTop = b.scrollHeight; },
     paintRoom: (body) => painted.push(body), pjRoomAnnounce: (t) => said.push(t), msgToast: (t) => toasts.push(t),
     pjWinMerge: (older, page) => older.concat(page),
     pjWinRead: (pid, n, cursor, archive) => { const r = reads.shift(); return typeof r === 'function' ? r({ pid, n, cursor, archive }) : r; },

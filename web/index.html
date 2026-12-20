@@ -49236,7 +49236,8 @@ function setThread(el, html, key) {
   let anchor = null;
   if (showedList) {
     el.__heldTop = el.scrollTop;
-    el.__heldAtBottom = threadAtBottom(el);
+    /* #11094: or the page has just put them there and a picture has grown since, before the scroll event of that. */
+    el.__heldAtBottom = threadAtBottom(el) || !!(el.__atOwnPin && el.__atOwnPin());
     /* #1926: only when scrolled back -- a reader at the floor is pinned there and
        needs no anchor. Captured BEFORE the write, while the old rows are still on
        screen to measure. */
@@ -49351,9 +49352,9 @@ function holdFloorOnResize(el) {
        the same late event, with the CONTENT grown instead of the box shrunk. One picture of a reply loads and the page
        pins the reader; the next takes its height before that pin's scroll event runs, so the event measured a gap nobody
        scrolled, marked the reader as gone, and the size observer left them there. So a scroll event that finds a reader
-       who was at the newest message exactly where the page last put them (__pinnedTop) is the page's own pin arriving
+       who was at the newest message still where the page last put them (__atOwnPin) is the page's own pin arriving
        late, and they are still there. A scroll of their own is at another place and is judged as before. */
-    const ownPin = el.__wasOnFloor !== false && el.scrollTop === el.__pinnedTop;
+    const ownPin = el.__atOwnPin();
     el.__wasOnFloor = el.clientHeight > 0 && (ownPin || (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK);
     /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again when the
        box moved since this hold last read or put it, or when the reader has just left the floor with no place read
@@ -49404,7 +49405,23 @@ function holdFloorOnResize(el) {
   };
   /* The pin is forgotten here: a repaint that put a reader back in the conversation (or in another agent's, in this same
      box) ends here, and must not be taken for the pin because it landed on the same number. */
-  el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pinnedTop = undefined; };
+  el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pin = null; };
+  /* Called right after every write that puts a reader at the newest message: where that was, as the scroll number and as
+     the message starting in view and its place on screen. Both, because they fail apart: a picture growing above the view
+     with the engine's scroll anchoring on changes the number and leaves the message where it was, and one growing in the
+     view can move the message and leaves the number. A reader's own scroll changes both. */
+  el.__notePin = () => { if (!el.clientHeight) return; el.__wasOnFloor = true; el.__pin = { top: el.scrollTop, row: readerAnchor() }; };
+  el.__atOwnPin = () => {
+    const pin = el.__pin;
+    if (!pin || el.__wasOnFloor === false || !el.clientHeight) return false;
+    if (el.scrollTop === pin.top) return true;
+    if (!pin.row) return false;
+    const rows = el.querySelectorAll('[data-mid]');
+    for (let i = 0; i < rows.length; i += 1) {
+      if (rows[i].getAttribute('data-mid') === pin.row.mid) return rows[i].offsetHeight > 0 && Math.abs(rows[i].offsetTop - el.scrollTop - pin.row.delta) < 1;
+    }
+    return false;
+  };
   const putReaderBack = () => {
     if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
     /* The box moved since the hold last read or put it, and the scroll event saying so has not run yet: the reader is
@@ -49452,7 +49469,7 @@ function holdFloorOnResize(el) {
       /* At the floor means within THREAD_BOTTOM_SLACK of it, as everywhere in this hold, so a reader that close is taken
          to the newest row as it grows. Written only when the floor moved away by a pixel or more: a write mid-scroll
          can stop a trackpad's momentum (review 1). */
-      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) { el.scrollTop = el.scrollHeight; el.__pinnedTop = el.scrollTop; }
+      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) { el.scrollTop = el.scrollHeight; el.__notePin(); }
       el.__wasOnFloor = true;
       return;
     }
@@ -49478,7 +49495,7 @@ function holdFloorOnResize(el) {
       return;
     }
     el.scrollTop = el.scrollHeight;
-    el.__pinnedTop = el.scrollTop;
+    el.__notePin();
     /* 🛑 AND ONCE MORE AFTER LAYOUT SETTLES, because the assignment above can
        measure a height that is still moving. This path had NO correction at
        all, which is the asymmetry Baron named: `pinToBottom` assigns and then
@@ -49501,7 +49518,7 @@ function holdFloorOnResize(el) {
       if (!el.clientHeight) return;
       if (el.__wasOnFloor === false) return;   // they moved; leave them
       el.scrollTop = el.scrollHeight;
-      el.__pinnedTop = el.scrollTop;
+      el.__notePin();
     });
   }).observe(el);
 }
@@ -49525,6 +49542,7 @@ function pinToBottom(el) {
      defect, re-entering through the code that fixes it. */
   if (!el.clientHeight) return;
   el.scrollTop = el.scrollHeight;
+  if (el.__notePin) el.__notePin();   // kosmos#11094: see the scroll listener in holdFloorOnResize
   /* Same reason as paintRoom's pin: this is a floor state we know now, rather
      than one the scroll event will confirm a task later. */
   el.__wasOnFloor = true;
@@ -49536,7 +49554,6 @@ function pinToBottom(el) {
      the moment somebody gives that box the other field. */
   const paint = el.__lastThread !== undefined ? el.__lastThread : el.__lastRoom;
   const pinnedAt = el.scrollTop;
-  el.__pinnedTop = pinnedAt;   // kosmos#11094: see the scroll listener in holdFloorOnResize
   el.querySelectorAll('img').forEach((img) => {
     if (img.complete) return;
     const again = () => {
@@ -49561,7 +49578,7 @@ function pinToBottom(el) {
          the RO's downward follow. Does not touch #3130's redesign markup. */
       if (el.__wasOnFloor === false || el.scrollTop < pinnedAt) return;   // the person scrolled away; leave them
       el.scrollTop = el.scrollHeight;
-      el.__pinnedTop = el.scrollTop;
+      if (el.__notePin) el.__notePin();
     };
     // `error` too: a broken picture also changes the height it occupies, and
     // leaving only `load` strands the reader on exactly the threads where
@@ -91777,6 +91794,7 @@ function paintArch() {
   // kosmos#7365 3b (Mona Lisa): no Archive older messages in the archive's own thread. Everything there is already
   // archived, so the link would read as "archive what?".
   box.innerHTML = start + (body || '<p class="fhint" style="margin:0;">Nothing in this room is archived now.</p>');
+  if (typeof box.__watchPictures === 'function') box.__watchPictures();   // #11094, as in paintThreadInto
   // The header above the thread moves its top, so the phone's fit (#7196) is measured again (review 3).
   if (typeof pjFitRoomPhone === 'function') pjFitRoomPhone();
 }
@@ -91828,7 +91846,7 @@ async function pjArchOpen(again) {
     return;
   }
   paintArch();
-  box.scrollTop = box.scrollHeight;
+  pinToBottom(box);   // #11094: the room's box, held as the room is while the archive's pictures load
   // The View archive button went with the old rows, so focus moves to the archive's own header (review 1).
   const back = document.getElementById('pj-arch-back');
   if (back) back.focus({ preventScroll: true });
@@ -94761,7 +94779,7 @@ function paintThreadInto(box, html, hasRows, queryChanged, filtering) {
      but that one is learned from the async `scroll` event and can be a task
      behind; here we are standing in front of the thing, so we ask it. */
   const onFloorBefore = box.clientHeight > 0
-    && (box.scrollHeight - box.scrollTop - box.clientHeight) <= THREAD_BOTTOM_SLACK;
+    && ((box.scrollHeight - box.scrollTop - box.clientHeight) <= THREAD_BOTTOM_SLACK || !!(box.__atOwnPin && box.__atOwnPin()));   // #11094, as in setThread
   /* ⚠️ AND THE FLOOR ANSWER IS REMEMBERED WITH IT, for the same reason and it is
      the less obvious half. A note is SHORTER THAN THE VIEWPORT, so the fresh
      measurement on a note reads scrollHeight - 0 - clientHeight <= slack, which
@@ -95179,7 +95197,7 @@ function pjFitRoomPhone() {
   if (room.style.getPropertyValue('--pj-room-fit') === fit + 'px') return;
   const atFloor = room.scrollHeight - room.scrollTop - room.clientHeight <= 8;
   room.style.setProperty('--pj-room-fit', fit + 'px');
-  if (atFloor) { room.scrollTop = room.scrollHeight; room.__pinnedTop = room.scrollTop; }   // recorded for holdFloorOnResize (#11094)
+  if (atFloor) { room.scrollTop = room.scrollHeight; if (room.__notePin) room.__notePin(); }   // recorded for holdFloorOnResize (#11094)
 }
 if (window.visualViewport) window.visualViewport.addEventListener('resize', pjFitRoomPhone);
 /* kosmos#7272: the room's header steps aside while the composer has focus with the keyboard up (the phone room CSS),
@@ -95529,7 +95547,7 @@ async function pjPostSend(attachment) {
      it on its way (review 1: otherwise it left with no sign). Not quiet: the person hears the view change. */
   if (typeof PJ_ARCH !== 'undefined' && pjArchShowing()) {
     PJ_ARCH.anchor = null; pjArchClose();
-    if (roomEl) { roomEl.scrollTop = roomEl.scrollHeight; roomEl.__pinnedTop = roomEl.scrollTop; }   // to the newest post, where this one lands
+    if (roomEl) { roomEl.scrollTop = roomEl.scrollHeight; if (roomEl.__notePin) roomEl.__notePin(); }   // to the newest post, where this one lands
   }
   /* Is the reader on the room's floor? Asked BEFORE anything changes height (the box refilling, a taller verdict pill),
      because afterwards the floor has already moved away from them. */
@@ -95542,9 +95560,9 @@ async function pjPostSend(attachment) {
     paintRoom(roomEl.__lastBody);
     if (!keepFloor) return;
     roomEl.scrollTop = roomEl.scrollHeight;
-    roomEl.__pinnedTop = roomEl.scrollTop;
+    if (roomEl.__notePin) roomEl.__notePin();
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => { if (roomEl.__wasOnFloor !== false) { roomEl.scrollTop = roomEl.scrollHeight; roomEl.__pinnedTop = roomEl.scrollTop; } });
+      requestAnimationFrame(() => { if (roomEl.__wasOnFloor !== false) { roomEl.scrollTop = roomEl.scrollHeight; if (roomEl.__notePin) roomEl.__notePin(); } });
     }
   };
   /* As the DM's tookBox / restoreUnsent (#4944): the words are in the room OR in the box, never both. The box

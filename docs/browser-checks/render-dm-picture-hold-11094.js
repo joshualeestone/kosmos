@@ -158,27 +158,42 @@ const srv = http.createServer((req, res) => {
       chk(floor.gap <= 4 && floor.shown === 3, '#11094 ' + tag + ': a reader at the newest message stays at it once the reply\'s pictures load', JSON.stringify(floor));
 
       /* The moment the arm above met by chance in the 0.8.68 cut: in one task, content grows, the page pins, and content
-         grows again, so the pin's scroll event finds a gap nobody scrolled. With `up`, the reader scrolls in it. */
-      const raced = (up) => page.evaluate(async (by) => {
-        const t = document.getElementById('d-dmthread'); pinToBottom(t);
+         grows again, so the pin's scroll event finds a gap nobody scrolled. `above`: a row above the view grows too (with
+         the engine's anchoring on, that moves the scroll number). `repaint`: a repaint lands before the event. `up`: the
+         reader scrolls up in that moment, by that many px. */
+      const raced = (id, opts) => page.evaluate(async ([boxId, o]) => {
+        const t = document.getElementById(boxId); pinToBottom(t);
         await new Promise((r) => setTimeout(r, 200));
-        const rows = t.querySelectorAll('[data-mid]'); const d = document.createElement('div'); rows[rows.length - 1].appendChild(d);
+        const add = (row) => { const d = document.createElement('div'); d.className = 'grown'; d.style.width = '1px'; row.appendChild(d); return d; };
+        const rows = [...t.querySelectorAll('[data-mid]')]; const top = t.getBoundingClientRect().top;
+        // At the top of its row, so the words above the new height stay put and the engine's anchoring has nothing to follow.
+        rows[rows.length - 1].style.alignItems = 'flex-start';
+        const last = add(rows[rows.length - 1]);
+        const over = o.above ? add(rows.filter((r) => r.getBoundingClientRect().bottom < top - 400).pop()) : null;
         const sizes = [t.scrollHeight];
-        d.style.height = '1500px'; pinToBottom(t); sizes.push(t.scrollHeight);
-        if (by) t.scrollTop -= by;
-        const put = t.scrollTop;
-        d.style.height = '1843px'; sizes.push(t.scrollHeight);
-        await new Promise((r) => setTimeout(r, 400));
-        const out = { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), moved: Math.round(t.scrollTop - put), grew: [sizes[1] - sizes[0], sizes[2] - sizes[1]] };
-        d.remove(); pinToBottom(t);
+        last.style.height = '1500px'; if (over) over.style.height = '1500px';
+        pinToBottom(t); sizes.push(t.scrollHeight);
+        if (o.up) t.scrollTop -= o.up;
+        last.style.height = '1843px'; if (over) over.style.height = '1843px';
+        sizes.push(t.scrollHeight);
+        if (o.repaint) { if (boxId === 'pj-room') paintThreadInto(t, t.innerHTML + '<!-- again -->', true, false, false); else setThread(t, t.innerHTML + '<p hidden>again</p>', t.__lastCount); }
+        await new Promise((r) => setTimeout(r, o.wait));
+        const out = { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), grew: sizes[2] - sizes[1] };
+        t.querySelectorAll('.grown').forEach((d) => { d.parentElement.style.alignItems = ''; d.remove(); }); pinToBottom(t);
         return out;
-      }, up);
-      const late = await raced(0);
-      chk(late.grew[0] > 0 && late.grew[1] === 343, 'CONTROL ' + tag + ': the content grew before the pin and again before its scroll event', JSON.stringify(late));
-      chk(late.gap <= 4, '#11094 ' + tag + ': content growing before the last pin\'s scroll event does not leave the reader above the newest message', JSON.stringify(late));
-      const own = await raced(120);
-      // Left where they are, or, with the engine's anchoring on, held by the engine on what they were reading (120 px back).
-      chk(anchoring ? own.gap === 120 && own.moved === 343 : own.gap === 463 && own.moved === 0, 'CONTROL ' + tag + ': a reader who scrolls up at that moment is not taken to the newest message', JSON.stringify(own));
+      }, [id, Object.assign({ wait: DELAY * 3 }, opts)]);
+      const race = async (id, where) => {
+        for (const [o, what] of [[{}, 'content growing'], [{ above: true }, 'content growing above the view and at the end'], [{ repaint: true }, 'content growing and a repaint']]) {
+          const r = await raced(id, o);
+          chk(r.grew === (o.above ? 686 : 343) && r.gap <= 4, '#11094 ' + tag + ': ' + where + what + ' before the last pin\'s scroll event does not leave the reader above the newest message', JSON.stringify(r));
+        }
+        for (const o of [{ up: 120 }, { up: 120, above: true }]) {
+          const r = await raced(id, o);
+          // Left where they are, or held by the engine on what they were reading; never nearer the end than they scrolled.
+          chk(r.gap >= 120, 'CONTROL ' + tag + ': ' + where + 'a reader who scrolls up at that moment is not taken to the newest message' + (o.above ? ', content growing above too' : ''), JSON.stringify(r));
+        }
+      };
+      await race('d-dmthread', '');
 
       // The same in a project room: real room rows, painted as paintRoom paints them.
       await page.addStyleTag({ content: '#pj-room { display: block !important; height: 500px !important; max-height: 500px !important; min-height: 0 !important; overflow-y: auto !important; flex: none !important; }'
@@ -216,6 +231,7 @@ const srv = http.createServer((req, res) => {
       await paintR(false); await page.waitForTimeout(DELAY * 3);
       const roomReply = await lookR(roomOn);
       chk(roomReply.at !== null && Math.abs(roomReply.at - roomParked.at) <= 2, '#11094 ' + tag + ': in the room, a post with pictures landing did not move them either', JSON.stringify([roomParked.at, roomReply.at]));
+      await race('pj-room', 'in the room, ');
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
       await page.close();
     }
