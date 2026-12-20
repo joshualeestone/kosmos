@@ -824,7 +824,7 @@ test('#11560 a withdrawal waits 10 min after the last send, not 3 h, and only it
   feedback.write('first version\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)', { date: '2026-09-04' });
   assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + MIN)).state, 'later', 'CONTROL: an ordinary change waits 3 h');
   assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 2 * MIN, { withdrawn: true })).state, 'held', 'inside 10 min: held, not POSTed');
-  assert.equal(feedbacksend.read().withdrawn, '2026-09-04', 'the withdrawal is recorded as pending');
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-09-04'], 'the withdrawal is recorded as pending');
   assert.equal(sent.length, 1);
   feedbacksend.sendDailyOnce('2026-09-04', 1000 + 9 * MIN); await settle();
   assert.equal(sent.length, 1, 'the hourly check also waits the 10 min');
@@ -861,7 +861,7 @@ test('#11560 a withdrawal made while a send was in flight stays pending after th
   const first = feedbacksend.sendNow('2026-09-04', 1000, { withdrawn: true });
   feedback.write('v1\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)\nline b', { date: '2026-09-04' });
   release(); assert.equal((await first).state, 'sent');
-  assert.equal(feedbacksend.read().withdrawn, '2026-09-04', 'the report on disk is not the one delivered');
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-09-04'], 'the report on disk is not the one delivered');
 });
 
 test('#11560 a withdrawal pending when the day moves on goes on the retried queue, not the one-try flush', async () => {
@@ -876,7 +876,7 @@ test('#11560 a withdrawal pending when the day moves on goes on the retried queu
   feedbacksend.sendDailyOnce('2026-09-05', Date.parse('2026-09-05T08:00:00Z')); await settle();
   const st = feedbacksend.read();
   assert.ok((st.pending || []).some((x) => x.date === '2026-09-04'), 'the withdrawn day is queued for the hourly drain, which retries');
-  assert.equal(st.withdrawn, null, 'and the queue now carries it');
+  assert.deepEqual(st.withdrawn, ['2026-09-04'], 'and it stays listed until it is delivered');
   assert.equal(sent.length, 2, 'only the new day went now; the queued day goes on the drain');
 });
 
@@ -894,10 +894,11 @@ test('#11560 the hourly check queues yesterday\'s pending withdrawal, so a faile
   feedbacksend.sweepTick(at('2026-10-11T08:00:00')); await settle();
   const st = feedbacksend.read();
   assert.ok((st.pending || []).some((x) => x.date === '2026-10-10'), 'yesterday is on the retried queue');
-  assert.equal(st.withdrawn, null);
+  assert.deepEqual(st.withdrawn, ['2026-10-10'], 'still listed: not delivered yet');
   ok = true; sent.length = 0;
   feedbacksend.sweepTick(at('2026-10-11T09:00:00')); await settle();
   assert.ok(sent.includes('2026-10-10'), 'the next hourly check sends it again');
+  assert.equal(feedbacksend.read().withdrawn, null, 'delivered from the queue: it leaves the list');
 });
 
 test('#11560 a mark left with sending off for days is queued at the first hourly check after it is switched on', async () => {
@@ -911,7 +912,7 @@ test('#11560 a mark left with sending off for days is queued at the first hourly
   feedback.write('d1\n(a line was withdrawn by the agent, 2026-10-20 10:00 UTC)', { date: '2026-10-20' });
   assert.equal((await feedbacksend.sendNow('2026-10-20', at('2026-10-20T10:00:00'), { withdrawn: true })).state, 'off');
   feedbacksend.sweepTick(at('2026-10-22T09:00:00')); await settle();
-  assert.equal(feedbacksend.read().withdrawn, '2026-10-20', 'CONTROL: still off, so the mark stays');
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-10-20'], 'CONTROL: still off, so the mark stays');
   feedbacksend.setOn(true); sent.length = 0;
   feedbacksend.sweepTick(at('2026-10-23T09:00:00')); await settle();
   assert.equal(feedbacksend.read().withdrawn, null);
@@ -930,11 +931,51 @@ test('#11560 with sending off, a withdrawal for today does not overwrite an olde
   assert.equal((await feedbacksend.sendNow('2026-10-24', at('2026-10-24T21:00:00'), { withdrawn: true })).state, 'off');
   feedback.write('t\nother', { date: '2026-10-25' });
   assert.equal((await feedbacksend.sendNow('2026-10-25', at('2026-10-25T09:00:00'), { withdrawn: true })).state, 'off');
-  assert.equal(feedbacksend.read().withdrawn, '2026-10-24', 'the older mark is kept');
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-10-24', '2026-10-25'], 'both days are listed; neither overwrites the other');
   feedbacksend.setOn(true); sent.length = 0;
   feedbacksend.sweepTick(at('2026-10-25T12:00:00')); await settle();
   assert.ok(sent.includes('2026-10-24'), 'yesterday goes from the queue');
   assert.ok(sent.includes('2026-10-25'), 'and today on the ordinary check');
+});
+
+test('#11560 a withdrawal for a new day does not drop one still waiting from the day before', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  let ok = false; const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return ok ? Promise.resolve({ ok: true }) : Promise.reject(new Error('down')); });
+  feedback.write('w\nsecret', { date: '2026-11-01' });
+  ok = true;
+  assert.equal((await feedbacksend.sendNow('2026-11-01', at('2026-11-01T20:00:00'))).state, 'sent');
+  ok = false;
+  feedback.write('w\n(a line was withdrawn by the agent, 2026-11-01 23:59 UTC)', { date: '2026-11-01' });
+  assert.equal((await feedbacksend.sendNow('2026-11-01', at('2026-11-01T23:59:30'), { withdrawn: true })).state, 'failed');
+  feedback.write('d\nother', { date: '2026-11-02' });
+  await feedbacksend.sendNow('2026-11-02', at('2026-11-02T00:00:10'), { withdrawn: true });   // inside a minute of the failed try
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-11-01', '2026-11-02'], 'both days are listed');
+  ok = true; sent.length = 0;
+  feedbacksend.sweepTick(at('2026-11-02T01:00:00')); await settle();
+  assert.ok(sent.includes('2026-11-01'), 'the earlier day still goes');
+});
+
+test('#11560 a queued withdrawal cancelled by switching sending off goes again once it is back on', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  let ok = true; const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return ok ? Promise.resolve({ ok: true }) : Promise.reject(new Error('down')); });
+  feedback.write('q\nsecret', { date: '2026-11-05' });
+  assert.equal((await feedbacksend.sendNow('2026-11-05', at('2026-11-05T20:00:00'))).state, 'sent');
+  feedback.write('q\n(a line was withdrawn by the agent, 2026-11-05 20:05 UTC)', { date: '2026-11-05' });
+  assert.equal((await feedbacksend.sendNow('2026-11-05', at('2026-11-05T20:05:00'), { withdrawn: true })).state, 'held');
+  ok = false;
+  feedbacksend.sweepTick(at('2026-11-06T08:00:00')); await settle();
+  assert.ok((feedbacksend.read().pending || []).some((x) => x.date === '2026-11-05'), 'queued');
+  feedbacksend.setOn(false);
+  feedbacksend.sweepTick(at('2026-11-06T09:00:00')); await settle();
+  assert.equal((feedbacksend.read().pending || []).length, 0, 'switching off cleared the queue');
+  feedbacksend.setOn(true); ok = true; sent.length = 0;
+  feedbacksend.sweepTick(at('2026-11-07T09:00:00')); await settle();
+  assert.ok(sent.includes('2026-11-05'), 'the listed day is queued again and sent');
+  assert.equal(feedbacksend.read().withdrawn, null);
 });
 
 test('#11560 a send that finds the team already has the report clears the mark, so the 3 h wait is back', async () => {
@@ -960,7 +1001,7 @@ test('#11560 a withdrawal made with sending off is still recorded, so turning it
   feedbacksend.setOn(false);
   feedback.write('v1\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)', { date: '2026-09-04' });
   assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 2 * MIN, { withdrawn: true })).state, 'off');
-  assert.equal(feedbacksend.read().withdrawn, '2026-09-04');
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-09-04']);
   feedbacksend.setOn(true);
   feedbacksend.sendDailyOnce('2026-09-04', 1000 + 12 * MIN); await settle();
   assert.equal(calls, 2, 'sent 12 min after the last send, not 3 h');

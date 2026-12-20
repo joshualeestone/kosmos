@@ -123,8 +123,11 @@ function read() {
       ? parsed.pending.filter((x) => x && feedback.isDateKey(x.date) && Number.isInteger(x.tries) && x.tries >= 0 && (x.h == null || /^[0-9a-f]{64}$/.test(x.h))).slice(-PENDING_MAX)
       : [],
     offered: Array.isArray(parsed.offered) ? parsed.offered.filter((d) => feedback.isDateKey(d)).slice(-OFFERED_MAX) : [],
-    // kosmos#11560: the day whose report had a line withdrawn that has not been delivered since (withdrawFloor).
-    withdrawn: feedback.isDateKey(parsed.withdrawn) ? parsed.withdrawn : null,
+    // kosmos#11560: days whose report had a line withdrawn and has not been delivered as it is on disk since.
+    withdrawn: (() => {
+      const l = [...new Set((Array.isArray(parsed.withdrawn) ? parsed.withdrawn : [parsed.withdrawn]).filter((d) => feedback.isDateKey(d)))].sort().slice(-WITHDRAWN_MAX);
+      return l.length ? l : null;
+    })(),
     ok: true,
   };
 }
@@ -143,7 +146,7 @@ function write(patchOrFn) {
   for (const k of ['sent', 'sentHash', 'sentAt']) if (cur[k] != null) next[k] = cur[k];
   if (cur.pending && cur.pending.length) next.pending = cur.pending;   // kosmos#8900: a partial write keeps the corrections
   if (cur.offered && cur.offered.length) next.offered = cur.offered;   // and the days already offered
-  if (cur.withdrawn) next.withdrawn = cur.withdrawn;   // kosmos#11560: and a withdrawal not yet delivered
+  if (cur.withdrawn && cur.withdrawn.length) next.withdrawn = cur.withdrawn;   // kosmos#11560: and withdrawals not yet delivered
   Object.assign(next, patch);
   for (const k of Object.keys(next)) if (next[k] == null) delete next[k];
   delete next.ok;
@@ -597,8 +600,7 @@ function sweepTick(now) {
     // kosmos#8900 review 2: a queued yesterday is sent by drainCorrections alone, so it never goes twice.
     if (st.ok && st.sent === prev && !(st.pending || []).some((x) => x.date === prev)) {
       const body = feedback.readBody(prev);
-      const queued = (read().pending || []).some((x) => x.date === prev);
-      if (!queued && body != null && bodyHash(body) !== st.sentHash) sendDailyOnce(prev, t);
+      if (body != null && bodyHash(body) !== st.sentHash) sendDailyOnce(prev, t);
     }
     sendDailyOnce(feedback.dateKey(n), t);
     drainCorrections(t);   // kosmos#8900
@@ -675,7 +677,7 @@ function drainCorrections(now) {
       write((cur) => {
         if (!cur.ok) return null;
         const rest = (cur.pending || []).filter((x) => x.date !== first.date);
-        const patch = { pending: rest.length ? rest : null };
+        const patch = { pending: rest.length ? rest : null, ...(isWithdrawn(cur, first.date) ? { withdrawn: withoutDay(cur, first.date) } : {}) };
         // Review 1: when this day is also the record's day, record what was delivered, so the record does not count it
         // as changed and undelivered.
         if (cur.sent === first.date && h != null) patch.sentHash = h;
@@ -701,9 +703,9 @@ function flushChangedDay(st, d, t) {
     if (st.sentAt != null && t - st.sentAt >= 0 && t - st.sentAt < RETRY_MIN_MS) return;
     if ((st.pending || []).some((x) => x.date === st.sent)) return;   // kosmos#8900 review 2: queued, so the drain sends it
     // kosmos#11560: a withdrawal of the day being left goes on the queue, which is retried, not on this one try.
-    if (st.withdrawn === st.sent) {
+    if (isWithdrawn(st, st.sent)) {
       let q; try { q = queueCorrection(st.sent, t); } catch { q = { ok: false }; }
-      if (q && q.ok) { write((cur) => (cur.withdrawn === st.sent ? { withdrawn: null } : null)); return; }
+      if (q && q.ok) return;   // the day stays listed until delivered, so a spent or cancelled queue is filled again
     }
     const body = feedback.readBody(st.sent);
     if (body != null && bodyHash(body) !== st.sentHash) maybeSend(st.sent);
@@ -724,29 +726,36 @@ const RETRY_MIN_MS = 60 * 1000;
 /* kosmos#11560: while a withdrawal of `d`'s report is not yet delivered, a changed report waits this long after the last
    send instead of RESEND_MIN_MS, in sendNow and on the hourly check alike: the team's copy still holds the line, and
    withdrawing line after line (or a write and a withdraw in a loop) still cannot send more than one report per window. */
+const WITHDRAWN_MAX = 31;   // kosmos#11560: days listed as withdrawn and not yet delivered, newest kept
 const WITHDRAW_MIN_MS = 10 * 60 * 1000;
-/* It is the day's floor while the mark stands, so other changes made meanwhile go out on it too: still one report per
+/* It is the day's floor while the day is listed, so other changes made meanwhile go out on it too: still one report per
    window at most. */
-function withdrawFloor(st, d, withdrawing) { return withdrawing || (st && st.withdrawn === d) ? WITHDRAW_MIN_MS : RESEND_MIN_MS; }
-/* After a delivery of `d` at `t`: record what was delivered, and end the withdrawal only when the report on disk is
-   still the one delivered (a withdrawal made while it was in flight stays pending). */
-/* kosmos#11560: the pending-withdrawal mark names one day. A mark for a day before today is moved to the correction
-   queue, which retries it, at every hourly check. With sending off it stays, and the first check after sending is back
-   on moves it. A day Kosmos never sent cannot be queued, and
-   has no copy with the team, so its mark is simply dropped. */
+function withdrawFloor(st, d, withdrawing) { return withdrawing || isWithdrawn(st, d) ? WITHDRAW_MIN_MS : RESEND_MIN_MS; }
+function isWithdrawn(st, d) { return !!(st && Array.isArray(st.withdrawn) && st.withdrawn.includes(d)); }
+/* The list without day d (null when empty), for a write patch. */
+function withoutDay(cur, d) { const l = (cur.withdrawn || []).filter((x) => x !== d); return l.length ? l : null; }
+/* kosmos#11560: a listed day before today is put back on the correction queue whenever it is not on it, at every
+   hourly check while sending is on: so a queue that gave up after its tries, or was cleared by switching sending off,
+   is filled again until the day is delivered as it is on disk. A day Kosmos never sent cannot be queued, and has no
+   copy with the team, so it leaves the list. */
 function parkOldWithdrawal(t) {
   const st = read();
-  if (!st.ok || !st.on || !st.withdrawn || !(st.withdrawn < feedback.dateKey(new Date(t)))) return;
-  const day = st.withdrawn;
-  let q; try { q = queueCorrection(day, t); } catch { q = { ok: false, why: 'unsaved' }; }
-  if (q.ok || q.why === 'unsent' || q.why === 'date') write((cur) => (cur.withdrawn === day ? { withdrawn: null } : null));
+  if (!st.ok || !st.on || !st.withdrawn) return;
+  const today = feedback.dateKey(new Date(t));
+  for (const day of st.withdrawn) {
+    if (!(day < today) || (read().pending || []).some((x) => x.date === day)) continue;
+    let q; try { q = queueCorrection(day, t); } catch { q = { ok: false, why: 'unsaved' }; }
+    if (!q.ok && (q.why === 'unsent' || q.why === 'date')) write((cur) => (isWithdrawn(cur, day) ? { withdrawn: withoutDay(cur, day) } : null));
+  }
 }
 
+/* After a delivery of `d` at `t`: record what was delivered, and end the withdrawal only when the report on disk is
+   still the one delivered (a withdrawal made while it was in flight stays pending). */
 function delivered(d, t, h) {
   const cur = read();
   if (!(cur.ok && cur.sent === d && cur.sentAt === t)) return;
   let now = null; try { const b = feedback.readBody(d); now = b == null ? null : bodyHash(b); } catch { now = null; }
-  write(cur.withdrawn === d && now === h ? { sentHash: h, withdrawn: null } : { sentHash: h });
+  write(isWithdrawn(cur, d) && now === h ? { sentHash: h, withdrawn: withoutDay(cur, d) } : { sentHash: h });
 }
 /* #5294 review 2: a test harness is not always under `node --test` (a file run directly is not), so the runner signal
    alone let a CLI test POST a real report. Fixtures keep their data in a temp folder and a real install never does, so
@@ -802,10 +811,8 @@ function sendNow(date, now, o) {
       if (!st.ok) return done('unreadable');
       const withdrawing = !!(o && o.withdrawn === true);
       // kosmos#11560: recorded even with sending off, so switching it back on sends the withdrawal after the short wait.
-      // With sending on, an older day's mark was already queued by the day change (flushChangedDay). With it off, the
-      // older mark is kept rather than overwritten, and the first hourly check after sending is back on queues it.
-      const keepOlder = !st.on && st.withdrawn && st.withdrawn < d;
-      if (withdrawing && !keepOlder && st.withdrawn !== d && feedback.readBody(d) != null && !write({ withdrawn: d }).ok) return done('unsent');
+      if (withdrawing && !isWithdrawn(st, d) && feedback.readBody(d) != null
+        && !write((cur) => ({ withdrawn: [...(cur.withdrawn || []).filter((x) => x !== d), d].sort().slice(-WITHDRAWN_MAX) })).ok) return done('unsent');
       if (!st.on) return done('off');
       const body = feedback.readBody(d);
       if (body == null) return done('none');
@@ -814,7 +821,7 @@ function sendNow(date, now, o) {
       const age = st.sentAt == null ? Infinity : t - st.sentAt;
       if (st.sent === d && st.sentHash) {   // a version was DELIVERED today
         if (st.sentHash === h) {
-          if (st.withdrawn === d) write((cur) => (cur.withdrawn === d ? { withdrawn: null } : null));   // the team already has it
+          if (isWithdrawn(st, d)) write((cur) => (isWithdrawn(cur, d) ? { withdrawn: withoutDay(cur, d) } : null));   // the team already has it
           return done('already');
         }
         if (age >= 0 && age < withdrawFloor(st, d, withdrawing)) return done(withdrawing ? 'held' : 'later');
@@ -900,7 +907,7 @@ const WITHDRAW_MESSAGES = Object.freeze({
 });
 function withdrawMessage(state) { return WITHDRAW_MESSAGES[state] || WITHDRAW_MESSAGES.none; }
 /* kosmos#11560: said after every withdrawal, whatever was sent: the verb reaches the two copies of the report, nothing else. */
-const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a copy the team downloaded, a card, a summary) is not changed by this. Only that one line was taken out: if the point went on over more lines, withdraw each of them too (kosmos feedback show lists the report).';
+const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a copy the team downloaded, a card, a summary) is not changed by this. Only the line itself was taken out: if the point went on over more lines, withdraw each of them too (kosmos feedback show lists the report).';
 /* kosmos#8896, #8900: after a note on an EARLIER day's report, queue that day to be sent once more (drainCorrections,
    on the board's hourly check) and say what will happen. One function, so the sentence can never promise a send that
    was not queued. `date` is the day the note was added to. Never throws. */
