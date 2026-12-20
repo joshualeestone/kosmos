@@ -648,7 +648,12 @@ function markWordsOf(item, who, id, now) {
   if (tasks.builtFor(t, who)) return ' You marked it built' + when + about;
   const parts = tasks.progressOf(t).parts;
   const mine = parts.find((y) => y && y.who === who && !y.closedAt);
-  if (!mine) return '';
+  if (!mine) {
+    /* No open part of its own (the agent that set the wake, told when nobody holds a part): a colleague's mark covers it
+       (tasks.builtForReader), so say who marked it. An unnamed mark says nothing. */
+    const names = (Array.isArray(t.builtWho) ? t.builtWho : []).map((x) => nudge.plainWords(x, 80)).filter(Boolean);
+    return names.length ? ' It is already marked built by ' + nudge.plainWords(names.join(', '), 160) + when + about : '';
+  }
   return nudge.markedLine(nudge.markFacts(t, mine, parts, now, tasks), id === '<project-id>' ? '' : id, item.n, { forWake: true });
 }
 

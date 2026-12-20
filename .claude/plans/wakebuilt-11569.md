@@ -19,9 +19,10 @@ a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) alread
     reported unmet and moved to another task);
   - the borrowed sentence leaves out "and Kosmos stops nudging you about it" (markedLine's forWake), which is about the
     idle nudge, not the wake. That is the only difference, and a test holds it to that.
-  - nothing for no mark or a repeating task; for a colleague's or an unnamed mark, nothing when the holder has no open
-    part of its own (the agent that set the wake, told when nobody holds a part). The own-mark and everyone sentences
-    do not depend on a part.
+  - nothing for no mark or a repeating task. A holder with no open part of its own (the agent that set the wake, told
+    when nobody holds a part) hears who marked it, with the same clause or check count, since that mark covers it
+    (tasks.builtForReader); an unnamed mark says nothing to it. The own-mark and everyone sentences do not depend on a
+    part.
   The sweep passes the picked holder and its clock.
   A record the mark facts cannot read drops only that sentence (caught), never the reminder. The task rides on owed()
   items as a non-enumerable field, so sweep's results do not copy the whole record.
