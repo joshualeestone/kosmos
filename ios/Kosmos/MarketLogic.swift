@@ -185,6 +185,7 @@ enum Market {
             found = list
             bounds = scanBounds(data)
             complete = !scanStillRunning(data)
+            failed = false
             misses = 0
             return true
         }
