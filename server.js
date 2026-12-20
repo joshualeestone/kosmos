@@ -32195,8 +32195,8 @@ const server = http.createServer(async (req, res) => {
      can tell "not shown to them yet" from "shown, not answered" (engine/holdtold.js markShown). The screen only
      (isViaScreen, as the seen route above): an agent cannot mark its own question shown. The first showing is kept, so
      a second ask changes nothing. The page sends { question }, the question it drew: a hold whose question has changed
-     since records nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person or its
-     question is no longer the one drawn. */
+     since records nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person (an unknown
+     project or task number included) or its question is no longer the one drawn. */
   const holdShown = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/hold-shown$/);
   if (holdShown && req.method === 'POST') {
     if (!isViaScreen(req)) { sendJson(res, 403, { error: 'only the person\'s page can say a question was shown' }); return; }

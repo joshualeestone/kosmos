@@ -37,6 +37,10 @@ task's card in the project's column (kosmos#8137 calls it "the list most people 
 - **The person's own screen** shows nothing new: they know they saw it.
 
 ## Weakest premise
+A visible, focused tab is taken as the question being on the person's screen. A window that has the focus but sits on
+a screen that is off, or a person who walked away, still counts; a question read on a second screen while another app
+has the focus does not (the safe direction: the agent asks again).
+
 "Drawn while the tab is visible" counts a card scrolled out of view in a long column as shown. Measuring visibility
 per element (IntersectionObserver) was considered and left out of this slice: it adds page work on every column, and
 the words already say "shown on the screen", not "read". If agents report "shown" for questions the person never
