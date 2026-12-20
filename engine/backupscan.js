@@ -541,11 +541,19 @@ function scanFile(rel, buf) {
     // kosmos#10780: a PDF is read inside (backuppdf) and taken byte for byte or refused, never redacted.
     /* kosmos#10795: the header can start up to 1,024 bytes in. A header found further in, on a file with no PDF object
        before its first non-PDF syntax (text that mentions one), goes on as other bytes. A damaged one stays refused. */
-    const pdfAt = require('./backuppdf').pdfHeaderAt(buf);
+    const pdf = require('./backuppdf');
+    const pdfAt = pdf.pdfHeaderAt(buf);
     if (pdfAt >= 0) {
-      const pdf = require('./backuppdf');
       const r = pdf.pdfScan(buf, binaryClean, compressed);
       if (!(pdfAt > 0 && r.action === 'skip' && r.why === pdf.WHY.notPdf)) return r;
+    } else {
+      /* kosmos#11583: a header past the window gets a second look, for keys only. A key the reader finds refuses the
+         file; any other answer (not a PDF, damaged, clean) leaves it to go on as other bytes, as before. Every listed
+         header is tried, so a second PDF after a clean one is read too. */
+      for (const at of pdf.laterHeaders(buf)) {
+        const r = pdf.pdfScan(buf, binaryClean, compressed, at);
+        if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
+      }
     }
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();
