@@ -18,6 +18,9 @@ switched on for people.
 - `NewAgentView.dropImported()`: when the draft came from an import, calls it and clears `fromImport`. The provider goes
   back to the default only while it is still the file's: `providerFromFile` is set by `useImported` and cleared by a
   hand pick (`pick(_:)`), so a provider the person chose after the import stays (review 1). Then `settlePicker()`.
+- The file's provider replaces, and leaving restores, what the person had before the first import
+  (`providerBeforeImport`): a hand pick made before importing comes back, and a second file that names no provider
+  goes back to it rather than keeping the first file's (review 2).
 - The three ways out of an import all call it: `choose(_:)` and `addMarketAgent` (which each did this inline, the first
   also clearing the role key) and now `startMarketTeam`.
 
