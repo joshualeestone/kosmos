@@ -1,0 +1,32 @@
+# wakebuilt-11569: the wake reminder says what a task's built mark means for the holder told
+
+kosmos#11569, a follow-up to kosmos#10624. When a task's wake comes, engine/taskwake.js tells one holder "that time has
+come. Pick it up now." and says nothing about a built mark on the task, so a holder opens the task to find out whether
+a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) already answers this (kosmos#8067, #11144).
+
+## Change
+- engine/agentnudge.js: the facts the marked line reads (`markFacts`) and the line itself (`markedLine`) move out of
+  openParts and nudgeText into two exported functions. nudgeText and openParts call them; their words are unchanged
+  (all 25 agentnudge test files pass unchanged).
+- engine/taskwake.js: owed() items carry the task; tellText(item, card, who, now) adds, before "Pick it up now":
+  - a colleague's or an unnamed mark: the idle nudge's own sentence for that holder (markFacts plus markedLine);
+  - the holder's own mark: "You marked it built (when), so this is about what it was waiting for, not about doing your
+    part again.";
+  - a mark that frees everyone (builtFreesAll): it covers everyone on it;
+  - nothing for no mark, a repeating task, or a holder with no open part of its own.
+  The sweep passes the picked holder and its clock.
+
+## Tests
+engine/taskwake-built-11569.test.js: a colleague's mark gives the idle nudge's exact sentence for the same holder (and
+the nudge itself carries it, as a control); the holder's own mark; no mark (control); a repeating task, no snapshot, a
+holder with no part. Mutations: the call removed, the own-mark branch removed, the no-part guard removed, the repeat
+guard removed; each reds. All 33 test files naming agentnudge or taskwake pass (657).
+
+## Rejected
+- Skipping the reminder for a holder whose colleague marked it built: the wake was set for a reason, and a colleague's
+  mark does not finish the reader's part.
+- A sentence of the wake's own: two wordings for one fact drift.
+
+## Weakest premise
+That the report's bare line came from the wake path. The idle nudge already carries the sentence. If another bare path
+turns up, it should call markedLine too.

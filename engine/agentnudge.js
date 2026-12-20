@@ -129,7 +129,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
           /* kosmos#8067: a mark that does not free this agent (a colleague's, or an unnamed caller's) stays open work on purpose, so the line says it is marked. */
           /* kosmos#10696 part 3: on a repeating task the line is the run's, whoever marked it (review 7: a colleague's mark
              too, since "mark it yourself and Kosmos stops nudging you" is not true while runs come due). */
-          ...(t.builtAt && !t.repeat ? { marked: { by: markedBy, checks, ...sharedMarkFacts(t, x, prog.parts, now, tasks) } } : {}),
+          ...(t.builtAt && !t.repeat ? { marked: markFacts(t, x, prog.parts, now, tasks) } : {}),
           /* kosmos#8137: the others still to finish, by the rule the screens show. */
           ...(() => {
             const w = tasks.whoIsLeft(t, new Set(Array.isArray(p.agents) ? p.agents : []));
@@ -149,6 +149,12 @@ function openParts(session, projects, now = Date.now(), seen = null) {
    differs from the task's: part 1 is the task itself, and its stored sentence keeps an old title after a rename. A check
    reported unmet and moved to another task is not open here. Fewer than two holders: {}. */
 const SHARED_OTHERS_NAMED = 3;
+/* kosmos#11569: the facts the marked line reads, for one holder's part. The idle nudge and the wake reminder
+   (engine/taskwake.js) both build them here, so the two lines say the same about the same mark. */
+function markFacts(t, part, parts, now, tasks) {
+  return { by: t.builtAt && Array.isArray(t.builtWho) ? t.builtWho : [], checks: Array.isArray(t.doneWhen) ? t.doneWhen.length : 0,
+    ...sharedMarkFacts(t, part, parts, now, tasks) };
+}
 function sharedMarkFacts(t, part, parts, now, tasks) {
   const open = parts.filter((y) => y.who && !y.closedAt);
   if (new Set(open.map((y) => y.who)).size < 2) return {};
@@ -200,6 +206,23 @@ function sharedMarkedLine(s, markedBy, command) {
       ? head + ', but that mark covers only ' + markedBy + '. Your part is the task as written; the other holders have separate parts of their own: ' + others + '.'
       : head + '. This task has no separate part for each holder, so that mark covers only ' + markedBy + ', and your share is the whole task as written.';
   return part + checks + ' If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.';
+}
+
+/* The marked line (kosmos#8067, #11144): `m` as markFacts gives it, or nothing; `id` a project id safe to type, or ''. */
+function markedLine(m, id, n) {
+  if (!m) return '';
+  const shared = m.shared || null;
+  const markedBy = Array.isArray(m.by) ? plainWords(m.by.map((x) => plainWords(x, 80)).filter(Boolean).join(', '), SENTENCE_CAP) : '';
+  const at = id ? id + ' ' + n : '<project-id> <task-number>';
+  /* #8464 item 2: with checks, report each (kosmos task check), after which the mark needs no note. */
+  const command = m && m.checks > 0 ? '(kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at + ', with a note saying what is left if a check is not met)'
+    : '(kosmos task built ' + at + ' \'<what you finished>\')';   // a note of its own: a bare mark would leave the task saying nothing
+  /* A mark with no name came from a caller Kosmos could not identify, which can be this agent, so nothing here says it was
+     someone else's, and nothing promises the command ends this: from a pane Kosmos cannot name, it would not. */
+  return shared ? sharedMarkedLine(shared, markedBy, command)
+    : markedBy
+      ? ' It is already marked built by ' + markedBy + ', but that mark does not cover your own part. If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.'
+      : ' It is already marked built, but the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session ' + command + '.';
 }
 
 function nudgeText(part) {
@@ -263,18 +286,7 @@ function nudgeText(part) {
   /* kosmos#8067 (11-05 feedback): an agent told "open work" about a task it could see marked built read it as a nudge about
      finished work, and each new stall repeated it. The mark is on the task and the work is per part (assigner.hasOpenWork), so
      this agent's part really is open: the line says so and names the one command that ends it. Names as the record holds them. */
-  const markedBy = m && Array.isArray(m.by) ? plainWords(m.by.map((n) => plainWords(n, 80)).filter(Boolean).join(', '), SENTENCE_CAP) : '';
-  const at = id ? id + ' ' + part.n : '<project-id> <task-number>';
-  /* #8464 item 2: with checks, report each (kosmos task check), after which the mark needs no note. */
-  const command = m && m.checks > 0 ? '(kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at + ', with a note saying what is left if a check is not met)'
-    : '(kosmos task built ' + at + ' \'<what you finished>\')';   // a note of its own: a bare mark would leave the task saying nothing
-  /* A mark with no name came from a caller Kosmos could not identify, which can be this agent, so nothing here says it was
-     someone else's, and nothing promises the command ends this: from a pane Kosmos cannot name, it would not. */
-  const marked = !m ? ''
-    : shared ? sharedMarkedLine(shared, markedBy, command)
-    : markedBy
-      ? ' It is already marked built by ' + markedBy + ', but that mark does not cover your own part. If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.'
-      : ' It is already marked built, but the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session ' + command + '.';
+  const marked = markedLine(m, id, part.n);
   const alsoLeft = Array.isArray(part.alsoLeft) ? plainWords(part.alsoLeft.map((n) => plainWords(n, 80)).filter(Boolean).join(', '), SENTENCE_CAP) : '';
   const others = alsoLeft ? ' Each agent on it marks its own part; also still to finish: ' + alsoLeft + '.' : '';
   return 'Kosmos here, from the Prompter: you have been idle while you still have open work: task #' + part.n
@@ -475,4 +487,4 @@ function nudgeEnabled(allowed, env) {
   return allowed === true && (env || process.env).AGENT_WORKFORCE_AGENT_NUDGE_OFF !== '1';
 }
 
-module.exports = { plan, openParts, realStalls, releaseClosed, prompterTick, plainWords, nudgeText, nudgeableCard, sweepOnce, nudgeEnabled, MAX_TRIES, HOUR_MS };
+module.exports = { markFacts, markedLine, plan, openParts, realStalls, releaseClosed, prompterTick, plainWords, nudgeText, nudgeableCard, sweepOnce, nudgeEnabled, MAX_TRIES, HOUR_MS };

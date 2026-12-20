@@ -615,17 +615,38 @@ function owed(projects) {
       out.push({
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         setAt: t.wake.setAt || '', wake: t.wake, met: t.wakeMet, holders, members: Array.isArray(p.agents) ? p.agents.slice() : [],
+        task: t,   // kosmos#11569: tellText reads its built mark for the holder told
       });
     }
   }
   return out;
 }
 
-function tellText(item, holderCard = null) {
+/* kosmos#11569: what the task's built mark means for the holder told, so a holder does not open the task to find out.
+   A colleague's or an unnamed mark in the idle nudge's own words (agentnudge.markFacts and markedLine, one source for
+   both lines); the holder's own mark, or one that covers everyone, says so. Nothing for a task with no mark, a
+   repeating task (its line is about the run), or a holder with no open part of its own. */
+function markWords(item, who, id, now) {
+  const t = item.task;
+  if (!t || typeof t.builtAt !== 'string' || !t.builtAt || t.repeat || typeof who !== 'string' || !who) return '';
+  const tasks = require('./tasks');
+  const nudge = require('./agentnudge');
+  const ms = Date.parse(t.builtAt);
+  const when = Number.isFinite(ms) ? ' (' + require('./taskrepeat').whenWords(ms, now) + ')' : '';
+  if (t.builtFreesAll === true) return ' It is already marked built' + when + ', and that mark covers everyone on it.';
+  if (tasks.builtFor(t, who)) return ' You marked it built' + when + ', so this is about what it was waiting for, not about doing your part again.';
+  const parts = tasks.progressOf(t).parts;
+  const mine = parts.find((y) => y && y.who === who && !y.closedAt);
+  if (!mine) return '';
+  return nudge.markedLine(nudge.markFacts(t, mine, parts, now, tasks), id === '<project-id>' ? '' : id, item.n);
+}
+
+function tellText(item, holderCard = null, who = holderCard && holderCard.sessionName, now = Date.now()) {
   const id = /^[A-Za-z0-9._-]{1,80}$/.test(item.projectId) && /[^.]/.test(item.projectId) ? item.projectId : '<project-id>';
-  const what = item.wake.kind === 'at' ? 'was set to wake you ' + plain(describe(item.wake, Date.now()), 120) : 'was waiting for ' + plain(describe(item.wake), 200);
+  const what = item.wake.kind === 'at' ? 'was set to wake you ' + plain(describe(item.wake, now), 120) : 'was waiting for ' + plain(describe(item.wake), 200);
   return 'Kosmos: your task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", ' + what
     + (item.wake.kind === 'at' ? ', and that time has come.' : ', and ' + plain(item.met && item.met.words, 120) + '.')
+    + markWords(item, who, id, now)
     + ' Pick it up now. Kosmos tells you this once; to wait for something else, set a new wake with kosmos task wake ' + id + ' ' + item.n + '.'
     // A blocked report stands through the agent's next turns (automatic reports do not replace it), so say how to end it.
     // Only the agent's own report reaches here blocked (tellableCard): widen that and this sentence must be re-read.
@@ -724,7 +745,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item, cards.get(picked)), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, tellText(item, cards.get(picked), picked, now), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};
