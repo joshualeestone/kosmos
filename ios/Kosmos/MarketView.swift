@@ -416,6 +416,7 @@ struct MarketImportView: View {
     let client: BoardClient
     let imported: (Market.Imported) -> Bool     // false: this board cannot take an import (no Describe it yourself)
     @State private var scan = Market.Scan()
+    @State private var tries = 0                  // Try again, pressed: the one search starts over
     @State private var busy: String?
     @State private var said: [String: String] = [:]
 
@@ -427,7 +428,7 @@ struct MarketImportView: View {
             }
             Section {
                 if let found = scan.found {
-                    if found.isEmpty && !scan.complete { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
+                    if found.isEmpty && !scan.complete && !scan.failed { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
                     if found.isEmpty && scan.complete && !scan.bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
                     ForEach(found) { f in
                         VStack(alignment: .leading, spacing: 6) {
@@ -443,10 +444,13 @@ struct MarketImportView: View {
                         }
                     }
                     if scan.bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
-                    if scan.bounds.noFolders { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary) }
+                    if scan.bounds.noFolders {
+                        HStack { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary)
+                            if scan.failed { Spacer(); Button(Market.Words.tryAgain) { tries += 1 }.buttonStyle(.borderless) } }
+                    }
                 } else if scan.failed {
                     HStack { Text(Market.Words.scanFailed).foregroundColor(Palette.secondary); Spacer()
-                        Button(Market.Words.tryAgain) { Task { await look() } } }
+                        Button(Market.Words.tryAgain) { tries += 1 } }
                 } else {
                     HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
                 }
@@ -455,18 +459,19 @@ struct MarketImportView: View {
         .marketBarTitle(Market.Words.importTitle)
         .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
         // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
-        .task { if !scan.complete { await look() } }
+        // One search at a time, and it ends with the screen: Try again restarts this task, not a second one beside it.
+        .task(id: tries) { if !scan.complete { await look() } }
     }
 
     private func look() async {
-        scan.failed = false
+        scan.start()
         var attempt = 0
         while true {
             let got = await client.throughMac { Market.scanRequest(mac: $0) }
             if Task.isCancelled { return }   // the screen was left: its return asks again
-            guard let got, (200...299).contains(got.1.statusCode), scan.take(got.0) else { break }
+            let answered = got.map { (200...299).contains($0.1.statusCode) && scan.take($0.0) } ?? false
             if scan.complete { return }
-            guard let wait = Market.scanWait(after: attempt) else { break }
+            guard answered || scan.missed(), let wait = Market.scanWait(after: attempt) else { break }
             try? await Task.sleep(nanoseconds: wait)
             if Task.isCancelled { return }
             attempt += 1
