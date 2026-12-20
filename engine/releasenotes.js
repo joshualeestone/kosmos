@@ -20,6 +20,8 @@
  * "kosmos <words>" ("kosmos task list"). An empty list is an answer too: checked, and no command prints anything
  * different. outputByVersion says per version what an agent that parses command output needs: which commands, or
  * "none" ONLY when every note of that version was checked (a "none" nobody checked is worse than saying nothing).
+ * It covers the notes, not the release: a change with no note is not in it. The text line is for reading; an agent
+ * that parses it should use `--json`, whose titles are not split by `;` or `(`.
  */
 const fs = require('fs');
 const path = require('path');
@@ -180,8 +182,8 @@ function outputByVersion(notes) {
 /** The one line `kosmos whats-new` prints for a version's output changes, or '' when no note of it says. */
 function outputLine(v) {
   if (!v) return '';
-  if (!v.changed.length) return v.checked ? '  Command output changed: none' : '';
-  return '  Command output changed: ' + v.changed.map((c) => c.command + ' (' + c.title + ')').join('; ')
+  if (!v.changed.length) return v.checked ? '  Command output changed, per these notes: none' : '';
+  return '  Command output changed, per these notes: ' + v.changed.map((c) => c.command + ' (' + c.title + ')').join('; ')
     + (v.checked ? '' : '; the other notes were not checked');
 }
 
