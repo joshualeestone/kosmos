@@ -428,7 +428,6 @@ struct MarketImportView: View {
             }
             Section {
                 if let found = scan.found {
-                    if found.isEmpty && !scan.complete && !scan.failed { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
                     if found.isEmpty && scan.complete && !scan.bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
                     ForEach(found) { f in
                         VStack(alignment: .leading, spacing: 6) {
@@ -443,6 +442,7 @@ struct MarketImportView: View {
                             if let s = said[f.file] { Text(s).font(.footnote).foregroundColor(Palette.dangerWord) }
                         }
                     }
+                    if scan.looking { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
                     if scan.bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
                     if scan.bounds.noFolders {
                         HStack { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary)
