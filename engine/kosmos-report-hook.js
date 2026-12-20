@@ -470,6 +470,17 @@ function awayMissFile(ctx, key) { return path.join(ctx.throttleDir, key + '.away
    found nothing listening (a refused connection, no route, or no answer in time: boardproof's nothingThere). Every
    other failure had a board there or is about this runtime: an answer of any status or a cut-off one, a listener that
    could not prove itself, any failure of a send made after the proof passed, and 'no fetch available'. */
+/* kosmos#11603: the board heard this session's report: it recorded it, or it answered 2xx with its own skip (a standing
+   wait on a person that an automatic report does not overwrite, engine/selfreport.js). The board skips only a report
+   from a sender it has already authenticated (server.js, after resolveAgentSender), so a skip proves the board is up
+   and knows this agent as well as a recorded report does. An agent waiting on a person had every prompt skipped, so a
+   session told OFF at its start was never told otherwise. Not a cut-off answer, nor another Kosmos's board (421). */
+function boardHeard(v) {
+  if (!v) return false;
+  if (v.ok) return true;
+  return v.skipped === true && v.recorded === false && !v.cutOff && !v.wrongWorld
+    && typeof v.status === 'number' && v.status >= 200 && v.status < 300;
+}
 function unreachableVerdict(v) {
   return Boolean(v && !v.ok && v.notProven && v.nothingThere === true);
 }
@@ -483,8 +494,9 @@ function defaultThrottlePath() { return path.join(os.tmpdir(), 'kosmos-report-th
 function reportOffMarkFor(agentTokenValue, throttleDir) {
   return reportOffFile({ throttleDir: throttleDir || defaultThrottlePath() }, throttleKey({ KOSMOS_AGENT_TOKEN: agentTokenValue }));
 }
-/* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. */
-const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board recorded this prompt\'s report. The notice at the '
+/* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. "answered", not "recorded": a board that kept a
+   standing wait answered too (kosmos#11603, boardHeard). */
+const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board answered this prompt\'s report. The notice at the '
   + 'start of this session that reporting was off no longer applies.';
 const AWAY_RETRY_TIMEOUT_MS = 3000;   // the next prompt's own budget: once, so a slow board is waited for one time only
 /* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
@@ -1042,10 +1054,12 @@ async function main(io) {
     } catch { /* no mark: nothing to note */ }
   }
   if (event === 'UserPromptSubmit') {
-    /* kosmos#10422: this session was told at its start that reporting was off, and the board recorded this prompt's report. */
+    /* kosmos#10422: this session was told at its start that reporting was off, and the board heard this prompt's report
+       (kosmos#11603: recorded, or skipped over a standing wait). */
     const off = reportOffFile(ctx, throttleKey(env, ppid));
+    const heard = boardHeard(verdict);
     let backOn = '';
-    if (verdict.ok) {
+    if (heard) {
       let offSession = null;
       try { offSession = String(fs.readFileSync(off, 'utf8')).split('\n')[0].trim(); } catch { offSession = null; }   // kosmos#10627: line 1
       /* The key is the same for every conversation of an agent with a token, so the mark names the conversation that was
@@ -1069,13 +1083,13 @@ async function main(io) {
       return 0;
     }
     /* kosmos#9601: the startup's away read was not answered (marked above): ask once more, with a budget of its own, at
-       the first prompt whose report the board took, so a board still starting does not use up the one retry. as=hook
+       the first prompt whose report the board heard (kosmos#11603), so a board still starting does not use up the one retry. as=hook
        without at=startup reads the window this session's `started` closed and what is waiting on the agent now. Once
-       the board took the report, the mark goes whether or not this answer comes. */
+       the board heard the report, the mark goes whether or not this answer comes. */
     const miss = awayMissFile(ctx, throttleKey(env, ppid));
     let missed = false;
     try { missed = fs.existsSync(miss); } catch { missed = false; }
-    if (missed && verdict.ok) {
+    if (missed && heard) {   // kosmos#11603: a board that skipped this report over a wait can answer the away read too
       try { fs.unlinkSync(miss); } catch { /* asked once anyway */ }
       if (agentToken(env)) {
         let t = '';
@@ -1146,6 +1160,7 @@ module.exports = {
   REPORT_OFF_NOTICE,   // kosmos#9422
   lostSentence,   // kosmos#9422 slice 2
   BACK_ON_SENTENCE,   // kosmos#10422
+  boardHeard,   // kosmos#11603
   reportOffMarkFor, defaultThrottlePath,   // kosmos#10422 slice 2
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
