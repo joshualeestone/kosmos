@@ -286,6 +286,15 @@ test('#11094: a pin takes a reader who was back in the conversation to be at the
   assert.equal(b.__wasOnFloor, true);
 });
 
+test('#11094: a repaint landing between a picture growing and the size observer finds the reader still there', () => {
+  const { b } = watched();
+  b.scrollTop = 1700; b.fire('scroll');     // at the newest message, and its scroll event has run
+  b._h[19] += 343;
+  assert.equal(b.__atOwnPin(), true, 'setThread and paintThreadInto ask this');
+  b._top -= 100;
+  assert.equal(b.__atOwnPin(), false, 'CONTROL: the reader has scrolled, its event not run yet');
+});
+
 test('#11094: a hidden box records no pin', () => {
   const b = parked();
   b._view = 0; b.__notePin();
