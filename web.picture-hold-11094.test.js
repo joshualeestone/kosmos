@@ -322,9 +322,14 @@ test('#11094: a place a repaint restored is never taken for the page\'s last pin
 test('#11094: every `X.scrollTop = X.scrollHeight` on these boxes records it', () => {
   const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
   /* Every `X.scrollTop = X.scrollHeight;` on the page. The assistant side chat (`th`, #asp-th) has no hold. */
-  const pins = [...raw.matchAll(/\b(\w+)\.scrollTop = \1\.scrollHeight;(?=([^\n]*(?:\n[^\n]*){3}))/g)].filter((m) => m[1] !== 'th');
+  const pins = [...raw.matchAll(/\b(\w+)\.scrollTop = \1\.scrollHeight;/g)].filter((m) => m[1] !== 'th');
   assert.ok(pins.length >= 9, 'found ' + pins.length + ' pins; this arm expects five in the hold and pinToBottom and four in the room');
-  for (const [, el, after] of pins) assert.ok(after.includes(el + '.__notePin()'), 'a pin is not recorded, before: ' + after.trim());
+  // The very next statement, so the call of a pin close by cannot stand in for a missing one.
+  for (const m of pins) {
+    const after = raw.slice(m.index + m[0].length, m.index + m[0].length + 200).trimStart();
+    assert.ok(after.startsWith(m[1] + '.__notePin();') || after.startsWith('if (' + m[1] + '.__notePin) ' + m[1] + '.__notePin();'), 'a pin is not recorded, before: ' + after);
+  }
+  assert.match(raw, /room\.scrollTop = at;\s*if \(at === room\.scrollHeight && room\.__notePin\) room\.__notePin\(\);/, 'coming back from the Work view');
   const arch = pageFnSource('paintArch');
   assert.ok(arch.indexOf('.__watchPictures()') > arch.indexOf('box.innerHTML = '), 'the archive does not point the size watch at its pictures');
 });
