@@ -214,6 +214,8 @@ run = search { [1: partialOne, 4: wholeOne][$0] }
 check(run.asks == 4 && run.shown.last?.complete == true, "two dropped asks do not end a search under way")
 run = search { $0 == 1 ? partialOne : nil }
 check(run.asks == 4 && run.shown.last?.failed == true && run.shown.last?.found?.count == 1, "a third one does, and the files found stay")
+run = search(from: run.shown.last ?? Market.Scan()) { $0 == 1 ? nil : wholeOne }
+check(run.shown.first?.found?.count == 1 && run.asks == 2 && run.shown.last?.complete == true, "Try again keeps the files found, and forgives a dropped first ask")
 run = search(leaveOnAsk: 2) { $0 == 1 ? partialNone : wholeOne }
 check(run.ended && run.asks == 2 && run.shown.count == 2 && run.shown.last?.looking == true, "an answer that comes after the screen was left is not shown")
 run = search(leaveOnWait: 1) { _ in partialNone }
