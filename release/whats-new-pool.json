@@ -6230,7 +6230,7 @@
     },
     {
       "title": "Sign back in to an OpenAI account",
-      "line": "If an OpenAI account your agents use gets signed out, it now stays in AI Models so you can sign in again.",
+      "line": "If an OpenAI account you added in Kosmos gets signed out, it now stays in Settings, AI Models so you can sign in again.",
       "icon": "shield",
       "rank": 1,
       "since": "0.8.69",

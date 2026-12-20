@@ -14,6 +14,7 @@ Chosen (the case is on kosmos#11606):
   above grows. The line says only that, since the card itself (the conversation jumping while reading) stays open.
 
 Left out, and why:
+- Phone-only (iPhone and Android) and CI or test-only commits: this window is the desktop app's.
 - #11560 feedback withdraw, #11562 a task wake on a held task, #11603 the reporting back-on line: commands and lines
   agents read, not a person's screen.
 - #11583 the deeper PDF key check, kosmos-relay#1030 secret masking: backup is not on for anyone yet; masking has
@@ -21,13 +22,15 @@ Left out, and why:
 - #11589 and #11577: marketplace, off by default.
 
 Weakest premises:
-- The picture line. Before the fix, one picture that loaded already kept a reader at the bottom (pinToBottom's
-  load handler). What floorpin-11094 adds is the case where a second picture grows before the first pin's scroll
-  event, so the line says "several pictures ... at once". Other ways a conversation jumps stay open on #11094.
+- The picture line names only the case floorpin-11094 is built around: a picture that grows before the previous
+  pin's scroll event. Its own plan measured other cases it also helps (an archive with pictures, the room's poll);
+  the line does not claim those, which is the safe side. Other ways a conversation jumps stay open on #11094.
+- The OpenAI row is drawn only for a named account folder (one Kosmos made when the account was added), never the
+  default ~/.codex folder, so the line says "an OpenAI account you added in Kosmos".
 - The OpenAI line is tagged mac, as 0.8.68's Tasks line was (review round 2). The row is drawn for a named account
   folder an agent uses that holds no auth.json; that a Windows sign-out leaves the folder in that state was not
   measured here, so a Windows person is told nothing, which is the safe side.
 
-Words: Mona Lisa's (12-20 15:04) for the OpenAI line; the picture line narrowed after review round 1.
+Words: Mona Lisa's (12-20 15:04) for the OpenAI line, narrowed to accounts added in Kosmos after review round 3; the picture line narrowed after review round 1.
 
 Owner of the words: Mona Lisa wrote 0.8.67's and 0.8.68's; she may rewrite these.
