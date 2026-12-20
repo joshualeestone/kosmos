@@ -33,8 +33,8 @@ function harness(answer) {
   };
   const doc = { getElementById: (id) => ({ 'mkt-toggle': tog, 'mkt-msg': msg }[id] || null) };
   // eslint-disable-next-line no-new-func
-  const P = new Function('document', 'fetch', 'let MARKET_SET_EPOCH = 0; let MARKET_SET_SAVING = false;\n' + LIFTED
-    + '\nreturn { marketSettingPaint, refreshMarketSetting, marketSettingClick };')(doc, fetchStub);
+  const P = new Function('document', 'fetch', 'let MARKET_SET_EPOCH = 0; let MARKET_SET_SAVING = false; let MARKET_SEEN = true; let SEEDED_STALE = false;\n' + LIFTED
+    + '\nreturn { marketSettingPaint, refreshMarketSetting, marketSettingClick, seen: () => ({ seen: MARKET_SEEN, stale: SEEDED_STALE }) };')(doc, fetchStub);
   return { P, sent, look: () => ({ hidden: tog.hidden, checked: tog.getAttribute('aria-checked'), msg: msg.textContent }) };
 }
 
@@ -81,6 +81,19 @@ test('#11207: a press saves the other position to the setting the terminal comma
   await h.P.marketSettingClick();
   assert.deepEqual(h.look(), { hidden: false, checked: 'false', msg: '' });
   assert.deepEqual(h.sent, [['PUT', '/api/marketplace-setting', '{"on":true}'], ['PUT', '/api/marketplace-setting', '{"on":false}']]);
+});
+
+test('#11207: New Agent remembers what the switch last drew, and no answer changes nothing', async () => {
+  const h = harness((init) => ({ body: { on: JSON.parse(init.body).on, ok: true } }));
+  h.P.marketSettingPaint({ on: true, ok: true });
+  assert.deepEqual(h.P.seen(), { seen: true, stale: false });   // CONTROL: the same answer marks nothing stale
+  await h.P.marketSettingClick();
+  assert.deepEqual(h.P.seen(), { seen: false, stale: true });   // turned off here, so a lost read later must not open it
+  h.P.marketSettingPaint(null);
+  assert.equal(h.P.seen().seen, false);
+  const no = harness(() => ({ status: 400, body: { error: 'x' } }));
+  await no.P.marketSettingClick();
+  assert.deepEqual(no.P.seen(), { seen: true, stale: false });   // a refused save is not remembered
 });
 
 test('#11207: a refused save leaves the switch where it was and says so', async () => {
