@@ -81,7 +81,7 @@ test('#11569 a colleague\'s mark: the wake line says it, in the idle nudge\'s ex
 test('#11569 the holder\'s own mark says so; no mark says nothing', () => {
   const own = shared('Own', { mark: 'ann' });
   const line = told(own.p);
-  assert.match(line.text, /You marked it built \([^)]+\), so this is about what it was waiting for, not about doing the work again\./);
+  assert.match(line.text, /You marked it built \([^)]+\), so this is about why the wake was set, not about doing the work again\./);
   assert.doesNotMatch(line.text, /already marked built by/);
   const none = shared('None');
   assert.doesNotMatch(told(none.p).text, /marked it built|marked built/, 'CONTROL: no mark, no sentence');
@@ -93,7 +93,7 @@ test('#11569 a repeating task, or a tell with no task snapshot, adds nothing', (
   assert.ok(taskwake.tellText(item, null, 'ann').includes('marked built by bo'), 'CONTROL');
   assert.doesNotMatch(taskwake.tellText({ ...item, task: undefined }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText({ ...item, task: { ...item.task, repeat: { every: 'day' } } }, null, 'ann'), /marked built/);
-  assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no open part of its own');
+  assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no part (on this two-holder task the shared facts throw and are caught; the guard\'s own case is the Unheld test)');
   assert.doesNotMatch(taskwake.tellText(item, null), /marked built/, 'no card and no holder named: nobody to say it about');
 });
 
@@ -101,7 +101,7 @@ test('#11569 the person\'s mark covers everyone; an unnamed mark covers nobody, 
   const person = shared('Person', { mark: 'person' });
   assert.equal(tasks.byNumber(only(person.p)[0], person.n).builtFreesAll, true, 'fixture: the person marked it');
   const line = told(person.p);
-  assert.match(line.text, /It is already marked built \([^)]+\), and that mark covers everyone on it, so this is about what it was waiting for, not about doing the work again\./);
+  assert.match(line.text, /It is already marked built \([^)]+\), and that mark covers everyone on it, so this is about why the wake was set, not about doing the work again\./);
   assert.doesNotMatch(line.text, /You marked it built/);
   const nobody = shared('Nobody', { mark: 'nobody' });
   const t = tasks.byNumber(only(nobody.p)[0], nobody.n);
@@ -139,6 +139,24 @@ test('#11569 the setter told when nobody holds a part still hears its own mark; 
   const text = taskwake.tellText(item, null, 'ann');
   assert.match(text, /You marked it built \([^)]+\)\. 2 of its done-when checks are not yet reported met\./);
   assert.doesNotMatch(text, /not about doing the work again/, 'checks are open, so the work is not called done');
+});
+
+test('#11569 checks reported met, or unmet and moved, are not counted as open', () => {
+  const p = projects.create({ name: 'Checked' });
+  for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
+  const t = tasks.create(p.id, { sentence: 'Send the proofs', doneWhen: ['the printer confirms', 'the index is checked'] });
+  const other = tasks.create(p.id, { sentence: 'Check the index' });
+  tasks.setCheckResult(p.id, t.number, 1, true, 'the printer replied', { by: 'ann' });
+  tasks.setBuilt(p.id, t.number, { by: 'ann', note: 'sent' });
+  const wake = () => {
+    tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+    tasks.saveWakeMet(p.id, t.number, tasks.byNumber(only(p)[0], t.number).wake.setAt, { at: new Date().toISOString(), words: 'the time came' });
+    return taskwake.tellText(taskwake.owed(only(p)).find((x) => x.n === t.number), null, 'ann');
+  };
+  assert.match(wake(), /You marked it built \([^)]+\)\. One of its done-when checks is not yet reported met\./, 'CONTROL: one met, one open');
+  tasks.setCheckResult(p.id, t.number, 2, false, 'moved to its own task', { by: 'ann', movedTo: other.number });
+  assert.equal(tasks.checkResultsOf(tasks.byNumber(only(p)[0], t.number))[1].movedTo, other.number, 'fixture: check 2 moved');
+  assert.match(wake(), /You marked it built \([^)]+\), so this is about why the wake was set, not about doing the work again\./);
 });
 
 test('#11569 a record the mark facts cannot read drops only the sentence, never the reminder', () => {

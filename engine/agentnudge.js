@@ -149,6 +149,13 @@ function openParts(session, projects, now = Date.now(), seen = null) {
    differs from the task's: part 1 is the task itself, and its stored sentence keeps an old title after a rename. A check
    reported unmet and moved to another task is not open here. Fewer than two holders: {}. */
 const SHARED_OTHERS_NAMED = 3;
+/* A task's done-when checks not reported met here (a check reported unmet and moved to another task is not open
+   here), numbered from 1. The idle nudge and the wake reminder (engine/taskwake.js) both read this one. */
+function openChecksOf(t, tasks) {
+  const results = tasks.checkResultsOf(t) || [];
+  return (Array.isArray(t.doneWhen) ? t.doneWhen : []).map((c, i) => ({ n: i + 1, text: typeof c === 'string' ? c : '' }))
+    .filter((c, i) => !(results[i] && (results[i].met === true || results[i].movedTo)));
+}
 /* kosmos#11569: the facts the marked line reads, for one holder's part. The idle nudge and the wake reminder
    (engine/taskwake.js) both build them here, so the two lines say the same about the same mark. */
 function markFacts(t, part, parts, now, tasks) {
@@ -161,7 +168,6 @@ function sharedMarkFacts(t, part, parts, now, tasks) {
   const task = typeof t.sentence === 'string' ? t.sentence.trim() : '';
   const ownOf = (y) => ((y.addedVia || y.id !== 1) && typeof y.sentence === 'string' && y.sentence.trim() && y.sentence.trim() !== task ? y.sentence.trim() : null);
   const ms = Date.parse(t.builtAt);
-  const results = tasks.checkResultsOf(t) || [];
   const others = open.filter((y) => y.who !== part.who).map((y) => ({ who: y.who, sentence: ownOf(y) })).filter((o) => o.sentence);
   return { shared: {
     atWords: Number.isFinite(ms) ? require('./taskrepeat').whenWords(ms, now) : '',
@@ -169,8 +175,7 @@ function sharedMarkFacts(t, part, parts, now, tasks) {
     task,
     otherParts: others.slice(0, SHARED_OTHERS_NAMED),
     otherPartsMore: Math.max(0, others.length - SHARED_OTHERS_NAMED),
-    openChecks: (Array.isArray(t.doneWhen) ? t.doneWhen : []).map((c, i) => ({ n: i + 1, text: typeof c === 'string' ? c : '' }))
-      .filter((c, i) => !(results[i] && (results[i].met === true || results[i].movedTo))),
+    openChecks: openChecksOf(t, tasks),
   } };
 }
 
@@ -489,4 +494,4 @@ function nudgeEnabled(allowed, env) {
   return allowed === true && (env || process.env).AGENT_WORKFORCE_AGENT_NUDGE_OFF !== '1';
 }
 
-module.exports = { markFacts, markedLine, plan, openParts, realStalls, releaseClosed, prompterTick, plainWords, nudgeText, nudgeableCard, sweepOnce, nudgeEnabled, MAX_TRIES, HOUR_MS };
+module.exports = { markFacts, markedLine, openChecksOf, plan, openParts, realStalls, releaseClosed, prompterTick, plainWords, nudgeText, nudgeableCard, sweepOnce, nudgeEnabled, MAX_TRIES, HOUR_MS };

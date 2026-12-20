@@ -641,10 +641,9 @@ function markWordsOf(item, who, id, now) {
   const when = Number.isFinite(ms) ? ' (' + require('./taskrepeat').whenWords(ms, now) + ')' : '';
   /* A mark can stand with done-when checks not reported met (built with a note of what is left), so then the line
      says so rather than that the work is done. */
-  const results = tasks.checkResultsOf(t) || [];
-  const open = (Array.isArray(t.doneWhen) ? t.doneWhen : []).filter((c, i) => !(results[i] && (results[i].met === true || results[i].movedTo))).length;
+  const open = nudge.openChecksOf(t, tasks).length;
   const about = open > 0 ? '. ' + (open === 1 ? 'One of its done-when checks is' : open + ' of its done-when checks are') + ' not yet reported met.'
-    : ', so this is about what it was waiting for, not about doing the work again.';
+    : ', so this is about why the wake was set, not about doing the work again.';
   if (t.builtFreesAll === true) return ' It is already marked built' + when + ', and that mark covers everyone on it' + about;
   if (tasks.builtFor(t, who)) return ' You marked it built' + when + about;
   const parts = tasks.progressOf(t).parts;
