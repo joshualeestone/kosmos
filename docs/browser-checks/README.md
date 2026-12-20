@@ -1000,6 +1000,13 @@ check that calls `ctx.close()`, `page.close()` or a plain `page.unroute()` on a 
 `unrouteAll({ behavior: 'ignoreErrors' })` on that page or context first, or the helper changes nothing there (#6022
 lists the checks that still do).
 
+### `lib-board-up.js` is a library, not a check
+
+`boardUp(srv, PORT)` (kosmos#11590): after a check starts its own board, asks `/api/status` until it answers, instead of
+sleeping a fixed 1200 ms. On a slow machine that sleep was too short, and the check went red with no fault in the page.
+If the board's process ends first, or 60 s pass, it stops the board and says which.
+`browser-checks-board-up-11590.test.js` refuses a new fixed sleep.
+
 ### `lib-past-firstrun.js` is a library, not a check
 
 `pastFirstRun(page)` (kosmos#9519): after the page has asked about first run, dismisses that screen if it opened, and

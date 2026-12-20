@@ -23,6 +23,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'projmute-7210-shots-'));
@@ -45,7 +46,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh') },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   try {
     for (const scheme of ['light', 'dark']) {

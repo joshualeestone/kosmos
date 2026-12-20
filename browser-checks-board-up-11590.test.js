@@ -1,0 +1,84 @@
+'use strict';
+/**
+ * kosmos#11590: docs/browser-checks/lib-board-up.js waits for a board by asking it, and no check goes back to sleeping
+ * a fixed time after it starts one. The boards here are small node servers, so no browser is needed.
+ *
+ *   node --test browser-checks-board-up-11590.test.js
+ */
+require('./test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const net = require('node:net');
+const { spawn } = require('node:child_process');
+const { boardUp } = require('./docs/browser-checks/lib-board-up.js');
+
+const CHECKS = path.join(__dirname, 'docs', 'browser-checks');
+const freePort = () => new Promise((done) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
+const board = (code) => spawn(process.execPath, ['-e', code], { stdio: 'ignore' });
+const ended = (srv) => new Promise((done) => { if (srv.exitCode !== null || srv.signalCode !== null) done(); else srv.once('exit', done); });
+
+test('a board slower than the old 1200 ms sleep is waited for, through refusals and a 503', async () => {
+  const port = await freePort();
+  const srv = board(`const from = Date.now(); setTimeout(() => require('node:http').createServer((q, r) => { r.statusCode = q.url !== '/api/status' ? 404 : Date.now() - from < 2000 ? 503 : 200; r.end('{}'); }).listen(${port}, '127.0.0.1'), 1500)`);
+  const from = Date.now();
+  try {
+    await boardUp(srv, port);
+    assert.ok(Date.now() - from >= 1500, 'it returned before the board could have answered');
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/status`)).status, 200);
+    assert.equal(srv.exitCode, null, 'a board that answered was stopped');
+  } finally { srv.kill(); await ended(srv); }
+});
+
+test('a board that ends before it answers is said at once, not at the deadline', async () => {
+  const srv = board('process.exit(3)');
+  const from = Date.now();
+  await assert.rejects(boardUp(srv, await freePort()), /stopped before it answered \(exit 3, signal null\)/);
+  assert.ok(Date.now() - from < 30000, 'it waited for the deadline');
+});
+
+test('another process answering on the port does not stand in for a board that ended', async () => {
+  const port = await freePort();
+  const other = require('node:http').createServer((q, r) => r.end('{}'));
+  await new Promise((done) => other.listen(port, '127.0.0.1', done));
+  const srv = board('process.exit(1)');
+  await ended(srv);
+  try { await assert.rejects(boardUp(srv, port), /stopped before it answered/); } finally { other.close(); }
+});
+
+test('a board that never answers fails at the deadline, says why, and is stopped', async () => {
+  const srv = board('setInterval(() => {}, 1000)');
+  await assert.rejects(boardUp(srv, await freePort(), { withinMs: 400 }), /did not answer within 400 ms \(ECONNREFUSED\)/);
+  await ended(srv);
+  assert.equal(srv.signalCode, process.platform === 'win32' ? srv.signalCode : 'SIGTERM');
+});
+
+test('a board that cannot be started is said in words', async () => {
+  const port = await freePort();   // first: the failure is told on the next tick, and a check calls boardUp in the same one
+  const srv = spawn(path.join(CHECKS, 'no-such-program'), [], { stdio: 'ignore' });
+  await assert.rejects(boardUp(srv, port), /could not be started: .*ENOENT/);
+});
+
+/* A fixed wait as a statement of its own, of a second or more, in the 25 lines after a check starts server.js. A poll's
+   short pause between asks is not one. */
+const SLEEP = /^\s*await new Promise\(\(?(\w+)\)? => setTimeout\(\1, ?(\d[\d_]*)\)\);/;
+function bootSleeps(src) {
+  const lines = src.split('\n');
+  const out = [];
+  lines.forEach((line, i) => {
+    if (!/\bspawn\(/.test(line) || !/server\.js/.test(lines.slice(i, i + 3).join('\n'))) return;
+    lines.slice(i + 1, i + 26).forEach((l, k) => { const m = SLEEP.exec(l); if (m && Number(m[2].replace(/_/g, '')) >= 1000) out.push(i + k + 2); });
+  });
+  return out;
+}
+test('no check sleeps a fixed time after it starts its board', () => {
+  const was = "const srv = spawn('node', ['server.js'], {\n  stdio: 'ignore',\n});\nawait new Promise((r) => setTimeout(r, 1200));\n";
+  assert.deepEqual(bootSleeps(was), [4], 'control: the old shape is seen');
+  assert.deepEqual(bootSleeps(was.replace('1200', '200')), [], 'control: a poll\'s pause is not one');
+  const files = fs.readdirSync(CHECKS).filter((f) => f.endsWith('.js'));
+  const using = files.filter((f) => /await boardUp\(/.test(fs.readFileSync(path.join(CHECKS, f), 'utf8')));
+  assert.ok(using.length >= 20, `only ${using.length} checks wait with boardUp`);
+  const bad = files.flatMap((f) => bootSleeps(fs.readFileSync(path.join(CHECKS, f), 'utf8')).map((n) => `${f}:${n}`));
+  assert.deepEqual(bad, [], 'use boardUp(srv, PORT) from docs/browser-checks/lib-board-up.js');
+});

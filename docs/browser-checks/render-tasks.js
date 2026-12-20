@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 /* Rendered text, not DOM text (#687): `innerText` honours CSS display and
    visibility, and an element with no box has no rendered text at all, so a
@@ -74,7 +75,7 @@ const MEMBER = 'taskmate';
     stdio: 'ignore',
   });
   const die = (msg) => { srv.kill(); console.error('FAIL', msg); process.exit(1); };
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
 
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });

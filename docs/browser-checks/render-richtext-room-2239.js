@@ -35,6 +35,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -68,7 +69,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       AGENT_WORKFORCE_FAKE_SCREEN: roots.DATA + '/fake-screen' },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
 
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
 

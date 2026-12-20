@@ -32,6 +32,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath, ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})"], { encoding: 'utf8' }));
@@ -72,7 +73,7 @@ const readStep = (page) => page.evaluate(() => (typeof FR_STEP !== 'undefined') 
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh') },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1300));
+  await boardUp(srv, PORT);
 
   // browser.launch is INSIDE the try so a launch throw still runs the finally that
   // kills the spawned server (a launch outside the try leaks server.js + its port).

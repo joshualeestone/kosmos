@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 const { phoneAt } = require('./lib-phone');   // kosmos#9783: a phone is narrow AND touch
 const shown = async (loc) => ((await loc.boundingBox()) ? loc.innerText() : '');
 
@@ -36,7 +37,7 @@ const PORT = freePort();
   const stop = () => new Promise((r) => { if (srv.exitCode !== null || srv.signalCode !== null) r(); else { srv.once('exit', r); srv.kill(); setTimeout(r, 5000); } });
   const fail = [];
   const chk = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); if (!ok) fail.push(label); };
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
 
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
