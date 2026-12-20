@@ -293,10 +293,9 @@ struct ChatList: UIViewRepresentable {
         var debugDragMoves = 0      // the moves logged that were not the list's own: only the first few, which can open the window
         var debugDragOwnMoves = 0   // the list's own moves logged, capped apart so they cannot use up the slots above
         func debugDrag(_ what: String) {
-            let now = CACurrentMediaTime()
-            guard now < debugPinsUntil, debugDragT0 > 0, debugDragLog.count <= 24 else { return }
-            if debugDragLog.count == 24 { debugDragLog.append("more"); return }   // full: later events are not in the log
-            debugDragLog.append("\(what)@\(Int(((now - debugDragT0) * 1000).rounded()))")
+            guard debugDragT0 > 0, debugDragLog.last != "more" else { return }   // open from the ask until the report, as debugWindowOpened is read
+            guard debugDragLog.count < 24 else { debugDragLog.append("more"); return }   // full: later events are not in the log
+            debugDragLog.append("\(what)@\(Int(((CACurrentMediaTime() - debugDragT0) * 1000).rounded()))")
         }
         func sampleA11yScroll(_ report: ((String) -> Void)?) {
             guard !ChatList.sampleA11yDone, let list else { return }
@@ -362,6 +361,7 @@ struct ChatList: UIViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + watch + 0.1) { [weak self] in
                 guard let self, let list = self.list else { return }
                 report?("pins \(self.debugPins), at end \(self.atEnd), moved \(Int(y0 - list.contentOffset.y)), window \(self.debugWindowOpened), dragged \(self.dragged), short \(Int(self.maxY(list) - list.contentOffset.y)), graced \(self.debugGraced), \(shape), moves \(self.debugMoves), up \(self.debugMoves == 0 ? 0 : n(y0 - self.debugLowY)), content2 \(n(list.contentSize.height)), onscreen2 \(list.window != nil), events \(self.debugDragLog.isEmpty ? "none" : self.debugDragLog.joined(separator: "/")), newest shown \(newestWasShown), from the end \(wasAtEnd)")
+                self.debugDragT0 = 0   // the log is closed once reported
             }
         }
 
