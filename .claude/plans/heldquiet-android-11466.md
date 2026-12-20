@@ -33,3 +33,7 @@ PigeonPete's (their branch is `heldquiet-11466`; this one is named apart so the 
 - A held send is answered `Kept` (shown as sent and settled by its `at` when the read holds the row), not
   `KeptUndelivered` with an empty note: no new state, and the row read later carries no note either.
 - The `retryable`/`retrying` fields are not read for a held row: it has no failure line to retry from.
+- Android and the iPhone differ on one point. On main the iPhone's `Board.askingNow` counts any person row with no note
+  as a reply that went, so a held reply there removes "Reply here or on your computer." under the question. Android
+  keeps the line (item 4): the agent has not got the answer yet. Raised on kosmos#11466 so one rule is settled for both;
+  until then the difference is known, not an accident.
