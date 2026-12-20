@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: e533f7d0b03436336b3788cb30806b6ed1ce8d621df556b455f30d2665886498
+diff_hash: f167286a09546a084a2ac6a599b23b32164620ab71df65e6fe00a125aee6bef2
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-20T08:23:52Z
-iterations: 22
+timestamp: 2026-12-20T08:27:18Z
+iterations: 23
 converged: true
 ---
 
@@ -231,6 +231,19 @@ overlay whose background ignores the top safe area) instead of kosmosSolidTopBar
 - [WARNING] ios/Kosmos/MarketView.swift:461 - Import's List keeps the system grouped background, so the painted bar and the fade may differ from the list's colour (as with the old bar) --> LISTED on the PR
 - [CONVENTION] .claude/plans/marketphone-11471.md:83 - the plan's earlier "kosmosSolidTopBar()" sentence is superseded by the paragraph below it --> LISTED on the PR
 - [NIT] no comment on the overlay's layout dependency; [NIT] an explicit ignoresSafeArea fill would read more plainly; [NIT] an agent's own page has an empty bar
+**Converged** (past the 8-round rule with no blocker open; listed on the PR).
+
+#### Iteration 23 (whole branch, after d055b28ca8 reverted the painted bar and 1fd80381f5)
+Mona Lisa (m17052) measured run 50589315182's faint title as exactly Palette.primary's dark half (245, 245, 244) on a bar
+of (250, 249, 247), and run 50555274785's system title as (255, 255, 255): a colour, not a cover. The painted bar was
+reverted; MarketBarTitle resolves Palette.primary from the page's colorScheme, outside the toolbar, and hands the bar a
+fixed colour. Validation passed.
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above (the cited lines are 1fd80381f5's, a feature commit Mona asked for, not a loop fix)
+- [WARNING] ios/Kosmos/NewAgentView.swift:120 - Cancel, Back and the team screen's system title could flip the same way, and no check reads them --> LISTED on the PR; measured: in run 50589315182's foot-light Cancel is dark on its glass capsule while the title beside it is faint; Cancel and Back are looked at in the next run's pictures
+- [WARNING] ios/Kosmos/MarketView.swift:36 - the comment states why the bar flips as fact; the bar's own background stayed light, so it is items only --> LISTED on the PR (the plan names it as a guess)
+- [NIT] assertTitleInk passes on any dark pixel in the box; [NIT] UIColor(Color) round trip is undocumented; [NIT] Increase Contrast is not carried into the resolved traits
 **Converged** (past the 8-round rule with no blocker open; listed on the PR).
 
 ### Final Ledger
