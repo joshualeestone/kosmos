@@ -21,3 +21,13 @@ use until a known date fits neither.
 ## Weakest premise
 That a timed wake set for any reason means the agent has answered. One set for something else also keeps the line
 back until its day; the line can still come after, and the wake tells the holder on the day, so the cost is a delay.
+
+## Iteration 1 (review)
+- The several-task line named the timed wake even when every task was one the reader only reviews; it now names it only
+  when one of them is the reader's own. Test with a control; mutation red.
+- The text promised Kosmos "asks nothing" before the date; other prompts can still come, so it now says this reminder
+  does not come before, and says "within a year" (a wake can be set at most a year ahead).
+- A timed wake holds the line for everyone on the task, reviewers too: the wake, when it comes, tells every holder with
+  an open part. Said at wakeLater and in the module header's list of what is skipped.
+- The pull-request arm now carries a stray future `at`, so it fails if the kind check is removed (mutation red).
+- Not changed: `--at "YYYY-MM-DD HH:MM"` is read in the board's time zone; that is the existing wake command's rule.

@@ -13,7 +13,8 @@
  *  - a repeating task: its runs go on, whatever its mark says;
  *  - one waiting on a release: what it waits for is not the person's look;
  *  - one the person marked built: they know of it;
- *  - a subtask of an open task: the person looks at the parent, and its holder carries it.
+ *  - a subtask of an open task: the person looks at the parent, and its holder carries it;
+ *  - one with a timed wake still to come (kosmos#11559): an agent said it is in use until that day (wakeLater).
  * Who: the builder (the last marker; one of the other agents the mark names when that one has left the project or is
  * switched off in it). For a mark that says it waits on a review, also each other agent with an open part the mark does
  * not cover: Kosmos stores no reviewer on a task, and that is who else is on it.
@@ -45,7 +46,8 @@ const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
 /* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is the agent's answer "in use until that day":
    the wake tells the holder on that day, so this line does not ask before it. A wake on a pull request, branch or file
-   names no day, and is not that answer. */
+   names no day, and is not that answer. It holds the line for everyone on the task, reviewers too: the wake, when it
+   comes, tells every holder with an open part (engine/taskwake.js), so nobody is left without word on that day. */
 function wakeLater(t, now) {
   const w = t && t.wake;
   return !!(w && w.kind === 'at' && !t.wakeMet && Number.isFinite(w.at) && w.at > now);
@@ -114,7 +116,7 @@ function tellText(item) {
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
       + (x.review ? 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
-          + 'If it is in use until a known date, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): Kosmos tells you then and asks nothing about it before. ')
+          + 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): Kosmos tells you then, and this reminder does not come before. ')
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -124,7 +126,7 @@ function tellText(item) {
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
-    + 'One in use until a known date can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and Kosmos asks nothing about it before then. '
+    + (list.some((x) => !x.review) ? 'One of yours in use until a known date within a year can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and this reminder does not come before then. ' : '')
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';
 }
