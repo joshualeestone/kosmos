@@ -154,5 +154,51 @@ bash "$D5/count.sh" "$LIB" "$D5" 0
 out="$(kosmos_page_red_watch "" "" "" 2>&1)"; rc=$?
 [ "$rc" -eq 2 ] && ok "missing arguments are refused (exit 2)" || bad "missing arguments gave exit $rc: $out"
 
+echo "--- the post to Fleet Releases (Baron 12-19): only when asked, once per final failure ---"
+# A fake poster: records its words and what it reads. Never the real kosmos: KOSMOS_PAGE_RED_NOTICE names this file.
+P="$WORK/post"; mkdir -p "$P"
+cat > "$P/fake-kosmos" <<'FAKE'
+#!/usr/bin/env bash
+d="$(dirname "$0")"; n=$(ls "$d" | grep -c '^got\.' || true)
+{ printf 'ARGS:'; printf ' %s' "$@"; printf '\n'; cat; } > "$d/got.$n"
+FAKE
+chmod +x "$P/fake-kosmos"
+post_run() {   # <dir> [notice command]: one final failure, then stop; the notice set only when given
+  local d="$1"; mkdir -p "$d"; : > "$d/log"; : > "$d/rec"
+  echo "FAILED-NOW:  render-q (server did not boot)" >> "$d/log"; : > "$d/stop"
+  if [ "$#" -ge 2 ]; then KOSMOS_PAGE_RED_NOTICE="$2" kosmos_page_red_watch "$d/log" 9.9.9 "$d/stop" 1 "$d/rec" > "$d/out" 2>&1
+  else ( unset KOSMOS_PAGE_RED_NOTICE; kosmos_page_red_watch "$d/log" 9.9.9 "$d/stop" 1 "$d/rec" > "$d/out" 2>&1 ); fi
+  local i=0; while [ "$i" -lt 30 ] && [ -z "$(find "$P" -maxdepth 1 -name 'got.*' 2>/dev/null)" ]; do sleep 0.1; i=$((i + 1)); done
+}
+post_run "$WORK/p1" "$P/fake-kosmos notice --from page-red-watch --stdin fleetreleases"
+got="$(cat "$P"/got.* 2>/dev/null)"
+[ "$(ls "$P" | grep -c '^got\.')" -eq 1 ] && ok "one final failure, one post" || bad "posts made: $(ls "$P" | grep -c '^got\.')"
+grep -qxF 'ARGS: notice --from page-red-watch --stdin fleetreleases' <<< "$got" && ok "the poster is given its own words, in order" || bad "the poster's words: $got"
+grep -qF "the 9.9.9 cut's page layer is already red: render-q (server did not boot). It failed for good" <<< "$got" \
+  && ok "the post names the cut and the whole entry" || bad "the post says: $got"
+grep -qF 'ALREADY RED' "$WORK/p1/out" && [ "$(grep -c . "$WORK/p1/rec")" -eq 1 ] && ok "the line and the record are unchanged beside the post" || bad "the post changed what the cut prints or records"
+rm -f "$P"/got.*
+# CONTROLS, each of which must post nothing: no notice set (a test or monitor that only sources this file); a notice
+# whose program is a relative name (a PATH lookup could find the real kosmos); one that is not there.
+# p2 runs under a HOME that holds a fake kosmos where this computer's would be, so a watch that fell back to it
+# would be seen posting.
+mkdir -p "$P/home/.local/share/kosmos/bin"
+cat > "$P/home/.local/share/kosmos/bin/kosmos" <<FAKE2
+#!/usr/bin/env bash
+cat > /dev/null; : > "$P/got.home"
+FAKE2
+chmod +x "$P/home/.local/share/kosmos/bin/kosmos"
+HOME="$P/home" post_run "$WORK/p2"
+( cd "$P" && PATH="$P:$PATH" post_run "$WORK/p3" "fake-kosmos notice --from page-red-watch --stdin fleetreleases" )   # where the name WOULD resolve
+post_run "$WORK/p4" "$P/no-such-kosmos notice --stdin fleetreleases"
+sleep 1
+[ "$(ls "$P" | grep -c '^got\.')" -eq 0 ] && ok "CONTROL: unset, relative or missing, nothing is posted" || bad "a post was made where none may be: $(cat "$P"/got.*)"
+for d in p2 p3 p4; do grep -qF 'ALREADY RED' "$WORK/$d/out" || bad "CONTROL $d: the watch did not even say the line, so the control proves nothing"; done
+# The region test boots the cut's region under a fake HOME, so release.sh's default poster is not there; this proves
+# the default is a path under HOME, never a PATH lookup.
+REL="$REPO_ROOT/tools/release.sh"
+grep -qF 'KOSMOS_PAGE_RED_NOTICE="${KOSMOS_PAGE_RED_NOTICE-$HOME/.local/share/kosmos/bin/kosmos notice --from page-red-watch --stdin fleetreleases}"' "$REL" \
+  && ok "release.sh posts through the kosmos under HOME, to Fleet Releases" || bad "release.sh no longer sets the notice as this test expects"
+
 echo "FAILS: $fails"
 [ "$fails" -eq 0 ]

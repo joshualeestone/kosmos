@@ -32,6 +32,10 @@
 # It also ends, within a second, once its owner is gone (by default the shell that started it: in a background
 # function $$ is still that shell). A cut that dies or is killed during the overlap never writes the stop file, and
 # a watch left behind would hold the cut's output open for whoever reads it through a pipe.
+# kosmos#10327 (Baron's proposal, 12-19): with KOSMOS_PAGE_RED_NOTICE set to a command that reads a post on stdin,
+# each line is also posted there once (release.sh sets this computer's `kosmos notice ... fleetreleases`), so the
+# release owner hears of it within a minute whatever their own watch looks for. Unset, nothing is posted: a test or a
+# monitor that sources this file never posts unless it asks to. Best effort, detached, never waited on.
 kosmos_page_red_watch() {
   local log="${1:-}" v="${2:-}" stop="${3:-}" every="${4:-20}" rec="${5:-$HOME/.claude/logs/cut-suite-runs.log}"
   local owner="${6:-$$}" said=0 last=0 n line entry i
@@ -50,6 +54,7 @@ kosmos_page_red_watch() {
         echo "‼️ the page layer is ALREADY RED ($(date '+%H:%M')): $entry. It failed for good; this cut will stop on it when the suite beside it ends. Start on it now; the full list comes then."
         # In braces: a redirect that fails complains before a 2>/dev/null written after it takes effect.
         { printf '%s version=%s page_red_now=%s\n' "$(date -u +%FT%TZ)" "$v" "$(printf '%s' "$entry" | tr '[:space:]' '_')" >> "$rec"; } 2>/dev/null || true
+        _kosmos_page_red_notice "$v" "$entry"
       done < <(grep '^FAILED-NOW:  ' "$log" 2>/dev/null || true)
       [ "$n" -le "$said" ] || said=$n
     fi
@@ -57,6 +62,21 @@ kosmos_page_red_watch() {
     # In one-second slices, so the cut is not held for a whole interval once the page layer has returned.
     i=0; while [ "$i" -lt "$every" ] && [ ! -e "$stop" ]; do _kosmos_page_watch_owner_gone "$owner" && return 0; sleep 1; i=$((i + 1)); done
   done
+}
+
+# One post per final failure, to KOSMOS_PAGE_RED_NOTICE (a command and its words, split on spaces; see above). Its
+# first word must be an absolute path to a program that runs: anything else posts nothing. Detached and silent, so a
+# slow or broken poster can neither hold the cut nor its output open.
+_kosmos_page_red_notice() {
+  local cmd="${KOSMOS_PAGE_RED_NOTICE:-}" text
+  [ -n "$cmd" ] || return 0
+  # shellcheck disable=SC2206 # the words of one command, written by release.sh
+  local -a words=($cmd)
+  case "${words[0]:-}" in /*) ;; *) return 0 ;; esac
+  [ -x "${words[0]}" ] || return 0
+  text="the ${1:-unknown} cut's page layer is already red: $2. It failed for good, so the cut will stop on it when the suite beside it ends. Start on it now."
+  ( printf '%s\n' "$text" | "${words[@]}" ) </dev/null >/dev/null 2>&1 &
+  return 0
 }
 
 # Gone means no such process, or one that has exited and not been collected yet. kill -0 alone SUCCEEDS on the
