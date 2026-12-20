@@ -8,7 +8,7 @@ Rule (Splinter 12-19, kept by Mona Lisa for 0.8.68; Splinter 12-20 15:01 for thi
 default board; nothing behind an off switch (so nothing about the marketplace); no card numbers; plain words.
 
 Chosen (the case is on kosmos#11606):
-- #11500 (rank 1, tagged mac): an OpenAI account its agents use stays in Settings > AI Models when it signs out,
+- #11500 (rank 1, tagged mac): an OpenAI account its agents use stays in Settings, AI Models when it signs out,
   with a way to sign in again.
 - #11094's scroll piece, floorpin (rank 2, every platform): a reader at the newest message stays there when a picture
   above grows. The line says only that, since the card itself (the conversation jumping while reading) stays open.
@@ -26,12 +26,12 @@ Weakest premises:
   pin's scroll event, so the line says "load one after another", not "at once". Its own plan measured other cases it also helps (an archive with pictures, the room's poll);
   the line does not claim those, which is the safe side. Other ways a conversation jumps stay open on #11094.
 - The OpenAI row is drawn only for a named account folder (one Kosmos made when the account was added), never the
-  default ~/.codex folder, and only while an agent still names it, so the line says "added in Kosmos that your
-  agents use".
+  default ~/.codex folder, and only while an agent still names it, so the line says "you added in Kosmos that
+  your agents use".
 - The OpenAI line is tagged mac, as 0.8.68's Tasks line was (review round 2). The row is drawn for a named account
   folder an agent uses that holds no auth.json; that a Windows sign-out leaves the folder in that state was not
   measured here, so a Windows person is told nothing, which is the safe side.
 
-Words: Mona Lisa's (12-20 15:04) for the OpenAI line, narrowed after review rounds 3 and 4; the picture line narrowed after review rounds 1 and 4.
+Words: Mona Lisa's (12-20 15:04) for the OpenAI line, narrowed after review rounds 3 and 4, then in Mona Lisa's shape with the agents-use condition kept (round 7); the picture line narrowed after review rounds 1 and 4.
 
 Owner of the words: Mona Lisa wrote 0.8.67's and 0.8.68's; she may rewrite these.
