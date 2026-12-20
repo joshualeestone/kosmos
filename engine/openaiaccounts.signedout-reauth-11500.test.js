@@ -105,6 +105,22 @@ test('a folder signed in another way during the sign-in is left as it is', { ski
   assert.equal(authBytes(dir), other, 'the other sign-in is byte for byte as it was');
 });
 
+test('a sign-in as an account already in another folder is not put in this one, so it is never listed twice', { skip: SKIP_BASH_MOCK }, async () => {
+  const dir = signedOutFolder('.codex-twice');
+  const other = signedOutFolder('.codex-dee');
+  fs.writeFileSync(nodePath.join(other, 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: idToken('dee@example.com') } }));
+  assert.ok(openai.list().some((a) => a.email === 'dee@example.com' && a.dir === other), 'CONTROL: that account is listed');
+  process.env.FAKE_ID_TOKEN = idToken('dee@example.com');
+  const r = start(dir);
+  assert.equal(r.ok, true, r.because);
+  const s = await waitFor(r.sessionId);
+  assert.equal(s.state, 'error');
+  assert.match(s.error, /already on this computer/);
+  assert.equal(authBytes(dir), null, 'this folder is still signed out');
+  assert.equal(openai.list().filter((a) => a.email === 'dee@example.com').length, 1, 'the account is listed once');
+  fs.rmSync(other, { recursive: true, force: true });
+});
+
 test('a sign-in whose identity cannot be read is not put in the folder', { skip: SKIP_BASH_MOCK }, async () => {
   const dir = signedOutFolder('.codex-unreadable');
   process.env.FAKE_ID_TOKEN = 'not-a-decodable-jwt';

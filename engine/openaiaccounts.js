@@ -1001,9 +1001,19 @@ function reauthTarget(dir, { signedOut = false } = {}) {
  * staging copy is gone in the same syscall (no #1492 duplicate window). The live dir
  * is touched ONLY here, and ONLY after the sign-in verified AND the identity matched,
  * so no failure of the sign-in itself can reach it. */
-function promoteReauth(stagingDir, liveDir) {
+function promoteReauth(stagingDir, liveDir, { exclusive = false } = {}) {
   const src = authFile(stagingDir);
   const dst = authFile(liveDir);
+  if (exclusive) {
+    // kosmos#11500: into a signed-out folder, never over a sign-in that landed there meanwhile: link refuses an existing
+    // auth.json (EEXIST), where rename would replace it.
+    try { fs.linkSync(src, dst); } catch (e) {
+      return { ok: false, because: e && e.code === 'EEXIST' ? 'this account was signed in another way meanwhile, so it was left unchanged'
+        : 'we signed in but could not update this account on the computer' };
+    }
+    try { fs.unlinkSync(src); } catch { /* the caller's dropDirIfOurs removes the staging dir whole */ }
+    return { ok: true };
+  }
   try {
     // Atomic MOVE within the one filesystem (both dirs are under this computer's home).
     // rename BOTH replaces the live auth.json whole (it is never left half-written) AND
@@ -1154,6 +1164,10 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
             session.error = 'we could not read that sign-in, so this account was left unchanged';
           } else if (session.signedOutDir && authPresent(session.reauthDir) !== false) {
             session.error = 'this account was signed in another way meanwhile, so it was left unchanged';
+          } else if (session.signedOutDir && list().some((a) => a && a.email === newEmail
+            && path.resolve(a.dir) !== path.resolve(session.dir) && path.resolve(a.dir) !== path.resolve(session.reauthDir))) {
+            // kosmos#11500: the same account in two folders is listed twice (#1492); its own folder already has it.
+            session.error = 'that account is already on this computer, so this account was left unchanged';
           } else if (!session.signedOutDir && !(session.expectEmail && newEmail && newEmail === session.expectEmail)) {
             session.error = (session.expectEmail && newEmail)
               ? 'that sign-in was for a different account, so this account was left unchanged'
@@ -1161,7 +1175,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
           } else {
             // kosmos#11500: a signed-out folder may have been deleted since; its agents still name that path.
             if (session.signedOutDir) { try { fs.mkdirSync(session.reauthDir, { recursive: true, mode: 0o700 }); } catch { /* the promote below says it failed */ } }
-            const promoted = promoteReauth(session.dir, session.reauthDir);
+            const promoted = promoteReauth(session.dir, session.reauthDir, { exclusive: !!session.signedOutDir });
             if (!promoted.ok) {
               session.error = promoted.because;
             } else {
