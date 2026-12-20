@@ -62,6 +62,20 @@ test('refusals change nothing and say why', async () => {
   assert.match((await run(['feedback', 'show'], h)).out, /point a one\npoint a two\nother/, 'nothing was changed by any refusal');
 });
 
+test('an earlier day: --date withdraws from that day\'s report, with the earlier-day sentence', async () => {
+  const h = makeHome();
+  const fb = path.join(__dirname, 'engine', 'feedback.js');
+  const w = require('node:child_process').spawnSync(process.execPath, ['-e', `require(${JSON.stringify(fb)}).write('old kept\\nold secret line', { date: '2026-11-05' })`],
+    { env: { ...process.env, AGENT_WORKFORCE_DATA: h.data } });
+  assert.equal(w.status, 0, String(w.stderr));
+  const r = await run(['feedback', 'withdraw', '--date', '2026-11-05', 'old secret'], h);
+  assert.equal(r.code, 0, r.both);
+  assert.match(r.out, /^\s*Withdrew the line from your report of 2026-11-05, on this computer\. Kosmos has no record of sending that day, so this change stays on this computer\. Anything already copied out/);
+  const show = (await run(['feedback', 'show', '2026-11-05'], h)).out;
+  assert.doesNotMatch(show, /old secret line/);
+  assert.match(show, /old kept/);
+});
+
 test('help lists feedback withdraw', async () => {
   assert.match((await run(['feedback', 'help'], makeHome())).both, /kosmos feedback withdraw \[--date YYYY-MM-DD\]/);
 });

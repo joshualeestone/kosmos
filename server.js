@@ -15590,7 +15590,8 @@ const server = http.createServer(async (req, res) => {
      more. It is refused `show --all` (every agent's report: the sandbox hides the reports folder, and this route does
      not hand it back), a new report for any day but today or yesterday, and anything at all when the feedback code
      cannot name it (the verbs run with `own`). A NOTE may go on its own existing report of an earlier day, as
-     `kosmos feedback note --date` offers every agent: it adds to a section the caller already wrote, and makes none. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
+     `kosmos feedback note --date` offers every agent: it adds to a section the caller already wrote, and makes none. A WITHDRAWAL
+     (kosmos#11560) takes one line out of the caller's own section of a day, and touches no other. The answer is the verb's exit code and text. Closed to another site and to a remote session: a
      report is about work on the computer it is written on, and a remote agent's own Kosmos keeps its own. */
   if (pathname === '/api/feedback/run' && req.method === 'POST') {
     const refusedRun = (crossSiteRead(req) ? 'Kosmos will not run a feedback command for another site' : null)
