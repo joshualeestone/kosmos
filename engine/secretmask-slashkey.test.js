@@ -34,6 +34,9 @@ test('secretAccessKey, as JSON and code write it, is a telling name for a value 
       for (const k of [LED, DOUBLE, ORDINARY, MID]) assert.deepEqual(kinds(`{"${name}": "${k}"}`, o), ['assigned_secret'], name);
       assert.equal(mask(`{${name}:${MID}}`, o).text, `{${name}:\u2022\u2022\u2022\u2022}`, 'the brace is kept');
     }
+    for (const t of [`set secretAccessKey=${MID}.`, `(secretAccessKey: ${MID}). Then`, `\`secretAccessKey\`: ${MID}`, `secretAccessKey = \`${MID}\``]) {
+      assert.deepEqual(kinds(t, o), ['assigned_secret'], t);
+    }
     assert.deepEqual(kinds(`{"accessKeyLabel2": "${MID}"}`, o), [], 'CONTROL: another name is not');
   }
 });
@@ -90,6 +93,7 @@ test('file paths stay readable, alone and beside a telling name', () => {
     '/Users/JSmith2/Pictures/iPhone15/Originals',
     '/Users/agent1/Documents/OpenAIProjects/tokens',
     '/Users/agent1/Developer/Xcode16Beta2/20261220',
+    '/ProjectX2024/QuarterlyReport2024Final/AnnualSummary2024/x',
     '/Users/agent1/Archive/2024q3reportsarchive/notes',
     '/Users/agent1/Backups/aB3cD4eF5gH6iJ7k.pem',   // a dot: a file's name, whatever the piece before it
   ];
@@ -112,7 +116,7 @@ test('two pieces that do not read as folder names make a key, or one of 14 or mo
   const tail = '/home/lists/notes/agent1/books/Paper';   // all folder names
   for (const o of OPTS) {
     for (const ok of ['plain', 'aB3cD4e', 'aB3cD4eF5gH6i']) assert.deepEqual(kinds('password: /' + ok + tail, o), [], ok);
-    for (const key of ['aB3cD4eF5gH6iJ', 'qWeRtYuIoPaSdF', 'aB3cD4e/Ab+cd', 'aB3cD4e/123456789', 'aB3cD4e/qWeRtYuIoPaS']) {
+    for (const key of ['aB3cD4eF5gH6iJ', 'qWeRtYuIoPaSdF', 'Quarterly12Report34', 'QuarRepo12FinaDraf', 'Quarterly12345Report', 'aB3cD4e/Ab+cd', 'aB3cD4e/123456789', 'aB3cD4e/qWeRtYuIoPaS']) {
       assert.deepEqual(kinds('password: /' + key + tail, o), ['assigned_secret'], key);
     }
   }
@@ -132,6 +136,6 @@ test('a long text of base64 characters and slashes is read in ordinary time', ()
     const t0 = process.hrtime.bigint();
     mask(t, { plain: true });
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    assert.ok(ms < 5000, `${t.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 2000, `${t.slice(0, 12)}: ${ms.toFixed(0)} ms`);
   }
 });

@@ -14,15 +14,18 @@ All three hold with `{ plain: true }` (the backup) and without (the callers that
 
 ## Decided
 - **Narrow on purpose.** A false alarm in a backup stores a text file with the value replaced by dots, so a restored file
-  would be silently changed, and leaves a binary file (a picture, a PDF) out. Each rule was measured on real text files.
+  would be silently changed, and leaves a binary file (a picture, a PDF) out. Each rule was measured on real text
+  files: 72,696 of them, where the only text newly masked was a made-up key in `engine/knownsecrets.test.js`.
 - **The names that were telling before are judged as before.** An earlier draft exempted `env.NAME` beside every name;
   that let a line through that is masked today, so it is gone. `secretAccessKey` judges its own value instead.
 - **Two pieces that do not read as folder names, or one of 14 or more characters.** One odd piece of any length read
-  ordinary paths as keys (Xcode16Beta2, OAuth2Client). The wider rule costs about 1 in 1,000 of the keys it is about.
+  ordinary paths as keys (Xcode16Beta2, OAuth2Client). The wider rule costs about 1 in 650 of the keys that start with a slash.
 - **Not judged in this change:** a key inside a URL, and a key with digits in fewer than two places. Tightening those
   costs false alarms on ordinary links and names. Recorded on the card.
 - Rejected: dropping the path exemption for every run that starts with a slash. Links with a document id in them, and
-  real paths, would be read as keys.
+  real paths, would be read as keys wherever they stand.
+- Accepted: a link's path with a random id of 14 or more characters in it (/d/ID/edit) is read as a key when it stands
+  beside a telling name (`password: /d/ID/edit`). Nothing tells that id from a key, and the name says it is one.
 - Weakest point: a path of 32 or more characters with no dot, dash or space in it, beside a telling name (or exactly 40
   characters anywhere), that holds a random-looking folder name of 14 or more characters reads as a key.
 
