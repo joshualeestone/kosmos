@@ -11,7 +11,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - a picture BELOW it, or inside it, leaves it where it was, so scrollTop is not written at all;
  *   - a reader at the newest message is left alone (that is pinToBottom's work);
  *   - a repaint that re-reads the place before the scroll event says the reader left the floor does not lose the place;
- *   - a picture whose height reaches the layout with no load event after it is held when its size changes.
+ *   - a picture whose height reaches the layout with no load event after it is held when its size changes;
  *   - a pin to the newest message whose scroll event arrives after the next picture grew is not read as the reader leaving.
  * The browser check docs/browser-checks/render-dm-picture-hold-11094.js runs the same in a real engine.
  */
@@ -247,54 +247,69 @@ test('#11094: after a repaint the hold watches the new pictures and lets go of t
 });
 
 /* The 0.8.68 cut (2026-12-19): a reply's first picture loads and the page pins the reader; the second takes its height
-   before that pin's scroll event runs. The event then measures one picture of gap that nobody scrolled. */
-function pinnedThenGrown(scrolledTo) {
+   before that pin's scroll event runs. The event then measures one picture of gap that nobody scrolled.
+   `above`: a picture above the view grows in the same moment and the engine's anchoring moves the number with it.
+   `by`: the reader scrolls up by that much in it. */
+function pinnedThenGrown({ above = 0, by = 0 } = {}) {
   const { b, img, report } = watched();
   b.scrollTop = 1700; b.fire('scroll');     // at the newest message
   report(img, 0);
   b._h[19] += 343; report(img, 343);        // the first picture: the size observer pins them
   assert.equal(b._top, 2043, 'sanity: the first picture pinned the reader to the newest message');
-  if (scrolledTo !== undefined) b._top = scrolledTo;   // the reader's own scroll, its event not run yet
+  b._top -= by;                             // the reader's own scroll, its event not run yet
   b._h[19] += 343;                          // the second picture, before any scroll event
+  b._h[3] += above; b._top += above;
+  const at = b._top;
   b.fire('scroll');
   report(img, 686);
-  return b;
+  return { gap: b.scrollHeight - b._top - b._view, moved: b._top - at };
 }
 
 test('#11094: a picture growing before the last pin\'s scroll event runs does not leave the reader above the newest message', () => {
-  const b = pinnedThenGrown();
-  assert.equal(b.scrollHeight - b._top - b._view, 0);
+  assert.equal(pinnedThenGrown().gap, 0);
+});
+
+test('#11094: the same with a picture above growing too, and the engine moving the box with it', () => {
+  assert.equal(pinnedThenGrown({ above: 400 }).gap, 0);
 });
 
 test('CONTROL: a reader who scrolls up in that same moment is left where they scrolled to', () => {
-  assert.equal(pinnedThenGrown(1943)._top, 1943);
+  assert.equal(pinnedThenGrown({ by: 100 }).moved, 0);
+  assert.equal(pinnedThenGrown({ by: 100, above: 400 }).moved, 0, 'the number alone is past the pin here; the message they were on has moved');
+});
+
+test('#11094: a pin takes a reader who was back in the conversation to be at the newest message', () => {
+  const b = parked();
+  b.scrollTop = 1700; b.__notePin();        // their own send, or the archive opening
+  b._h[19] += 343;
+  b.fire('scroll');
+  assert.equal(b.__wasOnFloor, true);
+});
+
+test('#11094: a hidden box records no pin', () => {
+  const b = parked();
+  b._view = 0; b.__notePin();
+  assert.equal(b.__wasOnFloor, false);
+  assert.ok(!b.__pin);
 });
 
 test('#11094: a place a repaint restored is never taken for the page\'s last pin', () => {
   const { b } = watched();
-  b.scrollTop = 1700; b.fire('scroll');
-  b.__pinnedTop = 1700;
+  b.scrollTop = 1700; b.__notePin();
   b.__markReader();                         // a repaint put a reader back at the same number
   b._h[19] += 343;
   b.fire('scroll');
   assert.equal(b.__wasOnFloor, false);
 });
 
-test('#11094: every place in the hold that moves a reader to the newest message records it', () => {
-  for (const name of ['holdFloorOnResize', 'pinToBottom']) {
-    const src = pageFnSource(name);
-    const writes = src.split('el.scrollTop = el.scrollHeight;').slice(1);
-    assert.ok(writes.length > 1, name + ': no pins found; this arm checks nothing');
-    if (name === 'pinToBottom') assert.ok(src.includes('el.__pinnedTop = pinnedAt;'), 'the first pin is not recorded');
-    writes.slice(name === 'pinToBottom' ? 1 : 0).forEach((after, i) => assert.ok(/^\s*el\.__pinnedTop = el\.scrollTop;/.test(after), name + ': pin ' + (i + 1) + ' is not recorded'));
-  }
-});
-
-test('#11094: the project room\'s own pins, outside the hold, are recorded too', () => {
+test('#11094: every place that moves a reader of these boxes to the newest message records it', () => {
   const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
-  const pins = [...raw.matchAll(/\b(room|roomEl)\.scrollTop = \1\.scrollHeight;([^\n]*\n[^\n]*)/g)];
-  assert.ok(pins.length >= 4, 'found ' + pins.length + ' room pins; this arm expects the keyboard fit and the three around a send');
-  for (const [, el, after] of pins) assert.ok(new RegExp('^\\s*' + el + '\\.__pinnedTop = ' + el + '\\.scrollTop;').test(after), 'a room pin is not recorded, before: ' + after.trim());
+  /* Every `X.scrollTop = X.scrollHeight;` on the page. The assistant side chat (`th`, #asp-th) has no hold. */
+  const pins = [...raw.matchAll(/\b(\w+)\.scrollTop = \1\.scrollHeight;(?=([^\n]*(?:\n[^\n]*){3}))/g)].filter((m) => m[1] !== 'th');
+  assert.ok(pins.length >= 9, 'found ' + pins.length + ' pins; this arm expects five in the hold and pinToBottom and four in the room');
+  for (const [, el, after] of pins) assert.ok(after.includes(el + '.__notePin()'), 'a pin is not recorded, before: ' + after.trim());
+  const arch = pageFnSource('paintArch');
+  assert.ok(arch.indexOf('.__watchPictures()') > arch.indexOf('box.innerHTML = '), 'the archive does not point the size watch at its pictures');
 });
 
 test('#11094: a box shown again reads the reader\'s place from its rows before any scroll', () => {
