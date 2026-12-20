@@ -521,6 +521,35 @@ enum NewAgentPicker {
    what the rule decides for them, not a value set here. native: first-run done, one connected Claude account. board:
    first-run not done (a computer not set up yet), the same account. Anything else: no hold. */
 extension NewAgentPicker {
+    /// kosmos#11584: whose the provider pick is while an imported file fills in New agent. A file that names a provider
+    /// replaces the person's own (kept in `before`), a hand pick makes it theirs again, and leaving the import gives back
+    /// what they had before it.
+    struct ImportPick {
+        private(set) var fromFile = false
+        private var before: (provider: Provider, touched: Bool)?
+
+        mutating func imported(_ file: Provider?, provider: inout Provider, touched: inout Bool) {
+            if !fromFile { before = (provider, touched) }
+            if let file {
+                provider = file; touched = true; fromFile = true
+            } else if fromFile {
+                restore(provider: &provider, touched: &touched)   // a second file with no provider: not the first file's
+            }
+        }
+        mutating func handPicked() { fromFile = false }
+        /// Leaving the import. True when the provider was the file's and has been given back.
+        @discardableResult
+        mutating func left(provider: inout Provider, touched: inout Bool) -> Bool {
+            defer { before = nil }
+            guard fromFile else { return false }
+            restore(provider: &provider, touched: &touched)
+            return true
+        }
+        private mutating func restore(provider: inout Provider, touched: inout Bool) {
+            fromFile = false
+            if let before { provider = before.provider; touched = before.touched } else { touched = false }
+        }
+    }
     static var sampleFirstAgent: String? {
         let env = ProcessInfo.processInfo.environment
         guard env["KOSMOS_SAMPLE_AGENTS"] == "1", let v = env["KOSMOS_SAMPLE_FIRSTAGENT"], v == "native" || v == "board" else { return nil }

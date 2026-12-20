@@ -15,12 +15,12 @@ switched on for people.
 
 - `NewAgent.dropImported(_:)` (NewAgentLogic.swift): clears the draft's name, title, both instruction boxes, the full
   editor flag and the role key. The model, helpers and spending cap are the person's own and stay.
-- `NewAgentView.dropImported()`: when the draft came from an import, calls it and clears `fromImport`. The provider goes
-  back to the default only while it is still the file's: `providerFromFile` is set by `useImported` and cleared by a
-  hand pick (`pick(_:)`), so a provider the person chose after the import stays (review 1). Then `settlePicker()`.
-- The file's provider replaces, and leaving restores, what the person had before the first import
-  (`providerBeforeImport`): a hand pick made before importing comes back, and a second file that names no provider
-  goes back to it rather than keeping the first file's (review 2).
+- `NewAgentView.dropImported()`: when the draft came from an import, calls it, clears `fromImport` and the undone-pick
+  sentence, and gives back the person's provider, then `settlePicker()`.
+- `NewAgentPicker.ImportPick` (review 3, so it can be tested): a file that names a provider replaces the person's own and
+  keeps it; a hand pick (`pick(_:)`) makes the pick the person's again, and it then stays; leaving gives back what was
+  there before the first import; a second file with no provider gives it back too rather than keeping the first file's
+  (reviews 1 and 2). A provider the board no longer offers is put back by `settlePicker()`, with its sentence.
 - The three ways out of an import all call it: `choose(_:)` and `addMarketAgent` (which each did this inline, the first
   also clearing the role key) and now `startMarketTeam`.
 
@@ -30,8 +30,8 @@ before setting it, which changes nothing it reads.
 
 ## Tests
 
-- ios/LogicTests/market (run-market.sh, in ios.yml): `dropImported` clears the file's fields and keeps the model,
-  helpers and cap.
+- ios/LogicTests/market (run-market.sh, in ios.yml, which compiles NewAgentLogic and NewAgentPicker): `dropImported`
+  clears the file's fields and keeps the model, helpers and cap; `ImportPick` for the six sequences above.
 - Not covered: the call itself. The logic test guards what is dropped, not that `startMarketTeam` drops it; removing
   that call would pass every test (review 1). A UI test of import, back, team needs a board that answers the scan with
   a file. Nothing here compiles Swift; CI's logic job runs the test.
@@ -40,6 +40,6 @@ before setting it, which changes nothing it reads.
 
 ## Weakest premise
 
-That the provider should go back to the default once the import is left. A person who imported a file for its provider
+That the provider should go back to what the person had once the import is left. A person who imported a file for its provider
 and then chose a team may have wanted to keep it; the desktop's flow is the reference, and its role path already drops
 it (`addMarketAgent`, before this change).
