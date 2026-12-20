@@ -842,9 +842,9 @@ if [ "$rc" -ne 0 ]; then
   if [ "$nred" -gt 0 ]; then
     while IFS= read -r t; do
       # kosmos#11523: a refusal on this rule (exit 1) is said, so it shows in the log rather than only as a missing relaunch.
-      tries_carried_lines "$t"; tcl=$?
-      if [ "$tcl" -ne 0 ]; then
-        [ "$tcl" -eq 1 ] && echo "ui-sample: $t: a try failed with no error line, so it is a real red and is not run again (kosmos#11523)"
+      tries_carried_lines "$t"; tcl_rc=$?
+      if [ "$tcl_rc" -ne 0 ]; then
+        [ "$tcl_rc" -eq 1 ] && echo "ui-sample: $t: a try failed with no error line, so it is a real red and is not run again (kosmos#11523)"
         allgone=0; continue
       fi
       launch_only "$t" || allgone=0
