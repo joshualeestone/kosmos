@@ -25,15 +25,16 @@ that runs the page layer, so a change that breaks it is caught on its own PR.
 
 ## The change
 
-Nine checks are added at the end of the list, with a comment above `KOSMOS_BC_CI_ALLOWLIST` saying why and what was
-left out. `tools/bc-mac-only.js split` sends render-settings-agy-3874 to the Mac job and the other eight to Linux.
+Nine checks are added at the end of the list, with a short comment above `KOSMOS_BC_CI_ALLOWLIST` stating the
+measurement and the admissions; the reasoning and the left-out list go on #11576, where they can be corrected
+without a PR. `tools/bc-mac-only.js split` sends render-settings-agy-3874 to the Mac job and the other eight to Linux.
 
 ## The rule, applied
 
 The list admits DOM-state checks, never timing or animation. Measured against that:
 - **Node-side waits:** each added check has at most two Node-side sleeps per page load, to let a page settle before reading it
   (render-pjcreate-nav-3134: its server boot plus 600 ms; render-settings-fit-5510: 400 and 150 ms;
-  render-create-form: 500 ms; the rest none). render-create-form's 50 ms loop inside the page is a poll with a 30 s deadline.
+  render-create-form: 500 ms; the rest none from Node). render-create-form's 50 ms loop inside the page is a poll with a 30 s deadline.
 - **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
   the page against the page's own timers, to check that a press too soon does nothing and a later one counts.
   agy-3874 presses 200 ms after arming against AGY_SWITCH_ARM_MS = 700 (3.5x), then about 1100 ms after (1.6x);
@@ -48,6 +49,10 @@ The list admits DOM-state checks, never timing or animation. Measured against th
   - render-newagent-paths-4556: 26 Node-side waits;
   - render-settings-nav: 19 Node-side waits and an animation;
   - render-create-made: waits for the made mark's animation to settle.
+- **render-pjcreate-nav-3134** sleeps a fixed 1200 ms for its server to boot (no readiness poll), a third timing
+  admission; #11590 replaces it with a poll.
+- **In-page sleeps:** render-settings-agy-3874 and render-settings-leftover-7825 also sleep inside the page for reads
+  and repaints (about 25 and 10 waits, 30 ms to 2800 ms). render-create-openai-model-2140 has a 40 ms in-page settle.
 - **Layout and computed style:** render-settings-fit-5510, render-create-form, render-consolidated-settings-2842,
   render-settings-openai-goldbox and render-settings-agy-3874 assert rects or computed colours. The list already
   holds such a check (render-tophead-consolidated-2282); these are admitted on the same measured record, and the

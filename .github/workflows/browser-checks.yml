@@ -258,22 +258,12 @@ jobs:
           # runner). Keep this to assertion TYPE (DOM-state that is ALSO
           # headless-robust), never timing/animation/paint, never a check that leans
           # on a screenshot or a completing animation.
-          # kosmos#11576: the last nine (from render-consolidated-newagent-3053) are New agent and Settings checks
-          # with 0 reds: eight checks 10 times each on ubuntu-latest (run 50614239723), and the Mac-only
-          # render-settings-agy-3874 in 14 nightly full runs on macos-latest (it first ran in the 0.8.68 cut, after #11555
-          # had broken it). Each has at most two Node-side sleeps per page load, to let a page settle before reading it.
-          # Several assert layout or computed style (render-settings-fit-5510, render-create-form,
-          # render-consolidated-settings-2842, render-settings-openai-goldbox, render-settings-agy-3874), admitted on that
-          # record as render-tophead-consolidated-2282 was. One named
-          # exception to "never timing": render-settings-agy-3874 and render-settings-leftover-7825 sleep inside the page
-          # against the page's own timers, to check that a press too soon does nothing and a later one counts. Margins:
-          # agy-3874 presses 200 ms after arming against a 700 ms arm, then about 1100 ms after; leftover-7825 clicks 80 ms
-          # after the repaint against a 1000 ms pause, then 1100 ms after (a late timer errs safe only on the second press). If either goes red
-          # without a fault, take it off and say so on #11576. render-pjcreate-nav-3134 boots its server after a fixed
-          # 1200 ms sleep with no readiness poll; #11590 replaces it with a poll.
-          # Left out, though each passed every run: render-teamcreate-4557 (378 s on the Mac), render-pjsettings (its Node
-          # waits race a 1 s page timer), render-newagent-paths-4556 (26 fixed waits) and render-settings-nav (19 fixed
-          # waits and an animation), render-create-made (waits for an animation to settle).
+          # kosmos#11576: the last nine (from render-consolidated-newagent-3053) had 0 reds: eight checks 10 times each on
+          # ubuntu-latest (run 50614239723), the Mac-only render-settings-agy-3874 in 14 nightly runs on macos-latest. Not
+          # all are pure DOM-state: some assert layout or computed style, and render-settings-agy-3874,
+          # render-settings-leftover-7825 and render-pjcreate-nav-3134 sleep a fixed time against a timer (#11590 for the
+          # last). They are here on that measured record. If one goes red with no fault in the page, take it off and say
+          # so on #11576, which also lists the checks left out and why.
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
             render-gated-next
