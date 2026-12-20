@@ -1227,15 +1227,17 @@ const splitTail = (v) => { const t = /[.)\]]+$/.exec(v); return t ? [v.slice(0, 
    digit, and either two pieces between slashes that do not read as folder names or one such piece of 14 or more.
    readsAsFolder: a number of up to 8 digits; a piece in one letter case (agent1, 2024q3reports); a mixed one under 12
    characters with its digits in one place (OpenAI, iPhone15, S3Browser); or a longer one whose letters run in parts of
-   three or more on average (CoreSimulator, OpenAIProjects), with up to 4 digits after them. */
+   three or more on average (CoreSimulator, OpenAIProjects), with at most one number of up to 4 digits; five or more
+   when letters follow the number (QuarterlyReport2024Final). */
 const SLASH_RUN = /^([A-Za-z0-9+/]{32,400})={0,2}(?=$|[)}\]&|?!])/;
 const readsAsFolder = (p) => {
   if (/^[0-9]+$/.test(p)) return p.length <= 8;
   if (p.includes('+')) return false;
   if (!/[a-z]/.test(p) || !/[A-Z]/.test(p)) return true;
   if (p.length < 12) return (p.match(/[0-9]+/g) || []).length <= 1;
-  const letters = p.replace(/[0-9]{1,4}$/, '');
-  return /^[A-Za-z]+$/.test(letters) && letters.length >= 3 * letters.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g).length;
+  const letters = p.replace(/[0-9]{1,4}/, '');   // one number, wherever it stands
+  const least = /[0-9][A-Za-z]/.test(p) ? 5 : 3;
+  return /^[A-Za-z]+$/.test(letters) && letters.length >= least * letters.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g).length;
 };
 const slashKey = (v) => {
   const run = (SLASH_RUN.exec(v) || [])[1] || '';
@@ -1248,12 +1250,11 @@ const looksLikeSecretValue = (v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v) && (!/
    (env.R2_SECRET_ACCESS_KEY, config.s3.secretAccessKey, s3Secret), so here the value must have the shape of a key: only
    characters a key is made of, code punctuation after them at most, and 32 or more of them, or 16 or more with 3 digits.
    Capitals joined by underscores are a setting's name. */
-const JSON_KEY = /\b((?:[A-Za-z0-9_-]{0,40})secretAccessKey["']?[ \t]{0,3}[:=][ \t]{0,3}["']?)([A-Za-z0-9+/_=-]{16,400})(?=[)}\]&|?!]*(?:[\s"'`,;<>]|$))/gi;
+const JSON_KEY = /\b((?:[A-Za-z0-9_-]{0,40})secretAccessKey["'`]?[ \t]{0,3}[:=][ \t]{0,3}["'`]?)([A-Za-z0-9+/_=-]{16,400})(?=[)}\]&|?!.]*(?:[\s"'`,;<>]|$))/gi;
 const jsonKeyValue = (v) => looksLikeSecretValue(v) && !/^[A-Z0-9]+(?:_[A-Z0-9]+)+$/.test(v)
   && (v.length >= 32 || v.replace(/[^0-9]/g, '').length >= 3);
 /* The same with no name beside it: exactly 40 base64 characters standing alone (the shape of an AWS secret access key),
-   with a slash first or two together. Exactly 40 and not part of a longer path or address, on purpose: in 57,451 real
-   files that shape came up 4 times. */
+   with a slash first or two together. Exactly 40 and not part of a longer path or address, on purpose. */
 const BARE_SLASH_KEY = /(?<![A-Za-z0-9+/_.~%-])(?=\/|[A-Za-z0-9+/]*\/\/)[A-Za-z0-9+/]{40}(?![A-Za-z0-9+/_=%-]|\.[A-Za-z0-9])/g;
 const hasDigitOrSymbol = looksLikeSecretValue;
 
@@ -1303,8 +1304,9 @@ function isPlainPath(run) {
 }
 
 /* kosmos#10787: shapes the random-run rule reads as keys that are plainly not keys, for a caller that loses something
-   real on a false alarm (the backup stores a changed copy, or leaves a binary file out) and asks for it with { plain: true }. Callers that only
-   hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
+   real on a false alarm (the backup stores a changed copy, or leaves a binary file out) and asks for it with
+   { plain: true }. Callers that only hide text from view keep the old rule: hiding a link there costs nothing. Every
+   named key rule still runs first.
    A run is plain when, split at / and then at - and _, every piece is one of:
      a word (3 to 20 letters, a sixth of them vowels, y counting as one inside a word, no 5 consonants in a row, no q
        without u), or Capitalized words
