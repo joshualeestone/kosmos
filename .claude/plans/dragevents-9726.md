@@ -12,8 +12,8 @@ never opened but not why. The causes it cannot tell apart:
 
 ## What
 DEBUG-only, in ios/Kosmos/ChatList.swift Coordinator: a bounded log (24 entries) written only while the sample is
-watched (debugPinsUntil) and only after the a11y scroll sample started it (debugDragT0 > 0, so the goto/focus samples
-that share debugPinsUntil write nothing). Entries "<what>@<ms since the ask>":
+watched: from the ask (debugDragT0 set) until the report is written (debugDragT0 back to 0), so the goto and focus
+samples write nothing. Entries "<what>@<ms since the ask>":
 - ask (personScrollStarted), askgone (its timer let it go), open (personScrollOpened), lapse (window let go);
 - mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying out), and mv:<f|w|a|n> for the first 6
   other moves (finger, window open, ask waiting, no ask), capped apart so own moves cannot use up the slots of the move
@@ -64,3 +64,7 @@ the whole label, so no assertion changes.
   the clock in the by-the-clock arm (Debug only, needs a move in the same microseconds as the window's end).
 - The first validation was red on ios.privacy-manifest-7352 only: an ignored ios/build folder left in this worktree by the
   12-09 simulator build. Removed.
+
+## Round 2 (blind, Sonnet): one WARNING, taken
+- The new check could fail on correct code: the log closed at the end of the watch, the window flag is read 0.1 s later, so
+  a window opened in between had no "open" entry. The log now stays open until the report, and closes with it.

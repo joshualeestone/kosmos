@@ -45,7 +45,8 @@ final class A11yScrollUITests: XCTestCase {
             throw NSError(domain: "A11yScrollUITests", code: 1, userInfo: [NSLocalizedDescriptionKey: "unreadable report: \(label)"])
         }
         if window == "true" {
-            XCTAssertTrue((after("events") ?? "").contains("open@"), "CONTROL: the window opened and the event log does not say so, so the log cannot explain a failure: \(label)")
+            let events = after("events") ?? ""
+            XCTAssertTrue(events.contains("open@") || events.hasSuffix("more"), "CONTROL: the window opened and the event log does not say so, so the log cannot explain a failure: \(label)")
         }
         return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", label: label)
     }
