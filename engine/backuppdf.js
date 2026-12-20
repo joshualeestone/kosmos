@@ -415,14 +415,15 @@ function pdfHeaderAt(buf) {
   return m && m.index < HEADER_WITHIN ? m.index : -1;
 }
 
-/* kosmos#11583: versioned headers at or past HEADER_WITHIN, the first LATE_TRIES of them. Readers other than Acrobat and
-   Poppler (macOS opens these) still show such a file, so backupscan gives each a second look for keys only: the window
-   above stays the test of what IS a PDF, and this list never makes a file one. */
-const LATE_TRIES = 3;
-function laterHeaders(buf) {
+/* kosmos#11583: versioned headers from byte `from` on (by default the end of the window), the first LATE_TRIES of them.
+   Readers other than Acrobat and Poppler (macOS opens these) still show such a file, so backupscan gives each a second
+   look for keys only: the window above stays the test of what IS a PDF, and this list never makes a file one. Past
+   LATE_TRIES headers in one file the rest are not read (an archive of many PDFs, say). */
+const LATE_TRIES = 16;
+function laterHeaders(buf, from = HEADER_WITHIN) {
   const out = [];
-  if (!Buffer.isBuffer(buf)) return out;
-  for (let i = buf.indexOf('%PDF-', HEADER_WITHIN, 'latin1'); i >= 0 && out.length < LATE_TRIES; i = buf.indexOf('%PDF-', i + 1, 'latin1')) {
+  if (!Buffer.isBuffer(buf) || !Number.isSafeInteger(from) || from < 0) return out;
+  for (let i = buf.indexOf('%PDF-', from, 'latin1'); i >= 0 && out.length < LATE_TRIES; i = buf.indexOf('%PDF-', i + 1, 'latin1')) {
     if (LATER_HEADER.test(buf.subarray(i, i + 8).toString('latin1'))) out.push(i);
   }
   return out;

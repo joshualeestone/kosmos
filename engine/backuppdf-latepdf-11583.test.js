@@ -41,9 +41,12 @@ test('#11583: laterHeaders lists versioned headers from byte 1,024 on, the first
   assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from('%PDF-2.0\n')])), [2000]);
   assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from("const h = '%PDF-';")])), [], 'a mention without a version is not a header');
   assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from('%PDF-3.0 %PDF-1.')])), [], 'nor is another version or a cut one');
-  const many = Buffer.concat([junk(1100), Buffer.from('%PDF-1.1 %PDF-1.2 %PDF-1.3 %PDF-1.4 %PDF-1.5')]);
-  assert.equal(bp.LATE_TRIES, 3);
-  assert.deepEqual(bp.laterHeaders(many), [1100, 1109, 1118], 'stops at LATE_TRIES');
+  const many = Buffer.concat([junk(1100), Buffer.from(Array.from({ length: 20 }, () => '%PDF-1.4').join(' '))]);
+  assert.equal(bp.LATE_TRIES, 16);
+  assert.deepEqual(bp.laterHeaders(many), Array.from({ length: 16 }, (_, k) => 1100 + 9 * k), 'stops at LATE_TRIES');
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(200), Buffer.from('%PDF-1.4 %PDF-1.5')]), 201), [209], 'from a given byte');
+  assert.deepEqual(bp.laterHeaders(Buffer.from('%PDF-1.4'), 0), [0]);
+  assert.deepEqual(bp.laterHeaders(Buffer.from('%PDF-1.4'), -1), [], 'a bad start lists nothing');
   assert.deepEqual(bp.laterHeaders('%PDF-1.4'), [], 'only bytes');
   assert.deepEqual(bp.laterHeaders(Buffer.alloc(0)), []);
 });
@@ -108,4 +111,47 @@ test('#11583: pdfScan with a header position that is not a header there answers 
   assert.equal(bp.pdfScan(buf, () => true, () => false, obj).why, bp.WHY.notPdf, 'at the first object, where the walk would find the key');
   assert.equal(bp.pdfScan(buf, () => true, () => false, 2000).why, bp.WHY.secret, 'CONTROL: at the header');
   assert.equal(bp.pdfScan(buf, () => true, () => false).why, bp.WHY.notPdf, 'CONTROL: left out, the window test decides');
+});
+
+/* ---------- review 1 ---------- */
+
+test('#11583 review 1: a header mention inside the window does not turn the second look off', () => {
+  const lead = Buffer.concat([junk(200), Buffer.from('this mentions %PDF-1.7 in words\nand goes on in words\n', 'latin1'), junk(1500)]);
+  assert.equal(bp.pdfHeaderAt(lead), 214, 'CONTROL: the window finds the mention');
+  refused(scan(Buffer.concat([lead, onePage('Access: ' + GH)])), bp.WHY.secret, 'mention in the window, PDF past it');
+  const ok = Buffer.concat([lead, onePage('Quarterly figures')]);
+  taken(scan(ok), ok, 'clean twin');
+});
+
+test('#11583 review 1: earlier headers (mentions, clean PDFs) do not use up the tries before the one with a key', () => {
+  const mention = Buffer.from('a note on %PDF-1.4 in words\nmore words\n', 'latin1');
+  const clean = onePage('Quarterly figures');
+  for (const [label, before] of [['four mentions', [mention, mention, mention, mention]], ['four clean PDFs', [clean, clean, clean, clean]]]) {
+    const buf = Buffer.concat([junk(1100), ...before.flatMap((b) => [b, junk(50)]), onePage('Access: ' + GH)]);
+    assert.equal(bp.laterHeaders(buf).length, 5, label);
+    refused(scan(buf), bp.WHY.secret, label);
+  }
+});
+
+test('#11583 review 1: the reader reads only from the header on, so a long prefix does not stop it before the streams', () => {
+  const big = Buffer.concat([Buffer.from('plain words\n'.repeat(450000), 'latin1'), onePage('Access: ' + GH)]);
+  assert.ok(big.length > 5e6);
+  refused(scan(big, 'Files/saved.bin'), bp.WHY.secret, 'five MB of text, then the PDF');
+});
+
+test('#11583 review 1: the bytes before a late header are judged as other bytes only: a clean late PDF adds nothing', () => {
+  const run = 'Zq8vR2mXk4Lp9Tn1Ws6Yb3Hc7Jd5Fg0QaE';  // made up, shaped like a random token
+  for (const lead of [Buffer.from('notes ' + run + '\n' + 'x'.repeat(2000) + '\n', 'latin1'), junk(2000)]) {
+    const buf = Buffer.concat([lead, onePage('Quarterly figures')]);
+    // the twin: the same bytes with the header spoiled, which is how main read this file (as other bytes)
+    const twin = Buffer.from(buf); twin.write('%PDX', lead.length, 'latin1');
+    const r = scan(buf, 'Files/saved.bin'), t = scan(twin, 'Files/saved.bin');
+    assert.equal(r.action, t.action, JSON.stringify([r, t]));
+    assert.equal(r.why, t.why);
+  }
+  // CONTROL: the same comparison with a key in the PDF differs (the PDF refuses, its spoiled twin is taken)
+  const bad = Buffer.concat([junk(2000), onePage('Access: ' + GH)]);
+  const badTwin = Buffer.from(bad); badTwin.write('%PDX', 2000, 'latin1');
+  refused(scan(bad), bp.WHY.secret, 'with the key');
+  assert.equal(scan(badTwin).action, 'store', 'its twin, read as other bytes, is taken: the gap this card closes');
 });
