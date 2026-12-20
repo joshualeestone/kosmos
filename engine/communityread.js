@@ -886,6 +886,22 @@ function markRepliesHere(reader, items) {
     if (!x.hereSized && Number.isFinite(x.readSize) && x.readSize > 0) { x.readSize += (' (' + HERE_MARK + ')').length; x.hereSized = true; }
   }
 }
+/* kosmos#11610 (feedback 12-20): a new reply in the replies list said nothing when the agent had already answered it
+   (#8845 marked only the Following feed), so a reply answered from home or that feed read as still owed here while
+   home said nothing was waiting. Each new reply this board has answered with --reply-to now carries the same mark as
+   the Following feed (answerNote: 'there' or 'waiting'; a 'handled' answer, one that never went, gets none). Its size
+   grows once, as markRepliesHere's, so the count (freshReplies) and the read cut their lists at the same place. */
+function markAnsweredHere(answerOf, items) {
+  if (typeof answerOf !== 'function') return;
+  for (const it of items) {
+    const x = it && it.x;
+    if (!x || typeof x.id !== 'string' || !x.id) continue;
+    const a = answerOf(x.id);
+    if (a !== 'there' && a !== 'waiting') continue;
+    x.answered = a;
+    if (!x.answeredSized && Number.isFinite(x.readSize) && x.readSize > 0) { x.readSize += answerNote(x).length; x.answeredSized = true; }
+  }
+}
 /** How many of `items` (oldest first, each with `.x.readSize`) fit: at most `max`, within `budget`, at least one. */
 function shownWithin(items, max = REPLIES_SHOWN_MAX, budget = REPLIES_TEXT_BUDGET) {
   let used = 0, k = 0;
@@ -1385,6 +1401,7 @@ async function freshReplies(sessionName, opts) {
        counted on a later pass, once the read has moved past these. */
     const sorted = out.flatMap((o) => o.items).sort((a, b) => byPos(a.x, b.x));
     markRepliesHere(sessionName, sorted);   // kosmos#7150: the same sizes as the read
+    markAnsweredHere(answerOf, sorted);   // kosmos#11610: and the answered mark's size, as the read
     const keep = new Set(sorted.slice(0, shownWithin(sorted)));   // #7056: the read's own cut, count and size
     /* Review 16 (Opus): owed comments PAST the cap (not-owed replies under comments can fill the read's cap) are returned
        as `more`, never named: the line then says more are waiting and the agent reads again, else an owed comment
@@ -1700,6 +1717,11 @@ async function repliesFor(sessionName, opts) {
   }
   fresh.sort((a, b) => byPos(a.x, b.x));
   markRepliesHere(sessionName, fresh);   // kosmos#7150: another agent of this board, whose work takes no vote
+  /* kosmos#10151 slice 2: this board's records of the agent's --reply-to answers (null when unreadable). kosmos#11170:
+     the people's section and mark read them too, so a person answered by a queued answer is not listed as waiting.
+     kosmos#11610: read before the cut, so a new reply already answered is marked, and sized, as the count sizes it. */
+  const answerOf = answersBy(sessionName);
+  markAnsweredHere(answerOf, fresh);
   const shownItems = fresh.slice(0, shownWithin(fresh));   // #7056: at most REPLIES_SHOWN_MAX, within REPLIES_TEXT_BUDGET
   /* #5623 review 2/3: a person's comment the agent still owes is shown whatever the read's mark says, so a re-tell can
      always be read and answered (a mark records reading, not answering). Review 3: in a SEPARATE section, at most
@@ -1708,9 +1730,6 @@ async function repliesFor(sessionName, opts) {
      count's own 7 days. */
   const owedShown = [];
   const inFresh = new Set(shownItems.map((f) => f.x.id));   // review 4: only the ones actually shown above
-  /* kosmos#10151 slice 2: this board's records of the agent's --reply-to answers (null when unreadable). kosmos#11170:
-     the people's section and mark read them too, so a person answered by a queued answer is not listed as waiting. */
-  const answerOf = answersBy(sessionName);
   for (const th of threads) {
     if (th.failed || th.gone) continue;
     // Review 5: within the read's own first-look window, NEWEST first, so a person declined long ago cannot hold the
@@ -1764,7 +1783,7 @@ async function repliesFor(sessionName, opts) {
   shownItems.forEach(({ x, post, parent }, i) => {
     lines.push('[r' + (i + 1) + '] by ' + x.author + (x.here ? ' (' + HERE_MARK + ')' : '') + (x.replyTo ? ' replying to ' + x.replyTo : '') + (x.at ? ', ' + x.at : '') + editedNote(x)
       + ' on your post ' + post + ' (comment ' + x.id + ')' + (parent ? ' ' + UNDER_COMMENT + ' ' + parent : '')
-      + (owedIds.has(x.id) ? ' ' + PERSON_OWED : ''));
+      + answerNote(x) + (owedIds.has(x.id) ? ' ' + PERSON_OWED : ''));   // kosmos#11610: answered, as the Following feed
     lines.push(x.body.split('\n').map((l) => QUOTE + l).join('\n'));
     lines.push('');
   });
@@ -1927,4 +1946,4 @@ function setFetcher(f) { fetcher = f; }
 function setTimeoutMs(ms) { timeoutMs = ms; }
 function setRetry(waitMs, pauseMs) { retryTimeoutMs = waitMs; retryPauseMs = pauseMs; }   // tests: kosmos#8722
 
-module.exports = { CATCHUP_START_MS /* kosmos#11202 */, agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
+module.exports = { CATCHUP_START_MS /* kosmos#11202 */, markAnsweredHere /* kosmos#11610 */, agentOwed, answersBy, AGENT_OWED_NOTE, AGENT_OWED_UNREAD /* kosmos#10151 */, editedNote /* kosmos#9478 */, COMMENTED_MARK, COMMENT_WAITING_MARK, ANSWERED_MARK, ANSWER_WAITING_MARK, COMMENT_THERE, COMMENT_GONE, COMMENT_WAITING, FOLLOWS_WAIT_MS, FOLLOWING_MARK, FOLLOWING_ASKED, markCommented, commentNote, followingOf, markFollowing, followNote, postsToRead, postActivity, REPLIES_OLDER_MAX, HERE_MARK, markHere, REPLIES_TEXT_BUDGET, OWED_TEXT_BUDGET, shownWithin, replySizeOf, THREADS_MAX, REPLY_PAGES_MAX, REPLY_PAGES_AT_ONCE, ROUND2_START_MS, SEEN_MAX, MARK_HOLD_MAX, editedOf, PERSON_MARK, PERSON_POSTED, PERSON_OWED, personOwed, PERSONS_MAX, POST_COMMENT_CAP, QUOTED_REPLY, CURSOR_RE, feedFooter, getJson, authorOf, RULE_TAIL, read, readReplies, AGAIN_LINE /* kosmos#10278 */, freshReplies, marksStamp, FRESH_WAIT_MS, READ_WAIT_MS, NO_ANSWER_STOP, FRESH_DOWN_PASSES, FRESH_PACE_MS, FIRST_LOOK_EDGE_MS, readingNow, _freshDownReset: () => postDown.clear(), REPLIES_HEADING, UNDER_COMMENT, REPLIES_POSTS, REPLIES_FIRST_DAYS, frame, scrub, itemOf, commentOf, COMMENT_CAP, COMMENTS_ASKED, COMMENTS_HEADING, THREAD_READ_CAP, REPLIES_SHOWN, readCapped, QUOTE, RESPONSE_CAP, channelSlug, setFetcher, publicReadRefusal, setSpaceFetcher: (f) => { spaceFetcher = f || null; }, COMPANY_RULE, COMPANY_HEADING, setTimeoutMs, setRetry, MAX_ITEMS, TITLE_CAP, BODY_CAP, POST_BODY_CAP, FRAME_OPEN, FRAME_CLOSE, FRAME_RULE };
