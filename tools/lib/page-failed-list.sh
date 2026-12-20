@@ -71,7 +71,8 @@ _kosmos_page_red_notice() {
   local cmd="${KOSMOS_PAGE_RED_NOTICE:-}" text
   [ -n "$cmd" ] || return 0
   local -a words
-  read -r -a words <<< "$cmd"   # split on spaces only: no glob in a path is expanded
+  # Split on spaces only, so no glob in the command is expanded.
+  read -r -a words <<< "$cmd"
   case "${words[0]:-}" in /*) ;; *) return 0 ;; esac
   [ -x "${words[0]}" ] || return 0
   text="the ${1:-unknown} cut's page layer is already red: $2. It failed for good, so the cut will stop on it when the suite beside it ends. Start on it now."
