@@ -1,0 +1,57 @@
+# One-time measurement for kosmos#11576 step 3 (never merged): are the New agent and Settings browser checks that run
+# on Linux at PR time headless-robust enough for the standing list (0 false reds in 10 hosted runs)? The steps are the
+# Linux job of browser-checks.yml, copied; only the list and the matrix are new.
+name: bcmeasure-11576
+on:
+  push:
+    branches: [bcmeasure-11576]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision the pinned Playwright runtime (#1594)
+        run: bash tools/provision-pw.sh
+      - name: 'name the kept Ubuntu packages (#10732)'
+        id: aptkeep-name
+        run: echo "prefix=apt-keep-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+      - name: 'restore the kept Ubuntu packages (#10732)'
+        id: aptkeep
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-keep
+          key: ${{ steps.aptkeep-name.outputs.prefix }}none
+          restore-keys: ${{ steps.aptkeep-name.outputs.prefix }}
+      - name: 'install tmux and the system libraries the browsers need (#3973, #4119, #9889)'
+        timeout-minutes: 20
+        env:
+          KEPT_SET: ${{ steps.aptkeep.outputs.cache-matched-key }}
+        run: bash tools/ci-browser-deps.sh
+      - name: 'run ${{ matrix.run }} of 10: the Linux New agent and Settings checks'
+        env:
+          KOSMOS_BC_CI_ALLOWLIST: >-
+            render-consolidated-newagent-3053
+            render-consolidated-settings-2842
+            render-create-form
+            render-create-openai-model-2140
+            render-newagent-paths-4556
+            render-pjcreate-nav-3134
+            render-settings-fit-5510
+            render-settings-leftover-7825
+            render-settings-openai-goldbox
+        run: KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
