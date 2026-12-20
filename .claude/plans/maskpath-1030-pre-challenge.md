@@ -14,8 +14,8 @@ converged: true
 
 **Iterations:** 3 blind rounds, plus one read by a colleague (Mona Lisa) beside round 1
 **Converged:** Yes
-**Total findings:** 17 (0 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 10 NITs from the reviews; some found twice)
-**Fixed:** 7 WARNINGs (one in part, see 7) | **Deferred:** part of one | **Asked (awaiting user):** 0
+**Total findings:** 19 (0 BLOCKERs, 7 WARNINGs, 0 CONVENTIONs, 12 NITs)
+**Fixed:** 6 WARNINGs (one of them in part) and 7 NITs | **Deferred:** 1 WARNING and part of another; 5 NITs left as they are | **Asked (awaiting user):** 0
 
 Round 3 reviewed aa14ebcaa0, the commit the validation passed on.
 
