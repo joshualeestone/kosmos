@@ -51,8 +51,8 @@ test.after(() => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
-async function call(p, { method = 'GET', headers = {} } = {}) {
-  const res = await fetch(base + p, { method, redirect: 'manual', headers });
+async function call(p, { method = 'GET', headers = {}, body } = {}) {
+  const res = await fetch(base + p, { method, redirect: 'manual', headers: body === undefined ? headers : { ...headers, 'content-type': 'application/json' }, body });
   return { code: res.status, text: await res.text().catch(() => '') };
 }
 const asBoard = { 'x-kosmos-board-token': BOARD };
@@ -71,7 +71,9 @@ function board() {
   return { id: p.id, forYou, parked, open };
 }
 const read = (id, n) => tasks.byNumber(projects.get(id), n);
-const shown = (id, n, headers = asPage) => call('/api/project/' + encodeURIComponent(id) + '/task/' + n + '/hold-shown', { method: 'POST', headers });
+// The page sends the question it drew; board() asks 'which price?'.
+const shown = (id, n, headers = asPage, question = 'which price?') => call('/api/project/' + encodeURIComponent(id) + '/task/' + n + '/hold-shown',
+  { method: 'POST', headers, body: JSON.stringify({ question }) });
 async function listed(query) {
   const r = await call('/api/tasks?' + query, { headers: { 'x-kosmos-agent-token': agentToken } });
   assert.equal(r.code, 200, r.text);
@@ -136,6 +138,22 @@ test('#11611: a new question starts unshown; the same question restated keeps th
   await shown(b.id, b.forYou);
   assert.equal(typeof tasks.setOnHold(b.id, b.forYou, true, { because: 'which price?' }).onHoldShownAt, 'string', 'the same ask');
   assert.equal(tasks.setOnHold(b.id, b.forYou, true, { because: 'which supplier?' }).onHoldShownAt, undefined, 'a new question');
-  assert.equal(JSON.parse((await shown(b.id, b.forYou)).text).recorded, true, 'and it can be shown again');
+  assert.equal((await shown(b.id, b.forYou)).code, 409, 'a page still showing the old question records nothing');
+  assert.equal(read(b.id, b.forYou).onHoldShownAt, undefined);
+  assert.equal(JSON.parse((await shown(b.id, b.forYou, asPage, 'which supplier?')).text).recorded, true, 'the new question, once shown');
   assert.equal(tasks.setOnHold(b.id, b.forYou, false).onHoldShownAt, undefined, 'off hold');
+});
+
+test('#11611: a POST that does not say which question it showed is refused and records nothing', async () => {
+  const b = board();
+  const url = '/api/project/' + encodeURIComponent(b.id) + '/task/' + b.forYou + '/hold-shown';
+  assert.equal((await call(url, { method: 'POST', headers: asPage })).code, 400, 'no body');
+  const r = await call(url, { method: 'POST', headers: asPage, body: '{"question":7}' });
+  assert.equal(r.code, 400);
+  assert.equal(read(b.id, b.forYou).onHoldShownAt, undefined);
+  // A hold with no reason: the page draws no question words and sends ''.
+  const p = projects.create({ name: 'Shown bare ' + (++seq), agents: ['asker-agent'] });
+  const n = tasks.create(p.id, { sentence: 'bare', who: 'asker-agent' }).number;
+  tasks.setOnHold(p.id, n, true, { forPerson: true });
+  assert.equal(JSON.parse((await shown(p.id, n, asPage, '')).text).recorded, true);
 });

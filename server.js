@@ -32194,18 +32194,24 @@ const server = http.createServer(async (req, res) => {
      column, its row in the Tasks view, or its own page, on a visible tab: web/index.html holdShownSweep), so its holder
      can tell "not shown to them yet" from "shown, not answered" (engine/holdtold.js markShown). The screen only
      (isViaScreen, as the seen route above): an agent cannot mark its own question shown. The first showing is kept, so
-     a second ask changes nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person. */
+     a second ask changes nothing. The page sends { question }, the question it drew: a hold whose question has changed
+     since records nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person or its
+     question is no longer the one drawn. */
   const holdShown = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/hold-shown$/);
   if (holdShown && req.method === 'POST') {
     if (!isViaScreen(req)) { sendJson(res, 403, { error: 'only the person\'s page can say a question was shown' }); return; }
     const id = decodeSegment(holdShown[1]);
     if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    let question;
+    try { question = JSON.parse((await readBody(req, 8192)).toString('utf8')).question; } catch { question = undefined; }
+    if (typeof question !== 'string') { sendJson(res, 400, { error: 'send { question }, the question the page showed' }); return; }
     let out;
-    try { out = require('./engine/holdtold').markShown(id, Number(holdShown[2])); } catch (e) {
+    try { out = require('./engine/holdtold').markShown(id, Number(holdShown[2]), question); } catch (e) {
       try { console.error('hold shown: could not record task ' + holdShown[2] + ' of ' + id + ': ' + (e && e.message)); } catch { /* never mask */ }
       sendJson(res, 500, { error: 'we could not record that just now' }); return;
     }
     if (!out) { sendJson(res, 409, { error: 'that task is not on hold waiting on you' }); return; }
+    if (out.changed) { sendJson(res, 409, { error: 'that question has changed since your page showed it' }); return; }
     sendJson(res, 200, out);
     return;
   }
