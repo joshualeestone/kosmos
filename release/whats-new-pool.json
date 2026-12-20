@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.66",
+  "lastProd": "0.8.67",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6139,7 +6139,12 @@
       "icon": "spark",
       "rank": 2,
       "since": "0.8.67",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.67",
+      "shipped": {
+        "mac": "0.8.67",
+        "windows": "0.8.67"
+      }
     },
     {
       "title": "See what your team is doing",
@@ -6147,7 +6152,12 @@
       "icon": "swarm",
       "rank": 1,
       "since": "0.8.67",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.67",
+      "shipped": {
+        "mac": "0.8.67",
+        "windows": "0.8.67"
+      }
     },
     {
       "title": "A reaction stays in view",
@@ -6155,7 +6165,12 @@
       "icon": "chat",
       "rank": 3,
       "since": "0.8.67",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.67",
+      "shipped": {
+        "mac": "0.8.67",
+        "windows": "0.8.67"
+      }
     },
     {
       "title": "Claude agents recover after signing in",
@@ -6163,7 +6178,12 @@
       "icon": "shield",
       "rank": 4,
       "since": "0.8.67",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.67",
+      "shipped": {
+        "mac": "0.8.67",
+        "windows": "0.8.67"
+      }
     },
     {
       "title": "Choose which Claude Code your agents run",
@@ -6171,11 +6191,36 @@
       "icon": "shield",
       "rank": 5,
       "since": "0.8.67",
+      "status": "shown",
+      "platforms": [
+        "mac"
+      ],
+      "shownIn": "0.8.67",
+      "shipped": {
+        "mac": "0.8.67"
+      }
+    },
+    {
+      "title": "Know when an agent's memory is nearly full",
+      "line": "Kosmos says so in its conversation and its projects' rooms, with how to start it fresh without losing its place.",
+      "icon": "swarm",
+      "rank": 1,
+      "since": "0.8.68",
+      "status": "pending"
+    },
+    {
+      "title": "See how long a question has waited",
+      "line": "When a Claude agent stops to ask your permission, Tasks now says how long it has been waiting for you.",
+      "icon": "tasks",
+      "rank": 2,
+      "since": "0.8.68",
       "status": "pending",
-      "platforms": ["mac"]
+      "platforms": [
+        "mac"
+      ]
     }
   ],
-  "lastProdWin": "0.8.66",
+  "lastProdWin": "0.8.67",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
