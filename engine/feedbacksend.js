@@ -821,7 +821,7 @@ function sendNow(date, now, o) {
       const age = st.sentAt == null ? Infinity : t - st.sentAt;
       if (st.sent === d && st.sentHash) {   // a version was DELIVERED today
         if (st.sentHash === h) {
-          if (isWithdrawn(st, d)) write((cur) => (isWithdrawn(cur, d) ? { withdrawn: withoutDay(cur, d) } : null));   // the team already has it
+          if (withdrawing || isWithdrawn(st, d)) write((cur) => (isWithdrawn(cur, d) ? { withdrawn: withoutDay(cur, d) } : null));   // the team already has it
           return done('already');
         }
         if (age >= 0 && age < withdrawFloor(st, d, withdrawing)) return done(withdrawing ? 'held' : 'later');
