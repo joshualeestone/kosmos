@@ -14,8 +14,8 @@
  *  - one waiting on a release: what it waits for is not the person's look;
  *  - one the person marked built: they know of it;
  *  - a subtask of an open task: the person looks at the parent, and its holder carries it;
- *  - for the agent that set it, one with a timed wake still to come (kosmos#11559): it said the work is in use until
- *    that day (wakeLater).
+ *  - for a builder that set one, a timed wake still to come (kosmos#11559): it said the work is in use until that day
+ *    (wakeLater).
  * Who: the builder (the last marker; one of the other agents the mark names when that one has left the project or is
  * switched off in it). For a mark that says it waits on a review, also each other agent with an open part the mark does
  * not cover: Kosmos stores no reviewer on a task, and that is who else is on it.
@@ -47,8 +47,8 @@ const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
 /* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is how this line asks an agent to answer "in use until that day":
    the wake tells the holder on that day, so this line does not ask before it. A wake on a pull request, branch or file
-   names no day, and is not that answer. Only the agent that gave the date stops getting this line: it knows the date,
-   and everyone else on the task still gets theirs. A wake the person set holds nobody's line. */
+   names no day, and is not that answer. Only a builder that set one is held back (a reviewer's line asks for a review,
+   which a date does not answer). A wake the person set holds nobody's line. */
 function wakeLater(t, now) {
   const w = t && t.wake;
   return !!(w && w.kind === 'at' && !t.wakeMet && Number.isFinite(w.at) && w.at > now);
@@ -79,8 +79,8 @@ function owed(projects, now = Date.now(), o = {}) {
       const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
       const reviewers = t.builtWaitingOn === 'review'
         ? [...new Set(open.map((x) => here(x.who)).filter(Boolean))].filter((who) => who !== builder && !tasks.builtFor(t, (n) => memberNamed(members, n) === who)) : [];
-      const gaveDate = wakeLater(t, now) && t.wake.setBy ? here(t.wake.setBy) : null;
-      const owe = (builder ? [builder] : []).concat(reviewers).filter((who) => who !== gaveDate && !told.includes(who) && !(o.told instanceof Set && o.told.has(toldKey(p.id, t.number, t.builtAt, who))));
+      const gaveDate = wakeLater(t, now) && t.wake.setBy ? here(t.wake.setBy) : null;   // held back only as the builder (below)
+      const owe = (builder && builder !== gaveDate ? [builder] : []).concat(reviewers).filter((who) => !told.includes(who) && !(o.told instanceof Set && o.told.has(toldKey(p.id, t.number, t.builtAt, who))));
       if (!owe.length) continue;
       // The seen record is one small file: read last, so only a task somebody is owed a line about reads it.
       let seen = null;
@@ -118,7 +118,7 @@ function tellText(item) {
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
       + (x.review ? 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
-          + 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): this reminder does not come to you before then. ')
+          + 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. ')
       + (x.askPerson ? 'If it is no longer needed, ask them whether to close it.'
         : 'If it was delivered and is no longer needed, close it (kosmos task close ' + id + ' ' + x.n + ' --no-longer-needed).')
       + ' Kosmos tells you this once for this mark.';
@@ -128,7 +128,7 @@ function tellText(item) {
   return 'Kosmos: ' + list.length + ' tasks you are on' + where + ' were marked built ' + UNSEEN_DAYS + ' days ago or more, ' + none + 'them since: '
     + named.join(', ') + (more ? ', and ' + more + ' more' : '') + ' (kosmos task list ' + id + (list.some((x) => x.review) ? ' lists them all). ' : ' --mine --built lists yours). ')   // review 3: --built leaves out a task whose mark does not cover the reader, which is what a reviewer is told about
     + 'Go through them once: tell your person in one message which still need their look and what to check, and review any that wait on you. '
-    + (list.some((x) => !x.review) ? 'One of yours in use until a known date within a year can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and this reminder does not come to you about it before then. ' : '')
+    + (list.some((x) => !x.review) ? 'One of yours in use until a known date within a year can be given that date (kosmos task wake ' + id + ' <task-number> --at "YYYY-MM-DD HH:MM"), and on that day Kosmos reminds whoever holds it. ' : '')
     + 'One that was delivered and is no longer needed can be closed (kosmos task close ' + id + ' <task-number> --no-longer-needed); '
     + 'ask your person first if other agents are on it. Kosmos tells you this once for each mark.';
 }
@@ -175,4 +175,4 @@ function sweep(o) {
   } });
 }
 
-module.exports = { owed, tellText, markTold, sweep, wakeLater, UNSEEN_DAYS };
+module.exports = { owed, tellText, markTold, sweep, UNSEEN_DAYS };

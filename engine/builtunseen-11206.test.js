@@ -298,7 +298,7 @@ test('review 1: a line that cannot be delivered is tried three times, also while
 });
 
 /* kosmos#11559: work in use until a known date is answered once with a timed wake (kosmos task wake --at); the line
-   then waits for that day, and says how to give one. */
+   is held back from a builder that set one before the line went out, and the line says how to give one. */
 test('#11559: a timed wake still to come keeps the line back; a past one, or a wake with no day, does not', () => {
   const later = project(); const n1 = built(later);
   assert.deepEqual(owedTo(later), [[REX, [n1]]], 'CONTROL');
@@ -324,13 +324,19 @@ test('#11559: only the agent that gave the date stops getting the line; others o
   assert.deepEqual(owedTo(rv).sort(), [[ADA, [m]], [REX, [m]]].sort(), 'CONTROL: builder and reviewer');
   tasks.setWake(rv, m, { kind: 'at', at: NOW() + 5 * DAY }, { by: REX });
   assert.deepEqual(owedTo(rv), [[ADA, [m]]], 'REX gave the date; the reviewer is still asked to review');
+  const rv2 = project(); const k = built(rv2, { holders: [REX, ADA], waitingOn: 'review' });
+  tasks.setWake(rv2, k, { kind: 'at', at: NOW() + 5 * DAY }, { by: ADA });
+  assert.deepEqual(owedTo(rv2).sort(), [[ADA, [k]], [REX, [k]]].sort(), 'a reviewer\'s own wake does not answer the review');
+  const ps = project(); const q = built(ps);
+  tasks.setWake(ps, q, { kind: 'at', at: NOW() + 5 * DAY }, { person: true });
+  assert.deepEqual(owedTo(ps), [[REX, [q]]], 'a wake the person set holds nobody\'s line');
 });
 
 test('#11559: the line says how to give a date, for one task and for several, and not to a reviewer', () => {
   const one = project(); const n = built(one);
   const sent = run(one);
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].text.includes('If it is in use until a known date within a year, give it that date (kosmos task wake ' + one + ' ' + n + ' --at "YYYY-MM-DD HH:MM"): this reminder does not come to you before then.'), sent[0].text);
+  assert.ok(sent[0].text.includes('If it is in use until a known date within a year, give it that date (kosmos task wake ' + one + ' ' + n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it.'), sent[0].text);
   const many = project(); built(many); built(many);
   const both = run(many);
   assert.equal(both.length, 1);
