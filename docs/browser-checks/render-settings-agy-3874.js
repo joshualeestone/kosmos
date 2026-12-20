@@ -1,5 +1,5 @@
 // Browser-check-surface: acct-gemini-flow acct-gemini-pick acct-gemini-sub-step acct-keyed-install acct-gemini-sub-paste-row acct-gemini-sub-paste acct-gemini-sub-paste-go acct-gemini-sub-page acct-gemini-sub-terms-row acct-gemini-sub-terms-share acct-gemini-sub-terms-go acct-success-make acct-gemini-sub-spin
-// Browser-check-functions: acctMakeAgentOn createEnter openCreate
+// Browser-check-functions: acctMakeAgentOn createEnter openCreate createStart cstep
 'use strict';
 /**
  * kosmos#3874: Settings, AI Models, Add a provider offers Gemini on a Google subscription, as the
