@@ -43674,13 +43674,15 @@ document.getElementById('undo-toggle').addEventListener('click', async () => {
 
 /* kosmos#11207: the marketplace switch, Settings > Advanced. A read that fails hides the knob. A saved choice the board
    cannot read ({ on: false, ok: false }) keeps it: the marketplace really is off then, and a press saves it afresh.
-   New Agent reads the setting each time it opens (marketRead), so a save here needs nothing else. */
+   New Agent asks again each time it opens, but goes by the last answer when that read is slow or lost (marketRead), so
+   every answer drawn here is the one it remembers. */
 let MARKET_SET_EPOCH = 0;
 let MARKET_SET_SAVING = false;
 function marketSettingPaint(r) {
   const damaged = Boolean(r) && r.on === false && r.ok === false;
   const unread = !damaged && !(r && r.ok === true && typeof r.on === 'boolean');
   paintSwitch('mkt-toggle', unread ? null : r.on);
+  if (!unread && r.on !== MARKET_SEEN) { SEEDED_STALE = true; MARKET_SEEN = r.on; }
   document.getElementById('mkt-msg').textContent = unread ? 'We could not read this setting just now. It stays as it was.'
     : damaged ? 'We could not read your saved choice, so the marketplace is off. Turn it on to set it again.' : '';
 }

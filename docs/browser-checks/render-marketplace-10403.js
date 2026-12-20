@@ -1316,6 +1316,10 @@ const screen = (page) => page.evaluate(() => {
       await openAdvanced();
       await st.page.click('#mkt-toggle');
       await st.page.waitForTimeout(150);
+      // The one read after it is lost: New Agent goes by what was just saved, not by what it last read itself (on).
+      await st.page.evaluate(async () => { window.__mkSetting = 'broken'; openCreate(); await new Promise((r) => setTimeout(r, 300)); });
+      chk(await shown(st.page, 'cstep-kind') && !(await shown(st.page, 'cstep-market')), `${name}: #11207 switched off in Settings and the next read lost, New Agent does not open the marketplace`);
+      await st.page.evaluate(() => { window.__mkSetting = 'off'; });
       await teamCard();
       chk(await shown(st.page, 'cstep-team') && !(await shown(st.page, 'cstep-market')), `${name}: #11207 switched off again, the Team card opens the Team step`);
       await st.page.evaluate(() => { window.__mkSetting = 'broken'; });
