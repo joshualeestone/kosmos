@@ -23,9 +23,10 @@ loading mark for as long as it stayed open. An ask that failed after a partial, 
   answer for 30 s (server.js SCAN_CACHE_MS), so the button would repeat the same sentence. Opening the screen again asks
   again. The desktop has no button there either.
 - Rejected: asking for as long as the screen is open. Each ask makes the board scan again.
-- Weakest point: `look()` itself, the loop and its cancelling, has no test; only what it decides with does.
+- The search loop is `Market.search`, beside its logic and driven by the tests with made-up answers (reviews 3 and 4 named
+  it untested). Weakest point now: the screen's own wiring (`.task(id: tries)`, what it draws) has no test.
 - Not tested on a phone or a simulator: no board in the UI tests holds its scan open.
 
 ## Tests
-ios/LogicTests/market: the waits (they outlast the board's 12 s twice over, and they end), each ending, and the dropped
-asks. Deliberate breaks each turn them red.
+ios/LogicTests/market: the waits (they outlast the board's 12 s twice over, and they end), each ending, the dropped asks,
+and the search loop itself, with leaving the screen during an ask and during a wait. Deliberate breaks each turn them red.

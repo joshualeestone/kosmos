@@ -464,19 +464,10 @@ struct MarketImportView: View {
     }
 
     private func look() async {
-        scan.start()
-        var attempt = 0
-        while true {
-            let got = await client.throughMac { Market.scanRequest(mac: $0) }
-            if Task.isCancelled { return }   // the screen was left: its return asks again
-            let answered = got.map { (200...299).contains($0.1.statusCode) && scan.take($0.0) } ?? false
-            if scan.complete { return }
-            guard answered || scan.missed(), let wait = Market.scanWait(after: attempt) else { break }
-            try? await Task.sleep(nanoseconds: wait)
-            if Task.isCancelled { return }
-            attempt += 1
-        }
-        scan.gaveUp()
+        await Market.search(from: scan, ask: {
+            guard let got = await client.throughMac({ Market.scanRequest(mac: $0) }), (200...299).contains(got.1.statusCode) else { return nil }
+            return got.0
+        }, sleep: { try? await Task.sleep(nanoseconds: $0) }, show: { scan = $0 })
     }
 
     private func add(_ f: Market.Found) async {
