@@ -73,3 +73,7 @@ reminder, and the wake itself still reminds a holder on its day.
   waits on something (a pull request, branch, file or earlier date not yet met, or a wake the person set, which an
   agent cannot change). Tests for a PR wake and a person's wake; mutation red.
 - The Change section above now states the rule as it is.
+
+## Iteration 8 (review, the last under the 8-round usage rule)
+- A wake the person set stays theirs after it is met (setWake refuses an agent either way), so the line no longer
+  offers a date for it then. Test; mutation red.
