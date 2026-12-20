@@ -33,6 +33,22 @@ final class MarketArtStore: ObservableObject {
     }
 }
 
+// Mona Lisa (m17015): a marketplace screen's title is drawn as the bar's centre item, in the ink colour, so the system
+// never recolours it. Run 50555274785 drew the system's inline title near-white on the light bar after a scroll.
+// navigationTitle is kept for the back button and to name the bar for VoiceOver and the UI tests.
+extension View {
+    func marketBarTitle(_ title: String) -> some View {
+        navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {
+            if !title.isEmpty {
+                ToolbarItem(placement: .principal) {
+                    Text(title).font(.headline).foregroundColor(Palette.primary).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+        }
+    }
+}
+
 enum MarketLooks {
     // The desktop's look colours (TEAM_HEADING_TONES on a light page, the --mk-* text colours on a dark one).
     static func colour(_ name: String?) -> Color {
@@ -323,8 +339,7 @@ struct MarketCategoryView: View {
             .padding(16)
         }
         .background(Palette.ground.ignoresSafeArea())
-        .navigationTitle(category.name)
-        .navigationBarTitleDisplayMode(.inline)   // with the solid bar, as every such screen (Mona Lisa m16932)
+        .marketBarTitle(category.name)
         .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 }
@@ -430,8 +445,7 @@ struct MarketImportView: View {
                 }
             }
         }
-        .navigationTitle(Market.Words.importTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .marketBarTitle(Market.Words.importTitle)
         .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
         // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
         .task { if found == nil || !complete { await scan() } }

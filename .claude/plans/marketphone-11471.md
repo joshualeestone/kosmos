@@ -84,9 +84,16 @@ main once that branch merges.
   kosmosSolidTopBar(), so no cover shows behind "New agent" (Josh's kosmos#7346 ruling; Mona Lisa m16907).
   Their titles are the small centred (inline) kind, as on every other screen with that bar (Mona Lisa m16932): a large
   title under the solid bar was hidden at rest and left an empty band under Cancel (run 50541253207).
+  The title is drawn by the app as the bar's centre item, in the ink colour, by marketBarTitle (New agent, a category,
+  Import; Mona Lisa m17015): in run 50555274785 the system's own inline title came out near-white on the light bar at
+  the foot of the page. navigationTitle stays, for the back button and to name the bar.
 - ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
   layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the page's title is in
   the top bar on the row of Cancel or Back (Teams, Single agents, Finance), that the caution sits above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.
+  It reads the title's own pixels (assertTitleInk): on light the darkest pixel must be under 0.35, on dark the brightest
+  over 0.65, on Teams, Single agents, Finance and twice at the foot (straight after the last swipe, and once the page has
+  stopped, foot-settled; Mona Lisa m17015). Measured on run 50555274785's pictures over the title's box: teams-light
+  0.00, the near-white foot-light 0.98, so the light check fails that picture and passes the right one.
 
 ## Not here
 
