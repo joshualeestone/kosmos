@@ -1,0 +1,93 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11569: the wake reminder says what a task's built mark means for the holder told, in the idle nudge's words
+ * (agentnudge.markFacts and markedLine), so a holder does not open the task to find out.
+ *
+ *   node --test engine/taskwake-built-11569.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const fs = require('node:fs');
+const nodePath = require('node:path');
+
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-wakebuilt-'));
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-wakebuilt-data-'));
+process.env.AGENT_WORKFORCE_LAUNCH = nodePath.join(process.env.AGENT_WORKFORCE_DATA, 'launch-jobs');   // never this computer's real launch jobs
+process.on('exit', () => {
+  for (const d of [process.env.AGENT_WORKFORCE_PROJECTS, process.env.AGENT_WORKFORCE_DATA]) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+});
+
+const projects = require('./projects');
+const tasks = require('./tasks');
+const taskwake = require('./taskwake');
+const nudge = require('./agentnudge');
+const fleet = require('../test-support/fleet');
+
+function world(names) {
+  const board = fleet.install(names.map((n) => fleet.agent(n, { state: 'idle' })), { strict: false });
+  let roster;
+  try { roster = names.map((n) => ({ ...board.card(n) })); } finally { board.restore(); }
+  const typed = [];
+  return {
+    roster, typed,
+    o: (projs) => ({
+      projects: projs, roster, now: Date.now(), allowed: true, limit: { on: false }, sent: [], book: new Map(), idleSeen: new Map(),
+      idleSince: () => Date.now() - 120e3, deliver: (s, text) => { typed.push({ s, text }); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed', UNCONFIRMED: 'unconfirmed' },
+    }),
+  };
+}
+const only = (p) => projects.readAll().filter((x) => x.id === p.id);
+
+/* A task ann and bo hold, its wake set by ann and come. `mark` marks it built by that holder first. */
+function shared(name, { mark = null, sentence = 'Ship the venue list', boPart = 'Book the caterer' } = {}) {
+  const p = projects.create({ name });
+  for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
+  const t = tasks.create(p.id, { sentence, who: 'ann' });
+  tasks.addPart(p.id, t.number, { sentence: boPart, who: 'bo' });
+  if (mark) tasks.setBuilt(p.id, t.number, { by: mark, note: 'done here' });
+  tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+  const setAt = tasks.byNumber(only(p)[0], t.number).wake.setAt;
+  tasks.saveWakeMet(p.id, t.number, setAt, { at: new Date().toISOString(), words: 'the time came' });
+  return { p, n: t.number };
+}
+function told(p) {
+  const w = world(['ann', 'bo']);
+  taskwake.sweep(w.o(only(p)));
+  assert.equal(w.typed.length, 1, 'one holder told');
+  return w.typed[0];
+}
+
+test('#11569 a colleague\'s mark: the wake line says it, in the idle nudge\'s exact words for the same holder', () => {
+  const { p, n } = shared('Colleague', { mark: 'bo' });
+  const line = told(p);
+  assert.equal(line.s, 'ann', 'the agent that set the wake is told');
+  assert.match(line.text, /It is already marked built by bo/);
+  assert.match(line.text, /that mark covers only bo/);
+  const part = nudge.openParts('ann', only(p)).find((x) => x.n === n);
+  assert.ok(part && part.marked, 'fixture: the idle nudge sees the mark for ann');
+  const words = nudge.markedLine(part.marked, p.id, n);
+  assert.ok(words && line.text.includes(words), 'the same sentence as the idle nudge:\n' + line.text + '\n' + words);
+  assert.ok(nudge.nudgeText(part).includes(words), 'CONTROL: the idle nudge carries that sentence itself');
+});
+
+test('#11569 the holder\'s own mark says so; no mark says nothing', () => {
+  const own = shared('Own', { mark: 'ann' });
+  const line = told(own.p);
+  assert.match(line.text, /You marked it built \([^)]+\), so this is about what it was waiting for, not about doing your part again\./);
+  assert.doesNotMatch(line.text, /already marked built by/);
+  const none = shared('None');
+  assert.doesNotMatch(told(none.p).text, /marked it built|marked built/, 'CONTROL: no mark, no sentence');
+});
+
+test('#11569 a repeating task, or a tell with no task snapshot, adds nothing', () => {
+  const { p, n } = shared('Plain', { mark: 'bo' });
+  const item = taskwake.owed(only(p)).find((x) => x.n === n);
+  assert.ok(taskwake.tellText(item, null, 'ann').includes('marked built by bo'), 'CONTROL');
+  assert.doesNotMatch(taskwake.tellText({ ...item, task: undefined }, null, 'ann'), /marked built/);
+  assert.doesNotMatch(taskwake.tellText({ ...item, task: { ...item.task, repeat: { every: 'day' } } }, null, 'ann'), /marked built/);
+  assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no open part of its own');
+});
