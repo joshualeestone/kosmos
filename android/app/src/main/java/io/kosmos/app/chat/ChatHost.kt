@@ -286,6 +286,7 @@ fun ChatHost(
             runIn = openScope,
         )
     }
+    KeepGifPreview(gif, "chat|$mac|${poller.session}")
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },

@@ -15,6 +15,8 @@ These are written on the card (issue comment 7848825668) so PigeonPete can match
 - With no words or too many words, the box keeps what was typed.
 - Shuffle wraps to the first result after offset 49.
 - The preview stays on the phone. It goes on Cancel, on leaving the conversation, or when a second /giphy replaces it.
+- The preview shows GIPHY's creator as "by <user>" when GIPHY names one, and Send carries `user` to the copy, so the posted line credits them as the desktop's does (the board checks the name again with `userOf`).
+- When the screen is made again (a rotation), the open preview comes back for the same words (`KeepGifPreview`), with a fresh search: /giphy already cleared the box, so it is not lost. A copy on its way at that moment is cut off, like the desktop's when its tab closes.
 - No GIPHY logo until #10798 is served.
 
 ## Design
@@ -45,6 +47,8 @@ These are written on the card (issue comment 7848825668) so PigeonPete can match
 - Drawing a received GIF inline in a bubble. Android shows attachments as file cards today, and that is unchanged.
 - The GIPHY logo (#10798).
 - The reply strip: a GIF sent while replying carries no reply_to. The desktop's GIF send also carries none.
+- A copy already made and then not sent (Shuffle, Cancel or a second /giphy after "Still sending") stays stored on the Mac with nothing pointing at it. The desktop does the same.
+- If the app goes away while a GIF post is on its way, the room says the plain "may not have gone" line without the /giphy-again tail, as a typed post does on that path.
 
 ## Tests
 `GifsTest` covers the command and its lines, each route (and that nothing names GIPHY), the answer readers, Shuffle's walk, and the preview against a scripted board. The scripted runs cover search, picture, failure, nothing found, unavailable, Shuffle, Cancel, replace, Send, a refused copy, a send in the air, and cancel while copying. It also covers the chat's and the room's attachment sends.

@@ -102,10 +102,11 @@ object Gifs {
     }
 
     /** Send's copy into [owner]'s attachments: null for a name the app refuses or a send address the board would not take. */
-    fun copyRequest(mac: String, cookie: String?, scope: Scope, owner: String, sendUrl: String, words: String): BoardRequest? {
+    fun copyRequest(mac: String, cookie: String?, scope: Scope, owner: String, sendUrl: String, words: String,
+                    user: String = ""): BoardRequest? {
         val named = when (scope) { Scope.AGENT -> Agents.isAgentSession(owner); Scope.PROJECT -> Rooms.isProjectId(owner) }
         if (!named || !sendUrl.startsWith("https://") || sendUrl.length > 500) return null
-        val request = Board.macRequest(mac, "POST", "api/${scope.path}/$owner/gif", cookie, mapOf("url" to sendUrl, "words" to words))
+        val request = Board.macRequest(mac, "POST", "api/${scope.path}/$owner/gif", cookie, mapOf("url" to sendUrl, "words" to words, "user" to userOf(user)))
             ?: return null
         return request.copy(timeoutMs = sendTimeoutMs)
     }
@@ -114,7 +115,22 @@ object Gifs {
 
     /** One result: what the preview draws from ([previewSrc], the board's own address) and what Send hands back
      *  ([sendUrl], which the board checks again). */
-    data class Gif(val id: String, val title: String, val previewSrc: String, val width: Int, val height: Int, val sendUrl: String)
+    data class Gif(val id: String, val title: String, val previewSrc: String, val width: Int, val height: Int, val sendUrl: String,
+                   val user: String = "")
+
+    /** GIPHY's creator name as the board keeps it (engine/gifs.js userOf): a letter or digit, then up to 49 letters,
+     *  digits, "_" or "-", with no "__" or "-_"; anything else is no name. */
+    fun userOf(v: Any?): String {
+        val s = v as? String ?: return ""
+        val ok = s.length in 1..50 && s[0].isAsciiLetterOrDigit() && s.all { it.isAsciiLetterOrDigit() || it == '_' || it == '-' } &&
+            !s.contains("__") && !s.contains("-_")
+        return if (ok) s else ""
+    }
+
+    private fun Char.isAsciiLetterOrDigit() = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
+
+    /** The creator credit drawn under the picture, as the desktop's "by <user>"; null when GIPHY names nobody. */
+    fun byLine(gif: Gif): String? = gif.user.takeIf { it.isNotEmpty() }?.let { "by $it" }
 
     sealed interface Found {
         data class Shown(val gif: Gif) : Found
@@ -143,7 +159,7 @@ object Gifs {
         if (id.isNullOrEmpty() || src == null || sendUrl == null || width == null || height == null) return Found.None
         if (!src.startsWith(imagePath)) return Found.None
         val title = (g["title"] as? String).orEmpty().filter { it.code >= 0x20 && it.code != 0x7f }.take(120)
-        return Found.Shown(Gif(id, title, src, width, height, sendUrl))
+        return Found.Shown(Gif(id, title, src, width, height, sendUrl, userOf(g["user"])))
     }
 
     sealed interface Copied {

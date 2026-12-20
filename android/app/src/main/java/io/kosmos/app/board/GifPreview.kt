@@ -122,7 +122,7 @@ class GifPreviewer<T>(
             if (copy == null) {
                 _state.value = start.copy(preview = p.copy(busy = true, sending = true, line = Gifs.sending))
                 val answer = try {
-                    val request = Gifs.copyRequest(mac, cookie(), scope, owner, gif.sendUrl, p.words)
+                    val request = Gifs.copyRequest(mac, cookie(), scope, owner, gif.sendUrl, p.words, gif.user)
                     if (request == null) Gifs.Copied.Refused(Gifs.sendFailed)
                     else ask(request).let { Gifs.copyAnswer(it.status, it.body) }
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { Gifs.Copied.Refused(Gifs.sendFailed) }
