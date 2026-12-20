@@ -8,18 +8,20 @@ Documents, Downloads and Desktop (engine/discover.js TCC_GIVE_UP_MS). In between
 loading mark for as long as it stayed open. An ask that failed after a partial, empty answer did the same.
 
 ## What changes
-- `Market.scanWait`: four quick asks as the desktop makes, then one every 2 s, for about 30 s. A board that is working
-  answers whole well inside that.
-- `Market.Scan.gaveUp`: when the asking ends without a whole answer, nothing found shows the failure and Try again; some
-  files found stay, under the words already used for folders that could not be read.
+- `Market.scanWait`: four quick asks as the desktop makes, then one every 2 s: 30 s of waits, and the asks' own time on
+  top. A board that is working answers whole before that ends.
+- `Market.Scan.gaveUp`: when the asking ends without a whole answer, Try again is shown. A board that answered in part
+  keeps its files on screen, under the words already used for folders that could not be read. One that never answered
+  shows the failure, as before.
+- Once the board has answered, two dropped asks in a row are forgiven (review round 1).
+- One search at a time: Try again restarts the screen's own task, so leaving the screen ends it (review round 1).
 
 ## Decided
 - No new words. Rejected: a "still looking" line. The loading mark says that, and the sentence at the end says the rest.
-- Rejected: asking for as long as the screen is open. Each ask makes the board scan again, and it never waits past 12 s.
-- Weakest point: one failed ask while nothing has been found ends the asking at once, with Try again. It did not ask
-  again before either.
+- Rejected: asking for as long as the screen is open. Each ask makes the board scan again.
+- Weakest point: `look()` itself, the loop and its cancelling, has no test; only what it decides with does.
 - Not tested on a phone or a simulator: no board in the UI tests holds its scan open.
 
 ## Tests
-ios/LogicTests/market: the waits (they outlast 12 s twice over, and they end), and each ending. Four deliberate breaks
-each turn them red: asking for ever, stopping early, keeping the loading mark, saying nothing about the folders.
+ios/LogicTests/market: the waits (they outlast the board's 12 s twice over, and they end), each ending, and the dropped
+asks. Deliberate breaks each turn them red.
