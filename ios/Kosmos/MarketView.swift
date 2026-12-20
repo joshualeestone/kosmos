@@ -33,8 +33,7 @@ final class MarketArtStore: ObservableObject {
     }
 }
 
-// Mona Lisa (m17015): a marketplace screen's title is drawn as the bar's centre item, in the ink colour, so the system
-// never recolours it. Run 50555274785 drew the system's inline title near-white on the light bar after a scroll.
+// Mona Lisa (m17015): a marketplace screen's title is drawn as the bar's centre item, in the ink colour.
 // navigationTitle is kept for the back button and to name the bar for VoiceOver and the UI tests.
 extension View {
     func marketBarTitle(_ title: String) -> some View {
@@ -46,6 +45,20 @@ extension View {
                 }
             }
         }
+    }
+
+    /// The store's solid top bar (kosmos#7346), painted under the bar by the page rather than by toolbarBackground.
+    /// Measured in the New agent sheet: with toolbarBackground(.visible) the bar's title was hidden at rest when large
+    /// (run 50541253207) and faint at the page's foot when inline, in the system's colour (run 50555274785) and in ink
+    /// (run 50589315182). MarketplaceUITests' assertTitleInk is the check on this.
+    func marketSolidTopBar() -> some View {
+        toolbarBackground(.hidden, for: .navigationBar)
+            .overlay(alignment: .top) {
+                Color.clear.frame(height: 0)
+                    .background(Palette.ground, ignoresSafeAreaEdges: .top)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .kosmosTopFade()
     }
 }
 
@@ -177,7 +190,7 @@ struct MarketHome: View {
             .padding(16)
         }
         .background(Palette.ground.ignoresSafeArea())
-        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
+        .marketSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 
     private var footRows: [AnyView] {
@@ -340,7 +353,7 @@ struct MarketCategoryView: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         .marketBarTitle(category.name)
-        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
+        .marketSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 }
 
@@ -391,7 +404,7 @@ struct MarketAgentView: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
+        .marketSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
     }
 
     private var by: String {
@@ -446,7 +459,7 @@ struct MarketImportView: View {
             }
         }
         .marketBarTitle(Market.Words.importTitle)
-        .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
+        .marketSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
         // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
         .task { if found == nil || !complete { await scan() } }
     }
