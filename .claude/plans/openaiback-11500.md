@@ -29,12 +29,18 @@ another folder, and the agents stayed on the empty one.
   would not handle.
 - **Any ChatGPT identity is accepted into the signed-out folder**, as #11422 accepts any Claude sign-in: there is nothing
   to match against, and the box says so. Rejected: asking for the address first, which Kosmos could not check either.
+- **A sign-in as an account already in another folder is refused**, so the same account is never listed twice (#1492).
+  The person signs in with another account, or moves the agents from their own page.
+- **A codex folder the OpenAI list never looks in** (outside the home, or not named `.codex-*`) reads unlisted, not
+  signed out, as #11422 does for Claude: signing in there could not bring it back. A signed-out OpenAI row says to sign
+  in again in AI Models, and the agent page names the signed-out account rather than saying it could not read the list.
 - **The group heading was already unified by #11422**: a signed-out row counts under "need attention", as Gemini and Grok
   lapsed rows do. The OpenAI row inherits it; the browser check asserts it.
 
 ## Weakest part
-- The "signed in another way meanwhile" guard is a check then a rename, not one atomic step: a sign-in landing between
-  the two would be overwritten. The window runs from that check through the folder being made again and the rename.
+- The new sign-in goes into the folder with a hard link, which refuses an auth.json already there; a rename would
+  replace it. Until the staging copy is removed a moment later, both folders hold it, as they already do from the time
+  Codex writes it to when Kosmos moves it.
 - Not seen with a real ChatGPT account or on Windows. The engine test fakes Codex with a bash script, which Windows
   skips, as the #2584 tests do.
 
