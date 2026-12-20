@@ -100,7 +100,7 @@ let parts = page(5)
 check(parts?.stateWord == "1 of 2 parts done", "two parts, one done: the count")
 check(parts?.partLines(roster: roster).map { "\($0.who)|\($0.line ?? "")|\($0.done)" } == ["Eli||true", "Dana|Check linen prices|false"],
       "each part: who, its own words when they differ, and done")
-check(parts?.holdLine == "You put this on hold, so only you can take it off, here. Kosmos does not nudge anyone about it or hand it out.",
+check(parts?.holdLine == "You put this on hold, so only you can take it off, here. Kosmos does not nudge anyone about it or hand it out. A wake set on it still tells its agent.",
       "held by the person: said, and where it is taken off (here, since #8958 slice B2)")
 check(parts?.added(now: createdAt, calendar: cal) == "eli, today", "added by an agent: the board's own words (its session name)")
 

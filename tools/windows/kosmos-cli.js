@@ -2968,7 +2968,7 @@ function taskHoldAs(want) {
       // kosmos#7797 review 1, as install/kosmos: --not-for-you only takes the mark off, so it never says it put the task on hold.
       const cleared = r.json.forPersonCleared;
       ctx.out(!want ? 'Took task ' + num + ' on ' + project + ' off hold.'
-        : !notForPerson ? 'Put task ' + num + ' on ' + project + ' on hold. Kosmos will not nudge anyone about it or hand it out.'
+        : !notForPerson ? 'Put task ' + num + ' on ' + project + ' on hold. Kosmos will not nudge anyone about it or hand it out. A wake set on it still tells its agent.'
           : cleared === true ? 'Task ' + num + ' on ' + project + ' stays on hold.'
             : cleared === false ? 'Task ' + num + ' on ' + project + ' stays on hold as it was. It was not on the list of what is waiting on your person.'
               : 'Task ' + num + ' on ' + project + ' is on hold.');

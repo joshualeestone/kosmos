@@ -185,3 +185,15 @@ test('#11569 a record the mark facts cannot read drops only the sentence, never 
   assert.match(text, /Pick it up now\./);
   assert.doesNotMatch(text, /marked built/);
 });
+
+test('#11569 with #11562: a held task with a colleague\'s mark says the mark, then the hold, and never "Pick it up now"', () => {
+  const { p, n } = shared('HeldMarked', { mark: 'bo' });
+  tasks.setOnHold(p.id, n, true, { because: 'waiting on the venue', forPerson: true });
+  const line = told(p);
+  assert.match(line.text, /It is already marked built by bo/);
+  assert.match(line.text, /The task is still on hold, waiting on your person: check whether this changes that/);
+  assert.ok(line.text.indexOf('marked built by bo') < line.text.indexOf('still on hold'), 'the mark comes before the hold:\n' + line.text);
+  assert.doesNotMatch(line.text, /Pick it up now/, 'a held task is not told to be picked up');
+  const open = shared('OpenMarked', { mark: 'bo' });
+  assert.match(told(open.p).text, /Pick it up now/, 'CONTROL: the same task not on hold is told to pick it up');
+});

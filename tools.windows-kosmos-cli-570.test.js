@@ -724,6 +724,7 @@ test('#4771 task hold / unhold: POST .../task/<n>/hold with {onHold} and the boa
   assert.equal(on.calls[0].route, '/api/project/p1/task/3/hold');
   assert.deepEqual(on.calls[0].body, { onHold: true });
   assert.match(on.out, /Put task 3 on p1 on hold/);
+  assert.match(on.out, /hand it out\. A wake set on it still tells its agent\./);   // kosmos#11562
   const off = await run(['task', 'unhold', 'p1', '3'], () => ({ body: { task: { number: 3 } } }));
   assert.equal(off.code, 0, off.err);
   assert.deepEqual(off.calls[0].body, { onHold: false });
