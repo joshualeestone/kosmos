@@ -89,7 +89,7 @@ test('#11125 CONTROL: a READ cut with 8, 55 or 92 keeps its old words (8 is not 
 
 test('#11125 each _fb_ask write caller turns its 10 (a maybe) into exit 3', () => {
   const src = fs.readFileSync(CLI, 'utf8');
-  assert.equal((src.match(/\[ "\$fb_rc" -eq 10 \]; then exit 3; fi/g) || []).length, 2, 'feedback write and note');
+  assert.equal((src.match(/\[ "\$fb_rc" -eq 10 \]; then exit 3; fi/g) || []).length, 3, 'feedback write, note and withdraw');
   assert.equal((src.match(/_fb_ask daynote [^\n]*\[ "\$_fb_rc" -ne 10 \] \|\| _fb_rc=3;/g) || []).length, 1, 'feedback day note');
 });
 

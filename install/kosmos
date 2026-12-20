@@ -8902,7 +8902,7 @@ cmd_feedback() {
       exit 2
       ;;
     *)
-      _unknown_sub feedback "$sub" " | " write note show list day pull triage
+      _unknown_sub feedback "$sub" " | " write note withdraw show list day pull triage
       exit 2
       ;;
   esac

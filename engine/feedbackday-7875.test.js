@@ -321,7 +321,7 @@ test('#7875: both CLIs carry the day subcommand and list it in their usage', () 
   assert.match(sh, /day\.recordWho\(process\.env\)/);
   assert.match(sh, /day\.digest\(arg\.date \? \{ \.\.\.who, date: arg\.date, asked: true \} : who\)/);   // kosmos#8948: --date
   // kosmos#9068: the Unknown line's Try list is now the verbs passed to _unknown_sub.
-  assert.match(sh, /_unknown_sub feedback "\$sub" " \| " write note show list day pull/);
+  assert.match(sh, /_unknown_sub feedback "\$sub" " \| " write note withdraw show list day pull/);
   assert.match(sh, /kosmos feedback day \[--date YYYY-MM-DD \| --hours N\] {3}\(your own day/);   // kosmos#8948, kosmos#11172
   assert.match(win, /day: feedbackDay/);
   assert.match(win, /kosmos feedback day \[--date YYYY-MM-DD \| --hours N\] {3}\(your own day/);   // kosmos#8948, kosmos#11172

@@ -128,3 +128,9 @@ should not share) has no way to take it back once the report is sent; `feedback 
 The team's copy is replaced only when the re-send arrives; the collector deletes older same-day copies best effort.
 Until then, and for anything already copied out, the line still exists. The reach sentence says so rather than
 promising more.
+
+## After the PR opened (CI)
+- CI found the Mac CLI's "did you mean" list for `kosmos feedback` did not name `withdraw` (the Windows CLI's did), so a
+  mistyped `withdraw` was never suggested on the Mac. Fixed in install/kosmos. Three tests pinned the old lists (the
+  maybe-exit count, the Windows Unknown line, the Mac `_unknown_sub` list) and now include withdraw. All 39 test files
+  that name the feedback CLI pass (650, 0 failed).
