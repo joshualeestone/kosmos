@@ -4,7 +4,7 @@
     {
       "icon": "shield",
       "title": "Sign back in to an OpenAI account",
-      "line": "If an OpenAI account added in Kosmos that your agents use gets signed out, it now stays in Settings, AI Models, so you can sign in again.",
+      "line": "An OpenAI account you added in Kosmos for your agents now stays in Settings, AI Models when it is signed out, so you can sign in again.",
       "platforms": [
         "mac"
       ]
