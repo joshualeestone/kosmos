@@ -45,3 +45,10 @@ back until its day; the line can still come after, and the wake tells the holder
 - The text no longer says "Kosmos tells you then" (the wake may tell another holder); it says this reminder does not
   come to you before then. Tests: a builder keeps the line when the holder gave the date, and a reviewer keeps it when
   the builder did; two mutations red.
+
+## Iteration 4 (review)
+- Known trade-off, kept: an agent that gives a date while holding no open part, with another agent holding one, is not
+  the one the wake tells on the day (it tells a holder). Its line comes back once the wake is met. The text promises
+  only that this reminder does not come before the date, which holds; the agent chose the date. Any timed wake that
+  agent set, for whatever reason, holds its line the same way.
+- The comment now says the timed wake is how the line asks for the answer, not that every such wake is that answer.
