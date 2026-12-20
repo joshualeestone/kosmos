@@ -50,6 +50,7 @@ function loadPaint() {
        must be IN SCOPE here. Without it every arm below dies on a
        ReferenceError, which reads like nine broken behaviours instead of one
        missing function. pageFnSource asserts if it ever vanishes. */
+    pageFnSource('threadAtBottom'),
     pageFnSource('pinToBottom'),
     pageFnSource('paintThreadInto'),
     'return paintThreadInto;',

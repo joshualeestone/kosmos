@@ -22,7 +22,7 @@ const SRC = [
   liftConst(SCRIPT, 'THREAD_BOTTOM_SLACK'),
   liftConst(SCRIPT, 'PJ_WIN_NEAR_TOP'),
   liftConst(SCRIPT, 'PJ_WIN_SELF_READS'),
-  liftAll(SCRIPT, ['pjWinReset', 'pjWinOlderLine', 'pjWinMerge', 'pjWinNoteReactions', 'pjWinRead', 'pjWinEarlier', 'pjWinNearTop', 'pjWinLetGoOfEarlier', 'loadRoom']),
+  liftAll(SCRIPT, ['threadAtBottom', 'pjWinReset', 'pjWinOlderLine', 'pjWinMerge', 'pjWinNoteReactions', 'pjWinRead', 'pjWinEarlier', 'pjWinNearTop', 'pjWinLetGoOfEarlier', 'loadRoom']),
 ].join('\n');
 
 /* A room of `n` posts, one second apart (so every key is "<at>|0"), paged as the server pages it. */

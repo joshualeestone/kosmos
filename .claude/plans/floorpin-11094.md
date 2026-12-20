@@ -17,19 +17,23 @@ check on this Mac did not hit it by chance, so a run of the old check alone cann
 
 ## The change (web/index.html)
 
-Every write that puts a reader of these boxes at the newest message (returning from the Work view included) calls `__notePin`, which records where that was two
-ways: the scroll number, and every message and picture on screen with its place there. `__atOwnPin` says the reader is still
-there when either one matches. Three readers of "is this person at the newest message" ask it as well as the gap:
+Every write that puts a reader of these boxes at the newest message (returning from the Work view included) calls
+`__notePin`, which records where that was two ways: the scroll number, and every message and picture on screen with its
+place there. `__atOwnPin` says the reader is still there when either one matches.
 
-- the scroll listener in `holdFloorOnResize` (the miss in the cut);
-- `setThread` and `paintThreadInto`, because a repaint can land in the same moment, before the event.
+"Is this person at the newest message" is asked in one place, `threadAtBottom`, which knows the pin as well as the gap.
+Both painters (`setThread`, `paintThreadInto`) ask it there, and so do the room's poll, its scroll to the end, its post,
+the Work view, the phone fit, the read-failed line and the update hold; most of them measured the gap themselves before.
+Only the scroll listener in `holdFloorOnResize` (the miss in the cut) measures for itself, because it needs the box's old
+height. The poll is the one that showed why: `paintRoom` pinned the reader, then `loadRoom`, which had measured the gap by
+itself, put them back on the message they had been at, 130 px up in the check. A unit test counts the places that measure.
 
 Both records are needed. A picture growing above the view, with the engine's scroll anchoring on, changes the number and
 leaves what the engine held in place; a picture growing in the view can move the messages under it and leaves the number.
 Everything on screen is recorded, not one message, because the engine chooses what it holds: WebKit held a lower message
 while a picture in the first one grew, and the first version of this missed that by 856 px. A reader's own scroll changes
-the number and moves all of it; nothing in these boxes is sticky or fixed. `__markReader` forgets the pin, so a repaint that restores a place in the same box is never taken
-for it.
+the number and moves all of it; nothing in these boxes is sticky or fixed. `__markReader` forgets the pin, so a repaint
+that restores a place in the same box is never taken for it.
 
 The archive is painted into the room's box, and opening one with pictures left the reader above its newest message every
 time on the old page (856 to 2,590 px in the check): nothing watched its pictures. It opens through `pinToBottom` now, and
@@ -64,8 +68,9 @@ creep 60 px up and still be pulled back.
 ## Tests
 
 - `web.picture-hold-11094.test.js`: the race, with and without a picture above moving the number; its controls (the reader
-  scrolls in that moment); the repaint, a hidden box, and that every pin on the page records.
+  scrolls in that moment); the repaint, a hidden box, that every pin on the page records, and that the question is asked
+  in one place.
 - `docs/browser-checks/render-dm-picture-hold-11094.js`: the race made on purpose, in the direct conversation and the
   project room, in Chromium and WebKit, anchoring on and off: content growing at the end, above the view too, and with a
   repaint (before the pin's event, and after it); controls where the reader scrolls up; and the archive opened before its
-  pictures load, and arriving while the room is hidden. The old page fails it in both engines, anchoring on and off.
+  pictures load, and arriving while the room is hidden; and the room's own poll bringing a post. The old page fails it in both engines, anchoring on and off.

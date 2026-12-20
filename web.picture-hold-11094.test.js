@@ -343,6 +343,14 @@ test('#11094: every `X.scrollTop = X.scrollHeight` on these boxes records it', (
   assert.ok(arch.indexOf('.__watchPictures()') > arch.indexOf('box.innerHTML = '), 'the archive does not point the size watch at its pictures');
 });
 
+test('#11094: whether a reader is at the newest message is asked in one place', () => {
+  const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
+  /* A place that measures the gap itself does not know the page's own pin: it finds a reader gone whom nobody moved. */
+  const own = raw.split('\n').filter((l) => /[<>]=? *THREAD_BOTTOM_SLACK/.test(l));
+  assert.equal(own.length, 2, 'expected threadAtBottom and the scroll listener only, found:\n' + own.join('\n'));
+  assert.match(pageFnSource('threadAtBottom'), /__atOwnPin\(\)/);
+});
+
 test('#11094: a box shown again reads the reader\'s place from its rows before any scroll', () => {
   /* Hidden, every row has no height, so a repaint then reads no place at all. Shown again with no scroll, a picture
      loading above the reader would find nothing to hold unless the place is read when the box gets its height back. */
