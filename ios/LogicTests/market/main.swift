@@ -16,11 +16,12 @@ section("an import's fields are dropped (kosmos#11584)")
 do {
     var d = NewAgent.Draft()
     d.kind = .single; d.roleKey = "own"; d.name = "Ledger"; d.label = "Bookkeeper"; d.ownWords = "Reconcile."; d.jobWords = "x"
-    d.ownFull = true; d.model = "opus"; d.maxHelpers = 3; d.capMillions = 7
+    d.ownFull = true; d.model = "opus"; d.maxHelpers = 5; d.capMillions = 7; d.reportsTo = "Ada"
     NewAgent.dropImported(&d)
     check(d.name.isEmpty && d.label.isEmpty && d.ownWords.isEmpty && d.jobWords.isEmpty, "the file's name, title and words are gone")
     check(!d.ownFull && d.roleKey == nil, "Describe it yourself is no longer picked")
-    check(d.model == "opus" && d.maxHelpers == 3 && d.capMillions == 7, "the person's model, helpers and cap stay")
+    check(d.model == "opus" && d.maxHelpers == 5 && d.capMillions == 7, "the person's model, helpers and cap stay")
+    check(d.kind == .single && d.reportsTo == "Ada", "the kind and who it reports to stay")
 }
 
 section("the switch")
