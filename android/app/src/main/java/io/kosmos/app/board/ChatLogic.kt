@@ -250,9 +250,6 @@ object Chat {
         /** Under the person's row when it did not simply reach the agent: "Message failed to deliver", "Not sent" or
          *  "Not confirmed". A held one (Kosmos sends it by itself) has none (kosmos#11466). */
         val notSent: String? = null,
-        /** kosmos#11466: the person's row is held for Kosmos to send by itself. It shows nothing, yet has not reached the
-         *  agent, so it does not count as a reply that went ([askingNow]). */
-        val held: Boolean = false,
         val wayThrough: WayThrough? = null,
         val because: String? = null,
         val resendable: Boolean = false,
@@ -279,10 +276,6 @@ object Chat {
         /** kosmos#10699: sent for the person without their typing it, so it answers nothing. */
         val automatic: Boolean = false,
     ) {
-        /** The person's row reached the agent as far as the Mac knows: no note under it and not held (kosmos#11466). Read
-         *  this, not `notSent == null`, wherever "did it go" matters. */
-        val reached: Boolean get() = notSent == null && !held
-
         /** Sent again only as the board does: plain words through retry_of, never a reply or a file row. The newest-only
          *  half needs the whole conversation ([failedLine]). */
         val canSendAgain: Boolean
@@ -366,7 +359,7 @@ object Chat {
                 else -> null
             }
             Row(id = idPrefix + base + "#" + n, atRaw = at, at = Agents.isoDate(at), text = text, who = who,
-                notSent = notSent, held = who == Who.PERSON && state == "held",
+                notSent = notSent,
                 wayThrough = way, because = because, resendable = resendable, retryable = retryable,
                 retrying = retrying, replyTo = str(row["replyTo"]), from = from, hasFiles = files, reported = row["reported"] == true,
                 permission = card, denyOnly = deny, files = ChatFiles.parse(row), reactions = parseReactions(row["reactions"]),
@@ -383,7 +376,7 @@ object Chat {
 
     /** The row whose answers are open (the board's dmOpenOptionsAt): the newest agent reply that offers some, while the
      *  person has written nothing after it. Kosmos's rows and an automatic one do not count. Any other person row
-     *  closes it whether it reached the agent or not (held, failed), as dmOpenOptionsAt does: not [Row.reached]. */
+     *  closes it whether it reached the agent or not (held, failed), as dmOpenOptionsAt does. */
     private fun openOffer(t: Thread?): Row? =
         t?.rows.orEmpty().lastOrNull { (it.who == Who.AGENT && it.options.isNotEmpty() && it.atRaw != null) || (it.who == Who.PERSON && !it.automatic) }
             ?.takeIf { it.who == Who.AGENT }
@@ -649,16 +642,18 @@ object Chat {
         if (way == WayThrough.QUESTION && approval) WayThrough.PERMISSION else way
 
     /** Board.askingNow (kosmos#8952): a question or permission row with no buttons says where to answer only while it is
-     *  the newest such row and the agent waits on an answer. A question is also past once a reply from the person went
-     *  after it (one held for Kosmos to send has not, kosmos#11466); a permission is not, since typed words do not answer
-     *  one (#6054). */
+     *  the newest such row and the agent waits on an answer. A question is also past once the person replied after it
+     *  with a row that shows no note; a permission is not, since typed words do not answer one (#6054). A reply Kosmos
+     *  holds to send by itself shows no note, so it counts (kosmos#11466, PigeonPete's ruling of 2026-12-20, as the
+     *  iPhone's Board.askingNow): a held reply reads as sent, and a line asking for an answer would invite a second one.
+     *  A held reply the Mac then gives up on becomes a failed row with a note, and the line comes back. */
     fun askingNow(row: Row, rows: List<Row>, waiting: Boolean, approval: Boolean): Boolean {
         val way = row.wayThrough
         if (!waiting || (way != WayThrough.QUESTION && way != WayThrough.PERMISSION)) return false
         val at = rows.indexOfLast { it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION }
         if (at < 0 || rows[at].id != row.id) return false
         return askedWay(way, approval) == WayThrough.PERMISSION ||
-            rows.drop(at + 1).none { it.who == Who.PERSON && it.reached }
+            rows.drop(at + 1).none { it.who == Who.PERSON && it.notSent == null }
     }
 
     /** The option's digit is the key typed; its words are checked against the screen; `lasting` confirms a lasting

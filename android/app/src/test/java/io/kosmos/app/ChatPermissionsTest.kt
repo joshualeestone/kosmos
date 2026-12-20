@@ -166,11 +166,20 @@ class ChatPermissionsTest {
         // A reply that never went does not count.
         val failed = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "could_not"))), options = null))
         assertTrue(Chat.askingNow(failed.rows[0], failed.rows, waiting = true, approval = false))
-        // kosmos#11466: nor does one held for Kosmos to send by itself, though it shows nothing under it.
+    }
+
+    /** kosmos#11466 (PigeonPete's ruling, 2026-12-20): a reply Kosmos holds to send by itself reads as sent, so it counts
+     *  as a reply and the line goes, as on the iPhone. If the Mac then gives up on it (engine/limitqueue.js onDropped:
+     *  the row becomes could_not with its reason), it is a failed reply and the line comes back. */
+    @Test fun aHeldReplyCountsUntilItIsMissed() {
         val held = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "held",
             "because" to "held: its input box holds text not yet sent; Kosmos sends it once the box is clear"))), options = null))
         assertNull(held.rows[1].notSent)
-        assertTrue(Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = false))
+        assertFalse("held reads as sent: no line inviting a second answer", Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = false))
+        val missed = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "could_not",
+            "because" to "Kosmos kept it for a day and could not type it"))), options = null))
+        assertEquals(Chat.failedWords, missed.rows[1].notSent)
+        assertTrue("missed: the line is back", Chat.askingNow(missed.rows[0], missed.rows, waiting = true, approval = false))
     }
 
     @Test fun theLineSaysWhereEachKindIsAnswered() {
