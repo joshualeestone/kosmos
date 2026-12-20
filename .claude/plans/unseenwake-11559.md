@@ -36,3 +36,12 @@ back until its day; the line can still come after, and the wake tells the holder
   builder holding no open part was kept from the reminder and never told on the day. The line is now held back only
   from an agent the wake will tell (`wakeTells`, the same rule); everyone else keeps it. Test with a control; three
   mutations red.
+
+## Iteration 3 (review)
+- Iteration 2 copied taskwake's list of whom a wake may tell, but its sweep tells only one of them, and matches names
+  differently, so a held-back reviewer could hear nothing for up to a year. Copying another module's selection was the
+  wrong design. Now only the agent that set the wake (the one that gave the date) stops getting this line; everyone
+  else on the task, the reviewer included, keeps theirs. A wake the person set holds nobody's line.
+- The text no longer says "Kosmos tells you then" (the wake may tell another holder); it says this reminder does not
+  come to you before then. Tests: a builder keeps the line when the holder gave the date, and a reviewer keeps it when
+  the builder did; two mutations red.
