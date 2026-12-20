@@ -43,9 +43,9 @@ function codeOf(e) {
 }
 
 /* The verbs that write a file. `unchanged` only reads (it finds the earlier report; the write that follows saves). */
-const WRITES = new Set(['write', 'note', 'daynote']);
+const WRITES = new Set(['write', 'note', 'withdraw', 'daynote']);
 /* The code each verb's caller already reads as "it could not be done". */
-function failCode(verb) { return verb === 'write' || verb === 'note' ? 3 : 1; }
+function failCode(verb) { return verb === 'write' || verb === 'note' || verb === 'withdraw' ? 3 : 1; }
 
 /** How a verb's `err` is shown: its own complete sentence (it ends with a newline) as it is; a bare reason as one
  *  sentence of its own. One formatter, for the CLI's process and for the board's answer. */
@@ -133,6 +133,37 @@ const VERBS = {
     return { code: 0 };
   },
 
+  /* withdraw (kosmos#11560): 3 not saved (err says why), 5 no words, 6 a bad or future date, 4 no report of this agent's
+     that day, 7 no line starts so, 8 several do (err lists them). */
+  async withdraw(input, env, x) {
+    const start = text(input.start);
+    if (start === null) return { code: 3, err: 'the start of the line is text' };
+    if (input.day != null && input.day !== '' && typeof input.day !== 'string') return { code: 6 };
+    let r; const fb = x.lazy('feedback');
+    try {
+      const from = fb.writer(env);
+      if (x.own && !from) return { code: 3, err: NOBODY };
+      r = fb.withdraw(from, start, input.day ? input.day : undefined);
+    } catch (e) { return { code: 3, err: whySave(e, x.own) }; }
+    if (r && r.why === 'nomatch') return { code: 7, err: 'No line of your report that day starts with those words, so nothing was changed.\n' };
+    if (r && r.why === 'many') {
+      return { code: 8, err: 'Several lines of your report that day start with those words, so nothing was changed. Give more of the line you mean:\n'
+        + (r.lines || []).map((l) => '  ' + l + '\n').join('') };
+    }
+    if (!r || !r.ok) return { code: r && r.why === 'empty' ? 5 : r && r.why === 'date' ? 6 : 4 };
+    x.say('SAVED ' + r.date + '\n');
+    let fbs;
+    try { fbs = x.lazy('feedbacksend'); } catch { x.say('Withdrew the line on this computer. Kosmos could not check whether the changed report will be sent.'); return { code: 0 }; }
+    let said;
+    if (r.date !== fb.today()) { try { said = fbs.withdrawEarlierDay(r.date); } catch { return { code: 1 }; } }
+    else {
+      let state; try { const s = await fbs.sendNow(r.date, undefined, { withdrawn: true }); state = s && s.state; } catch { state = 'failed'; }
+      try { said = fbs.withdrawMessage(state); } catch { return { code: 1 }; }
+    }
+    x.say(said + ' ' + fbs.WITHDRAW_REACH);
+    return { code: 0 };
+  },
+
   show(input, env, x) {
     const fb = x.lazy('feedback');
     const a = fb.showArgs(argvOf(input));
@@ -183,7 +214,7 @@ async function run(verb, input, env, o) {
     /* A verb that throws used to end the CLI's node with a stack trace. It still fails with its own code, and says so
        in a sentence: the kind of error and its code, never its message (it can hold a path). */
     const kind = e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'an error';
-    r = { code: failCode(verb), err: verb === 'write' || verb === 'note' ? whySave(e, opt.own === true) : 'Kosmos hit ' + kind + codeOf(e) + ' while doing it' };
+    r = { code: failCode(verb), err: verb === 'write' || verb === 'note' || verb === 'withdraw' ? whySave(e, opt.own === true) : 'Kosmos hit ' + kind + codeOf(e) + ' while doing it' };
   }
   return { code: Number.isInteger(r && r.code) ? r.code : 1, out: parts.join(''), err: errText(verb, r && r.err) };
 }

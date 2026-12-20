@@ -813,6 +813,20 @@ test('#5294 sendNow again with the same body is "already": no second POST', asyn
   assert.equal(calls, 1);
 });
 
+test('#11560 a withdrawal is sent within the 3 h floor (sendNow withdrawn), and nothing else is', async () => {
+  feedback.write('first version\nthe line to take out', { date: '2026-09-04' });
+  feedbacksend.setOn(true);
+  const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body)); return Promise.resolve({ ok: true }); });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000)).state, 'sent');
+  feedback.write('first version\n(a line was withdrawn by the agent, 2026-09-04 00:01 UTC)', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 61 * 1000)).state, 'later', 'CONTROL: an ordinary change waits');
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 62 * 1000, { withdrawn: true })).state, 'sent');
+  assert.equal(sent.length, 2);
+  assert.ok(!JSON.stringify(sent[1]).includes('the line to take out'), 'the second send no longer carries the line');
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 63 * 1000, { withdrawn: true })).state, 'already', 'unchanged since: not sent again');
+});
+
 test('#5294 a CHANGED report within 3 h is "later" (the #4766 floor), and goes after it', async () => {
   feedback.write('first version', { date: '2026-09-04' });
   feedbacksend.setOn(true);

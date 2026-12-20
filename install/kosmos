@@ -8434,6 +8434,7 @@ _fb_ask() {
     const e = process.env; const v = e.KOSMOS_FB_VERB;
     const input = v === "unchanged" ? { note: e.KOSMOS_FEEDBACK_NOTE || "" }
       : (v === "write" || v === "note") ? { body: e.KOSMOS_FEEDBACK_BODY || "", day: e.KOSMOS_FEEDBACK_DAY || "" }
+      : v === "withdraw" ? { start: e.KOSMOS_FEEDBACK_START || "", day: e.KOSMOS_FEEDBACK_DAY || "" }   /* kosmos#11560 */
       : { argv: process.argv.slice(2) };
     process.stdout.write(JSON.stringify({ verb: v, input }));
   ' "$KOSMOS_HOME/app" "$@")" || { say "Kosmos could not put that request together, so nothing was sent." >&2; return "$_fail"; }
@@ -8441,7 +8442,7 @@ _fb_ask() {
     -H 'content-type: application/json' --data-binary @- -w '\n%{http_code}' 2>/dev/null)" || _rc=$?
   if [ "$_rc" -ne 0 ]; then
     case "$_v" in
-      write|note|daynote) say_unreached "$_what" "$_rc" write >&2
+      write|note|withdraw|daynote) say_unreached "$_what" "$_rc" write >&2
                           # kosmos#11125: a write that may have been kept returns 10, which its caller turns into exit 3 (a maybe).
                           _write_maybe_rc "$_rc" && return 10 ;;
       *) say_unreached "$_what" "$_rc" >&2 ;;
@@ -8473,7 +8474,7 @@ cmd_feedback() {
   # install (missing runtime) refuse in the CLI's own voice rather than letting a
   # raw "node: No such file" surface, matching cmd_adopt's runtime guard.
   case "$sub" in
-    write|note|show|list|day|triage|pull)
+    write|note|withdraw|show|list|day|triage|pull)
       if [ ! -f "$NODE" ] || [ ! -x "$NODE" ] || [ ! -d "$KOSMOS_HOME/app" ]; then
         say "Kosmos cannot find its own runtime, so it cannot save or read a report."
         exit 2
@@ -8677,6 +8678,54 @@ cmd_feedback() {
       say "$fb_msg"
       exit 0
       ;;
+    withdraw)
+      # kosmos#11560: take one line out of a report this agent already wrote (today's, or --date YYYY-MM-DD). The line is
+      # named by the words it starts with, and must be the only one that does; it is replaced by a line saying one was
+      # withdrawn (engine/feedback.withdraw), and the changed report is sent again (today's at once, an earlier day's on
+      # the hourly check), replacing the team's copy of that day. The verb's codes: 3 not saved, 4 no report of yours that
+      # day, 5 no words, 6 a bad or future day, 7 no line starts so, 8 several do (it lists them). Each saves nothing.
+      local _wu="Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (takes that line out of a report you already wrote, today's unless --date)"
+      local _wd="" _wrest=() _wpast=0
+      while [ $# -gt 0 ]; do
+        if [ "$_wpast" = 0 ]; then
+          case "$1" in
+            --) _wpast=1; shift; continue ;;
+            --date) { [ $# -ge 2 ] && [ -n "$2" ]; } || { say "--date needs a day, as YYYY-MM-DD."; say "$_wu"; exit 2; }
+              _opt_value "feedback withdraw" --date "$2" "$_wu"; _wd="$2"; shift 2; continue ;;
+            --date=*) say "Write it as --date YYYY-MM-DD, with a space."; exit 2 ;;
+            -h|--help) say "$_wu"; exit 0 ;;
+          esac
+        fi
+        _wrest+=("$1"); shift
+      done
+      [ "${#_wrest[@]}" -gt 0 ] || { say "Say which line: the words it starts with."; say "$_wu"; exit 2; }
+      local _ws="${_wrest[*]}" fb_msg fb_rc
+      fb_msg="$(if [ "$_fb_board" = 1 ]; then KOSMOS_FEEDBACK_START="$_ws" KOSMOS_FEEDBACK_DAY="$_wd" _fb_ask withdraw "withdraw that line"; else KOSMOS_FEEDBACK_START="$_ws" KOSMOS_FEEDBACK_DAY="$_wd" "$NODE" -e '
+        let v = null; try { v = require(process.argv[1] + "/engine/feedbackverbs"); } catch { v = null; }
+        if (!v) { process.stderr.write("This Kosmos cannot withdraw a line yet.\n"); process.exit(3); }
+        v.main("withdraw", { start: process.env.KOSMOS_FEEDBACK_START || "", day: process.env.KOSMOS_FEEDBACK_DAY || "" }, process.env, { engineDir: process.argv[1] + "/engine" }).then((c) => { process.exitCode = c; }, () => { process.exitCode = 3; });
+      ' "$KOSMOS_HOME/app"; fi)" && fb_rc=0 || fb_rc=$?
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 9 ]; then exit 1; fi   # _fb_ask has said why
+      if [ "$_fb_board" = 1 ] && [ "$fb_rc" -eq 10 ]; then exit 3; fi   # it may have been kept
+      # As note: with the save line printed, the line is gone from the file whatever the exit code.
+      case "$fb_msg" in "SAVED "*) fb_rc=0 ;; esac
+      case "$fb_rc" in
+        0) ;;
+        4) if [ -n "$_wd" ]; then say "There is no report of yours for $_wd, so nothing was changed."; else say "There is no report of yours for today, so nothing was changed. Add --date YYYY-MM-DD to withdraw a line from an earlier day's."; fi; exit 2 ;;
+        5) say "Say which line: the words it starts with."; exit 2 ;;
+        6) say "--date must be a real day, as YYYY-MM-DD, and not after today, so nothing was changed."; exit 2 ;;
+        7|8) exit 2 ;;   # the verb has said which, on stderr
+        *) exit 1 ;;
+      esac
+      case "$fb_msg" in
+        "SAVED "*$'\n'*) fb_msg="${fb_msg#*$'\n'}" ;;
+        "SAVED "*) fb_msg="" ;;
+        *) say "We could not withdraw that line."; exit 1 ;;
+      esac
+      [ -n "$fb_msg" ] || fb_msg="Withdrew the line on this computer. Kosmos could not check whether the changed report was sent."
+      say "$fb_msg"
+      exit 0
+      ;;
     show)
       # kosmos#9495: the asking agent's own report, and its first line says whose it is; --all prints every agent's.
       if [ "$_fb_board" = 1 ]; then _fb_ask show "read your report" "$@" && exit 0 || { _fb_rc=$?; [ "$_fb_rc" -ne 9 ] || _fb_rc=1; exit "$_fb_rc"; }; fi
@@ -8841,6 +8890,7 @@ cmd_feedback() {
       say "Usage: kosmos feedback write [--body-file <file>] [text]      (or pipe the report in on stdin)"
       say "       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)"
       say "       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)"
+      say "       kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>  (take that line out of a report you already wrote; the changed report is sent again)"
       say "       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today's unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent's)"
       say "       kosmos feedback list [--mine]      (--mine: only the days holding your own report)"
       say "       kosmos feedback day [--date YYYY-MM-DD | --hours N]   (your own day on this computer, for writing the report; --date an earlier one; --hours 24 the last 24 hours, across midnight)"

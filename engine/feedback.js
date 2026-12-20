@@ -322,6 +322,57 @@ function note(from, text, date, now) {
     return { ok: true, path: dest, date: day };
   });
 }
+/* kosmos#11560: the line that takes a withdrawn line's place, so a reader of either copy can see one was taken out. */
+function withdrawnLine(stamp) { return '(a line was withdrawn by the agent, ' + stamp + ')'; }
+const WITHDRAWN_RE = /^\(a line was withdrawn by the agent, [^)]*\)$/;
+/* A line's words for matching: without its indent and a leading list mark ("- ", "* ", "1. "). */
+function lineWords(l) { return String(l).replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)?/, ''); }
+
+/**
+ * kosmos#11560: take one line out of a report already written, so its words are no longer in the copy on this computer
+ * or in what is sent next. The line is named by the words it starts with (after its indent and any list mark), within
+ * THIS writer's section of that day only; it must match exactly one line. The line is replaced by withdrawnLine (its
+ * indent and list mark kept), and the day's frontmatter is restamped as note() does, so the changed report is sent
+ * again and replaces the one the Kosmos team already has for that day.
+ * Returns { ok: true, path, date } or { ok: false, why, lines? }: 'none' (no report of this writer's that day), 'empty'
+ * (no words given), 'date' (not a real day, or after today), 'nomatch' (no line starts so), 'many' (several do; `lines`
+ * lists them). Nothing is saved on a refusal.
+ */
+function withdraw(from, start, date, now) {
+  const t = Number.isFinite(now) ? now : Date.now();
+  const day = date == null ? dateKey(new Date(t)) : date;
+  if (!isDateKey(day) || day > dateKey(new Date(t))) return { ok: false, why: 'date' };
+  const want = lineWords(String(start == null ? '' : start).split('\n')[0]).trim();
+  if (!want) return { ok: false, why: 'empty' };
+  const key = writerKey(from).toLowerCase();
+  const dest = pathFor(day);
+  let exists = true;
+  try { fs.statSync(dest); } catch (err) { if (err && err.code === 'ENOENT') exists = false; else throw err; }
+  if (!exists) return { ok: false, why: 'none' };
+  return withLock(dest, () => {
+    let raw;
+    try { raw = fs.readFileSync(dest, 'utf8'); } catch (err) { if (err && err.code === 'ENOENT') return { ok: false, why: 'none' }; throw err; }
+    const fm = raw.match(/^---\n[\s\S]*?\n---\n?/);
+    const secs = sections(fm ? raw.slice(fm[0].length) : raw);
+    const at = secs.findIndex((x) => x.key.toLowerCase() === key && x.text.trim());
+    if (at < 0) return { ok: false, why: 'none' };
+    const lines = secs[at].text.split('\n');
+    const hits = [];
+    lines.forEach((l, i) => { const w = lineWords(l).trim(); if (w.startsWith(want) && !WITHDRAWN_RE.test(w)) hits.push(i); });
+    if (!hits.length) return { ok: false, why: 'nomatch' };
+    if (hits.length > 1) return { ok: false, why: 'many', lines: hits.map((i) => lineWords(lines[i]).trim().slice(0, 100)) };
+    const i = hits[0];
+    const lead = lines[i].slice(0, lines[i].length - lineWords(lines[i]).length);
+    const stamp = new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    lines[i] = lead + withdrawnLine(stamp);
+    secs[at] = { key: secs[at].key, text: lines.join('\n') };
+    let head = fm ? (fm[0].endsWith('\n') ? fm[0] : fm[0] + '\n') : '';
+    if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());   // as note(): the digest picks reports by it
+    if (head) head = restampVersion(head);
+    require('./store').saveFlushed(dest, head + render(secs));
+    return { ok: true, path: dest, date: day };
+  });
+}
 /** The raw file contents for a day, or null when there is no report. */
 function read(date) {
   try { return fs.readFileSync(pathFor(date), 'utf8'); }
@@ -715,4 +766,4 @@ function mineLines(from) {
   return mine.length ? mine : [noneOfYoursWords()];
 }
 module.exports = {
-  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, markTriaged, TRIAGED_FILE, samePath, shellArg };
+  showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, withdraw, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, frontmatterVersion, appVersion, platformWord, restampVersion, has, list, reportsForTriage, markTriaged, TRIAGED_FILE, samePath, shellArg };
