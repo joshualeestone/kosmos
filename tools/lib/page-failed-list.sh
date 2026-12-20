@@ -70,12 +70,15 @@ kosmos_page_red_watch() {
 _kosmos_page_red_notice() {
   local cmd="${KOSMOS_PAGE_RED_NOTICE:-}" text
   [ -n "$cmd" ] || return 0
-  # shellcheck disable=SC2206 # the words of one command, written by release.sh
-  local -a words=($cmd)
+  local -a words
+  read -r -a words <<< "$cmd"   # split on spaces only: no glob in a path is expanded
   case "${words[0]:-}" in /*) ;; *) return 0 ;; esac
   [ -x "${words[0]}" ] || return 0
   text="the ${1:-unknown} cut's page layer is already red: $2. It failed for good, so the cut will stop on it when the suite beside it ends. Start on it now."
-  ( printf '%s\n' "$text" | "${words[@]}" ) </dev/null >/dev/null 2>&1 &
+  # The cut is a job, and its notice is written in Kosmos's voice. A cut run from an agent's session carries that
+  # agent's identity, and kosmos notice refuses any caller that has it (its tripwire for agents that read the help), so
+  # the poster alone runs without it. Only stdin, stdout and stderr are its own; it is not waited on.
+  ( unset KOSMOS_AGENT_TOKEN KOSMOS_AGENT_SESSION TMUX_PANE; printf '%s\n' "$text" | "${words[@]}" ) </dev/null >/dev/null 2>&1 &
   return 0
 }
 

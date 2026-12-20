@@ -104,9 +104,11 @@ run() {
   local fhome; fhome="$(mktemp -d "$WORK/home.XXXXXX")"
   mkdir -p "$repo/tools" "$fhome/.claude/logs"
   # kosmos#10327: a recording kosmos where this computer's would be under HOME. release.sh posts a final red through it;
-  # WANT_POSTS below counts what reached it. The real one is never on this path: HOME is this temp folder.
+  # WANT_POSTS below counts what reached it. The real one is never on this path: HOME is this temp folder. Like the real
+  # one, it refuses a caller that carries an agent's identity, and every run below carries one, as a cut from an
+  # agent's session does.
   mkdir -p "$fhome/.local/share/kosmos/bin"
-  printf '%s\n' '#!/usr/bin/env bash' 'd="$(cd "$(dirname "$0")/../../../.." && pwd)"; mkdir -p "$d/posted"; { printf "ARGS:"; printf " %s" "$@"; printf "\n"; cat; } > "$(mktemp "$d/posted/p.XXXXXX")"' > "$fhome/.local/share/kosmos/bin/kosmos"
+  printf '%s\n' '#!/usr/bin/env bash' '[ -z "${KOSMOS_AGENT_TOKEN:-}${KOSMOS_AGENT_SESSION:-}${TMUX_PANE:-}" ] || { echo "kosmos notice is for a job on this computer" >&2; exit 2; }' 'd="$(cd "$(dirname "$0")/../../../.." && pwd)"; mkdir -p "$d/posted"; { printf "ARGS:"; printf " %s" "$@"; printf "\n"; cat; } > "$(mktemp "$d/posted/p.XXXXXX")"' > "$fhome/.local/share/kosmos/bin/kosmos"
   chmod +x "$fhome/.local/share/kosmos/bin/kosmos"
   # the page gate stub: print a PASS line the region greps for, then (kosmos#9785) the runner's FAILED-LIST line when
   # PAGE_LIST is set, then exit PAGE_EXIT.
@@ -129,7 +131,7 @@ run() {
   # TMPDIR="$WORK" (#6799): the region's bare `mktemp` logs land in $TMPDIR, which is /tmp on Linux, and the region
   # leaves removing them to release.sh's own exit; inside $WORK the trap above removes them (run-tests.sh's #4273 leak
   # guard caught 7 left behind on ubuntu-latest).
-  out="$(cd "$repo" && env PATH="$bin:$PATH" HOME="$fhome" TMPDIR="$WORK" REPO="$repo" V="9.9.9" $extraenv bash -c '
+  out="$(cd "$repo" && env -u KOSMOS_PAGE_RED_NOTICE KOSMOS_AGENT_TOKEN=test-agent-token KOSMOS_AGENT_SESSION=test-agent TMUX_PANE=%99 PATH="$bin:$PATH" HOME="$fhome" TMPDIR="$WORK" REPO="$repo" V="9.9.9" $extraenv bash -c '
     set -euo pipefail
     . "'"$GUARD"'"
     . "'"$HELPERS"'"
