@@ -6234,7 +6234,10 @@
       "icon": "shield",
       "rank": 1,
       "since": "0.8.69",
-      "status": "pending"
+      "status": "pending",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "title": "Pictures loading together no longer move you",

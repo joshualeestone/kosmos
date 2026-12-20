@@ -4,7 +4,10 @@
     {
       "icon": "shield",
       "title": "Sign back in to an OpenAI account",
-      "line": "If an OpenAI account your agents use gets signed out, it now stays in AI Models so you can sign in again."
+      "line": "If an OpenAI account your agents use gets signed out, it now stays in AI Models so you can sign in again.",
+      "platforms": [
+        "mac"
+      ]
     },
     {
       "icon": "chat",

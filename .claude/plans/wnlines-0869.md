@@ -8,8 +8,8 @@ Rule (Splinter 12-19, kept by Mona Lisa for 0.8.68; Splinter 12-20 15:01 for thi
 default board; nothing behind an off switch (so nothing about the marketplace); no card numbers; plain words.
 
 Chosen (the case is on kosmos#11606):
-- #11500 (rank 1, every platform): an OpenAI account its agents use stays in Settings > AI Models when it signs out,
-  with a way to sign in again. engine/signedoutaccounts.js has no platform test.
+- #11500 (rank 1, tagged mac): an OpenAI account its agents use stays in Settings > AI Models when it signs out,
+  with a way to sign in again.
 - #11094's scroll piece, floorpin (rank 2, every platform): a reader at the newest message stays there when a picture
   above grows. The line says only that, since the card itself (the conversation jumping while reading) stays open.
 
@@ -24,8 +24,9 @@ Weakest premises:
 - The picture line. Before the fix, one picture that loaded already kept a reader at the bottom (pinToBottom's
   load handler). What floorpin-11094 adds is the case where a second picture grows before the first pin's scroll
   event, so the line says "several pictures ... at once". Other ways a conversation jumps stay open on #11094.
-- The OpenAI line ships to Windows too, untagged. The row is drawn for a named account folder an agent uses that
-  holds no auth.json. That a Windows sign-out leaves the folder in that state was not measured here.
+- The OpenAI line is tagged mac, as 0.8.68's Tasks line was (review round 2). The row is drawn for a named account
+  folder an agent uses that holds no auth.json; that a Windows sign-out leaves the folder in that state was not
+  measured here, so a Windows person is told nothing, which is the safe side.
 
 Words: Mona Lisa's (12-20 15:04) for the OpenAI line; the picture line narrowed after review round 1.
 
