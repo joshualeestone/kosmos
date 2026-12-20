@@ -4898,12 +4898,12 @@ cmd_reply_channel() {
 # An agent's own reminder: Kosmos types it into this agent's session once its time comes (when the agent is between
 # turns, waiting on someone included), so a task made only to be held --until is not needed. Kept by the board, so a board restart or the agent's own loses nothing.
 #   kosmos remind in 20m "<text>"                 (m, h or d; at most 30 days)
-#   kosmos remind 2026-12-14T15:00-06:00 "<text>"  (a time of day says its zone)
+#   kosmos remind 2026-12-14T15:00 "<text>"       (this computer's zone, named in the reply; or give one: T15:00-06:00)
 #   kosmos remind list                             what is waiting, soonest first, and what fired or was missed today
 #   kosmos remind cancel r12
 # --stdin reads the text from standard input instead.
 remind_usage() {
-  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time><zone> "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns; a question or blocker of your own does not normally hold it; at most 30 days ahead, 300 characters, 20 waiting. A time of day says its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input. A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at "YYYY-MM-DD HH:MM" (local time on this computer, no zone, up to a year ahead); the board shows it on the task and its holder is told once)'
+  say 'Usage: kosmos remind in <N>m|<N>h|<N>d "<text>" | kosmos remind <date>T<time>[<zone>] "<text>" | kosmos remind list | kosmos remind cancel <id>   (Kosmos types the text into your own session once, when its time has come and you are between turns; a question or blocker of your own does not normally hold it; at most 30 days ahead, 300 characters, 20 waiting. A time with no zone, like 2026-12-14T15:00, is read in the zone of this computer, and the reply names it; or give one, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z. --stdin reads the text from standard input. A reminder about one task belongs on the task: kosmos task wake <project-id> <task-number> --at "YYYY-MM-DD HH:MM" (local time on this computer, no zone, up to a year ahead); the board shows it on the task and its holder is told once)'
 }
 cmd_remind() {
   local sub="${1:-}" _tok="" _bt _n body ans rc=0 when_k="" when_v="" text="" use_stdin=0 id=""
@@ -4976,7 +4976,7 @@ cmd_remind() {
       let j; try { j = JSON.parse(s); } catch { j = null; }
       const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
       const at = (v) => { const t = new Date(v); return day[t.getDay()] + " " + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0") + " " + String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0"); };
-      if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer). Kosmos types it into your session once it is due and you are between turns. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
+      if (j && j.ok === true && j.reminder) { console.log("Set " + j.reminder.id + " for " + at(j.reminder.at) + " (the clock of this computer)." + (typeof j.zoneAssumed === "string" && j.zoneAssumed ? " The time had no zone, so Kosmos read it in " + j.zoneAssumed.slice(0, 80) + "." : "") + " Kosmos types it into your session once it is due and you are between turns. kosmos remind cancel " + j.reminder.id + " takes it back."); return; }
       if (j && j.ok === true && j.cancelled === true) { console.log("Cancelled. It will not be typed."); return; }
       if (j && j.ok === true && j.cancelled === false) { console.log("Nothing cancelled: " + String(j.because || "there was nothing to cancel").replace(/[.\s]+$/, "") + "."); process.exit(1); }
       if (j && typeof j.error === "string") { console.log("Kosmos did not do that: " + j.error.replace(/[.\s]+$/, "") + "."); process.exit(1); }

@@ -6246,6 +6246,15 @@
       "rank": 2,
       "since": "0.8.69",
       "status": "pending"
+    },
+    {
+      "title": "A reminder time can leave out its zone",
+      "line": "kosmos remind 2026-12-14T15:00 now sets it in the zone of this computer, as task wake --at does, and the reply names the zone.",
+      "icon": "list",
+      "rank": 238,
+      "notesOnly": true,
+      "since": "0.8.70",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.68",

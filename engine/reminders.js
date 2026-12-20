@@ -80,8 +80,8 @@ function writeAll(all, now = Date.now()) {
 }
 
 /* When a reminder is due, from what the caller sent: { in: '20m' | '2h' | '3d' } counted from the board's clock, or
-   { at: <ISO> } read by the rules task hold --until uses (a date-time must say its zone). Returns { ok, at } or
-   { ok: false, because }. */
+   { at: <ISO> }: a date-time with its zone, or (kosmos#11608) one with none, read in this computer's zone as
+   task wake --at reads it. Returns { ok, at }, with zoneAssumed when it had no zone, or { ok: false, because }. */
 function dueOf(when, now = Date.now()) {
   if (!when || typeof when !== 'object' || Array.isArray(when)) return { ok: false, because: 'say when: in 20m, in 2h, in 3d, or a time like 2026-12-14T15:00-06:00' };
   let at;
@@ -91,8 +91,19 @@ function dueOf(when, now = Date.now()) {
     at = now + Number(m[1]) * { m: 60e3, h: 3600e3, d: 86400e3 }[m[2]];
   } else if (typeof when.at === 'string') {
     const raw = when.at.trim();
+    const local = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/i.exec(raw);
+    if (local) {
+      const [y, mo, d, h, mi] = local.slice(1).map(Number);
+      const t = new Date(y, mo - 1, d, h, mi, 0, 0);
+      // Date rolls 2026-02-30 to March 2 and 24:00 to the next day; refuse those rather than remind on another day.
+      if (!(t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d && t.getHours() === h && t.getMinutes() === mi)) {
+        return { ok: false, because: 'that is not a real date and time' };
+      }
+      const checked = bounds(t.getTime(), now);
+      return checked.ok ? { ...checked, zoneAssumed: zoneOf(t.getTime()) } : checked;
+    }
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-      return { ok: false, because: 'a reminder time is a date and time with its zone, like 2026-12-14T15:00-06:00 or 2026-12-14T21:00Z' };
+      return { ok: false, because: 'a reminder time is a date and a time of day, like 2026-12-14T15:00 (this computer\'s zone) or 2026-12-14T15:00-06:00' };
     }
     // A real date and time: Date.parse rolls 2026-02-30 to March 2 and T24:00 to the next day, silently.
     const [y, mo, d, h, mi] = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/i.exec(raw).slice(1).map(Number);
@@ -105,9 +116,25 @@ function dueOf(when, now = Date.now()) {
   } else {
     return { ok: false, because: 'say when: in 20m, in 2h, in 3d, or a time like 2026-12-14T15:00-06:00' };
   }
+  return bounds(at, now);
+}
+
+/* A due time in the future and at most 30 days ahead, as { ok, at } in ISO, or why not. */
+function bounds(at, now) {
   if (!Number.isFinite(at) || at <= now) return { ok: false, because: 'that time has already passed' };
   if (at - now > MAX_AHEAD_MS) return { ok: false, because: 'a reminder can be at most 30 days ahead' };
   return { ok: true, at: new Date(at).toISOString() };
+}
+
+/* kosmos#11608: the zone a zoneless time was read in, as the reply names it: "America/Chicago, UTC-06:00" (the offset
+   at that moment, so a time across a clock change says the offset it gets). Only the offset when the name is unknown. */
+function zoneOf(at) {
+  const off = -new Date(at).getTimezoneOffset();
+  const abs = Math.abs(off);
+  const utc = 'UTC' + (off < 0 ? '-' : '+') + String(Math.floor(abs / 60)).padStart(2, '0') + ':' + String(abs % 60).padStart(2, '0');
+  let name = '';
+  try { name = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { name = ''; }
+  return name ? name + ', ' + utc : utc;
 }
 
 /* The text as one line: control characters and line breaks become spaces (it is typed into a session as one line). */
@@ -134,7 +161,7 @@ function add(name, { when, text } = {}, now = Date.now()) {
   const reminder = { id: 'r' + mine.next, at: due.at, text: words.text, setAt: new Date(now).toISOString(), state: 'pending', tries: 0, doneAt: null };
   all[name] = { next: mine.next + 1, list: mine.list.concat(reminder) };
   writeAll(all, now);
-  return { ok: true, reminder };
+  return due.zoneAssumed ? { ok: true, reminder, zoneAssumed: due.zoneAssumed } : { ok: true, reminder };
 }
 
 /** `name`'s reminders, soonest first: pending ones, then those done in the last day. Never throws. */
@@ -304,4 +331,4 @@ function sweep(o = {}) {
   return { results };
 }
 
-module.exports = { lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };
+module.exports = { lineFor, tellableCard, sweep, SETTLED_MS, MAX_PENDING, MAX_AHEAD_MS, TEXT_MAX, MAX_TRIES, KEEP_DONE_MS, ID, fileFor, readAll, dueOf, zoneOf, textOf, add, listFor, cancel, due, recordTry, clearAgent };

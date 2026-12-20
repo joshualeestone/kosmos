@@ -38,9 +38,8 @@ test('#11037: when: in N minutes, hours or days from the board clock, or an ISO 
   assert.equal(rem.dueOf({ at: '2026-12-13T21:30Z' }, T0).at, '2026-12-13T21:30:00.000Z');
 });
 
-test('#11037: a time with no zone, a rolled date, a past time, more than 30 days and a bad shape are refused', () => {
-  assert.match(rem.dueOf({ at: '2026-12-13T21:30' }, T0).because, /with its zone/);
-  assert.match(rem.dueOf({ at: '2026-12-13' }, T0).because, /with its zone/);
+test('#11037: a date with no time, a rolled date, a past time, more than 30 days and a bad shape are refused (a time with no zone: #11608)', () => {
+  assert.match(rem.dueOf({ at: '2026-12-13' }, T0).because, /date and a time of day/);
   assert.match(rem.dueOf({ at: '2026-02-30T10:00Z' }, T0).because, /not a real date/);
   assert.match(rem.dueOf({ at: '2026-12-13T19:00Z' }, T0).because, /already passed/);
   assert.match(rem.dueOf({ in: '31d' }, T0).because, /30 days/);

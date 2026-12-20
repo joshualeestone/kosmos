@@ -57,6 +57,15 @@ test('#11037 Windows: remind <time> --stdin sends it as at, with the piped text'
   assert.deepEqual(r.calls[0].body, { when: { at: '2026-12-14T15:00-06:00' }, text: 'run `ls` and $HOME' });
 });
 
+test('#11608 Windows: a time with no zone is sent as typed, and the reply says the zone the board read it in', async () => {
+  const r = await run(['remind', '2026-12-14T15:00', 'check'], (c) => { const [s, j] = ok(c); return [s, c.method === 'POST' ? { ...j, zoneAssumed: 'America/Chicago, UTC-06:00' } : j]; });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^Set r4 for .*\(the clock of this computer\)\. The time had no zone, so Kosmos read it in America\/Chicago, UTC-06:00\. Kosmos types/m);
+  assert.deepEqual(r.calls[0].body, { when: { at: '2026-12-14T15:00' }, text: 'check' });
+  const z = await run(['remind', '2026-12-14T15:00-06:00', 'x'], ok);
+  assert.doesNotMatch(z.out, /had no zone/);
+});
+
 test('#11037 Windows: list and a bare remind list, and say a missed one', async () => {
   for (const argv of [['remind'], ['remind', 'list']]) {
     const r = await run(argv, ok);
