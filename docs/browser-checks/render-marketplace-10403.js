@@ -1229,19 +1229,22 @@ const screen = (page) => page.evaluate(() => {
     for (const [setting, moved, again] of [['off', false], ['on', false], ['off', true], ['off', false, true]]) {
       const sl = await run(engine, setting);
       const arm = `(slow, ${setting}${moved ? ', the person moved on' : ''}${again ? ', left and opened again' : ''})`;
-      await sl.page.evaluate(async () => {
+      await sl.page.evaluate(async (first) => {
         showTab('agents'); await new Promise((r) => setTimeout(r, 200));
-        window.__settingDelay = 1500; document.getElementById('new-agent').focus();
-      });
+        window.__settingDelay = first; document.getElementById('new-agent').focus();
+      }, again ? 600 : 1500);
       await sl.page.keyboard.press('Enter');
       if (again) {
-        await sl.page.evaluate(() => { showTab('agents'); document.getElementById('new-agent').focus(); });
+        await sl.page.evaluate(() => { showTab('agents'); window.__settingDelay = 1700; document.getElementById('new-agent').focus(); });
         await sl.page.keyboard.press('Enter');
       }
-      await sl.page.waitForTimeout(150);
+      await sl.page.waitForTimeout(again ? 900 : 150);   // again: past the first opening's answer, which must not end this wait
       const during = await sl.page.evaluate(() => { const k = document.getElementById('cstep-kind'), a = document.activeElement; return { blank: k.classList.contains('nak-wait'), on: a.id || a.tagName, role: a.getAttribute('role'), name: a.getAttribute('aria-label') }; });
       chk(during.blank && during.on === 'cstep-kind' && during.role === 'group' && during.name === 'New agent', `${name}: #11577 the blank first step holds the focus and is named ${arm}`, JSON.stringify(during));
-      if (moved) await sl.page.focus('#create-back');
+      if (moved) {
+        const inTime = await sl.page.evaluate(() => { document.getElementById('create-back').focus(); return document.getElementById('cstep-kind').classList.contains('nak-wait'); });
+        chk(inTime, `${name}: #11577 control: the person moves on before the answer is in ${arm}`);
+      }
       await sl.page.waitForFunction(() => !document.getElementById('cstep-kind').classList.contains('nak-wait'), null, { timeout: 6000 }).catch(() => {});   // a step left blank is read below
       await sl.page.waitForTimeout(150);
       const after = await sl.page.evaluate(() => { const k = document.getElementById('cstep-kind'), a = document.activeElement; return { blank: k.classList.contains('nak-wait'), on: a.id || a.dataset.path || a.tagName, left: ['tabindex', 'role', 'aria-label'].filter((x) => k.hasAttribute(x)).join() }; });
