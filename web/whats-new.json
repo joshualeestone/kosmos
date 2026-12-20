@@ -4,12 +4,12 @@
     {
       "icon": "swarm",
       "title": "Know when an agent's memory is nearly full",
-      "line": "Kosmos says so in its conversation and its projects' rooms, with how to start it fresh without losing its place."
+      "line": "Kosmos tells you in the agent's chat and in its project rooms, and how to start it fresh without losing its place."
     },
     {
       "icon": "tasks",
       "title": "See how long a question has waited",
-      "line": "When a Claude agent stops to ask your permission, Tasks now says how long it has been waiting for you.",
+      "line": "A permission question on a Claude agent's screen can now show how long it has waited for you, in Tasks.",
       "platforms": [
         "mac"
       ]
