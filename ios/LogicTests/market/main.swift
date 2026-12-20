@@ -133,6 +133,43 @@ check(!sc.take(Data(#"{"ok":false}"#.utf8)) && sc.found == nil, "an answer that 
 check(!sc.missed(), "a board that never answered is not asked over and over")
 sc.gaveUp()
 check(sc.failed && sc.found == nil && !sc.bounds.noFolders, "and that is the failure, with Try again")
+// The search itself, driven with made-up answers and waits that take no time.
+final class Search {
+    var asks = 0, waits: [UInt64] = [], shown: [Market.Scan] = [], ended = false, task: Task<Void, Never>?
+}
+func search(from before: Market.Scan = Market.Scan(), leaveOnAsk: Int? = nil, leaveOnWait: Int? = nil, _ answer: @escaping (Int) -> Data?) -> Search {
+    let s = Search()
+    s.task = Task { @MainActor in
+        await Market.search(from: before, ask: {
+            s.asks += 1
+            if s.asks == leaveOnAsk || s.asks > 200 { s.task?.cancel() }   // 200: a search that never ends is stopped, and fails below
+            await Task.yield()
+            return answer(s.asks)
+        }, sleep: { s.waits.append($0); if s.waits.count == leaveOnWait { s.task?.cancel() }; await Task.yield() }, show: { s.shown.append($0) })
+        s.ended = true
+    }
+    let deadline = Date().addingTimeInterval(20)
+    while !s.ended && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    return s
+}
+let wholeOne = Data(#"{"importable":[{"file":"/x/a.md","name":"Ada"}]}"#.utf8)
+var run = search { _ in partialNone }
+check(run.ended && run.waits == waits && run.asks == waits.count + 1, "a scan that never finishes is asked after every wait, and then no more")
+check(run.shown.last?.failed == true && run.shown.last?.looking == false && run.shown.last?.bounds.noFolders == true, "and it ends in the sentence and Try again, not in Loading")
+let ended = run.shown.last ?? Market.Scan()
+run = search(from: ended) { $0 < 3 ? partialOne : wholeOne }
+check(run.shown.first?.looking == true && run.shown.first?.failed == false, "Try again shows the loading mark before the board answers")
+check(run.asks == 3 && run.shown.count == 4 && run.shown[1].found?.count == 1 && run.shown.last?.complete == true, "each answer is shown as it comes, and a whole one ends the search")
+run = search { _ in nil }
+check(run.asks == 1 && run.shown.last?.failed == true && run.shown.last?.found == nil, "a board that does not answer is a failure at once")
+run = search { [1: partialOne, 4: wholeOne][$0] }
+check(run.asks == 4 && run.shown.last?.complete == true, "two dropped asks do not end a search under way")
+run = search { $0 == 1 ? partialOne : nil }
+check(run.asks == 4 && run.shown.last?.failed == true && run.shown.last?.found?.count == 1, "a third one does, and the files found stay")
+run = search(leaveOnAsk: 2) { $0 == 1 ? partialNone : wholeOne }
+check(run.ended && run.asks == 2 && run.shown.count == 2 && run.shown.last?.looking == true, "an answer that comes after the screen was left is not shown")
+run = search(leaveOnWait: 1) { _ in partialNone }
+check(run.ended && run.asks == 1 && run.shown.last?.failed == false, "leaving during a wait asks no more, and is not a failure")
 // The store asks the list again only while the board is still downloading its catalogue (503).
 check(M.storeStillPreparing(503), "a 503 list is asked again")
 check(!M.storeStillPreparing(200) && !M.storeStillPreparing(404) && !M.storeStillPreparing(500), "a 404 or 500 is a failure, not a wait")
