@@ -11001,6 +11001,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 #panel-create:has(#cstep-kind:not([hidden])) { max-width: 60rem; }
 /* kosmos#11471: the marketplace was on last time, so this choice stays blank for the moment it takes to ask again. */
 #cstep-kind.nak-wait > * { visibility: hidden; }
+#cstep-kind.nak-wait:focus { outline: none; }   /* kosmos#11577: it holds the focus while blank; a ring round nothing would only flash */
 .nak-buttons { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; width: 100%; margin-top: 8px; }
 .nak-btn { flex: 1 1 240px; max-width: 300px; min-height: 210px; box-sizing: border-box; padding: 26px 18px 18px;
            border-radius: 16px; border: 1px solid var(--separator); background: var(--bg-elevated); color: var(--k-ink);
@@ -74179,18 +74180,29 @@ function marketRead() {
    answer is in, every time. After two seconds the marketplace opens anyway where it was on last time (Splinter 12-19, on Josh's
    "get rid of that screen"); elsewhere the choice shows, and a later answer no longer moves a person who may be reading it. */
 let CREATE_START = 0;
+/* A button that just left the screen (a closed dialog's) still counts as focused for a moment, and then the focus drops
+   to the page: that is nowhere too. */
+function focusNowhere() { const at = document.activeElement; return !at || at === document.body || !at.getClientRects().length; }
+/* kosmos#11577: while the choice is blank it holds the focus itself, named, so a screen reader says what opened. */
+function createWaits(on) {
+  const kind = document.getElementById('cstep-kind');
+  kind.classList.toggle('nak-wait', on);
+  for (const [k, v] of [['tabindex', '-1'], ['role', 'group'], ['aria-label', 'New agent']]) { if (on) kind.setAttribute(k, v); else kind.removeAttribute(k); }
+}
+function createWaitFocus() {
+  const kind = document.getElementById('cstep-kind');
+  if (kind.classList.contains('nak-wait') && focusNowhere()) kind.focus({ preventScroll: true });
+}
 function createStart(wait) {
   const start = ++CREATE_START;
   const kind = document.getElementById('cstep-kind');
   let late = false, opened = false;   // opened: by the timer, on the strength of last time
-  kind.classList.toggle('nak-wait', wait);
+  createWaits(wait);
   const show = () => {
     if (start !== CREATE_START || !kind.classList.contains('nak-wait')) return;
-    kind.classList.remove('nak-wait');
-    /* A caller's focus on the first card did nothing while it was blank. A button that just left the screen (a closed
-       dialog's) still counts as focused for a moment, and then the focus drops to the page: that is nowhere too. */
-    const at = document.activeElement;
-    if (!kind.hidden && (!at || at === document.body || !at.getClientRects().length)) { const first = kind.querySelector('.nak-btn'); if (first) first.focus(); }
+    const held = focusNowhere() || document.activeElement === kind;   // asked before createWaits: it takes the tabindex, and the focus with it
+    createWaits(false);
+    if (!kind.hidden && held) { const first = kind.querySelector('.nak-btn'); if (first) first.focus(); }
   };
   setTimeout(() => {
     if (start !== CREATE_START) return;
@@ -77366,6 +77378,7 @@ function openCreate(initialMode) {
      is deliberately NOT reset on open: it carries the person's choice for the session, and
      the one-click found-agent add reads the same box. (This used to say the box was
      deleted; #3038 brought it back.) */
+  createWaitFocus();   // last: the panel is on screen now, and the button that was pressed is not
 }
 
 /* #1652: wrapped, not bound bare. openCreate now takes an optional initialMode
