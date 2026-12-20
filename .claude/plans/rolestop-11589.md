@@ -11,10 +11,10 @@ catalogue's single agents, whose blurbs are sentences, and passed the role's lin
 
 ## The change (computer half; the iPhone half follows #11547)
 
-- `web/index.html`: `marketLine(s)` trims the line and adds a full stop unless it already ends in `.`, `!` or `?`
+- `web/index.html`: `marketSentence(s)` trims the line and adds a full stop unless it already ends in `.`, `!` or `?`
   (the same test the seeded-team step uses, `paintSeededTeam`). `marketSingles` builds each role item with it, so
   the category tile shows the stop, and the role's page (`mk-team-blurb`) uses it too.
-- The catalogue's own lines are untouched: they already end with a stop, and `marketLine` leaves those alone.
+- The catalogue's own lines are untouched: they already end with a stop, and `marketSentence` leaves those alone (`marketLine`, a different function, still draws a picture tile's "Single agent" line).
 
 ## Tests
 

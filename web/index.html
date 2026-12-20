@@ -74572,7 +74572,7 @@ function marketSingleCats(modules) {
 }
 /* kosmos#11589: a role's blurb is a menu line with no full stop ("Categorizes transactions, ..."); beside the catalogue's
    single agents, whose lines are sentences, the marketplace ends it with one, as the seeded-team step does. */
-function marketLine(s) {
+function marketSentence(s) {
   const t = s ? String(s).trim() : '';
   return t && !/[.!?]$/.test(t) ? t + '.' : t;
 }
@@ -74581,7 +74581,7 @@ function marketLine(s) {
 function marketSingles(cat, modules) {
   const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key));
   const roles = (ROLES || []).filter((r) => cat.groups.includes(r.group || ''))
-    .map((r) => ({ key: 'role:' + r.key, label: r.label, blurb: marketLine(r.blurb), look: cat.look, kind: 'role' }));
+    .map((r) => ({ key: 'role:' + r.key, label: r.label, blurb: marketSentence(r.blurb), look: cat.look, kind: 'role' }));
   return mods.concat(roles);
 }
 function paintMarketSide(groups) {
@@ -74749,7 +74749,7 @@ function marketRolePage(key) {
   document.getElementById('mk-team-icon').innerHTML = marketApp({ key: 'role:' + key, look: cat && cat.look });
   document.getElementById('mk-team-title').textContent = marketName(r);
   document.getElementById('mkd-by').textContent = 'Made by Kosmos \u00b7 Single agent' + (cat ? ' \u00b7 ' + cat.name : '');
-  document.getElementById('mk-team-blurb').textContent = marketLine(r.blurb);
+  document.getElementById('mk-team-blurb').textContent = marketSentence(r.blurb);
   document.getElementById('mkd-plus').hidden = true;
   /* What this role must not be taken for ("Not a lawyer"). Add goes past the role screen, the only other place it is said. */
   const limit = document.getElementById('mkd-caution'); limit.textContent = r.caution || ''; limit.hidden = !r.caution;
