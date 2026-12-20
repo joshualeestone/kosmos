@@ -258,11 +258,15 @@ jobs:
           # runner). Keep this to assertion TYPE (DOM-state that is ALSO
           # headless-robust), never timing/animation/paint, never a check that leans
           # on a screenshot or a completing animation.
-          # kosmos#11576: the last ten (from render-consolidated-newagent-3053) are New agent and Settings checks, measured
-          # with 0 reds: the Linux ones in 10 runs on ubuntu-latest (run 50614239723), the Mac-only two
-          # (render-settings-agy-3874, render-pjsettings) in 14 nightly full runs on macos-latest. render-settings-agy-3874
-          # first ran in the 0.8.68 cut, after #11555 had broken it. Measured as robust and left out: render-teamcreate-4557
-          # (378 s), render-newagent-paths-4556 and render-settings-nav (fixed waits), render-create-made (an animation).
+          # kosmos#11576: the last nine (from render-consolidated-newagent-3053) are New agent and Settings checks
+          # with 0 reds: eight in 10 runs on ubuntu-latest (run 50614239723), the Mac-only render-settings-agy-3874 in 14
+          # nightly full runs on macos-latest (it first ran in the 0.8.68 cut, after #11555 had broken it). Each waits
+          # from Node at most twice, to let a page settle before reading it. One named exception to "never timing":
+          # render-settings-agy-3874 and render-settings-leftover-7825 check that a second press too soon after the first
+          # does nothing, with both presses and the wait inside the page, on its own clock, at a margin of 7x or more.
+          # Left out, though each passed every run: render-teamcreate-4557 (378 s on the Mac), render-pjsettings (its Node
+          # waits race a 1 s page timer), render-newagent-paths-4556 (26 fixed waits) and render-settings-nav (19 fixed
+          # waits and an animation), render-create-made (waits for an animation to settle).
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
             render-gated-next
@@ -334,7 +338,6 @@ jobs:
             render-settings-leftover-7825
             render-settings-openai-goldbox
             render-settings-agy-3874
-            render-pjsettings
         run: |
           set -o pipefail
           node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}" | tee -a "$GITHUB_OUTPUT"
