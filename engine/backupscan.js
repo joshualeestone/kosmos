@@ -546,14 +546,14 @@ function scanFile(rel, buf) {
     if (pdfAt >= 0) {
       const r = pdf.pdfScan(buf, binaryClean, compressed);
       if (!(pdfAt > 0 && r.action === 'skip' && r.why === pdf.WHY.notPdf)) return r;
-    } else {
-      /* kosmos#11583: a header past the window gets a second look, for keys only. A key the reader finds refuses the
-         file; any other answer (not a PDF, damaged, clean) leaves it to go on as other bytes, as before. Every listed
-         header is tried, so a second PDF after a clean one is read too. */
-      for (const at of pdf.laterHeaders(buf)) {
-        const r = pdf.pdfScan(buf, binaryClean, compressed, at);
-        if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
-      }
+    }
+    /* kosmos#11583: no PDF in the window (or only text that mentions a header there), so every versioned header after
+       it gets a second look, for keys only. The reader is given the bytes from that header on: the bytes before it are
+       scanned below as other bytes, as before. A refusal for a password or key refuses the file; any other answer (not
+       a PDF, damaged, clean) leaves it to go on as other bytes. */
+    for (const at of pdf.laterHeaders(buf, pdfAt + 1)) {
+      const r = pdf.pdfScan(buf.subarray(at), binaryClean, compressed, 0);
+      if (r.action === 'skip' && r.why === pdf.WHY.secret) return r;
     }
     if (compressed(buf)) return { action: 'skip', why: 'compressed content (cannot be scanned)' };
     const kinds = new Map();

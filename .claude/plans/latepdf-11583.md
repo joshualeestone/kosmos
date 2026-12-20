@@ -11,8 +11,9 @@ such a file, and a saved web response with long headers is one way to get one.
 
 ## The decision
 
-Past 1,024 bytes, each versioned header (`%PDF-1.x`, `%PDF-2.x`; the first three) gets a second look from the PDF
-reader, **for keys only**. If the reader refuses with "something inside it looks like a password or key", the file is
+When the window finds no PDF (no header there, or only text that mentions one), each versioned header after it
+(`%PDF-1.x`, `%PDF-2.x`; the first 16) gets a second look from the PDF reader, **for keys only**. The reader is given
+the bytes from that header on; the bytes before it are scanned as other bytes, as before. If the reader refuses with "something inside it looks like a password or key", the file is
 refused. Any other answer (not a PDF, damaged, encrypted, could not be checked, clean) changes nothing: the file goes on
 as plain bytes, as before.
 
@@ -20,7 +21,11 @@ as plain bytes, as before.
   the export's off-thread choice). The new list (`laterHeaders`) never makes a file a PDF.
 - So the change can only add a refusal, and only for a file the reader finds a key in.
 - Every listed header is tried, not only the first. A mention of a header in text, or a clean PDF, can come before
-  the one that holds a key.
+  the one that holds a key (review 1: three earlier ones used to use up the tries).
+- The search starts after a mention the window found, so a mention in the first 1,024 bytes does not turn the second
+  look off (review 1).
+- Reading only from the header on means a long prefix does not use up the reader's text budget before the streams, and
+  the prefix is judged once, by the plain scan, never more strictly by the reader (review 1).
 
 ### Rejected
 
@@ -35,17 +40,21 @@ as plain bytes, as before.
 ### Weakest premise, and what would change it
 
 - **Cost.** The second look is a PDF walk on files with a late versioned header, bounded by the reader's own caps
-  (MAX_FILE, MAX_TEXT, MAX_DECODED), with up to three walks. The export sends files of 1 MB and over to its worker
-  anyway; smaller ones are walked on the board's thread. A real file kind where that is slow would change this.
-- **Known remaining limit:** a late PDF that the reader calls damaged before it reaches a stream (for example one
-  followed by bytes that are not PDF syntax) is not read for keys. It goes on as plain bytes, as before.
+  (MAX_FILE, MAX_TEXT, MAX_DECODED), with up to 16 walks, each over the bytes from its header on (a latin1 copy each).
+  Review 1 measured 3 walks of a 90 MB file at 22 ms. The export sends files of 1 MB and over to its worker; the backup
+  calls the scanner on the board's thread for every size. A real file kind where that is slow would change this.
+- **Known remaining limits:** a late PDF that the reader calls damaged before it reaches a stream (for example one
+  followed by bytes that are not PDF syntax) is not read for keys; and past 16 headers in one file the rest are not
+  read. Both go on as plain bytes, as before.
+- The second look runs before the compressed-content test, so an uncompressed archive holding PDFs is now walked
+  where main did not walk it; that only adds a refusal for a key.
 
 ## Files
 
 - `engine/backuppdf.js`: `laterHeaders(buf)` and `LATE_TRIES`; `pdfScan(..., at)` takes the header position, checked
   to be a versioned header there; the latin1 copy is made after the header test.
-- `engine/backupscan.js`: in `scanFile`, when the window finds no header, each later header gets the second look.
-- `engine/backuppdf-latepdf-11583.test.js`: 7 tests.
+- `engine/backupscan.js`: in `scanFile`, when the window finds no PDF, each later header gets the second look.
+- `engine/backuppdf-latepdf-11583.test.js`: 11 tests.
 
 ## Tests and checks
 
@@ -53,6 +62,9 @@ as plain bytes, as before.
   full reader refuses as before, and the same key as plain text is masked (so the refusals are the reader's).
 - The name does not matter; a mention before the PDF; two PDFs, the first clean; a damaged late PDF taken as plain bytes
   (control: refused inside the window); a bad header position answers not a PDF.
+- Review 1 cases: a mention inside the window; four mentions or four clean PDFs before the key; 5 MB of text before
+  the PDF; a clean late PDF gives the same answer as its twin with the header spoiled (control: with a key it differs).
 - Mutants (each makes a test fail): no second look; any refusal counts; first try only; no check of the position;
-  search from byte 0; no cap.
-- Existing backup tests: backuppdf, backupscan, dataexport, backupsnapshot and backupoffice test files, 328 of 328.
+  search from byte 0; no cap; only when the window found nothing; the whole buffer instead of from the header; a cap
+  of 3.
+- Existing backup tests: backuppdf, backupscan, dataexport, backupsnapshot and backupoffice test files, 332 of 332.
