@@ -2,89 +2,129 @@
 pre_challenge: true
 method: challenge-loop
 branch: heldquiet-android-11466
-diff_hash: cfb35a15bb374b935d16b7ea96794121285ee3eb8afe35c0b23aa38bb75782ec
+diff_hash: 570c53575167840ff20884ba448c03a5113f97be74da51bd2b4ecd4f8820a3fa
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-18T15:58:19Z
-iterations: 5
+timestamp: 2026-12-20T13:57:31Z
+iterations: 7
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
+Re-run after the branch was rebased onto main fec4798fb1 (the ChatLogic.kt conflict with #11341 was resolved by hand and
+re-read by one blind reader); the earlier proof's hash no longer matched the diff. Seven fresh blind reviewers,
+alternating sonnet and opus, against the rebased diff.
+
+**Iterations:** 7
 **Converged:** Yes
-**Total findings:** 8 actionable (0 BLOCKERs, 8 WARNINGs, 0 CONVENTIONs), plus NITs listed below
-**Fixed:** 7 | **Deferred:** 1 (ruled by the project lead) | **Asked (awaiting user):** 0
-
-Validation: the repo's pre-PR sequence passed at this diff hash (524 pass, 0 fail, 1 skipped; subdir audit clean), run through the heavy queue on 2026-12-18 at 09:52 CST. Android unit tests for the changed classes: ChatLogicTest 38, ChatHeldQuietTest 3, ChatHapticsTest 15, ChatFilesLabelTest 5, ChatPermissionsTest 18, all pass, 0 failures, at 09:56 CST on HEAD 842b7c52c7. CI runs the whole Android suite.
-
-Origin column: the 6c-bis blame lookup was not run in this loop; every finding is recorded BRANCH, the fail-safe value. Self-generated counts are therefore not measured.
+**Total findings:** 7 actionable after dedup (0 BLOCKERs, 6 WARNINGs, 1 CONVENTION), 15 NITs
+**Fixed:** 3 | **Deferred:** 4 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, NITs
-**Self-generated:** not measured
-- [WARNING] ChatLogic.kt and ChatHaptics.kt: comments still described the held state as "Waiting to send" --> FIXED (e59205207e)
-- [NIT] plan: name what happens to a held message that is never delivered --> done in the plan
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ChatLogic.kt:333 - a held message reads as sent until the Mac fails it, possibly past a day after the reset --> DEFERRED: Josh's 12-18 ruling, named in the plan (Done when 3) and the code comment
+- [WARNING] ChatLogic.kt:364 - later readers of `notSent == null` would count a held row as delivered --> DEFERRED: the reviewer's own search found every caller moved to `reached`; the KDoc on `reached` says so
+- [CONVENTION] .claude/plans/heldquiet-android-11466-pre-challenge.md - proof file in the diff --> DEFERRED: by design, the gate excludes it from the hash
+- [NIT] ChatHeldQuietTest.kt:46 - negative assertions rely on the positive control (they do)
+- [NIT] ChatLogic.kt:1011 - Kept doc covers held and delivered rows
 
 #### Iteration 2
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs
-**Self-generated:** not measured
-- [WARNING] ChatLogic.kt parseRows: a held row marked stuck by the Mac was not named as deliberately quiet --> FIXED (286dddd615), comment and test
-- [WARNING] ChatLogic.kt parseRows: a signed-out hold goes quiet with no other sign on Android --> DEFERRED: Splinter ruled at 07:55 on kosmos#11466 that signed-out holds are quiet like every other hold; the plan cites the ruling
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ChatLogic.kt:655 - Android's askingNow keeps "Reply here" under a question while the reply is held; the iPhone on main drops it --> FIXED (725460d0f3): the difference is named in the plan's Decisions and raised on kosmos#11466 for one rule; which rule is right is the card owner's call
+- [NIT] plan Decisions did not name that difference (same fix)
+- [NIT] ChatLogic.kt:318 - a held wake hello still reads as not reached, matching the board's dmRow (outside this card)
+- [NIT] ChatHapticsTest.kt:120 - fixture "e" could say it is the held send
 
 #### Iteration 3
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs
-**Self-generated:** not measured
-- [WARNING] ChatLogic.kt askingNow: a quiet held reply counted as a reply that went and hid "Reply here or on your computer" --> FIXED (09068d3bb6): Row.held, askingNow skips it, ChatPermissionsTest case
-- [WARNING] plan: the day before a held message is dropped counts from the hold's reset, not the send --> FIXED (09068d3bb6), documented
-- [WARNING] ChatLogicTest: only one held variant covered --> FIXED (09068d3bb6): held, stuck, signin, behind and limit all checked
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 new CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings:** 3
+- [WARNING] ChatLogic.kt:1055 - a held send's Kept bubble when the read brings the row back could_not --> DEFERRED: traced, `Chat.settled` matches a kept send to its row by the Mac's time whatever the row's state; the could_not row then shows its own failure note
+- [WARNING] ChatLogic.kt:277 - `reached` only guards by its doc --> duplicate of iteration 1 (deferred)
+- [WARNING] plan:44 - the iPhone difference left open --> duplicate of iteration 2 (written down and on the card)
+- [CONVENTION] proof file in the diff --> duplicate of iteration 1
+- [NIT] ChatHeldQuietTest.kt:46 - "Waiting to send" is the only literal matching the removed words
+- [NIT] ChatLogic.kt:246 - retryable/retrying ignored for held rows is said in the plan only
+- No proof was committed after this round; the next model's pass ran first and found a new warning, so the loop went on.
 
 #### Iteration 4
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
-**Self-generated:** not measured
-- [WARNING] ChatLogic.kt:293: the comment did not say a usage hold can look sent for more than a day --> FIXED (842b7c52c7)
-- [WARNING] ChatLogic.kt:325: a later "did it go" check on notSent == null would count a held row as delivered --> FIXED (842b7c52c7): Row.reached, used by askingNow
-- [NIT] ChatLogic.kt:325 long Row(...) line --> wrapped
-- [NIT] ChatHeldQuietTest.kt:45 coerceAtMost assertion --> assertTrue
-- [NIT] ChatHeldQuietTest.kt:48 loose "held" probe --> "held:"
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 new WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings:** 1 (askingNow vs the iPhone, iteration 2)
+- [WARNING] ChatLogic.kt:1150 - `retryResult` answered "Message failed to deliver." for a Try again that came back held, the opposite of `sendResult`'s Kept --> FIXED (9eb84c60ba): held reads "Sent.", with a ChatLogicTest assertion
+- [NIT] ChatHeldQuietTest.kt:45 - fixture mixes heldBy limit with an input reason
+- [NIT] ChatLogic.kt:382 - say why offered buttons do not use `reached`
 
 #### Iteration 5
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 new WARNINGs, 0 new CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings:** 2 (held looks sent, Josh's ruling; `reached` guarded by doc)
+- [NIT] ChatHeldQuietTest.kt:41 - say the not-confirmed control is what keeps the zero counts honest
+- [NIT] ChatLogicTest.kt:136 - held assertions read fields; the screen test covers the drawing
+- This pass ran on the round 4 head; the next model reviewed it again.
+
+#### Iteration 6
 **Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 2 NITs
-**Self-generated:** not measured
-**Converged**: no new actionable findings.
-- [NIT] ChatSearch.kt:53 comment says "not-sent" where askingNow now also skips a held reply
-- [NIT] ChatPermissionsTest.kt:173 the askingNow assertion alone passes on the old code; the row assertion before it is what fails
+**New findings:** 0 BLOCKERs, 1 new WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ChatLogic.kt:381 - `openOffer` closes an agent's offered answers on a held reply while `askingNow` keeps "Reply here" --> FIXED (d4a004bf3c): named as deliberate at the code and in the plan's Decisions; it is the board's dmOpenOptionsAt rule, and changing the buttons is a board decision
+- [NIT] ChatHeldQuietTest.kt:56 - the could_not test name says more than it covers
+- [NIT] ChatHapticsTest.kt:120 - no test of a KeptUndelivered with another note
+- [NIT] ChatLogic.kt:1059 - a held answer with recorded != true would read as refused (cannot happen today)
+
+#### Iteration 7
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 0 new WARNINGs, 0 new CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+**Duplicates of prior findings (confirmed resolved):** 2
+- [WARNING] ChatLogic.kt:378 - buttons close while "Reply here" stays --> duplicate of iteration 6, written down as the board's rule
+- [WARNING] ChatLogic.kt:1154 - held Try again says "Sent." --> confirmed resolved (iteration 4): a Try again goes through the same queue as a first send, so it can come back held
+- [NIT] ChatHeldQuietTest.kt:46 - zero counts rely on the not-confirmed control (it exists)
+- [NIT] plan item 3 relies on limitqueue.js (iteration 6 checked it against engine/limitqueue.js)
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | ChatLogic.kt, ChatHaptics.kt | BRANCH | stale "Waiting to send" comments | FIXED | e59205207e |
-| 2 | 2 | WARNING | ChatLogic.kt parseRows | BRANCH | stuck hold not named as quiet | FIXED | 286dddd615 |
-| 3 | 2 | WARNING | ChatLogic.kt parseRows | BRANCH | signed-out hold quiet | DEFERRED | Splinter's 07:55 ruling on the card |
-| 4 | 3 | WARNING | ChatLogic.kt askingNow | BRANCH | held reply hid the question line | FIXED | 09068d3bb6 |
-| 5 | 3 | WARNING | plan | BRANCH | drop counted from reset | FIXED | 09068d3bb6 |
-| 6 | 3 | WARNING | ChatLogicTest.kt | BRANCH | held variants untested | FIXED | 09068d3bb6 |
-| 7 | 4 | WARNING | ChatLogic.kt:293 | BRANCH | delay not in the code comment | FIXED | 842b7c52c7 |
-| 8 | 4 | WARNING | ChatLogic.kt:325 | BRANCH | no single "reached" check | FIXED | 842b7c52c7 |
+| 1 | 1 | WARNING | ChatLogic.kt:333 | BRANCH | Held reads as sent for over a day | DEFERRED | Josh's ruling, in plan and code |
+| 2 | 1 | WARNING | ChatLogic.kt:364 | BRANCH | Future `notSent == null` readers | DEFERRED | All callers use `reached`; KDoc |
+| 3 | 1 | CONVENTION | pre-challenge.md | BRANCH | Proof file in diff | DEFERRED | Excluded from the hash by design |
+| 4 | 2 | WARNING | ChatLogic.kt:655 | BRANCH | askingNow differs from the iPhone | FIXED | 725460d0f3 (plan + card #11466) |
+| 5 | 3 | WARNING | ChatLogic.kt:1055 | BRANCH | Kept held bubble vs could_not read | DEFERRED | Settled by `at` whatever the state |
+| 6 | 4 | WARNING | ChatLogic.kt:1150 | BRANCH | Held Try again said failed | FIXED | 9eb84c60ba |
+| 7 | 6 | WARNING | ChatLogic.kt:381 | BRANCH | Offered buttons vs askingNow on a held reply | FIXED | d4a004bf3c (documented, board's rule) |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
-None.
+- None. The askingNow rule is asked on kosmos#11466, not here: Android's behaviour is the reviewed one and is written down.
 
 ### NITs (non-blocking, across all iterations)
-- [NIT] ChatSearch.kt:53 comment wording (iteration 5)
-- [NIT] ChatPermissionsTest.kt:173 add a note on which assertion guards what (iteration 5)
+- ChatHeldQuietTest.kt:46 - negative assertions guarded by the positive control (iterations 1, 3, 5, 7)
+- ChatLogic.kt:1011 - Kept doc wording (iteration 1)
+- ChatLogic.kt:318 - held wake hello reads as not reached, as the board does (iteration 2)
+- ChatHapticsTest.kt:120 - fixture "e" could name itself; KeptUndelivered with another note untested (iterations 2, 6)
+- ChatLogic.kt:246 - retryable/retrying for held rows said in the plan only (iteration 3)
+- ChatHeldQuietTest.kt:45 - fixture mixes hold kinds (iteration 4)
+- ChatLogicTest.kt:136 - held assertions read fields (iteration 5)
+- ChatHeldQuietTest.kt:56 - could_not test name says more than it covers (iteration 6)
+- ChatLogic.kt:1059 - held with recorded != true would read as refused; cannot happen today (iteration 6)
 
 ### Strengths (across all iterations)
-- The quiet rule is applied once in parseRows and once in sendResult; a held row carries no note, reason, resend or retry (iteration 5)
-- Row.held and Row.reached fix the askingNow regression the quiet parse would have caused (iterations 4 and 5)
-- The plan's server claims match server.js, engine/chat.js and engine/limitqueue.js (iteration 5)
-- Robolectric ChatScreen test with real controls: not confirmed and the dropped message still draw their line (iteration 4)
+- `Row.reached` gives one named predicate for "did it go", and askingNow uses it (iterations 1, 3, 4, 6)
+- Parse, send and retry paths agree: a held send is answered Kept, a held Try again says Sent., and a held row read later carries no note (iterations 1, 2, 6, 7)
+- Tests cover every held kind, the could_not drop, the drawn screen with a not-confirmed control, and askingNow; they go red with the old words put back (all)
+- The plan's engine claims hold against engine/limitqueue.js: 24-hour drop, the 2-hour input drop not applying to a person's dm, stuck staying held (iteration 6)
+
+### Validation
+- Full validation on d4a004bf3c (diff hash 570c53575167): passed, worktree clean; subdir audit passed.
+- Full Android unit tests on d4a004bf3c: 1094 pass, 0 fail.
