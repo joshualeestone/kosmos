@@ -15,9 +15,11 @@
  *   - a reply with pictures landing then does not move them either;
  *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded;
  *   - the same when the second picture takes its height before the scroll event of the pin for the first has run (made
- *     to happen on purpose; by chance it failed once in the 0.8.68 cut), and a reader who scrolls up then is not taken to the newest message;
+ *     to happen on purpose; by chance it failed once in the 0.8.68 cut), when content above the view grows too, and when
+ *     a repaint lands in between; a reader who scrolls up then is not taken to the newest message;
  *   - a project room (#pj-room, real pjRoomRow rows painted by paintThreadInto) holds a reader back in it the same way,
- *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743).
+ *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743);
+ *   - a reader who opens the room's archive before its pictures load is at its newest message once they have.
  * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
  *
  * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
