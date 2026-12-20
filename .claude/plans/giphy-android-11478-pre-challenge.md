@@ -7,17 +7,19 @@ validation: passed
 subdir_audit: passed
 timestamp: 2026-12-20T14:33:52Z
 iterations: 8
-converged: true
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
 Re-run after the pool refused the head de646da200 on a stale proof (its diff against fec4798fb1 no longer matched the
-recorded hash). Eight fresh blind reviewers, alternating opus and sonnet, against the diff on fec4798fb1. The run was
-capped at 8 rounds; round 8 raised no finding that survived checking, so it converged on the last allowed round.
+recorded hash). Eight fresh blind reviewers, alternating opus and sonnet, against the diff on fec4798fb1. The run
+reached the 8-round cap without converging: round 8 raised three WARNINGs, and the author closed all three without a
+code change (one checked wrong, one by design, one already recorded), with the reasons written under Iteration 8. A
+separate blind reader was then given only the code for those three closings (see below).
 
 **Iterations:** 8
-**Converged:** Yes (on round 8 of the 8-round cap)
+**Converged:** No (8-round cap reached; round 8's three warnings closed by the author)
 **Total findings:** 17 actionable after dedup (0 BLOCKERs, 17 WARNINGs, 0 CONVENTIONs), 20+ NITs
 **Fixed:** 11 | **Deferred:** 6 | **Asked (awaiting user):** 0
 
@@ -80,14 +82,20 @@ capped at 8 rounds; round 8 raised no finding that survived checking, so it conv
 
 #### Iteration 8
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 0 new WARNINGs after checking, 0 CONVENTIONs, 2 NITs
+**New findings:** 0 BLOCKERs, 3 WARNINGs (all closed by the author without a code change), 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
 - [WARNING] RoomsHost.kt:291 - the preview is lost if `roomDrawn` flickers --> DEFERRED: traced, it does not flicker; a failed read keeps the list (Rooms.listAfterRead counts failures), so it goes false only when the room is left (another tab, a board page over it, the session ending, the project archived or removed), and the plan says leaving drops the preview
 - [WARNING] GifPreview.kt:46 - a /giphy after a refused send drops a copy already made --> duplicate of the orphaned-copy entry: the plan records it, the Mac sweeps unsent copies after about a week (kosmos#11488), the desktop does the same
 - [WARNING] GifsLogic.kt command - newline or tab after /giphy might not fold --> DEFERRED: checked, `Chat.sameWords` folds every white space, and GifsTest already passes "/GIPHY high \n five"
 - [NIT] RoomsPoller.kt busy branch is a guard, not a live path
 - [NIT] GifPreviewCard.kt spacing; close-on-dispose ordering (now tested)
-**Converged** - no new actionable findings.
+**Not converged** - the 8-round cap was reached with this round's three warnings closed by the author, not by a later round.
+
+### Blind reader on round 8's three closings (opus, after the cap)
+Given the code and neutral questions only, not the author's reasons:
+- roomDrawn: NOT A DEFECT. A failed or slow read, a reconnect or the 401 grace window keep the list; it goes false only for another tab, a board page over the room, another Mac, the list ending (sign-in), or the project removed or archived. Open design point: another tab or a board page over the room drops an open preview and its words while the room stays open behind; the plan treats that as leaving. Raised to Liu Kang, not changed.
+- Copy left after a refused send, then a new /giphy: NOT A DEFECT. Matches the desktop; engine/attachments.js sweepUnnamed moves unsent copies aside after 7 days and deletes them 30 days later.
+- Newline or tab after /giphy: NOT A DEFECT. Chat.sameWords folds them, as the desktop's \s does. No test puts a tab directly after /giphy (GifsTest covers a newline between the words); not added, to keep this head unchanged.
 
 ### Final Ledger
 
