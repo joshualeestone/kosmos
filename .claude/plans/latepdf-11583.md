@@ -58,9 +58,10 @@ as plain bytes, as before.
 
 ## Files
 
-- `engine/backuppdf.js`: `laterHeaders(buf)` and `LATE_TRIES`; `pdfScan(..., at)` takes the header position, checked
+- `engine/backuppdf.js`: `laterHeaders(buf, from)` and `LATE_TRIES`; `pdfScan(..., at)` takes the header position, checked
   to be a versioned header there; the latin1 copy is made after the header test.
 - `engine/backupscan.js`: in `scanFile`, when the window finds no PDF, each later header gets the second look.
+- `engine/dataexport.js`: a comment only (the off-thread choice uses the window, not the later headers).
 - `engine/backuppdf-latepdf-11583.test.js`: 13 tests.
 
 ## Tests and checks
@@ -71,7 +72,8 @@ as plain bytes, as before.
   (control: refused inside the window); a bad header position answers not a PDF.
 - Review 1 cases: a mention inside the window; four mentions or four clean PDFs before the key; 5 MB of text before
   the PDF; a clean late PDF gives the same answer as its twin with the header spoiled (control: with a key it differs).
-- Mutants (each makes a test fail): no second look; any refusal counts; first try only; no check of the position;
+- Mutants (each makes a test fail): no second look; any refusal counts; first try only; no guard on laterHeaders' start;
   search from byte 0; no cap; only when the window found nothing; searching from the window's end after a mention; the whole buffer instead of from the header; a cap
-  of 3.
+  of 3. The checks on pdfScan's position survive their mutants: a bad position reaches a walk that finds nothing and
+  answers not a PDF either way, so they are kept as cheap guards, not counted as tested.
 - Existing backup tests: backuppdf, backupscan, dataexport, backupsnapshot and backupoffice test files, 334 of 334.

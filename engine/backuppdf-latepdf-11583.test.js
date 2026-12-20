@@ -46,7 +46,9 @@ test('#11583: laterHeaders lists versioned headers from byte 1,024 on, the first
   assert.deepEqual(bp.laterHeaders(many), Array.from({ length: 16 }, (_, k) => 1100 + 9 * k), 'stops at LATE_TRIES');
   assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(200), Buffer.from('%PDF-1.4 %PDF-1.5')]), 201), [209], 'from a given byte');
   assert.deepEqual(bp.laterHeaders(Buffer.from('%PDF-1.4'), 0), [0]);
-  assert.deepEqual(bp.laterHeaders(Buffer.from('%PDF-1.4'), -1), [], 'a bad start lists nothing');
+  // A negative start would count from the end in indexOf: -18 here would reach the header at byte 0.
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([Buffer.from('%PDF-1.4'), junk(10)]), -18), [], 'a bad start lists nothing');
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([Buffer.from('%PDF-1.4'), junk(10)]), 0), [0], 'CONTROL: from byte 0 it is found');
   assert.deepEqual(bp.laterHeaders('%PDF-1.4'), [], 'only bytes');
   assert.deepEqual(bp.laterHeaders(Buffer.alloc(0)), []);
 });
@@ -105,8 +107,11 @@ test('#11583: past the window the reader decides nothing but keys: a damaged PDF
 test('#11583: pdfScan with a header position that is not a header there answers not a PDF', () => {
   const buf = Buffer.concat([junk(2000), onePage('Access: ' + GH)]);
   assert.equal(bp.pdfScan(buf, () => true, () => false, 1999).why, bp.WHY.notPdf, 'one byte early');
-  assert.equal(bp.pdfScan(buf, () => true, () => false, -1).why, bp.WHY.notPdf);
-  assert.equal(bp.pdfScan(buf, () => true, () => false, 1.5).why, bp.WHY.notPdf);
+  // A negative position (which subarray counts from the end) and a fraction (which it cuts down) both point at the real
+  // header's bytes; the checks in scan keep such a position from reaching the walk. Measured: without the checks the walk
+  // still finds no object and answers the same, so these assert the answer, not which line gives it.
+  assert.equal(bp.pdfScan(buf, () => true, () => false, -(buf.length - 2000)).why, bp.WHY.notPdf, 'negative');
+  assert.equal(bp.pdfScan(buf, () => true, () => false, 2000.5).why, bp.WHY.notPdf, 'a fraction');
   const obj = buf.indexOf('1 0 obj', 2000, 'latin1');
   assert.equal(bp.pdfScan(buf, () => true, () => false, obj).why, bp.WHY.notPdf, 'at the first object, where the walk would find the key');
   assert.equal(bp.pdfScan(buf, () => true, () => false, 2000).why, bp.WHY.secret, 'CONTROL: at the header');
