@@ -98,11 +98,28 @@ test('#11037: no token, an unknown token, and the screen are refused; nothing is
 
 test('#11037: a bad time or text is refused with the engine\'s words', async () => {
   const { adaTok } = twoAgents();
-  for (const [body, words] of [[{ when: { at: '2026-12-14T15:00' }, text: 'x' }, /with its zone/], [{ when: { in: '40d' }, text: 'x' }, /30 days/], [{ when: { in: '5m' }, text: '' }, /needs its text/], [[1], /shape/]]) {
+  for (const [body, words] of [[{ when: { at: '2026-12-14' }, text: 'x' }, /date and a time of day/], [{ when: { in: '40d' }, text: 'x' }, /30 days/], [{ when: { in: '5m' }, text: '' }, /needs its text/], [[1], /shape/]]) {
     const r = await call('POST', '/api/remind', body, adaTok);
     assert.equal(r.status, 400);
     assert.match((await r.json()).error, words);
   }
+});
+
+test('#11608: a time with no zone is set in this computer\'s zone, and the answer names the zone', async () => {
+  const { adaTok } = twoAgents();
+  const t = new Date(Date.now() + 3 * 3600e3);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const local = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + 'T' + p2(t.getHours()) + ':' + p2(t.getMinutes());
+  const r = await call('POST', '/api/remind', { when: { at: local }, text: 'zoneless' }, adaTok);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  t.setSeconds(0, 0);
+  assert.equal(j.reminder.at, t.toISOString());
+  assert.equal(j.zoneAssumed, reminders.zoneOf(t.getTime()));
+  // Control: the same moment with its zone gets no zoneAssumed.
+  const z = await call('POST', '/api/remind', { when: { at: t.toISOString().slice(0, 16) + 'Z' }, text: 'zoned' }, adaTok);
+  assert.equal(z.status, 200);
+  assert.equal('zoneAssumed' in (await z.json()), false);
 });
 
 test('#11037: a valid agent token is still refused from another site (control: the same call from no site is served)', async () => {
