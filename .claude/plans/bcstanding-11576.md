@@ -31,7 +31,7 @@ left out. `tools/bc-mac-only.js split` sends render-settings-agy-3874 to the Mac
 ## The rule, applied
 
 The list admits DOM-state checks, never timing or animation. Measured against that:
-- **Node-side waits:** each added check sleeps from Node at most twice, to let a page settle before reading it
+- **Node-side waits:** each added check has at most two Node-side sleeps per page load, to let a page settle before reading it
   (render-pjcreate-nav-3134: its server boot plus 600 ms; render-settings-fit-5510: 400 and 150 ms;
   render-create-form: 500 ms; the rest none). render-create-form's 50 ms loop inside the page is a poll with a 30 s deadline.
 - **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
@@ -43,11 +43,15 @@ The list admits DOM-state checks, never timing or animation. Measured against th
   uncaught; both passed every run.
 - **Left out, though each passed every run:**
   - render-teamcreate-4557: cost, 378 s on the Mac per run;
-  - render-pjsettings: its Node-side waits (1300 and 1400 ms) and clicks race the page's 1 s auto-advance timer
+  - render-pjsettings: its Node-side waits (1300 ms and three of 1400 ms) and clicks race the page's 1 s auto-advance timer
     across two processes;
   - render-newagent-paths-4556: 26 Node-side waits;
   - render-settings-nav: 19 Node-side waits and an animation;
   - render-create-made: waits for the made mark's animation to settle.
+- **Layout and computed style:** render-settings-fit-5510, render-create-form, render-consolidated-settings-2842,
+  render-settings-openai-goldbox and render-settings-agy-3874 assert rects or computed colours. The list already
+  holds such a check (render-tophead-consolidated-2282); these are admitted on the same measured record, and the
+  comment says so.
 - **Screenshots:** render-settings-agy-3874 saves pictures only when SHOT_DIR is set; none of the added checks
   compares a picture.
 
@@ -66,4 +70,4 @@ browser-checks run is the first run of the new list in a PR.
 That 10 Linux runs and 14 nightly Mac runs with 0 reds make a check safe on every PR. #2445's false reds were on a
 slower, older runner; if one of these goes red without a real fault, take it off the list and say so on #11576.
 The likeliest such red: render-pjcreate-nav-3134 boots its server with a fixed 1200 ms sleep and no readiness poll, so
-a slow runner could refuse the first connection. It passed 10 of 10 on Linux; a poll there is a follow-up, not this PR.
+a slow runner could refuse the first connection. It passed 10 of 10 on Linux; #11590 replaces the sleep with a poll.
