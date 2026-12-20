@@ -319,6 +319,8 @@ class ChatLogicTest {
         // A relay 5xx may come after the Mac took it, so it reads as no answer, never as a refusal (as sendResult).
         assertEquals(Chat.RetrySaid(Chat.retryNoAnswer, true), Chat.retryResult(BoardReply(502, mapOf("error" to "bad gateway"))))
         assertEquals(Chat.RetrySaid("Sent.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "placed")))))
+        assertEquals("held reads as sent (#11466)", Chat.RetrySaid("Sent.", false),
+            Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "held", "heldFor" to "input")))))
         assertEquals(Chat.RetrySaid("That message changed.", true), Chat.retryResult(BoardReply(409, mapOf("error" to "that message changed"))))
         assertEquals(Chat.RetrySaid("Message failed to deliver.", false), Chat.retryResult(BoardReply(200, mapOf("delivery" to mapOf("state" to "could_not")))))
     }

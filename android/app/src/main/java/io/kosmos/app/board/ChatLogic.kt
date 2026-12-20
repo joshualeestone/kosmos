@@ -1153,7 +1153,8 @@ object Chat {
         if (reply.status !in 200..299) return RetrySaid(sentence(str(reply.body?.get("error")) ?: "we could not send it again"), true)
         val state = (reply.body?.get("delivery") as? Map<*, *>)?.get("state") as? String
         return RetrySaid(when (state) {
-            "placed" -> "Sent."
+            // kosmos#11466: a held message is one Kosmos sends by itself, so it reads as sent, as sendResult answers Kept.
+            "placed", "held" -> "Sent."
             "unconfirmed" -> "We could not confirm it went. Check its window before sending it again."
             else -> "$failedWords."
         }, false)
