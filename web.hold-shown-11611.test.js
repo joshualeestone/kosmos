@@ -26,9 +26,9 @@ function load() {
   const ctx = {
     document,
     HOLD_SHOWN_TRIES: new Map(),
-    fetch: (url, opts) => { posts.push({ url, method: opts && opts.method }); return Promise.resolve(ctx.answer || { status: 200, text: () => Promise.resolve('{}') }); },
+    fetch: (url, opts) => { posts.push({ url, method: opts && opts.method, body: opts && opts.body ? JSON.parse(opts.body) : null }); return Promise.resolve(ctx.answer || { status: 200, text: () => Promise.resolve('{}') }); },
   };
-  vm.runInNewContext(liftAll(SCRIPT, ['esc', 'holdShownKey', 'holdShownAttr', 'holdShownSweep']) + '\nthis.f = { holdShownKey, holdShownAttr, holdShownSweep };', ctx);
+  vm.runInNewContext('const HOLD_SHOWN_AGAIN_MS = 60000;\n' + liftAll(SCRIPT, ['esc', 'holdShownKey', 'holdShownAttr', 'holdShownSweep']) + '\nthis.f = { holdShownKey, holdShownAttr, holdShownSweep };', ctx);
   const el = (task, q, boxes = 1) => { const e = { attrs: { 'data-hold-shown': task, 'data-hold-q': q }, getAttribute: (k) => (k in e.attrs ? e.attrs[k] : null), getClientRects: () => ({ length: boxes }) }; els.push(e); return e; };
   return { ...ctx.f, ctx, document, posts, el, els };
 }
@@ -57,9 +57,29 @@ test('the sweep sends one POST per question on screen, and not again on the next
   el('p 1#4', 'which price?');
   assert.equal(holdShownSweep(), 1);
   await tick();
-  assert.deepEqual(posts, [{ url: '/api/project/p%201/task/4/hold-shown', method: 'POST' }]);
+  assert.deepEqual(posts, [{ url: '/api/project/p%201/task/4/hold-shown', method: 'POST', body: { question: 'which price?' } }]);
   assert.equal(holdShownSweep(), 0, 'sent once');
+  assert.equal(holdShownSweep(Date.now() + 59000), 0, 'not again within the minute');
   assert.equal(posts.length, 1);
+});
+
+test('the same words still marked a minute after the board answered (a new hold, same question) are sent again', async () => {
+  const { holdShownSweep, posts, el } = load();
+  el('p1#4', 'which price?');
+  const t0 = Date.now();
+  holdShownSweep(t0); await tick();
+  assert.equal(holdShownSweep(t0 + 61000), 1);
+  await tick();
+  assert.equal(posts.length, 2);
+});
+
+test('a POST still in flight is not sent twice', () => {
+  const { holdShownSweep, posts, el, ctx } = load();
+  ctx.answer = new Promise(() => {});   // never answers
+  ctx.fetch = (url, opts) => { posts.push({ url }); return ctx.answer; };
+  el('p1#4', 'q');
+  assert.equal(holdShownSweep(), 1);
+  assert.equal(holdShownSweep(Date.now() + 120000), 0);
 });
 
 test('the sweep sends nothing from a hidden tab, or for an element with no layout box; it does once they are shown', async () => {

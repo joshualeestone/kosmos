@@ -21,17 +21,19 @@ task's card in the project's column (kosmos#8137 calls it "the list most people 
 - **Rejected:** a file per task like taskseen. It cannot be reset when the question changes, and a hold keeps no set
   time to compare a view against. Also rejected: widening taskseen's route, because "seen since built" on the built
   list means the task's page was open, and a card in a column is not that.
-- **The route:** `POST /api/project/<id>/task/<n>/hold-shown`, the screen only (`isViaScreen`, as the taskseen route:
-  an agent cannot mark its own question shown). It sets the field only while the task is on a for-you hold and the
-  field is unset; otherwise it changes nothing and says so. So at most one task write per hold, however often the page
-  redraws.
-- **The page:** when it draws a for-you hold's question in one of the three places and the tab is visible, it posts
-  once per (project, task, question) per page load. A hidden tab posts when it becomes visible, if the question is
-  still drawn.
-- **The holder sees it:** `kosmos task list` (the held group) and `kosmos task show` add "shown on the person's screen
-  <ago>" or "not shown on the person's screen yet". Nothing when the field is absent and the board is older (no
-  `onHoldShownAt` key at all), as `seenWords` does for `seenByPerson`. The Windows CLI (tools/windows/kosmos-cli.js)
-  gets the same words, kept in step by its parity tests.
+- **The route:** `POST /api/project/<id>/task/<n>/hold-shown` with `{ question }`, the question the page drew; the
+  screen only (`isViaScreen`, as the taskseen route: an agent cannot mark its own question shown). It sets the field
+  only while the task is on a for-you hold, its question is still the one drawn, and the field is unset; otherwise it
+  changes nothing and says so (409 for a changed question, so a tab still showing an old question cannot mark the new
+  one shown). It reads before it writes, so at most one task write per hold, however often the page asks.
+- **The page:** the three places carry the task and the question as data attributes while the board has no record.
+  A sweep every 5 seconds, and when the tab comes back, posts for each one on a visible tab with a layout box. A
+  (task, question) the board answered is not sent again for a minute; one still marked after that is a new hold with
+  the same words, and is sent again.
+- **The holder sees it:** `kosmos task list --blocked` and `kosmos task show` add "its question shown on the person's
+  screen at <local time>" or "its question not shown on the person's screen yet". Nothing when the board is older (no
+  `onHoldShownAt` key at all; the board sends null for not yet), as `seenWords` does for `seenByPerson`. Both CLIs
+  print these lines from engine/tasklist.js, so Windows says the same. The default grouped list does not print it.
 - **The person's own screen** shows nothing new: they know they saw it.
 
 ## Weakest premise
