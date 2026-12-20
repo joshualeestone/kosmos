@@ -160,7 +160,7 @@ const srv = http.createServer((req, res) => {
       /* The moment the arm above met by chance in the 0.8.68 cut: in one task, content grows, the page pins, and content
          grows again, so the pin's scroll event finds a gap nobody scrolled. `above`: a row above the view grows too (with
          the engine's anchoring on, that moves the scroll number). `repaint`: a repaint lands before the event. `up`: the
-         reader scrolls up in that moment, by that many px. */
+         reader scrolls up in that moment, by that many px. `settled`: the pin's scroll event has run before the second growth. */
       const raced = (id, opts) => page.evaluate(async ([boxId, o]) => {
         const t = document.getElementById(boxId); pinToBottom(t);
         await new Promise((r) => setTimeout(r, 200));
@@ -173,6 +173,7 @@ const srv = http.createServer((req, res) => {
         const sizes = [t.scrollHeight];
         last.style.height = '1500px'; if (over) over.style.height = '1500px';
         pinToBottom(t); sizes.push(t.scrollHeight);
+        if (o.settled) await new Promise((r) => setTimeout(r, 200));
         if (o.up) t.scrollTop -= o.up;
         last.style.height = '1843px'; if (over) over.style.height = '1843px';
         sizes.push(t.scrollHeight);
@@ -183,14 +184,14 @@ const srv = http.createServer((req, res) => {
         return out;
       }, [id, Object.assign({ wait: DELAY * 3 }, opts)]);
       const race = async (id, where) => {
-        for (const [o, what] of [[{}, 'content growing'], [{ above: true }, 'content growing above the view and at the end'], [{ repaint: true }, 'content growing and a repaint']]) {
+        for (const [o, what] of [[{}, 'content growing'], [{ above: true }, 'content growing above the view and at the end'], [{ repaint: true }, 'content growing and a repaint'], [{ repaint: true, settled: true }, 'content growing and a repaint']]) {
           const r = await raced(id, o);
-          chk(r.grew === (o.above ? 686 : 343) && r.gap <= 4, '#11094 ' + tag + ': ' + where + what + ' before the last pin\'s scroll event does not leave the reader above the newest message', JSON.stringify(r));
+          chk(r.grew === (o.above ? 686 : 343) && r.gap <= 4, '#11094 ' + tag + ': ' + where + what + (o.settled ? ' before the page has followed it' : ' before the last pin\'s scroll event') + ' does not leave the reader above the newest message', JSON.stringify(r));
         }
-        for (const o of [{ up: 120 }, { up: 120, above: true }]) {
+        for (const o of [{ up: 120 }, { up: 120, above: true }, { up: 120, repaint: true, settled: true }]) {
           const r = await raced(id, o);
           // Left where they are, or held by the engine on what they were reading; never nearer the end than they scrolled.
-          chk(r.gap >= 120, 'CONTROL ' + tag + ': ' + where + 'a reader who scrolls up at that moment is not taken to the newest message' + (o.above ? ', content growing above too' : ''), JSON.stringify(r));
+          chk(r.gap >= 120, 'CONTROL ' + tag + ': ' + where + 'a reader who scrolls up at that moment is not taken to the newest message' + (o.above ? ', content growing above too' : o.repaint ? ', with a repaint' : ''), JSON.stringify(r));
         }
       };
       await race('d-dmthread', '');
@@ -232,6 +233,23 @@ const srv = http.createServer((req, res) => {
       const roomReply = await lookR(roomOn);
       chk(roomReply.at !== null && Math.abs(roomReply.at - roomParked.at) <= 2, '#11094 ' + tag + ': in the room, a post with pictures landing did not move them either', JSON.stringify([roomParked.at, roomReply.at]));
       await race('pj-room', 'in the room, ');
+
+      // The room's archive, painted into the same box: opened by a reader who was back in the room, its pictures late.
+      await page.evaluate(() => { const t = document.getElementById('pj-room'); t.scrollTop -= 600; });
+      await page.waitForTimeout(100);
+      const archOpen = await page.evaluate(async () => {
+        window.pjById = () => ({ id: 'p-arch', name: 'Archive', members: [] }); PJ_CURRENT = 'p-arch';
+        const rows = Array.from({ length: 20 }, (_, i) => window.__msg(300 + i, i > 16 ? 3 : 0));
+        window.pjWinRead = async () => ({ ok: true, rows, unanswered: [], olderCount: 0, olderCursor: null, archivedCount: 20, archiveMarker: null });
+        await pjArchOpen(false);
+        const t = document.getElementById('pj-room'); window.__archH = t.scrollHeight;
+        return { showing: pjArchShowing(), loaded: [...t.querySelectorAll('.att-pic img')].filter((im) => im.complete && im.naturalHeight).length };
+      });
+      await page.waitForTimeout(DELAY * 4);
+      const arch = await page.evaluate(() => { const t = document.getElementById('pj-room'); const imgs = [...t.querySelectorAll('.att-pic img')];
+        return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), grew: t.scrollHeight - window.__archH, shown: imgs.filter((im) => im.complete && im.naturalHeight).length, pictures: imgs.length }; });
+      chk(archOpen.showing && archOpen.loaded === 0 && arch.pictures === 9 && arch.grew > 500, 'CONTROL ' + tag + ': the archive opened before its pictures loaded, and they then grew it by more than a screen', JSON.stringify([archOpen, arch]));
+      chk(arch.gap <= 4, '#11094 ' + tag + ': a reader who opens the archive is at its newest message once its pictures load', JSON.stringify(arch));
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
       await page.close();
     }

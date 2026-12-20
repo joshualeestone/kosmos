@@ -49361,6 +49361,9 @@ function holdFloorOnResize(el) {
        that finds the box where the hold left it is the hold's own restore arriving late, and a picture can take its
        height before its load event: reading the place then would keep a reader who has already been moved. */
     if (el.scrollTop !== el.__markedTop || (el.__wasOnFloor === false && !el.__readAnchor)) el.__markReader();
+    /* Seen at the newest message: where that is, is recorded afresh, so a picture that grows later and a repaint that lands
+       before the size observer has followed it still find them there. */
+    if (el.__wasOnFloor) el.__notePin();
   }, { passive: true });
   /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 1 to 4 files each kept
      landing: "the conversation keeps jumping back up randomly"): a picture has no height until it loads, so one above
@@ -49405,7 +49408,8 @@ function holdFloorOnResize(el) {
   /* The pin is forgotten here: a repaint that put a reader back in the conversation (or in another agent's, in this same
      box) ends here, and must not be taken for the pin because it landed on the same number. */
   el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pin = null; };
-  /* Called right after every write that puts a reader at the newest message: where that was, as the scroll number and as
+  /* Called right after every write that puts a reader at the newest message, and by the scroll listener when it finds them
+     there: where that was, as the scroll number and as
      the message starting in view and its place on screen. Both, because they fail apart: a picture growing above the view
      with the engine's scroll anchoring on changes the number and leaves the message where it was, and one growing in the
      view can move the message and leaves the number. A reader's own scroll changes both. */

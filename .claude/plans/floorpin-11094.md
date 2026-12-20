@@ -29,8 +29,9 @@ leaves the message in place; a picture growing in the view can move the message 
 scroll changes both. `__markReader` forgets the pin, so a repaint that restores a place in the same box is never taken
 for it.
 
-The archive is painted into the room's box: it opens through `pinToBottom` now, and `paintArch` points the size watch at
-its pictures, as the room's painter does.
+The archive is painted into the room's box, and opening one with pictures left the reader above its newest message every
+time on the old page (856 to 2,590 px in the check): nothing watched its pictures. It opens through `pinToBottom` now, and
+`paintArch` points the size watch at its pictures, as the room's painter does.
 
 kosmos#9474 is the same late event with the box shrunk instead of the content grown; its rule is unchanged.
 
@@ -51,8 +52,8 @@ while the pin's event is still pending. If it did, they are where the page put t
 
 The assistant side chat (`asp-th`) scrolls itself and has no hold, so nothing is recorded there.
 
-A scroll event usually clears the record through `__markReader`. That is enough: a second scroll event needs the box to
-have moved again, by a new pin, which records, or by the reader, who is then judged by where they are.
+The scroll listener records the place afresh whenever it finds the reader at the newest message, so the record does not end
+with the pin's own event: a picture can grow later and a repaint land before the size observer has followed it.
 
 ## Tests
 
@@ -60,4 +61,5 @@ have moved again, by a new pin, which records, or by the reader, who is then jud
   scrolls in that moment); the repaint, a hidden box, and that every pin on the page records.
 - `docs/browser-checks/render-dm-picture-hold-11094.js`: the race made on purpose, in the direct conversation and the
   project room, in Chromium and WebKit, anchoring on and off: content growing at the end, above the view too, and with a
-  repaint; two controls where the reader scrolls up. The old page fails it in both engines, anchoring on and off.
+  repaint (before the pin's event, and after it); controls where the reader scrolls up; and the archive opened before its
+  pictures load. The old page fails it in both engines, anchoring on and off.
