@@ -38,6 +38,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath,
@@ -74,7 +75,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
       AGENT_WORKFORCE_FAKE_SESSIONS: roots.DATA + '/fake-sessions' },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
 
   const b = await chromium.launch({ headless: process.env.HEADED !== '1' });
 

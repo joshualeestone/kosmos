@@ -28,6 +28,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { boardUp } = require('./lib-board-up.js');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const freePort = () => Number(require('node:child_process').execFileSync(process.execPath, ['-e', "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})"], { encoding: 'utf8' }));
@@ -50,7 +51,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       AGENT_WORKFORCE_TMUX_BIN: path.join(REPO, 'test-support', 'fake-tmux.sh') },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1200));
+  await boardUp(srv, PORT);
 
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
   try {
