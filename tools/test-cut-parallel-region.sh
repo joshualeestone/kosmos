@@ -103,6 +103,11 @@ run() {
   repo="$(mktemp -d "$WORK/repo.XXXXXX")"; bin="$(mktemp -d "$WORK/bin.XXXXXX")"
   local fhome; fhome="$(mktemp -d "$WORK/home.XXXXXX")"
   mkdir -p "$repo/tools" "$fhome/.claude/logs"
+  # kosmos#10327: a recording kosmos where this computer's would be under HOME. release.sh posts a final red through it;
+  # WANT_POSTS below counts what reached it. The real one is never on this path: HOME is this temp folder.
+  mkdir -p "$fhome/.local/share/kosmos/bin"
+  printf '%s\n' '#!/usr/bin/env bash' 'd="$(cd "$(dirname "$0")/../../../.." && pwd)"; mkdir -p "$d/posted"; { printf "ARGS:"; printf " %s" "$@"; printf "\n"; cat; } > "$(mktemp "$d/posted/p.XXXXXX")"' > "$fhome/.local/share/kosmos/bin/kosmos"
+  chmod +x "$fhome/.local/share/kosmos/bin/kosmos"
   # the page gate stub: print a PASS line the region greps for, then (kosmos#9785) the runner's FAILED-LIST line when
   # PAGE_LIST is set, then exit PAGE_EXIT.
   # PAGE_REFUSE prints a 🛑 refusal and stops before any check or summary, as the runner does with no Playwright.
@@ -166,6 +171,17 @@ run() {
     rla="$(awk -v s="$ra" 'index($0, s) && !n { n = NR } END { print n }' "$rec" 2>/dev/null)"; rlb="$(awk -v s="$rb" 'index($0, s) && !n { n = NR } END { print n }' "$rec" 2>/dev/null)"
     if [ -n "$rla" ] && [ -n "$rlb" ] && [ "$rla" -lt "$rlb" ]; then ok "  ^ the record holds [$ra] before [$rb]"; else bad "  ^ record order: [$ra] at line ${rla:-none}, [$rb] at line ${rlb:-none}"; fi
   fi
+  # kosmos#10327: WANT_POSTS, how many posts reached the recording kosmos (they are sent detached, so wait briefly).
+  if [ -n "${WANT_POSTS:-}" ]; then
+    local np=0 w=0
+    while :; do np="$(grep -h '^ARGS:' "$fhome"/posted/p.* 2>/dev/null | wc -l | tr -d ' ')"; np="${np:-0}"; [ "$np" -lt "$WANT_POSTS" ] && [ "$w" -lt 30 ] || break; sleep 0.1; w=$((w + 1)); done
+    [ "$WANT_POSTS" -gt 0 ] || sleep 1
+    np="$(grep -h '^ARGS:' "$fhome"/posted/p.* 2>/dev/null | wc -l | tr -d ' ')"; np="${np:-0}"
+    if [ "$np" -eq "$WANT_POSTS" ]; then ok "  ^ $np post(s) reached this computer's kosmos"; else bad "  ^ $np post(s) reached kosmos, wanted $WANT_POSTS"; fi
+    if [ "$WANT_POSTS" -gt 0 ]; then
+      if grep -hqxF 'ARGS: notice --from page-red-watch --stdin fleetreleases' "$fhome"/posted/p.* 2>/dev/null; then ok "  ^ as a notice from page-red-watch, to Fleet Releases"; else bad "  ^ the post's words: $(cat "$fhome"/posted/p.* 2>/dev/null | head -1)"; fi
+    fi
+  fi
   if [ -n "${WANT_ORDER:-}" ]; then
     local a="${WANT_ORDER%%<<*}" b="${WANT_ORDER#*<<}" la lb
     la="$(awk -v s="$a" 'index($0, s) && !n { n = NR } END { print n }' <<< "$out")"; lb="$(awk -v s="$b" 'index($0, s) && !n { n = NR } END { print n }' <<< "$out")"
@@ -228,9 +244,11 @@ echo "--- kosmos#10327: the early word on a red page layer ---"
 grep -qF 'kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop"' "$REGION" && ok "region starts the page-red watch beside the page layer" || bad "region does not start kosmos_page_red_watch"
 WANT_REC="version=9.9.9 page_red_now=chk-a" WANT_ORDER="ALREADY RED<<ℹ tests 1" \
 run "parallel: a final red is said at once, and the cut still ABORTS"  "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "the page layer is ALREADY RED"
-WANT_REC="version=9.9.9 page_red_now=chk-b" \
+WANT_REC="version=9.9.9 page_red_now=chk-b" WANT_POSTS=2 \
 run "parallel: every final red is said, the second too"               "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "): chk-b. It failed for good"
 run "parallel: a final red said, then the full list as before"        "$P YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a|chk-b PAGE_LIST=chk-a|chk-b" 1 "2 failed, from the runner's FAILED-LIST"
+WANT_POSTS=0 \
+run "parallel: KOSMOS_PAGE_RED_NOTICE set empty posts nothing, and still says it" "$P KOSMOS_PAGE_RED_NOTICE= YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_NOW=chk-a PAGE_LIST=chk-a" 1 "the page layer is ALREADY RED"
 run "parallel: the early word does not make a green exit red"         "$P YARN_EXIT=0 PAGE_EXIT=0 RERUN_RC=0 PAGE_NOW=chk-a" 0 "the page layer is ALREADY RED"
 run "parallel: a green page layer says nothing early (control)"       "$P"                                  0 "" "ALREADY RED"
 run "parallel: a first-attempt FAIL is not final and is not said"     "$P PAGE_FIRST=chk-a"                 0 "" "ALREADY RED"
@@ -242,6 +260,7 @@ run "parallel: an unwritable stop file does not end a green cut"      "$P PAGE_B
 # The arm above is empty if the stand-in blocked nothing: a folder must be where a stop file would have gone.
 [ "$BLOCKED" -ge 1 ] && ok "  ^ and a folder did stand where the stop file goes (the arm is not empty)" || bad "  ^ PAGE_BLOCK_STOP blocked $BLOCKED stop files, expected at least 1: the arm above proves nothing"
 run "parallel: an unwritable stop file, red page -> ABORTS as before"  "$P PAGE_BLOCK_STOP=1 YARN_EXIT=0 PAGE_EXIT=1 RERUN_RC=0 PAGE_LIST=chk-a" 1 "1 failed, from the runner's FAILED-LIST"
+WANT_POSTS=0 \
 run "serial: no watch, so no early word (the page layer runs last)"   "YARN_EXIT=0 PAGE_EXIT=1 PAGE_NOW=chk-a PAGE_LIST=chk-a" 1 "" "ALREADY RED"
 
 echo

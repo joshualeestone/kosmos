@@ -1410,7 +1410,10 @@ if [ "$_cut_parallel" = 1 ]; then
   # kosmos#10327: while both run, say a page check that has failed for good as soon as the runner writes it. The
   # suite beside it takes about two hours, and until this the cut said nothing of a red page layer before then.
   _page_watch_stop="$_page_log.watch-stop"
-  kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop" "${KOSMOS_CUT_PAGE_WATCH_SECS:-20}" &
+  # It also posts each one to Fleet Releases through this computer's kosmos (posts nothing where there is none, as
+  # under a test's own HOME). KOSMOS_PAGE_RED_NOTICE set, even empty, replaces that.
+  KOSMOS_PAGE_RED_NOTICE="${KOSMOS_PAGE_RED_NOTICE-$HOME/.local/share/kosmos/bin/kosmos notice --from page-red-watch --stdin fleetreleases}" \
+    kosmos_page_red_watch "$_page_log" "$V" "$_page_watch_stop" "${KOSMOS_CUT_PAGE_WATCH_SECS:-20}" &
   _page_watch_pid=$!
   ( cd "$REPO" && env -u AGENT_WORKFORCE_HOME -u KOSMOS_BC_SEED_HOME KOSMOS_IGNORE_MACHINE_CLAIM=1 KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh >"$_page_log" 2>&1 ) || _page_exit=$?   # #1398: the cut owns the box; its page layer is never refused by the claim
   # kosmos#10327: its last read, then gone. A stop file that cannot be written must neither end the cut here (the
