@@ -287,6 +287,12 @@ test('kosmos#11389 slice 2b round 3: a signed-out folder that is itself gone say
   assert.equal(gone.folderGone, true);
   assert.equal(gone.connection.reason, 'its folder is no longer on this computer, so it needs adding again');
   assert.match(gone.connection.because, /^its sign-in or key is no longer on this computer, and Gk uses it\./, 'kosmos accounts prints the same words as before');
+  // kosmos#11500: an OpenAI (or Claude) row's Sign in again makes the folder again, so it is not told to add it again.
+  const ox = { cxn: { configDir: H('.codex-gonefolder'), runner: 'codex' } };
+  const [og] = signedOutRows([card('cx', 'codex')], { openai: [] }, (n) => ox[n === 'cx' ? 'cxn' : n], readName, undefined, undefined, undefined, () => false);
+  assert.equal(og.folderGone, true);
+  assert.equal(og.signedOut, true);
+  assert.equal(og.connection.reason, 'its folder is no longer on this computer. Signing in again sets it up again');
   // A look that fails is unsure: never "gone".
   const [unsure] = signedOutRows([card('gk', 'grok')], { xai: [] }, readJob, readName, undefined, undefined, undefined, () => { throw new Error('EPERM'); });
   assert.equal(unsure.folderGone, false);

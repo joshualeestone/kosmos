@@ -1014,10 +1014,15 @@ function promoteReauth(stagingDir, liveDir, { exclusive = false, link = fs.linkS
     // auth.json (EEXIST), where rename would replace it. A disk without hard links takes an exclusive copy instead.
     const meanwhile = { ok: false, because: 'this account was signed in another way meanwhile, so it was left unchanged' };
     const failed = { ok: false, because: 'we signed in but could not update this account on the computer' };
+    // A signed-out folder may have been deleted since; its agents still name that path, so it is made again. If the
+    // sign-in then cannot go in, the folder made here goes again (rmdir: only while empty).
+    let made = false;
+    if (!fs.existsSync(liveDir)) { try { fs.mkdirSync(liveDir, { recursive: true, mode: 0o700 }); made = true; } catch { return failed; } }
+    const undo = (r) => { if (made) { try { fs.rmdirSync(liveDir); } catch { /* something is in it: left as it is */ } } return r; };
     try { link(src, dst); } catch (e) {
-      if (e && e.code === 'EEXIST') return meanwhile;
-      if (!(e && ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'].includes(e.code))) return failed;
-      try { fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL); } catch (c) { return c && c.code === 'EEXIST' ? meanwhile : failed; }
+      if (e && e.code === 'EEXIST') return undo(meanwhile);
+      if (!(e && ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS'].includes(e.code))) return undo(failed);
+      try { fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL); } catch (c) { return undo(c && c.code === 'EEXIST' ? meanwhile : failed); }
     }
     try { fs.unlinkSync(src); } catch { /* the caller's dropDirIfOurs removes the staging dir whole */ }
     return { ok: true };
@@ -1181,8 +1186,6 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
               ? 'that sign-in was for a different account, so this account was left unchanged'
               : 'we could not confirm that sign-in is the same account, so this account was left unchanged';
           } else {
-            // kosmos#11500: a signed-out folder may have been deleted since; its agents still name that path.
-            if (session.signedOutDir) { try { fs.mkdirSync(session.reauthDir, { recursive: true, mode: 0o700 }); } catch { /* the promote below says it failed */ } }
             const promoted = promoteReauth(session.dir, session.reauthDir, { exclusive: !!session.signedOutDir });
             if (!promoted.ok) {
               session.error = promoted.because;

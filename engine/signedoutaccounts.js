@@ -202,7 +202,10 @@ function connectionOf(r, who, fix) {
   const gone = 'its sign-in or key is no longer on this computer';
   /* `reason` says the most specific true thing (a Gemini folder only ever holds a key; a folder that is gone is gone);
      `because`, which kosmos accounts prints, is unchanged. */
-  const reason = r.folderGone ? 'its folder is no longer on this computer, so it needs adding again'
+  // kosmos#11500: a Claude or OpenAI row's Sign in again makes its folder again (#11422), so it is not "adding again".
+  const reason = r.folderGone ? (r.provider === 'anthropic' || r.provider === 'openai'
+    ? 'its folder is no longer on this computer. Signing in again sets it up again'
+    : 'its folder is no longer on this computer, so it needs adding again')
     : r.provider === 'google' ? 'its key is no longer on this computer' : gone;
   return { state: 'none', badge: 'signed_out', reason, because: gone + ', and ' + who + '.' + fix };
 }
