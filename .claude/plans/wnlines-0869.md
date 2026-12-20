@@ -20,8 +20,13 @@ Left out, and why:
   nothing to see.
 - #11589 and #11577: marketplace, off by default.
 
-Weakest premise: "you now stay at the bottom" for every picture. The fix (floorpin-11094) covers a picture that grows
-before the last pin's scroll event; other ways a conversation jumps are still open on #11094, so the line names
-pictures only.
+Weakest premises:
+- The picture line. Before the fix, one picture that loaded already kept a reader at the bottom (pinToBottom's
+  load handler). What floorpin-11094 adds is the case where a second picture grows before the first pin's scroll
+  event, so the line says "several pictures ... at once". Other ways a conversation jumps stay open on #11094.
+- The OpenAI line ships to Windows too, untagged. The row is drawn for a named account folder an agent uses that
+  holds no auth.json. That a Windows sign-out leaves the folder in that state was not measured here.
+
+Words: Mona Lisa's (12-20 15:04) for the OpenAI line; the picture line narrowed after review round 1.
 
 Owner of the words: Mona Lisa wrote 0.8.67's and 0.8.68's; she may rewrite these.

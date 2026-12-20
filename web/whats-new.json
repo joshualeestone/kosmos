@@ -4,12 +4,12 @@
     {
       "icon": "shield",
       "title": "Sign back in to an OpenAI account",
-      "line": "An OpenAI account your agents still use now stays in AI Models when it signs out, so you can sign in to it again."
+      "line": "If an OpenAI account your agents use gets signed out, it now stays in AI Models so you can sign in again."
     },
     {
       "icon": "chat",
-      "title": "Your place holds while pictures load",
-      "line": "Reading the newest messages, you now stay at the bottom when a picture above finishes loading."
+      "title": "Pictures loading together no longer move you",
+      "line": "While you read the newest messages, you now stay at the bottom even when several pictures above finish loading at once."
     }
   ]
 }
