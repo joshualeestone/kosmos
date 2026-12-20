@@ -121,7 +121,7 @@ function readPool(file) {
     if (it.output !== undefined && !(Array.isArray(it.output)
       && it.output.every((c) => typeof c === 'string' && /^kosmos [a-z][a-z0-9-]*( [a-z][a-z0-9-]*){0,4}$/.test(c) && c.length <= 60)
       && new Set(it.output).size === it.output.length)) {
-      throw new Error(file + ': "' + it.title + '" has output ' + JSON.stringify(it.output) + '; it is a list of distinct commands like ["kosmos task list"], or [] when checked and no output changed');
+      throw new Error(file + ': "' + it.title + '" has output ' + JSON.stringify(it.output) + '; it is a list of distinct commands like ["kosmos task list"] (the command alone, no flags), or [] when checked and no output changed');
     }
   }
   if (pool.lastProd !== undefined && (typeof pool.lastProd !== 'string' || !/^\d+\.\d+\.\d+$/.test(pool.lastProd))) {

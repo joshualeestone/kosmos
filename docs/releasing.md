@@ -40,7 +40,9 @@ improvement it gained would have died with the session that wrote it.
    checked that changes none carries `"output": []` (#11609). `kosmos whats-new`
    then says per version which commands changed, and says "none" only when EVERY
    item of that version carries the field; one item without it, and that version
-   claims nothing. Leave it off rather than guess.
+   claims nothing. Leave it off rather than guess. It speaks for the notes only, so
+   a change that only an agent reading a command's output would notice still needs
+   its own pool item (`"notesOnly": true` keeps it out of the people's window).
    Nothing is run by hand after a Mac PROD promote (#5713): `build` first reads what prod serves
    (installkosmos.com's prod pointer and its manifest, which names the commit that build was cut from) and,
    when prod is newer than the pool's `lastProd`, marks that version's highlights shown and records it, so

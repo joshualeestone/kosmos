@@ -42,15 +42,15 @@ test('#11609 notesFor carries output into the build, and only where the pool set
 test('#11609 the line: none only when every note was checked, the commands otherwise, nothing when nobody said', () => {
   const text = rn.format(notes, '0.7.64');
   assert.ok(!/Command output/.test(block(text, '0.7.60')), 'a version nobody checked claims nothing:\n' + text);
-  assert.match(block(text, '0.7.61'), /\n {2}Command output changed: none$/);
-  assert.match(block(text, '0.7.62'), /\n {2}Command output changed: kosmos task list \(Task list wording\)$/);
+  assert.match(block(text, '0.7.61'), /\n {2}Command output changed, per these notes: none$/);
+  assert.match(block(text, '0.7.62'), /\n {2}Command output changed, per these notes: kosmos task list \(Task list wording\)$/);
   assert.match(block(text, '0.7.63'),
-    /\n {2}Command output changed: kosmos room \(Room column\); kosmos room list \(Room column\); the other notes were not checked$/);
+    /\n {2}Command output changed, per these notes: kosmos room \(Room column\); kosmos room list \(Room column\); the other notes were not checked$/);
   // The card's weakest premise: one note unchecked, none changed, is NOT "none".
   assert.ok(!/Command output/.test(block(text, '0.7.64')), 'a partly checked version said something:\n' + block(text, '0.7.64'));
   // The line closes its own block, after the notes, and the last version gets one too.
   const t2 = rn.format(rn.notesFor({ items: [item('A', '0.7.61', { output: [] })] }, '0.7.61', 'mac'), '0.7.61');
-  assert.equal(t2, 'Kosmos 0.7.61\n  - A: x\n  Command output changed: none\n');
+  assert.equal(t2, 'Kosmos 0.7.61\n  - A: x\n  Command output changed, per these notes: none\n');
 });
 
 test('#11609 outputByVersion gives an agent the same answer', () => {
@@ -72,7 +72,7 @@ test('#11609 a version whose notes are not side by side is judged as one, so an 
     { version: '0.7.61', changed: [], checked: false },
     { version: '0.7.62', changed: [], checked: true },
   ]);
-  assert.ok(!/Kosmos 0\.7\.61\n(.*\n)*? {2}Command output changed: none/.test(rn.format(split, '0.7.62').split('Kosmos 0.7.62')[1] || ''),
+  assert.ok(!/Kosmos 0\.7\.61\n(.*\n)*? {2}Command output changed, per these notes: none/.test(rn.format(split, '0.7.62').split('Kosmos 0.7.62')[1] || ''),
     'the second 0.7.61 block said none:\n' + rn.format(split, '0.7.62'));
 });
 
@@ -102,8 +102,8 @@ test('#11609 `kosmos whats-new` prints the line, and --json carries outputByVers
   const run = (...args) => spawnSync('bash', [path.join(ROOT, 'install', 'kosmos'), 'whats-new', ...args], { encoding: 'utf8', env: { ...process.env, KOSMOS_HOME: home } });
   const text = run('--since', '0.7.60');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Kosmos 0\.7\.61\n {2}- Checked, nothing: x\n {2}- Also checked: x\n {2}Command output changed: none\n/);
-  assert.match(text.stdout, /Kosmos 0\.7\.62\n(.*\n){2} {2}Command output changed: kosmos task list \(Task list wording\)\n/);
+  assert.match(text.stdout, /Kosmos 0\.7\.61\n {2}- Checked, nothing: x\n {2}- Also checked: x\n {2}Command output changed, per these notes: none\n/);
+  assert.match(text.stdout, /Kosmos 0\.7\.62\n(.*\n){2} {2}Command output changed, per these notes: kosmos task list \(Task list wording\)\n/);
   const json = JSON.parse(run('--json', '--since', '0.7.60').stdout);
   assert.deepEqual(json.outputByVersion.map((v) => [v.version, v.checked]), [['0.7.61', true], ['0.7.62', true], ['0.7.63', false], ['0.7.64', false]]);
   // A built notes file with a damaged output field is refused, as a damaged restart is.
