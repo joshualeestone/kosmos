@@ -1,7 +1,7 @@
 # wnlines-0869: What's New for 0.8.69
 
 Finished means: release/whats-new-pool.json holds the highlights a person notices from what merged since 0.8.68's
-freeze (ed9387c18d (the commit 0.8.68's published manifest names)), and web/whats-new.json is built from it by `node tools/whats-new-pool.js build 0.8.69`. The build
+freeze (ed9387c18d, the commit 0.8.68's published manifest names), and web/whats-new.json is built from it by `node tools/whats-new-pool.js build 0.8.69`. The build
 also records, as its own output, that Windows prod serves 0.8.68.
 
 Rule (Splinter 12-19, kept by Mona Lisa for 0.8.68; Splinter 12-20 15:01 for this one): only what a person sees on a
