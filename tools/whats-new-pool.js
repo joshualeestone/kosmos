@@ -6,13 +6,16 @@
  * best of them.
  *
  * The pool, release/whats-new-pool.json, holds every highlight once: { title, line, icon, platforms?, badge?, rank, since,
- * status, restart?, until?, notesOnly?, shipped? }. rank 1 is the most important. status is
+ * status, restart?, until?, output?, notesOnly?, shipped? }. rank 1 is the most important. status is
  *   pending  not yet shown to prod users: eligible
  *   shown    shown by a release that reached prod (shownIn names it): never chosen again
  *   held     a feature that is held or dropped (conversation mode, Josh 10:49): never chosen, whatever its rank
  * restart (optional, kosmos#7411) is "agents" when something is WRONG in a running agent until it restarts. It makes
  * Kosmos ask the person, so never for a new skill (kosmos#10843): a marked item must carry until, one sentence starting
  * "Until then", saying what is wrong.
+ * output (optional, kosmos#11609) lists the commands whose EXISTING output the change alters, each "kosmos <words>";
+ * [] means checked, and no command prints anything different. `kosmos whats-new` says "none" for a version only when
+ * every note of it carries output, so leave it off rather than guess.
  * notesOnly (optional, kosmos#7411) is true for a note meant for `kosmos whats-new` only (an agent's command): `build`
  * never puts it in the window, whatever its rank, and the release notes keep it.
  * shipped (kosmos#9829) is { mac?, windows? }: the release that shipped the note on that platform (Linux reads mac), or
@@ -113,6 +116,12 @@ function readPool(file) {
     }
     if (it.restart === undefined && it.until !== undefined) {
       throw new Error(file + ': "' + it.title + '" has `until` but no restart "agents"; they go together');
+    }
+    // kosmos#11609: `output`, when present, is a list (empty means checked, nothing changed) of distinct commands.
+    if (it.output !== undefined && !(Array.isArray(it.output)
+      && it.output.every((c) => typeof c === 'string' && /^kosmos [a-z][a-z0-9-]*( [a-z][a-z0-9-]*){0,4}$/.test(c) && c.length <= 60)
+      && new Set(it.output).size === it.output.length)) {
+      throw new Error(file + ': "' + it.title + '" has output ' + JSON.stringify(it.output) + '; it is a list of distinct commands like ["kosmos task list"], or [] when checked and no output changed');
     }
   }
   if (pool.lastProd !== undefined && (typeof pool.lastProd !== 'string' || !/^\d+\.\d+\.\d+$/.test(pool.lastProd))) {

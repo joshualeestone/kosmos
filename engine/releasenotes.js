@@ -15,6 +15,11 @@
  * ask the person about restarting agents, so it is for a FIX only, something that is wrong in a running agent until it
  * restarts, and never for a new skill, which arrives when the agent next starts (kosmos#10843). So a marked item must
  * also carry `until`, one sentence saying what is wrong until then; with nothing to write there, it needs no mark.
+ *
+ * kosmos#11609: a pool item may carry `output`, the commands whose EXISTING output the change alters, each
+ * "kosmos <words>" ("kosmos task list"). An empty list is an answer too: checked, and no command prints anything
+ * different. outputByVersion says per version what an agent that parses command output needs: which commands, or
+ * "none" ONLY when every note of that version was checked (a "none" nobody checked is worse than saying nothing).
  */
 const fs = require('fs');
 const path = require('path');
@@ -57,6 +62,7 @@ function notesFor(pool, version, platform) {
       const n = { version: filed(it), title: it.title, line: it.line || '' };
       if (Array.isArray(it.platforms) && it.platforms.length) n.platforms = it.platforms.slice();
       if (RESTART.includes(it.restart)) { n.restart = it.restart; n.until = it.until || ''; }
+      if (Array.isArray(it.output)) n.output = it.output.slice();
       return n;
     });
 }
@@ -120,6 +126,7 @@ function readNotes(appRoot) {
       || !d.notes.every((n) => n && typeof n.title === 'string' && parseVersion(n.version) && typeof n.line === 'string'
         && (n.restart === undefined || RESTART.includes(n.restart))
         && (n.until === undefined || typeof n.until === 'string')
+        && (n.output === undefined || (Array.isArray(n.output) && n.output.every((x) => typeof x === 'string')))
         && (n.platforms === undefined || (Array.isArray(n.platforms) && n.platforms.every((x) => typeof x === 'string'))))) {
       throw new Error('its release notes file is damaged (every note needs a title, a version and a line)');
     }
@@ -152,16 +159,48 @@ function since(notes, sinceVersion) {
   return notes.filter((n) => compareVersions(n.version, sinceVersion) > 0);
 }
 
-/** The text `kosmos whats-new` prints: one block per version, oldest first, a restart line where one is needed. */
+/** kosmos#11609: per version, oldest first, what changed in commands' existing output: { version, changed: [{ command,
+ *  title }], checked: true when every note of that version carries `output` }. A version no note of which carries it
+ *  is left out: nobody said, so nothing is claimed. */
+function outputByVersion(notes) {
+  const out = [];
+  for (const n of notes) {
+    let v = out.length && out[out.length - 1].version === n.version ? out[out.length - 1] : null;
+    if (!v) { v = { version: n.version, changed: [], checked: true, any: false }; out.push(v); }
+    if (Array.isArray(n.output)) {
+      v.any = true;
+      for (const command of n.output) v.changed.push({ command, title: n.title });
+    } else v.checked = false;
+  }
+  return out.filter((v) => v.any).map((v) => ({ version: v.version, changed: v.changed, checked: v.checked }));
+}
+
+/** The one line `kosmos whats-new` prints for a version's output changes, or '' when no note of it says. */
+function outputLine(v) {
+  if (!v) return '';
+  if (!v.changed.length) return v.checked ? '  Command output changed: none' : '';
+  return '  Command output changed: ' + v.changed.map((c) => c.command + ' (' + c.title + ')').join('; ')
+    + (v.checked ? '' : '; the other notes were not checked');
+}
+
+/** The text `kosmos whats-new` prints: one block per version, oldest first, a restart line where one is needed, and
+ *  a line saying which commands print something different (kosmos#11609) where the notes say. */
 function format(notes, installed) {
   if (!notes.length) return 'Nothing new to show for Kosmos ' + installed + '.\n';
   const out = [];
+  const byVersion = new Map(outputByVersion(notes).map((v) => [v.version, v]));
   let at = null;
   for (const n of notes) {
-    if (n.version !== at) { out.push((out.length ? '\n' : '') + 'Kosmos ' + n.version); at = n.version; }
+    if (n.version !== at) {
+      const line = outputLine(byVersion.get(at));
+      if (line) out.push(line);
+      out.push((out.length ? '\n' : '') + 'Kosmos ' + n.version); at = n.version;
+    }
     out.push('  - ' + n.title + (n.line ? ': ' + n.line : ''));
     if (n.restart === 'agents') out.push('    An agent running since before this update gets it at its next start.' + (n.until ? ' ' + n.until : ''));
   }
+  const last = outputLine(byVersion.get(at));
+  if (last) out.push(last);
   return out.join('\n') + '\n';
 }
 
@@ -173,7 +212,7 @@ function render(appRoot, opts) {
   let notes;
   if (opts.since === null || opts.since === undefined) notes = latest(d.notes);
   else { try { notes = since(d.notes, opts.since); } catch (e) { return { code: 1, out: '', err: e.message }; } }
-  if (opts.json) return { code: 0, out: JSON.stringify({ installed: d.version, since: opts.since == null ? null : opts.since, notes }, null, 2) + '\n', err: '' };
+  if (opts.json) return { code: 0, out: JSON.stringify({ installed: d.version, since: opts.since == null ? null : opts.since, notes, outputByVersion: outputByVersion(notes) }, null, 2) + '\n', err: '' };
   // The default view, when the installed version added no notes of its own: say so, so an older block is not read as
   // this update's.
   const older = (opts.since == null && notes.length && notes[0].version !== d.version)
@@ -181,4 +220,4 @@ function render(appRoot, opts) {
   return { code: 0, out: older + format(notes, d.version), err: '' };
 }
 
-module.exports = { notesFor, readNotes, latest, since, format, render, compareVersions, parseVersion, RESTART, BUILD_PLATFORMS };
+module.exports = { notesFor, readNotes, latest, since, format, outputByVersion, render, compareVersions, parseVersion, RESTART, BUILD_PLATFORMS };
