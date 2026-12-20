@@ -17,7 +17,7 @@ check on this Mac did not hit it by chance, so a run of the old check alone cann
 
 ## The change (web/index.html)
 
-Every write that puts a reader of these boxes at the newest message calls `__notePin`, which records where that was two
+Every write that puts a reader of these boxes at the newest message (returning from the Work view included) calls `__notePin`, which records where that was two
 ways: the scroll number, and the message starting in view with its place on screen. `__atOwnPin` says the reader is still
 there when either one matches. Three readers of "is this person at the newest message" ask it as well as the gap:
 
@@ -52,8 +52,10 @@ while the pin's event is still pending. If it did, they are where the page put t
 
 The assistant side chat (`asp-th`) scrolls itself and has no hold, so nothing is recorded there.
 
-The scroll listener records the place afresh whenever it finds the reader at the newest message, so the record does not end
-with the pin's own event: a picture can grow later and a repaint land before the size observer has followed it.
+The scroll listener records the place afresh whenever it measures the reader at the newest message, so the record does not end
+with the pin's own event: a picture can grow later and a repaint land before the size observer has followed it. A reader known to be there only by the pin keeps that same pin, so a slow scroll
+up in steps under a pixel (a 2x screen) adds up and is seen as leaving. Recording afresh there too was tried and let them
+creep 60 px up and still be pulled back.
 
 ## Tests
 
