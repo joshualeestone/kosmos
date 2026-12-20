@@ -9,7 +9,8 @@ the first request is refused and the check goes red with no fault in the page. T
 
 ## What changes
 - `docs/browser-checks/lib-board-up.js`: `boardUp(srv, port)` asks `/api/status` until it answers 200. It fails, stopping
-  the board first, when the board's process ends (said at once) or 60 s pass.
+  the board first, when the board's process ends (said at once, even while an ask hangs) or 60 s pass. One ask has 10 s,
+  then it is asked again (review 2).
 - The 26 checks call it in place of the sleep. Nothing else in them changes.
 - `browser-checks-board-up-11590.test.js`: the helper against small real servers, and a guard that refuses a new fixed
   sleep after a check starts server.js.
