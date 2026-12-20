@@ -60,3 +60,9 @@ reminder, and the wake itself still reminds a holder on its day.
 - Only a builder that set a timed wake is held back. A reviewer's own wake (set for its own reasons) does not answer a
   review, so the reviewer keeps its line. Tests for a reviewer's wake and for a wake the person set; three mutations red.
 - `wakeLater` is no longer exported.
+
+## Iteration 6 (review)
+- Deferred, by design: a wake whose time has passed but which the wake check has not yet marked met no longer holds
+  the line, so the builder can get this line and the wake's own message close together. That is the safe direction
+  (send rather than hold back while the state is uncertain), the line goes once per mark, and a test covers it.
+- The builder that set a date while holding no open part (iteration 4) was raised again; the trade-off stands.
