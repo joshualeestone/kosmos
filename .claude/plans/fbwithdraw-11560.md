@@ -22,7 +22,8 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - Every outcome ends with one sentence saying what it cannot reach: anything already copied out of a sent report (a copy
   the team downloaded, a card, a summary) is not changed. Every answer that sent nothing also says an earlier copy that
   reached the team still has the line.
-- Lines are withdrawn one at a time: a point written over several lines needs one withdrawal per line.
+- Lines are withdrawn one at a time, and every success says so: a point written over several lines needs one
+  withdrawal per line, and `kosmos feedback show` lists the report.
 
 ## Where
 
@@ -49,6 +50,15 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - Wording: `sent` no longer says the line is gone from the team's side; the answers that sent nothing say an earlier
   copy keeps it; failed, soon and held say "usually within the hour", which the floor now makes true.
 - Tests of the real sentences (feedbacksend), the earlier-day path in both CLIs, and the board route.
+
+## Iteration 2 (review)
+- The one-line limit is said on every success, not only here.
+- An earlier day queued: the answer says the team's copy of that day may still have the line until it goes (the note
+  sentence is unchanged).
+- A withdrawal still pending when the day moves on is put on the retried correction queue, not sent once by the
+  day-change flush (which is never retried).
+- With sending off, the withdrawal is still recorded, so switching it back on sends it after the short wait.
+- Mutations: each of the three goes red alone.
 
 ## Rejected
 
