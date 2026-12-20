@@ -173,6 +173,9 @@ enum Market {
         var bounds = (more: false, noFolders: false)
         private var misses = 0            // asks in a row with no usable answer
 
+        /// Still asking: the loading mark shows, under the files found so far too, so a short list never looks finished.
+        var looking: Bool { !complete && !failed }
+
         /// The asking starts, or starts over: what the last one said at its end goes.
         mutating func start() {
             failed = false
