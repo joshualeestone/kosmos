@@ -96,7 +96,7 @@ function dueOf(when, now = Date.now()) {
       const [y, mo, d, h, mi] = local.slice(1).map(Number);
       // A time the clock passes twice (the night it goes back) is the first of the two; the reply names its offset.
       const t = new Date(y, mo - 1, d, h, mi, 0, 0);
-      // Date rolls 2026-02-30 to March 2 and 24:00 to the next day; refuse those rather than remind on another day.
+      // Date rolls 2026-02-30 to March 2 and 24:00 to the next day: a moved date is refused here, 15:60 on the next line.
       if (!(t.getFullYear() === y && t.getMonth() === mo - 1 && t.getDate() === d)) return { ok: false, because: 'that is not a real date and time' };
       // A real date whose hour the clock skips (the night it goes forward) would be moved an hour on; refuse it instead.
       if (!(h < 24 && mi < 60)) return { ok: false, because: 'that is not a real date and time' };
@@ -105,7 +105,7 @@ function dueOf(when, now = Date.now()) {
       return checked.ok ? { ...checked, zoneAssumed: zoneOf(t.getTime()) } : checked;
     }
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) {
-      return { ok: false, because: 'a reminder time is a date and a time of day, like 2026-12-14T15:00 (this computer\'s zone) or 2026-12-14T15:00-06:00' };
+      return { ok: false, because: 'a reminder time is a date and a time of day with no seconds, like 2026-12-14T15:00 (this computer\'s zone) or 2026-12-14T15:00-06:00' };
     }
     // A real date and time: Date.parse rolls 2026-02-30 to March 2 and T24:00 to the next day, silently.
     const [y, mo, d, h, mi] = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/i.exec(raw).slice(1).map(Number);
