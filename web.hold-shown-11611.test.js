@@ -30,7 +30,7 @@ function load() {
     HOLD_SHOWN_TRIES: new Map(),
     fetch: (url, opts) => { posts.push({ url, method: opts && opts.method, body: opts && opts.body ? JSON.parse(opts.body) : null }); return Promise.resolve(ctx.answer || { status: 200, text: () => Promise.resolve('{}') }); },
   };
-  vm.runInNewContext('const HOLD_SHOWN_AGAIN_MS = 60000;\n' + liftAll(SCRIPT, ['esc', 'holdShownKey', 'holdShownAttr', 'holdShownSweep']) + '\nthis.f = { holdShownKey, holdShownAttr, holdShownSweep };', ctx);
+  vm.runInNewContext(/\nconst HOLD_SHOWN_AGAIN_MS = [^\n]+\n/.exec(SCRIPT)[0] + liftAll(SCRIPT, ['esc', 'holdShownKey', 'holdShownAttr', 'holdShownSweep']) + '\nthis.f = { holdShownKey, holdShownAttr, holdShownSweep };', ctx);
   const el = (task, q, boxes = 1) => { const e = { attrs: { 'data-hold-shown': task, 'data-hold-q': q }, getAttribute: (k) => (k in e.attrs ? e.attrs[k] : null), getClientRects: () => ({ length: boxes }) }; els.push(e); return e; };
   return { ...ctx.f, ctx, document, posts, el, els };
 }

@@ -148,6 +148,15 @@ test('#11611: a new question starts unshown; the same question restated keeps th
   assert.equal(tasks.setOnHold(b.id, b.forYou, false).onHoldShownAt, undefined, 'off hold');
 });
 
+test('#11611: the person\'s own hold is no question to them, and is not recorded', async () => {
+  const p = projects.create({ name: 'Shown own ' + (++seq), agents: ['asker-agent'] });
+  const n = tasks.create(p.id, { sentence: 'mine', who: 'asker-agent' }).number;
+  tasks.setOnHold(p.id, n, true, { forPerson: true, because: 'which price?' });
+  projects.mutate(p.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === n ? { ...t, onHoldByPerson: true } : t)) }));
+  assert.equal((await shown(p.id, n)).code, 409);
+  assert.equal(read(p.id, n).onHoldShownAt, undefined);
+});
+
 test('#11611: a POST that does not say which question it showed is refused and records nothing', async () => {
   const b = board();
   const url = '/api/project/' + encodeURIComponent(b.id) + '/task/' + b.forYou + '/hold-shown';

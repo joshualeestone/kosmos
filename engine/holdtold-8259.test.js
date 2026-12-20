@@ -215,9 +215,14 @@ test('a direct reply tells when exactly one of the agent\'s for-you holds has th
 
 test('the marks go with the hold: off, unmarked, closed, newly marked or a new reason; a re-hold keeps them', () => {
   // Review 4: told in the room WITH a message id, so the id and the kept id list are among the marks that must go.
-  const marked = (id, n) => { holdtold.noteTold('leo', { via: 'room', projectId: id, text: 'on #' + n + ': can you decide?', id: 'm-' + n }); holdtold.markAnswered([{ projectId: id, n, holders: ['leo'] }]); };
+  // kosmos#11611: and shown on the person's screen, so the shown mark is held to every path below too.
+  const marked = (id, n) => {
+    holdtold.noteTold('leo', { via: 'room', projectId: id, text: 'on #' + n + ': can you decide?', id: 'm-' + n });
+    holdtold.markAnswered([{ projectId: id, n, holders: ['leo'] }]);
+    holdtold.markShown(id, n, read(id, n).onHoldBecause || '');
+  };
   const has = (t) => tasks.HOLD_TOLD_FIELDS.filter((k) => k in t);
-  const ALL = ['onHoldToldAt', 'onHoldLastToldAt', 'onHoldToldVia', 'onHoldToldId', 'onHoldAnsweredAt', 'onHoldToldCount', 'onHoldToldIds'];   // kosmos#8389
+  const ALL = ['onHoldToldAt', 'onHoldLastToldAt', 'onHoldToldVia', 'onHoldToldId', 'onHoldAnsweredAt', 'onHoldToldCount', 'onHoldToldIds', 'onHoldShownAt'];   // kosmos#8389, #11611
   const a = held(); marked(a.id, a.n);
   assert.deepEqual(has(read(a.id, a.n)), ALL, 'control: both marks are there');
   assert.deepEqual(has(tasks.setOnHold(a.id, a.n, true)), ALL, 'a bare re-hold is the same ask');

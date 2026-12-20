@@ -85111,7 +85111,8 @@ function tkMarkSeen(n, projectId, retried = false, onDone = null, current = null
    data-hold-shown (the project id and task number) and data-hold-q (the question) while the board has no record of it
    being shown (holdShownKey). The sweep runs every 5 seconds and when the tab comes back: an element counts when the tab
    is visible, the page has the focus (document.hasFocus: a window behind another, or one the app keeps loaded while
-   hidden, can still say visible), and the element has a layout box (getClientRects: not hidden, and on the page now).
+   hidden, can still say visible), and the element has a layout box (getClientRects: not hidden, and on the page now;
+   a closed task page has none, because pjView closes every project view with the hidden attribute).
    So a question read on a second screen while another app has the focus is not counted, which only makes the agent ask
    again. A card scrolled out of view still counts: the words
    the agent reads say "shown on the person's screen", never "read". The POST carries the question drawn, and the board
