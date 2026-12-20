@@ -101,6 +101,9 @@ object ChatSearch {
      * saves the line before the old screen's wait is cancelled, so it stays on the new one while the poller finishes the
      * send; if that send then fails, the line says it shows once it arrives for a message that did not go.
      */
+    /** kosmos#11478: a GIF sent from its preview gets the same line, when the chat took it ([refused] null). */
+    fun gifSentWhileSearching(searching: Boolean, refused: String?): Boolean = searching && refused == null
+
     suspend fun sending(searching: Boolean, mark: (Boolean) -> Unit, send: suspend () -> Boolean): Boolean {
         if (searching) mark(true)
         var went = false
