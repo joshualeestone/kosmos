@@ -357,6 +357,9 @@ function chk(ok, label, extra) {
          #6683 words and counted under On hold. Taken off again after, so the next viewport starts the same. */
       const decisionBefore = await (async () => { await page.evaluate(() => showTab('tasks')); await page.waitForTimeout(300); return text(page, '#tsk-tiles [data-tile="decision"] .num'); })();
       tasks.setOnHold(launch.id, 2, true, { forPerson: true, because: 'needs your yes on the price' });
+      // kosmos#11611 CONTROL: a question just put to the person has not been shown yet (the check further down can fail).
+      chk(tasks.byNumber(projects.get(launch.id), 2).onHoldShownAt === undefined, `${tag} kosmos#11611 control: a new question starts unshown`,
+        String(tasks.byNumber(projects.get(launch.id), 2).onHoldShownAt));
       await openTask(page, launch.id, 2);
       await page.waitForFunction(() => document.getElementById('tk-hold').textContent === 'Take off hold', null, { timeout: 5000 }).catch(() => {});
       chk(/^An agent put this on hold because it waits on you\. Once you have answered, take it off hold here, or tell the agent\./.test(await text(page, '#tk-hold-hint') || ''),
@@ -389,6 +392,17 @@ function chk(ok, label, extra) {
       const told = await page.evaluate(() => { const e = document.querySelector('#tsk-groups .tsk-for-you'); return e ? e.textContent.trim() : null; });
       chk(told === 'On hold until you answer: needs your yes on the price. It asked you 2 hours ago. Open it and take it off hold once you have.',
         `${tag} kosmos#8259 the row says when the agent asked you`, told);
+      /* kosmos#11611: with the question on screen, the page tells the board it was shown (holdShownSweep, every 5 seconds
+         on a visible tab), and the list the CLIs read says when. */
+      let shownAt;
+      for (const until = Date.now() + 9000; Date.now() < until;) {
+        shownAt = tasks.byNumber(projects.get(launch.id), 2).onHoldShownAt;
+        if (shownAt) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      chk(typeof shownAt === 'string' && Number.isFinite(Date.parse(shownAt)), `${tag} kosmos#11611 the board records that the page showed the question`, String(shownAt));
+      const listedShown = await page.evaluate(async (pid) => { const r = await fetch('/api/tasks?project=' + encodeURIComponent(pid)); return ((await r.json()).tasks.find((t) => t.number === 2) || {}).onHoldShownAt; }, launch.id);
+      chk(listedShown === shownAt, `${tag} kosmos#11611 the task list says when it was shown`, String(listedShown));
       /* kosmos#7797: the project page's task card says it too; the plain hold earlier said "On hold: <reason>" there. */
       await page.evaluate((pid) => tskGoToProject(pid), launch.id);
       await page.waitForSelector('.tkcard-for-you', { state: 'attached', timeout: 6000 }).catch(() => {});
