@@ -753,6 +753,9 @@ const screen = (page) => page.evaluate(() => {
           keys: [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join(), msg: document.getElementById('mk-msg').textContent })); };
       const fin = await open('c:Finance');
       chk(fin.title === 'Finance' && fin.keys === 'csv-cleaner,role:books1' && fin.sub === '2 to choose from.' && fin.bar && !fin.msg, `${name}: #11471 a category lists its agents, with no workflow filter`, JSON.stringify(fin));
+      // kosmos#11589: a role's menu line ends with a full stop beside the single agents' sentences, and a line that has one keeps one.
+      const lines = await p.evaluate(() => [...document.querySelectorAll('#mk-list .mk-tile')].map((x) => { const d = x.querySelector('.mk-desc, i'); return d ? d.textContent : ''; }).join('|'));
+      chk(lines === 'Messy in, clean out.|Keeps the books.', `${name}: #11589 a role's line under its name ends with a full stop, as a single agent's does`, lines);
       const fresh = await open('c:New section');
       chk(fresh.keys === 'role:newone', `${name}: #11471 an agent in a section this page does not know is listed`, JSON.stringify(fresh));
       // See All: every agent, by category.
@@ -767,7 +770,7 @@ const screen = (page) => page.evaluate(() => {
       await open('c:Suppliers');
       await p.click('#mk-list [data-key="role:contracts"]'); await p.waitForTimeout(80);
       const role = await page1();
-      chk(role.title === 'Contract Reader' && role.blurb === 'Reads contracts' && role.limit === 'Not a lawyer.' && role.about === 'How it starts' && role.start === 'Send me a contract.'
+      chk(role.title === 'Contract Reader' && role.blurb === 'Reads contracts.' && role.limit === 'Not a lawyer.' && role.about === 'How it starts' && role.start === 'Send me a contract.'
         && role.add === 'Add this agent' && role.on && role.back === '\u2190 Suppliers' && role.stats === null && role.wf === null && role.msg === null && /Single agent \u00b7 Suppliers$/.test(role.by),
       `${name}: #11471 an agent's page says what it does, how it starts and what it is not, and Back names its category`, JSON.stringify(role));
       // Add goes straight to its setup, as if picked on the role screen; an open's late roles answer does not undo it.
