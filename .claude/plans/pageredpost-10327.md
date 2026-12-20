@@ -42,11 +42,21 @@ release.sh not setting the poster.
   it would post into the real room, as launch-cut's first test did, m6370).
 - Wording names the version and the entry and no card number, and says no time estimate (the suite's length varies).
 
+## Agent identity (review round 1)
+
+Cuts are run from agent sessions, and `kosmos notice` refuses any caller carrying an agent's identity (its token, its
+session, or a pane tmux marks as an agent's): a tripwire so an agent speaks with `kosmos post`, not in Kosmos's voice.
+The cut is a job, so the detached poster alone runs with `KOSMOS_AGENT_TOKEN`, `KOSMOS_AGENT_SESSION` and `TMUX_PANE`
+unset; the cut keeps them. Rejected: posting with `kosmos post` as the cutting agent (the line would read as that
+agent's own words, and Baron asked for the room to hear it whoever cut). The region test's recording kosmos refuses
+the same way and every region run carries an identity, so keeping it turns the test red.
+
 ## Weakest part
 
-A cut run by hand under a person's real HOME with a stub page layer would post into the real room. That is no test
-anyone runs today; the region test is the only harness and it uses a temporary HOME. A person cutting by hand can set
-`KOSMOS_PAGE_RED_NOTICE=` to silence it.
+The premise that release.sh may write in Kosmos's voice from an agent's session. The CLI calls its check a tripwire
+for agents reading the help, not a lock, and the board token is what the route checks; if the CLI's owners mean it as
+a rule for every process an agent starts, this should move to `kosmos post`. Second: the recording kosmos copies the
+CLI's refusal by hand, so a new refusal in the CLI would not reach it.
 
 ## Not done
 
