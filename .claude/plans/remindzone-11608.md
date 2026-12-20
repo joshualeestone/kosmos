@@ -27,7 +27,8 @@ SILENT wrong zone, and naming the zone in the reply answers it better than refus
 That the board's zone is the zone the agent meant. The route refuses a remote request ("a reminder is set only from
 this computer"), so the agent and the board share a computer by construction; an agent whose own shell sets another TZ
 still gets the board's zone, named in the reply, and can cancel. A time the clock skips is refused in words; a time it
-passes twice is the first of the two, and the reply names that offset.
+passes twice is the first of the two, and the reply names that offset. The board reads its zone as it started, so after a
+zone change it reads the old one until it restarts, as task wake --at does; the reply names the zone it used.
 
 ## Tests
 engine/reminders-11608.test.js (new), with changes to engine/reminders-11037.test.js, server.remind-11037.test.js,
