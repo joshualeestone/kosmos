@@ -39,11 +39,13 @@ The list admits DOM-state checks, never timing or animation. Measured against th
 - **Node-side waits:** each added check has at most two Node-side sleeps per page load, to let a page settle before reading it
   (render-pjcreate-nav-3134: its server boot plus 600 ms; render-settings-fit-5510: 400 and 150 ms;
   render-create-form: 500 ms; the rest none from Node). render-create-form's 50 ms loop inside the page is a poll with a 30 s deadline.
-- **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
+- **The timing exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
   the page against the page's own timers, to check that a press too soon does nothing and a later one counts.
   agy-3874 presses 200 ms after arming against AGY_SWITCH_ARM_MS = 700 (3.5x), then about 1100 ms after (1.6x);
   leftover-7825 clicks 80 ms after the repaint against DEL_CHANGED_PAUSE_MS = 1000 (12x), then about 1180 ms after (80 + 1100). A late
-  timer only errs safe on the second side. agy-3874 also sleeps inside the page elsewhere (1500, 1800 and 2800 ms) to
+  timer errs safe only on the second press. On the first it is the exposure: a stall of about 500 ms (agy-3874) or
+  920 ms (leftover-7825) between the two in-page presses makes the quick press count, and the check goes red with no
+  fault in the page. agy-3874 also sleeps inside the page elsewhere (1500, 1800 and 2800 ms) to
   let reads finish. agy-3874 is the check this card is about, so leaving it out would leave the card's own failure
   uncaught; both passed every run.
 - **Left out, though each passed every run:**
