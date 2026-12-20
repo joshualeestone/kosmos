@@ -37,8 +37,11 @@ are where the page put them, so treating them as at the newest message is right.
 
 ## Scope
 
-The raw pins in the room's send path (`repaintPending`) are not recorded; they run after `paintRoom`, which pins through
-`pinToBottom`, and once more a frame later.
+The project room's own pins outside the hold (the phone keyboard fit, the three around a send) record too. The assistant
+side chat (`asp-th`) and the archive are pinned in other places and do not use this hold, so nothing is recorded there.
+
+A scroll event usually clears the record through `__markReader`. That is enough: a second scroll event needs the box to
+have moved again, by a new pin, which records, or by the reader, who is then judged by where they are.
 
 ## Tests
 

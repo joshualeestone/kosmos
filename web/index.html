@@ -95179,7 +95179,7 @@ function pjFitRoomPhone() {
   if (room.style.getPropertyValue('--pj-room-fit') === fit + 'px') return;
   const atFloor = room.scrollHeight - room.scrollTop - room.clientHeight <= 8;
   room.style.setProperty('--pj-room-fit', fit + 'px');
-  if (atFloor) room.scrollTop = room.scrollHeight;
+  if (atFloor) { room.scrollTop = room.scrollHeight; room.__pinnedTop = room.scrollTop; }   // recorded for holdFloorOnResize (#11094)
 }
 if (window.visualViewport) window.visualViewport.addEventListener('resize', pjFitRoomPhone);
 /* kosmos#7272: the room's header steps aside while the composer has focus with the keyboard up (the phone room CSS),
@@ -95529,7 +95529,7 @@ async function pjPostSend(attachment) {
      it on its way (review 1: otherwise it left with no sign). Not quiet: the person hears the view change. */
   if (typeof PJ_ARCH !== 'undefined' && pjArchShowing()) {
     PJ_ARCH.anchor = null; pjArchClose();
-    if (roomEl) roomEl.scrollTop = roomEl.scrollHeight;   // to the newest post, where this one lands
+    if (roomEl) { roomEl.scrollTop = roomEl.scrollHeight; roomEl.__pinnedTop = roomEl.scrollTop; }   // to the newest post, where this one lands
   }
   /* Is the reader on the room's floor? Asked BEFORE anything changes height (the box refilling, a taller verdict pill),
      because afterwards the floor has already moved away from them. */
@@ -95542,8 +95542,9 @@ async function pjPostSend(attachment) {
     paintRoom(roomEl.__lastBody);
     if (!keepFloor) return;
     roomEl.scrollTop = roomEl.scrollHeight;
+    roomEl.__pinnedTop = roomEl.scrollTop;
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => { if (roomEl.__wasOnFloor !== false) roomEl.scrollTop = roomEl.scrollHeight; });
+      requestAnimationFrame(() => { if (roomEl.__wasOnFloor !== false) { roomEl.scrollTop = roomEl.scrollHeight; roomEl.__pinnedTop = roomEl.scrollTop; } });
     }
   };
   /* As the DM's tookBox / restoreUnsent (#4944): the words are in the room OR in the box, never both. The box
