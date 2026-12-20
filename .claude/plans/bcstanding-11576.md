@@ -1,4 +1,4 @@
-# bcstanding-11576: ten New agent and Settings checks join the PR standing list
+# bcstanding-11576: nine New agent and Settings checks join the PR standing list
 
 Card: kosmos#11576, step 3 ("measure whether the New agent and Settings checks are headless-robust enough for the
 standing list: run each 10 times on the hosted runner; add only those with 0 false reds"). Step 1 merged as #11580.
@@ -33,11 +33,14 @@ left out. `tools/bc-mac-only.js split` sends render-settings-agy-3874 to the Mac
 The list admits DOM-state checks, never timing or animation. Measured against that:
 - **Node-side waits:** each added check sleeps from Node at most twice, to let a page settle before reading it
   (render-pjcreate-nav-3134: its server boot plus 600 ms; render-settings-fit-5510: 400 and 150 ms;
-  render-create-form: 500 ms; the rest none). Waits inside the page with a deadline are polls, not sleeps.
-- **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 check that a
-  second press too soon after the first does nothing (100 ms against a 700 ms arm; 80 ms against a pause, then 1100
-  ms). Both presses and the wait run inside the page, on the page's own clock, at a margin of 7x or more. agy-3874 is
-  the check this card is about, so leaving it out would leave the card's own failure uncaught.
+  render-create-form: 500 ms; the rest none). render-create-form's 50 ms loop inside the page is a poll with a 30 s deadline.
+- **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 sleep inside
+  the page against the page's own timers, to check that a press too soon does nothing and a later one counts.
+  agy-3874 presses 200 ms after arming against AGY_SWITCH_ARM_MS = 700 (3.5x), then about 1100 ms after (1.6x);
+  leftover-7825 clicks 80 ms after the repaint against DEL_CHANGED_PAUSE_MS = 1000 (12x), then 1100 ms after. A late
+  timer only errs safe on the second side. agy-3874 also sleeps inside the page elsewhere (1500, 1800 and 2800 ms) to
+  let reads finish. agy-3874 is the check this card is about, so leaving it out would leave the card's own failure
+  uncaught; both passed every run.
 - **Left out, though each passed every run:**
   - render-teamcreate-4557: cost, 378 s on the Mac per run;
   - render-pjsettings: its Node-side waits (1300 and 1400 ms) and clicks race the page's 1 s auto-advance timer
