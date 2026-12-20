@@ -24,7 +24,8 @@ async function boardUp(srv, port, { withinMs = SLOWEST_MS, everyMs = 100 } = {})
       try {
         const res = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, until - Date.now())) });
         await res.arrayBuffer();   // read, so the connection is not left open
-        /* Looked at again after the answer: another process can hold the port this board failed to take. */
+        /* Looked at again after the answer: another process can hold the port this board failed to take. That is seen
+           only once the board has ended; a stranger that answers while it is still starting is taken for it. */
         if (res.ok && !gone()) return;
         last = `it answered ${res.status}`;
       } catch (e) { last = String((e.cause && e.cause.code) || e.name || e); }

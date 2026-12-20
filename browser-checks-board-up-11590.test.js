@@ -38,18 +38,20 @@ test('a board that ends before it answers is said at once, not at the deadline',
   assert.ok(Date.now() - from < 30000, 'it waited for the deadline');
 });
 
-test('another process answering on the port does not stand in for a board that ended', async () => {
+test('an answer that arrives after the board has ended is not taken: another process holds the port', async () => {
   const port = await freePort();
-  const other = require('node:http').createServer((q, r) => r.end('{}'));
+  const srv = board('setTimeout(() => process.exit(1), 300)');
+  const gone = ended(srv);
+  let asked = 0;
+  const other = require('node:http').createServer((q, r) => { asked++; gone.then(() => r.end('{}')); });   // answers 200, once the board is gone
   await new Promise((done) => other.listen(port, '127.0.0.1', done));
-  const srv = board('process.exit(1)');
-  await ended(srv);
-  try { await assert.rejects(boardUp(srv, port), /stopped before it answered/); } finally { other.close(); }
+  try { await assert.rejects(boardUp(srv, port), /stopped before it answered \(exit 1/); } finally { other.close(); }
+  assert.equal(asked, 1, 'control: the other process was asked, and it answered');
 });
 
 test('a board that never answers fails at the deadline, says why, and is stopped', async () => {
   const srv = board('setInterval(() => {}, 1000)');
-  await assert.rejects(boardUp(srv, await freePort(), { withinMs: 400 }), /did not answer within 400 ms \(ECONNREFUSED\)/);
+  await assert.rejects(boardUp(srv, await freePort(), { withinMs: 400 }), /did not answer within 400 ms \((ECONNREFUSED|TimeoutError)\)/);
   await ended(srv);
   assert.equal(srv.signalCode, process.platform === 'win32' ? srv.signalCode : 'SIGTERM');
 });

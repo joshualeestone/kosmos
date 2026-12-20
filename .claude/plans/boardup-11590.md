@@ -19,9 +19,14 @@ the first request is refused and the check goes red with no fault in the page. T
 - `/api/status`, as the sibling checks that already poll ask. Rejected: only opening the port, which says nothing about
   whose board answers.
 - The port is still picked and released before the board takes it. If another process takes it in between, the board ends
-  and the check says so, instead of testing a stranger's page. Rejected: having the board pick its own port, a change to
-  server.js for a rare race.
+  and the check says so, unless that process answers `/api/status` with 200 while the board is still starting (another
+  check's board could). The old sleep had the same gap (review 1). Rejected: having the board pick its own port, a change
+  to server.js for a rare race.
 - Not changed: the checks that already poll (render-avatar-steady-8990 and others).
+
+## Measured (2026-12-20, on the fleet Mac, three at a time)
+- As it is: the 26 changed checks, twice each, 52 of 52 pass.
+- With every board made 3 s slower to start: the old 26 all fail with ERR_CONNECTION_REFUSED, the new 26 all pass.
 
 ## Weakest point
 The guard reads the source for one shape: a one-line wait of a second or more within 25 lines of the spawn. A sleep
