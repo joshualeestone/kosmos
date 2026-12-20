@@ -166,11 +166,19 @@ class ChatPermissionsTest {
         // A reply that never went does not count.
         val failed = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "could_not"))), options = null))
         assertTrue(Chat.askingNow(failed.rows[0], failed.rows, waiting = true, approval = false))
-        // kosmos#11466: nor does one held for Kosmos to send by itself, though it shows nothing under it.
+        // kosmos#11600 (decided on #11466): one held for Kosmos to send by itself counts, as on the iPhone. It shows
+        // nothing under it, so it reads as sent, and the line would invite a second answer.
         val held = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "held",
             "because" to "held: its input box holds text not yet sent; Kosmos sends it once the box is clear"))), options = null))
         assertNull(held.rows[1].notSent)
-        assertTrue(Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = false))
+        assertFalse("CONTROL: it has not reached the agent", held.rows[1].reached)
+        assertFalse("a held reply counts as a reply", Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = false))
+        assertTrue("a permission still waits on the computer", Chat.askingNow(held.rows[0], held.rows, waiting = true, approval = true))
+        // The same reply, then never delivered: its row gains the miss note (#11472), and the line comes back.
+        val missed = thread(body(listOf(row("Which one?"), mapOf("text" to "x", "delivery" to mapOf("state" to "could_not",
+            "because" to "Kosmos kept it for a day and could not type it"))), options = null))
+        assertEquals(Chat.failedWords, missed.rows[1].notSent)
+        assertTrue("a missed reply brings the line back", Chat.askingNow(missed.rows[0], missed.rows, waiting = true, approval = false))
     }
 
     @Test fun theLineSaysWhereEachKindIsAnswered() {

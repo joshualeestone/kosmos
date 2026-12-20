@@ -50,7 +50,8 @@ object ChatSearch {
      *   take the Mac's buttons for words it did not ask.
      * - The asking line ([Shown.asking]): Chat.askingNow reads the last ask of any kind and the person's rows after it,
      *   so it may be drawn only when the buttons stay, the newest ask of any kind is the latest read's own and kept, and
-     *   so is every person row after it (stricter than askingNow, which skips a not-sent reply: on the safe side).
+     *   so is every person row after it (stricter than askingNow, which skips a reply with a note under it: on the safe
+     *   side).
      *   Otherwise it could say "answer here" under a question already answered, or under the wrong one.
      */
     fun view(s: ChatPoller.State, agentName: String, query: String, open: Boolean): Shown {
