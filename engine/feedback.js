@@ -332,7 +332,8 @@ function lineWords(l) { return String(l).replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)?/,
  * kosmos#11560: take one line out of a report already written, so its words are no longer in the copy on this computer
  * or in what is sent next. The line is named by the words it starts with (after its indent and any list mark), within
  * THIS writer's section of that day only; it must match exactly one line, or one line that is exactly those words, or
- * several copies of the same line (each is withdrawn; `count` says how many). The line is replaced by withdrawnLine (its
+ * several copies of the same line (each is withdrawn; `count` says how many; `kept` counts longer lines that also
+ * started with the words and were left as they are). The line is replaced by withdrawnLine (its
  * indent and list mark kept), and the day's frontmatter is restamped as note() does, so the changed report is sent
  * again and replaces the one the Kosmos team already has for that day.
  * Returns { ok: true, path, date } or { ok: false, why, lines? }: 'none' (no report of this writer's that day), 'empty'
@@ -377,7 +378,7 @@ function withdraw(from, start, date, now) {
     if (head) head = head.replace(/^generated_at: .*$/m, 'generated_at: ' + new Date(t).toISOString());   // as note(): the digest picks reports by it
     if (head) head = restampVersion(head);
     require('./store').saveFlushed(dest, head + render(secs));
-    return { ok: true, path: dest, date: day, count: take.length };
+    return { ok: true, path: dest, date: day, count: take.length, kept: hits.length - take.length };
   });
 }
 /** The raw file contents for a day, or null when there is no report. */

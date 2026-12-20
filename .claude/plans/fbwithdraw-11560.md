@@ -106,6 +106,14 @@ should not share) has no way to take it back once the report is sent; `feedback 
   hour until newer days push it off.
 - `sent` says the copy should take the place of theirs (the collector's replacement is best effort).
 
+## Iteration 8 (review, the last under the 8-round usage rule)
+- When an exact short line wins over longer lines that start the same, the answer now says how many longer lines were
+  kept (never quoting them) and points to `kosmos feedback show`, so a withdrawal of the wrong line is not silent.
+  Test with a control; mutation red.
+- Not done (NITs): the ordinary write and note `later` sentences say "at most every three hours" also inside a listed
+  day's 10-minute window (the report goes sooner, never later); `unsent` names the send when the mark is what failed to
+  save; the send-state header table still describes only the 3-hour floor.
+
 ## Rejected
 
 - Matching by line number: the agent does not see numbers in `feedback show`, and a number goes stale between reading

@@ -85,6 +85,17 @@ test('a line pasted twice: both copies go, and the answer says how many', async 
   assert.doesNotMatch((await run(['feedback', 'show'], h)).out, /secret pasted/);
 });
 
+test('a short line that is exactly the words wins, and the answer says a longer line starting so was kept', async () => {
+  const h = makeHome();
+  assert.equal((await run(['feedback', 'write', 'the client\nthe client name is private'], h)).code, 0);
+  const r = await run(['feedback', 'withdraw', 'the client'], h);
+  assert.equal(r.code, 0, r.both);
+  assert.match(r.out, /One longer line also starts with those words and was kept: if that is the one you meant, withdraw it with more of its words, and check with kosmos feedback show\.\n$/);
+  assert.doesNotMatch(r.out, /name is private/, 'the kept line is not quoted back');
+  const solo = await run(['feedback', 'withdraw', 'the client name'], h);
+  assert.doesNotMatch(solo.out, /also starts with/, 'CONTROL: nothing else started so');
+});
+
 test('help lists feedback withdraw', async () => {
   assert.match((await run(['feedback', 'help'], makeHome())).both, /kosmos feedback withdraw \[--date YYYY-MM-DD\]/);
 });
