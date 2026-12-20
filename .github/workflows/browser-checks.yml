@@ -258,6 +258,11 @@ jobs:
           # runner). Keep this to assertion TYPE (DOM-state that is ALSO
           # headless-robust), never timing/animation/paint, never a check that leans
           # on a screenshot or a completing animation.
+          # kosmos#11576: the last ten (from render-consolidated-newagent-3053) are New agent and Settings checks, measured
+          # with 0 reds: the Linux ones in 10 runs on ubuntu-latest (run 50614239723), the Mac-only two
+          # (render-settings-agy-3874, render-pjsettings) in 14 nightly full runs on macos-latest. render-settings-agy-3874
+          # first ran in the 0.8.68 cut, after #11555 had broken it. Measured as robust and left out: render-teamcreate-4557
+          # (378 s), render-newagent-paths-4556 and render-settings-nav (fixed waits), render-create-made (an animation).
           KOSMOS_BC_CI_ALLOWLIST: >-
             click-first-run
             render-gated-next
@@ -320,6 +325,16 @@ jobs:
             render-fed-plus-gate
             render-waiting-badge-4025
             render-muse-signin-3939
+            render-consolidated-newagent-3053
+            render-consolidated-settings-2842
+            render-create-form
+            render-create-openai-model-2140
+            render-pjcreate-nav-3134
+            render-settings-fit-5510
+            render-settings-leftover-7825
+            render-settings-openai-goldbox
+            render-settings-agy-3874
+            render-pjsettings
         run: |
           set -o pipefail
           node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}" | tee -a "$GITHUB_OUTPUT"
