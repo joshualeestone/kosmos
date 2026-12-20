@@ -580,4 +580,7 @@ test('#11523: before any relaunch, the first run is read try by try too: an extr
   // Its control: a stop at the allowance followed by its own failed line is ONE try (the 12-13 shape).
   const stopThenFailed = [tc(A, 'started'), err(A, LAUNCH), tc(A, 'failed', '65.8'), tc(A, 'started'), tc(A, 'exceeded execution time allowance'), tc(A, 'failed', '420.1')].join('\n') + '\n';
   assert.ok(failSummary(stopThenFailed, { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) }).out.includes('APP DID NOT LAUNCH ' + A));
+  // The same with no started lines: the allowance line ends a try that already failed and carried a line, as an error line does.
+  const stopThenFailedNoStarts = [err(A, LAUNCH), tc(A, 'failed', '65.8'), tc(A, 'exceeded execution time allowance'), tc(A, 'failed', '420.1')].join('\n') + '\n';
+  assert.ok(failSummary(stopThenFailedNoStarts, { bundle: bundleFor(A, [{ words: LAUNCH }, { words: HANG, inLaunch: true }]) }).out.includes('APP DID NOT LAUNCH ' + A));
 });
