@@ -27,29 +27,34 @@ test('a key that starts with a slash is masked beside a telling name, and the na
   }
 });
 
-test('secretAccessKey, as JSON writes it, is a telling name', () => {
+test('secretAccessKey, as JSON and code write it, is a telling name for a value with the shape of a key', () => {
+  const MID = 'Ab3dEf7hJk' + '9mNp2q';      // 16 characters: only the name can catch it, not the random-run rule
   for (const o of OPTS) {
-    for (const name of ['secretAccessKey', 'SecretAccessKey', 'awsSecretAccessKey', 'aws_secret_access_key']) {
-      for (const k of [LED, DOUBLE, ORDINARY]) assert.deepEqual(kinds(`{"${name}": "${k}"}`, o), ['assigned_secret'], name);
+    for (const name of ['secretAccessKey', 'SecretAccessKey', 'awsSecretAccessKey', 's3SecretAccessKey', 'r2_secretAccessKey']) {
+      for (const k of [LED, DOUBLE, ORDINARY, MID]) assert.deepEqual(kinds(`{"${name}": "${k}"}`, o), ['assigned_secret'], name);
+      assert.equal(mask(`{${name}:${MID}}`, o).text, `{${name}:\u2022\u2022\u2022\u2022}`, 'the brace is kept');
     }
-    // A short value only the name can catch, so this arm cannot pass through the random-run rule.
-    assert.deepEqual(kinds('{"secretAccessKey": "Ab3dEf7h"}', o), ['assigned_secret']);
-    assert.deepEqual(kinds('{"accessKeyLabel2": "Ab3dEf7h"}', o), [], 'CONTROL: another name is not');
+    assert.deepEqual(kinds(`{"accessKeyLabel2": "${MID}"}`, o), [], 'CONTROL: another name is not');
   }
 });
 
-test('a setting read from the environment is not a key; a value that only resembles one is', () => {
-  for (const o of OPTS) {
-    for (const v of ['env.R2_SECRET_ACCESS_KEY', 'process.env.S3_SECRET_KEY', 'import.meta.env.APP2_SECRET', 'process.env.S3_SECRET_KEY!']) {
-      assert.deepEqual(kinds(`secretAccessKey: ${v} }`, o), [], v);
-      assert.deepEqual(kinds(`password: ${v},`, o), [], v);
-    }
-    for (const v of ['env.Ab3dEf7hXy', 'env.AB3DEF7H', 'env.R2_SECRET_ACCESS_KEY-ab3d', 'xenv.R2_SECRET_KEY']) assert.deepEqual(kinds(`password: ${v}`, o), ['assigned_secret'], v);
-  }
+test('beside secretAccessKey, a value that names a setting or another variable is not a key', () => {
+  const VALUES = [
+    'env.R2_SECRET_ACCESS_KEY,', 'env.R2_SECRET_ACCESS_KEY}', 'c.env.R2_SECRET_ACCESS_KEY,', 'this.env.R2_SECRET_ACCESS_KEY', 'process.env.R2SECRET',
+    'process.env.s3_secret', 'process.env.R2_SECRET_ACCESS_KEY||""', 'process.env.S3_SECRET_KEY!', 'config.s3.secretAccessKey })', 's3Secret',
+    's3SecretAccessKeyValue,', '$R2_SECRET_ACCESS_KEY', '${R2_SECRET_ACCESS_KEY}', '${{secrets.R2_SECRET_KEY}}', 'YOUR_R2_SECRET_ACCESS_KEY',
+    'R2_SECRET_ACCESS_KEY_FOR_PRODUCTION_2', 'z.string().min(16)', 'bucketSettings2024east.value', 'getSecretFromEnvironmentNumber2(x)', '/Users/agent1/work/secrets/production/file',
+  ];
+  for (const o of OPTS) for (const v of VALUES) for (const t of [`secretAccessKey: ${v}`, `{"secretAccessKey":"${v}"`]) assert.deepEqual(kinds(t, o), [], t);
 });
 
-test('"the access key is" in words still works beside the new name', () => {
-  for (const o of OPTS) assert.deepEqual(kinds('the access key is Ab3dEf7hXy', o), ['assigned_secret']);
+test('the names that were telling before are judged as before: a setting beside them does not let its line through', () => {
+  for (const o of OPTS) {
+    for (const t of ['password: process.env.DB2_PASSWORD || "changeme"', 'password: env.A_B7KQ2M9X4T', 'token=env.PROD_9F3A7C21D4E85B60A1']) {
+      assert.deepEqual(kinds(t, o), ['assigned_secret'], t);
+    }
+    assert.deepEqual(kinds('the access key is Ab3dEf7hXy', o), ['assigned_secret']);
+  }
 });
 
 test('a 40-character key standing alone is masked when a slash is first or two are together', () => {
@@ -79,6 +84,14 @@ test('file paths stay readable, alone and beside a telling name', () => {
     '///usr/Frameworks/CoreGraphics/2/Headers',     // exactly 40, slashes together
     '/Users/agent1/.config/secrets/token-file',
     '/Users/me/Library/Application',
+    '/Volumes/T7/Backups/Secrets/tokenfile',
+    '/Users/agent1/Documents/OpenAI/notesfile',     // exactly 40 characters
+    '/Users/j2smith/Documents/Secrets/files',
+    '/Users/JSmith2/Pictures/iPhone15/Originals',
+    '/Users/agent1/Documents/OpenAIProjects/tokens',
+    '/Users/agent1/Developer/Xcode16Beta2/20261220',
+    '/Users/agent1/Archive/2024q3reportsarchive/notes',
+    '/Users/agent1/Backups/aB3cD4eF5gH6iJ7k.pem',   // a dot: a file's name, whatever the piece before it
   ];
   for (const o of OPTS) {
     for (const p of PATHS) {
@@ -87,6 +100,22 @@ test('file paths stay readable, alone and beside a telling name', () => {
   }
   assert.equal(PATHS[2].length, 40);
   assert.equal(PATHS[3].length, 40);
+  assert.equal(PATHS[7].length, 40);
+});
+
+test('beside a name, a 44-character key is one too, with code punctuation after it', () => {
+  const k = LED + 'r7Q=';
+  for (const o of OPTS) for (const t of [`password: ${k}`, `{password: ${k}}`, `password=${k}&u=x`]) assert.deepEqual(kinds(t, o), ['assigned_secret'], t.replace(k, 'KEY'));
+});
+
+test('two pieces that do not read as folder names make a key, or one of 14 or more', () => {
+  const tail = '/home/lists/notes/agent1/books/Paper';   // all folder names
+  for (const o of OPTS) {
+    for (const ok of ['plain', 'aB3cD4e', 'aB3cD4eF5gH6i']) assert.deepEqual(kinds('password: /' + ok + tail, o), [], ok);
+    for (const key of ['aB3cD4eF5gH6iJ', 'qWeRtYuIoPaSdF', 'aB3cD4e/Ab+cd', 'aB3cD4e/123456789', 'aB3cD4e/qWeRtYuIoPaS']) {
+      assert.deepEqual(kinds('password: /' + key + tail, o), ['assigned_secret'], key);
+    }
+  }
 });
 
 test('only exactly 40 characters standing alone: a longer run, or part of an address, is left to the other rules', () => {

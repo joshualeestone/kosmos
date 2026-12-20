@@ -1207,9 +1207,8 @@ const URL_CREDENTIAL = /\b([a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/]{1,100}:)([^\s@/]{
 /* "password = hunter2", "API_KEY: abc...", "token=..." : the VALUE is masked and the name kept, so
    the sentence still reads. Six characters or more, so "token: none" and prose survive. */
 /* A secret word, then up to two more name parts, so SECRET_KEY, SECRET_KEY_BASE and API_KEY_ID are
-   caught as well as SECRET (review round 3). secretAccessKey, the name an AWS key has in JSON, stays LAST: SPOKEN below
-   rewrites the first access_key it finds. */
-const SECRET_NAMES = '(?:password|passwd|passphrase|secret(?:[_-]?key)?|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|(?:aws[_-]?)?secret[_-]?access[_-]?key)(?:[_-][A-Za-z0-9]{1,20}){0,2}';
+   caught as well as SECRET (review round 3). */
+const SECRET_NAMES = '(?:password|passwd|passphrase|secret(?:[_-]?key)?|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret)(?:[_-][A-Za-z0-9]{1,20}){0,2}';
 const ASSIGNMENT = new RegExp(`\\b((?:[A-Za-z0-9]{1,40}[_-])?${SECRET_NAMES}["']?[ \\t]{0,3}[:=][ \\t]{0,3}["']?)([^\\s"'\`,;<>]{6,400})`, 'gi');
 /* The same in words, "your password is hunter2hunter", "the API key is: AbC123...". The value must
    hold a digit or a symbol, so "the password is required" stays readable. */
@@ -1223,18 +1222,35 @@ const splitTail = (v) => { const t = /[.)\]]+$/.exec(v); return t ? [v.slice(0, 
    words ("Password: required", "Token: Settings") are a form being explained, not a secret. */
 /* Round 4: a digit is required (a word in brackets, "(leave blank)", and a setting's name,
    KOSMOS_AGENT_TOKEN, are not secrets). A password of letters and symbols only is the trade-off. */
-/* A slash is an ordinary base64 character. slashKey tells a base64 key from a file path: 32 or more characters of the
-   base64 alphabet only (a path with a dot, a dash or a space in it is not one), both letter cases and a digit, and at
-   least one piece between slashes that does not read as a folder name. A folder name here is lowercase letters, or
-   Capitalized parts of three letters or more (Users, CoreSimulator), or three or more capitals, each with up to 4 digits
-   after it; or a number of up to 8 digits. */
-const FOLDER_NAME = /^(?:(?:(?:[A-Z]?[a-z]{2,}|[A-Z]{3,})(?:[A-Z][a-z]{2,})*|[a-z]{1,2})[0-9]{0,4}|[0-9]{1,8})$/;
-const slashKey = (v) => /^[A-Za-z0-9+/]{32,400}={0,2}$/.test(v) && /[a-z]/.test(v) && /[A-Z]/.test(v) && /[0-9]/.test(v)
-  && !v.split('/').filter(Boolean).every((seg) => FOLDER_NAME.test(seg));
-/* secretAccessKey: env.R2_SECRET_ACCESS_KEY names a setting, it does not hold one: capitals in two or more parts. */
-const ENV_REFERENCE = /^(?:process\.|import\.meta\.)?env\.[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+!?$/;
-const looksLikeSecretValue = (v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v) && (!/^[~/(<[]/.test(v) || slashKey(v))
-  && !ENV_REFERENCE.test(v);
+/* A slash is an ordinary base64 character. slashKey tells a base64 key from a file path: it starts with 32 or more
+   characters of the base64 alphabet, ending the value or followed by code punctuation, with both letter cases and a
+   digit, and either two pieces between slashes that do not read as folder names or one such piece of 14 or more.
+   readsAsFolder: a number of up to 8 digits; a piece in one letter case (agent1, 2024q3reports); a mixed one under 12
+   characters with its digits in one place (OpenAI, iPhone15, S3Browser); or a longer one whose letters run in parts of
+   three or more on average (CoreSimulator, OpenAIProjects), with up to 4 digits after them. */
+const SLASH_RUN = /^([A-Za-z0-9+/]{32,400})={0,2}(?=$|[)}\]&|?!])/;
+const readsAsFolder = (p) => {
+  if (/^[0-9]+$/.test(p)) return p.length <= 8;
+  if (p.includes('+')) return false;
+  if (!/[a-z]/.test(p) || !/[A-Z]/.test(p)) return true;
+  if (p.length < 12) return (p.match(/[0-9]+/g) || []).length <= 1;
+  const letters = p.replace(/[0-9]{1,4}$/, '');
+  return /^[A-Za-z]+$/.test(letters) && letters.length >= 3 * letters.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g).length;
+};
+const slashKey = (v) => {
+  const run = (SLASH_RUN.exec(v) || [])[1] || '';
+  if (!/[a-z]/.test(run) || !/[A-Z]/.test(run) || !/[0-9]/.test(run)) return false;
+  const odd = run.split('/').filter((p) => p && !readsAsFolder(p));
+  return odd.length >= 2 || odd.some((p) => p.length >= 14);
+};
+const looksLikeSecretValue = (v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v) && (!/^[~/(<[]/.test(v) || slashKey(v));
+/* secretAccessKey, the name an AWS or R2 key has in JSON and in code. In code the value is often another name
+   (env.R2_SECRET_ACCESS_KEY, config.s3.secretAccessKey, s3Secret), so here the value must have the shape of a key: only
+   characters a key is made of, code punctuation after them at most, and 32 or more of them, or 16 or more with 3 digits.
+   Capitals joined by underscores are a setting's name. */
+const JSON_KEY = /\b((?:[A-Za-z0-9_-]{0,40})secretAccessKey["']?[ \t]{0,3}[:=][ \t]{0,3}["']?)([A-Za-z0-9+/_=-]{16,400})(?=[)}\]&|?!]*(?:[\s"'`,;<>]|$))/gi;
+const jsonKeyValue = (v) => looksLikeSecretValue(v) && !/^[A-Z0-9]+(?:_[A-Z0-9]+)+$/.test(v)
+  && (v.length >= 32 || v.replace(/[^0-9]/g, '').length >= 3);
 /* The same with no name beside it: exactly 40 base64 characters standing alone (the shape of an AWS secret access key),
    with a slash first or two together. Exactly 40 and not part of a longer path or address, on purpose: in 57,451 real
    files that shape came up 4 times. */
@@ -1287,7 +1303,7 @@ function isPlainPath(run) {
 }
 
 /* kosmos#10787: shapes the random-run rule reads as keys that are plainly not keys, for a caller that loses something
-   real on a false alarm (the backup leaves the whole file out) and asks for it with { plain: true }. Callers that only
+   real on a false alarm (the backup stores a changed copy, or leaves a binary file out) and asks for it with { plain: true }. Callers that only
    hide text from view keep the old rule: hiding a link there costs nothing. Every named key rule still runs first.
    A run is plain when, split at / and then at - and _, every piece is one of:
      a word (3 to 20 letters, a sixth of them vowels, y counting as one inside a word, no 5 consonants in a row, no q
@@ -1579,6 +1595,11 @@ function maskFresh(text, plain) {
     if (value.length < 6 || value.startsWith(MASK) || !looksLikeSecretValue(value)) return whole;
     hit('assigned_secret');
     return name + MASK + tail;
+  });
+  out = out.replace(JSON_KEY, (whole, name, value) => {
+    if (!jsonKeyValue(value)) return whole;
+    hit('assigned_secret');
+    return name + MASK;
   });
   out = out.replace(SPOKEN, (whole, name, raw) => {
     const [value, tail] = splitTail(raw);
