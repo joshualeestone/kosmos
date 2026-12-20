@@ -34350,18 +34350,20 @@ function acctAgentsLines(here, named, agentsLine) {
   const short = here.complete !== true || (Number.isInteger(here.outsideUnread) && here.outsideUnread > 0);
   return line + (short ? '<p class="acct-agents-line">There may be more on it that Kosmos could not check.</p>' : '');
 }
-/* kosmos#11422: a Claude account its agents still use after it was signed out. No list holds it (its details went with
-   the sign-out), so it comes in unlistedAccounts and is drawn as a row of its own: without it, the agent's "Sign in
-   again" led to a screen with nothing to press. It is never in ACCOUNTS, so no picker offers it to an agent. */
-function acctSignedOutClaude(body) {
+/* kosmos#11422: a Claude account its agents still use after it was signed out, and kosmos#11500 an OpenAI one after
+   `codex logout`. No list holds it (its details went with the sign-out), so it comes in unlistedAccounts and is drawn as
+   a row of its own: without it, the agent's "Sign in again" led to a screen with nothing to press. It is never in
+   ACCOUNTS, so no picker offers it to an agent. Gemini and Grok draw theirs as lapsed rows (acctLapsedRows). */
+const ACCT_SIGNED_OUT_NAME = { anthropic: 'Anthropic / Claude', openai: 'OpenAI' };
+function acctSignedOutRows(body) {
   return (body && Array.isArray(body.unlistedAccounts) ? body.unlistedAccounts : [])
-    .filter((a) => a && a.provider === 'anthropic' && a.signedOut === true && typeof a.dir === 'string' && a.dir)
+    .filter((a) => a && Object.hasOwn(ACCT_SIGNED_OUT_NAME, a.provider) && a.signedOut === true && typeof a.dir === 'string' && a.dir)
     .map((a) => {
       const names = Array.isArray(a.sessions) ? a.sessions : [];
       /* The setup guide is left out, as everywhere the page counts agents (#3739), unless it is the only one here. */
       const guide = new Set((LAST || []).filter((x) => x && x.isGuide === true).map((x) => x.sessionName));
       const counted = (a.usedBy || []).filter((n, i) => !guide.has(names[i]));
-      return { ...a, providerName: 'Anthropic / Claude', signedOutRow: true, usedBy: counted.length ? counted : a.usedBy,
+      return { ...a, providerName: ACCT_SIGNED_OUT_NAME[a.provider], signedOutRow: true, usedBy: counted.length ? counted : a.usedBy,
         agentsHere: { names, complete: body.unlistedComplete !== false } };
     });
 }
@@ -34379,9 +34381,9 @@ function acctSignedOutHtml(a, list) {
     + '<span class="acct-none"><span class="dot" aria-hidden="true"></span>Signed out</span></div>'
     + '<p class="acct-expiring-line" id="' + id + '">' + esc(acctUsersWords(a) + (a.usedBy && a.usedBy.length > 1 ? ' use' : ' uses')
       + ' this account and cannot work until you sign in again.') + '</p>'
-    + '<div class="acct-actions"><button class="acct-reauth uprime acct-reauth-main" type="button" data-reauth="' + esc(a.dir) + '" aria-describedby="' + id + '" '
+    + '<div class="acct-actions"><button class="acct-reauth uprime acct-reauth-main" type="button" ' + (a.provider === 'openai' ? 'data-openai-reauth' : 'data-reauth') + '="' + esc(a.dir) + '" aria-describedby="' + id + '" '
     + 'aria-label="Sign in again to ' + who + '">Sign in again</button></div>'
-    + acctUsageHtml(a, list) + '</div>';   // the move only
+    + (a.provider === 'openai' ? '' : acctUsageHtml(a, list)) + '</div>';   // the move only; kosmos#11500: AI Models moves no OpenAI account's agents
 }
 function acctUsageHtml(a, list) {
   if (a && a.provider === 'openai') return acctCodexUsageHtml(a);
@@ -35004,7 +35006,7 @@ async function paintAccounts(opts) {
   // real, multi-second one and had no announcement for that span at all.
   if (msg && !followUp) msg.textContent = 'Checking your accounts…';
   let list = [];
-  let goneClaude = [];   // kosmos#11422: signed-out Claude accounts agents still use, from this read
+  let goneClaude = [];   // kosmos#11422 and #11500: signed-out Claude and OpenAI accounts agents still use, from this read
   let abRead = null;   // kosmos#7152 slice 2: what auto-balance would do, from this read
   let hiddenDef = null;   // kosmos#10943: a removed default Claude account the list is hiding, from this read
   let lapsed = [];   // kosmos#11389 slice 2b: Gemini/Grok accounts whose key is gone, drawn only (never joins `list`)
@@ -35015,7 +35017,7 @@ async function paintAccounts(opts) {
     if (!res.ok) throw new Error('no');
     const body = (await res.json()) || {};
     list = body.accounts || [];
-    goneClaude = acctSignedOutClaude(body);
+    goneClaude = acctSignedOutRows(body);
     abRead = body.autobalance || null;   // kosmos#7152 slice 2 (review 9: this read's own, not a page-wide global)
     hiddenDef = body.claudeDefaultHidden && typeof body.claudeDefaultHidden === 'object' ? body.claudeDefaultHidden : null;
     lapsed = acctLapsedRows(body.unlistedAccounts);
@@ -35681,7 +35683,7 @@ async function paintAccounts(opts) {
   /* kosmos#10943: one quiet line, only while a removed default account is being hidden, so the way back is findable
      and never nags. It names no address: it is the person's own removal, and the line sits on a page others may see. */
   acctReplacePrune(lapsed);   // kosmos#11389: this read paints, so its rows are the truth now
-  /* kosmos#11422: signed-out Claude rows join too. They never meet `lapsed` (that is Gemini and Grok only), and neither
+  /* kosmos#11422 and #11500: signed-out Claude and OpenAI rows join too. They never meet `lapsed` (that is Gemini and Grok only), and neither
      joins `list`, which counts and balances the accounts that work. */
   const drawnRows = [...list, ...lapsed, ...goneClaude];
   box.innerHTML = accountGroupsHtml(drawnRows, acctRowHtml)
@@ -35779,7 +35781,7 @@ async function paintAccounts(opts) {
           const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60e3);
           let r; try { r = await fetch('/api/accounts?agents=1', { cache: 'no-store', signal: ac.signal }); } finally { clearTimeout(tm); }
           const j = r && r.ok ? await r.json() : null;
-          const fr = j && Array.isArray(j.accounts) ? [...j.accounts, ...acctSignedOutClaude(j)].find((x) => x && String(x.dir) === from) : null;
+          const fr = j && Array.isArray(j.accounts) ? [...j.accounts, ...acctSignedOutRows(j)].find((x) => x && String(x.dir) === from) : null;
           fr0 = fr;
           fresh = fr && fr.agentsHere && Array.isArray(fr.agentsHere.names) ? new Set(fr.agentsHere.names) : null;
           ft = fresh ? j.accounts.find((x) => x && String(x.dir) === to) || null : null;   // and the account they go to, as it is now
@@ -35872,8 +35874,8 @@ async function paintAccounts(opts) {
      account (reauthDir), not the Claude flow -- its own data attribute keeps the two apart. */
   for (const btn of box.querySelectorAll('[data-openai-reauth]')) {
     btn.addEventListener('click', () => {
-      const row = list.find((x) => String(x.dir) === btn.dataset.openaiReauth);
-      openAcctReauthOpenai(btn.dataset.openaiReauth, (row && row.email) || '');
+      const row = drawnRows.find((x) => String(x.dir) === btn.dataset.openaiReauth);   // kosmos#11500: a signed-out row too
+      openAcctReauthOpenai(btn.dataset.openaiReauth, (row && row.email) || '', row && row.signedOutRow ? { name: acctPrimaryName(row), users: acctUsersWords(row), many: (row.usedBy || []).length > 1, provider: 'openai' } : null);
     });
   }
   /* #3391 part 2: the Grok subscription sign-in again, aimed at this account. */
@@ -37543,8 +37545,9 @@ function acctReauthChrome(on, email, gone) {
     if (gone) {   // kosmos#11422: signing out took the account's address with it, so there is none to name or to check
       t.textContent = 'Sign in again: ' + gone.name;
       /* No restart: measured on Claude Code 2.1.351, a running agent uses the new sign-in on its next message. */
-      intro.textContent = 'Sign in with the same account as before. Kosmos cannot check this for you: ' + gone.users + ' will run on whichever account you sign in with. '
-        + (gone.many ? 'They carry on with the next message they get.' : gone.users + ' carries on with the next message it gets.') + ' No restart needed.';
+      intro.textContent = 'Sign in with the same account as before. Kosmos cannot check this for you: ' + gone.users + ' will run on whichever account you sign in with.'
+        /* kosmos#11500: that a running Codex picks the new sign-in up without a restart is not measured, so nothing is said about it. */
+        + (gone.provider === 'openai' ? '' : ' ' + (gone.many ? 'They carry on with the next message they get.' : gone.users + ' carries on with the next message it gets.') + ' No restart needed.');
       warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to that account in your browser.</b> Kosmos never sees your password.';
     }
   } else {
@@ -37596,9 +37599,9 @@ function openAcctReauth(dir, email, gone) {
    ChatGPT sign-in step (skipping the picker), the same way it does for a Claude reauth, and the
    subscription/start POST reads ACCT_OPENAI_REAUTH_DIR so the engine refreshes THIS account in
    place (the #2584 driver refuses to promote unless the sign-in matches it). */
-function openAcctReauthOpenai(dir, email) {
+function openAcctReauthOpenai(dir, email, gone) {
   ACCT_OPENAI_REAUTH_DIR = dir;
-  acctReauthChrome(true, email);
+  acctReauthChrome(true, email, gone);
   acctFlowReset();   // kosmos#11265
   document.getElementById('acct-add-note').textContent = '';
   document.getElementById('acct-claude-msg').textContent = '';   // kosmos#8040: it can now outlive the key step
@@ -69610,7 +69613,7 @@ function acctOfferableTarget(a) {
   return c.state !== 'none';
 }
 let ACCOUNTS = [];
-let ACCOUNTS_GONE = [];   // kosmos#11422: signed-out Claude accounts agents still use; never offered, only named
+let ACCOUNTS_GONE = [];   // kosmos#11422 and #11500: signed-out Claude and OpenAI accounts agents still use; never offered, only named
 /* 🛑 A FAILED READ AND AN EMPTY LIST ARE DIFFERENT FACTS AND THE FETCH USED TO
    COLLAPSE THEM. `res.ok ? res.json() : null` then `|| []` made a 500 arrive as "you
    have no accounts", which hides the switch picker and silently reverts the switch to
@@ -69803,7 +69806,7 @@ async function paintAccountPicker(a) {
            two writes a concurrent caller could interleave. */
         ACCT_PICKER_FETCH = fetch('/api/accounts', { cache: 'no-store' })
           .then((res) => (res.ok
-            ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutClaude(body) }))
+            ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutRows(body) }))
             : { ok: false, accounts: [] }))
           .catch(() => ({ ok: false, accounts: [] }))
           .finally(() => { ACCT_PICKER_FETCH = null; });
@@ -70513,7 +70516,7 @@ function switchAccountsEnsure(forAgent) {
   if (!ACCT_PICKER_FETCH) {
     ACCT_PICKER_FETCH = fetch('/api/accounts', { cache: 'no-store' })
       .then((res) => (res.ok
-        ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutClaude(body) }))
+        ? res.json().then((body) => ({ ok: true, accounts: (body || {}).accounts || [], gone: acctSignedOutRows(body) }))
         : { ok: false, accounts: [] }))
       .catch(() => ({ ok: false, accounts: [] }))
       .finally(() => { ACCT_PICKER_FETCH = null; });
