@@ -27,14 +27,18 @@ skip proves the board is up and knows the agent as well as a recorded report.
 
 - engine/kosmos-report-hook.js: `boardHeard(verdict)` (exported); the UserPromptSubmit block uses it for the back-on
   line and the away retry; BACK_ON_SENTENCE wording; comments.
-- engine/kosmos-report-hook.backonskip-11603.test.js: new, 6 tests.
+- engine/kosmos-report-hook.backonskip-11603.test.js: new, 8 tests.
+- engine/status.js: a comment (reportsOffFields: the hook now removes the mark at a prompt the board answers, so a
+  waiting agent's reportsOff badge clears on a skip too; review 1).
 
 ## Tests
 
 - New file: a skipped prompt says reporting is on once and clears the mark; controls: a 200 refusal with no skip, a skip
   inside a 403, 500 or 421 answer, each say nothing and keep the mark; boardHeard verdict by verdict; the away read is
   asked again at a skipped prompt.
-- Mutant: boardHeard as `v.ok` only fails 3 of 6.
+- Also (review 1): a skipped prompt of another conversation drops the mark unsaid; a lost turn end at a skipped prompt
+  is told in the same one object.
+- Mutant: boardHeard as `v.ok` only fails 5 of 8.
 - Existing back-on files: kosmos-report-hook.backon-10422.test.js and reportsoff.win32-10422.test.js pass unchanged.
 
 ## Weakest premise

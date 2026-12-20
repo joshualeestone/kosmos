@@ -19,17 +19,17 @@ const hook = require('./kosmos-report-hook');
 const BOARD = 'BOARDTOKEN_11603_' + 'f'.repeat(32);
 const AGENT = 'ab'.repeat(16);
 const ENV = { KOSMOS_AGENT_TOKEN: AGENT };
-const evt = (name, source) => JSON.stringify({ hook_event_name: name, session_id: 's', ...(source ? { source } : {}) });
+const evt = (name, source, sid) => JSON.stringify({ hook_event_name: name, session_id: sid || 's', ...(source ? { source } : {}) });
 const reply = (body, status) => ({ ok: (status || 200) < 300, status: status || 200, text: async () => body });
 const DOWN = async () => { throw Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }); };
 /* The board's own words for the skip (server.js POST /api/report, engine/selfreport.js), as measured on 0.8.68. */
 const SKIPPED = '{"recorded":false,"because":"it is waiting on a person (needs_you), so an automatic working did not overwrite that","skipped":"waiting"}';
 const answering = (body, status) => async (u) => (String(u).includes('/api/report') ? reply(body, status) : reply('', 204));
 
-async function run(event, throttleDir, fetchImpl, source) {
+async function run(event, throttleDir, fetchImpl, source, sid) {
   let out = '';
   await hook.main({
-    input: evt(event, source), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD, platform: 'win32', ppid: 11603,
+    input: evt(event, source, sid), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD, platform: 'win32', ppid: 11603,
     throttleDir, now: () => 1000, stdout: (s) => { out += s; }, retryPauseMs: 5, sleep: async () => {},
     proveBoard: async () => true, fetchImpl,
   });
@@ -103,4 +103,21 @@ test('kosmos#11603: the missed startup summary (#9601) is asked again at a promp
   assert.equal(asked, 1, 'the away read was not asked again');
   assert.ok(h && /a summary/.test(h.additionalContext), 'the summary was not said: ' + JSON.stringify(h));
   assert.equal(fs.existsSync(path.join(dir, hook.throttleKey(ENV, 11603) + '.awaymissed')), false, 'the away mark stayed');
+});
+
+test('kosmos#11603: a skipped prompt of a different conversation (a resume of another one) is not told, and the mark goes', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('SessionStart', dir, DOWN, 'startup', 'conv-a');
+  assert.ok(marked(dir), 'premise: a mark was left');
+  assert.equal(told(await run('UserPromptSubmit', dir, answering(SKIPPED), undefined, 'conv-b')), null, 'conv-b was told about conv-a');
+  assert.equal(marked(dir), false, 'the other conversation\'s mark stayed');
+});
+
+test('kosmos#11603: a lost turn end at a skipped prompt is told in the same one object, after the reporting-on sentence', async () => {
+  const dir = await toldOff();
+  fs.writeFileSync(path.join(dir, hook.throttleKey(ENV, 11603) + '.reportlost'), 'idle not delivered: test');
+  const out = await run('UserPromptSubmit', dir, answering(SKIPPED));
+  assert.equal(out.split('\n').filter((x) => x.includes('hookSpecificOutput')).length, 1, 'more than one object: ' + out);
+  assert.ok(told(out).additionalContext.startsWith(hook.REPORT_OFF_NOTICE + hook.BACK_ON_SENTENCE + ' Separately: Your last report'), told(out).additionalContext);
+  assert.equal(marked(dir), false);
 });

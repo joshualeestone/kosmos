@@ -1742,7 +1742,8 @@ function restartLeftover(name, markPath, markMs) {
 /* kosmos#10422: { reportsOff: true } on a Windows Claude card while the agent's current run (its newest token) holds the
    report hook's reporting-off mark and no report from that run has been recorded since the mark was written, else {}.
    The hook writes the mark when it tells a session at its start that reporting is off (the board could not be reached),
-   and removes it at a later startup or at a prompt the board records, so a run whose heartbeats and turn ends get
+   and removes it at a later startup or at a prompt the board answers (recorded, or skipped over a standing wait on a
+   person, kosmos#11603), so a run whose heartbeats and turn ends get
    through again is cleared here by any report of that run recorded since the mark (`report`, selfreport.read's latest
    row, first; then the record's tail, so a later server-written row does not bring it back). The mark is named from the run's agent token (the hook's throttle key),
    which the board holds. A WORD, never a sentence: the page says it in its own words (#3729). Absent on every other

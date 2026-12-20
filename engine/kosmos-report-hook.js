@@ -495,7 +495,8 @@ function reportOffMarkFor(agentTokenValue, throttleDir) {
   return reportOffFile({ throttleDir: throttleDir || defaultThrottlePath() }, throttleKey({ KOSMOS_AGENT_TOKEN: agentTokenValue }));
 }
 /* kosmos#10422: the sentence that prompt carries, after REPORT_OFF_NOTICE. "answered", not "recorded": a board that kept a
-   standing wait answered too (kosmos#11603, boardHeard). */
+   standing wait answered too (kosmos#11603, boardHeard). Reports reach the board again; an agent waiting on a person
+   still shows that wait on its card, not working, until the wait ends, which is the card's own business. */
 const BACK_ON_SENTENCE = 'Kosmos reporting is ON again for this session: the board answered this prompt\'s report. The notice at the '
   + 'start of this session that reporting was off no longer applies.';
 const AWAY_RETRY_TIMEOUT_MS = 3000;   // the next prompt's own budget: once, so a slow board is waited for one time only
