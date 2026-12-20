@@ -48,7 +48,9 @@ function shared(name, { mark = null, sentence = 'Ship the venue list', boPart = 
   for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
   const t = tasks.create(p.id, { sentence, who: 'ann' });
   tasks.addPart(p.id, t.number, { sentence: boPart, who: 'bo' });
-  if (mark) tasks.setBuilt(p.id, t.number, { by: mark, note: 'done here' });
+  if (mark === 'person') tasks.setBuilt(p.id, t.number, { person: true, note: 'done here' });
+  else if (mark === 'nobody') tasks.setBuilt(p.id, t.number, { by: null, note: 'done here' });
+  else if (mark) tasks.setBuilt(p.id, t.number, { by: mark, note: 'done here' });
   tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
   const setAt = tasks.byNumber(only(p)[0], t.number).wake.setAt;
   tasks.saveWakeMet(p.id, t.number, setAt, { at: new Date().toISOString(), words: 'the time came' });
@@ -90,4 +92,30 @@ test('#11569 a repeating task, or a tell with no task snapshot, adds nothing', (
   assert.doesNotMatch(taskwake.tellText({ ...item, task: undefined }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText({ ...item, task: { ...item.task, repeat: { every: 'day' } } }, null, 'ann'), /marked built/);
   assert.doesNotMatch(taskwake.tellText(item, null, 'zed'), /marked built/, 'a holder with no open part of its own');
+});
+
+test('#11569 the person\'s mark covers everyone; an unnamed mark covers nobody, in the nudge\'s words', () => {
+  const person = shared('Person', { mark: 'person' });
+  assert.equal(tasks.byNumber(only(person.p)[0], person.n).builtFreesAll, true, 'fixture: the person marked it');
+  const line = told(person.p);
+  assert.match(line.text, /It is already marked built \([^)]+\), and that mark covers everyone on it\./);
+  assert.doesNotMatch(line.text, /You marked it built/);
+  const nobody = shared('Nobody', { mark: 'nobody' });
+  const t = tasks.byNumber(only(nobody.p)[0], nobody.n);
+  assert.ok(t.builtAt && !t.builtFreesAll && !(t.builtWho || []).length, 'fixture: a mark with no name');
+  const said = told(nobody.p).text;
+  assert.match(said, /the mark carries no name, so it covers nobody/);
+  const part = nudge.openParts('ann', only(nobody.p)).find((x) => x.n === nobody.n);
+  assert.ok(said.includes(nudge.markedLine(part.marked, nobody.p.id, nobody.n)), 'the same sentence as the idle nudge');
+});
+
+test('#11569 a record the mark facts cannot read drops only the sentence, never the reminder', () => {
+  const { p, n } = shared('Broken', { mark: 'bo' });
+  const item = taskwake.owed(only(p)).find((x) => x.n === n);
+  assert.ok(!Object.keys(item).includes('task'), 'the task is not copied into sweep results');
+  const bad = { ...item };
+  Object.defineProperty(bad, 'task', { value: { ...item.task, get parts() { throw new Error('bad record'); } }, enumerable: false });
+  const text = taskwake.tellText(bad, null, 'ann');
+  assert.match(text, /Pick it up now\./);
+  assert.doesNotMatch(text, /marked built/);
 });
