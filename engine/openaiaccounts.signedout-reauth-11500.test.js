@@ -192,3 +192,17 @@ test('CONTROL: the ordinary promote still replaces the live sign-in (a reauth of
   assert.equal(openai.promoteReauth(src, dst).ok, true);
   assert.equal(authBytes(dst), bytes);
 });
+
+test('a deleted folder made again for a sign-in that then cannot go in is taken away again', () => {
+  const src = staged('.codex-stage-d', 'new@example.com');
+  const dst = nodePath.join(SANDBOX, '.codex-live-d');
+  assert.equal(fs.existsSync(dst), false, 'CONTROL: the folder is not there');
+  const broken = () => { const e = new Error('disk said no'); e.code = 'EIO'; throw e; };
+  const r = openai.promoteReauth(src, dst, { exclusive: true, link: broken });
+  assert.equal(r.ok, false);
+  assert.equal(fs.existsSync(dst), false, 'the disk is left as it was found');
+  assert.match(authBytes(src), /new@example\.com|chatgpt/, 'the staging copy is untouched, for the caller to clean');
+  const ok = openai.promoteReauth(src, dst, { exclusive: true });
+  assert.equal(ok.ok, true, 'CONTROL: with a working link the same folder is made and holds the sign-in');
+  assert.equal(fs.existsSync(nodePath.join(dst, 'auth.json')), true);
+});
