@@ -22,7 +22,8 @@ task's card in the project's column (kosmos#8137 calls it "the list most people 
   time to compare a view against. Also rejected: widening taskseen's route, because "seen since built" on the built
   list means the task's page was open, and a card in a column is not that.
 - **The route:** `POST /api/project/<id>/task/<n>/hold-shown` with `{ question }`, the question the page drew; the
-  screen only (`isViaScreen`, as the taskseen route: an agent cannot mark its own question shown). It sets the field
+  screen only (`isViaScreen`, as the taskseen route: an agent using its token cannot mark its own question shown; a
+  tokenless local process that sends a browser's headers can, the same limit the seen route has). It sets the field
   only while the task is on a for-you hold, its question is still the one drawn, and the field is unset; otherwise it
   changes nothing and says so (409 for a changed question, so a tab still showing an old question cannot mark the new
   one shown). It reads before it writes, so at most one task write per hold, however often the page asks.

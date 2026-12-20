@@ -85115,7 +85115,8 @@ function tkMarkSeen(n, projectId, retried = false, onDone = null, current = null
    So a question read on a second screen while another app has the focus is not counted, which only makes the agent ask
    again. A card scrolled out of view still counts: the words
    the agent reads say "shown on the person's screen", never "read". The POST carries the question drawn, and the board
-   records nothing if the hold's question has changed since. A (task, question) the board answered is not sent again for
+   records nothing if the hold's question has changed since. Any answer that is not a failure (a 409 included) counts as
+   answered, and a (task, question) the board answered is not sent again for
    HOLD_SHOWN_AGAIN_MS: the marks go once the page redraws with the board's record, and one still there after that is a
    new hold with the same words (the board reads before it writes, so a repeat costs it nothing). A server error, a
    400 or 403, or a lost request is tried once more at a later sweep, then left for the page load. Returns how many it sent. */
