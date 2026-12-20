@@ -326,10 +326,11 @@ fun ChatHost(
         // account change) takes nothing.
         onSendGif = { id, text ->
             val scope = ChatPollers.scope(poller)
-            val queued = if (scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) null
-                else poller.queue(text, attachments = listOf(id))
-            if (queued == null) { ChatHaptics.failed(view); false }
-            else { ChatHaptics.sent(view); scope.launch { poller.deliverQueued(queued) }; true }
+            val alive = scope.coroutineContext[kotlinx.coroutines.Job]?.isActive != false
+            val queued = if (alive) poller.queue(text, attachments = listOf(id)) else null
+            if (queued == null) ChatHaptics.failed(view)
+            else { ChatHaptics.sent(view); scope.launch { poller.deliverQueued(queued) } }
+            Gifs.chatRefusal(alive, queued != null, poller.state.value.pressing)
         },
         modifier = modifier,
     )

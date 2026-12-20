@@ -326,8 +326,10 @@ fun RoomsHost(
             // Started undispatched, so submit's one-post-at-a-time check runs at the tap: no post can start in between.
             onSendGif = { id, said ->
                 val roomScope = RoomsPollers.scope(poller)
-                if (poller.boxes.value[project.id]?.sending == true || roomScope.coroutineContext[kotlinx.coroutines.Job]?.isActive == false) false
-                else { roomScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { poller.submit(mac!!, project.id, said, listOf(id)) }; true }
+                val refused = Gifs.roomRefusal(alive = roomScope.coroutineContext[kotlinx.coroutines.Job]?.isActive != false,
+                    sending = poller.boxes.value[project.id]?.sending == true, read = poller.room.value?.rows != null)
+                if (refused == null) roomScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { poller.submit(mac!!, project.id, said, listOf(id)) }
+                refused
             },
             gifBlocked = { poller.boxes.value[project.id]?.sending == true },
             previews = previews,
