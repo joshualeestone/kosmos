@@ -130,8 +130,8 @@ function cards(...names) {
 const reEsc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('#11414 the advice for two agents names the move once, on each agent\'s page', () => {
-  const used = signedOut('codex', 1);
-  agentOn('advice-two-a-11414', 'codex', used); agentOn('advice-two-b-11414', 'codex', used);
+  const used = signedOut('grok', 1);   // kosmos#11500: a signed-out OpenAI account is signed in to again instead
+  agentOn('advice-two-a-11414', 'grok', used); agentOn('advice-two-b-11414', 'grok', used);
   try {
     const row = require('./engine/signedoutaccounts').signedOutRows(cards('advice-two-a-11414', 'advice-two-b-11414'),
       { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
@@ -152,7 +152,9 @@ for (const [runner, provider, mod] of [['codex', 'openai', null], ['gemini', 'go
       const row = require('./engine/signedoutaccounts').signedOutRows([mine],
         { openai: [], google: [], xai: [] }, create.readJob, () => null)[0];
       assert.equal(row.provider, provider);
-      assert.match(row.connection.because, new RegExp('To fix it, move ' + reEsc(mine.name) + ' to another account, in AI Settings on its page\\. You can add one in Settings > AI Models\\.$'));
+      assert.match(row.connection.because, provider === 'openai'   // kosmos#11500: its row in AI Models signs it in again
+        ? /To fix it, sign in again to this account in Settings > AI Models\.$/
+        : new RegExp('To fix it, move ' + reEsc(mine.name) + ' to another account, in AI Settings on its page\\. You can add one in Settings > AI Models\\.$'));
       if (mod) require(mod).storeKey(other, 'madeup-11414-000000000000000000');
       else { fs.mkdirSync(other, { recursive: true }); fs.writeFileSync(path.join(other, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"sk-madeup"}'); }
       const moved = create.setAccount(name, other);

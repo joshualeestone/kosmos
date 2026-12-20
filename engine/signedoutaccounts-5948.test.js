@@ -16,6 +16,8 @@ process.env.AGENT_WORKFORCE_WORKERS = nodePath.join(SANDBOX, 'workers');
 /* kosmos#8378: a fixture folder under /h, absolute on this platform. The module resolves a job's folder, and on
    Windows a bare /h/... resolves onto the current drive (D:\h\...); on POSIX this is exactly /h/<rel>. */
 const H = (rel) => nodePath.join(nodePath.resolve('/h'), rel);
+/* kosmos#11500: /h is the home, so a `.codex-*` fixture folder is one the OpenAI list looks in (not "outside"). */
+process.env.AGENT_WORKFORCE_HOME = nodePath.resolve('/h');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

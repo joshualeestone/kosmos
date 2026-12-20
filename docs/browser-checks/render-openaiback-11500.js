@@ -123,6 +123,14 @@ const useAccount = (name, dir) => {
     const ada2 = await two.p.evaluate(() => LAST.find((x) => x.sessionName === 'ada').name);
     chk(t2.includes(ada2 + ' and 1 other agent use this account and cannot work until you sign in again.'), 'phone: two agents are counted', t2.slice(0, 160));
     chk(await two.p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'phone: nothing runs off the side');
+    /* The fleet fixture's cards run Claude (a codex card never reports, so the fixture refuses it): the card is told it
+       runs Codex here, which is what the agent page reads to show OpenAI accounts. */
+    const runner = await two.p.evaluate(() => { const c = LAST.find((x) => x.sessionName === 'ada'); c.runner = 'codex'; return c.runner; });
+    await two.p.evaluate(() => { showTab('agents'); openDetail('ada'); });
+    await two.p.waitForFunction(() => ((document.querySelector('#d-account-msg') || {}).textContent || '').length > 0, null, { timeout: 10000 }).catch(() => {});
+    const why = await words(two.p.locator('#d-account-msg'));
+    chk(runner === 'codex' && why === 'The account this agent runs on is signed out, so it cannot run. Sign it in again from Settings, AI Models.',
+      'the agent page says its OpenAI account is signed out and where to sign in again, not that it could not read the accounts', runner + ' | ' + why);
     await two.ctx.close();
 
     account('.codex-work1', 'second@example.com');

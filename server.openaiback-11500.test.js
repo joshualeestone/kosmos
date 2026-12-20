@@ -117,3 +117,26 @@ test('a new sign-in (no reauthDir) is never a signed-out reauth', async () => {
   assert.equal(lastStartArgs.reauthDir, undefined);
   assert.equal(lastStartArgs.reauthSignedOut, false);
 });
+
+test('the row tells the person to sign in again, as the Claude row does', async () => {
+  const dir = codexFolder('.codex-cy');
+  agentOn('cy', dir);
+  const [row] = await rowsFor(dir);
+  assert.ok(row, 'setup: the row must be there');
+  assert.match(row.connection.because, /To fix it, sign in again to this account in Settings > AI Models\.$/);
+});
+
+test('CONTROL: a folder the OpenAI list never looks in is not called signed out, and its sign-in is not offered', async () => {
+  for (const dir of [mk('elsewhere/.codex-far'), path.join(HOME, 'my-codex')]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'config.toml'), 'model = "gpt-5"\n');
+    agentOn('far' + path.basename(dir).replace(/[^a-z]/g, ''), dir);
+    const rows = await rowsFor(dir);
+    assert.equal(rows.length, 1, 'setup: the walk still reports the folder an agent names: ' + dir);
+    assert.equal(rows[0].signedOut, false, 'not signed out: signing in there could not bring it back: ' + dir);
+    assert.equal(rows[0].outside, true, dir);
+    const r = await signIn(dir);
+    assert.equal(r.status, 200);
+    assert.equal(lastStartArgs.reauthSignedOut, false, dir);
+  }
+});
