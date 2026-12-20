@@ -17,29 +17,41 @@ that runs the page layer, so a change that breaks it is caught on its own PR.
   render-settings-agy-3874, render-pjsettings, render-create-made, render-settings-nav and render-teamcreate-4557
   passed in all 14.
 - **The others** run on ubuntu-latest at PR time, which the nightly does not cover, so a one-time branch
-  (bcmeasure-11576, never merged, acked in the stranded list) ran nine of them 10 times each with the PR job's own
+  (bcmeasure-11576, never merged, acked in the stranded list) ran nine of them (the eight added and
+  render-newagent-paths-4556) 10 times each with the PR job's own
   steps: run 50614239723, 10 of 10 jobs green, 0 FAIL lines for every check.
 - The candidates are every check whose name is a New agent, create or Settings check (17). The ones already on the
   list (render-settings-403-2047, render-createnav-2190, render-create-prefs-3081) are unchanged.
 
 ## The change
 
-Ten checks are added at the end of the list, with a comment above `KOSMOS_BC_CI_ALLOWLIST` saying why and what was
-left out. `tools/bc-mac-only.js split` sends render-settings-agy-3874 and render-pjsettings to the Mac job and the
-other eight to Linux.
+Nine checks are added at the end of the list, with a comment above `KOSMOS_BC_CI_ALLOWLIST` saying why and what was
+left out. `tools/bc-mac-only.js split` sends render-settings-agy-3874 to the Mac job and the other eight to Linux.
 
-Left out, though they also passed every run, by the list's own rule (assertion type, never timing or animation):
-- render-teamcreate-4557: 378 s in the nightly, a large share of every PR's Mac job;
-- render-newagent-paths-4556 (26 fixed waits, 81 s) and render-settings-nav (19 fixed waits and an animation);
-- render-create-made: it waits for the made mark's animation to settle.
+## The rule, applied
 
-Their screenshots: render-settings-agy-3874, render-pjsettings, render-create-form and render-settings-openai-goldbox
-call screenshot only to save a picture when a folder is named, never to compare one.
+The list admits DOM-state checks, never timing or animation. Measured against that:
+- **Node-side waits:** each added check sleeps from Node at most twice, to let a page settle before reading it
+  (render-pjcreate-nav-3134: its server boot plus 600 ms; render-settings-fit-5510: 400 and 150 ms;
+  render-create-form: 500 ms; the rest none). Waits inside the page with a deadline are polls, not sleeps.
+- **The one exception, named in the comment:** render-settings-agy-3874 and render-settings-leftover-7825 check that a
+  second press too soon after the first does nothing (100 ms against a 700 ms arm; 80 ms against a pause, then 1100
+  ms). Both presses and the wait run inside the page, on the page's own clock, at a margin of 7x or more. agy-3874 is
+  the check this card is about, so leaving it out would leave the card's own failure uncaught.
+- **Left out, though each passed every run:**
+  - render-teamcreate-4557: cost, 378 s on the Mac per run;
+  - render-pjsettings: its Node-side waits (1300 and 1400 ms) and clicks race the page's 1 s auto-advance timer
+    across two processes;
+  - render-newagent-paths-4556: 26 Node-side waits;
+  - render-settings-nav: 19 Node-side waits and an animation;
+  - render-create-made: waits for the made mark's animation to settle.
+- **Screenshots:** render-settings-agy-3874 saves pictures only when SHOT_DIR is set; none of the added checks
+  compares a picture.
 
 ## Cost
 
-From the nightly's timings: the eight Linux checks take about 30 s together on a Mac
-(not measured on Linux), and the two Mac checks about 46 s, in a Mac job that already runs on every page PR.
+From the nightly's timings, the eight Linux checks take about 30 s together on a Mac (not measured on Linux), and
+render-settings-agy-3874 about 31 s in a Mac job that already runs on every page PR.
 
 ## Tests
 
@@ -50,3 +62,5 @@ browser-checks run is the first run of the new list in a PR.
 
 That 10 Linux runs and 14 nightly Mac runs with 0 reds make a check safe on every PR. #2445's false reds were on a
 slower, older runner; if one of these goes red without a real fault, take it off the list and say so on #11576.
+The likeliest such red: render-pjcreate-nav-3134 boots its server with a fixed 1200 ms sleep and no readiness poll, so
+a slow runner could refuse the first connection. It passed 10 of 10 on Linux; a poll there is a follow-up, not this PR.
