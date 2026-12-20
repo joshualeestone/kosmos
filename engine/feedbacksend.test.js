@@ -900,6 +900,57 @@ test('#11560 the hourly check queues yesterday\'s pending withdrawal, so a faile
   assert.ok(sent.includes('2026-10-10'), 'the next hourly check sends it again');
 });
 
+test('#11560 a mark left with sending off for days is queued at the first hourly check after it is switched on', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return Promise.resolve({ ok: true }); });
+  feedback.write('d1\nsecret', { date: '2026-10-20' });
+  assert.equal((await feedbacksend.sendNow('2026-10-20', at('2026-10-20T09:00:00'))).state, 'sent');
+  feedbacksend.setOn(false);
+  feedback.write('d1\n(a line was withdrawn by the agent, 2026-10-20 10:00 UTC)', { date: '2026-10-20' });
+  assert.equal((await feedbacksend.sendNow('2026-10-20', at('2026-10-20T10:00:00'), { withdrawn: true })).state, 'off');
+  feedbacksend.sweepTick(at('2026-10-22T09:00:00')); await settle();
+  assert.equal(feedbacksend.read().withdrawn, '2026-10-20', 'CONTROL: still off, so the mark stays');
+  feedbacksend.setOn(true); sent.length = 0;
+  feedbacksend.sweepTick(at('2026-10-23T09:00:00')); await settle();
+  assert.equal(feedbacksend.read().withdrawn, null);
+  assert.ok(sent.includes('2026-10-20'), 'three days later, the withdrawn day is sent from the queue');
+});
+
+test('#11560 with sending off, a withdrawal for today does not overwrite an older day\'s mark, and both go once it is on', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return Promise.resolve({ ok: true }); });
+  feedback.write('y\nsecret', { date: '2026-10-24' });
+  assert.equal((await feedbacksend.sendNow('2026-10-24', at('2026-10-24T20:00:00'))).state, 'sent');
+  feedbacksend.setOn(false);
+  feedback.write('y\n(a line was withdrawn by the agent, 2026-10-24 21:00 UTC)', { date: '2026-10-24' });
+  assert.equal((await feedbacksend.sendNow('2026-10-24', at('2026-10-24T21:00:00'), { withdrawn: true })).state, 'off');
+  feedback.write('t\nother', { date: '2026-10-25' });
+  assert.equal((await feedbacksend.sendNow('2026-10-25', at('2026-10-25T09:00:00'), { withdrawn: true })).state, 'off');
+  assert.equal(feedbacksend.read().withdrawn, '2026-10-24', 'the older mark is kept');
+  feedbacksend.setOn(true); sent.length = 0;
+  feedbacksend.sweepTick(at('2026-10-25T12:00:00')); await settle();
+  assert.ok(sent.includes('2026-10-24'), 'yesterday goes from the queue');
+  assert.ok(sent.includes('2026-10-25'), 'and today on the ordinary check');
+});
+
+test('#11560 a send that finds the team already has the report clears the mark, so the 3 h wait is back', async () => {
+  feedbacksend.setOn(true);
+  feedbacksend.setSender(() => Promise.resolve({ ok: true }));
+  feedback.write('v1', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000)).state, 'sent');
+  feedback.write('v1\nextra', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + MIN, { withdrawn: true })).state, 'held');
+  feedback.write('v1', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 2 * MIN)).state, 'already');
+  assert.equal(feedbacksend.read().withdrawn, null);
+  feedback.write('v1\nlater change', { date: '2026-09-04' });
+  assert.equal((await feedbacksend.sendNow('2026-09-04', 1000 + 15 * MIN)).state, 'later', 'the ordinary 3 h wait again');
+});
+
 test('#11560 a withdrawal made with sending off is still recorded, so turning it on sends it after the short wait', async () => {
   feedback.write('v1\nsecret', { date: '2026-09-04' });
   feedbacksend.setOn(true);

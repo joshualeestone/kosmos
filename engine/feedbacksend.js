@@ -592,11 +592,10 @@ function sweepTick(now) {
     const t = Number.isFinite(now) ? now : Date.now();
     const n = new Date(t);
     const prev = feedback.dateKey(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1));
+    parkOldWithdrawal(t);   // kosmos#11560
     const st = read();
     // kosmos#8900 review 2: a queued yesterday is sent by drainCorrections alone, so it never goes twice.
     if (st.ok && st.sent === prev && !(st.pending || []).some((x) => x.date === prev)) {
-      // kosmos#11560: yesterday's pending withdrawal goes on the correction queue (retried, drained below), not on one try.
-      if (st.on && st.withdrawn === prev && queueCorrection(prev, t).ok) write((cur) => (cur.withdrawn === prev ? { withdrawn: null } : null));
       const body = feedback.readBody(prev);
       const queued = (read().pending || []).some((x) => x.date === prev);
       if (!queued && body != null && bodyHash(body) !== st.sentHash) sendDailyOnce(prev, t);
@@ -731,6 +730,18 @@ const WITHDRAW_MIN_MS = 10 * 60 * 1000;
 function withdrawFloor(st, d, withdrawing) { return withdrawing || (st && st.withdrawn === d) ? WITHDRAW_MIN_MS : RESEND_MIN_MS; }
 /* After a delivery of `d` at `t`: record what was delivered, and end the withdrawal only when the report on disk is
    still the one delivered (a withdrawal made while it was in flight stays pending). */
+/* kosmos#11560: the pending-withdrawal mark names one day. A mark for a day before today is moved to the correction
+   queue, which retries it, at every hourly check. With sending off it stays, and the first check after sending is back
+   on moves it. A day Kosmos never sent cannot be queued, and
+   has no copy with the team, so its mark is simply dropped. */
+function parkOldWithdrawal(t) {
+  const st = read();
+  if (!st.ok || !st.on || !st.withdrawn || !(st.withdrawn < feedback.dateKey(new Date(t)))) return;
+  const day = st.withdrawn;
+  let q; try { q = queueCorrection(day, t); } catch { q = { ok: false, why: 'unsaved' }; }
+  if (q.ok || q.why === 'unsent' || q.why === 'date') write((cur) => (cur.withdrawn === day ? { withdrawn: null } : null));
+}
+
 function delivered(d, t, h) {
   const cur = read();
   if (!(cur.ok && cur.sent === d && cur.sentAt === t)) return;
@@ -791,7 +802,10 @@ function sendNow(date, now, o) {
       if (!st.ok) return done('unreadable');
       const withdrawing = !!(o && o.withdrawn === true);
       // kosmos#11560: recorded even with sending off, so switching it back on sends the withdrawal after the short wait.
-      if (withdrawing && st.withdrawn !== d && feedback.readBody(d) != null && !write({ withdrawn: d }).ok) return done('unsent');
+      // With sending on, an older day's mark was already queued by the day change (flushChangedDay). With it off, the
+      // older mark is kept rather than overwritten, and the first hourly check after sending is back on queues it.
+      const keepOlder = !st.on && st.withdrawn && st.withdrawn < d;
+      if (withdrawing && !keepOlder && st.withdrawn !== d && feedback.readBody(d) != null && !write({ withdrawn: d }).ok) return done('unsent');
       if (!st.on) return done('off');
       const body = feedback.readBody(d);
       if (body == null) return done('none');
@@ -799,7 +813,10 @@ function sendNow(date, now, o) {
       const h = bodyHash(body);
       const age = st.sentAt == null ? Infinity : t - st.sentAt;
       if (st.sent === d && st.sentHash) {   // a version was DELIVERED today
-        if (st.sentHash === h) return done('already');
+        if (st.sentHash === h) {
+          if (st.withdrawn === d) write((cur) => (cur.withdrawn === d ? { withdrawn: null } : null));   // the team already has it
+          return done('already');
+        }
         if (age >= 0 && age < withdrawFloor(st, d, withdrawing)) return done(withdrawing ? 'held' : 'later');
       } else if (st.sent === d && age >= 0 && age < RETRY_MIN_MS) {
         return done('soon');                // review 2: a failed attempt under a minute ago; do not hammer the collector

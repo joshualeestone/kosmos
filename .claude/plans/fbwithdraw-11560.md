@@ -70,6 +70,14 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - The usage says the first few words are enough, so the agent need not retype what it is withdrawing.
 - Not done: CRLF reports keep a mixed ending on the replaced line (harmless; reports are written LF here).
 
+## Iteration 4 (review)
+- The pending mark names one day. A mark for a day before today is moved to the retried correction queue at every
+  hourly check (sending on), so a mark left while sending was off for days goes at the first check after it is back
+  on. With sending off, a withdrawal for a later day keeps the older mark rather than overwriting it.
+- A send that finds the team already has the report as it is on disk clears the mark, so the ordinary 3-hour wait
+  comes back.
+- Tests for all three; each mutation goes red alone.
+
 ## Rejected
 
 - Matching by line number: the agent does not see numbers in `feedback show`, and a number goes stale between reading
