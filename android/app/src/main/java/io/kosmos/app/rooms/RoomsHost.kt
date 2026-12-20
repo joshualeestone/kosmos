@@ -26,6 +26,7 @@ import io.kosmos.app.board.Rooms
 import io.kosmos.app.board.RoomsPoller
 import io.kosmos.app.board.UrlBoardNet
 import io.kosmos.app.chat.DropPicturesOnLowMemory
+import io.kosmos.app.chat.KeepGifPreview
 import io.kosmos.app.chat.decodeGif
 import io.kosmos.app.chat.linkPreviewPictures
 import io.kosmos.app.shell.AppTabs
@@ -304,6 +305,7 @@ fun RoomsHost(
             }
         }
         DisposableEffect(gif) { onDispose { gif?.close() } }
+        KeepGifPreview(gif, "room|$mac|${project.id}")
         RoomScreen(
             project = project,
             state = current,

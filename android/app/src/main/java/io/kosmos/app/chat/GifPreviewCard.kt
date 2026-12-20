@@ -23,9 +23,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +55,22 @@ import java.nio.ByteBuffer
 /** The colours the preview is drawn in, from the chat's palette or the room's. */
 class GifColors(val card: Color, val edge: Color, val primary: Color, val secondary: Color, val accent: Color, val onAccent: Color)
 
+
+/**
+ * kosmos#11478: an open preview's words, kept when the screen is made again (a rotation): /giphy cleared the box, so
+ * without this a rotation would drop the preview and the person's words with it. Recreated, the preview opens again
+ * for the same words (a fresh search, as the desktop's /giphy). [key] names the conversation, so another one starts
+ * with none.
+ */
+@Composable
+fun <T> KeepGifPreview(previewer: GifPreviewer<T>?, key: String) {
+    var words by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(previewer) {
+        val p = previewer ?: return@LaunchedEffect
+        words?.let { if (p.state.value == null) p.open(it) }
+        p.state.collect { words = it?.preview?.words }
+    }
+}
 /**
  * kosmos#11478: the decode a [GifPreviewer] hands the card. Android 9 and later draw the GIF moving (ImageDecoder's
  * AnimatedImageDrawable); Android 7 and 8 draw its first frame, as every picture there is decoded (BitmapFactory, sampled
@@ -114,6 +134,9 @@ fun GifPreviewCard(previewer: GifPreviewer<Drawable>, colors: GifColors, onSend:
                     onRelease = { view -> (view.drawable as? Animatable)?.stop(); view.setImageDrawable(null) },
                 )
             }
+        }
+        gif?.let(Gifs::byLine)?.takeIf { pic != null }?.let {
+            Text(it, color = colors.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Text(Gifs.attribution, color = colors.secondary, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

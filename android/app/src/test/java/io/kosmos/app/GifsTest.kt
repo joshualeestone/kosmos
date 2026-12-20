@@ -85,7 +85,12 @@ class GifsTest {
     @Test fun sendCopiesIntoTheConversationsOwnAttachments() {
         val a = Gifs.copyRequest(mac, "tok", Gifs.Scope.AGENT, "dana", "https://i.giphy.com/abc.gif", "high five")!!
         assertEquals("https://studio.kosmosplus.com/api/agent/dana/gif", a.url)
-        assertEquals(mapOf("url" to "https://i.giphy.com/abc.gif", "words" to "high five"), a.body)
+        assertEquals(mapOf("url" to "https://i.giphy.com/abc.gif", "words" to "high five", "user" to ""), a.body)
+        // GIPHY's creator rides the copy, as the desktop sends it, so the posted line credits them (engine messageText).
+        val by = Gifs.copyRequest(mac, "tok", Gifs.Scope.AGENT, "dana", "https://i.giphy.com/abc.gif", "w", "jane_doe")!!
+        assertEquals("jane_doe", by.body!!["user"])
+        assertEquals("a name the board would refuse is not sent", "",
+            Gifs.copyRequest(mac, "tok", Gifs.Scope.AGENT, "dana", "https://i.giphy.com/abc.gif", "w", "a b")!!.body!!["user"])
         assertEquals(Gifs.sendTimeoutMs, a.timeoutMs)
         val p = Gifs.copyRequest(mac, "tok", Gifs.Scope.PROJECT, "spring-catalogue", "https://i.giphy.com/abc.gif", "w")!!
         assertEquals("https://studio.kosmosplus.com/api/project/spring-catalogue/gif", p.url)
@@ -95,9 +100,9 @@ class GifsTest {
 
     // MARK: the board's answers
 
-    private fun found(id: String = "abc", src: String = "/api/gifs/image?url=p-$id", title: String = "High Five") = mapOf(
+    private fun found(id: String = "abc", src: String = "/api/gifs/image?url=p-$id", title: String = "High Five", user: Any? = "") = mapOf(
         "ok" to true, "attribution" to "Powered by GIPHY",
-        "gif" to mapOf("id" to id, "title" to title, "preview" to mapOf("src" to src, "width" to 200, "height" to 150),
+        "gif" to mapOf("id" to id, "title" to title, "user" to user, "preview" to mapOf("src" to src, "width" to 200, "height" to 150),
             "send" to mapOf("url" to "https://i.giphy.com/$id.gif", "width" to 480, "height" to 360)),
     )
 
@@ -105,6 +110,13 @@ class GifsTest {
         val shown = Gifs.searchAnswer(200, found()) as Gifs.Found.Shown
         assertEquals(Gifs.Gif("abc", "High Five", "/api/gifs/image?url=p-abc", 200, 150, "https://i.giphy.com/abc.gif"), shown.gif)
         assertEquals(Gifs.Found.None, Gifs.searchAnswer(200, mapOf("ok" to true, "gif" to null)))
+        // GIPHY's creator: kept when the board's rule takes it, drawn as "by <user>"; anything else is no credit.
+        val credited = (Gifs.searchAnswer(200, found(user = "jane_doe")) as Gifs.Found.Shown).gif
+        assertEquals("jane_doe", credited.user)
+        assertEquals("by jane_doe", Gifs.byLine(credited))
+        assertNull(Gifs.byLine(shown.gif))
+        for (bad in listOf("<b>x</b>", "_lead", "a__b", "a-_b", "a".repeat(51), 7, null))
+            assertEquals("not a creator name: $bad", "", (Gifs.searchAnswer(200, found(user = bad)) as Gifs.Found.Shown).gif.user)
         assertEquals("a picture address that is not the board's own: treated as none", Gifs.Found.None,
             Gifs.searchAnswer(200, found(src = "https://media1.giphy.com/x.gif")))
         // Search unavailable: the board's own sentence, as the desktop says it.
