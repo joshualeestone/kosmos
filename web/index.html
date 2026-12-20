@@ -49347,7 +49347,14 @@ function holdFloorOnResize(el) {
        reason: 0-0-0 <= slack is true and would arm a pin on an unseen box. */
     const was = Math.max(seenHeight, el.clientHeight);
     seenHeight = el.clientHeight;
-    el.__wasOnFloor = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
+    /* kosmos#11094 (the 0.8.68 cut, 2026-12-19: a reader at the newest message left 343 px above it, one picture's height):
+       the same late event, with the CONTENT grown instead of the box shrunk. One picture of a reply loads and the page
+       pins the reader; the next takes its height before that pin's scroll event runs, so the event measured a gap nobody
+       scrolled, marked the reader as gone, and the size observer left them there. So a scroll event that finds a reader
+       who was at the newest message exactly where the page last put them (__pinnedTop) is the page's own pin arriving
+       late, and they are still there. A scroll of their own is at another place and is judged as before. */
+    const ownPin = el.__wasOnFloor !== false && el.scrollTop === el.__pinnedTop;
+    el.__wasOnFloor = el.clientHeight > 0 && (ownPin || (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK);
     /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again when the
        box moved since this hold last read or put it, or when the reader has just left the floor with no place read
        (a repaint read it a moment earlier, while the floor flag still said they were at the bottom). A scroll event
@@ -49395,7 +49402,9 @@ function holdFloorOnResize(el) {
     }
     return threadAnchor(el);
   };
-  el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; };
+  /* The pin is forgotten here: a repaint that put a reader back in the conversation (or in another agent's, in this same
+     box) ends here, and must not be taken for the pin because it landed on the same number. */
+  el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pinnedTop = undefined; };
   const putReaderBack = () => {
     if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
     /* The box moved since the hold last read or put it, and the scroll event saying so has not run yet: the reader is
@@ -49443,7 +49452,7 @@ function holdFloorOnResize(el) {
       /* At the floor means within THREAD_BOTTOM_SLACK of it, as everywhere in this hold, so a reader that close is taken
          to the newest row as it grows. Written only when the floor moved away by a pixel or more: a write mid-scroll
          can stop a trackpad's momentum (review 1). */
-      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) el.scrollTop = el.scrollHeight;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight >= 1) { el.scrollTop = el.scrollHeight; el.__pinnedTop = el.scrollTop; }
       el.__wasOnFloor = true;
       return;
     }
@@ -49469,6 +49478,7 @@ function holdFloorOnResize(el) {
       return;
     }
     el.scrollTop = el.scrollHeight;
+    el.__pinnedTop = el.scrollTop;
     /* 🛑 AND ONCE MORE AFTER LAYOUT SETTLES, because the assignment above can
        measure a height that is still moving. This path had NO correction at
        all, which is the asymmetry Baron named: `pinToBottom` assigns and then
@@ -49491,6 +49501,7 @@ function holdFloorOnResize(el) {
       if (!el.clientHeight) return;
       if (el.__wasOnFloor === false) return;   // they moved; leave them
       el.scrollTop = el.scrollHeight;
+      el.__pinnedTop = el.scrollTop;
     });
   }).observe(el);
 }
@@ -49525,6 +49536,7 @@ function pinToBottom(el) {
      the moment somebody gives that box the other field. */
   const paint = el.__lastThread !== undefined ? el.__lastThread : el.__lastRoom;
   const pinnedAt = el.scrollTop;
+  el.__pinnedTop = pinnedAt;   // kosmos#11094: see the scroll listener in holdFloorOnResize
   el.querySelectorAll('img').forEach((img) => {
     if (img.complete) return;
     const again = () => {
@@ -49549,6 +49561,7 @@ function pinToBottom(el) {
          the RO's downward follow. Does not touch #3130's redesign markup. */
       if (el.__wasOnFloor === false || el.scrollTop < pinnedAt) return;   // the person scrolled away; leave them
       el.scrollTop = el.scrollHeight;
+      el.__pinnedTop = el.scrollTop;
     };
     // `error` too: a broken picture also changes the height it occupies, and
     // leaving only `load` strands the reader on exactly the threads where
