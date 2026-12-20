@@ -2,53 +2,52 @@
 pre_challenge: true
 method: challenge-loop
 branch: stalended-11529
-diff_hash: 0b62e02994643e47d83661756faf2637b3394dc3a94d404effa2360aab7e5234
+diff_hash: 14f7fb98121e31da9557cab913cfda5cb87f20c3a806b1944b924e9c9e8ed1ce
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T20:25:19Z
+timestamp: 2026-12-20T00:34:10Z
 iterations: 1
 converged: true
 ---
 
-## [CHALLENGE-LOOP] Summary
+## [CHALLENGE-LOOP] Summary (re-proof after rebasing onto main)
 
-Re-run after rebasing onto the rebuilt #11530 (signin-flake-11265 2769341ae2, on main 85cc959147).
-Rebuilt as one commit from pre-rebase head 586359b9d9 (kept as stalended-11529-pre-rebase; its own
-loop ran 4 rounds), with the comment wording fixed in #11549 and #11530 carried over and made true
-for this branch's widened guard (drops any answer except connected). diff_hash is over
-origin/main...HEAD, the base the gate hook uses; it changes when #11530 merges and this PR is
-retargeted to main, so it is re-proved then.
+Re-run after #11530 merged (main 6ee94cf25a, then 8db9d6b9ac). The branch was rebased with `git rebase --onto origin/main 2769341ae2`; the change is byte for byte the one proved before (diff of old base..old head equals origin/main..HEAD outside .claude), and main's copies of the touched files equal #11530's head.
 
 **Iterations:** 1
 **Converged:** Yes
-**Total findings:** 1 actionable (0 BLOCKERs, 0 WARNINGs, 1 CONVENTION) plus 5 NITs
-**Fixed:** 0 | **Deferred:** 1 | **Asked (awaiting user):** 0
+**Total findings:** 3 (0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 4 NITs)
+**Fixed:** 0 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
-Measured at this head (code): flowpoll unit file rc 0; 3 of 3 browser-check runs pass (76 checks
-each); one run of two copies at once passes; validation rc 0, tree clean.
+### Validation on the rebased head
+- web.flowpoll-4275.test.js: rc 0
+- docs/browser-checks/render-signin-again-11265.js: 3 of 3 runs pass (76 checks each, 0 FAIL); loaded pair rc 0/0, 0 FAIL
+- validation_log_run_or_skip rc 0; subdir audit rc 0; worktree clean
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 0 WARNINGs, 1 CONVENTION, 5 NITs
-**Self-generated:** 0 of the above
-- [CONVENTION] .claude/plans/stalended-11529.md -- plan name has no timestamp --> DEFERRED: the repo mixes both forms (the base branch's plan has none; fewer than half match), and the branch-glob lookup the gate and reviewers use finds it
-- [NIT] web/index.html:37033 -- start-bump comment can read wider than the code
-- [NIT] web/index.html:36601 -- the second Stop bump is skipped when the cancel fetch throws (behaviour correct)
-- [NIT] web.flowpoll-4275.test.js:340 -- lateAfterNewStart has no control arm like its sibling
-- [NIT] web.flowpoll-4275.test.js -- a late failed/stuck after a Stop is dropped, not pinned (accepted in the plan)
-- [NIT] web/index.html:36773 -- the stale-Connected gap is recorded only in the plan
-**Converged** -- no new actionable findings after deferral.
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 4 NITs
+**Self-generated:** 0 of the above (no loop commits in this re-run)
+- [WARNING] web/index.html:36783 - a stale "connected" answer after a Stop is trusted --> DEFERRED: the accepted stale-Connected gap the plan already records; a late "connected" is the one answer that must not be lost, and the start counter covers a new sign-in
+- [WARNING] web/index.html:36988 - a refused start bumps the start counter, so one poll asked before it is dropped --> DEFERRED: costs one poll tick, the interval keeps running and the next answer is read fresh; no sign-in is left unpolled
+- [CONVENTION] .claude/plans/stalended-11529.md - plan name has no timestamp --> DEFERRED: the repo mixes both forms (deferred the same way in the earlier proof)
+- [NIT] web/index.html:37033 - start-bump comment could read wider than the code
+- [NIT] web.flowpoll-4275.test.js:340 - lateAfterNewStart has no explicit control arm
+- [NIT] web.flowpoll-4275.test.js:417 - source pin anchors break loudly on a rename
+- [NIT] render-signin-again-11265.js:96 - json wrapper installed once for the run (safe)
+**Converged** - no new actionable findings after deferral.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | CONVENTION | .claude/plans/stalended-11529.md | BRANCH | plan name lacks a timestamp | DEFERRED | repo mixes both forms |
+| 1 | 1 | WARNING | web/index.html:36783 | BRANCH | stale connected after Stop trusted | DEFERRED | documented accepted gap |
+| 2 | 1 | WARNING | web/index.html:36988 | BRANCH | refused start drops one poll | DEFERRED | one tick, poll continues |
+| 3 | 1 | CONVENTION | .claude/plans/stalended-11529.md | BRANCH | plan name has no timestamp | DEFERRED | repo mixes both forms |
 
 ### Strengths
-- A dropped answer never stops the poll; every Stop and start path traced recovers within about a second (1)
-- Unit arms run the page's own acctAddStart, acctFlowWatch and acctFlowPaint, with snapshots taken when the poll is asked (1)
-- The start-bump source pin strips comments first, so a comment cannot satisfy it (1)
-- Arm 3a6's controls confirm the hold, the refusal and the page's read, and it catches a stopped poll (1)
+- Stop (ACCT_FLOW_SEQ) and start (ACCT_FLOW_START) counters are split, so a late connected from an earlier flow cannot paint over a new sign-in
+- A dropped answer never stops the poll
+- Unit arms run the page's own functions, with a no-Stop control; browser arm 3a6 checks its controls before asserting
