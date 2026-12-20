@@ -384,6 +384,20 @@ const scrub = (v) => (typeof v === 'string' ? clean(v)
 // Review 6: zero-width (non-)joiners stay (an emoji or a right-to-left name needs them, as setBuilt keeps them);
 // direction overrides and every other format or control character go.
 const clean = (v) => String(v).replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/[\t\n\r\u200c\u200d]/.test(c) ? c : '')).replace(/[^\S\n]+/g, ' ').trim();
+/* kosmos#11611: whether the person's screen has shown a for-you hold's question (engine/holdtold.js markShown): the
+   board sends the time it first did, or null for not yet. Shown, never read: Kosmos sees only that the page drew it on
+   a visible tab. No key at all is an older board, which keeps no such record: nothing is said, as seenWords does.
+   `lead` starts the phrase (', ' inside the state line, '  (' on a list row, which then closes it). Here, before
+   whenWords, so cli.task-listmarks-render-9203.test.js reads it with the compact list's other marks; its words are in
+   engine/markwords.js, so a task's own title cannot print it. */
+function shownWords(x, lead = ', ') {
+  if (!x || x.onHold !== true || x.onHoldForPerson !== true || x.onHoldByPerson === true) return '';
+  if (!Object.prototype.hasOwnProperty.call(x, 'onHoldShownAt')) return '';
+  const close = lead.endsWith('(') ? ')' : '';
+  const at = typeof x.onHoldShownAt === 'string' && Number.isFinite(Date.parse(x.onHoldShownAt)) ? x.onHoldShownAt : null;
+  if (!at) return lead + 'its question not shown on the person\'s screen yet' + close;
+  return lead + 'its question shown on the person\'s screen ' + (whenWords(at) ? 'at ' + whenWords(at) : 'already') + close;
+}
 function whenWords(s) {
   const stamp = typeof s === 'string' ? localStamp(Date.parse(s)) : null;
   return stamp ? stamp.slice(0, 16) : null;
@@ -411,18 +425,6 @@ function toldWords(x) {
   const times = Number.isInteger(x.onHoldToldCount) && x.onHoldToldCount > 1 ? x.onHoldToldCount + ' times, last ' : '';
   if (told) return ' (you told them ' + times + told + ')';
   return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask)';
-}
-/* kosmos#11611: whether the person's screen has shown a for-you hold's question (engine/holdtold.js markShown): the
-   board sends the time it first did, or null for not yet. Shown, never read: Kosmos sees only that the page drew it on
-   a visible tab. No key at all is an older board, which keeps no such record: nothing is said, as seenWords does.
-   `lead` starts the phrase (', ' inside the state line, '  (' on a list row, which then closes it). */
-function shownWords(x, lead = ', ') {
-  if (!x || x.onHold !== true || x.onHoldForPerson !== true || x.onHoldByPerson === true) return '';
-  if (!Object.prototype.hasOwnProperty.call(x, 'onHoldShownAt')) return '';
-  const close = lead.endsWith('(') ? ')' : '';
-  const at = typeof x.onHoldShownAt === 'string' && Number.isFinite(Date.parse(x.onHoldShownAt)) ? x.onHoldShownAt : null;
-  if (!at) return lead + 'its question not shown on the person\'s screen yet' + close;
-  return lead + 'its question shown on the person\'s screen ' + (whenWords(at) ? 'at ' + whenWords(at) : 'already') + close;
 }
 /* kosmos#8271: how fresh a hold is, in calendar days. Nothing for a hold made before this was recorded or a time ahead of this clock. */
 function confirmedWords(x) {

@@ -86,6 +86,8 @@ const LIST_PHRASES = [phrase('not', 'run'), phrase('replaced', 'by'), phrase('pr
   // "Hold task 4 until Friday" or "nobody has taken out the bins" prints quoted, its words unchanged.
   // kosmos#9477: an --every-project row's "(not a member)".
   phrase('not', 'a', 'member'),
+  // kosmos#11611: a held row's "(its question not shown on the person's screen yet)" and "(its question shown on ...)".
+  phrase('question', 'not', 'shown'), phrase('question', 'shown'),
   phrase('nobody', 'has', 'taken'), 'holds?' + GAP + '(?:task\\s*#?|#)\\s*\\d+'];
 // Review 3: "done" in brackets or parentheses ANYWHERE ("release notes [done]", "fix login (done)"), as the list prints it;
 // a bare "done" still counts only as the first word.
