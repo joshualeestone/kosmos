@@ -993,6 +993,12 @@ function reauthTarget(dir, { signedOut = false } = {}) {
   return { dir: clean, isDefault: clean === path.resolve(defaultDir()), expectEmail: who.email };
 }
 
+/* kosmos#11500: one folder, however it is spelled (a link to it, or the home spelled another way). */
+function samePath(a, b) {
+  const real = (d) => { try { return fs.realpathSync.native(d); } catch { return path.resolve(d); } };
+  return real(a) === real(b);
+}
+
 /* #2584: promote a completed reauth's auth.json from the throwaway STAGING dir
  * into the LIVE account dir, atomically. A single renameSync MOVES the staging
  * auth.json onto the live one -- the staging file itself is the source, there is no
@@ -1000,12 +1006,9 @@ function reauthTarget(dir, { signedOut = false } = {}) {
  * within the one filesystem, both dirs being under this computer's home) AND the
  * staging copy is gone in the same syscall (no #1492 duplicate window). The live dir
  * is touched ONLY here, and ONLY after the sign-in verified AND the identity matched,
- * so no failure of the sign-in itself can reach it. */
-/* kosmos#11500: one folder, however it is spelled (a link to it, or the home spelled another way). */
-function samePath(a, b) {
-  const real = (d) => { try { return fs.realpathSync(d); } catch { return path.resolve(d); } };
-  return real(a) === real(b);
-}
+ * so no failure of the sign-in itself can reach it.
+ * kosmos#11500: `exclusive` is the signed-out folder's arm: there is no identity to match, it may make the folder,
+ * and it never replaces an auth.json already there. */
 function promoteReauth(stagingDir, liveDir, { exclusive = false, link = fs.linkSync } = {}) {
   const src = authFile(stagingDir);
   const dst = authFile(liveDir);
@@ -1166,7 +1169,8 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
           // which removes only the staging dir.
           const got = identityOf(session.dir);
           const newEmail = got && got.email ? got.email : null;
-          // FAIL CLOSED: promote ONLY when both identities are readable AND equal. If
+          // FAIL CLOSED (a signed-out folder, kosmos#11500, has no old identity: the signedOutDir checks below decide
+          // it). Otherwise: promote ONLY when both identities are readable AND equal. If
           // either the live account's identity (session.expectEmail) or the new
           // sign-in's (newEmail) cannot be decoded, we cannot confirm this refreshes
           // the SAME account, so we refuse rather than promote an unverified auth.json
