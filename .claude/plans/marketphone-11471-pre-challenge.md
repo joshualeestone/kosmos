@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: 9713708e913bc1e030a1f0c8edf2c3933b6e23b74c4b2502175d74e783eecebf
+diff_hash: 8ee9f1577d668295bbc44d1b2682cb77e3423880edf58cad2c795790314ee238
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-20T05:57:13Z
-iterations: 20
+timestamp: 2026-12-20T06:06:05Z
+iterations: 21
 converged: true
 ---
 
@@ -204,6 +204,19 @@ the broken foot-light 0.98, against the light arm's 0.35. Validation passed (has
 - [WARNING] ios/Kosmos/MarketView.swift:40 - the other New agent screens (role, other roles, setup, team) keep the system title; scope is Mona's marketplace screens --> LISTED on the PR
 - [CONVENTION] commit trailers name Opus 5.5 (the session's model; correct) --> no change
 - [NIT] .headline weight; [NIT] VoiceOver may hear the title twice, no minimumScaleFactor; [NIT] the dark arm's failure case was not measured, and mid-grey titles pass both arms; [NIT] firstMatch does not prove the principal item; [NIT] the plan's "five screens" now has a sixth shot
+**Converged** (past the 8-round rule with no blocker open; listed on the PR).
+
+#### Iteration 21 (whole branch, after the rebase onto origin/main b84b4b9014)
+The rebase conflicted only in ios/tools/ui-sample.sh: main's DesignShotsUITests:15 (kosmos#10153's Missed run shot) and
+this branch's MarketplaceUITests:1 in the same arm. Both kept. The ui-sample tests (75) and the classes-on-CI and
+export tests (9) pass; validation passed (hash 8ee9f1577d66).
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] ios/Kosmos/MarketView.swift:423 - Import shows Loading for good when the board is still scanning after the last retry (about 2 s), with no Try again until the screen is left --> LISTED on the PR (past the 8-round rule, no blocker)
+- [WARNING] ios/Kosmos/NewAgentView.swift:1478 - startMarketTeam does not clear an import's filled-in provider, name and words, as choose and addMarketAgent do --> LISTED on the PR
+- [NIT] shelfTitle leaves "{n}" with no trailing space; [NIT] NewTeam.isKey is looser than the art route; [NIT] the plan's "large New agent title" bullet is stale; [NIT] an agent's own page has an empty bar
+- The reviewer checked the ui-sample.sh resolution against main and the shard tests and found it correct.
 **Converged** (past the 8-round rule with no blocker open; listed on the PR).
 
 ### Final Ledger
