@@ -26,7 +26,7 @@ test.beforeEach(() => { fs.rmSync(rem.fileFor(), { force: true }); });
 
 test('#11608: a date and time with no zone is read in this computer\'s zone, with a T or a space', () => {
   const want = new Date(2026, 11, 14, 15, 0, 0, 0).getTime();
-  for (const s of ['2026-12-14T15:00', '2026-12-14 15:00', '2026-12-14t15:00']) {
+  for (const s of ['2026-12-14T15:00', '2026-12-14 15:00']) {
     const d = rem.dueOf({ at: s }, T0);
     assert.equal(d.ok, true, s);
     assert.equal(d.at, new Date(want).toISOString(), s);
@@ -46,7 +46,7 @@ test('#11608: a zoneless rolled date, past time or one past 30 days is refused; 
   assert.match(rem.dueOf({ at: '2026-12-01T10:00' }, T0).because, /already passed/);
   assert.match(rem.dueOf({ at: '2027-02-01T10:00' }, T0).because, /30 days/);
   assert.match(rem.dueOf({ at: '2026-12-14' }, T0).because, /date and a time of day/);
-  for (const bad of ['2026-12-14T15', '2026-12-14T15:00:00', '2026-12-14  15:00', '2026-12-14T5:00']) assert.equal(rem.dueOf({ at: bad }, T0).ok, false, bad);
+  for (const bad of ['2026-12-14T15', '2026-12-14T15:00:00', '2026-12-14  15:00', '2026-12-14T5:00', '2026-12-14t15:00', '2026-12-14T15:60']) assert.equal(rem.dueOf({ at: bad }, T0).ok, false, bad);
 });
 
 test('#11608: add carries zoneAssumed for a zoneless time and not for a zoned one', () => {
@@ -61,6 +61,8 @@ test('#11608: add carries zoneAssumed for a zoneless time and not for a zoned on
 test('#11608: zoneOf names the offset at that moment, signed, and the zone when known', () => {
   const z = rem.zoneOf(T0);
   assert.match(z, /UTC[+-]\d{2}:\d{2}$/);
+  const name = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (name) assert.ok(z.startsWith(name + ', UTC'), z);
   const off = -new Date(T0).getTimezoneOffset();
   const sign = off < 0 ? '-' : '+';
   assert.ok(z.endsWith('UTC' + sign + String(Math.floor(Math.abs(off) / 60)).padStart(2, '0') + ':' + String(Math.abs(off) % 60).padStart(2, '0')), z);

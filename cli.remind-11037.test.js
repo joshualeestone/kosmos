@@ -154,8 +154,6 @@ test('kosmos remind: an unknown option is named; a word starting -- past -- or w
     assert.equal(JSON.parse(posts(hits)[0].body).text, '--5 more --soon');
   }));
 
-/* kosmos#11558: a reminder about one task belongs on the task (kosmos task wake --at, #8669), where the board shows it
-   and the task's holder is told; the help says so, and sends nothing. */
 test('#11608 kosmos remind <time with no zone> sends it as typed and says the zone the board read it in', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard((method, body) => (method === 'POST' ? { ...answerOk(method, body), zoneAssumed: 'America/Chicago, UTC-06:00' } : answerOk(method, body)), async (port, hits) => {
     const r = await runCli(['remind', '2026-12-14T15:00', 'check', 'PR 41'], envFor(port));
@@ -171,6 +169,8 @@ test('#11608 a reply with no zoneAssumed says nothing about a zone (the control)
     assert.doesNotMatch(r.out, /had no zone/);
   }));
 
+/* kosmos#11558: a reminder about one task belongs on the task (kosmos task wake --at, #8669), where the board shows it
+   and the task's holder is told; the help says so, and sends nothing. */
 test('#11558 kosmos remind --help points a reminder about one task at kosmos task wake --at', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard(answerOk, async (port, hits) => {
     const r = await runCli(['remind', '--help'], envFor(port));
