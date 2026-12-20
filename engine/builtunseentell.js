@@ -45,7 +45,7 @@ function pasteId(id) { return /^[A-Za-z0-9._-]{1,80}$/.test(id) && /[^.]/.test(i
 // A webhook's words are outside text (kosmos#1307): its task is named by number only.
 const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 
-/* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is the agent's answer "in use until that day":
+/* kosmos#11559: a timed wake still to come (kosmos task wake --at, #8669) is how this line asks an agent to answer "in use until that day":
    the wake tells the holder on that day, so this line does not ask before it. A wake on a pull request, branch or file
    names no day, and is not that answer. Only the agent that gave the date stops getting this line: it knows the date,
    and everyone else on the task still gets theirs. A wake the person set holds nobody's line. */
