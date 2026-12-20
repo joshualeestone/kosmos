@@ -49043,7 +49043,10 @@ function threadAtBottom(el) {
      drag a reader at the TOP to the bottom. Refusing to guess here removes
      that whole path. */
   if (!el.clientHeight) return false;
-  return (el.scrollHeight - el.scrollTop - el.clientHeight) <= THREAD_BOTTOM_SLACK;
+  if ((el.scrollHeight - el.scrollTop - el.clientHeight) <= THREAD_BOTTOM_SLACK) return true;
+  /* #11094: or where the page last put them, content having grown since with nothing having followed it yet. Every
+     question of whether a reader is at the newest message is asked here, so each of them knows this. */
+  return !!(el.__atOwnPin && el.__atOwnPin());
 }
 /* #6119: where a row's own WORDS start, as an offset in the thread: under its name line and its answers-line when it
    has them, else at the top of its bubble's content. The anchor holds this, not the row's top, because those lines
@@ -49235,8 +49238,7 @@ function setThread(el, html, key) {
   let anchor = null;
   if (showedList) {
     el.__heldTop = el.scrollTop;
-    /* #11094: or the page has just put them there and a picture has grown since, before the scroll event of that. */
-    el.__heldAtBottom = threadAtBottom(el) || !!(el.__atOwnPin && el.__atOwnPin());
+    el.__heldAtBottom = threadAtBottom(el);
     /* #1926: only when scrolled back -- a reader at the floor is pinned there and
        needs no anchor. Captured BEFORE the write, while the old rows are still on
        screen to measure. */
@@ -87761,7 +87763,7 @@ document.getElementById('pj-live-sw').addEventListener('click', (e) => {
   if (!b) return;
   const room = document.getElementById('pj-room'), work = b.dataset.live === '1', was = TLV_OPEN === PJ_CURRENT;
   if (work === was) return;
-  if (work) TLV_ROOM = { id: PJ_CURRENT, top: room.scrollTop, floor: room.scrollHeight - room.scrollTop - room.clientHeight <= THREAD_BOTTOM_SLACK };
+  if (work) TLV_ROOM = { id: PJ_CURRENT, top: room.scrollTop, floor: threadAtBottom(room) };
   TLV_OPEN = work ? PJ_CURRENT : null;
   if (!work) pjMarkSeen(PJ_CURRENT);
   paintTeamLive(pjById(PJ_CURRENT));
@@ -91702,7 +91704,7 @@ document.getElementById('pj-room').addEventListener('scroll', (e) => {
   const box = e.currentTarget;
   if (box.scrollTop <= PJ_WIN_NEAR_TOP) { PJ_WIN.selfReads = 0; pjWinEarlier(true); }
   // A scroll the page's own paint caused (a page landing, an anchor put back) is not the reader reaching the bottom.
-  else if (Date.now() - (PJ_WIN.paintedAt || 0) > 500 && box.clientHeight > 0 && (box.scrollHeight - box.scrollTop - box.clientHeight) <= THREAD_BOTTOM_SLACK) pjWinLetGoOfEarlier();
+  else if (Date.now() - (PJ_WIN.paintedAt || 0) > 500 && threadAtBottom(box)) pjWinLetGoOfEarlier();
 }, { passive: true });
 /* A reaction or a freed claim made HERE on a post in an earlier page: those pages are a snapshot (only the newest page
    is read again each poll), so the route's answer is written into the held row, or the next rebuild would draw the post
@@ -94791,8 +94793,7 @@ function paintThreadInto(box, html, hasRows, queryChanged, filtering) {
      about to be replaced. holdFloorOnResize keeps a flag for the resize case,
      but that one is learned from the async `scroll` event and can be a task
      behind; here we are standing in front of the thing, so we ask it. */
-  const onFloorBefore = box.clientHeight > 0
-    && ((box.scrollHeight - box.scrollTop - box.clientHeight) <= THREAD_BOTTOM_SLACK || !!(box.__atOwnPin && box.__atOwnPin()));   // #11094, as in setThread
+  const onFloorBefore = threadAtBottom(box);
   /* ⚠️ AND THE FLOOR ANSWER IS REMEMBERED WITH IT, for the same reason and it is
      the less obvious half. A note is SHORTER THAN THE VIEWPORT, so the fresh
      measurement on a note reads scrollHeight - 0 - clientHeight <= slack, which
@@ -95208,7 +95209,7 @@ function pjFitRoomPhone() {
      by render-room-scroll's keyboard arm). 96px still shows a couple of rows. */
   const fit = Math.max(96, Math.floor(visible - (r.top + window.scrollY) - between - compH));
   if (room.style.getPropertyValue('--pj-room-fit') === fit + 'px') return;
-  const atFloor = room.scrollHeight - room.scrollTop - room.clientHeight <= 8;
+  const atFloor = threadAtBottom(room) || room.scrollHeight - room.scrollTop - room.clientHeight <= 8;
   room.style.setProperty('--pj-room-fit', fit + 'px');
   if (atFloor) { room.scrollTop = room.scrollHeight; if (room.__notePin) room.__notePin(); }   // recorded for holdFloorOnResize (#11094)
 }
@@ -95342,7 +95343,7 @@ async function loadRoom() {
          newest row (browser run 2: measured on the archive, the reader read as on the newest row and the row they were
          on was dropped from the window, so Back had nothing to return to). */
       const offFloorNow = () => (typeof PJ_ARCH !== 'undefined' && pjArchShowing())
-        || (!!box0 && (box0.clientHeight <= 0 || (box0.scrollHeight - box0.scrollTop - box0.clientHeight) > THREAD_BOTTOM_SLACK));
+        || (!!box0 && !threadAtBottom(box0));
       const offFloor = offFloorNow();
       /* A reader off the newest row who already holds PJ_WIN_HOLD_MAX rows that new posts pushed in: this poll folds in
          nothing more and paints nothing, so they stay on their message (review 7: a reset threw them to the newest
@@ -95454,7 +95455,7 @@ async function loadRoom() {
      (a reader following the newest message is pinned to it by the paint, so nothing is restored for them). */
   /* Measured NOW, not read from the last repaint (__roomHeldAtBottom), which in a quiet room can be minutes old
      (review 1): a reader on the floor is pinned by the paint, and anchoring them would pull them off it. */
-  const onFloorNow = roomEl.clientHeight > 0 && (roomEl.scrollHeight - roomEl.scrollTop - roomEl.clientHeight) <= THREAD_BOTTOM_SLACK;
+  const onFloorNow = threadAtBottom(roomEl);
   // Every paint, not only a gap's: the window itself moves under a scrolled-up reader as new posts arrive (review 5).
   const anchor = !onFloorNow ? threadAnchor(roomEl) : null;
   roomEl.__lastBody = body;
@@ -95564,8 +95565,7 @@ async function pjPostSend(attachment) {
   }
   /* Is the reader on the room's floor? Asked BEFORE anything changes height (the box refilling, a taller verdict pill),
      because afterwards the floor has already moved away from them. */
-  const onFloor = () => !!(roomEl && roomEl.clientHeight > 0
-    && (roomEl.scrollHeight - roomEl.scrollTop - roomEl.clientHeight) <= THREAD_BOTTOM_SLACK);
+  const onFloor = () => !!roomEl && threadAtBottom(roomEl);
   /* `keepFloor`: a reader who was on the floor stays there (the #1037 rule, for a change paintRoom does not count as new
      posts: the pending row turning into its taller verdict). Once more after layout settles, unless they moved. */
   const repaintPending = (keepFloor) => {

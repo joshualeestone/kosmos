@@ -20,7 +20,8 @@
  *   - a project room (#pj-room, real pjRoomRow rows painted by paintThreadInto) holds a reader back in it the same way,
  *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743);
  *   - a reader who opens the room's archive before its pictures load is at its newest message once they have, also when the
- *     archive arrived while the room was hidden.
+ *     archive arrived while the room was hidden;
+ *   - the room's own poll (loadRoom) bringing a post as content grows leaves a reader at the newest post.
  * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
  *
  * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
@@ -274,6 +275,33 @@ const srv = http.createServer((req, res) => {
           return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), scrolls: t.scrollHeight > t.clientHeight + 500, shown: imgs.filter((im) => im.complete && im.naturalHeight).length, pictures: imgs.length }; });
         chk(away.back && away.hidden && away.painted && shown.scrolls && shown.pictures === 9, 'CONTROL ' + tag + ': a reader back in the conversation, and the archive arrived while the room was hidden, read from ' + from, JSON.stringify([away, shown]));
         chk(shown.gap <= 4, '#11094 ' + tag + ': an archive that arrived while the room was hidden is at its newest message when shown, read from ' + from, JSON.stringify(shown));
+      }
+
+      // The room's own poll (loadRoom), which asks by itself whether the reader is at the newest post: a post arrives and
+      // content grows just before its paint. CONTROL: the reader scrolled up in that moment.
+      for (const up of [0, 200]) {
+        const polled = await page.evaluate(async ([by, wait]) => {
+          if (pjArchShowing()) pjArchClose(true);
+          const t = document.getElementById('pj-room');
+          window.__live = window.__live || Array.from({ length: 30 }, (_, i) => Object.assign(window.__msg(600 + i, 0), { kind: 'post', key: 'k' + i }));
+          window.pjWinRead = async () => ({ ok: true, rows: window.__live.slice(), unanswered: [], olderCount: 0, olderCursor: null, archivedCount: 0, archiveMarker: null });
+          await loadRoom(); pinToBottom(t);
+          await new Promise((r) => setTimeout(r, wait));
+          const n = window.__live.length; window.__live.push(Object.assign(window.__msg(600 + n, 0), { kind: 'post', key: 'k' + n }));
+          const merge = window.pjWinMerge; let grew = 0;
+          window.pjWinMerge = (...a) => {
+            const h = t.scrollHeight; const row = [...t.querySelectorAll('[data-mid]')].pop(); const d = document.createElement('div');
+            row.style.alignItems = 'flex-start'; d.style.cssText = 'height:343px;width:1px'; row.appendChild(d); grew = t.scrollHeight - h;
+            if (by) t.scrollTop -= by;
+            return merge(...a);
+          };
+          await loadRoom(); window.pjWinMerge = merge;
+          await new Promise((r) => setTimeout(r, wait));
+          return { grew, landed: !!t.querySelector('[data-mid="M' + (600 + n) + '"]'), gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), following: t.__wasOnFloor };
+        }, [up, 200]);
+        const set = polled.grew > 100 && polled.landed;
+        if (up) chk(set && polled.gap >= up && polled.following === false, 'CONTROL ' + tag + ': in the room, a reader who scrolls up as a poll lands is not taken to the newest post', JSON.stringify(polled));
+        else chk(set && polled.gap <= 4 && polled.following === true, '#11094 ' + tag + ': in the room, content growing as a poll brings a post leaves the reader at the newest post', JSON.stringify(polled));
       }
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
       await page.close();
