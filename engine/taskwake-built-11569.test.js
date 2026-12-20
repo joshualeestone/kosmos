@@ -160,6 +160,21 @@ test('#11569 checks reported met, or unmet and moved, are not counted as open', 
   assert.match(wake(), /You marked it built \([^)]+\), so this is about why the wake was set, not about doing the work again\./);
 });
 
+test('#11569 one holder, a colleague\'s mark: the plain marked sentence, without the idle nudge\'s promise', () => {
+  const p = projects.create({ name: 'Single' });
+  for (const a of ['ann', 'bo']) projects.addAgent(p.id, a);
+  const t = tasks.create(p.id, { sentence: 'Pack the samples', who: 'ann' });
+  tasks.setBuilt(p.id, t.number, { by: 'bo', note: 'packed mine' });
+  tasks.setWake(p.id, t.number, { kind: 'at', at: Date.now() + 1000 }, { by: 'ann' });
+  tasks.saveWakeMet(p.id, t.number, tasks.byNumber(only(p)[0], t.number).wake.setAt, { at: new Date().toISOString(), words: 'the time came' });
+  const part = nudge.openParts('ann', only(p)).find((x) => x.n === t.number);
+  assert.ok(part && part.marked && !part.marked.shared, 'fixture: one holder, so not the shared wording');
+  const text = told(p).text;
+  assert.match(text, /It is already marked built by bo, but that mark does not cover your own part\. If your part is done too, mark it yourself \(kosmos task built /);
+  assert.doesNotMatch(text, /stops nudging/);
+  assert.ok(nudge.nudgeText(part).includes('mark it yourself and Kosmos stops nudging you about it'), 'CONTROL: the idle nudge keeps its promise');
+});
+
 test('#11569 a record the mark facts cannot read drops only the sentence, never the reminder', () => {
   const { p, n } = shared('Broken', { mark: 'bo' });
   const item = taskwake.owed(only(p)).find((x) => x.n === n);
