@@ -156,3 +156,39 @@ test('CONTROL: without reauthSignedOut, a signed-out folder is refused as before
   assert.equal(r.ok, false);
   assert.match(r.because, /no readable sign-in/);
 });
+
+/* promoteReauth's exclusive arm, on its own: the up-front check in the exit handler normally stops a raced folder first,
+   so these reach the step that would otherwise replace the file. */
+function staged(name, email) {
+  const dir = signedOutFolder(name);
+  fs.writeFileSync(nodePath.join(dir, 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: idToken(email) } }));
+  return dir;
+}
+const epermLink = () => { const e = new Error('no hard links here'); e.code = 'EPERM'; throw e; };
+for (const [how, opts] of [['a hard link', {}], ['an exclusive copy (a disk without hard links)', { link: epermLink }]]) {
+  test(`exclusive promote by ${how} never replaces an auth.json already in the folder`, () => {
+    const src = staged('.codex-stage-a' + Object.keys(opts).length, 'new@example.com');
+    const dst = staged('.codex-live-a' + Object.keys(opts).length, 'there@example.com');
+    const before = authBytes(dst);
+    const r = openai.promoteReauth(src, dst, { exclusive: true, ...opts });
+    assert.equal(r.ok, false);
+    assert.match(r.because, /signed in another way meanwhile/);
+    assert.equal(authBytes(dst), before, 'the sign-in already there is byte for byte as it was');
+  });
+  test(`CONTROL: exclusive promote by ${how} puts the sign-in into an empty folder and takes it out of staging`, () => {
+    const src = staged('.codex-stage-b' + Object.keys(opts).length, 'new@example.com');
+    const dst = signedOutFolder('.codex-live-b' + Object.keys(opts).length);
+    const bytes = authBytes(src);
+    const r = openai.promoteReauth(src, dst, { exclusive: true, ...opts });
+    assert.equal(r.ok, true, r.because);
+    assert.equal(authBytes(dst), bytes);
+    assert.equal(authBytes(src), null, 'the staging copy is gone');
+  });
+}
+test('CONTROL: the ordinary promote still replaces the live sign-in (a reauth of the same account)', () => {
+  const src = staged('.codex-stage-c', 'same@example.com');
+  const dst = staged('.codex-live-c', 'same@example.com');
+  const bytes = authBytes(src);
+  assert.equal(openai.promoteReauth(src, dst).ok, true);
+  assert.equal(authBytes(dst), bytes);
+});

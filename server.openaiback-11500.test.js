@@ -140,3 +140,15 @@ test('CONTROL: a folder the OpenAI list never looks in is not called signed out,
     assert.equal(lastStartArgs.reauthSignedOut, false, dir);
   }
 });
+
+test('a folder its agents name through a link to the home is signed in to under the home\'s own spelling', async () => {
+  const link = path.join(SANDBOX, 'homelink');
+  try { fs.symlinkSync(HOME, link, 'dir'); } catch (e) { if (process.platform === 'win32') return; throw e; }
+  fs.mkdirSync(path.join(HOME, '.codex-sym'), { recursive: true });
+  const named = path.join(link, '.codex-sym');
+  agentOn('sym', named);
+  const r = await signIn(named);
+  assert.equal(r.status, 200);
+  assert.equal(lastStartArgs.reauthSignedOut, true, 'the walk finds it under the home');
+  assert.equal(lastStartArgs.reauthDir, path.join(HOME, '.codex-sym'), 'and the driver is handed the home\'s spelling, which it accepts');
+});

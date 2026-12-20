@@ -19427,7 +19427,8 @@ const server = http.createServer(async (req, res) => {
           if (!listedNow.some((a) => a && a.dir && soa.samePlace(a.dir) === here)) {
             const walk = unlistedAccountsNow({ openai: listedNow }, 'openai');
             const gone = walk.rows.find((r) => r.provider === 'openai' && r.signedOut && soa.samePlace(r.dir) === here);
-            if (gone) { reauthDir = path.resolve(gone.dir); reauthSignedOut = true; }
+            /* The walk found it right under the home (realpath); the driver checks that by spelling, so it gets the home's. */
+            if (gone) { reauthDir = path.join(path.resolve(accounts.homeDir()), path.basename(path.resolve(gone.dir))); reauthSignedOut = true; }
           }
         }
         const out = openaiAccounts.startChatgptLogin({
