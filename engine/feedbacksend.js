@@ -698,6 +698,11 @@ function flushChangedDay(st, d, t) {
     // when it answers: within a minute of it, whatever the record's hash says, nothing is sent again (review 3).
     if (st.sentAt != null && t - st.sentAt >= 0 && t - st.sentAt < RETRY_MIN_MS) return;
     if ((st.pending || []).some((x) => x.date === st.sent)) return;   // kosmos#8900 review 2: queued, so the drain sends it
+    // kosmos#11560: a withdrawal of the day being left goes on the queue, which is retried, not on this one try.
+    if (st.withdrawn === st.sent) {
+      let q; try { q = queueCorrection(st.sent, t); } catch { q = { ok: false }; }
+      if (q && q.ok) { write((cur) => (cur.withdrawn === st.sent ? { withdrawn: null } : null)); return; }
+    }
     const body = feedback.readBody(st.sent);
     if (body != null && bodyHash(body) !== st.sentHash) maybeSend(st.sent);
   } catch { /* best effort */ }
@@ -718,6 +723,8 @@ const RETRY_MIN_MS = 60 * 1000;
    send instead of RESEND_MIN_MS, in sendNow and on the hourly check alike: the team's copy still holds the line, and
    withdrawing line after line (or a write and a withdraw in a loop) still cannot send more than one report per window. */
 const WITHDRAW_MIN_MS = 10 * 60 * 1000;
+/* It is the day's floor while the mark stands, so other changes made meanwhile go out on it too: still one report per
+   window at most. */
 function withdrawFloor(st, d, withdrawing) { return withdrawing || (st && st.withdrawn === d) ? WITHDRAW_MIN_MS : RESEND_MIN_MS; }
 /* After a delivery of `d` at `t`: record what was delivered, and end the withdrawal only when the report on disk is
    still the one delivered (a withdrawal made while it was in flight stays pending). */
@@ -779,11 +786,12 @@ function sendNow(date, now, o) {
       const t = Number.isFinite(now) ? now : Date.now();
       const st = read();
       if (!st.ok) return done('unreadable');
+      const withdrawing = !!(o && o.withdrawn === true);
+      // kosmos#11560: recorded even with sending off, so switching it back on sends the withdrawal after the short wait.
+      if (withdrawing && st.withdrawn !== d && feedback.readBody(d) != null && !write({ withdrawn: d }).ok) return done('unsent');
       if (!st.on) return done('off');
       const body = feedback.readBody(d);
       if (body == null) return done('none');
-      const withdrawing = !!(o && o.withdrawn === true);
-      if (withdrawing && st.withdrawn !== d && !write({ withdrawn: d }).ok) return done('unsent');
       if (!sender && sandboxed() && !loopback(endpoint())) return done('blocked');
       const h = bodyHash(body);
       const age = st.sentAt == null ? Infinity : t - st.sentAt;
@@ -872,14 +880,15 @@ const WITHDRAW_MESSAGES = Object.freeze({
 });
 function withdrawMessage(state) { return WITHDRAW_MESSAGES[state] || WITHDRAW_MESSAGES.none; }
 /* kosmos#11560: said after every withdrawal, whatever was sent: the verb reaches the two copies of the report, nothing else. */
-const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a copy the team downloaded, a card, a summary) is not changed by this.';
+const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a copy the team downloaded, a card, a summary) is not changed by this. Only that one line was taken out: if the point went on over more lines, withdraw each of them too (kosmos feedback show lists the report).';
 /* kosmos#8896, #8900: after a note on an EARLIER day's report, queue that day to be sent once more (drainCorrections,
    on the board's hourly check) and say what will happen. One function, so the sentence can never promise a send that
    was not queued. `date` is the day the note was added to. Never throws. */
 function noteEarlierDay(date, now) { return earlierDay(date, now, 'Added the note to', 'note'); }
 /* kosmos#11560: the same, after `kosmos feedback withdraw` on an earlier day. */
-function withdrawEarlierDay(date, now) { return earlierDay(date, now, 'Withdrew the line from', 'change', 'If a copy of that day\'s report already reached the Kosmos team, it still has the line.'); }
-function earlierDay(date, now, lead, thing, still) {
+function withdrawEarlierDay(date, now) { return earlierDay(date, now, 'Withdrew the line from', 'change', 'If a copy of that day\'s report already reached the Kosmos team, it still has the line.',
+  'Until it goes, the copy they have of that day may still have the line.'); }
+function earlierDay(date, now, lead, thing, still, until) {
   const head = lead + ' your report of ' + date + ', on this computer. ';
   const end = still ? ' ' + still : '';   // kosmos#11560: a withdrawal that will not be sent says a sent copy keeps the line
   let st;
@@ -894,7 +903,7 @@ function earlierDay(date, now, lead, thing, still) {
   if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this ' + thing + ' stays on this computer.' + end;
   if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this ' + thing + ' stays on this computer.';
   if (!q || !q.ok) return head + 'Kosmos could not record it to be sent, so this ' + thing + ' stays on this computer.' + end;
-  return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (tried up to three times; switching sending off cancels it), with home paths and the names and keys Kosmos recognises taken out first.';
+  return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (tried up to three times; switching sending off cancels it), with home paths and the names and keys Kosmos recognises taken out first.' + (until ? ' ' + until : '');
 }
 
 /* Test hooks. Production never calls these. */

@@ -38,7 +38,7 @@ test('withdraw takes the one line out of today\'s report, says so, and says what
   const r = await run(['feedback', 'withdraw', 'the client', 'name'], h);
   assert.equal(r.code, 0, r.both);
   assert.match(r.out, /^\s*Withdrew the line from today's product-feedback report/, r.out);
-  assert.match(r.out, /a card, a summary\) is not changed by this\.\n$/);
+  assert.match(r.out, /a card, a summary\) is not changed by this\. Only that one line was taken out: if the point went on over more lines, withdraw each of them too \(kosmos feedback show lists the report\)\.\n$/);
   assert.doesNotMatch(r.out, /SAVED/, 'the save line is the CLI\'s, not the person\'s');
   const show = (await run(['feedback', 'show'], h)).out;
   assert.doesNotMatch(show, /client name/);
