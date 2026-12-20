@@ -19414,11 +19414,28 @@ const server = http.createServer(async (req, res) => {
         // real chatgpt account on this computer (an arbitrary path, or an api-key
         // account, is refused), so passing it straight through from the body is
         // safe; a failed reauth cannot touch the live account.
+        let reauthDir = typeof body.reauthDir === 'string' && body.reauthDir ? body.reauthDir : undefined;
+        let reauthSignedOut = false;
+        /* kosmos#11500: `codex logout` takes an account off the list while its agents still name its folder. One the
+           accounts walk shows as signed out may be signed in to again, in its agents' own folder: the same walk as
+           GET /api/accounts, so a row the page draws is exactly one this accepts. Any other unknown folder is refused
+           by reauthTarget as before. */
+        if (reauthDir) {
+          const listedNow = openaiAccounts.list();
+          const soa = require('./engine/signedoutaccounts');
+          const here = soa.samePlace(path.resolve(reauthDir));
+          if (!listedNow.some((a) => a && a.dir && soa.samePlace(a.dir) === here)) {
+            const walk = unlistedAccountsNow({ openai: listedNow }, 'openai');
+            const gone = walk.rows.find((r) => r.provider === 'openai' && r.signedOut && soa.samePlace(r.dir) === here);
+            if (gone) { reauthDir = path.resolve(gone.dir); reauthSignedOut = true; }
+          }
+        }
         const out = openaiAccounts.startChatgptLogin({
           label: body.label,
           mode: body.mode,
           codexBin: resolved.bin,
-          reauthDir: typeof body.reauthDir === 'string' && body.reauthDir ? body.reauthDir : undefined,
+          reauthDir,
+          reauthSignedOut,
           inUse: accountFolderInUse('codex'),   // kosmos#11414
         });
         if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }

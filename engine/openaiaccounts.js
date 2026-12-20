@@ -67,6 +67,10 @@ function defaultDir() {
 function authFile(dir) {
   return path.join(path.resolve(String(dir || '')), 'auth.json');
 }
+/* kosmos#11500: whether the folder holds an auth.json. True or false when that could be told, null when it could not. */
+function authPresent(dir) {
+  try { fs.lstatSync(authFile(dir)); return true; } catch (e) { return e && e.code === 'ENOENT' ? false : null; }
+}
 
 /**
  * #2095: the human-chosen display NAME, kept in a small sidecar file INSIDE the
@@ -959,12 +963,20 @@ function maybeOpenChatgptDevicePage(session, platform) {
  * so the reauth can refuse a sign-in that lands a DIFFERENT account (a swap, not
  * a refresh). An api-key account is refused: it is not reauthable via this flow,
  * the same line the UI draws (api-key rows switch by remove-and-re-add). */
-function reauthTarget(dir) {
+function reauthTarget(dir, { signedOut = false } = {}) {
   const home = path.resolve(homeDir());
   const clean = path.resolve(String(dir == null ? '' : dir));
   const base = path.basename(clean);
   if (path.dirname(clean) !== home || !(base === '.codex' || base.startsWith('.codex-'))) {
     return { error: 'that is not an OpenAI account on this computer' };
+  }
+  /* kosmos#11500: a folder its agents still name after `codex logout` took its auth.json. There is no identity left to
+     match, so the new sign-in is taken as it comes, into that folder (the caller has checked the folder is signed out
+     and used by an agent). The main folder is not one: it has its own rules. */
+  if (signedOut) {
+    if (base === '.codex') return { error: 'that is not an OpenAI account on this computer' };
+    if (authPresent(clean) !== false) return { error: 'that account is not signed out, so it was left unchanged' };
+    return { dir: clean, isDefault: false, expectEmail: null, signedOut: true };
   }
   const who = identityOf(clean);
   if (!who) return { error: 'that account has no readable sign-in to refresh' };
@@ -1021,7 +1033,7 @@ function promoteReauth(stagingDir, liveDir) {
  * @param {{label?:string, mode?:string, codexBin:string, reauthDir?:string, platform?:string, inUse?:(dir:string)=>boolean}} args  inUse: see nextWorkDir
  * @returns {{ok:true, sessionId:string, mode:string} | {ok:false, because:string}}
  */
-function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse } = {}) {
+function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut = false, platform, inUse } = {}) {
   const bin = String(codexBin || '');
   if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
   const m = chatgptLoginMode(mode, platform || process.platform);
@@ -1033,7 +1045,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse }
   // duplicate it (#1492). Reuses the fresh-dir + anti-litter machinery unchanged.
   let reauth = null;
   if (reauthDir != null && String(reauthDir) !== '') {
-    reauth = reauthTarget(reauthDir);
+    reauth = reauthTarget(reauthDir, { signedOut: reauthSignedOut === true });
     if (reauth.error) return { ok: false, because: reauth.error };
     // Refuse a second concurrent reauth of the SAME account (the guard pattern
     // resolveFreshChatgptDir already uses for a labelled dir). Allowing it is not
@@ -1062,7 +1074,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse }
     return { ok: false, because: 'we could not start the OpenAI sign-in' };
   }
   const sessionId = crypto.randomBytes(16).toString('hex');
-  const session = { id: sessionId, child, dir: spot.dir, label: reauth ? null : label, madeDir: spot.madeDir, mode: m, state: 'starting', buf: '', account: null, error: null, timer: null, forceKillTimer: null, exited: false, reaped: false, reauthDir: reauth ? reauth.dir : null, reauthReleased: false, holdFreed: false, reauthIsDefault: reauth ? reauth.isDefault : false, expectEmail: reauth ? reauth.expectEmail : null };
+  const session = { id: sessionId, child, dir: spot.dir, label: reauth ? null : label, madeDir: spot.madeDir, mode: m, state: 'starting', buf: '', account: null, error: null, timer: null, forceKillTimer: null, exited: false, reaped: false, reauthDir: reauth ? reauth.dir : null, reauthReleased: false, holdFreed: false, reauthIsDefault: reauth ? reauth.isDefault : false, expectEmail: reauth ? reauth.expectEmail : null, signedOutDir: !!(reauth && reauth.signedOut) };
   chatgptSessions.set(sessionId, session);
   // Anti-litter a sign-in that did NOT land a subscription account:
   //   - a dir WE created -> remove it whole;
@@ -1138,11 +1150,17 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, platform, inUse }
           // over the live one. An `&&` chain that promotes on the else would fail OPEN
           // exactly when identity is unreadable -- the worst case. (reauthTarget already
           // refuses an emailless live account, so a null here is the new sign-in.)
-          if (!(session.expectEmail && newEmail && newEmail === session.expectEmail)) {
+          if (session.signedOutDir && !(newEmail && got.authMode === 'chatgpt')) {
+            session.error = 'we could not read that sign-in, so this account was left unchanged';
+          } else if (session.signedOutDir && authPresent(session.reauthDir) !== false) {
+            session.error = 'this account was signed in another way meanwhile, so it was left unchanged';
+          } else if (!session.signedOutDir && !(session.expectEmail && newEmail && newEmail === session.expectEmail)) {
             session.error = (session.expectEmail && newEmail)
               ? 'that sign-in was for a different account, so this account was left unchanged'
               : 'we could not confirm that sign-in is the same account, so this account was left unchanged';
           } else {
+            // kosmos#11500: a signed-out folder may have been deleted since; its agents still name that path.
+            if (session.signedOutDir) { try { fs.mkdirSync(session.reauthDir, { recursive: true }); } catch { /* the promote below says it failed */ } }
             const promoted = promoteReauth(session.dir, session.reauthDir);
             if (!promoted.ok) {
               session.error = promoted.because;
