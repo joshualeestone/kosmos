@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.67",
+  "lastProd": "0.8.68",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6206,7 +6206,11 @@
       "icon": "swarm",
       "rank": 1,
       "since": "0.8.68",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.68",
+      "shipped": {
+        "mac": "0.8.68"
+      }
     },
     {
       "title": "See how long a question has waited",
@@ -6214,10 +6218,14 @@
       "icon": "tasks",
       "rank": 2,
       "since": "0.8.68",
-      "status": "pending",
+      "status": "shown",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shownIn": "0.8.68",
+      "shipped": {
+        "mac": "0.8.68"
+      }
     }
   ],
   "lastProdWin": "0.8.67",
