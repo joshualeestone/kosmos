@@ -10,19 +10,23 @@
  *   - the deadline passes (60 s): said with what the last ask got.
  */
 const SLOWEST_MS = 60000;
+const ASK_MS = 10000;   // one ask: long enough for a slow board's status, short enough that a stalled one is asked again
 
-async function boardUp(srv, port, { withinMs = SLOWEST_MS, everyMs = 100 } = {}) {
+async function boardUp(srv, port, { withinMs = SLOWEST_MS, askMs = ASK_MS, everyMs = 100 } = {}) {
   const url = `http://127.0.0.1:${port}/api/status`;
   const until = Date.now() + withinMs;
   let failed = null;
   let last = 'it was never asked';
   const onError = (e) => { failed = e; };
   srv.once('error', onError);
+  const ended = new AbortController();   // an ask still waiting when the board ends is dropped then
+  const onExit = () => ended.abort();
+  srv.once('exit', onExit);
   const gone = () => failed || srv.exitCode !== null || srv.signalCode !== null;
   try {
     while (Date.now() < until && !gone()) {
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, until - Date.now())) });
+        const res = await fetch(url, { signal: AbortSignal.any([ended.signal, AbortSignal.timeout(Math.max(1, Math.min(askMs, until - Date.now())))]) });
         await res.arrayBuffer();   // read, so the connection is not left open
         /* Looked at again after the answer: another process can hold the port this board failed to take. That is seen
            only once the board has ended; a stranger that answers while it is still starting is taken for it. */
@@ -38,7 +42,7 @@ async function boardUp(srv, port, { withinMs = SLOWEST_MS, everyMs = 100 } = {})
   } catch (e) {
     srv.kill();
     throw e;
-  } finally { srv.removeListener('error', onError); }
+  } finally { srv.removeListener('error', onError); srv.removeListener('exit', onExit); }
 }
 
 module.exports = { boardUp };

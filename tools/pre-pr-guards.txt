@@ -1,5 +1,6 @@
 # kosmos#9486: the tests that sweep the repository, so a change anywhere can redden them. tools/pre-pr.sh runs these
 # before a PR, with the tests of what the branch changed. A repo-sweep test that reddened a PR and is not here: add it.
+browser-checks-board-up-11590.test.js
 browser-checks-file-console-9161.test.js
 browser-checks-indexed.test.js
 browser-checks-quarantine-guard.test.js
