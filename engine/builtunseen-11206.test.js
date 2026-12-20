@@ -349,6 +349,10 @@ test('#11559: the line says how to give a date, for one task and for several, an
   const ps = project(); const q = built(ps);
   tasks.setWake(ps, q, { kind: 'pr', repo: 'octo/hello', number: 13 }, { person: true });
   assert.ok(!run(ps)[0].text.includes('task wake'), 'the person set its wake; an agent cannot change it');
+  const pm = project(); const z = built(pm);
+  tasks.setWake(pm, z, { kind: 'pr', repo: 'octo/hello', number: 14 }, { person: true });
+  patch(pm, z, { wakeMet: { at: ago(1), words: 'it merged' } });
+  assert.ok(!run(pm)[0].text.includes('task wake'), 'met, but still the person\'s: setWake refuses an agent');
   assert.ok(!bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, waits: true }, { n: 4, sentence: 'y', days: 20, waits: true }] }).includes('task wake'), 'several, all waiting');
   const rv = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, review: true, askPerson: true }] });
   assert.ok(!rv.includes('task wake'), rv);

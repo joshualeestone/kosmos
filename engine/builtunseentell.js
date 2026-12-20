@@ -92,7 +92,7 @@ function owed(projects, now = Date.now(), o = {}) {
         if (!mine.has(who)) mine.set(who, []);
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
           review: who !== builder, askPerson: shared,
-          waits: !!(t.wake && !t.wakeMet) });   // a task holds one wake: a date would replace what it already waits for (or the person's)
+          waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)) });   // a task holds one wake: a date would replace what it already waits for (or the person's)
       }
     }
     for (const [who, list] of mine) {
