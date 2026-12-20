@@ -233,11 +233,7 @@ struct NewAgentView: View {
     private func choose(_ kind: NewAgent.Kind) {
         fromMarket = false
         // kosmos#11471: an imported file's words are not a hand-built agent's or a swarm's.
-        if fromImport {
-            fromImport = false
-            draft.name = ""; draft.label = ""; draft.ownWords = ""; draft.jobWords = ""; draft.ownFull = false
-            draft.roleKey = nil; providerTouched = false; pickGoneWhy = nil; settlePicker()
-        }
+        dropImported()
         if kind == .team {
             draft.kind = .single   // a team is never a swarm; only its model is read from the draft
             // kosmos#11471: a single agent the store opened here is not a team to build; Build my own team starts on the list.
@@ -1487,6 +1483,7 @@ extension NewAgentView {
     }
 
     fileprivate func startMarketTeam(_ key: String) {
+        dropImported()   // kosmos#11584: a team is not made under an imported file's name or provider
         draft.kind = .single   // a team is never a swarm; only its model is read from the draft
         fromMarket = true
         // Review 1: as the team list's own guard, a team already started keeps its screen (and its Try again): the person
@@ -1524,6 +1521,15 @@ extension NewAgentView {
                 Text(Market.Words.empty).foregroundColor(Palette.secondary)
             }
         }
+    }
+
+    /// kosmos#11471, #11584: leaving an import for a role, a team or the chooser drops what the file filled in, and its
+    /// provider stops counting as the person's own pick (Set up's picker settles it again).
+    private func dropImported() {
+        guard fromImport else { return }
+        fromImport = false
+        NewAgent.dropImported(&draft)
+        providerTouched = false; pickGoneWhy = nil; settlePicker()
     }
 
     /// An imported file is the person describing the agent themselves, as the desktop's finishImport: Describe it
@@ -1590,12 +1596,7 @@ extension NewAgentView {
     fileprivate func addMarketAgent(_ item: Market.Item) {
         if item.kind == .role {
             fromMarket = false
-            // An imported file's words, if the person imported one and came back, are not this role's.
-            if fromImport {
-                fromImport = false
-                draft.name = ""; draft.label = ""; draft.ownWords = ""; draft.jobWords = ""; draft.ownFull = false
-                providerTouched = false; pickGoneWhy = nil; settlePicker()
-            }
+            dropImported()   // an imported file's words, if the person imported one and came back, are not this role's
             draft.kind = .single
             draft.roleKey = item.createKey
             fillLabel()

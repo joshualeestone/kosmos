@@ -182,6 +182,12 @@ enum NewAgent {
         var photo: Data?                // a chosen picture, fitted (AgentPicture.fit); nil for the generated mark
     }
 
+    /// kosmos#11584: what an imported file filled in (useImported), dropped when the person goes on to anything else from
+    /// the store: a role, a team, or the chooser. The model, helpers and spending cap are the person's own and stay.
+    static func dropImported(_ d: inout Draft) {
+        d.name = ""; d.label = ""; d.ownWords = ""; d.jobWords = ""; d.ownFull = false; d.roleKey = nil
+    }
+
     // The example the editor starts from: the template, with the name it does not know yet read as the desktop reads it.
     static let unnamed = "your agent"
     static func ownExample(_ c: Catalogue) -> String { (c.own?.instructions ?? "").replacingOccurrences(of: "{{NAME}}", with: unnamed) }
