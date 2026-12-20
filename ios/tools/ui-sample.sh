@@ -941,13 +941,14 @@ EOF
   fi
 fi
 # kosmos#7609: on a red run too: each flake's first-try words, a warning on the run, and a test's own UI-NOTE lines (the log is deleted with the run).
+# kosmos#9726: a flake's words are cut only at 2000: on a green run this line is all that is left of them, and A11yScroll's end with its events.
 flaky_report() {
   grep -h 'UI-NOTE' "$log" | sort -u | cut -c1-200
   [ -n "$relaunch_passed" ] && printf '%s\n' "$relaunch_passed" | sed 's/^/RELAUNCHED /; s/$/: the app did not launch, then it passed on a new simulator (kosmos#10478)/'
   [ -n "$flaky" ] || return 0
   [ -n "${GITHUB_ACTIONS:-}" ] && echo "::warning title=ui-sample::FLAKY, failed once: $(printf '%s' "$flaky" | paste -sd ' ' -)"
   printf '%s\n' "$flaky" | while IFS= read -r t; do
-    echo "FLAKY $t: $(grep -m1 -F "error: -[KosmosUITests.${t%%.*} ${t##*.}]" "$log" | sed 's/.*\] : //' | cut -c1-200)"
+    echo "FLAKY $t: $(grep -m1 -F "error: -[KosmosUITests.${t%%.*} ${t##*.}]" "$log" | sed 's/.*\] : //' | cut -c1-2000)"
   done
 }
 # kosmos#8221 slice 14: a test stopped at its time limit (the UIKit list, both arms) prints "exceeded execution time allowance", never "failed"
