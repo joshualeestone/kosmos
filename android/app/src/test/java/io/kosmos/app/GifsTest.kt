@@ -407,6 +407,13 @@ class GifsTest {
         job.join()
     }
 
+    @Test fun anUnsureRoomGifIsNotToldToSendAgain() = runBlocking {
+        val p = RoomsPoller({ BoardReply(0, null) }, { "tok" }, sleep = { yield() })
+        p.macIs(mac)
+        p.submit(mac, "website", "GIF: w (Powered by GIPHY)", listOf("f00d"))
+        assertEquals("it may be in the room already: the desktop adds no ending", Rooms.unsureLine, p.boxes.value["website"]?.line)
+    }
+
     @Test fun theRoomPostsTheCopyAsAnAttachmentAndNeverPutsItsLineInTheBox() = runBlocking {
         val gate = CompletableDeferred<BoardReply>()
         val asked = mutableListOf<BoardRequest>()
