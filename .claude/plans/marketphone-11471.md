@@ -87,6 +87,13 @@ main once that branch merges.
   The title is drawn by the app as the bar's centre item, in the ink colour, by marketBarTitle (New agent, a category,
   Import; Mona Lisa m17015): in run 50555274785 the system's own inline title came out near-white on the light bar at
   the foot of the page. navigationTitle stays, for the back button and to name the bar.
+  Drawing it in Palette.primary alone did not fix it: run 50589315182's ink title came out as Palette.primary's dark
+  half, exactly 0xf5f5f4, and the system's title in run 50555274785 was pure white. The bar takes the other look from
+  what scrolls under it (Mona Lisa m17052, measured from those pixels). So the title's colour is resolved from the
+  page's own colorScheme, read outside the toolbar, and handed to the bar as a fixed colour. A cover in the page colour
+  was ruled out by the same pixels (a cover cannot be brighter than the bar, and foot-dark's title shows).
+  Weakest premise: why the bar flips (the dark Featured banner beneath it) is a guess; the colour match is measured.
+  Cancel, in the same bar, is looked at in the next run's pictures.
 - ios/KosmosUITests/MarketplaceUITests: five screens (the fifth is the Teams page's foot), light and dark, from a DEBUG sample that reads the repo's own
   layout and art from disk (KOSMOS_SAMPLE_MARKET_DIR). Nothing is bundled into the app. It checks that the page's title is in
   the top bar on the row of Cancel or Back (Teams, Single agents, Finance), that the caution sits above Add, that Add opens Set up your agent, and that Import existing agent sits under Build my own team. Its screenshots are the design shots for Splinter.

@@ -33,20 +33,30 @@ final class MarketArtStore: ObservableObject {
     }
 }
 
-// Mona Lisa (m17015): a marketplace screen's title is drawn as the bar's centre item, in the ink colour, so the system
-// never recolours it. Run 50555274785 drew the system's inline title near-white on the light bar after a scroll.
-// navigationTitle is kept for the back button and to name the bar for VoiceOver and the UI tests.
-extension View {
-    func marketBarTitle(_ title: String) -> some View {
-        navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {
+// Mona Lisa (m17015, m17052): a marketplace screen's title is drawn as the bar's centre item, in the ink of the page's
+// own look. The bar can take the other look from what scrolls under it: at the light store's foot, run 50589315182 drew
+// Palette.primary's dark half (0xf5f5f4) and run 50555274785 the system's white. So the colour is resolved from the
+// page's colorScheme, read outside the toolbar, and handed to the bar as a fixed colour. MarketplaceUITests'
+// assertTitleInk is the check on this. navigationTitle is kept for the back button and to name the bar.
+private struct MarketBarTitle: ViewModifier {
+    let title: String
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let ink = UIColor(Palette.primary).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light))
+        return content.navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar {
             if !title.isEmpty {
                 ToolbarItem(placement: .principal) {
-                    Text(title).font(.headline).foregroundColor(Palette.primary).lineLimit(1)
+                    Text(title).font(.headline).foregroundColor(Color(ink)).lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
         }
     }
+}
+
+extension View {
+    func marketBarTitle(_ title: String) -> some View { modifier(MarketBarTitle(title: title)) }
 }
 
 enum MarketLooks {
