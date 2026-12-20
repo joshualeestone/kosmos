@@ -20,7 +20,8 @@ Left out, and why:
   nothing to see.
 - #11589 and #11577: marketplace, off by default.
 
-Weakest premise: "you now stay at the bottom" for every picture. The fix covers a picture growing before the last pin's
-scroll event; a reader who scrolls up by a pixel at the same moment is not at the newest message and is not held.
+Weakest premise: "you now stay at the bottom" for every picture. The fix (floorpin-11094) covers a picture that grows
+before the last pin's scroll event; other ways a conversation jumps are still open on #11094, so the line names
+pictures only.
 
 Owner of the words: Mona Lisa wrote 0.8.67's and 0.8.68's; she may rewrite these.
