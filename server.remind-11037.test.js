@@ -107,7 +107,8 @@ test('#11037: a bad time or text is refused with the engine\'s words', async () 
 
 test('#11608: a time with no zone is set in this computer\'s zone, and the answer names the zone', async () => {
   const { adaTok } = twoAgents();
-  const t = new Date(Date.now() + 3 * 3600e3);
+  // Noon tomorrow: never an hour a clock change skips or repeats.
+  const t = new Date(Date.now() + 86400e3); t.setHours(12, 0, 0, 0);
   const p2 = (n) => String(n).padStart(2, '0');
   const local = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + 'T' + p2(t.getHours()) + ':' + p2(t.getMinutes());
   const r = await call('POST', '/api/remind', { when: { at: local }, text: 'zoneless' }, adaTok);
