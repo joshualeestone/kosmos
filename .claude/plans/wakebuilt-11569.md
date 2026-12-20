@@ -15,12 +15,15 @@ a colleague's mark covers its part. The idle nudge (engine/agentnudge.js) alread
   - a mark that frees everyone (builtFreesAll): it covers everyone on it;
   - nothing for no mark, a repeating task, or a holder with no open part of its own.
   The sweep passes the picked holder and its clock.
+  A record the mark facts cannot read drops only that sentence (caught), never the reminder. The task rides on owed()
+  items as a non-enumerable field, so sweep's results do not copy the whole record.
 
 ## Tests
 engine/taskwake-built-11569.test.js: a colleague's mark gives the idle nudge's exact sentence for the same holder (and
 the nudge itself carries it, as a control); the holder's own mark; no mark (control); a repeating task, no snapshot, a
-holder with no part. Mutations: the call removed, the own-mark branch removed, the no-part guard removed, the repeat
-guard removed; each reds. All 33 test files naming agentnudge or taskwake pass (657).
+holder with no part; the person's mark (covers everyone); an unnamed mark (the nudge's words); an unreadable record. Mutations: the call removed, the own-mark branch removed, the no-part guard removed, the repeat
+guard removed, the everyone branch removed, the catch removed, the task made enumerable; each reds. All 33 test files
+naming agentnudge or taskwake pass (659).
 
 ## Rejected
 - Skipping the reminder for a holder whose colleague marked it built: the wake was set for a reason, and a colleague's
@@ -30,3 +33,9 @@ guard removed; each reds. All 33 test files naming agentnudge or taskwake pass (
 ## Weakest premise
 That the report's bare line came from the wake path. The idle nudge already carries the sentence. If another bare path
 turns up, it should call markedLine too.
+
+## Review notes
+- A holder with two open parts gets the facts for its first one; the idle nudge writes one line per part. Rare, and
+  one wake line per task is what the wake sends.
+- Borrowing the nudge's sentence brings "Kosmos stops nudging you about it": true of the idle nudge, which a holder's
+  own mark ends. Kept, so the two lines stay one wording.

@@ -612,11 +612,14 @@ function owed(projects) {
       if (!everyHolder.length) continue;
       // The agent that set the wake is asked first: it is the one waiting for the event.
       const holders = t.wake.setBy && everyHolder.includes(t.wake.setBy) ? [t.wake.setBy, ...everyHolder.filter((h) => h !== t.wake.setBy)] : everyHolder;
-      out.push({
+      const item = {
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         setAt: t.wake.setAt || '', wake: t.wake, met: t.wakeMet, holders, members: Array.isArray(p.agents) ? p.agents.slice() : [],
-        task: t,   // kosmos#11569: tellText reads its built mark for the holder told
-      });
+      };
+      // kosmos#11569: tellText reads the task's built mark for the holder told. Not enumerable, so sweep's results,
+      // which spread the item, do not carry the whole task record.
+      Object.defineProperty(item, 'task', { value: t, enumerable: false });
+      out.push(item);
     }
   }
   return out;
@@ -627,6 +630,9 @@ function owed(projects) {
    both lines); the holder's own mark, or one that covers everyone, says so. Nothing for a task with no mark, a
    repeating task (its line is about the run), or a holder with no open part of its own. */
 function markWords(item, who, id, now) {
+  try { return markWordsOf(item, who, id, now); } catch { return ''; }   // a bad stored record drops this sentence, never the reminder
+}
+function markWordsOf(item, who, id, now) {
   const t = item.task;
   if (!t || typeof t.builtAt !== 'string' || !t.builtAt || t.repeat || typeof who !== 'string' || !who) return '';
   const tasks = require('./tasks');
