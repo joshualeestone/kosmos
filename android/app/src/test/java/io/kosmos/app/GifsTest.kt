@@ -263,7 +263,7 @@ class GifsTest {
         val g = previewer(b)
         g.open("w")
         var posted = false
-        g.send({ false }) { _, _ -> posted = true; true }
+        g.send({ false }) { _, _ -> posted = true; null }
         assertFalse(posted)
         val p = g.state.value!!.preview
         assertEquals("Could not send: we could not fetch that GIF.", p.line)
@@ -276,11 +276,11 @@ class GifsTest {
         g.open("w")
         var busy = true
         val posted = mutableListOf<String>()
-        g.send({ busy }) { id, _ -> posted += id; true }
+        g.send({ busy }) { id, _ -> posted += id; null }
         assertEquals("Still sending. Press Send again in a moment.", g.state.value!!.preview.line)
         assertEquals("nothing copied while a send is in the air", 1, b.asked.size)
         busy = false
-        g.send({ busy }) { id, _ -> posted += id; true }
+        g.send({ busy }) { id, _ -> posted += id; null }
         assertEquals(listOf("f00d"), posted)
     }
 
@@ -297,7 +297,7 @@ class GifsTest {
         g.open("w")
         var busy = false
         val posted = mutableListOf<String>()
-        g.send({ busy }) { id, _ -> posted += id; true }
+        g.send({ busy }) { id, _ -> posted += id; null }
         busy = true   // a typed post went while the copy was being made
         gate.complete(ok(mapOf("ok" to true, "attachment" to mapOf("id" to "f00d"), "text" to "GIF: w (Powered by GIPHY)")))
         assertTrue("nothing posted over the post in the air", posted.isEmpty())
@@ -306,7 +306,7 @@ class GifsTest {
         assertEquals("f00d", kept.copied?.attachment)
         assertTrue(kept.sendOn)
         busy = false
-        g.send({ busy }) { id, _ -> posted += id; true }
+        g.send({ busy }) { id, _ -> posted += id; null }
         assertEquals(listOf("f00d"), posted)
         assertEquals("copied once: search and one copy", 2, asked.size)
         assertNull(g.state.value)
@@ -316,11 +316,24 @@ class GifsTest {
         val b = Board(ok(found()), ok(mapOf("ok" to true, "attachment" to mapOf("id" to "f00d"), "text" to "GIF: w (Powered by GIPHY)")))
         val g = previewer(b)
         g.open("w")
-        g.send({ false }) { _, _ -> false }
+        g.send({ false }) { _, _ -> Gifs.sendFailed }
         val p = g.state.value!!.preview
         assertEquals("f00d", p.copied?.attachment)
-        assertEquals("Still sending. Press Send again in a moment.", p.line)
+        assertEquals("the composer's own reason, not a send in the air", Gifs.sendFailed, p.line)
         assertTrue(p.sendOn)
+    }
+
+    @Test fun theComposerSaysWhyItDidNotTakeTheGif() {
+        // Chat: a choice press in the air clears in a moment; an ended chat or a refused message never will.
+        assertNull(Gifs.chatRefusal(alive = true, queued = true, pressing = false))
+        assertEquals(Gifs.stillSending, Gifs.chatRefusal(alive = true, queued = false, pressing = true))
+        assertEquals(Gifs.sendFailed, Gifs.chatRefusal(alive = true, queued = false, pressing = false))
+        assertEquals(Gifs.sendFailed, Gifs.chatRefusal(alive = false, queued = false, pressing = true))
+        // Room: the typed post's gate (Rooms.canPost): one post at a time, and only into a room that was read.
+        assertNull(Gifs.roomRefusal(alive = true, sending = false, read = true))
+        assertEquals(Gifs.stillSending, Gifs.roomRefusal(alive = true, sending = true, read = true))
+        assertEquals(Gifs.sendFailed, Gifs.roomRefusal(alive = true, sending = false, read = false))
+        assertEquals(Gifs.sendFailed, Gifs.roomRefusal(alive = false, sending = false, read = true))
     }
 
     @Test fun cancelWhileCopyingWaits() = runBlocking {
@@ -331,7 +344,7 @@ class GifsTest {
             fetch = { BoardBytes(200, "image/gif", gif89) }, decode = { "drawn" },
             runIn = CoroutineScope(Job() + Dispatchers.Unconfined))
         g.open("w")
-        g.send({ false }) { _, _ -> true }
+        g.send({ false }) { _, _ -> null }
         assertFalse("not while the copy is on its way", g.cancel())
         assertEquals("Sending, one moment.", g.state.value!!.preview.line)
         gate.complete(BoardReply(0, null))
@@ -347,7 +360,7 @@ class GifsTest {
             runIn = CoroutineScope(Job() + Dispatchers.Unconfined))
         g.open("first")
         val posted = mutableListOf<String>()
-        g.send({ false }) { id, _ -> posted += id; true }
+        g.send({ false }) { id, _ -> posted += id; null }
         assertFalse("refused while the copy is on its way", g.open("second"))
         assertEquals("first", g.state.value!!.preview.words)
         assertEquals("Sending, one moment.", g.state.value!!.preview.line)

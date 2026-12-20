@@ -129,6 +129,27 @@ object Gifs {
 
     private fun Char.isAsciiLetterOrDigit() = this in 'a'..'z' || this in 'A'..'Z' || this in '0'..'9'
 
+    /**
+     * Why an agent's chat did not take a GIF at the Send tap, or null when it did ([queued]: ChatPoller.queue made its
+     * bubble). A choice press in the air clears in a moment, so it says to press again (the desktop's line for it); a
+     * chat whose poller has ended (an account change) or that refused the message cannot take it, so it says so.
+     */
+    fun chatRefusal(alive: Boolean, queued: Boolean, pressing: Boolean): String? = when {
+        queued -> null
+        alive && pressing -> stillSending
+        else -> sendFailed
+    }
+
+    /**
+     * Why a project room did not take a GIF at the Send tap, or null when it does. The typed post's own gate
+     * (Rooms.canPost): one post at a time, and only into a room that was read. A post in the air clears in a moment.
+     */
+    fun roomRefusal(alive: Boolean, sending: Boolean, read: Boolean): String? = when {
+        !alive || !read -> sendFailed
+        sending -> stillSending
+        else -> null
+    }
+
     /** The creator credit drawn under the picture, as the desktop's "by <user>"; null when GIPHY names nobody. */
     fun byLine(gif: Gif): String? = gif.user.takeIf { it.isNotEmpty() }?.let { "by $it" }
 

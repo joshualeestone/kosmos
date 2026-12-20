@@ -266,8 +266,9 @@ fun ChatScreen(
     onPull: (suspend () -> Unit)? = null,
     /** kosmos#11478: this chat's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
     gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
-    /** The preview's Send, with the GIF's copy: sent as a message carrying it; false when the chat did not take it. */
-    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
+    /** The preview's Send, with the GIF's copy: sent as a message carrying it; null when the chat took it,
+     *  otherwise the line saying why not (Gifs.chatRefusal). */
+    onSendGif: (attachment: String, text: String) -> String? = { _, _ -> io.kosmos.app.board.Gifs.sendFailed },
     modifier: Modifier = Modifier,
 ) {
     val p = chatPalette()

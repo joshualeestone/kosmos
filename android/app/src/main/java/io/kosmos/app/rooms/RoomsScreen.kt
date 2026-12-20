@@ -303,9 +303,9 @@ fun RoomScreen(
     previews: LinkPreviewPictures<ImageBitmap>? = null,
     /** kosmos#11478: this room's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
     gif: io.kosmos.app.board.GifPreviewer<android.graphics.drawable.Drawable>? = null,
-    /** The preview's Send, with the GIF's copy: posted as a post carrying it (run by the host, as [onPost]); false when
-     *  the room did not take it. */
-    onSendGif: (attachment: String, text: String) -> Boolean = { _, _ -> false },
+    /** The preview's Send, with the GIF's copy: posted as a post carrying it (run by the host, as [onPost]); null when
+     *  the room took it, otherwise the line saying why not (Gifs.roomRefusal). */
+    onSendGif: (attachment: String, text: String) -> String? = { _, _ -> io.kosmos.app.board.Gifs.sendFailed },
     /** Whether a post is on its way in this room now (read live, not as this composition saw it). */
     gifBlocked: () -> Boolean = { false },
     modifier: Modifier = Modifier,

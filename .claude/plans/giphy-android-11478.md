@@ -47,7 +47,7 @@ These are written on the card (issue comment 7848825668) so PigeonPete can match
 - Drawing a received GIF inline in a bubble. Android shows attachments as file cards today, and that is unchanged.
 - The GIPHY logo (#10798).
 - The reply strip: a GIF sent while replying carries no reply_to. The desktop's GIF send also carries none.
-- A copy already made and then not sent (Shuffle, Cancel or a second /giphy after "Still sending") stays stored on the Mac with nothing pointing at it. The desktop does the same.
+- A copy already made and then not sent (Shuffle, Cancel or a second /giphy after "Still sending") stays stored on the Mac with nothing pointing at it until the unsent sweep removes it, after about a week (kosmos#11488). The desktop does the same.
 - If the app goes away while a GIF post is on its way, the room says the plain "may not have gone" line without the /giphy-again tail, as a typed post does on that path.
 
 ## Tests
