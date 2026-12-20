@@ -6209,7 +6209,8 @@
       "status": "shown",
       "shownIn": "0.8.68",
       "shipped": {
-        "mac": "0.8.68"
+        "mac": "0.8.68",
+        "windows": "0.8.68"
       }
     },
     {
@@ -6226,9 +6227,25 @@
       "shipped": {
         "mac": "0.8.68"
       }
+    },
+    {
+      "title": "Sign back in to an OpenAI account",
+      "line": "An OpenAI account your agents still use now stays in AI Models when it signs out, so you can sign in to it again.",
+      "icon": "shield",
+      "rank": 1,
+      "since": "0.8.69",
+      "status": "pending"
+    },
+    {
+      "title": "Your place holds while pictures load",
+      "line": "Reading the newest messages, you now stay at the bottom when a picture above finishes loading.",
+      "icon": "chat",
+      "rank": 2,
+      "since": "0.8.69",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.67",
+  "lastProdWin": "0.8.68",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
