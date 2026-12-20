@@ -32193,7 +32193,8 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#11611: the page drew a for-you hold's question on the person's screen (on the task's card in its project's
      column, its row in the Tasks view, or its own page, on a visible tab: web/index.html holdShownSweep), so its holder
      can tell "not shown to them yet" from "shown, not answered" (engine/holdtold.js markShown). The screen only
-     (isViaScreen, as the seen route above): an agent cannot mark its own question shown. The first showing is kept, so
+     (isViaScreen, as the seen route above): an agent using its agent token cannot mark its own question shown; a
+     tokenless process on this computer that sends a browser's headers can, as it can for the seen route. The first showing is kept, so
      a second ask changes nothing. The page sends { question }, the question it drew: a hold whose question has changed
      since records nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person (an unknown
      project or task number included) or its question is no longer the one drawn. */
