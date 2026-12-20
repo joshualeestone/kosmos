@@ -259,11 +259,15 @@ jobs:
           # headless-robust), never timing/animation/paint, never a check that leans
           # on a screenshot or a completing animation.
           # kosmos#11576: the last nine (from render-consolidated-newagent-3053) are New agent and Settings checks
-          # with 0 reds: eight in 10 runs on ubuntu-latest (run 50614239723), the Mac-only render-settings-agy-3874 in 14
-          # nightly full runs on macos-latest (it first ran in the 0.8.68 cut, after #11555 had broken it). Each waits
-          # from Node at most twice, to let a page settle before reading it. One named exception to "never timing":
-          # render-settings-agy-3874 and render-settings-leftover-7825 check that a second press too soon after the first
-          # does nothing, with both presses and the wait inside the page, on its own clock, at a margin of 7x or more.
+          # with 0 reds: eight checks 10 times each on ubuntu-latest (run 50614239723), and the Mac-only
+          # render-settings-agy-3874 in 14 nightly full runs on macos-latest (it first ran in the 0.8.68 cut, after #11555
+          # had broken it). Each sleeps from Node at most twice, to let a page settle before reading it. One named
+          # exception to "never timing": render-settings-agy-3874 and render-settings-leftover-7825 sleep inside the page
+          # against the page's own timers, to check that a press too soon does nothing and a later one counts. Margins:
+          # agy-3874 presses 200 ms after arming against a 700 ms arm, then about 1100 ms after; leftover-7825 clicks 80 ms
+          # after the repaint against a 1000 ms pause, then 1100 ms after (late only ever errs safe). If either goes red
+          # without a fault, take it off and say so on #11576. render-pjcreate-nav-3134 boots its server after a fixed
+          # 1200 ms sleep with no readiness poll: a refused connection there is the runner, not the page.
           # Left out, though each passed every run: render-teamcreate-4557 (378 s on the Mac), render-pjsettings (its Node
           # waits race a 1 s page timer), render-newagent-paths-4556 (26 fixed waits) and render-settings-nav (19 fixed
           # waits and an animation), render-create-made (waits for an animation to settle).
