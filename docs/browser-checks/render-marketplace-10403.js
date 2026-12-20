@@ -1224,6 +1224,31 @@ const screen = (page) => page.evaluate(() => {
       chk(fo.errs.length === 0, `${name}: #11471 no page errors (focus, ${setting})`, fo.errs.join(' | '));
       await fo.browser.close();
     }
+    /* kosmos#11577: on a slow board the first step is blank until the setting is in. It holds the focus and says its name,
+       and hands it on when the answer comes, unless the person has moved it. */
+    for (const [setting, moved, again] of [['off', false], ['on', false], ['off', true], ['off', false, true]]) {
+      const sl = await run(engine, setting);
+      const arm = `(slow, ${setting}${moved ? ', the person moved on' : ''}${again ? ', left and opened again' : ''})`;
+      await sl.page.evaluate(async () => {
+        showTab('agents'); await new Promise((r) => setTimeout(r, 200));
+        window.__settingDelay = 1500; document.getElementById('new-agent').focus();
+      });
+      await sl.page.keyboard.press('Enter');
+      if (again) {
+        await sl.page.evaluate(() => { showTab('agents'); document.getElementById('new-agent').focus(); });
+        await sl.page.keyboard.press('Enter');
+      }
+      await sl.page.waitForTimeout(150);
+      const during = await sl.page.evaluate(() => { const k = document.getElementById('cstep-kind'), a = document.activeElement; return { blank: k.classList.contains('nak-wait'), on: a.id || a.tagName, role: a.getAttribute('role'), name: a.getAttribute('aria-label') }; });
+      chk(during.blank && during.on === 'cstep-kind' && during.role === 'group' && during.name === 'New agent', `${name}: #11577 the blank first step holds the focus and is named ${arm}`, JSON.stringify(during));
+      if (moved) await sl.page.focus('#create-back');
+      await sl.page.waitForFunction(() => !document.getElementById('cstep-kind').classList.contains('nak-wait'), null, { timeout: 6000 }).catch(() => {});   // a step left blank is read below
+      await sl.page.waitForTimeout(150);
+      const after = await sl.page.evaluate(() => { const k = document.getElementById('cstep-kind'), a = document.activeElement; return { blank: k.classList.contains('nak-wait'), on: a.id || a.dataset.path || a.tagName, left: ['tabindex', 'role', 'aria-label'].filter((x) => k.hasAttribute(x)).join() }; });
+      chk(after.on === (moved ? 'create-back' : setting === 'on' ? 'cstep-market-title' : 'single') && after.left === '' && !after.blank, `${name}: #11577 the answer ${moved ? 'leaves the focus where the person put it' : 'moves the focus into what it shows'} ${arm}`, JSON.stringify(after));
+      chk(sl.errs.length === 0, `${name}: #11577 no page errors ${arm}`, sl.errs.join(' | '));
+      await sl.browser.close();
+    }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
        must fit is the scroller and everything outside one. */
