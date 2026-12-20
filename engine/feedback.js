@@ -367,7 +367,7 @@ function withdraw(from, start, date, now) {
     if (hits.length > 1) {
       const exact = hits.filter((i) => lineWords(lines[i]).trim() === want);
       const same = new Set(hits.map((i) => lineWords(lines[i]).trim())).size === 1;
-      if (exact.length === 1) take = exact;
+      if (exact.length) take = exact;   // copies of the exact line, all of them
       else if (!same) return { ok: false, why: 'many', lines: hits.map((i) => lineWords(lines[i]).trim().slice(0, 100)) };
     }
     const stamp = new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';

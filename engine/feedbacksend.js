@@ -737,13 +737,16 @@ function withoutDay(cur, d) { const l = (cur.withdrawn || []).filter((x) => x !=
 /* kosmos#11560: a listed day before today is put back on the correction queue whenever it is not on it, at every
    hourly check while sending is on: so a queue that gave up after its tries, or was cleared by switching sending off,
    is filled again until the day is delivered as it is on disk. A day Kosmos never sent cannot be queued, and has no
-   copy with the team, so it leaves the list. */
+   copy with the team, so it leaves the list; so does a day whose report is gone. A collector that refuses one day for
+   good costs one failed send per hour until 31 newer days push it out of the list. */
 function parkOldWithdrawal(t) {
   const st = read();
   if (!st.ok || !st.on || !st.withdrawn) return;
   const today = feedback.dateKey(new Date(t));
   for (const day of st.withdrawn) {
     if (!(day < today) || (read().pending || []).some((x) => x.date === day)) continue;
+    let gone = false; try { gone = feedback.readBody(day) == null; } catch { gone = false; }
+    if (gone) { write((cur) => (isWithdrawn(cur, day) ? { withdrawn: withoutDay(cur, day) } : null)); continue; }   // nothing left to send
     let q; try { q = queueCorrection(day, t); } catch { q = { ok: false, why: 'unsaved' }; }
     if (!q.ok && (q.why === 'unsent' || q.why === 'date')) write((cur) => (isWithdrawn(cur, day) ? { withdrawn: withoutDay(cur, day) } : null));
   }
@@ -894,7 +897,7 @@ const W_HEAD = 'Withdrew the line from today\'s product-feedback report';
 const W_STILL = ' If an earlier copy of today\'s report reached the Kosmos team, it still has the line.';
 const W_LATER = ' Kosmos sends it on a later hourly check while it is running, usually within the hour; until then their copy may still have the line.';
 const WITHDRAW_MESSAGES = Object.freeze({
-  sent: W_HEAD + ' and sent the changed report to the Kosmos team (installkosmos.com), where it takes the place of the copy they had for today.',
+  sent: W_HEAD + ' and sent the changed report to the Kosmos team (installkosmos.com), where it should take the place of the copy they had for today.',
   already: W_HEAD + ' on this computer. Nothing new was sent just now.',
   off: W_HEAD + ' on this computer. Sending feedback to the Kosmos team is switched off (Settings, Automation), so nothing was sent. If sending is switched back on, the changed report goes on a later hourly check.' + W_STILL,
   unreadable: W_HEAD + ' on this computer. Kosmos could not read its feedback-sending setting, so it did not send the changed report.' + W_STILL,
@@ -913,24 +916,36 @@ const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a
    was not queued. `date` is the day the note was added to. Never throws. */
 function noteEarlierDay(date, now) { return earlierDay(date, now, 'Added the note to', 'note'); }
 /* kosmos#11560: the same, after `kosmos feedback withdraw` on an earlier day. */
-function withdrawEarlierDay(date, now) { return earlierDay(date, now, 'Withdrew the line from', 'change', 'If a copy of that day\'s report already reached the Kosmos team, it still has the line.',
-  'Until it goes, the copy they have of that day may still have the line.'); }
-function earlierDay(date, now, lead, thing, still, until) {
+function withdrawEarlierDay(date, now) {
+  // Listed as withdrawn, as today's are, so the hourly check queues it again until it is delivered: a spent queue, or
+  // sending switched off and back on, does not lose it. Only a day Kosmos has sent: one it never sent has no copy there.
+  let listed = false;
+  try {
+    const st = read();
+    if (st.ok && ((st.offered || []).includes(date) || st.sent === date)) {
+      listed = isWithdrawn(st, date)
+        || write((cur) => ({ withdrawn: [...(cur.withdrawn || []).filter((x) => x !== date), date].sort().slice(-WITHDRAWN_MAX) })).ok;
+    }
+  } catch { listed = false; }
+  return earlierDay(date, now, 'Withdrew the line from', 'change', 'If a copy of that day\'s report already reached the Kosmos team, it still has the line.',
+    'Until it goes, the copy they have of that day may still have the line.', listed);
+}
+function earlierDay(date, now, lead, thing, still, until, listed) {
   const head = lead + ' your report of ' + date + ', on this computer. ';
   const end = still ? ' ' + still : '';   // kosmos#11560: a withdrawal that will not be sent says a sent copy keeps the line
   let st;
   try { st = read(); } catch { st = { ok: false }; }
   if (!st || !st.ok) return head + 'Kosmos could not read its feedback-sending setting, so it cannot say whether the ' + thing + ' will be sent.' + end;
-  if (!st.on) return head + 'Sending feedback to the Kosmos team is switched off (Settings, Automation), so it will not be sent.' + end;
+  if (!st.on) return head + 'Sending feedback to the Kosmos team is switched off (Settings, Automation), so it ' + (listed ? 'was not sent; it goes once sending is back on.' : 'will not be sent.') + end;
   // As sendNow's `blocked`: a test run (data in a temp folder, no injected sender) sends nothing.
   if (!sender && sandboxed() && !loopback(endpoint())) return head + 'Not sent: this is a test run (or its data is in a temporary folder).' + end;
   let q;
   try { q = queueCorrection(date, now); } catch { q = { ok: false }; }
   // Review 3: "no record", not "not sent": a file written before `offered` existed knows only the record's own day.
-  if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this ' + thing + ' stays on this computer.' + end;
+  if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this ' + thing + (listed ? ' goes on a later hourly check, once there is room.' : ' stays on this computer.') + end;
   if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this ' + thing + ' stays on this computer.' + (still ? ' Reports sent before Kosmos kept that record are not listed: if a copy of that day\'s report reached the Kosmos team then, it still has the line.' : '');
   if (!q || !q.ok) return head + 'Kosmos could not record it to be sent, so this ' + thing + ' stays on this computer.' + end;
-  return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (tried up to three times; switching sending off cancels it), with home paths and the names and keys Kosmos recognises taken out first.' + (until ? ' ' + until : '');
+  return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (' + (listed ? 'tried again on later checks until it reaches them' : 'tried up to three times; switching sending off cancels it') + '), with home paths and the names and keys Kosmos recognises taken out first.' + (until ? ' ' + until : '');
 }
 
 /* Test hooks. Production never calls these. */

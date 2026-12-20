@@ -7,9 +7,10 @@ should not share) has no way to take it back once the report is sent; `feedback 
 
 `kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>`:
 
-- The line is named by its start, and must be the only line in the agent's own section that day that starts so
-  (exactly as written, after the line's indent and list mark; a line already withdrawn never matches). None: refused, nothing changed. Several: refused, and the matching lines are listed so
-  the agent can give more words.
+- The line is named by its start, within the agent's own section that day (exactly as written, after the line's indent
+  and list mark; a line already withdrawn never matches). One match: withdrawn. Several: a line that is exactly the
+  words given wins, and every copy of it goes; several copies of one line all go; different lines are refused, and
+  listed so the agent can give more words. None: refused, nothing changed.
 - The line is replaced, keeping its indent and list mark, by "(a line was withdrawn by the agent, <time> UTC)", so the
   report says honestly that something was taken out and the rest keeps its shape. The words are gone from the file.
 - The changed report is sent again. Today's: the withdrawal is recorded as pending in the send state, and while it is,
@@ -95,6 +96,15 @@ should not share) has no way to take it back once the report is sent; `feedback 
 - Known and accepted: the words given to `withdraw` are its arguments (and on the computer, an environment variable for
   the board route), so another process can see them while it runs, and a shell may keep them in its history. The usage
   says the first few words are enough, which keeps that to the line's start.
+
+## Iteration 7 (review)
+- An earlier day's withdrawal (`--date`) is listed too, when Kosmos has sent that day, so it gets the same retries:
+  queued again after a spent queue or an off/on switch, until delivered. Its sentences say so (off: it goes once sending
+  is back on; queued: tried again until it reaches them). A note keeps its own wording.
+- Every copy of the exact line goes, even beside a longer line that starts the same.
+- A listed day whose report is gone leaves the list; a collector refusing one day for good costs one failed send an
+  hour until newer days push it off.
+- `sent` says the copy should take the place of theirs (the collector's replacement is best effort).
 
 ## Rejected
 

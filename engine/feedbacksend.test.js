@@ -989,6 +989,38 @@ test('#11560 a withdrawal whose changed report already reached the team leaves n
   assert.equal(feedbacksend.read().withdrawn, null);
 });
 
+test('#11560 an earlier day\'s withdrawal is listed too, so switching sending off and on does not lose it', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return Promise.resolve({ ok: true }); });
+  feedback.write('e\nsecret', { date: '2026-11-10' });
+  assert.equal((await feedbacksend.sendNow('2026-11-10', at('2026-11-10T20:00:00'))).state, 'sent');
+  feedback.write('e\n(a line was withdrawn by the agent, 2026-11-12 09:00 UTC)', { date: '2026-11-10' });
+  const said = feedbacksend.withdrawEarlierDay('2026-11-10', at('2026-11-12T09:00:00'));
+  assert.match(said, /tried again on later checks until it reaches them/);
+  assert.deepEqual(feedbacksend.read().withdrawn, ['2026-11-10']);
+  feedbacksend.setOn(false);
+  feedbacksend.sweepTick(at('2026-11-12T10:00:00')); await settle();
+  assert.equal((feedbacksend.read().pending || []).length, 0, 'off cleared the queue');
+  feedbacksend.setOn(true); sent.length = 0;
+  feedbacksend.sweepTick(at('2026-11-13T10:00:00')); await settle();
+  assert.ok(sent.includes('2026-11-10'), 'listed, so it is queued again and sent');
+  assert.equal(feedbacksend.read().withdrawn, null);
+  assert.doesNotMatch(feedbacksend.noteEarlierDay('2026-11-10', at('2026-11-13T11:00:00')), /until it reaches them/, 'CONTROL: a note keeps its own wording');
+});
+
+test('#11560 a listed day whose report is gone leaves the list instead of being queued every hour', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  feedbacksend.setSender(() => Promise.resolve({ ok: true }));
+  feedbacksend.write({ offered: ['2026-11-15'], withdrawn: ['2026-11-15'] });
+  feedbacksend.sweepTick(at('2026-11-17T10:00:00')); await settle();
+  const st = feedbacksend.read();
+  assert.equal(st.withdrawn, null);
+  assert.ok(!(st.pending || []).some((x) => x.date === '2026-11-15'), 'not queued');
+});
+
 test('#11560 a send that finds the team already has the report clears the mark, so the 3 h wait is back', async () => {
   feedbacksend.setOn(true);
   feedbacksend.setSender(() => Promise.resolve({ ok: true }));
