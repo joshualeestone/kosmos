@@ -146,6 +146,7 @@ function compactLines(body, state, project) {
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x)
     + (group === 'built' ? builtWaitWords(x) + seenWords(x) : '')
+    + (group === 'held' ? shownWords(x, '  (') : '')   // kosmos#11611
     + ((group === 'open' || group === 'held') && x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt ? '  (marked built, but not for you: your part is still open)' : '')   // kosmos#10640
     + (group === 'built' || group === 'held' ? inputWords(x, group) : ''));   // kosmos#9945: a held row that carries a mark says it too
   const n = tasks.length;
@@ -411,6 +412,18 @@ function toldWords(x) {
   if (told) return ' (you told them ' + times + told + ')';
   return ' (Kosmos has not seen you tell them: ask them in the task, or name task ' + x.number + ' when you ask)';
 }
+/* kosmos#11611: whether the person's screen has shown a for-you hold's question (engine/holdtold.js markShown): the
+   board sends the time it first did, or null for not yet. Shown, never read: Kosmos sees only that the page drew it on
+   a visible tab. No key at all is an older board, which keeps no such record: nothing is said, as seenWords does.
+   `lead` starts the phrase (', ' inside the state line, '  (' on a list row, which then closes it). */
+function shownWords(x, lead = ', ') {
+  if (!x || x.onHold !== true || x.onHoldForPerson !== true || x.onHoldByPerson === true) return '';
+  if (!Object.prototype.hasOwnProperty.call(x, 'onHoldShownAt')) return '';
+  const close = lead.endsWith('(') ? ')' : '';
+  const at = typeof x.onHoldShownAt === 'string' && Number.isFinite(Date.parse(x.onHoldShownAt)) ? x.onHoldShownAt : null;
+  if (!at) return lead + 'its question not shown on the person\'s screen yet' + close;
+  return lead + 'its question shown on the person\'s screen ' + (whenWords(at) ? 'at ' + whenWords(at) : 'already') + close;
+}
 /* kosmos#8271: how fresh a hold is, in calendar days. Nothing for a hold made before this was recorded or a time ahead of this clock. */
 function confirmedWords(x) {
   const ms = Date.now() - Date.parse(x.onHoldConfirmedAt);
@@ -442,7 +455,7 @@ function stateWords(x) {
       : u && typeof u.event === 'string' && u.event ? ' for ' + one(u.event) + (typeof u.at === 'string' ? ', to be asked about again at ' + (whenWords(u.at) || one(u.at)) : '')
       : u && typeof u.at === 'string' ? ' until ' + (whenWords(u.at) || one(u.at)) : '';   // kosmos#10951, as the Windows list
     return 'on hold' + until + confirmedWords(x) + (x.onHoldByPerson === true ? ', put on hold by the person (only they can take it off)' : '')
-      + (x.onHoldForPerson === true ? ', waiting on the person' + toldWords(x) : '')
+      + (x.onHoldForPerson === true ? ', waiting on the person' + toldWords(x) + shownWords(x) : '')   // kosmos#11611
       + (x.projectPaused === true ? '; its project is paused too' : '')   // review 5
       + (x.builtAt ? '; built' + builtWaitsWords(x) : '');   // review 2: as the list's [on hold] [built], so delivered work is not hidden; kosmos#8934: and what it waits on
   }

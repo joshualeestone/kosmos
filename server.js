@@ -28856,6 +28856,11 @@ const server = http.createServer(async (req, res) => {
       /* Review 3: nor on a row whose mark does not cover the caller (readerMark's builtForCaller false, kosmos#9177): the
          task is not built for that reader, so no reader of this answer should be told of input since built. */
       const builtRead = new Map();   // a marked row's transcript, by project and number, for activityOf below
+      /* kosmos#11611: a for-you hold the person's screen has not shown yet says so with null, so the CLIs can tell it from
+         an older board, which sends no onHoldShownAt key at all (engine/tasklist.js shownWords). The person's own hold
+         is never theirs to be shown. */
+      const holdShownOf = (t) => (t && t.onHold === true && t.onHoldForPerson === true && t.onHoldByPerson !== true
+        && !(typeof t.onHoldShownAt === 'string' && t.onHoldShownAt) ? Object.assign({}, t, { onHoldShownAt: null }) : t);
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputCaller = inputOn ? (mineCaller || agentTokenCaller(req)) : null;   // review 5: read once, never per row
       const inputOf = (t) => {
@@ -28884,7 +28889,7 @@ const server = http.createServer(async (req, res) => {
          before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
       const deliveredRows = closedFilesAsked && listOnly === 'built' ? (({ rows: d, more }) => ({ closedDelivered: d, ...(more ? { closedDeliveredMore: more } : {}) }))(tasks.deliveredRows(scoped)) : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(holdShownOf).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives
@@ -32182,6 +32187,26 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 500, { error: 'we could not record that just now' }); return;
     }
     sendJson(res, 200, { seenAt });
+    return;
+  }
+
+  /* kosmos#11611: the page drew a for-you hold's question on the person's screen (on the task's card in its project's
+     column, its row in the Tasks view, or its own page, on a visible tab: web/index.html holdShownSweep), so its holder
+     can tell "not shown to them yet" from "shown, not answered" (engine/holdtold.js markShown). The screen only
+     (isViaScreen, as the seen route above): an agent cannot mark its own question shown. The first showing is kept, so
+     a second ask changes nothing. Answers { shownAt, recorded }; 409 when the task is not waiting on the person. */
+  const holdShown = pathname.match(/^\/api\/project\/([^/]+)\/task\/(\d+)\/hold-shown$/);
+  if (holdShown && req.method === 'POST') {
+    if (!isViaScreen(req)) { sendJson(res, 403, { error: 'only the person\'s page can say a question was shown' }); return; }
+    const id = decodeSegment(holdShown[1]);
+    if (id === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    let out;
+    try { out = require('./engine/holdtold').markShown(id, Number(holdShown[2])); } catch (e) {
+      try { console.error('hold shown: could not record task ' + holdShown[2] + ' of ' + id + ': ' + (e && e.message)); } catch { /* never mask */ }
+      sendJson(res, 500, { error: 'we could not record that just now' }); return;
+    }
+    if (!out) { sendJson(res, 409, { error: 'that task is not on hold waiting on you' }); return; }
+    sendJson(res, 200, out);
     return;
   }
 

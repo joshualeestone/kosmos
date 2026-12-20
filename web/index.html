@@ -82582,7 +82582,7 @@ function paintProjectTasks(p) {
       + (t.onHold === true && t.onHoldForPerson === true
         /* kosmos#8389 review 4: and whether it asked them, and how many times, as the Tasks row says (tskHoldToldWords): this
            column is what most people see. typeof: tests lift this function alone. */
-        ? '<span class="tkcard-from tkcard-for-you" style="overflow-wrap:anywhere;">On hold until you answer' + (typeof t.onHoldBecause === 'string' && t.onHoldBecause ? ': ' + esc(t.onHoldBecause) + (/[.!?]$/.test(t.onHoldBecause) ? '' : '.') : '.')
+        ? '<span class="tkcard-from tkcard-for-you"' + (typeof holdShownAttr === 'function' ? holdShownAttr(p && p.id, t) : '') + ' style="overflow-wrap:anywhere;">On hold until you answer' + (typeof t.onHoldBecause === 'string' && t.onHoldBecause ? ': ' + esc(t.onHoldBecause) + (/[.!?]$/.test(t.onHoldBecause) ? '' : '.') : '.')
           + (typeof tskHoldSuggestWords === 'function' ? esc(tskHoldSuggestWords(t)) : '')   // kosmos#8395
           + (typeof tskHoldToldWords === 'function' ? esc(tskHoldToldWords(t)) : '') + '</span>'
         : t.onHold === true && typeof t.onHoldBecause === 'string' && t.onHoldBecause ? '<span class="tkcard-from" style="overflow-wrap:anywhere;">On hold: ' + esc(t.onHoldBecause) + (tskHoldConfirmedWords(t) ? (/[.!?]$/.test(t.onHoldBecause) ? ' ' : '. ') + esc(tskHoldConfirmedWords(t)) : '') + '</span>' : t.onHold === true && tskHoldConfirmedWords(t) ? '<span class="tkcard-from">On hold. ' + esc(tskHoldConfirmedWords(t)) + '</span>' : '')   // kosmos#7749
@@ -83262,7 +83262,7 @@ function tskRow(t, at) {
   /* kosmos#7788: an agent held this task for the person (`kosmos task hold --for-you`), so it sits in Needs Your
      Decision (tasks.taskState). The row says what it waits on, in the agent's words, and how it clears. */
   const forYouLine = t.state === 'decision' && t.onHold === true && t.onHoldForPerson === true
-    ? '<div class="why tsk-for-you" style="overflow-wrap:anywhere;">'
+    ? '<div class="why tsk-for-you"' + (typeof holdShownAttr === 'function' ? holdShownAttr(t.projectId, t) : '') + ' style="overflow-wrap:anywhere;">'
       + (typeof t.onHoldBecause === 'string' && t.onHoldBecause ? 'On hold until you answer: ' + esc(t.onHoldBecause) + '.' : 'On hold until you answer.')
       + esc(tskHoldSuggestWords(t))   // kosmos#8395
       + tskHoldToldWords(t)
@@ -85104,6 +85104,49 @@ function tkMarkSeen(n, projectId, retried = false, onDone = null, current = null
     }, failed);
   return true;
 }
+/* kosmos#11611: tell the board the person's screen showed a for-you hold's question, so the agent that asked can tell
+   "not shown to them yet" from "shown, not answered" (engine/holdtold.js markShown). Three places draw the question: the
+   task's card in its project's column, its row in the Tasks view, and the reason row on its own page. Each carries
+   data-hold-shown (the project id and task number) and data-hold-q (the question) while the board has no record of it
+   being shown (holdShownKey). The sweep runs every 5 seconds and when the tab comes back: an element counts when the tab
+   is visible and the element has a layout box (getClientRects: not hidden, and on the page now), so a card drawn in a
+   background tab, or a page left behind another, has not been shown. A card scrolled out of view still counts: the words
+   the agent reads say "shown on the person's screen", never "read". Each (task, question) is sent once per page load;
+   a server error or a lost request is tried once more at a later sweep, then left. Returns how many it sent. */
+const HOLD_SHOWN_TRIES = new Map();
+function holdShownKey(projectId, t) {
+  if (!projectId || !t || t.onHold !== true || t.onHoldForPerson !== true || t.onHoldByPerson === true) return null;
+  if (typeof t.onHoldShownAt === 'string' && t.onHoldShownAt) return null;   // already recorded
+  if (!Number.isInteger(t.number) || t.number <= 0) return null;
+  return { task: String(projectId) + '#' + t.number, question: typeof t.onHoldBecause === 'string' ? t.onHoldBecause : '' };
+}
+function holdShownAttr(projectId, t) {
+  const k = holdShownKey(projectId, t);
+  return k ? ' data-hold-shown="' + esc(k.task) + '" data-hold-q="' + esc(k.question) + '"' : '';
+}
+function holdShownSweep() {
+  if (document.visibilityState !== 'visible') return 0;
+  let sent = 0;
+  for (const el of document.querySelectorAll('[data-hold-shown]')) {
+    const task = el.getAttribute('data-hold-shown') || '';
+    const m = /^(.+)#(\d+)$/.exec(task);
+    const key = task + '\n' + (el.getAttribute('data-hold-q') || '');
+    const tries = HOLD_SHOWN_TRIES.get(key) || 0;
+    if (!m || tries < 0 || tries >= 2 || !el.getClientRects().length) continue;
+    HOLD_SHOWN_TRIES.set(key, -1);   // in flight, or settled
+    sent++;
+    const again = () => HOLD_SHOWN_TRIES.set(key, tries + 1);
+    // The answer's body is read, as tkMarkSeen does: an unread reply keeps its request open in Chromium.
+    fetch('/api/project/' + encodeURIComponent(m[1]) + '/task/' + m[2] + '/hold-shown', { method: 'POST' })
+      .then((res) => {
+        if (res && typeof res.text === 'function') res.text().catch(() => {});
+        if (!res || res.status >= 500) again();
+      }, again);
+  }
+  return sent;
+}
+setInterval(holdShownSweep, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) holdShownSweep(); });
 /* #6953: the five-second read's gate, as a function so a test can run it: the task's page is up, the tab is visible
    and the person is there. */
 function tkPollIfThere() {
@@ -86016,6 +86059,13 @@ function tkHoldTaskOptions(p, t) {
 function tkPaintHoldUntil(p, t) {
   const held = t.onHold === true && TK_ACT !== 'reopen';
   for (const id of ['tk-hold-for-row', 'tk-hold-why-row', 'tk-hold-for-actions']) document.getElementById(id).hidden = !held;
+  /* kosmos#11611: the reason row shows a for-you hold's question on this page; holdShownSweep says so once it is seen up. */
+  const shownRow = document.getElementById('tk-hold-why-row');
+  const shownKey = held && typeof holdShownKey === 'function' ? holdShownKey(p && p.id, t) : null;
+  if (shownRow && shownRow.dataset) {
+    if (shownKey) { shownRow.dataset.holdShown = shownKey.task; shownRow.dataset.holdQ = shownKey.question; }
+    else { delete shownRow.dataset.holdShown; delete shownRow.dataset.holdQ; }
+  }
   document.getElementById('tk-hold-takeover').hidden = !held || t.onHoldByPerson === true;
   /* kosmos#7788 review 2: saving takes over an agent's hold for you too, which takes the task out of Needs Your
      Decision (the person's own hold waits on nobody), so the line says so before they press it. kosmos#7812: only

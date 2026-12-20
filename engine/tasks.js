@@ -2101,8 +2101,9 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
   return changed;
 }
 
-/* kosmos#8259: drop a for-you hold's told and answered marks (engine/holdtold.js), wherever the mark itself goes. */
-const HOLD_TOLD_FIELDS = Object.freeze(['onHoldToldAt', 'onHoldLastToldAt', 'onHoldToldVia', 'onHoldToldId', 'onHoldAnsweredAt', 'onHoldToldCount', 'onHoldToldIds']);
+/* kosmos#8259: drop a for-you hold's told and answered marks (engine/holdtold.js), wherever the mark itself goes.
+   kosmos#11611: and when the person's screen first showed its question (onHoldShownAt), so a new question starts unshown. */
+const HOLD_TOLD_FIELDS = Object.freeze(['onHoldToldAt', 'onHoldLastToldAt', 'onHoldToldVia', 'onHoldToldId', 'onHoldAnsweredAt', 'onHoldToldCount', 'onHoldToldIds', 'onHoldShownAt']);
 function dropHoldTold(changed) {
   for (const k of HOLD_TOLD_FIELDS) delete changed[k];
 }
