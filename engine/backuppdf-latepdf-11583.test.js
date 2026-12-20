@@ -155,3 +155,26 @@ test('#11583 review 1: the bytes before a late header are judged as other bytes 
   refused(scan(bad), bp.WHY.secret, 'with the key');
   assert.equal(scan(badTwin).action, 'store', 'its twin, read as other bytes, is taken: the gap this card closes');
 });
+
+/* ---------- review 2 ---------- */
+
+test('#11583 review 2: a mention near the start, then a real PDF still inside the window: the key is found', () => {
+  const lead = Buffer.from('see %PDF-1.4 here\nand words after it\n', 'latin1');
+  const buf = Buffer.concat([lead, junk(300), onePage('Access: ' + GH)]);
+  const real = lead.length + 300;
+  assert.ok(real < 1024);
+  assert.equal(bp.pdfHeaderAt(buf), 4, 'CONTROL: the window stops at the mention');
+  assert.deepEqual(bp.laterHeaders(buf), [], 'CONTROL: the default start (the end of the window) would miss it');
+  assert.deepEqual(bp.laterHeaders(buf, 5), [real]);
+  refused(scan(buf), bp.WHY.secret, 'mention, then a PDF inside the window');
+});
+
+test('#11583 review 2: accepted: PDF syntax past the window holding a plain key is refused, where main masked it as text', () => {
+  const frag = '%PDF-1.4\n1 0 obj\n<< /Title (' + GH + ') >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n';
+  const buf = Buffer.concat([junk(2000), Buffer.from(frag, 'latin1')]);
+  refused(scan(buf, 'Files/x.txt'), bp.WHY.secret, 'a PDF-shaped fragment with objects and a trailer');
+  const twin = Buffer.from(buf); twin.write('%PDX', 2000, 'latin1');
+  const t = scan(twin, 'Files/x.txt');
+  assert.equal(t.action, 'store', 'CONTROL: as main read it (header spoiled), the key is masked and the file taken');
+  assert.ok(!t.data.toString('latin1').includes(GH));
+});
