@@ -315,6 +315,18 @@ test('#11559: a timed wake still to come keeps the line back; a past one, or a w
   assert.deepEqual(owedTo(pr), [[REX, [n4]]], 'a wake on a pull request names no day');
 });
 
+test('#11559: the wake keeps the line back only from an agent it will tell; a builder holding no open part still gets it', () => {
+  const id = project(); const n = built(id, { holders: [ADA] });   // REX marked it built; ADA holds the only part
+  assert.deepEqual(owedTo(id), [[REX, [n]]], 'CONTROL');
+  tasks.setWake(id, n, { kind: 'at', at: NOW() + 5 * DAY }, { by: REX });
+  assert.deepEqual(owedTo(id), [[REX, [n]]], 'the wake tells ADA, not REX, so REX keeps the reminder');
+  const t = stored(id, n);
+  assert.deepEqual([...bu.wakeTells(t, t.parts, (x) => x)], [ADA]);
+  const lone = project(); const m = built(lone, { holders: [] });
+  tasks.setWake(lone, m, { kind: 'at', at: NOW() + 5 * DAY }, { by: REX });
+  assert.deepEqual(owedTo(lone), [], 'nobody holds a part: the wake tells the agent that set it, so its line waits');
+});
+
 test('#11559: the line says how to give a date, for one task and for several, and not to a reviewer', () => {
   const one = project(); const n = built(one);
   const sent = run(one);
