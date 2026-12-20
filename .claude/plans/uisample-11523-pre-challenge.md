@@ -2,69 +2,104 @@
 pre_challenge: true
 method: challenge-loop
 branch: uisample-11523
-diff_hash: be7a690a83182f1b08647825f32496916b1a953d23f7b6c17e0c70ed80fa9e4d
+diff_hash: c99716baa1fd36c733a81b4aa2bbeb68ddfceb4a4b136e50f5e1e4424addbc01
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T17:13:18Z
-iterations: 3
+timestamp: 2026-12-20T00:47:25Z
+iterations: 8
 converged: true
 ---
 
-## [CHALLENGE-LOOP] Summary
+## [CHALLENGE-LOOP] Summary (re-run after rebasing onto main)
 
-**Iterations:** 3
-**Converged:** Yes (iteration 3's two warnings were deferred with reasoning; no new actionable finding left open)
-**Total findings:** 4 actionable (0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs) plus 8 NITs
-**Fixed:** 2 | **Deferred:** 2 | **Asked (awaiting user):** 0
+Re-run after #11524 merged (main a824f3b173). Rebased with `git rebase --onto origin/main origin/launchhang2-11514`; the rebased change was byte for byte the pre-rebase one. Iteration 8 is the review-loop cap; its two WARNINGs were deferred as below, so no NEW finding was open at 6d.
 
-Note: stacked on launchhang2-11514 (PR #11524, unmerged). Reviewers were told to review only
-origin/launchhang2-11514...HEAD. This hash is over origin/main...HEAD and goes stale at the rebase
-onto main; the loop runs again then.
+**Iterations:** 8
+**Converged:** Yes
+**Total findings:** 12 (0 BLOCKERs, 11 WARNINGs, 0 CONVENTIONs counted separately, 1 plan NIT fixed; plus NITs)
+**Fixed:** 9 | **Deferred:** 3 | **Asked (awaiting user):** 0
 
-Measured: the new test fails with the old totals check restored (17/1). Each try-boundary rule is
-pinned: dropping the close on a failed line fails the no-starts test, and splitting on a second
-failed line instead fails the review-2 control. Relaunch, crashed, zero-ran and tally files pass.
+### Validation on the final head (d45e021b33)
+- all nine ios.ui-sample*.test.js files: 71 of 71 pass
+- control: with the allowance-line try boundary removed, the relaunch test fails (17 pass, 1 fail, at the stopThenFailedNoStarts arm)
+- validation_log_run_or_skip rc 0; subdir audit rc 0; worktree clean
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
-**Self-generated:** 0 of the above
-- [WARNING] ios/tools/ui-sample.sh:805 -- with no started lines, all failures fold into one try --> FIXED (try split; superseded in iteration 2)
-- [NIT] ui-sample.sh:818 -- name the from-the-top premise at the code --> fixed
-- [NIT] test:548 -- killed and crashed told apart by position (informational)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0
+- [WARNING] ios/tools/ui-sample.sh:808 - try boundary relies on unmeasured line order --> FIXED in plan (ef742512f8): searched run 49083655211, no raw xcodebuild error lines are kept; later made order-free (iteration 3)
+- [NIT] plan rewrap wording; [NIT] plan "unmerged" stale (fixed ef742512f8); [NIT] crashed-last-try asymmetry (predates the branch)
 
 #### Iteration 2
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 1 WARNING (two shapes, one root cause), 0 CONVENTIONs, 3 NITs
-**Self-generated:** 1 of the above (the split from iteration 1's fix)
-- [WARNING] ios/tools/ui-sample.sh:808 -- splitting on a second failed line pins the next try's error line on the previous try, refusing a real launch failure --> FIXED (37c5b98f85: a try ends at its own failed line or the next started; control added)
-- [NIT] ui-sample.sh:802 -- premise comment on the wrong line --> fixed
-- [NIT] ui-sample.sh:818 -- launch_only comment described the old boundary --> fixed
-- [NIT] plan -- name the error-before-failed premise --> fixed
-
-#### Iteration 3
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
-**Self-generated:** 0 of the above
-- [WARNING] ui-sample.sh:803 -- relies on xcodebuild printing a try's error lines before its failed line --> DEFERRED: XCTest's standard order (failures print during the test, the result line at its end); if it ever broke, the failure is the safe one (a launch failure stays red, never a red relaunched away). The raw xcodebuild log is not uploaded by CI, so it could not be checked against a real run.
-- [WARNING] ui-sample.sh:802 -- reading from line 1 assumes no earlier lines for this test --> DEFERRED: same premise and same safe direction; #9811's earlier try runs only when no test started.
-- [NIT] test:566 -- noStarts assertions are controls, not defect tests
-- [NIT] ui-sample.sh:664 -- header rewrap churn
-- [NIT] ui-sample.sh:800 -- an unreadable log also returns false (behaviour fine)
-**Converged** -- no new actionable findings.
+**Self-generated:** 0
+- [WARNING] ui-sample.sh:807 - a refusal on the order premise is silent --> FIXED 7b3416c35c: the relaunch loop prints one line naming the test
+- [WARNING] ui-sample.sh:802 - from-the-top read depends on the same premise --> DEFERRED: duplicate of the order concern, resolved in iteration 3
+
+#### Iteration 3
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0
+- [WARNING] ui-sample.sh:809 - order dependence can switch off #10478 and print a false reason --> FIXED 893aa0e2f3: a try ends at the next started, a second failed, or an error line after it failed and carried one; refusal line only on exit 1; lineAfter arm
+
+#### Iteration 4
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0
+- [WARNING] ui-sample.sh:803 - no-started crash-then-launch shape unpinned --> FIXED 202f844b96 (arm added); expectation corrected in iteration 6 after the test measured it refused
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 1 (the order-free claim in the plan)
+- [WARNING] ui-sample.sh:808 - allowance line does not end a try, so a no-started launch hang is refused --> FIXED c6dd74d3b4: same boundary as an error line; stopThenFailedNoStarts arm; comments say exit 1
+- [WARNING] plan:16 - from-the-top premise reasoned not measured --> DEFERRED: named as the weakest premise; a killed try has no result line and cannot count as failed
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 (comment wording)
+- [WARNING] ui-sample.sh:822 - comment says an allowance-stopped try counts as failed --> FIXED d019008afa: claim deleted
+- [WARNING] crashThenLaunch accepted cost --> FIXED d019008afa: measured refused, arm pinned as refused, plan corrected
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 (the stale safe-direction plan sentence)
+- [WARNING] plan - stale "safe direction" sentence; no-starts shapes relaunch by accident --> FIXED d45e021b33: sentence removed, no-starts behaviour recorded as decided (hosted logs print a started line before every try); tcl renamed tcl_rc
+
+#### Iteration 8 (cap)
+**Reviewer model:** sonnet
+**New findings after dedup:** 0
+**Self-generated:** 0
+- [WARNING] ui-sample.sh:804-810 - a stray error line in a no-started log can credit the wrong try --> DEFERRED: duplicate of iteration 7's decided no-starts ambiguity (same function, same class)
+- [WARNING] ui-sample.sh:802 - from-the-top premise stated as fact in a comment --> DEFERRED: duplicate of iteration 5's deferred premise; failure direction is a refused relaunch
+**Converged** - no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | ios/tools/ui-sample.sh:805 | BRANCH | no started lines fold failures | FIXED | superseded by #2 |
-| 2 | 2 | WARNING | ios/tools/ui-sample.sh:808 | SELF | split pins next try's error line | FIXED | 37c5b98f85 |
-| 3 | 3 | WARNING | ios/tools/ui-sample.sh:803 | BRANCH | error-before-failed premise | DEFERRED | XCTest order; safe direction |
-| 4 | 3 | WARNING | ios/tools/ui-sample.sh:802 | BRANCH | from-top premise | DEFERRED | safe direction |
+| 1 | 1 | WARNING | ios/tools/ui-sample.sh:808 | BRANCH | order premise unmeasured | FIXED | ef742512f8, 893aa0e2f3 |
+| 2 | 2 | WARNING | ios/tools/ui-sample.sh:807 | BRANCH | silent refusal | FIXED | 7b3416c35c |
+| 3 | 2 | WARNING | ios/tools/ui-sample.sh:802 | BRANCH | from-top premise | DEFERRED | named weakest premise |
+| 4 | 3 | WARNING | ios/tools/ui-sample.sh:809 | BRANCH | order dependence | FIXED | 893aa0e2f3 |
+| 5 | 4 | WARNING | ios/tools/ui-sample.sh:803 | BRANCH | crashThenLaunch unpinned | FIXED | 202f844b96, d019008afa |
+| 6 | 5 | WARNING | ios/tools/ui-sample.sh:808 | BRANCH | allowance line boundary | FIXED | c6dd74d3b4 |
+| 7 | 6 | WARNING | ios/tools/ui-sample.sh:822 | SELF | allowance counts as failed claim | FIXED | d019008afa (deleted) |
+| 8 | 7 | WARNING | .claude/plans/uisample-11523.md | SELF | stale safe-direction sentence | FIXED | d45e021b33 (deleted) |
+| 9 | 8 | WARNING | ios/tools/ui-sample.sh:804 | BRANCH | stray error line, no starts | DEFERRED | dup of #8 decision |
 
-### Strengths (across all iterations)
-- One try-by-try reader for both callers; the totals copy is gone (1, 2, 3)
-- Controls aimed at both directions: never-relaunch and over-relaunch (1, 2, 3)
-- Patterns anchored to the test name and its closing quote, so other tests' lines cannot leak in (2, 3)
+### NITs (non-blocking)
+- [NIT] ui-sample.sh:845 - tries_carried_lines runs twice per red test (kept: the FAIL summary calls launch_only alone)
+- [NIT] ui-sample.sh:667 - one-word comment move
+- [NIT] test file - one test carries many arms
+
+### Strengths
+- One try-by-try function replaces the totals comparison, used by both the relaunch decision and the FAIL summary
+- Each new arm fails when its rule is removed (measured by controls in iterations 2, 3, 5, 6)
+- BSD awk portable; refusal line only on exit 1; no em dashes
