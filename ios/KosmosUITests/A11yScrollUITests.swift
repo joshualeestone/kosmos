@@ -28,8 +28,12 @@ final class A11yScrollUITests: XCTestCase {
         XCTAssertTrue(marker.waitForExistence(timeout: 20), "CONTROL: the scroll never reported")
         // "sample a11y scroll pins <n>, at end <bool>, moved <n>, window <bool>, dragged <bool>, short <n>, graced <bool>,
         // y0 <n>, target <n>, height <n>, content <n>, onscreen <bool>, moves <n>, up <n>, content2 <n>, onscreen2 <bool>,
-        // newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to onscreen2 are for reading a failure; nothing here
-        // asserts them)
+        // events <e/e/...>, newest shown <bool>, from the end <bool>" (kosmos#9726: y0 to events are for reading a failure;
+        // only that an opened window is in events is asserted, below). events (step 2) is the person's-scroll log, each "<what>@<ms after the ask>": ask,
+        // askgone (the ask let go without opening a window), mv:o:<p|a|l> for the list's own first 4 moves (pinning, applying, laying
+        // out), mv:<f|w|a|n> for the first 6 other moves (a finger's, a window already open, an ask waiting so it opens, no
+        // ask or one too old), open, grace, lapse, lapse:finger, finger, end:<how>[:kept][:person], newest, goto, rowsabove, dropped,
+        // rowsreset; "more" when the log was full, "none" when nothing was logged. Every failure message below prints the whole label.
         let label = marker.label
         let words = label.replacingOccurrences(of: ",", with: "").split(separator: " ").map(String.init)
         func after(_ key: String) -> String? { words.firstIndex(of: key).flatMap { $0 + 1 < words.count ? words[$0 + 1] : nil } }
@@ -39,6 +43,9 @@ final class A11yScrollUITests: XCTestCase {
               let at = words.firstIndex(of: "at"), at + 2 < words.count, words[at + 1] == "end",
               let window = after("window"), let dragged = after("dragged"), let short = after("short").flatMap(Int.init) else {
             throw NSError(domain: "A11yScrollUITests", code: 1, userInfo: [NSLocalizedDescriptionKey: "unreadable report: \(label)"])
+        }
+        if window == "true" {
+            XCTAssertTrue((after("events") ?? "").contains("open@"), "CONTROL: the window opened and the event log does not say so, so the log cannot explain a failure: \(label)")
         }
         return Report(pins: pins, atEnd: words[at + 2] == "true", moved: moved, window: window == "true", dragged: dragged == "true", short: short, graced: after("graced") == "true", label: label)
     }
