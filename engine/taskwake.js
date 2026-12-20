@@ -627,8 +627,8 @@ function owed(projects) {
 
 /* kosmos#11569: what the task's built mark means for the holder told, so a holder does not open the task to find out.
    A colleague's or an unnamed mark in the idle nudge's own words (agentnudge.markFacts and markedLine, one source for
-   both lines); the holder's own mark, or one that covers everyone, says so. Nothing for a task with no mark, a
-   repeating task (its line is about the run), or a holder with no open part of its own. */
+   both lines); the holder's own mark, or one that covers everyone, says so. Nothing for a task with no mark or a
+   repeating task (its line is about the run). */
 function markWords(item, who, id, now) {
   try { return markWordsOf(item, who, id, now); } catch { return ''; }   // a bad stored record drops this sentence, never the reminder
 }
