@@ -37,3 +37,6 @@ PigeonPete's (their branch is `heldquiet-11466`; this one is named apart so the 
   as a reply that went, so a held reply there removes "Reply here or on your computer." under the question. Android
   keeps the line (item 4): the agent has not got the answer yet. Raised on kosmos#11466 so one rule is settled for both;
   until then the difference is known, not an accident.
+- Within Android the two "did the person answer" checks differ on purpose: `askingNow` keeps "Reply here" under a
+  question while the reply is held (`Row.reached`), but an agent's offered answer buttons close on any reply, held or
+  failed, as the board's dmOpenOptionsAt does. Changing the buttons is a board decision, not this card's.

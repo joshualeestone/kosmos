@@ -377,7 +377,8 @@ object Chat {
     data class Offered(val rowId: String, val options: List<String>, val off: Boolean)
 
     /** The row whose answers are open (the board's dmOpenOptionsAt): the newest agent reply that offers some, while the
-     *  person has written nothing after it. Kosmos's rows and an automatic one do not count. */
+     *  person has written nothing after it. Kosmos's rows and an automatic one do not count. Any other person row
+     *  closes it whether it reached the agent or not (held, failed), as dmOpenOptionsAt does: not [Row.reached]. */
     private fun openOffer(t: Thread?): Row? =
         t?.rows.orEmpty().lastOrNull { (it.who == Who.AGENT && it.options.isNotEmpty() && it.atRaw != null) || (it.who == Who.PERSON && !it.automatic) }
             ?.takeIf { it.who == Who.AGENT }
