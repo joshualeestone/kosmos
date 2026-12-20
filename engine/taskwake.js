@@ -639,8 +639,9 @@ function markWordsOf(item, who, id, now) {
   const nudge = require('./agentnudge');
   const ms = Date.parse(t.builtAt);
   const when = Number.isFinite(ms) ? ' (' + require('./taskrepeat').whenWords(ms, now) + ')' : '';
-  if (t.builtFreesAll === true) return ' It is already marked built' + when + ', and that mark covers everyone on it.';
-  if (tasks.builtFor(t, who)) return ' You marked it built' + when + ', so this is about what it was waiting for, not about doing your part again.';
+  const about = ', so this is about what it was waiting for, not about doing the work again.';
+  if (t.builtFreesAll === true) return ' It is already marked built' + when + ', and that mark covers everyone on it' + about;
+  if (tasks.builtFor(t, who)) return ' You marked it built' + when + about;
   const parts = tasks.progressOf(t).parts;
   const mine = parts.find((y) => y && y.who === who && !y.closedAt);
   if (!mine) return '';
