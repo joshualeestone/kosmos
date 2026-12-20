@@ -8684,7 +8684,7 @@ cmd_feedback() {
       # withdrawn (engine/feedback.withdraw), and the changed report is sent again (today's at once, an earlier day's on
       # the hourly check), replacing the team's copy of that day. The verb's codes: 3 not saved, 4 no report of yours that
       # day, 5 no words, 6 a bad or future day, 7 no line starts so, 8 several do (it lists them). Each saves nothing.
-      local _wu="Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (takes that line out of a report you already wrote, today's unless --date)"
+      local _wu="Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (the first few words are enough, so you need not type the rest again; takes that line out of a report you already wrote, today's unless --date)"
       local _wd="" _wrest=() _wpast=0
       while [ $# -gt 0 ]; do
         if [ "$_wpast" = 0 ]; then

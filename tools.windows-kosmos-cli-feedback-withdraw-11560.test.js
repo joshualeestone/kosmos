@@ -62,7 +62,7 @@ test('an earlier day: --date withdraws from that day\'s report, with the earlier
   assert.equal(w.status, 0, String(w.stderr));
   const r = cli(['feedback', 'withdraw', '--date', '2026-11-05', 'old secret']);
   assert.equal(r.code, 0, r.err);
-  assert.match(r.out, /^Withdrew the line from your report of 2026-11-05, on this computer\. Kosmos has no record of sending that day, so this change stays on this computer\. Anything already copied out/);
+  assert.match(r.out, /^Withdrew the line from your report of 2026-11-05, on this computer\. Kosmos has no record of sending that day, so this change stays on this computer\. Reports sent before Kosmos kept that record are not listed: if a copy of that day's report reached the Kosmos team then, it still has the line\. Anything already copied out/);
   const show = cli(['feedback', 'show', '2026-11-05']).out;
   assert.doesNotMatch(show, /old secret line/);
   assert.match(show, /old kept/);

@@ -880,6 +880,26 @@ test('#11560 a withdrawal pending when the day moves on goes on the retried queu
   assert.equal(sent.length, 2, 'only the new day went now; the queued day goes on the drain');
 });
 
+test('#11560 the hourly check queues yesterday\'s pending withdrawal, so a failed first try is retried', async () => {
+  const at = (x) => new Date(x).getTime();
+  feedbacksend.setOn(true);
+  let ok = true; const sent = [];
+  feedbacksend.setSender((url, init) => { sent.push(JSON.parse(init.body).date); return ok ? Promise.resolve({ ok: true }) : Promise.reject(new Error('down')); });
+  feedback.write('day one\nsecret', { date: '2026-10-10' });
+  assert.equal((await feedbacksend.sendNow('2026-10-10', at('2026-10-10T20:00:00'))).state, 'sent');
+  feedback.write('day one\n(a line was withdrawn by the agent, 2026-10-10 20:05 UTC)', { date: '2026-10-10' });
+  assert.equal((await feedbacksend.sendNow('2026-10-10', at('2026-10-10T20:05:00'), { withdrawn: true })).state, 'held');
+  feedback.write('day two', { date: '2026-10-11' });
+  ok = false;
+  feedbacksend.sweepTick(at('2026-10-11T08:00:00')); await settle();
+  const st = feedbacksend.read();
+  assert.ok((st.pending || []).some((x) => x.date === '2026-10-10'), 'yesterday is on the retried queue');
+  assert.equal(st.withdrawn, null);
+  ok = true; sent.length = 0;
+  feedbacksend.sweepTick(at('2026-10-11T09:00:00')); await settle();
+  assert.ok(sent.includes('2026-10-10'), 'the next hourly check sends it again');
+});
+
 test('#11560 a withdrawal made with sending off is still recorded, so turning it on sends it after the short wait', async () => {
   feedback.write('v1\nsecret', { date: '2026-09-04' });
   feedbacksend.setOn(true);

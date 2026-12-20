@@ -4991,7 +4991,7 @@ async function feedbackNote(ctx, args) {
 }
 /* kosmos#11560, as install/kosmos: take one line out of a report this agent already wrote, through the shared verb
    (engine/feedbackverbs.js withdraw), which prints the save line, the send sentence, and what it cannot reach. */
-const FEEDBACK_WITHDRAW_USAGE = 'Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (takes that line out of a report you already wrote, today\'s unless --date)';
+const FEEDBACK_WITHDRAW_USAGE = 'Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (the first few words are enough, so you need not type the rest again; takes that line out of a report you already wrote, today\'s unless --date)';
 async function feedbackWithdraw(ctx, args) {
   let day = '';
   const rest = [];
