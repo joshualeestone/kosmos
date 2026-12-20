@@ -87,6 +87,7 @@ struct NewAgentView: View {
     @State private var pickReady = NewAgentPicker.Readiness()
     @State private var provider: NewAgentPicker.Provider = .anthropic
     @State private var providerTouched = false        // the desktop's CREATE_PROVIDER_TOUCHED: a pick, not the default
+    @State private var providerFromFile = false       // kosmos#11584: that pick is an imported file's, not the person's
     // Review 1: the account chosen per provider, and the OpenAI model chosen per account, so a change of either never
     // carries a pick made for another (the desktop repaints to "Let OpenAI choose" on an account change), and a pick
     // still offered survives a later read or a visit to another step (tcApplyLateAccounts keeps it).
@@ -1003,6 +1004,7 @@ struct NewAgentView: View {
 
     private func pick(_ p: NewAgentPicker.Provider) {
         providerTouched = true
+        providerFromFile = false
         pickGoneWhy = nil
         provider = p
         if p == .openai { Task { await readOpenaiModels() } }
@@ -1523,13 +1525,14 @@ extension NewAgentView {
         }
     }
 
-    /// kosmos#11471, #11584: leaving an import for a role, a team or the chooser drops what the file filled in, and its
-    /// provider stops counting as the person's own pick (Set up's picker settles it again).
+    /// kosmos#11471, #11584: leaving an import for a role, a team or the chooser drops what the file filled in. The
+    /// file's provider goes back to the default; a provider the person picked by hand after the import stays.
     private func dropImported() {
         guard fromImport else { return }
         fromImport = false
         NewAgent.dropImported(&draft)
-        providerTouched = false; pickGoneWhy = nil; settlePicker()
+        if providerFromFile { providerFromFile = false; providerTouched = false; pickGoneWhy = nil }
+        settlePicker()
     }
 
     /// An imported file is the person describing the agent themselves, as the desktop's finishImport: Describe it
@@ -1549,7 +1552,7 @@ extension NewAgentView {
         // The file's provider, as the desktop's finishImport. The accounts may be unread here, so Set up's picker settles
         // it once they are: a provider this computer does not offer goes back to the default, with its sentence
         // (settlePicker).
-        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true }
+        if let p = a.provider.flatMap(NewAgentPicker.Provider.init(rawValue:)) { provider = p; providerTouched = true; providerFromFile = true }
         // The role screen, with Describe it yourself picked and the file's instructions open in its editor, so the person
         // reads (and can change) what the agent will be told before Set up.
         path.append(.role)

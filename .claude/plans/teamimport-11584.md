@@ -15,8 +15,9 @@ switched on for people.
 
 - `NewAgent.dropImported(_:)` (NewAgentLogic.swift): clears the draft's name, title, both instruction boxes, the full
   editor flag and the role key. The model, helpers and spending cap are the person's own and stay.
-- `NewAgentView.dropImported()`: when the draft came from an import, calls it, clears `fromImport`, and stops counting
-  the provider as the person's pick (`providerTouched = false`, `pickGoneWhy = nil`, `settlePicker()`).
+- `NewAgentView.dropImported()`: when the draft came from an import, calls it and clears `fromImport`. The provider goes
+  back to the default only while it is still the file's: `providerFromFile` is set by `useImported` and cleared by a
+  hand pick (`pick(_:)`), so a provider the person chose after the import stays (review 1). Then `settlePicker()`.
 - The three ways out of an import all call it: `choose(_:)` and `addMarketAgent` (which each did this inline, the first
   also clearing the role key) and now `startMarketTeam`.
 
@@ -28,8 +29,11 @@ before setting it, which changes nothing it reads.
 
 - ios/LogicTests/market (run-market.sh, in ios.yml): `dropImported` clears the file's fields and keeps the model,
   helpers and cap.
-- Not covered by a UI test: the import, back, team path needs a board that answers the scan with a file. Nothing here
-  compiles Swift; CI's logic job runs the test.
+- Not covered: the call itself. The logic test guards what is dropped, not that `startMarketTeam` drops it; removing
+  that call would pass every test (review 1). A UI test of import, back, team needs a board that answers the scan with
+  a file. Nothing here compiles Swift; CI's logic job runs the test.
+- Left as it is: once a team has a made member, `settlePicker()` holds (the team's choice is fixed), so `provider` may
+  still hold the file's value; the team reads its own choice then, so nothing shows it.
 
 ## Weakest premise
 
