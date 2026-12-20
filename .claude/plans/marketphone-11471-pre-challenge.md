@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketphone-11471
-diff_hash: 8ee9f1577d668295bbc44d1b2682cb77e3423880edf58cad2c795790314ee238
+diff_hash: e533f7d0b03436336b3788cb30806b6ed1ce8d621df556b455f30d2665886498
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-20T06:06:05Z
-iterations: 21
+timestamp: 2026-12-20T08:23:52Z
+iterations: 22
 converged: true
 ---
 
@@ -217,6 +217,20 @@ export tests (9) pass; validation passed (hash 8ee9f1577d66).
 - [WARNING] ios/Kosmos/NewAgentView.swift:1478 - startMarketTeam does not clear an import's filled-in provider, name and words, as choose and addMarketAgent do --> LISTED on the PR
 - [NIT] shelfTitle leaves "{n}" with no trailing space; [NIT] NewTeam.isKey is looser than the art route; [NIT] the plan's "large New agent title" bullet is stale; [NIT] an agent's own page has an empty bar
 - The reviewer checked the ui-sample.sh resolution against main and the shard tests and found it correct.
+**Converged** (past the 8-round rule with no blocker open; listed on the PR).
+
+#### Iteration 22 (whole branch, after 7fe806d1f7: marketSolidTopBar)
+Run 50589315182's title-ink check failed at the light foot (darkest 0.96 for the ink title), so the title was covered,
+not recoloured. The store's four screens now paint their solid bar from the page (toolbarBackground hidden, a zero-height
+overlay whose background ignores the top safe area) instead of kosmosSolidTopBar. Validation passed.
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 0 of the above (the cited lines are 7fe806d1f7's, a feature commit after a failed CI run, not a loop fix)
+- [WARNING] ios/Kosmos/MarketView.swift:54 - the cover is inferred from SwiftUI's layout, not shown; it fails silently if the container's frame starts at the screen top --> LISTED on the PR; the next run's pictures and title-ink check decide it
+- [WARNING] ios/Kosmos/MarketView.swift:54 - nothing tests that no scrolled row shows behind the bar; assertTitleInk reads only the title --> LISTED on the PR (the pictures are looked at by hand)
+- [WARNING] ios/Kosmos/MarketView.swift:461 - Import's List keeps the system grouped background, so the painted bar and the fade may differ from the list's colour (as with the old bar) --> LISTED on the PR
+- [CONVENTION] .claude/plans/marketphone-11471.md:83 - the plan's earlier "kosmosSolidTopBar()" sentence is superseded by the paragraph below it --> LISTED on the PR
+- [NIT] no comment on the overlay's layout dependency; [NIT] an explicit ignoresSafeArea fill would read more plainly; [NIT] an agent's own page has an empty bar
 **Converged** (past the 8-round rule with no blocker open; listed on the PR).
 
 ### Final Ledger
