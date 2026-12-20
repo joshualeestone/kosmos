@@ -76,6 +76,18 @@ test('#11609 a version whose notes are not side by side is judged as one, so an 
     'the second 0.7.61 block said none:\n' + rn.format(split, '0.7.62'));
 });
 
+test('#11609 a version split in two gets its line once, after its last note', () => {
+  const split = [
+    { version: '0.7.61', title: 'Names one', line: '', output: ['kosmos task list'] },
+    { version: '0.7.62', title: 'Other', line: '', output: [] },
+    { version: '0.7.61', title: 'Checked', line: '', output: [] },
+  ];
+  const text = rn.format(split, '0.7.62');
+  assert.equal((text.match(/Command output changed/g) || []).length, 2, text);
+  assert.equal(text, 'Kosmos 0.7.61\n  - Names one\n\nKosmos 0.7.62\n  - Other\n  Command output changed, per these notes: none\n\n'
+    + 'Kosmos 0.7.61\n  - Checked\n  Command output changed, per these notes: kosmos task list (Names one)\n');
+});
+
 test('#11609 the pool check takes a list of distinct kosmos commands, or [], and refuses anything else', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-output-11609-'));
   const run = (over) => {
