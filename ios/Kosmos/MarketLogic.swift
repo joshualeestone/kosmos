@@ -291,8 +291,17 @@ enum Market {
 
     /// A ready-made role as the store lists it, drawn in its category's look.
     static func roleItem(_ r: NewAgent.Role, look: Look?) -> Item {
-        Item(key: "role:" + r.key, label: r.label, blurb: r.blurb, kind: .role, teamKind: nil, group: r.group, look: look,
+        Item(key: "role:" + r.key, label: r.label, blurb: roleBlurb(r.blurb), kind: .role, teamKind: nil, group: r.group, look: look,
              count: 1, rank: 0, featured: false, planned: false, caution: r.caution)
+    }
+
+    /// kosmos#11589: a role's blurb is a menu line with no full stop ("Categorizes transactions, ..."); beside the
+    /// catalogue's single agents, whose lines are sentences, the marketplace ends it with one, as the desktop's
+    /// marketSentence does. A line that already ends in . ! or ? is left as it is.
+    static func roleBlurb(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = t.last else { return "" }
+        return ".!?".contains(last) ? t : t + "."
     }
 
     /// The catalogue names every team "<name> Team"; the store shows the name, as its art does.
