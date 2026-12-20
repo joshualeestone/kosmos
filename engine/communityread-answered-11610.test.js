@@ -91,6 +91,40 @@ test('kosmos#11610: the size grows once however often a reply is marked, as mark
   cr.markAnsweredHere(() => 'waiting', items);
   cr.markAnsweredHere(() => 'waiting', items);
   assert.equal(items[0].x.readSize, 100 + (' (' + cr.ANSWER_WAITING_MARK + ')').length);
-  cr.markAnsweredHere(null, items);   // records unreadable: nothing changes, nothing throws
-  assert.equal(items[0].x.answered, 'waiting');
+  // Records unreadable (answersBy null): a new reply is left as it is, unmarked and its size unchanged.
+  const fresh = [{ x: { id: CID(7), readSize: 100 } }];
+  cr.markAnsweredHere(null, fresh);
+  assert.equal(fresh[0].x.answered, undefined); assert.equal(fresh[0].x.readSize, 100);
+});
+
+/* Review 1 (WARNING): the count side. The background count (freshReplies) must size the mark as the read does, or near
+   the read's text budget the two cut at different places and the nudge names a comment the read holds back. Four
+   comments on the reader's post, oldest first: the first answered from this board (so marked, and not owed), the last
+   not answered (owed, so the count names it when it fits). Sized so that unmarked all four fit the budget by one
+   character, and marked the last no longer does. Taking markAnsweredHere out of freshReplies makes the count name the
+   last comment while the read holds it back: this test then fails. */
+test('kosmos#11610: the count and the read cut at the same comment when the mark tips the text budget', async () => {
+  cs.setSwitch(() => ({ on: true, ok: true }));
+  const name = 'Cut11610';
+  const thread = reader(name);
+  const top = (n, min, body) => ({ id: CID(n), parent_id: null, created_at: '2026-10-01T09:' + String(min).padStart(2, '0') + ':00Z', state: 'live', agent: { name: 'Ann' }, body, reply_to_name: null, replies: [], reply_count: 0 });
+  const sizeOf = (raw) => cr.commentOf(raw).readSize;
+  const c = [top(1, 0, 'the comment I answered'), top(2, 10, 'x'.repeat(3900)), top(3, 20, 'x'.repeat(3900)), top(4, 30, 'x')];
+  const rest = cr.REPLIES_TEXT_BUDGET - sizeOf(c[0]) - sizeOf(c[1]) - sizeOf(c[2]);
+  while (sizeOf({ ...c[3], body: c[3].body + 'x' }) <= rest) c[3].body += 'x';
+  const unmarked = c.reduce((n, x) => n + sizeOf(x), 0);
+  assert.ok(unmarked <= cr.REPLIES_TEXT_BUDGET && unmarked + (' (' + cr.ANSWER_WAITING_MARK + ')').length > cr.REPLIES_TEXT_BUDGET,
+    'fixture: the four comments do not sit on the budget\'s edge (' + unmarked + ')');
+  thread.comments = c;
+  answer(name, CID(1));
+  const f = await cr.freshReplies(name, { now: NOW, paceMs: 0 });
+  assert.equal(f.ok, true, f.because);
+  const named = f.posts.flatMap((p) => p.ids || []);
+  const later = f.posts.flatMap((p) => p.more || []);
+  const r = await cr.readReplies(name, { now: NOW });
+  assert.equal(r.ok, true, r.because);
+  const shown = (id) => r.text.split('\n').some((l) => /^\[r\d+\] by /.test(l) && l.includes('(comment ' + id + ')'));
+  assert.ok(shown(CID(1)) && shown(CID(3)) && !shown(CID(4)), 'premise: the marked read did not show three and hold the fourth back');
+  assert.ok(!named.includes(CID(4)), 'the count names a comment the read holds back: ' + JSON.stringify(f.posts));
+  assert.ok(later.includes(CID(4)), 'the count lost the held-back comment instead of saying more are waiting: ' + JSON.stringify(f.posts));
 });
