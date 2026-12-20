@@ -415,20 +415,35 @@ function pdfHeaderAt(buf) {
   return m && m.index < HEADER_WITHIN ? m.index : -1;
 }
 
+/* kosmos#11583: versioned headers at or past HEADER_WITHIN, the first LATE_TRIES of them. Readers other than Acrobat and
+   Poppler (macOS opens these) still show such a file, so backupscan gives each a second look for keys only: the window
+   above stays the test of what IS a PDF, and this list never makes a file one. */
+const LATE_TRIES = 3;
+function laterHeaders(buf) {
+  const out = [];
+  if (!Buffer.isBuffer(buf)) return out;
+  for (let i = buf.indexOf('%PDF-', HEADER_WITHIN, 'latin1'); i >= 0 && out.length < LATE_TRIES; i = buf.indexOf('%PDF-', i + 1, 'latin1')) {
+    if (LATER_HEADER.test(buf.subarray(i, i + 8).toString('latin1'))) out.push(i);
+  }
+  return out;
+}
+
 /* ---------- the scan ---------- */
-function pdfScan(buf, binaryClean, isCompressed = () => false) {
-  try { return scan(buf, binaryClean, isCompressed); }
+/* at: where the header starts, for a header from laterHeaders (kosmos#11583); left out, the window test decides. */
+function pdfScan(buf, binaryClean, isCompressed = () => false, at) {
+  try { return scan(buf, binaryClean, isCompressed, at); }
   catch (e) {
     if (e instanceof Refuse) return { action: 'skip', why: e.why };
     return { action: 'skip', why: WHY.unchecked };                        // never throw: a bug refuses, it never takes
   }
 }
 
-function scan(buf, binaryClean, isCompressed) {
+function scan(buf, binaryClean, isCompressed, at) {
   if (buf.length > MAX_FILE) no(WHY.tooBig);
-  const s = buf.toString('latin1');
-  const headerAt = pdfHeaderAt(buf);
+  const headerAt = at === undefined ? pdfHeaderAt(buf)
+    : Number.isSafeInteger(at) && at >= 0 && LATER_HEADER.test(buf.subarray(at, at + 8).toString('latin1')) ? at : -1;
   if (headerAt < 0) no(WHY.notPdf);
+  const s = buf.toString('latin1');
   let textRead = 0, decoded = 0;
   const decodedCap = Math.min(MAX_DECODED, Math.max(RATIO_FLOOR, buf.length * MAX_DECODED_RATIO));
   const strings = [];
@@ -1031,4 +1046,4 @@ function scan(buf, binaryClean, isCompressed) {
   return { action: 'store', data: buf, redacted: [] };
 }
 
-module.exports = { pdfScan, pdfHeaderAt, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85, runLength };   // the two decoders for their bounds' tests
+module.exports = { pdfScan, pdfHeaderAt, laterHeaders, LATE_TRIES, WHY, MAX_FILE, MAX_STREAM, MAX_DECODED, MAX_TEXT, ascii85, runLength };   // the two decoders for their bounds' tests

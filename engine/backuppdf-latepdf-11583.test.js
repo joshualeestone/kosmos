@@ -1,0 +1,111 @@
+'use strict';
+require('../test-support/tmpscope');
+/* kosmos#11583: a PDF whose header starts more than 1,024 bytes in gets a second look from the PDF reader, for keys only.
+   A key the reader finds refuses the file; any other answer leaves the file to the plain-bytes scan, as before.
+   Made-up values only. */
+const test = require('node:test');
+const assert = require('node:assert');
+const zlib = require('node:zlib');
+const bs = require('./backupscan');
+const bp = require('./backuppdf');
+
+const GH = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+const scan = (buf, name = 'Files/report.pdf') => bs.scanFile(name, buf);
+const words = (t) => `BT /F1 12 Tf 72 720 Td (${t}) Tj ET`;
+function onePage(text, version = '1.7') {
+  const content = zlib.deflateSync(Buffer.from(words(text), 'latin1'));
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    null,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
+  const parts = [Buffer.from(`%PDF-${version}\n`, 'latin1')];
+  objs.forEach((o, k) => parts.push(o === null
+    ? Buffer.concat([Buffer.from(`4 0 obj\n<< /Filter /FlateDecode /Length ${content.length} >>\nstream\n`, 'latin1'), content, Buffer.from('\nendstream\nendobj\n', 'latin1')])
+    : Buffer.from(`${k + 1} 0 obj\n${o}\nendobj\n`, 'latin1')));
+  parts.push(Buffer.from('trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF\n', 'latin1'));
+  return Buffer.concat(parts);
+}
+const junk = (n) => Buffer.from('x'.repeat(n), 'latin1');
+function refused(r, why, label) { assert.equal(r.action, 'skip', label + ' ' + JSON.stringify(r)); assert.equal(r.why, why, String(label)); }
+function taken(r, buf, label) {
+  assert.equal(r.action, 'store', label + ' ' + JSON.stringify(r));
+  assert.ok(r.data.equals(buf), label + ': taken byte for byte');
+}
+
+test('#11583: laterHeaders lists versioned headers from byte 1,024 on, the first LATE_TRIES of them', () => {
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(1024), Buffer.from('%PDF-1.4\n')])), [1024], 'the first place past the window');
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(1023), Buffer.from('%PDF-1.4\n')])), [], 'inside the window: the window test has it');
+  assert.equal(bp.pdfHeaderAt(Buffer.concat([junk(1023), Buffer.from('%PDF-1.4\n')])), 1023, 'CONTROL: and it does');
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from('%PDF-2.0\n')])), [2000]);
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from("const h = '%PDF-';")])), [], 'a mention without a version is not a header');
+  assert.deepEqual(bp.laterHeaders(Buffer.concat([junk(2000), Buffer.from('%PDF-3.0 %PDF-1.')])), [], 'nor is another version or a cut one');
+  const many = Buffer.concat([junk(1100), Buffer.from('%PDF-1.1 %PDF-1.2 %PDF-1.3 %PDF-1.4 %PDF-1.5')]);
+  assert.equal(bp.LATE_TRIES, 3);
+  assert.deepEqual(bp.laterHeaders(many), [1100, 1109, 1118], 'stops at LATE_TRIES');
+  assert.deepEqual(bp.laterHeaders('%PDF-1.4'), [], 'only bytes');
+  assert.deepEqual(bp.laterHeaders(Buffer.alloc(0)), []);
+});
+
+test('#11583: a PDF with more than 1,024 bytes before its header and a key in a compressed stream is refused (CONTROL: clean twin taken)', () => {
+  for (const n of [1024, 1025, 2000, 100000]) {
+    refused(scan(Buffer.concat([junk(n), onePage('Access: ' + GH)])), bp.WHY.secret, n);
+    const ok = Buffer.concat([junk(n), onePage('Quarterly figures for the spring catalogue')]);
+    taken(scan(ok), ok, n);
+  }
+  // CONTROL: inside the window the same file is refused by the full reader, as #10795 made it
+  refused(scan(Buffer.concat([junk(1023), onePage('Access: ' + GH)])), bp.WHY.secret, 1023);
+  // CONTROL: the same key written as plain text is masked by the plain scan, so a refusal above is the reader's
+  const plain = scan(Buffer.concat([junk(2000), Buffer.from('Access: ' + GH + '\n')]), 'Files/notes.txt');
+  assert.equal(plain.action, 'store', JSON.stringify(plain));
+  assert.ok(!plain.data.toString('latin1').includes(GH));
+});
+
+test('#11583: the second look does not depend on the name: a late PDF called anything is read the same way', () => {
+  const bad = Buffer.concat([junk(1500), onePage('Access: ' + GH)]);
+  for (const name of ['Files/report.pdf', 'Files/saved-response.bin', 'Files/noext']) refused(scan(bad, name), bp.WHY.secret, name);
+});
+
+test('#11583: a key behind a header mention past the window is still found at the real header', () => {
+  // The mention is followed by a line of words: from '%' to the end of its line is a PDF comment, so a mention alone on
+  // its line would let the reader walk on into the real PDF from the mention, and this would not test the second try.
+  const note = Buffer.concat([junk(1100), Buffer.from('this mentions %PDF-1.7 in words\nand goes on in words\n', 'latin1')]);
+  assert.equal(bp.pdfScan(Buffer.concat([note, onePage('Access: ' + GH)]), () => true, () => false, 1114).why, bp.WHY.notPdf,
+    'CONTROL: from the mention the reader finds no PDF');
+  const r0 = scan(Buffer.concat([note, Buffer.from('\n')]), 'Files/notes.txt');
+  assert.equal(r0.action, 'store', 'CONTROL: the mention alone is text ' + JSON.stringify(r0));
+  refused(scan(Buffer.concat([note, onePage('Access: ' + GH)])), bp.WHY.secret, 'mention, then a PDF');
+});
+
+test('#11583: two PDFs past the window, the first clean: the key in the second is found', () => {
+  const clean = onePage('Quarterly figures for the spring catalogue');
+  const two = Buffer.concat([junk(1500), clean, junk(300), onePage('Access: ' + GH)]);
+  const second = 1500 + clean.length + 300;
+  assert.deepEqual(bp.laterHeaders(two), [1500, second]);
+  assert.notEqual(bp.pdfScan(two, () => true, () => false, 1500).why, bp.WHY.secret, 'CONTROL: the first walk alone does not find it');
+  refused(scan(two), bp.WHY.secret, 'two PDFs');
+});
+
+test('#11583: past the window the reader decides nothing but keys: a damaged PDF there goes on as other bytes', () => {
+  // A late PDF followed by bytes that are not PDF syntax: the reader calls it damaged. Inside the window that refuses;
+  // past it the file is scanned as before and, with nothing found, taken.
+  const tail = Buffer.concat([Buffer.alloc(31), Buffer.from('rsrc fork bytes', 'latin1'), Buffer.alloc(60, 7)]);
+  const late = Buffer.concat([junk(2000), onePage('Quarterly figures'), tail]);
+  assert.equal(bp.pdfScan(late, () => true, () => false, 2000).why, bp.WHY.damaged, 'CONTROL: the reader calls it damaged');
+  const r = scan(late);
+  assert.equal(r.action, 'store', JSON.stringify(r));
+  // CONTROL: the same damage inside the window is refused, as #10795 made it
+  refused(scan(Buffer.concat([junk(100), onePage('Quarterly figures'), tail])), bp.WHY.damaged, 'inside the window');
+});
+
+test('#11583: pdfScan with a header position that is not a header there answers not a PDF', () => {
+  const buf = Buffer.concat([junk(2000), onePage('Access: ' + GH)]);
+  assert.equal(bp.pdfScan(buf, () => true, () => false, 1999).why, bp.WHY.notPdf, 'one byte early');
+  assert.equal(bp.pdfScan(buf, () => true, () => false, -1).why, bp.WHY.notPdf);
+  assert.equal(bp.pdfScan(buf, () => true, () => false, 1.5).why, bp.WHY.notPdf);
+  const obj = buf.indexOf('1 0 obj', 2000, 'latin1');
+  assert.equal(bp.pdfScan(buf, () => true, () => false, obj).why, bp.WHY.notPdf, 'at the first object, where the walk would find the key');
+  assert.equal(bp.pdfScan(buf, () => true, () => false, 2000).why, bp.WHY.secret, 'CONTROL: at the header');
+  assert.equal(bp.pdfScan(buf, () => true, () => false).why, bp.WHY.notPdf, 'CONTROL: left out, the window test decides');
+});
