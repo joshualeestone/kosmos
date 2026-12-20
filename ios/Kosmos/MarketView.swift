@@ -415,10 +415,7 @@ struct MarketAgentView: View {
 struct MarketImportView: View {
     let client: BoardClient
     let imported: (Market.Imported) -> Bool     // false: this board cannot take an import (no Describe it yourself)
-    @State private var found: [Market.Found]?
-    @State private var complete = false            // the scan's last answer was its whole one (not scanning: true)
-    @State private var bounds = (more: false, noFolders: false)
-    @State private var failed = false
+    @State private var scan = Market.Scan()
     @State private var busy: String?
     @State private var said: [String: String] = [:]
 
@@ -429,9 +426,9 @@ struct MarketImportView: View {
                     .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
             }
             Section {
-                if let found {
-                    if found.isEmpty && !complete { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
-                    if found.isEmpty && complete && !bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
+                if let found = scan.found {
+                    if found.isEmpty && !scan.complete { HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() } }
+                    if found.isEmpty && scan.complete && !scan.bounds.noFolders { Text(Market.Words.importNone).foregroundColor(Palette.secondary) }
                     ForEach(found) { f in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -445,11 +442,11 @@ struct MarketImportView: View {
                             if let s = said[f.file] { Text(s).font(.footnote).foregroundColor(Palette.dangerWord) }
                         }
                     }
-                    if bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
-                    if bounds.noFolders { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary) }
-                } else if failed {
+                    if scan.bounds.more { Text(Market.Words.scanMore).font(.footnote).foregroundColor(Palette.secondary) }
+                    if scan.bounds.noFolders { Text(Market.Words.scanNoFolders).font(.footnote).foregroundColor(Palette.secondary) }
+                } else if scan.failed {
                     HStack { Text(Market.Words.scanFailed).foregroundColor(Palette.secondary); Spacer()
-                        Button(Market.Words.tryAgain) { Task { await scan() } } }
+                        Button(Market.Words.tryAgain) { Task { await look() } } }
                 } else {
                     HStack { Spacer(); SweepDots(label: "Loading", scales: false); Spacer() }
                 }
@@ -458,24 +455,23 @@ struct MarketImportView: View {
         .marketBarTitle(Market.Words.importTitle)
         .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar (Mona Lisa m16907)
         // A scan cut short (the screen left while it was still finding files) is asked again on the way back.
-        .task { if found == nil || !complete { await scan() } }
+        .task { if !scan.complete { await look() } }
     }
 
-    private func scan() async {
-        failed = false
-        for attempt in 0...Market.scanRetries {
+    private func look() async {
+        scan.failed = false
+        var attempt = 0
+        while true {
             let got = await client.throughMac { Market.scanRequest(mac: $0) }
-            guard let got, (200...299).contains(got.1.statusCode), let list = Market.parseFound(got.0) else {
-                if found == nil { failed = true }
-                return
-            }
-            found = list   // a partial answer is shown while the rest is found
-            bounds = Market.scanBounds(got.0)
-            complete = !Market.scanStillRunning(got.0)
-            guard !complete, attempt < Market.scanRetries else { return }
-            try? await Task.sleep(nanoseconds: Market.scanRetryNanos)
             if Task.isCancelled { return }   // the screen was left: its return asks again
+            guard let got, (200...299).contains(got.1.statusCode), scan.take(got.0) else { break }
+            if scan.complete { return }
+            guard let wait = Market.scanWait(after: attempt) else { break }
+            try? await Task.sleep(nanoseconds: wait)
+            if Task.isCancelled { return }
+            attempt += 1
         }
+        scan.gaveUp()
     }
 
     private func add(_ f: Market.Found) async {
