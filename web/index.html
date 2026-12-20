@@ -69963,7 +69963,7 @@ async function paintAccountPicker(a) {
       + (ours ? 'Pick an account above and press Move.' : 'Add one in Settings, AI Models, then move it here.');
   } else if (msg && !msg.textContent && ours && onDefaultDoor) {
     msg.textContent = 'It runs on ' + (typeof thisMachine === 'function' ? thisMachine() : 'this computer') + '\'s own ' + keyedWord + ' key. Pick an account above and press Move to put it on one of yours.';
-  } else if (msg && !msg.textContent && !ours && !(world.isKeyed && acctLive)) {
+  } else if (msg && !msg.textContent && !ours && !(world.isKeyed && (acctLive || goneRow))) {   // kosmos#11500: a signed-out OpenAI folder the list no longer has was read, not missed
     /* #2338: a codex agent IS movable now -- `acctMoveWorld` gives it the OpenAI
        accounts and `setCodexAccount` performs the swap -- so the old "This is a
        Codex agent... cannot be moved from here" dead-end is gone. A codex agent

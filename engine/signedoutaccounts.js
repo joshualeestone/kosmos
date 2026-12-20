@@ -23,7 +23,7 @@ const PROVIDER_OF_RUNNER = Object.freeze({
   // `sharedKey`: the variable a launch falls back to when the folder's own key is missing (the secrets/env door).
   // codex: none. The supervisor hands a pane only the door names on its allowlist (the token doors, GEMINI_API_KEY and
   // XAI_API_KEY), and OPENAI_API_KEY is not one of them.
-  codex: { provider: 'openai', providerName: 'OpenAI', prefix: '.codex-', files: ['auth.json'], sharedKey: null },
+  codex: { provider: 'openai', providerName: 'OpenAI', prefix: '.codex-', files: ['auth.json'], sharedKey: null, listedIn: codexListedIn },
   gemini: { provider: 'google', providerName: 'Gemini', prefix: '.gemini-', files: ['.kosmos-gemini-apikey'], sharedKey: 'GEMINI_API_KEY' },
   grok: { provider: 'xai', providerName: 'Grok', prefix: '.grok-', files: ['.kosmos-grok-apikey', 'auth.json'], sharedKey: 'XAI_API_KEY' },
   /* kosmos#11422. `files` is the pasted key only: a Claude sign-in is an entry INSIDE .claude.json, a file signing out
@@ -72,6 +72,11 @@ function claudeListedIn(dir) {
   return path.basename(dir).startsWith('.claude-') && samePlace(path.dirname(dir)) === samePlace(require('./accounts').homeDir());
 }
 
+/* kosmos#11500: whether openaiaccounts.list() looks in this folder, and so whether signing in again there brings the
+   account back: a `.codex-*` folder right under the home, as reauthTarget requires. */
+function codexListedIn(dir) {
+  return path.basename(dir).startsWith('.codex-') && samePlace(path.dirname(dir)) === samePlace(require('./accounts').homeDir());
+}
 /* One folder, however it is spelled: a symlinked or differently-cased home names the same folder (best effort). */
 function samePlace(d) {
   try { return fs.realpathSync.native(d); } catch { return path.resolve(d); }
@@ -163,7 +168,8 @@ function signedOutRows(cards, listed, readJob, readName, exists = fileThere, def
     const who = shown + (r.usedBy.length === 1 ? ' uses' : ' use') + ' it';
     // kosmos#11414: a new account never takes a folder agents still use, so for those the way out is the move.
     const one = r.usedBy.length === 1;   // one agent is named; several are "them", each moved from its own page
-    const fix = r.provider === 'anthropic' ? ' To fix it, sign in again to this account in Settings > AI Models.'   // #11422: its row is there
+    const fix = r.provider === 'anthropic' || (r.provider === 'openai' && r.signedOut)   // #11422 and #11500: its row is there
+      ? ' To fix it, sign in again to this account in Settings > AI Models.'
       : ' To fix it, move ' + (one ? shown : 'them') + ' to another account, in AI Settings on '
         + (one ? 'its' : 'each agent\u2019s') + ' page. You can add one in Settings > AI Models.';
     return {

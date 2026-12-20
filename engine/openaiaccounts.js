@@ -1160,7 +1160,7 @@ function startChatgptLogin({ label, mode, codexBin, reauthDir, reauthSignedOut =
               : 'we could not confirm that sign-in is the same account, so this account was left unchanged';
           } else {
             // kosmos#11500: a signed-out folder may have been deleted since; its agents still name that path.
-            if (session.signedOutDir) { try { fs.mkdirSync(session.reauthDir, { recursive: true }); } catch { /* the promote below says it failed */ } }
+            if (session.signedOutDir) { try { fs.mkdirSync(session.reauthDir, { recursive: true, mode: 0o700 }); } catch { /* the promote below says it failed */ } }
             const promoted = promoteReauth(session.dir, session.reauthDir);
             if (!promoted.ok) {
               session.error = promoted.because;

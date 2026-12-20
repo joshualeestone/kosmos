@@ -1,6 +1,6 @@
 # openaiback-11500: a signed-out OpenAI account its agents use has a row in AI Models and can be signed in to again
 
-Card: kosmos#11500. Follows #11422 (the same for Claude, Kano, PR #11516).
+Card: kosmos#11500. Follows #11422 (the same for Claude, PR #11516).
 
 ## Problem
 `codex logout` removes an OpenAI account's auth.json and leaves its folder, which its agents still name. Kosmos knew it
@@ -34,7 +34,7 @@ another folder, and the agents stayed on the empty one.
 
 ## Weakest part
 - The "signed in another way meanwhile" guard is a check then a rename, not one atomic step: a sign-in landing between
-  the two would be overwritten. The window is the time of one `lstat`.
+  the two would be overwritten. The window runs from that check through the folder being made again and the rename.
 - Not seen with a real ChatGPT account or on Windows. The engine test fakes Codex with a bash script, which Windows
   skips, as the #2584 tests do.
 
