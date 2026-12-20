@@ -273,6 +273,15 @@ test('#11094: the same with a picture above growing too, and the engine moving t
   assert.equal(pinnedThenGrown({ above: 400 }).gap, 0);
 });
 
+test('#11094: the same when the engine holds a message lower down than the first one in view', () => {
+  const { b } = watched();
+  b.scrollTop = 1700; b.fire('scroll');     // rows 17, 18 and 19 are in view
+  b._h[17] += 285; b._top += 285;           // a picture in row 17 grows and the engine keeps row 18 where it was
+  b._h[19] += 856;
+  b.fire('scroll');
+  assert.equal(b.__wasOnFloor, true);
+});
+
 test('CONTROL: a reader who scrolls up in that same moment is left where they scrolled to', () => {
   assert.equal(pinnedThenGrown({ by: 100 }).moved, 0);
   assert.equal(pinnedThenGrown({ by: 100, above: 400 }).moved, 0, 'the number alone is past the pin here; the message they were on has moved');

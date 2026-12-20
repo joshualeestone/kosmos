@@ -18,20 +18,24 @@ check on this Mac did not hit it by chance, so a run of the old check alone cann
 ## The change (web/index.html)
 
 Every write that puts a reader of these boxes at the newest message (returning from the Work view included) calls `__notePin`, which records where that was two
-ways: the scroll number, and the message starting in view with its place on screen. `__atOwnPin` says the reader is still
+ways: the scroll number, and every message and picture on screen with its place there. `__atOwnPin` says the reader is still
 there when either one matches. Three readers of "is this person at the newest message" ask it as well as the gap:
 
 - the scroll listener in `holdFloorOnResize` (the miss in the cut);
 - `setThread` and `paintThreadInto`, because a repaint can land in the same moment, before the event.
 
 Both records are needed. A picture growing above the view, with the engine's scroll anchoring on, changes the number and
-leaves the message in place; a picture growing in the view can move the message and leaves the number. A reader's own
-scroll changes both. `__markReader` forgets the pin, so a repaint that restores a place in the same box is never taken
+leaves what the engine held in place; a picture growing in the view can move the messages under it and leaves the number.
+Everything on screen is recorded, not one message, because the engine chooses what it holds: WebKit held a lower message
+while a picture in the first one grew, and the first version of this missed that by 856 px. A reader's own scroll changes
+the number and moves all of it; nothing in these boxes is sticky or fixed. `__markReader` forgets the pin, so a repaint that restores a place in the same box is never taken
 for it.
 
 The archive is painted into the room's box, and opening one with pictures left the reader above its newest message every
 time on the old page (856 to 2,590 px in the check): nothing watched its pictures. It opens through `pinToBottom` now, and
-`paintArch` points the size watch at its pictures, as the room's painter does.
+`paintArch` points the size watch at its pictures, as the room's painter does. An archive that arrives while the room is
+hidden (the reader went to the Work view meanwhile) cannot be pinned then, so `pjArchOpen` first says the reader is at the
+newest message, and the box's own observer pins it when it is shown.
 
 kosmos#9474 is the same late event with the box shrunk instead of the content grown; its rule is unchanged.
 
@@ -45,7 +49,7 @@ kosmos#9474 is the same late event with the box shrunk instead of the content gr
 
 ## Weakest premise
 
-That a reader's own scroll never ends on exactly the pinned number, or with the same message in exactly the same place,
+That a reader's own scroll never ends on exactly the pinned number, or with a message or picture in exactly the same place,
 while the pin's event is still pending. If it did, they are where the page put them, so "at the newest message" is right.
 
 ## Scope
@@ -64,4 +68,4 @@ creep 60 px up and still be pulled back.
 - `docs/browser-checks/render-dm-picture-hold-11094.js`: the race made on purpose, in the direct conversation and the
   project room, in Chromium and WebKit, anchoring on and off: content growing at the end, above the view too, and with a
   repaint (before the pin's event, and after it); controls where the reader scrolls up; and the archive opened before its
-  pictures load. The old page fails it in both engines, anchoring on and off.
+  pictures load, and arriving while the room is hidden. The old page fails it in both engines, anchoring on and off.
