@@ -187,7 +187,7 @@ function plainWords(v, cap) {
    (its own sentence; else the task apart from the others' separate parts; else plainly that there are no separate parts),
    the done-when checks not yet reported met, and the one command, which marks it for this agent only. An unnamed mark
    keeps the #8067 words, with the time and the checks, and promises no end. */
-function sharedMarkedLine(s, markedBy, command) {
+function sharedMarkedLine(s, markedBy, command, stops = ' and Kosmos stops nudging you about it') {
   const when = s.atWords ? ' (' + plainWords(s.atWords, 40) + ')' : '';
   /* Every open check is named: a task holds at most tasks.DONE_WHEN_MAX (3) of them, so the line stays short. */
   const shown = s.openChecks.map((c) => c.n + (c.text ? ' ("' + plainWords(c.text, 60) + '")' : ''));
@@ -205,23 +205,25 @@ function sharedMarkedLine(s, markedBy, command) {
     : others
       ? head + ', but that mark covers only ' + markedBy + '. Your part is the task as written; the other holders have separate parts of their own: ' + others + '.'
       : head + '. This task has no separate part for each holder, so that mark covers only ' + markedBy + ', and your share is the whole task as written.';
-  return part + checks + ' If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.';
+  return part + checks + ' If your part is done too, mark it yourself' + stops + ' ' + command + '.';
 }
 
-/* The marked line (kosmos#8067, #11144): `m` as markFacts gives it, or nothing; `id` a project id safe to type, or ''. */
-function markedLine(m, id, n) {
+/* The marked line (kosmos#8067, #11144): `m` as markFacts gives it, or nothing; `id` a project id safe to type, or ''.
+   `forWake` (kosmos#11569): the wake reminder leaves out the promise about the idle nudge, which is not what it is. */
+function markedLine(m, id, n, { forWake = false } = {}) {
   if (!m) return '';
+  const stops = forWake ? '' : ' and Kosmos stops nudging you about it';
   const shared = m.shared || null;
   const markedBy = Array.isArray(m.by) ? plainWords(m.by.map((x) => plainWords(x, 80)).filter(Boolean).join(', '), SENTENCE_CAP) : '';
   const at = id ? id + ' ' + n : '<project-id> <task-number>';
   /* #8464 item 2: with checks, report each (kosmos task check), after which the mark needs no note. */
-  const command = m && m.checks > 0 ? '(kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at + ', with a note saying what is left if a check is not met)'
+  const command = m.checks > 0 ? '(kosmos task check ' + at + ' <check-number> met|unmet \'<how you checked it>\', then kosmos task built ' + at + ', with a note saying what is left if a check is not met)'
     : '(kosmos task built ' + at + ' \'<what you finished>\')';   // a note of its own: a bare mark would leave the task saying nothing
   /* A mark with no name came from a caller Kosmos could not identify, which can be this agent, so nothing here says it was
      someone else's, and nothing promises the command ends this: from a pane Kosmos cannot name, it would not. */
-  return shared ? sharedMarkedLine(shared, markedBy, command)
+  return shared ? sharedMarkedLine(shared, markedBy, command, stops)
     : markedBy
-      ? ' It is already marked built by ' + markedBy + ', but that mark does not cover your own part. If your part is done too, mark it yourself and Kosmos stops nudging you about it ' + command + '.'
+      ? ' It is already marked built by ' + markedBy + ', but that mark does not cover your own part. If your part is done too, mark it yourself' + stops + ' ' + command + '.'
       : ' It is already marked built, but the mark carries no name, so it covers nobody. If your part is done, mark it again from your own session ' + command + '.';
 }
 
