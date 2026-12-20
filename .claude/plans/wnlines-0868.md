@@ -19,5 +19,5 @@ Left out, and why:
 - #11536 (iPhone Restart) and the iPhone tests: they ship with an iPhone build.
 - The other merges are tests and tools.
 
-Weakest premise: "now says how long" for every permission question. A very long turn, or a held screen reading, gives
-no age (known gaps in screenwait-11534.md), so a few rows still show none.
+Weakest premise: the Windows side of #11534 was not confirmed, hence the mac tag. The line says "can now show" because a
+very long turn, or a held screen reading, gives no age (known gaps in screenwait-11534.md).
