@@ -95,6 +95,8 @@ const FIXTURES = [
   { onHold: true, onHoldUntil: { event: 'the PR to merge' } },   // kosmos#10951
   { onHold: true, onHoldUntil: { at: '2099-01-01 09:00' }, onHoldByPerson: true, onHoldForPerson: true, projectPaused: true, builtAt: BUILT },
   { onHold: true, onHoldUntil: { at: '2000-01-01 09:00' }, holdUntilMet: true, onHoldByPerson: true, onHoldForPerson: true },
+  { onHold: true, onHoldForPerson: true, onHoldShownAt: null },   // kosmos#11611: its question not shown yet
+  { onHold: true, onHoldForPerson: true, onHoldShownAt: '2026-11-21T10:00:00.000Z' },   // kosmos#11611: and shown
   { builtAt: BUILT },
   { builtAt: BUILT, builtWaitingOn: 'person', projectPaused: true, seenByPerson: '2026-11-21T10:00:00.000Z' },
   { builtAt: BUILT, builtWaitingOn: 'review', seenByPerson: null, builtInputAt: '2026-11-22T10:00:00.000Z' },   // kosmos#9945: new input since built
