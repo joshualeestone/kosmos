@@ -19,7 +19,8 @@
  *     a repaint lands in between; a reader who scrolls up then is not taken to the newest message;
  *   - a project room (#pj-room, real pjRoomRow rows painted by paintThreadInto) holds a reader back in it the same way,
  *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743);
- *   - a reader who opens the room's archive before its pictures load is at its newest message once they have.
+ *   - a reader who opens the room's archive before its pictures load is at its newest message once they have, also when the
+ *     archive arrived while the room was hidden.
  * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
  *
  * The page is served over http (not file://) so the pictures' /api/attachment/... addresses reach the server, which
@@ -252,6 +253,28 @@ const srv = http.createServer((req, res) => {
         return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), grew: t.scrollHeight - window.__archH, shown: imgs.filter((im) => im.complete && im.naturalHeight).length, pictures: imgs.length }; });
       chk(archOpen.showing && archOpen.loaded === 0 && arch.pictures === 9 && arch.grew > 500, 'CONTROL ' + tag + ': the archive opened before its pictures loaded, and they then grew it by more than a screen', JSON.stringify([archOpen, arch]));
       chk(arch.gap <= 4, '#11094 ' + tag + ': a reader who opens the archive is at its newest message once its pictures load', JSON.stringify(arch));
+
+      // The same, opened and left for the Work view before it arrived: painted into a box nobody can see, then shown. From
+      // near the top; and from further down, where the browser's own clamp puts them at the end of the shorter archive and
+      // its pictures then load in two steps (WebKit, anchoring on, held a message below the first one in view).
+      for (const [n, from] of [[400, 'near the top'], [500, 'further down']]) {
+        await page.evaluate((top) => { const t = document.getElementById('pj-room'); t.scrollTop = top ? 300 : t.scrollTop - 600; }, n === 400);
+        await page.waitForTimeout(100);
+        const away = await page.evaluate(async (n) => {
+          const t = document.getElementById('pj-room'); const back = t.__wasOnFloor === false;
+          const rows = Array.from({ length: 20 }, (_, i) => window.__msg(n + i, i > 16 ? 3 : 0));
+          window.pjWinRead = async () => { t.style.setProperty('display', 'none', 'important'); return { ok: true, rows, unanswered: [], olderCount: 0, olderCursor: null, archivedCount: 20, archiveMarker: null }; };
+          await pjArchOpen(false);
+          return { back, hidden: t.clientHeight === 0, painted: t.innerHTML.includes(String(n)) };
+        }, n);
+        await page.waitForTimeout(100);
+        await page.evaluate(() => { document.getElementById('pj-room').style.removeProperty('display'); });
+        await page.waitForTimeout(DELAY * 4);
+        const shown = await page.evaluate(() => { const t = document.getElementById('pj-room'); const imgs = [...t.querySelectorAll('.att-pic img')];
+          return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), scrolls: t.scrollHeight > t.clientHeight + 500, shown: imgs.filter((im) => im.complete && im.naturalHeight).length, pictures: imgs.length }; });
+        chk(away.back && away.hidden && away.painted && shown.scrolls && shown.pictures === 9, 'CONTROL ' + tag + ': a reader back in the conversation, and the archive arrived while the room was hidden, read from ' + from, JSON.stringify([away, shown]));
+        chk(shown.gap <= 4, '#11094 ' + tag + ': an archive that arrived while the room was hidden is at its newest message when shown, read from ' + from, JSON.stringify(shown));
+      }
       chk(errs.length === 0, 'no page errors ' + tag, JSON.stringify(errs));
       await page.close();
     }

@@ -49410,22 +49410,39 @@ function holdFloorOnResize(el) {
   /* The pin is forgotten here: a repaint that put a reader back in the conversation (or in another agent's, in this same
      box) ends here, and must not be taken for the pin because it landed on the same number. */
   el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pin = null; };
+  /* What is on screen now, and where: every message and picture that starts in view, and the one cut off at the top. Read
+     from the end, where the reader is. One with no box (hidden, or gone from the page) is no place. */
+  const onScreen = () => {
+    const at = [];
+    if (typeof el.getBoundingClientRect !== 'function') return at;
+    const top = el.getBoundingClientRect().top;
+    for (const sel of ['[data-mid]', 'img']) {
+      const all = el.querySelectorAll(sel);
+      for (let i = all.length - 1; i >= 0; i -= 1) {
+        const y = placeOf(all[i], top);
+        if (y === null || y >= el.clientHeight) continue;
+        at.push([all[i], y]);
+        if (y < 0) break;
+      }
+    }
+    return at;
+  };
+  const placeOf = (n, top) => {
+    const r = typeof n.getBoundingClientRect === 'function' ? n.getBoundingClientRect() : null;
+    return !r || (r.width === 0 && r.height === 0 && r.top === 0) ? null : r.top - top;
+  };
   /* Called right after every write that puts a reader at the newest message, and by the scroll listener when it measures
-     them there: where that was, as the scroll number and as the message starting in view and its place on screen. Both,
-     because they fail apart: a picture growing above the view with the engine's scroll anchoring on changes the number and
-     leaves the message where it was, and one growing in the view can move the message and leaves the number. A reader's
-     own scroll of a pixel or more changes both. */
-  el.__notePin = () => { if (!el.clientHeight) return; el.__wasOnFloor = true; el.__pin = { top: el.scrollTop, row: readerAnchor() }; };
+     them there: where that was, as the scroll number and as what was on screen. Both, because they fail apart: with the
+     engine's scroll anchoring on, a picture growing changes the number, and what the engine held stays where it was.
+     Everything on screen, not one message: the engine chooses what it holds (measured: WebKit held a lower message while
+     a picture in the first one grew). A reader's own scroll of a pixel or more changes the number and moves all of it. */
+  el.__notePin = () => { if (!el.clientHeight) return; el.__wasOnFloor = true; el.__pin = { top: el.scrollTop, seen: onScreen() }; };
   el.__atOwnPin = () => {
     const pin = el.__pin;
     if (!pin || el.__wasOnFloor === false || !el.clientHeight) return false;
     if (el.scrollTop === pin.top) return true;
-    if (!pin.row) return false;
-    const rows = el.querySelectorAll('[data-mid]');
-    for (let i = 0; i < rows.length; i += 1) {
-      if (rows[i].getAttribute('data-mid') === pin.row.mid) return rows[i].offsetHeight > 0 && Math.abs(rows[i].offsetTop - el.scrollTop - pin.row.delta) < 1;
-    }
-    return false;
+    const top = pin.seen.length ? el.getBoundingClientRect().top : 0;
+    return pin.seen.some(([n, was]) => { const y = placeOf(n, top); return y !== null && Math.abs(y - was) < 1; });
   };
   const putReaderBack = () => {
     if (el.__wasOnFloor !== false || !el.__readAnchor || !el.clientHeight) return;
@@ -91839,7 +91856,10 @@ async function pjArchOpen(again) {
     return;
   }
   paintArch();
-  pinToBottom(box);   // #11094: the room's box, held as the room is while the archive's pictures load
+  // #11094: the room's box, held as the room is while the archive's pictures load. Said first that the reader is at the
+  // newest message, for a room hidden while the read was out: nothing can be pinned there, and the hold does it when shown.
+  box.__wasOnFloor = true;
+  pinToBottom(box);
   // The View archive button went with the old rows, so focus moves to the archive's own header (review 1).
   const back = document.getElementById('pj-arch-back');
   if (back) back.focus({ preventScroll: true });
