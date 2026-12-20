@@ -341,6 +341,15 @@ test('#11559: the line says how to give a date, for one task and for several, an
   const both = run(many);
   assert.equal(both.length, 1);
   assert.ok(both[0].text.includes('One of yours in use until a known date within a year can be given that date (kosmos task wake ' + many + ' <task-number> --at "YYYY-MM-DD HH:MM")'), both[0].text);
+  const pr = project(); const k = built(pr);
+  tasks.setWake(pr, k, { kind: 'pr', repo: 'octo/hello', number: 12 }, { by: REX });
+  const waits = run(pr);
+  assert.equal(waits.length, 1);
+  assert.ok(!waits[0].text.includes('task wake'), 'a date would replace the wait on the pull request: ' + waits[0].text);
+  const ps = project(); const q = built(ps);
+  tasks.setWake(ps, q, { kind: 'pr', repo: 'octo/hello', number: 13 }, { person: true });
+  assert.ok(!run(ps)[0].text.includes('task wake'), 'the person set its wake; an agent cannot change it');
+  assert.ok(!bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, waits: true }, { n: 4, sentence: 'y', days: 20, waits: true }] }).includes('task wake'), 'several, all waiting');
   const rv = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, review: true, askPerson: true }] });
   assert.ok(!rv.includes('task wake'), rv);
   const rvs = bu.tellText({ projectId: 'p1', project: 'P', tasks: [{ n: 3, sentence: 'x', days: 20, review: true }, { n: 4, sentence: 'y', days: 20, review: true }] });

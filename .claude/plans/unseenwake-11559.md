@@ -5,9 +5,10 @@ weeks (kosmos#11206, engine/builtunseentell.js) offers "tell them what to check"
 use until a known date fits neither.
 
 ## Change
-- `engine/builtunseentell.js` owed(): a task with a timed wake still to come (`wake.kind === 'at'`, not met, in the
-  future: `kosmos task wake ... --at`, kosmos#8669) is left out, as a held task already is. A wake on a PR, branch or
-  file names no day and does not count.
+- `engine/builtunseentell.js` owed(): when a task has a timed wake still to come (`wake.kind === 'at'`, not met, in the
+  future: `kosmos task wake ... --at`, kosmos#8669) that its builder set, the builder is not sent the line (reviewers
+  and others keep theirs; a wake the person set holds nobody's). A wake on a PR, branch or file names no day and does
+  not count. (As settled by iterations 3 and 5.)
 - tellText(): the builder's line, for one task and for several, names that answer with the command
   (`kosmos task wake <id> <n> --at "YYYY-MM-DD HH:MM"`). A reviewer's line does not.
 - Tests in `engine/builtunseen-11206.test.js`: a future timed wake keeps the line back (control first); a past one, a
@@ -66,3 +67,9 @@ reminder, and the wake itself still reminds a holder on its day.
   the line, so the builder can get this line and the wake's own message close together. That is the safe direction
   (send rather than hold back while the state is uncertain), the line goes once per mark, and a test covers it.
 - The builder that set a date while holding no open part (iteration 4) was raised again; the trade-off stands.
+
+## Iteration 7 (review)
+- A task holds one wake, and setting a date replaces it. The line no longer offers a date for a task that already
+  waits on something (a pull request, branch, file or earlier date not yet met, or a wake the person set, which an
+  agent cannot change). Tests for a PR wake and a person's wake; mutation red.
+- The Change section above now states the rule as it is.
