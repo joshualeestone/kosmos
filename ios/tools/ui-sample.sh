@@ -817,9 +817,8 @@ launch_only() {   # $1 a test (Class.test): true when it has failure lines in $l
   lines="$(grep -F "error: -[KosmosUITests.${1%%.*} ${1##*.}] : " "$log" 2>/dev/null)"
   # kosmos#11514, kosmos#11523: the log is read try by try, from the relaunch mark when there is one and from the top when
   # there is not. A try ends at the next "started", at a second "failed", or at an error or allowance line after the try
-  # already failed and carried one. A try that failed ("failed" or stopped at its
-  # allowance) must have carried an error line or the allowance line, and one that failed with neither (a crash) makes
-  # the test a real red. A try with no result line at all (killed, #11064) is not counted as failed by this rule.
+  # already failed and carried one. A try with a "failed" line and neither an error line nor the allowance line (a crash)
+  # makes the test a real red.
   tries_carried_lines "$1" || return 1
   # launchhang: a try stopped at its time allowance is judged from the result bundle, never from the words alone.
   if grep -q -F "Test Case '-[KosmosUITests.${1%%.*} ${1##*.}]' exceeded execution time allowance" "$log" 2>/dev/null \

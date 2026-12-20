@@ -569,10 +569,10 @@ test('#11523: before any relaunch, the first run is read try by try too: an extr
   // The read does not depend on which comes first in a try: an error line printed after its own failed line still counts.
   const lineAfter = [tc(A, 'started'), tc(A, 'failed', '65.1'), err(A, LAUNCH)].join('\n') + '\n';
   assert.equal(run([[lineAfter, 65], [ok(A), 0]]).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
-  // The price of that, accepted: with no started lines, a crash's failed line followed by the next try's launch line and
-  // failed line reads as one try that carried a line and one that failed, and is relaunched. Hosted logs print started lines.
+  // With no started lines, a crash's failed line, then a launch line and a failed line, still holds a failed try with no
+  // line of its own after the second failed line ends the first: not run again.
   const crashThenLaunch = [tc(A, 'failed', '3.2'), err(A, LAUNCH), tc(A, 'failed', '65.1')].join('\n') + '\n';
-  assert.equal(run([[crashThenLaunch, 65], [ok(A), 0]]).last, 'RUNS=2 MADE=1 RC=0 UDID=NEW1 OLD=FIRST');
+  assert.equal(run([[crashThenLaunch, 65], [ok(A), 0]]).last, 'RUNS=1 MADE=0 RC=65 UDID=FIRST');
   // Review 2: with no started lines, a launch timeout and then xcodebuild's retry's background-assertion line are two
   // tries that each carried a line: relaunched.
   const noStartsBoth = [err(A, LAUNCH), tc(A, 'failed', '65.1'), err(A, ASSERTION), tc(A, 'failed', '5.2')].join('\n') + '\n';
