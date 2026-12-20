@@ -295,6 +295,14 @@ test('#11094: a repaint landing between a picture growing and the size observer 
   assert.equal(b.__atOwnPin(), false, 'CONTROL: the reader has scrolled, its event not run yet');
 });
 
+test('#11094: a slow scroll up in steps under a pixel leaves the newest message once it passes the slack', () => {
+  const { b } = watched();
+  b.scrollTop = 1700; b.fire('scroll');
+  for (let i = 0; i < 12; i += 1) { b._top -= 0.5; b.fire('scroll'); }   // 6 px up, half a pixel at a time
+  assert.equal(b.__wasOnFloor, false, 'each step was taken for the last pin, and then became it');
+  assert.equal(b.__atOwnPin(), false);
+});
+
 test('#11094: a hidden box records no pin', () => {
   const b = parked();
   b._view = 0; b.__notePin();
@@ -311,7 +319,7 @@ test('#11094: a place a repaint restored is never taken for the page\'s last pin
   assert.equal(b.__wasOnFloor, false);
 });
 
-test('#11094: every place that moves a reader of these boxes to the newest message records it', () => {
+test('#11094: every `X.scrollTop = X.scrollHeight` on these boxes records it', () => {
   const raw = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
   /* Every `X.scrollTop = X.scrollHeight;` on the page. The assistant side chat (`th`, #asp-th) has no hold. */
   const pins = [...raw.matchAll(/\b(\w+)\.scrollTop = \1\.scrollHeight;(?=([^\n]*(?:\n[^\n]*){3}))/g)].filter((m) => m[1] !== 'th');

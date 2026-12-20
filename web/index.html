@@ -49353,17 +49353,19 @@ function holdFloorOnResize(el) {
        scrolled, marked the reader as gone, and the size observer left them there. So a scroll event that finds a reader
        who was at the newest message still where the page last put them (__atOwnPin) is the page's own pin arriving
        late, and they are still there. A scroll of their own is at another place and is judged as before. */
-    const ownPin = el.__atOwnPin();
-    el.__wasOnFloor = el.clientHeight > 0 && (ownPin || (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK);
+    const ownPin = el.__atOwnPin() ? el.__pin : null;
+    const atEnd = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
+    el.__wasOnFloor = atEnd || !!ownPin;
     /* #11094: the message a reader back in the conversation is on (see the picture hold below). Read again when the
        box moved since this hold last read or put it, or when the reader has just left the floor with no place read
        (a repaint read it a moment earlier, while the floor flag still said they were at the bottom). A scroll event
        that finds the box where the hold left it is the hold's own restore arriving late, and a picture can take its
        height before its load event: reading the place then would keep a reader who has already been moved. */
     if (el.scrollTop !== el.__markedTop || (el.__wasOnFloor === false && !el.__readAnchor)) el.__markReader();
-    /* Seen at the newest message: where that is, is recorded afresh, so a picture that grows later and a repaint that lands
-       before the size observer has followed it still find them there. */
-    if (el.__wasOnFloor) el.__notePin();
+    /* Measured at the newest message: where that is, is recorded afresh, so a picture that grows later and a repaint that
+       lands before the size observer has followed it still find them there. Known only by the pin: the same pin is kept, so
+       a slow scroll up in steps under a pixel adds up against it instead of moving it along. */
+    if (atEnd) el.__notePin(); else if (ownPin) el.__pin = ownPin;
   }, { passive: true });
   /* #11094 (Josh 2026-12-14 10:11, in his conversation with Splinter while replies with 1 to 4 files each kept
      landing: "the conversation keeps jumping back up randomly"): a picture has no height until it loads, so one above
@@ -49408,11 +49410,11 @@ function holdFloorOnResize(el) {
   /* The pin is forgotten here: a repaint that put a reader back in the conversation (or in another agent's, in this same
      box) ends here, and must not be taken for the pin because it landed on the same number. */
   el.__markReader = () => { el.__readAnchor = el.__wasOnFloor === false ? readerAnchor() : null; el.__markedTop = el.scrollTop; el.__pin = null; };
-  /* Called right after every write that puts a reader at the newest message, and by the scroll listener when it finds them
-     there: where that was, as the scroll number and as
-     the message starting in view and its place on screen. Both, because they fail apart: a picture growing above the view
-     with the engine's scroll anchoring on changes the number and leaves the message where it was, and one growing in the
-     view can move the message and leaves the number. A reader's own scroll changes both. */
+  /* Called right after every write that puts a reader at the newest message, and by the scroll listener when it measures
+     them there: where that was, as the scroll number and as the message starting in view and its place on screen. Both,
+     because they fail apart: a picture growing above the view with the engine's scroll anchoring on changes the number and
+     leaves the message where it was, and one growing in the view can move the message and leaves the number. A reader's
+     own scroll of a pixel or more changes both. */
   el.__notePin = () => { if (!el.clientHeight) return; el.__wasOnFloor = true; el.__pin = { top: el.scrollTop, row: readerAnchor() }; };
   el.__atOwnPin = () => {
     const pin = el.__pin;
@@ -49562,6 +49564,7 @@ function pinToBottom(el) {
     const again = () => {
       const now_paint = el.__lastThread !== undefined ? el.__lastThread : el.__lastRoom;
       if (now_paint !== paint) return;   // a different conversation or room now
+      if (img.isConnected === false) return;   // #11094: a picture of the archive, which shares the room's key, after it closed
       /* #1147 re-introduced by #3130: this guard used to be `scrollTop !== pinnedAt`,
          an EXACT match against the scrollTop captured at pin time. That is defeated the
          moment holdFloorOnResize's ResizeObserver re-pins as each no-height image expands
@@ -87749,6 +87752,7 @@ document.getElementById('pj-live-sw').addEventListener('click', (e) => {
   const at = TLV_ROOM && TLV_ROOM.id === PJ_CURRENT && !TLV_ROOM.floor ? TLV_ROOM.top : room.scrollHeight;
   TLV_ROOM = null;
   room.scrollTop = at;
+  if (at === room.scrollHeight && room.__notePin) room.__notePin();   // #11094: back at the newest message
 });
 document.getElementById('pj-live').addEventListener('click', (e) => {
   const t = e.target.closest('[data-live-task]'), a = e.target.closest('[data-pn-open]');
