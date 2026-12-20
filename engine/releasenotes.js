@@ -161,12 +161,14 @@ function since(notes, sinceVersion) {
 
 /** kosmos#11609: per version, oldest first, what changed in commands' existing output: { version, changed: [{ command,
  *  title }], checked: true when every note of that version carries `output` }. A version no note of which carries it
- *  is left out: nobody said, so nothing is claimed. */
+ *  is left out: nobody said, so nothing is claimed. Read `checked` beside `changed`: an empty `changed` means "none"
+ *  only when `checked` is true. */
 function outputByVersion(notes) {
   const out = [];
+  const seen = new Map();   // by version, not by neighbour: a version split in two must not read as checked
   for (const n of notes) {
-    let v = out.length && out[out.length - 1].version === n.version ? out[out.length - 1] : null;
-    if (!v) { v = { version: n.version, changed: [], checked: true, any: false }; out.push(v); }
+    let v = seen.get(n.version);
+    if (!v) { v = { version: n.version, changed: [], checked: true, any: false }; seen.set(n.version, v); out.push(v); }
     if (Array.isArray(n.output)) {
       v.any = true;
       for (const command of n.output) v.changed.push({ command, title: n.title });

@@ -35,6 +35,12 @@ improvement it gained would have died with the session that wrote it.
    rest, 1 most important), run `node tools/whats-new-pool.js build <version>`, and
    commit both to main before the cut, like the versions entry; release.sh never
    writes it. Change wording in the pool and build again, never in the built file.
+   A pool item whose change makes an existing command print something different
+   carries `output`, the commands (`"output": ["kosmos task list"]`), and one you
+   checked that changes none carries `"output": []` (#11609). `kosmos whats-new`
+   then says per version which commands changed, and says "none" only when EVERY
+   item of that version carries the field; one item without it, and that version
+   claims nothing. Leave it off rather than guess.
    Nothing is run by hand after a Mac PROD promote (#5713): `build` first reads what prod serves
    (installkosmos.com's prod pointer and its manifest, which names the commit that build was cut from) and,
    when prod is newer than the pool's `lastProd`, marks that version's highlights shown and records it, so

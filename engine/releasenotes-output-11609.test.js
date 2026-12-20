@@ -62,6 +62,20 @@ test('#11609 outputByVersion gives an agent the same answer', () => {
   ]);
 });
 
+test('#11609 a version whose notes are not side by side is judged as one, so an unchecked note is never lost', () => {
+  const split = [
+    { version: '0.7.61', title: 'Unchecked', line: '' },
+    { version: '0.7.62', title: 'Other', line: '', output: [] },
+    { version: '0.7.61', title: 'Checked', line: '', output: [] },
+  ];
+  assert.deepEqual(rn.outputByVersion(split), [
+    { version: '0.7.61', changed: [], checked: false },
+    { version: '0.7.62', changed: [], checked: true },
+  ]);
+  assert.ok(!/Kosmos 0\.7\.61\n(.*\n)*? {2}Command output changed: none/.test(rn.format(split, '0.7.62').split('Kosmos 0.7.62')[1] || ''),
+    'the second 0.7.61 block said none:\n' + rn.format(split, '0.7.62'));
+});
+
 test('#11609 the pool check takes a list of distinct kosmos commands, or [], and refuses anything else', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-output-11609-'));
   const run = (over) => {
