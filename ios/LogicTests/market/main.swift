@@ -60,8 +60,8 @@ check(items.filter(\.plus).map(\.key) == ["invoice-reader"], "only an item the b
 check(M.name(items[0]) == "Month-End Close", "a team is shown by its name, without Team")
 
 let roles = NewAgent.parseCatalogue(Data(#"""
-{"roles":[{"key":"bookkeeper","label":"Bookkeeper","blurb":"b","group":"Numbers","caution":"Not an accountant.","firstAction":"Send me the statements."},
-          {"key":"astro","label":"Astrologer","blurb":"b","group":"Stars and signs"},
+{"roles":[{"key":"bookkeeper","label":"Bookkeeper","blurb":"Keeps the books","group":"Numbers","caution":"Not an accountant.","firstAction":"Send me the statements."},
+          {"key":"astro","label":"Astrologer","blurb":"Reads the stars!","group":"Stars and signs"},
           {"key":"loose","label":"Loose","blurb":"b"}]}
 """#.utf8), swarms: false)?.roles ?? []
 check(roles.first?.caution == "Not an accountant." && roles.first?.firstAction == "Send me the statements.", "a role keeps its caution and how it starts")
@@ -89,6 +89,9 @@ check(singles.map(\.title) == ["Business", "More"], "categories with nothing in 
 let fin = singles[0].categories.first { $0.name == "Finance" }
 check(fin?.items.map(\.key) == ["invoice-reader", "role:bookkeeper"], "a category lists its single agents, then its roles")
 check(fin?.items.last?.caution == "Not an accountant." && fin?.items.last?.createKey == "bookkeeper", "a role keeps its caution and its own key")
+check(fin?.items.last?.blurb == "Keeps the books.", "kosmos#11589: a role's menu line ends with a full stop, as a single agent's line does")
+check(singles.last?.categories.first?.items.first?.blurb == "Reads the stars!", "kosmos#11589: a role's line that already ends a sentence gets no second stop")
+check(M.roleBlurb("  ") == "" && M.roleBlurb(" Sorts mail ") == "Sorts mail." && M.roleBlurb("Why?") == "Why?", "kosmos#11589: an empty line stays empty, and spaces are trimmed")
 check(singles.last?.categories.map(\.name) == ["Stars and signs", "Other"], "a newer section under its own name, the rest under one Other")
 check(singles.last?.categories.last?.items.map(\.key) == ["role:loose", "stray-module"], "Other holds a role with no section and a single agent in no category")
 let names = singles.flatMap(\.categories).map(\.name) + teams.flatMap(\.categories).map(\.name) + rows.map(\.title)
