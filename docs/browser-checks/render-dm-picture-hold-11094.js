@@ -14,6 +14,8 @@
  *   - the same with anchoring ON (the page's hold does not fight the engine's);
  *   - a reply with pictures landing then does not move them either;
  *   - a reader at the newest message is still at the newest message once a reply's pictures have loaded;
+ *   - the same when the second picture takes its height before the scroll event of the pin for the first has run (made
+ *     to happen on purpose; by chance it failed once in the 0.8.68 cut), and a reader who scrolls up then is not taken to the newest message;
  *   - a project room (#pj-room, real pjRoomRow rows painted by paintThreadInto) holds a reader back in it the same way,
  *     through the pictures loading and a post with pictures landing (room rows carry data-mid too, #3743).
  * Measured before the fix with this file's own arms: with anchoring off the message moved 2,058 px (Chromium).
@@ -154,6 +156,29 @@ const srv = http.createServer((req, res) => {
       const floor = await page.evaluate(() => { const t = document.getElementById('d-dmthread'); const imgs = [...t.querySelectorAll('[data-mid="M' + (window.__all.length - 1) + '"] .att-pic img')];
         return { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), shown: imgs.filter((im) => im.complete && im.naturalHeight).length }; });
       chk(floor.gap <= 4 && floor.shown === 3, '#11094 ' + tag + ': a reader at the newest message stays at it once the reply\'s pictures load', JSON.stringify(floor));
+
+      /* The moment the arm above met by chance in the 0.8.68 cut: in one task, content grows, the page pins, and content
+         grows again, so the pin's scroll event finds a gap nobody scrolled. With `up`, the reader scrolls in it. */
+      const raced = (up) => page.evaluate(async (by) => {
+        const t = document.getElementById('d-dmthread'); pinToBottom(t);
+        await new Promise((r) => setTimeout(r, 200));
+        const rows = t.querySelectorAll('[data-mid]'); const d = document.createElement('div'); rows[rows.length - 1].appendChild(d);
+        const sizes = [t.scrollHeight];
+        d.style.height = '1500px'; pinToBottom(t); sizes.push(t.scrollHeight);
+        if (by) t.scrollTop -= by;
+        const put = t.scrollTop;
+        d.style.height = '1843px'; sizes.push(t.scrollHeight);
+        await new Promise((r) => setTimeout(r, 400));
+        const out = { gap: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), moved: Math.round(t.scrollTop - put), grew: [sizes[1] - sizes[0], sizes[2] - sizes[1]] };
+        d.remove(); pinToBottom(t);
+        return out;
+      }, up);
+      const late = await raced(0);
+      chk(late.grew[0] > 0 && late.grew[1] === 343, 'CONTROL ' + tag + ': the content grew before the pin and again before its scroll event', JSON.stringify(late));
+      chk(late.gap <= 4, '#11094 ' + tag + ': content growing before the last pin\'s scroll event does not leave the reader above the newest message', JSON.stringify(late));
+      const own = await raced(120);
+      // Left where they are, or, with the engine's anchoring on, held by the engine on what they were reading (120 px back).
+      chk(anchoring ? own.gap === 120 && own.moved === 343 : own.gap === 463 && own.moved === 0, 'CONTROL ' + tag + ': a reader who scrolls up at that moment is not taken to the newest message', JSON.stringify(own));
 
       // The same in a project room: real room rows, painted as paintRoom paints them.
       await page.addStyleTag({ content: '#pj-room { display: block !important; height: 500px !important; max-height: 500px !important; min-height: 0 !important; overflow-y: auto !important; flex: none !important; }'

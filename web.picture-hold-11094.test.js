@@ -12,6 +12,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - a reader at the newest message is left alone (that is pinToBottom's work);
  *   - a repaint that re-reads the place before the scroll event says the reader left the floor does not lose the place;
  *   - a picture whose height reaches the layout with no load event after it is held when its size changes.
+ *   - a pin to the newest message whose scroll event arrives after the next picture grew is not read as the reader leaving.
  * The browser check docs/browser-checks/render-dm-picture-hold-11094.js runs the same in a real engine.
  */
 const test = require('node:test');
@@ -243,6 +244,50 @@ test('#11094: after a repaint the hold watches the new pictures and lets go of t
   b.__watchPictures();
   assert.equal(watching(img).length, 0, 'a picture no longer in the box is not watched');
   assert.equal(watching(fresh).length, 1);
+});
+
+/* The 0.8.68 cut (2026-12-19): a reply's first picture loads and the page pins the reader; the second takes its height
+   before that pin's scroll event runs. The event then measures one picture of gap that nobody scrolled. */
+function pinnedThenGrown(scrolledTo) {
+  const { b, img, report } = watched();
+  b.scrollTop = 1700; b.fire('scroll');     // at the newest message
+  report(img, 0);
+  b._h[19] += 343; report(img, 343);        // the first picture: the size observer pins them
+  assert.equal(b._top, 2043, 'sanity: the first picture pinned the reader to the newest message');
+  if (scrolledTo !== undefined) b._top = scrolledTo;   // the reader's own scroll, its event not run yet
+  b._h[19] += 343;                          // the second picture, before any scroll event
+  b.fire('scroll');
+  report(img, 686);
+  return b;
+}
+
+test('#11094: a picture growing before the last pin\'s scroll event runs does not leave the reader above the newest message', () => {
+  const b = pinnedThenGrown();
+  assert.equal(b.scrollHeight - b._top - b._view, 0);
+});
+
+test('CONTROL: a reader who scrolls up in that same moment is left where they scrolled to', () => {
+  assert.equal(pinnedThenGrown(1943)._top, 1943);
+});
+
+test('#11094: a place a repaint restored is never taken for the page\'s last pin', () => {
+  const { b } = watched();
+  b.scrollTop = 1700; b.fire('scroll');
+  b.__pinnedTop = 1700;
+  b.__markReader();                         // a repaint put a reader back at the same number
+  b._h[19] += 343;
+  b.fire('scroll');
+  assert.equal(b.__wasOnFloor, false);
+});
+
+test('#11094: every place in the hold that moves a reader to the newest message records it', () => {
+  for (const name of ['holdFloorOnResize', 'pinToBottom']) {
+    const src = pageFnSource(name);
+    const writes = src.split('el.scrollTop = el.scrollHeight;').slice(1);
+    assert.ok(writes.length > 1, name + ': no pins found; this arm checks nothing');
+    if (name === 'pinToBottom') assert.ok(src.includes('el.__pinnedTop = pinnedAt;'), 'the first pin is not recorded');
+    writes.slice(name === 'pinToBottom' ? 1 : 0).forEach((after, i) => assert.ok(/^\s*el\.__pinnedTop = el\.scrollTop;/.test(after), name + ': pin ' + (i + 1) + ' is not recorded'));
+  }
 });
 
 test('#11094: a box shown again reads the reader\'s place from its rows before any scroll', () => {
