@@ -250,8 +250,8 @@ object Chat {
         /** Under the person's row when it did not simply reach the agent: "Message failed to deliver", "Not sent" or
          *  "Not confirmed". A held one (Kosmos sends it by itself) has none (kosmos#11466). */
         val notSent: String? = null,
-        /** kosmos#11466: the person's row is held for Kosmos to send by itself. It shows nothing, yet has not reached the
-         *  agent, so it does not count as a reply that went ([askingNow]). */
+        /** kosmos#11466: the person's row is held for Kosmos to send by itself. It shows nothing and has not reached the
+         *  agent yet ([reached] is false); [askingNow] still counts it as a reply given, as the iPhone does (kosmos#11600). */
         val held: Boolean = false,
         val wayThrough: WayThrough? = null,
         val because: String? = null,
@@ -649,16 +649,18 @@ object Chat {
         if (way == WayThrough.QUESTION && approval) WayThrough.PERMISSION else way
 
     /** Board.askingNow (kosmos#8952): a question or permission row with no buttons says where to answer only while it is
-     *  the newest such row and the agent waits on an answer. A question is also past once a reply from the person went
-     *  after it (one held for Kosmos to send has not, kosmos#11466); a permission is not, since typed words do not answer
-     *  one (#6054). */
+     *  the newest such row and the agent waits on an answer. A question is also past once the person replied after it
+     *  with a row that has no note under it, as on the iPhone: a reply held for Kosmos to send by itself counts, since it
+     *  reads as sent and the line would invite a second answer (kosmos#11600, decided on #11466). One that is then never
+     *  delivered gains its note, and the line comes back. A permission is not past, since typed words do not answer one
+     *  (#6054). */
     fun askingNow(row: Row, rows: List<Row>, waiting: Boolean, approval: Boolean): Boolean {
         val way = row.wayThrough
         if (!waiting || (way != WayThrough.QUESTION && way != WayThrough.PERMISSION)) return false
         val at = rows.indexOfLast { it.wayThrough == WayThrough.QUESTION || it.wayThrough == WayThrough.PERMISSION }
         if (at < 0 || rows[at].id != row.id) return false
         return askedWay(way, approval) == WayThrough.PERMISSION ||
-            rows.drop(at + 1).none { it.who == Who.PERSON && it.reached }
+            rows.drop(at + 1).none { it.who == Who.PERSON && it.notSent == null }
     }
 
     /** The option's digit is the key typed; its words are checked against the screen; `lasting` confirms a lasting
