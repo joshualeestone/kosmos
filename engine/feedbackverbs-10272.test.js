@@ -146,5 +146,5 @@ test('#10272 a name that is not a verb is refused, the object\'s own included', 
     assert.equal(r.code, 2, v);
     assert.match(r.err, /does not know that feedback command/);
   }
-  assert.deepEqual(verbs.VERBS.slice().sort(), ['day', 'daynote', 'note', 'show', 'unchanged', 'write']);
+  assert.deepEqual(verbs.VERBS.slice().sort(), ['day', 'daynote', 'note', 'show', 'unchanged', 'withdraw', 'write']);   // kosmos#11560: withdraw touches only the caller's own section
 });

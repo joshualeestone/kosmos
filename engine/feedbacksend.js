@@ -752,8 +752,9 @@ function loopback(url) {
  *   none     no report for that day             failed   not confirmed: refused, unreachable, or timed out (may have landed)
  *   unsent   the marker could not be saved, so nothing was sent (the sweep's own rule)
  *   blocked  a test (under the runner, or with its data in a temp folder) aimed at a real address: loopback only
+ * `o.withdrawn` (kosmos#11560, `kosmos feedback withdraw`): skip the RESEND_MIN_MS floor, so `later` is never answered.
  */
-function sendNow(date, now) {
+function sendNow(date, now, o) {
   return new Promise((resolve) => {
     let settled = false;
     const done = (state) => { if (!settled) { settled = true; resolve({ state }); } };
@@ -770,7 +771,8 @@ function sendNow(date, now) {
       const age = st.sentAt == null ? Infinity : t - st.sentAt;
       if (st.sent === d && st.sentHash) {   // a version was DELIVERED today
         if (st.sentHash === h) return done('already');
-        if (age >= 0 && age < RESEND_MIN_MS) return done('later');
+        // kosmos#11560: a withdrawal does not wait out the floor: until it is sent, the team's copy still holds the line.
+        if (age >= 0 && age < RESEND_MIN_MS && !(o && o.withdrawn === true)) return done('later');
       } else if (st.sent === d && age >= 0 && age < RETRY_MIN_MS) {
         return done('soon');                // review 2: a failed attempt under a minute ago; do not hammer the collector
       }
@@ -834,23 +836,44 @@ const NOTE_MESSAGES = Object.freeze({
   blocked: 'Added the note to today\'s product-feedback report on this computer. Not sent: this is a test run (or its data is in a temporary folder).',
 });
 function noteMessage(state) { return NOTE_MESSAGES[state] || NOTE_MESSAGES.none; }
+/* kosmos#11560: what `kosmos feedback withdraw` prints after taking a line out of TODAY's report and sending it (sendNow
+   with `withdrawn`, so never `later`). The team keeps one copy per computer and day, so a send replaces the copy that
+   had the line. */
+const W_HEAD = 'Withdrew the line from today\'s product-feedback report';
+const WITHDRAW_MESSAGES = Object.freeze({
+  sent: W_HEAD + ' and sent the changed report to the Kosmos team (installkosmos.com). It replaces the copy they had for today, so the line is no longer in it.',
+  already: W_HEAD + ' on this computer. Nothing new was sent just now.',
+  off: W_HEAD + ' on this computer. Sending feedback to the Kosmos team is switched off (Settings, Automation), so nothing was sent.',
+  unreadable: W_HEAD + ' on this computer. Kosmos could not read its feedback-sending setting, so it did not send the changed report.',
+  none: W_HEAD + ' on this computer.',
+  failed: W_HEAD + ' on this computer, but Kosmos could not confirm the changed report reached the Kosmos team just now. Kosmos tries again on a later hourly check while it is running; until then their copy may still have the line.',
+  soon: W_HEAD + ' on this computer. A send started less than a minute ago has not been confirmed yet, so the changed report goes on a later hourly check while Kosmos is running; until then their copy may still have the line.',
+  unsent: W_HEAD + ' on this computer, but the changed report could not be sent: Kosmos could not record the send.',
+  blocked: W_HEAD + ' on this computer. Not sent: this is a test run (or its data is in a temporary folder).',
+});
+function withdrawMessage(state) { return WITHDRAW_MESSAGES[state] || WITHDRAW_MESSAGES.none; }
+/* kosmos#11560: said after every withdrawal, whatever was sent: the verb reaches the two copies of the report, nothing else. */
+const WITHDRAW_REACH = 'Anything already copied out of a report that was sent (a card, a summary) is not changed by this.';
 /* kosmos#8896, #8900: after a note on an EARLIER day's report, queue that day to be sent once more (drainCorrections,
    on the board's hourly check) and say what will happen. One function, so the sentence can never promise a send that
    was not queued. `date` is the day the note was added to. Never throws. */
-function noteEarlierDay(date, now) {
-  const head = 'Added the note to your report of ' + date + ', on this computer. ';
+function noteEarlierDay(date, now) { return earlierDay(date, now, 'Added the note to', 'note'); }
+/* kosmos#11560: the same, after `kosmos feedback withdraw` on an earlier day. */
+function withdrawEarlierDay(date, now) { return earlierDay(date, now, 'Withdrew the line from', 'change'); }
+function earlierDay(date, now, lead, thing) {
+  const head = lead + ' your report of ' + date + ', on this computer. ';
   let st;
   try { st = read(); } catch { st = { ok: false }; }
-  if (!st || !st.ok) return head + 'Kosmos could not read its feedback-sending setting, so it cannot say whether the note will be sent.';
+  if (!st || !st.ok) return head + 'Kosmos could not read its feedback-sending setting, so it cannot say whether the ' + thing + ' will be sent.';
   if (!st.on) return head + 'Sending feedback to the Kosmos team is switched off (Settings, Automation), so it will not be sent.';
   // As sendNow's `blocked`: a test run (data in a temp folder, no injected sender) sends nothing.
   if (!sender && sandboxed() && !loopback(endpoint())) return head + 'Not sent: this is a test run (or its data is in a temporary folder).';
   let q;
   try { q = queueCorrection(date, now); } catch { q = { ok: false }; }
   // Review 3: "no record", not "not sent": a file written before `offered` existed knows only the record's own day.
-  if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this note stays on this computer.';
-  if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this note stays on this computer.';
-  if (!q || !q.ok) return head + 'Kosmos could not record it to be sent, so this note stays on this computer.';
+  if (q && !q.ok && q.why === 'full') return head + 'Kosmos already has ' + PENDING_MAX + ' earlier days waiting to be sent, so this ' + thing + ' stays on this computer.';
+  if (q && !q.ok && q.why === 'unsent') return head + 'Kosmos has no record of sending that day, so this ' + thing + ' stays on this computer.';
+  if (!q || !q.ok) return head + 'Kosmos could not record it to be sent, so this ' + thing + ' stays on this computer.';
   return head + 'The changed report goes to the Kosmos team on one of Kosmos\'s hourly checks while it is running (tried up to three times; switching sending off cancels it), with home paths and the names and keys Kosmos recognises taken out first.';
 }
 
@@ -863,5 +886,5 @@ module.exports = {
   setSender, underTest, DEFAULT_ENDPOINT, CONSENT_VERSION,
   leftoverRoots,   // kosmos#9652
   sendNow, writeMessage, WRITE_MESSAGES, loopback, sandboxed, RETRY_MIN_MS,   // kosmos#5294
-  noteMessage, NOTE_MESSAGES, noteEarlierDay, queueCorrection, drainCorrections, PENDING_MAX, PENDING_TRIES, OFFERED_MAX,   // kosmos#8896, #8900
+  noteMessage, NOTE_MESSAGES, noteEarlierDay, withdrawEarlierDay, withdrawMessage, WITHDRAW_REACH, queueCorrection, drainCorrections, PENDING_MAX, PENDING_TRIES, OFFERED_MAX,   // kosmos#8896, #8900
 };

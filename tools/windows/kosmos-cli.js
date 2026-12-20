@@ -254,6 +254,7 @@ const USAGE = {
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
     '       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)',
     '       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)',
+    '       kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>  (take that line out of a report you already wrote; the changed report is sent again)',
     '       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today\'s unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent\'s)',
     '       kosmos feedback list [--mine]      (--mine: only the days holding your own report)',
     '       kosmos feedback day [--date YYYY-MM-DD | --hours N]   (your own day on this computer, for writing the report; --date an earlier one; --hours 24 the last 24 hours, across midnight)',
@@ -4988,6 +4989,44 @@ async function feedbackNote(ctx, args) {
   ctx.out(typeof fbs.noteMessage === 'function' ? fbs.noteMessage(sent && sent.state) : 'Added the note to today\'s report on this computer.');
   return 0;
 }
+/* kosmos#11560, as install/kosmos: take one line out of a report this agent already wrote, through the shared verb
+   (engine/feedbackverbs.js withdraw), which prints the save line, the send sentence, and what it cannot reach. */
+const FEEDBACK_WITHDRAW_USAGE = 'Usage: kosmos feedback withdraw [--date YYYY-MM-DD] <the words the line starts with>      (takes that line out of a report you already wrote, today\'s unless --date)';
+async function feedbackWithdraw(ctx, args) {
+  let day = '';
+  const rest = [];
+  for (let i = 0, past = false; i < (args || []).length; i++) {
+    const a = args[i];
+    if (!past && a === '--') { past = true; continue; }
+    if (!past && (a === '-h' || a === '--help')) { ctx.out(FEEDBACK_WITHDRAW_USAGE); return 0; }
+    if (!past && a === '--date') {
+      const v = args[i + 1];
+      if (v === undefined || v === '') { ctx.err('--date needs a day, as YYYY-MM-DD.'); ctx.err(FEEDBACK_WITHDRAW_USAGE); return 2; }
+      if (/^--[A-Za-z]/.test(v)) { ctx.err('--date needs a value, and ' + v + ' is an option, so nothing was done.'); ctx.err(FEEDBACK_WITHDRAW_USAGE); return 2; }
+      day = v; i++; continue;
+    }
+    if (!past && a.startsWith('--date=')) { ctx.err('Write it as --date YYYY-MM-DD, with a space.'); return 2; }
+    rest.push(a);
+  }
+  if (!rest.length) { ctx.err('Say which line: the words it starts with.'); ctx.err(FEEDBACK_WITHDRAW_USAGE); return 2; }
+  let verbs;
+  try { verbs = ctx.engine('feedbackverbs'); } catch { ctx.err('This Kosmos cannot withdraw a line yet.'); return 1; }
+  const out = []; const err = [];
+  let code;
+  try {
+    code = await verbs.main('withdraw', { start: rest.join(' '), day }, ctx.env, { stdout: (s) => out.push(s), stderr: (s) => err.push(s) });
+  } catch { code = 3; }
+  const said = out.join('');
+  if (said.startsWith('SAVED ')) code = 0;   // as the Mac: with the save line, the line is gone from the file
+  if (code === 4) { ctx.err(day ? 'There is no report of yours for ' + day + ', so nothing was changed.' : 'There is no report of yours for today, so nothing was changed. Add --date YYYY-MM-DD to withdraw a line from an earlier day\'s.'); return 2; }
+  if (code === 5) { ctx.err('Say which line: the words it starts with.'); return 2; }
+  if (code === 6) { ctx.err('--date must be a real day, as YYYY-MM-DD, and not after today, so nothing was changed.'); return 2; }
+  if (code === 7 || code === 8) { ctx.err(err.join('').replace(/\n$/, '')); return 2; }
+  if (code !== 0) { ctx.err(err.join('').replace(/\n$/, '') || 'We could not withdraw that line.'); return 1; }
+  const msg = said.replace(/^SAVED [^\n]*\n?/, '');
+  ctx.out(msg || 'Withdrew the line on this computer. Kosmos could not check whether the changed report was sent.');
+  return 0;
+}
 async function feedbackShow(ctx, args) {
   const fb = ctx.engine('feedback');
   // kosmos#9495, as install/kosmos: the asking agent's own report, and its first line says whose it is; --all prints every
@@ -6323,7 +6362,7 @@ const SUBCOMMAND_HANDLERS = {
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, review: taskReview /* kosmos#10592 */, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, find: projectFind, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
   agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, teams: agentTeams, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
-  feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
+  feedback: { write: feedbackWrite, note: feedbackNote, withdraw: feedbackWithdraw, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
     /* #4939: did my post go? The same read, of the agent's own items, from the board's records. */
     status: (ctx, args) => {   // kosmos#8128: --limit N shows only the newest N (1 to 20), as install/kosmos
