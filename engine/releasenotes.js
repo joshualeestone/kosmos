@@ -193,10 +193,11 @@ function format(notes, installed) {
   if (!notes.length) return 'Nothing new to show for Kosmos ' + installed + '.\n';
   const out = [];
   const byVersion = new Map(outputByVersion(notes).map((v) => [v.version, v]));
+  const lastOf = new Map(notes.map((n, i) => [n.version, i]));   // a version's line goes after its LAST note only
   let at = null;
-  for (const n of notes) {
+  for (const [i, n] of notes.entries()) {
     if (n.version !== at) {
-      const line = outputLine(byVersion.get(at));
+      const line = at !== null && lastOf.get(at) === i - 1 ? outputLine(byVersion.get(at)) : '';
       if (line) out.push(line);
       out.push((out.length ? '\n' : '') + 'Kosmos ' + n.version); at = n.version;
     }
