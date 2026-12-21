@@ -10,7 +10,8 @@
  * HOW A TASK BECOMES A SEARCH: find's own rule (every word in the name or place) almost never hits on a task title, so
  * this gives find a score instead: the task's key words (keyWords), counted in a file's NAME and subfolder (not the
  * project's name, which every file in that project shares). A file needs two key words, or the only one when the task
- * has one, and the best five are named, most key words first, then newest.
+ * has one, and the best five are named, most key words first, then newest. Common task verbs (draft, write, review...)
+ * are not key words, so two of them alone never make a match.
  *
  * WHAT IT SAYS: one line, after the hand-out line (server.js heardBy), and only when something matched. File names are
  * other people's and agents' words, so they are made safe the way a webhook task's words are (tasks.forAgent): one
@@ -29,6 +30,7 @@ const COMMON = new Set(('the and for with from into onto that this these those t
   + 'shall may might must not but also only just very more most less much many some any each every all both either neither '
   + 'our ours your yours its his her hers out off over under about after before again once here such own same other another '
   + 'make made makes making get got gets getting give gives given put use used uses using new old one two three first last next '
+  + 'draft write review update prepare finish create check fix add build start send '
   + 'please task tasks work working thing things way ways need needs want wants like look looks see sees say says said '
   + 'today tomorrow yesterday week day days time now soon still via per etc').split(' '));
 
@@ -71,7 +73,8 @@ function safe(s, max = NAME_MAX) {
   const v = String(s == null ? '' : s).normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/["`\u02BA\u02EE\u2032\u2035\u05F4\u3003\u275D\u275E\p{Pi}\p{Pf}]/gu, "'")
     .replace(/\p{Ps}/gu, '(').replace(/\p{Pe}/gu, ')').replace(/\s+/g, ' ').trim();
-  return v.length > max ? v.slice(0, max - 3).trimEnd() + '...' : v;
+  const chars = Array.from(v);   // by character, so a cut never splits a surrogate pair
+  return chars.length > max ? chars.slice(0, max - 3).join('').trimEnd() + '...' : v;
 }
 
 /**

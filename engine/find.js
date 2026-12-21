@@ -41,7 +41,7 @@ function below(id, chain) {
  * `projects`: the records to look through; `allProjects`: every record, for nesting; `agents`: the names whose Files to
  * look through; `known`: every agent name here, for what Kosmos keeps. Deps are seams for a test.
  */
-async function find(query, { projects, allProjects, agents, known = [], score = null }, deps = {}) {
+async function find(query, { projects, allProjects, agents, known = [], score = null, maxMs = MAX_MS }, deps = {}) {
   const words = wordsOf(query);
   if (!words.length) return { ok: false, because: 'say what to look for, like: kosmos find "job search resume"' };
   const d = {
@@ -58,7 +58,7 @@ async function find(query, { projects, allProjects, agents, known = [], score = 
   const rank = typeof score === 'function' ? score : null;
   const partial = [];
   const skipped = { unread: [], refused: 0, left: 0, deep: [] };
-  const until = d.now() + MAX_MS;
+  const until = d.now() + (Number.isFinite(maxMs) && maxMs > 0 ? Math.min(maxMs, MAX_MS) : MAX_MS);   // kosmos#11626: a caller may stop the walk sooner
   const found = [];
   let folders = 0;
   const late = () => { if (folders < MAX_FOLDERS && d.now() <= until) return false; skipped.left += 1; return true; };
