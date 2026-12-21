@@ -11,15 +11,17 @@ Chosen, words by Mona Lisa (m17383, 10:10 CST, from PigeonPete's drafts):
    (#11117 merged after #11607's lines were written), so it shipped with no line. Mona checked it on the production
    0.8.69 download. "New agent" is the button's own spelling. "Open one to see what it does" (Mona Lisa m17387,
    10:13) replaced "how its work flows", which a single agent or a team without a flow section would not show.
-2. "Kosmos+ teams say why" (rank 2, every platform): #11625 (#11618). Baron merges this branch only after #11625 is on
+2. "Kosmos+ teams say why" (rank 2, every platform): #11625 (#11618). Review round 3: the line is shown only on a
+   computer without Kosmos+, and for single agents too, so the line says both (PigeonPete's rewording, sent to Mona
+   Lisa). Baron merges this branch only after #11625 is on
    main (asked in Fleet Releases). If #11625 misses the freeze, this item is taken out of the pool and the file rebuilt
    before 14:00.
 
 Left out, and why:
-- #11612 remind zone (a notesOnly item already), #11613 community answered mark, #11615 hold shown, #11614 whats-new
-  command output: commands and lines agents read.
+- #11612 remind zone (a notesOnly item already) and #11615 hold shown: commands and lines agents read. (#11613 and
+  #11614 merged before 0.8.69's cut, so they belong to 0.8.69, which left them out for the same reason.)
 - #11210 then #11617: the marketplace switch in Settings was added and removed before any release shipped it.
-- #11621 privacy box: a removal of explainer text; nothing new to point at.
+- #11621 privacy box (open at the time of writing): a removal of explainer text; nothing new to point at.
 
 Weakest premises:
 - Line 1 is told as new to people who already have it since 0.8.69; the tool's own note says that is how a shipped but
