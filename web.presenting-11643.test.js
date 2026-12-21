@@ -1,0 +1,50 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11643 (Josh 12-21): Presenting hides emails, keys, codes and money on the board while a screen is shared.
+ * presentingMask is the pattern half (the blurred-places half is CSS); these pin what it hides and what it leaves.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+
+function lift(name) {
+  const start = PAGE.indexOf('function ' + name + '(');
+  assert.ok(start > 0, name + ' is on the page');
+  let depth = 0;
+  for (let i = PAGE.indexOf('{', start); i < PAGE.length; i++) {
+    if (PAGE[i] === '{') depth++;
+    else if (PAGE[i] === '}' && --depth === 0) return PAGE.slice(start, i + 1);
+  }
+  throw new Error('unbalanced ' + name);
+}
+const ctx = {};
+vm.runInNewContext(lift('presentingMask') + '\nthis.mask = presentingMask;', ctx);
+const mask = ctx.mask;
+
+test('#11643: an email address shows only its first letter', () => {
+  assert.equal(mask('Runs on Work (pat.lee+k@mail.example.co.uk)'), 'Runs on Work (p***@***)');
+  assert.equal(mask('a@b.io and c.d@e.org'), 'a***@*** and c***@***');
+});
+
+test('#11643: a dollar figure is hidden, whole or with cents', () => {
+  assert.equal(mask('about $12.40 at API prices'), 'about $** at API prices');
+  assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');
+});
+
+test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
+  for (const s of ['Hello', '@renet said hi', 'costs 5 dollars', '$HOME/work', 'a @ b.com', '', 'x@y']) assert.equal(mask(s), s, s);
+  assert.equal(mask(undefined), undefined);
+});
+
+test('#11643: masking twice changes nothing more, so the page watcher cannot loop on its own writes', () => {
+  for (const s of ['pat@example.com paid $9.99', 'Total: $1,234.56 for dana@example.org']) {
+    assert.equal(mask(mask(s)), mask(s), s);
+  }
+});
