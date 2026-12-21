@@ -446,6 +446,7 @@ const SITE_COUNTS = {
   'render-import-name-4962.js': [1, 0],
   'render-imports-recovery-8039.js': [1, 0],
   'render-inline-field-errors-2606.js': [1, 0],
+  'render-irreversible-allow-11627.js': [1, 0],
   'render-keepdrafts-9132.js': [1, 0],
   'render-kept-post-10782.js': [1, 1],
   'render-keyed-install-3713.js': [3, 2],
