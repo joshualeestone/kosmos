@@ -53,6 +53,12 @@ function isForYou(t) {
   return Boolean(t) && typeof t.number === 'number' && tasks.isOnHold(t) && t.onHoldForPerson === true && !tasks.progressOf(t).closed;
 }
 
+/* A hold whose question can be shown to the person: for them, and not their own (the person's own hold asks them
+   nothing). One rule for markShown and for the board's list, which sends null (not shown yet) only for these. */
+function waitsOnPerson(t) {
+  return isForYou(t) && t.onHoldByPerson !== true;
+}
+
 function holdsPart(t, who) {
   return require('./tasks').partsOf(t).some((x) => x && x.who === who && !x.closedAt);
 }
@@ -242,9 +248,7 @@ function markShown(projectId, n, question, at = Date.now()) {
   const p0 = (require('./projects').readAll() || []).find((x) => x && x.id === projectId);
   const t0 = p0 && Array.isArray(p0.tasks) ? p0.tasks.find((x) => x && x.number === Number(n)) : null;
   const asked = (x) => (typeof x.onHoldBecause === 'string' ? x.onHoldBecause : '') === String(question);
-  // The person's own hold is no question to them: the page draws no marks for it and the list sends no null.
-  const waiting = (x) => isForYou(x) && x.onHoldByPerson !== true;
-  if (!waiting(t0)) return null;
+  if (!waitsOnPerson(t0)) return null;
   if (!asked(t0)) return { changed: true };
   if (shownOf(t0)) return { shownAt: shownOf(t0), recorded: false };
   let before = null;
@@ -252,7 +256,7 @@ function markShown(projectId, n, question, at = Date.now()) {
   const wrote = stamp(projectId, Number(n), (x) => {
     before = null;
     moved = false;
-    if (!waiting(x)) return false;
+    if (!waitsOnPerson(x)) return false;
     if (!asked(x)) { moved = true; return false; }
     if (typeof x.onHoldShownAt === 'string' && x.onHoldShownAt) { before = x.onHoldShownAt; return false; }
     return true;
@@ -283,4 +287,4 @@ function clauseFor(answered, who) {
     + shown.map(off).join(', ') + (more ? '; the rest: kosmos task list' : '') + '). For the rest, tell them what you still need, naming the task.';
 }
 
-module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, answeredTargets, noteAnswered, markAnswered, markShown, clauseFor };
+module.exports = { CLAUSE_SHOWN, answeredOpen, namedNumbers, forYouHoldsOf, toldTargets, noteTold, answeredTargets, noteAnswered, markAnswered, markShown, waitsOnPerson, clauseFor };

@@ -118,8 +118,8 @@ test('a server error or a lost request is tried once more, then left', async () 
   assert.equal(holdShownSweep(), 1, 'the retry'); await tick();
   assert.equal(holdShownSweep(), 0, 'then left');
   assert.equal(posts.length, 2);
-  // 403 (not taken as the screen) and 400 are failures too: tried once more, then left.
-  for (const status of [403, 400]) {
+  // Any 4xx but 409 (403 not taken as the screen, 400, 401, 404 an older board) is a failure too: tried once more, then left.
+  for (const status of [403, 400, 401, 404]) {
     const c = load();
     c.ctx.answer = { status, text: () => Promise.resolve('') };
     c.el('p1#6', 'q');

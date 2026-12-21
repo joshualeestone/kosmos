@@ -157,6 +157,15 @@ test('#11611: the person\'s own hold is no question to them, and is not recorded
   assert.equal(read(p.id, n).onHoldShownAt, undefined);
 });
 
+test('#11611: the list sends "not shown yet" only for holds the board would record, by the same rule', async () => {
+  const b = board();
+  // A row still marked held but closed (closing drops the hold today; this pins the two rules together if that changes).
+  projects.mutate(b.id, (x) => ({ ...x, tasks: x.tasks.map((t) => (t.number === b.forYou ? { ...t, closedAt: '2026-12-20T10:00:00.000Z' } : t)) }));
+  const row = (await listed('project=' + encodeURIComponent(b.id))).tasks.find((t) => t.number === b.forYou);
+  assert.equal('onHoldShownAt' in row, false, 'no null the board would refuse to clear');
+  assert.equal((await shown(b.id, b.forYou)).code, 409);
+});
+
 test('#11611: a POST that does not say which question it showed is refused and records nothing', async () => {
   const b = board();
   const url = '/api/project/' + encodeURIComponent(b.id) + '/task/' + b.forYou + '/hold-shown';
