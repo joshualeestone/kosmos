@@ -11,6 +11,7 @@ import UIKit
     @Published private(set) var phase: Talk.Phase = .off
     // A refusal or an ending said in the bar until the next start (nil when there is none).
     @Published private(set) var note: String?
+    @Published private(set) var speaking = false   // the voice is reading: the bar offers Stop (review 3)
     var on: Bool { phase != .off }
 
     private let voice = AVSpeechSynthesizer()
@@ -32,6 +33,9 @@ import UIKit
     private var savedSession: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var speakingActivated = false
     private var leaving: NSObjectProtocol?
+    // Review 3: the utterance Talk is reading now. Only its own end moves Talk on or releases the audio; an earlier one,
+    // stopped to make way, ends silently.
+    private var current: AVSpeechUtterance?
 
     override init() {
         super.init()
@@ -77,8 +81,9 @@ import UIKit
         RunLoop.main.add(t, forMode: .common)   // review 1: the countdown keeps running while the chat is scrolled
         ticker = t
         phase = .listening
-        listen()
-        rowsChanged(rows)   // a permission already asking is read now
+        startBox = box()
+        rowsChanged(rows)   // a permission already asking is read now, before any microphone (review 3)
+        if phase == .listening { listen() }
     }
 
     // Ends Talk: leaving the conversation, pressing End, or the app going away. What is in the box stays there.
@@ -86,8 +91,7 @@ import UIKit
         guard phase != .off else { return }
         ticker?.invalidate(); ticker = nil
         phase = .off
-        if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
-        releaseSpeaking()
+        stopVoice()
         dictation?.stop()
         dictation = nil
         heardAt = nil
@@ -137,6 +141,7 @@ import UIKit
         if phase == .tapToAnswer, let id = waitingOn {
             guard Talk.answered(id, rows: fresh) else { return }
             waitingOn = nil
+            stopVoice()   // review 3: answered while its question was still being read: the voice goes before the microphone
             // Review 2: back to where the permission found Talk. Words the person had said still count and still go.
             if beforeAsk == .waiting || beforeAsk == .reading {
                 phase = .waiting   // the agent goes on: wait for its reply
@@ -176,7 +181,12 @@ import UIKit
         listen()
     }
     func sendNow() { if isCounting || phase == .notSent { go() } }
-    func stopReading() { if phase == .reading, voice.isSpeaking { voice.stopSpeaking(at: .immediate) } }
+    // Stop the reading: a reply goes on to the person's turn (its own end does that); a permission line just stops and
+    // waits for its tap.
+    func stopReading() {
+        guard speaking else { return }
+        if phase == .reading { voice.stopSpeaking(at: .immediate) } else { stopVoice() }
+    }
     // While waiting for the agent: talk again now (another message goes; the agent sees both).
     func talkNow() { if phase == .waiting { phase = .listening; listen() } }
 
@@ -225,6 +235,7 @@ import UIKit
     // the voice is never typed into the box.
     private func speak(_ text: String, then next: Talk.Phase) {
         dictation?.stop()
+        if voice.isSpeaking { current = nil; voice.stopSpeaking(at: .immediate) }   // review 3: never two in the queue
         phase = next
         let session = AVAudioSession.sharedInstance()
         if savedSession == nil { savedSession = (session.category, session.mode, session.categoryOptions) }
@@ -238,7 +249,17 @@ import UIKit
         }
         let u = AVSpeechUtterance(string: text)
         u.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        current = u
+        speaking = true
         voice.speak(u)
+    }
+
+    // Stops the voice now and lets go of the audio, with no move to another phase (its end is ignored).
+    private func stopVoice() {
+        current = nil
+        speaking = false
+        if voice.isSpeaking { voice.stopSpeaking(at: .immediate) }
+        releaseSpeaking()
     }
 
     private func releaseSpeaking() {
@@ -249,6 +270,8 @@ import UIKit
     }
 
     private func finishedSpeaking() {
+        current = nil
+        speaking = false
         releaseSpeaking()
         if phase == .reading {
             // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
@@ -262,10 +285,12 @@ import UIKit
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
-        Task { @MainActor in if self.phase != .off { self.finishedSpeaking() } }
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in if self.phase != .off, self.current.map(ObjectIdentifier.init) == id { self.finishedSpeaking() } }
     }
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
-        Task { @MainActor in if self.phase != .off { self.finishedSpeaking() } }
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in if self.phase != .off, self.current.map(ObjectIdentifier.init) == id { self.finishedSpeaking() } }
     }
 }
 
@@ -289,8 +314,8 @@ struct TalkBar: View {
                 Button("Try again") { talk.sendNow() }.accessibilityIdentifier("talk-send")
             case .waiting:
                 Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now")
-            case .reading:
-                Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop")
+            case .reading, .tapToAnswer:
+                if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
             default: EmptyView()
             }
             if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end") }

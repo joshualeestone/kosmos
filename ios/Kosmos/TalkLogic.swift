@@ -120,7 +120,7 @@ enum Talk {
         case .waiting: return "Sent. Waiting for \(agent)."
         case .reading: return "Reading \(agent)\u{2019}s reply"
         case .tapToAnswer: return "\(agent) is asking permission. Answer it above."
-        case .notSent: return "Not sent. The reason is under the box."
+        case .notSent: return "Not sent. Check the words, then try again or cancel."
         }
     }
 
