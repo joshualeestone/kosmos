@@ -26,10 +26,10 @@ const TTL_MS = 10 * 60 * 1000;
 const HELD_TTL_MS = 30 * 60 * 1000;
 const MAX_COMMAND = 8000;
 
-/** The form two commands are compared (and shown) in: the exact text, with backslash-newline continuations joined
-    and the ends trimmed. Spaces inside it matter (they can be inside quotes), and a newline still separates commands. */
+/** The form two commands are compared (and shown) in: the exact text with every backslash-newline removed and the
+    ends trimmed. Spaces inside it matter (they can be inside quotes), and a newline still separates commands. */
 function sameForm(command) {
-  return String(command).replace(/\r\n/g, '\n').replace(/\\\n/g, '').trim();   // the shell drops a backslash-newline
+  return String(command).replace(/\r\n/g, '\n').replace(/\\\n/g, '').trim();
 }
 
 /* The hook knows its agent by its token's name, the board by the session name; both reduce to the same store key
@@ -124,7 +124,22 @@ function heldFor(agent, opts = {}) {
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
   if (typeof agent !== 'string' || !keyOf(agent)) return null;
   const h = readHeldOf(dir, agent);
-  return h && h.at > now - HELD_TTL_MS ? { command: h.command, at: h.at } : null;
+  if (h && h.at > now - HELD_TTL_MS) return { command: h.command, at: h.at };
+  /* Past its time it is removed: a held command can carry a credential, so it is not left on disk. */
+  if (h) { try { fs.unlinkSync(heldPath(dir, agent)); } catch { /* removed next read */ } }
+  return null;
 }
 
-module.exports = { grant, take, noteHeld, heldFor, clearHeld, sameForm, DIR, HELD_DIR, TTL_MS, HELD_TTL_MS };
+const BESIDE_BEFORE_MS = 10 * 60 * 1000;
+const BESIDE_AFTER_MS = 60 * 1000;
+/** The held command for `agent` only when the question it is asking now (`waitingSince`, when that wait began) came
+    from it: asked at most BESIDE_BEFORE_MS after the hold (or a minute before, for clock skew). A question with no
+    start (read off the screen, not reported) gets none. */
+function heldBeside(agent, waitingSince, opts = {}) {
+  const asked = typeof waitingSince === 'string' ? Date.parse(waitingSince) : NaN;
+  if (!Number.isFinite(asked)) return null;
+  const h = heldFor(agent, opts);
+  return h && asked >= h.at - BESIDE_AFTER_MS && asked <= h.at + BESIDE_BEFORE_MS ? h : null;
+}
+
+module.exports = { grant, take, noteHeld, heldFor, heldBeside, clearHeld, sameForm, DIR, HELD_DIR, TTL_MS, HELD_TTL_MS };

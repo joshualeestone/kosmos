@@ -74,7 +74,8 @@ const CMD = 'git push origin main';
         sent.push({ url: u, method, body: opts && opts.body });
         /* The answer's message to the agent, and the repaint it triggers: the thread as it was, still asking. */
         if (u.indexOf('/thread') !== -1) {
-          return new Response(JSON.stringify(method === 'GET' ? { messages: [], presence: 'on', asking: true, heldCommand: { command: 'git push origin main', at: 1 } } : { delivery: { state: 'placed' }, recorded: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+          /* After an answer the server has cleared the held command, as the real one does. */
+          return new Response(JSON.stringify(method === 'GET' ? { messages: [], presence: 'on', asking: true, heldCommand: null } : { delivery: { state: 'placed' }, recorded: true }), { status: 200, headers: { 'content-type': 'application/json' } });
         }
         if (thenMove) CURRENT = { sessionName: 'other', name: 'Other' };
         if (reply === 'throw') throw new Error('no network');
@@ -113,6 +114,13 @@ const CMD = 'git push origin main';
     chk(!!told && /^\{"text":"Yes, go ahead\./.test(String(told.body)), `${t} the agent is told yes in its conversation`, JSON.stringify(ok.sent));
     chk(ok.msg === 'Allowed once. Sam was told.', `${t} the page says it was allowed and the agent told`, ok.msg);
     chk(ok.disabled === true, `${t} after a success the button stays off for this command`, String(ok.disabled));
+    await paint({ ...base, heldCommand: null, asking: false });
+    const kept = await page.evaluate(() => ({ box: !document.getElementById('d-qask').hidden, held: !document.getElementById('d-qask-held').hidden,
+      buttons: !document.getElementById('d-qask-held-buttons').hidden, msg: document.getElementById('d-qask-held-msg').textContent,
+      label: document.getElementById('d-qask-lab').textContent }));
+    chk(kept.box && kept.held && !kept.buttons && kept.msg === 'Allowed once. Sam was told.' && kept.label === 'You answered Sam.',
+      `${t} after the answer clears the hold, the receipt stays on screen without the buttons`, JSON.stringify(kept));
+    await page.evaluate(() => { window.__heldAnswer = null; });
     await paint({ ...base, heldCommand: { command: CMD, at: 2 } });
     const nay = await press({ status: 200, body: { declined: true } }, false, 'd-qask-held-no');
     let nb = null; try { nb = JSON.parse(nay.sent[0].body); } catch { /* checked below */ }

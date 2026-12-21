@@ -61,3 +61,16 @@ by accident; it is not a lock against one setting out to get round the hold.
 - The thread route's `heldCommand` arm is not exercised by a server test (it needs a card in needs_you); the page half
   is pinned by the browser check, the store and hook by unit tests.
 - Next: a Settings switch (slice 3), then on by default.
+
+### Residuals named in review round 3
+
+- **A held command can carry a credential** (a `--token`, an `--otp`). It is kept on disk for at most 30 minutes
+  (removed on the first read after that, or by an answer) and is served to the board page while the agent asks.
+  Masking it would break the exact-text grant, so it is shown as is.
+- **The grant is for the command text, not the folder.** A bare `git push` allowed once can be used once, within 10
+  minutes, from another checkout by the same agent.
+- **Two roster names with one store key share one held file on the board side.** The hook refuses such twins, so a
+  grant filed under the shared key is never used; the board could still show one twin's command on the other's page.
+- **The box shows only beside the question that came from the hold**: the agent's reported wait must start within
+  10 minutes after the hold. A question read off the screen (not reported) gets no box; the hold's refusal tells the
+  agent to report, which is the path this follows.

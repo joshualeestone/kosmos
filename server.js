@@ -11531,6 +11531,7 @@ const server = http.createServer(async (req, res) => {
     if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the person, in Kosmos, can allow a held command' }); return; }
     let body;
     try { body = JSON.parse((await readBody(req, 16384)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
+    if (body && body.token !== undefined) { sendJson(res, 403, { error: 'the person answers this on the screen' }); return; }   // an agent token in the body, as isViaScreen refuses
     if (!body || typeof body.agent !== 'string' || !body.agent || typeof body.command !== 'string' || !body.command) { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
     const grants = require('./engine/irreversiblehold-grants');
     // Don't allow: the held command is forgotten, so the box goes; nothing is granted. The page tells the agent.
@@ -26406,7 +26407,8 @@ const server = http.createServer(async (req, res) => {
       codexHooks, // #4607
       /* kosmos#11627 slice 2: the command Kosmos last held for this agent, while it asks, so the page can offer Allow
          once beside its question. Null when it is not asking or nothing was held in the past half hour. */
-      heldCommand: asking ? require('./engine/irreversiblehold-grants').heldFor((card && card.sessionName) || name) : null,
+      // kosmos#11627: only beside the question that came from the hold (asked within minutes after it), never an unrelated one.
+      heldCommand: asking ? require('./engine/irreversiblehold-grants').heldBeside((card && card.sessionName) || name, card && card.waitingSince) : null,
       /* kosmos#8039: Claude Code's external imports question, so the page offers "Continue without them". From the same
          fresh capture as the question. */
       importsAsk: importsAskNow,
