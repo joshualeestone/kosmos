@@ -64963,7 +64963,7 @@ function plusHandoversMaybe(company, force = false) {
   return fetch('/api/org/handovers', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
     if (!j || left !== PLUS_HO.left || seq !== PLUS_HO.seq || PLUS_HO.busy) return;
     PLUS_HO.key = j.key === true;
-    PLUS_HO.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && Array.isArray(e.agents)) : [];
+    PLUS_HO.list = Array.isArray(j.list) ? j.list.filter((e) => e && ['id', 'from', 'to'].every((k) => typeof e[k] === 'string' && e[k]) && Array.isArray(e.agents) && e.agents.every((a) => typeof a === 'string')) : [];
     PLUS_HO.readErr = typeof j.error === 'string' ? j.error : '';
     // An approval's answer lasts through the read it asked for (force), and goes at the next minute's.
     if (!force) PLUS_HO.said = '';

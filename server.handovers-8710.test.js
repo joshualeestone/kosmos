@@ -76,6 +76,10 @@ test('#8710 5b: an approval names a hand-over with string agents, in a company',
     const r = await call('POST', '/api/org/handovers', SCREEN, body);
     assert.equal(r.status, 400, JSON.stringify(body));
   }
+  // The largest hand-over the list accepts (50 agents of 512 characters) still fits the body limit.
+  const big = { ...ROW, agents: Array.from({ length: 50 }, (_, i) => String(i).padStart(3, '0') + 'a'.repeat(509)) };
+  const fits = await call('POST', '/api/org/handovers', SCREEN, { approve: big });
+  assert.equal(fits.status, 409, 'the largest listed hand-over did not fit the body limit: ' + fits.status);
   // CONTROL: a well-formed body gets past that check, to the next refusal (no company here).
   const none = await call('POST', '/api/org/handovers', SCREEN, { approve: ROW });
   assert.equal(none.status, 409);
