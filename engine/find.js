@@ -41,7 +41,7 @@ function below(id, chain) {
  * `projects`: the records to look through; `allProjects`: every record, for nesting; `agents`: the names whose Files to
  * look through; `known`: every agent name here, for what Kosmos keeps. Deps are seams for a test.
  */
-async function find(query, { projects, allProjects, agents, known = [], score = null, maxMs = MAX_MS }, deps = {}) {
+async function find(query, { projects, allProjects, agents, known = [], score = null, maxMs = MAX_MS, maxDepth = PROJECT_DEPTH }, deps = {}) {
   const words = wordsOf(query);
   if (!words.length) return { ok: false, because: 'say what to look for, like: kosmos find "job search resume"' };
   const d = {
@@ -56,6 +56,8 @@ async function find(query, { projects, allProjects, agents, known = [], score = 
      answer is then most-scored first, then newest. The place (a project's name) is not scored, since every file in that
      project would share it. Without score, nothing here changes. */
   const rank = typeof score === 'function' ? score : null;
+  // kosmos#11626: a caller may also walk fewer folders deep than the default, never more.
+  const depth = Number.isInteger(maxDepth) && maxDepth >= 0 ? Math.min(maxDepth, PROJECT_DEPTH) : PROJECT_DEPTH;
   const partial = [];
   const skipped = { unread: [], refused: 0, left: 0, deep: [] };
   const until = d.now() + (Number.isFinite(maxMs) && maxMs > 0 ? Math.min(maxMs, MAX_MS) : MAX_MS);   // kosmos#11626: a caller may stop the walk sooner
@@ -106,7 +108,7 @@ async function find(query, { projects, allProjects, agents, known = [], score = 
     if (looked.has(s.id)) continue;   // two projects on one folder: its files are answered once, for the first
     looked.add(s.id);
     const nested = chains.map((c) => below(s.id, c)).filter(Boolean);
-    await look(p.folder, { maxDepth: PROJECT_DEPTH }, { kind: 'project', place: p.name || p.id, archived: p.archived, nested }, label);
+    await look(p.folder, { maxDepth: depth }, { kind: 'project', place: p.name || p.id, archived: p.archived, nested }, label);
   }
   // Two names can be one agent (an adopted session and its profile key): one Files, once.
   for (const name of agents) {

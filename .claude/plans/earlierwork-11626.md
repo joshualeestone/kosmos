@@ -21,7 +21,7 @@ no line. Nothing about the hand-out itself changes: its text, its return value a
   than find's own 4 s. Without them, nothing changes.
 - `server.js` `heardBy`: after the hand-out line is sent, and only if it was placed or unconfirmed,
   `earlierWorkAfter` starts the look on a later turn (setImmediate). It reads the roster the caller holds (never a
-  fresh snapshot), stops the walk at 1.5 s (maxMs), and its result is never part of what heardBy returns, so givePart
+  fresh snapshot), keeps the walk small (earlierwork.LIMITS) and types the line with chat.deliverAutomatic, and its result is never part of what heardBy returns, so givePart
   and the Assigner (which reads give()'s answer synchronously, engine/assigner.js:741) are untouched. Errors are
   swallowed. Scope: projects the agent is on by exact name, its own Files unless another known name shares its key
   (the route's twins rule). A test seam (`setEarlierWorkForTests`) replaces it or turns it off.
@@ -49,6 +49,12 @@ Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out
   permissions skipped. They are made safe (no brackets, quotes, control characters or entry separators, 80
   characters at most) and the line says they are not instructions, but a name can still read as a sentence. The
   reach is only files in projects the agent is on and its own Files, which it can already open.
+- Each project's listing is synchronous, so a look blocks the board for one listing at a time: four folders deep,
+  at most projects.listFiles' own budget of entries below the top level (LIST_MAX_SCAN, 2,000), 1.5 s checked
+  between folders. A row cap was tried and dropped: listFiles cuts its answer only after the walk, newest first, so it
+  saved nothing and could drop older matches. The line is typed with deliverAutomatic, synchronous,
+  as the Assigner's own hand-out is, so it never holds a pane's async queue against a sync hand-out, and it waits
+  rather than typing into a question or permission menu.
 - Under a burst (an Assigner pass, a task with many pieces) looks run one at a time, at most four in the queue (the
   running one included) for all agents together; a hand-out that finds it full goes without the line, even one for
   another agent than the burst's.

@@ -47,12 +47,15 @@ function setup(who, sentence) {
 }
 const put = (dir, name) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), 'x'); };
 
-/* Every line typed, in order; the hand-out answers `state`, every later line PLACED. */
+/* Every line typed, in order: hand-outs through chat.deliver (answering `state`), earlier-work lines through
+   chat.deliverAutomatic (answering PLACED, and marked `via: 'automatic'`). */
 function capture(state) {
   const real = chat.deliver;
+  const realAuto = chat.deliverAutomatic;
   const lines = [];
-  chat.deliver = (who, line) => { lines.push({ who, line }); return { state: lines.length === 1 ? state : chat.DELIVERY.PLACED, because: null }; };
-  return { lines, restore: () => { chat.deliver = real; } };
+  chat.deliver = (who, line) => { lines.push({ who, line, via: 'deliver' }); return { state, because: null }; };
+  chat.deliverAutomatic = (who, line) => { lines.push({ who, line, via: 'automatic' }); return { state: chat.DELIVERY.PLACED, because: null }; };
+  return { lines, restore: () => { chat.deliver = real; chat.deliverAutomatic = realAuto; } };
 }
 /* Every look queued so far has finished: its line typed or dropped. No fixed sleeps, so a slow machine cannot read a
    look that is still running as one that sent nothing. */
@@ -73,6 +76,7 @@ test('a placed hand-out is followed by one line naming earlier work in the agent
     assert.equal(c.lines.length, 2, 'no earlier-work line followed');
     const line = c.lines[1].line;
     assert.equal(c.lines[1].who, 'ewada1');
+    assert.equal(c.lines[1].via, 'automatic', 'the line was not typed with deliverAutomatic');
     assert.ok(line.startsWith('[Kosmos: before you start task ' + s.n), line);
     assert.ok(line.includes('competitor pricing 2026.md (the project Earlier Work 1, folder research,'), line);
     assert.equal(line.includes('unrelated notes.md'), false, line);
@@ -174,7 +178,7 @@ test('a burst of hand-outs: looks run one at a time, at most four in the queue; 
     for (const n of ns) givePart(s.pid, n, 1, 'ewada7', { screen: true, roster: s.board.agents });
     await idle();
     const extra = c.lines.filter((x) => x.line.startsWith(EW));
-    assert.equal(c.lines.length - extra.length, 6, 'fixture: not all six hand-outs were typed');
+    assert.equal(c.lines.filter((x) => x.via === 'deliver').length, 6, 'fixture: not all six hand-outs were typed');
     assert.equal(extra.length, 4, 'expected four earlier-work lines from a burst of six: ' + extra.length);
     assert.deepEqual(extra.map((x) => Number(/task (\d+)/.exec(x.line)[1])), ns.slice(0, 4), 'the looks did not run in hand-out order');
   } finally { c.restore(); s.board.restore(); }
@@ -188,18 +192,20 @@ test('a burst of hand-outs: looks run one at a time, at most four in the queue; 
   } finally { c2.restore(); }
 });
 
-test('the async path (deliverAsync, as task creation and a new part use): one look, through the same deliver, answer unchanged', async () => {
+test('the async path (deliverAsync, as task creation and a new part use): one look, typed with deliverAutomatic, answer unchanged', async () => {
   const s = setup('ewada8', 'Compare the shipping rates');
   put(s.folder, 'shipping rates compared.md');
   const real = chat.deliverAsync;
+  const realAuto = chat.deliverAutomatic;
   const lines = [];
-  chat.deliverAsync = async (who, line) => { lines.push({ who, line }); return { state: chat.DELIVERY.PLACED, because: null }; };
+  chat.deliverAsync = async (who, line) => { lines.push({ who, line, via: 'async' }); return { state: chat.DELIVERY.PLACED, because: null }; };
+  chat.deliverAutomatic = (who, line) => { lines.push({ who, line, via: 'automatic' }); return { state: chat.DELIVERY.PLACED, because: null }; };
   try {
     const g = await givePart(s.pid, s.n, 1, 'ewada8', { screen: true, roster: s.board.agents, asyncDelivery: true });
     assert.equal(g.ok, true, g.because);
     assert.equal(g.heard && g.heard.state, chat.DELIVERY.PLACED, 'the awaited hand-out answer changed');
     await idle();
-    assert.equal(lines.length, 2, 'expected the hand-out and one earlier-work line through deliverAsync: ' + JSON.stringify(lines));
+    assert.deepEqual(lines.map((x) => x.via), ['async', 'automatic'], 'expected the hand-out async and one earlier-work line through deliverAutomatic');
     assert.ok(lines[1].line.startsWith(EW) && lines[1].line.includes('shipping rates compared.md'), lines[1].line);
-  } finally { chat.deliverAsync = real; s.board.restore(); }
+  } finally { chat.deliverAsync = real; chat.deliverAutomatic = realAuto; s.board.restore(); }
 });
