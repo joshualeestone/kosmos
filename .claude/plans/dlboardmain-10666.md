@@ -31,4 +31,22 @@ runs, so the app's fetch would fail. The zip is also usually past the phone's 10
 "This download can't be opened in the app." The route test now requires the fetched and skipped routes together to be
 exactly server.js's six. Rejected: retrying on 429 (unmeasured timing, and the size limit refuses most exports anyway).
 
+Added in review on this branch (none of it run on a device; the 12-10 device check was of #10671 as it was):
+- Round 2: a file that arrived while the app was off screen (Android 10 and later refuse to open another app from the
+  background) says "The file was not opened because Kosmos was in the background. Tap the download again." instead of
+  "That file could not be downloaded." BoardDownload.failedSaid takes whether it was fetched and whether the app is on
+  screen; the test covers the combinations.
+- Round 3: a download is tied to the session it started under. A Kosmos+ page signing in as another account keeps the
+  board (and its scope) alive, so the scope alone did not stop it; now the file is neither placed nor handed over
+  once the session differs, as a chat file already is (ChatFileFetch.into's account check).
+- Round 3: .github/workflows/android.yml also runs on a change to server.js, since BoardDownloadLogicTest reads its
+  download routes; otherwise a server route change would turn the Android build red on somebody else's PR later.
+
+Unchanged from #10671 and worth knowing: one download at a time ("Still downloading the last file."), and the size and
+type refusals are asked of the saved name before anything is fetched.
+
+Not tested here, deliberately: BoardDownloader.start itself (one at a time, the session tie, which line is said). It
+needs an Android Context and CookieManager, so a JVM test is out of reach without building here; what it passes to,
+ChatFileOpen.run, has its own tests (ChatFileOpenTest). A device walk of the main build is what checks the wiring.
+
 #10671 is closed in favour of this PR once it opens.

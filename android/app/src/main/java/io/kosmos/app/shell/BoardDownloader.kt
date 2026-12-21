@@ -24,8 +24,7 @@ private const val TAG = "KosmosBoardDownload"
 /**
  * kosmos#10666: a board page's download (the WebView's DownloadListener), fetched through the computer's own session
  * and handed to an app on the phone, the way a native chat file is (ChatFileOpener). Which downloads it takes and the
- * name it saves them under are BoardDownload's (unit-tested); this is cookie, network and intent wiring, checked on a
- * device on the Android shell branch (#10671) before it reached main.
+ * name it saves them under are BoardDownload's (unit-tested); this is cookie, network and intent wiring.
  *
  * Rejected: DownloadManager (it would hand the session cookie to a system service and write to shared Downloads), and
  * opening the address in the phone's browser (the browser holds no session for the computer, so it gets the sign-in
