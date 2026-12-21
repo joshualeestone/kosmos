@@ -47,6 +47,7 @@ function write(patch, file = FILE) {
 const EARLIER_RUN = ['ping.json', 'seen-version.json', 'agent-permission-settings.json', 'first-run.json',
   'board-alive.json', 'board-restart-history.json'];
 function settleDefault(opts = {}) {
+  /* FILE is fixed when this module loads: one data root per board process (each world starts its own). */
   const file = opts.file || FILE;
   const root = opts.root || path.dirname(file);
   const env = opts.env || process.env;
@@ -62,4 +63,21 @@ function settleDefault(opts = {}) {
   }
 }
 
-module.exports = { read, write, settleDefault, EARLIER_RUN, FILE };
+/* Writes a decision settleDefault could not save, once a minute up to `tries` times, while the file is still missing
+   (a choice the person made in between is never overwritten). Timers do not hold the process open. */
+function retryDefault(on, opts = {}) {
+  const file = opts.file || FILE;
+  let left = Number.isInteger(opts.tries) ? opts.tries : 10;
+  const every = Number.isFinite(opts.everyMs) ? opts.everyMs : 60 * 1000;
+  const tick = () => {
+    left -= 1;
+    let done = false;
+    try { done = fs.existsSync(file) || write({ on }, file).ok; } catch { done = false; }
+    if (done) { if (opts.onDone) opts.onDone(); return; }
+    if (left > 0) setTimeout(tick, every).unref();
+    else console.warn('kosmos#11627: the hold\'s default still could not be saved; it reads off until set in Settings');
+  };
+  setTimeout(tick, every).unref();
+}
+
+module.exports = { read, write, settleDefault, retryDefault, EARLIER_RUN, FILE };

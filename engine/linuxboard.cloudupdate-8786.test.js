@@ -240,6 +240,7 @@ test('kosmos#11627: a CI install\'s hold default (off) reaches both units, and n
     for (const v of ['on', 'off; rm -rf /', '']) {
       process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = v;
       assert.doesNotMatch(linuxboard.boardUnitFor('/home/user/k', 17000), /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT/, 'CONTROL: ' + JSON.stringify(v) + ' was carried');
+      assert.doesNotMatch(linuxboard.cloudUpdateUnitsFor('/home/user/k', 17000).service, /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT/, 'CONTROL: the nightly unit carried ' + JSON.stringify(v));
     }
   } finally {
     if (was === undefined) delete process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT; else process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was;

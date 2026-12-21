@@ -74,7 +74,7 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
 
     let r = await run({ status: 200, body: { on: false, ok: true } }, null);
     chk(r.before.shown && r.before.checked === 'false', `${t} opening AI policies reads the switch, and off paints Off`, JSON.stringify(r.before));
-    chk(/publish, send mail or make payments/.test(r.hint) && /Only Claude agents/.test(r.hint) && /main branch/.test(r.list) && /Stripe/.test(r.list) && /not asked about yet/.test(r.list) && r.listClosed, `${t} the words say what and who, and the exact list waits behind Which actions?`, JSON.stringify({ hint: r.hint, closed: r.listClosed }));
+    chk(/publish, send mail or make payments/.test(r.hint) && /Only Claude agents/.test(r.hint) && /main or master branch/.test(r.list) && /mailx/.test(r.list) && /Stripe/.test(r.list) && /not asked about yet/.test(r.list) && r.listClosed, `${t} the words say what and who, and the exact list waits behind Which actions?`, JSON.stringify({ hint: r.hint, closed: r.listClosed }));
     r = await run({ status: 200, body: { on: true, ok: true } }, null);
     chk(r.before.shown && r.before.checked === 'true' && r.before.msg === '', `${t} a read of on paints On`);
     r = await run({ status: 200, body: { on: true, ok: false } }, null);
