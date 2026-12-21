@@ -35846,7 +35846,11 @@ function start(port = PORT) {
   snapshotWorlds();   // #5247: the worlds the gate may accept, as of now
   /* kosmos#11627 slice 3: the hold's default, settled once and written before any agent's settings file is (on for a new
      install, off for one that already existed or a throwaway board; engine/irreversiblehold-setting.js settleDefault). */
-  try { require('./engine/irreversiblehold-setting').settleDefault(); } catch { /* the switch then reads off, as before */ }
+  try {
+    const s = require('./engine/irreversiblehold-setting').settleDefault();
+    /* A failed write leaves no file, so the switch reads off; the board log says so rather than nothing. */
+    if (!s.settled && s.because !== 'already set') console.warn('kosmos#11627: the hold\'s default (' + (s.because || 'unknown') + ') could not be saved; it reads off until set in Settings');
+  } catch { /* the switch then reads off, as before */ }
   /* #5254: cached first pages whose PDF, project or agent is gone are removed now and hourly (engine/filepreview.js). */
   try { filepreview.sweep(); } catch { /* best effort */ }
   setInterval(() => { try { filepreview.sweep(); } catch { /* best effort */ } }, 60 * 60 * 1000).unref();

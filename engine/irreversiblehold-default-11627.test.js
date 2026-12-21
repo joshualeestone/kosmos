@@ -42,6 +42,16 @@ test('#11627 a throwaway board is settled OFF: the dry-run flag or the explicit 
   assert.equal(settle(d, { AGENT_WORKFORCE_DRY_RUN: '' }).on, true, 'CONTROL: an empty dry-run flag is not a throwaway board');
 });
 
+test('#11627 a write that fails is reported as not settled, so the board can say so', () => {
+  const d = root();
+  const blocker = path.join(d, 'not-a-folder');
+  fs.writeFileSync(blocker, 'x');   // the data root is a file: nothing can be written under it
+  const r = setting.settleDefault({ file: path.join(blocker, 'irreversible-hold.json'), root: blocker, env: {} });
+  assert.equal(r.settled, false, JSON.stringify(r));
+  assert.notEqual(r.because, 'already set', 'reported as already set, which the board does not log');
+  assert.equal(settle(root()).settled, true, 'CONTROL: a writable root settles');
+});
+
 test('#11627 settled once: a later start never changes what was written or chosen', () => {
   const d = root();
   settle(d);
