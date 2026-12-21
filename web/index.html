@@ -86072,13 +86072,6 @@ function tkHoldTaskOptions(p, t) {
 function tkPaintHoldUntil(p, t) {
   const held = t.onHold === true && TK_ACT !== 'reopen';
   for (const id of ['tk-hold-for-row', 'tk-hold-why-row', 'tk-hold-for-actions']) document.getElementById(id).hidden = !held;
-  /* kosmos#11611: the reason row shows a for-you hold's question on this page; holdShownSweep says so once it is seen up. */
-  const shownRow = document.getElementById('tk-hold-why-row');
-  const shownKey = held && typeof holdShownKey === 'function' ? holdShownKey(p && p.id, t) : null;
-  if (shownRow && shownRow.dataset) {
-    if (shownKey) { shownRow.dataset.holdShown = shownKey.task; shownRow.dataset.holdQ = shownKey.question; }
-    else { delete shownRow.dataset.holdShown; delete shownRow.dataset.holdQ; }
-  }
   document.getElementById('tk-hold-takeover').hidden = !held || t.onHoldByPerson === true;
   /* kosmos#7788 review 2: saving takes over an agent's hold for you too, which takes the task out of Needs Your
      Decision (the person's own hold waits on nobody), so the line says so before they press it. kosmos#7812: only
@@ -86114,6 +86107,14 @@ function tkPaintHoldUntil(p, t) {
     + (u && u.met !== true && !gone && !why && confirmed ? ' <span class="tk-hold-why">' + esc(confirmed) + '</span>' : '');
   if (line.tkPainted !== html) { line.innerHTML = html; line.tkPainted = html; }
   line.hidden = !html;
+  /* kosmos#11611: this line draws a for-you hold's question ("Why: ..."), so it carries the marks holdShownSweep reads,
+     set in the same step that fills it. A hold with no question draws none here and is not counted from this page. */
+  const shownRow = line;
+  const shownKey = held && why && typeof holdShownKey === 'function' ? holdShownKey(p && p.id, t) : null;
+  if (shownRow && shownRow.dataset) {
+    if (shownKey) { shownRow.dataset.holdShown = shownKey.task; shownRow.dataset.holdQ = shownKey.question; }
+    else { delete shownRow.dataset.holdShown; delete shownRow.dataset.holdQ; }
+  }
   if (!held) { document.getElementById('tk-hold-for-when').hidden = true; delete document.getElementById('tk-hold-for').dataset.task; return; }   // round 3: a new hold starts from what is stored
   const sel = document.getElementById('tk-hold-for');
   const key = p.id + '#' + t.number;
