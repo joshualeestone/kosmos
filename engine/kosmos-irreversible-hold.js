@@ -18,6 +18,8 @@ const REASON = 'Kosmos holds this for your person\'s yes: it publishes, sends or
   + 'Ask them in plain words what you want to do and why, and wait for their answer. Do not try another way to do it.';
 
 const MAIL = new Set(['sendmail', 'mail', 'mailx', 'mutt', 'msmtp']);
+// With no argument these open the mailbox to read; sendmail and msmtp with none still send what they are given.
+const MAIL_READERS = new Set(['mail', 'mailx', 'mutt']);
 const STRIPE_WRITES = new Set(['create', 'update', 'delete', 'post', 'pay', 'capture', 'confirm', 'refund', 'cancel', 'finalize', 'void']);
 const DEFAULT_BRANCHES = new Set(['main', 'master']);
 // The shell tools, as the allow hook beside it counts them (kosmos-permission-allow.js): PowerShell on Windows. The
@@ -35,42 +37,49 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
      they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
    Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
-function heredocWords(line) {
-  // Quoted text, comments and arithmetic are not looked in, except a quoted word right after << (<<'EOF' is a heredoc).
-  const visible = line
-    .replace(/(?<!<<-?\s*)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, ' ')
-    .replace(/\$?\(\([^)]*\)\)/g, ' ')
-    .replace(/(^|\s)#.*$/, ' ');
-  return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/g)].map((m) => m[1]);
+/* The text with every quoted span (even one across several lines) blanked to x, newlines kept, except a quoted word
+   right after << (<<'EOF' names a heredoc). Lines stay aligned with the original, so heredocs are found line by line
+   without ever reading a quoted message as code. */
+function maskQuotes(text) {
+  return text.replace(/(?<!<<-?\s*\\?)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, (q) => q.replace(/[^\n]/g, 'x'));
+}
+
+/* The heredoc words a line opens, in order, read from its masked form: not in comments or ((...)) arithmetic. */
+function heredocWords(maskedLine) {
+  const visible = maskedLine.replace(/\$?\(\([^)]*\)\)/g, ' ').replace(/(^|\s)#.*$/, ' ');
+  return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*\\?['"]?([A-Za-z_][A-Za-z0-9_.-]*)['"]?/g)].map((m) => m[1]);
 }
 
 /* A shell given a script with -c (sh -c, bash -lc, zsh -ec), or eval given a quoted string: the script's own text,
    separators and all, so it is split into commands as the shell will split it. */
-const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:(?:sh|bash|zsh|dash)\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*|eval)\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
-// A line that feeds a heredoc to a shell (bash <<'EOF', sh -s <<EOF): its body is a script, not text.
-const SHELL_HEREDOC = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)(?:\s+-[A-Za-z]+)*\s*<<(?!<)/;
+const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:(?:sh|bash|zsh|dash)\s+(?:--?[A-Za-z-]+\s+)*-[A-Za-z]*c[A-Za-z]*|eval)\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
+// A line that feeds a heredoc to a shell (bash <<'EOF', sh -s <<EOF, cat <<'EOF' | bash): its body is a script.
+const SHELL_HEREDOC = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)(?:\s+-[A-Za-z]+)*\s*<<(?!<)|<<.*\|\s*(?:\S*\/)?(?:sh|bash|zsh|dash)\b/;
 const MAX_DEPTH = 4;   // scripts inside scripts are read this many levels deep
 
 function commandText(command, depth = 0) {
-  const lines = String(command).replace(/\\\r?\n/g, ' ').split(/\r?\n/);
+  const joined = String(command).replace(/\\\r?\n/g, ' ');
+  const lines = joined.split(/\r?\n/);
+  const masked = maskQuotes(joined).split(/\r?\n/);
   const kept = [];
   const until = [];
   let script = false;
-  for (const line of lines) {
+  for (let li = 0; li < lines.length; li += 1) {
+    const line = lines[li];
     if (until.length) {
       if (line.trim() === until[0]) { until.shift(); if (!until.length) script = false; continue; }
       if (script) kept.push(line);
       continue;
     }
     kept.push(line);
-    const words = heredocWords(line);
-    if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(line); }
+    const words = heredocWords(masked[li] || '');
+    if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(masked[li] || ''); }
   }
   let text = kept.join('\n');
   const inner = [];
   for (const m of text.matchAll(SHELL_SCRIPT)) inner.push(m[2] !== undefined ? m[2] : m[3].replace(/\\(.)/g, '$1'));
   // The shell runs $(...), `...`, <(...) and >(...) everywhere but inside single quotes.
-  const unquoted = text.replace(/'[^']*'/g, ' ');
+  const unquoted = text.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => (q[0] === "'" ? ' ' : q));
   for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
     for (const m of unquoted.matchAll(re)) inner.push(m[1]);
   }
@@ -130,7 +139,12 @@ function words(piece) {
     }
     break;
   }
-  if (w.length) w[0] = w[0].replace(/^.*\//, '').replace(/^\\/, '');   // \git skips an alias and is still git
+  if (w.length) {
+    w[0] = w[0].replace(/^\\/, '');                       // \git skips an alias and is still git
+    w[0] = w[0].replace(/(?<=.)@[^/]*$/, '');               // vercel@latest is vercel (a leading @scope/ stays)
+    w[0] = w[0].replace(/^.*\//, '');
+    if (w[0] === 'vc') w[0] = 'vercel';                     // the vercel package's second name
+  }
   return w;
 }
 
@@ -166,7 +180,7 @@ function currentBranch(dir, d) {
    sends the current branch); or --all / --mirror. */
 function pushIsHeld(rest, dir, d) {
   if (rest.includes('--all') || rest.includes('--mirror')) return true;
-  const args = rest.filter((a) => !a.startsWith('-'));
+  const args = positional(rest, ['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
   const refspecs = args.slice(1);   // the first non-option argument is the remote
   const onDefault = () => DEFAULT_BRANCHES.has(currentBranch(dir, d));
   if (refspecs.length === 0) return onDefault();
@@ -189,7 +203,8 @@ function vercelHeld(args) {
 
 const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
 // npm, yarn and pnpm verbs that only name a word (a script, a help page, a field) and publish nothing.
-const READ_VERBS = new Set(['run', 'run-script', 'help', 'view', 'info', 'show', 'docs', 'search', 'why']);
+const READ_VERBS = new Set(['run', 'run-script', 'help', 'view', 'info', 'show', 'docs', 'search', 'why', 'ls', 'list',
+  'install', 'i', 'add', 'remove', 'uninstall', 'config', 'outdated', 'update', 'exec', 'dlx']);
 /* Held when publish or unpublish is a plain word anywhere: a global option's value before it (--registry <url>,
    --otp <code>) cannot hide the verb. Not held for --dry-run, or under a verb that only names the word. */
 function packageHeld(p, args) {
@@ -222,13 +237,14 @@ function heldBecause(command, cwd, deps = {}) {
         const dir = gdir ? (gdir.startsWith('/') ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir))) : here;
         if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
-        if (w[1] === 'pr' && w[2] === 'merge') return 'merging a pull request';
-        if (w[1] === 'release' && (w[2] === 'create' || w[2] === 'upload' || w[2] === 'edit')) return 'publishing a release';
+        const gp = positional(w.slice(1), ['-R', '--repo']);
+        if (gp[0] === 'pr' && gp[1] === 'merge') return 'merging a pull request';
+        if (gp[0] === 'release' && (gp[1] === 'create' || gp[1] === 'upload' || gp[1] === 'edit')) return 'publishing a release';
       } else if ((p === 'npm' || p === 'yarn' || p === 'pnpm') && packageHeld(p, w.slice(1))) {
         return 'publishing a package';
       } else if (p === 'vercel' && vercelHeld(w.slice(1))) {
         return 'deploying a site to production';
-      } else if (MAIL.has(p)) {
+      } else if (MAIL.has(p) && (w.length > 1 || !MAIL_READERS.has(p))) {
         return 'sending mail';
       } else if (p === 'stripe' && w.slice(1).some((a) => STRIPE_WRITES.has(a))) {
         return 'a payment action';
