@@ -16,6 +16,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const page = require('./test-support/page');
 const PAGE = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = PAGE.slice(PAGE.lastIndexOf('<script>'));
 
@@ -86,10 +87,9 @@ test('the mode is gated on width and on the two tabs it merges; Settings stays a
   assert.match(SCRIPT, /const CONSOLIDATED_MIN_WIDTH = 960;/, 'the floor moved or lost its name');
   assert.match(SCRIPT, /const CONSOLIDATED_FOLD_WIDTH = 1280;/, 'the auto-fold width moved or lost its name');
   assert.match(SCRIPT, /window\.innerWidth >= CONSOLIDATED_MIN_WIDTH/);
-  // Window bumped 4000 -> 4600: #1615 grew showTab with two syncPlusChrome() calls
-  // + their comments (Plus blue-skin teardown) ahead of the `const cons` line; 4600 -> 4800 for kosmos#11618's
-  // one-line clear at the top of showTab.
-  const st = SCRIPT.slice(SCRIPT.indexOf('function showTab('), SCRIPT.indexOf('function showTab(') + 4800);
+  // The whole of showTab, lifted (kosmos#11618): a fixed-size window was bumped twice as lines were added above
+  // the `const cons` line, and every bump left the next added line to break it again.
+  const st = page.lift(SCRIPT, 'showTab');
   assert.match(st, /const cons = layoutConsolidated\(\) && \(tab === 'agents' \|\| tab === 'projects'\)/);
   assert.match(st, /document\.body\.classList\.toggle\('consolidated', cons\)/);
   assert.match(PAGE, /@media \(min-width: 960px\) \{\s*html\[data-layout="consolidated"\] body\.consolidated \{ display: grid/);
