@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketswitch-11207
-diff_hash: e8cacc0d0ac92e10300d5604cd3bd7fa9dfe60c1f77f7c1e64a6d68ce11c422c
+diff_hash: 9ee3d2bfaabea88d791f7f7943b534280af713f66b8229b951767e7a32d1a103
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T01:04:32Z
+timestamp: 2026-12-21T05:49:56Z
 iterations: 7
 converged: true
 ---
@@ -25,6 +25,8 @@ The shas named in iterations 1 to 4 are from before the rebase. Same commits aft
 **Rebased 2026-12-20 onto main efa3c2e560** (160 commits on), every commit unchanged (git range-diff: only one hunk header in docs/browser-checks/README.md moved). Validation on d13ba497b0: 5,856 tests, 5,842 pass, 0 fail. Earlier validation runs were on the older base.
 
 **Rebased again 2026-12-20 19:05 onto #11117's head 49c2cbe894**, the switch's three commits unchanged (git range-diff). The only file that differs from the validated tree is #11117's own proof (.claude/plans/marketon-11111-pre-challenge.md, a document no test reads), so the validation above stands and this hash is the new tree's.
+
+**Rebased 2026-12-20 23:48 onto main 62e954f0dc**, which carries #11117 (merged 20:16): #11117's commits drop out, and this branch's four commits are unchanged (git range-diff). Validation on it: 5,075 tests, 5,069 pass, 0 fail. The hash above is taken as the PR hook takes it, leaving this file out by the PR branch's name, on the committed head.
 
 ### Per-Iteration Breakdown
 
