@@ -5,8 +5,10 @@ assignee, the summary said "Nobody else is assigned to it, so no agent was told.
 decision did not get there" when it was on the task, acted on it, and had to withdraw.
 
 **Change (server.js `taskMessageSummary`, the one place both CLIs get the sentence from).**
-- No assignee / nobody else assigned: "... so no agent was woken; it stays on the task."
-- When some agent was not told, or may not have been: the summary ends "It stays on the task either way."
+- No assignee / nobody else assigned: "... so no agent was woken; your message stays on the task." (the screen's own
+  words; "it" there could read as the task)
+- When some agent was not told, or may not have been: the summary ends "Your message stays on the task either way."
+  The screen adds its line only after a failed delivery; the CLI line is deliberately the wider of the two.
 - Unchanged: "Told X." for a woken assignee (control), and every sentence of a built mark (kind 'built'), which
   records the built notice, not a message.
 - Both CLIs already print "Message recorded on task N of P." before the summary (install/kosmos, the Windows CLI),

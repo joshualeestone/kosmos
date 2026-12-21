@@ -100,7 +100,7 @@ test('#7408: on a task nobody holds, either command says nobody was told and how
     const n = make('nobody ' + label);
     const r = await run(['task', 'message', projectId, String(n), 'a ruling'], token('mara'));
     assert.equal(r.code, 0, label + ': ' + r.text);
-    assert.match(r.text, /Nobody is assigned to it, so no agent was woken; it stays on the task\./, label + ': ' + r.text);
+    assert.match(r.text, /Nobody is assigned to it, so no agent was woken; your message stays on the task\./, label + ': ' + r.text);
     assert.match(r.text, /To tell an agent anyway, name it: --to <agent>\./, label + ': ' + r.text);
     assert.equal(said(n).length, 1, label);
   }
@@ -205,12 +205,13 @@ test('#7408 review 1: a sender that names only itself on a task nobody holds hea
     const n = make('self ' + label);
     const r = await run(['task', 'message', projectId, String(n), '--to', 'mara', 'me'], token('mara'));
     assert.equal(r.code, 0, label + ': ' + r.text);
-    assert.match(r.text, /Nobody is assigned to it, so no agent was woken; it stays on the task\./, label + ': ' + r.text);
+    assert.match(r.text, /Nobody is assigned to it, so no agent was woken; your message stays on the task\./, label + ': ' + r.text);
   }
 });
 
 test('#7408 review 1: against an older board that ignores to, both commands say the names were not told', async () => {
   const http = require('node:http');
+  // A board from before #11666 (its summary still says "no agent was told"): the CLI's hint keys on the sentence's start.
   const old = http.createServer((req, res) => {
     if (req.method === 'POST' && /\/task\/\d+\/message$/.test(req.url)) {
       req.resume();

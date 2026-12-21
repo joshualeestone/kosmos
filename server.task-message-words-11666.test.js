@@ -26,7 +26,7 @@ const { taskMessageSummary } = require('./server');
 
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
-const STAYS = /\bit stays on the task\b/i;
+const STAYS = /\byour message stays on the task\b/i;
 
 test('#11666: a task message with no other assignee says it stays on the task, and never "no agent was told"', () => {
   for (const [delivered, assigned] of [[[], 0], [[], 1]]) {
@@ -40,7 +40,7 @@ test('#11666: a task message with no other assignee says it stays on the task, a
 test('#11666: an agent not told, or maybe not told, is followed by the message staying on the task either way', () => {
   for (const d of [{ agent: 'zed', state: 'could_not', because: 'zed is switched off in this project.' }, { agent: 'zed' }]) {
     const s = taskMessageSummary([d], 1);
-    assert.match(s, /It stays on the task either way\.$/, s);
+    assert.match(s, /Your message stays on the task either way\.$/, s);
   }
 });
 
