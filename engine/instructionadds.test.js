@@ -927,3 +927,20 @@ test('#11645 review 2: --more compares the asking agent\'s session name, so a sh
   adds.propose('sally', 'Old.', 'Leo');
   assert.equal(adds.propose('sally', 'More.', 'Leo', undefined, { more: true, askerKey: 'leo' }).joined, true);
 });
+test('#11645 review 3: --more over an addition edited in the file names Dismiss, not Apply', () => {
+  makeAgent('sally'); fresh();
+  adds.propose('sally', 'Rule one.', 'Ops lead', undefined, { rule: true });
+  unrecordedApply('sally');
+  const f = path.join(ROOT, 'sally', 'CLAUDE.md');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('Rule one.', 'Rule one, edited.'));
+  const m = adds.propose('sally', 'Rule two.', 'Ops lead', undefined, { rule: true, more: true });
+  assert.equal(m.ok, false); assert.match(m.because, /edited there.*Dismiss/);
+  assert.equal(adds.dismiss('sally').ok, true, 'Dismiss did not clear it, so the sentence names the wrong button');
+});
+test('#11645 review 3: a join onto an entry held before the key existed records the key', () => {
+  makeAgent('sally'); fresh();
+  adds.propose('sally', 'Old.', 'Leo');
+  adds.propose('sally', 'More.', 'Leo', undefined, { more: true, askerKey: 'leo' });
+  assert.equal(adds.pending('sally').askerKey, 'leo');
+  assert.equal(adds.propose('sally', 'Again.', 'Leo', undefined, { more: true, askerKey: 'leo-2' }).ok, false);
+});

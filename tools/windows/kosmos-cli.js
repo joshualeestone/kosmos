@@ -4404,7 +4404,7 @@ async function agentInstructionsAdd(ctx, args) {
     const p = j.pending || {};
     const d = p.askedAt ? new Date(p.askedAt) : null;
     const when = d && !isNaN(d) ? ' on ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; ' + (more ? 'only its asker can add to it.' : 'if you asked for it, --more adds to it.'));
+    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; ' + (more /* kosmos#11645: shipped with the board, so the board knows --more */ ? 'only its asker can add to it.' : 'if you asked for it, --more adds to it.'));
     return 1;
   }
   const why = clause(j.because || j.error || '') || 'it did not say why';

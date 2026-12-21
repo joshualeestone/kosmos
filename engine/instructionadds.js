@@ -10,7 +10,7 @@
  * page's person-only routes (server.js, isViaScreen). See the card and the plan for the reasoning.
  *
  * One pending addition per target (Splinter 10-05): a second proposal is REFUSED, naming the waiting one, never a
- * silent replacement. Apply appends a line saying who asked and when, then the text, through instructions.write with
+ * silent replacement. kosmos#11645: its own asker may add to it (--more), under a new id the page's Apply must match. Apply appends a line saying who asked and when, then the text, through instructions.write with
  * the version just read (in one synchronous call, so this guards against another PROCESS editing the file, not against
  * this board). It keeps the exact span it wrote; the page and Undo read where that span stands from the file itself
  * (whereIs), and Undo takes out just that span while it is there exactly as written.
@@ -119,6 +119,7 @@ function pending(agent) {
 /**
  * Hold a proposal. { ok:true, pending } or { ok:false, code, because, pending? }.
  * code 'pending' means one is already waiting (refused, never replaced); 'bad' a text or name we cannot take.
+ * opts (kosmos#11645): rule (the rule heading), more (join the asker's own waiting addition: then joined:true), askerKey.
  */
 function propose(agent, text, askedBy, now, opts) {
   /* kosmos#11645: opts.rule gives the addition the rule heading; opts.more adds this text to the asker's OWN waiting
@@ -186,7 +187,9 @@ function propose(agent, text, askedBy, now, opts) {
     if (at !== 'gone') {
       return { ok: false, code: 'bad', because: at === 'unread'
         ? 'the instructions could not be read, so Kosmos cannot tell whether the waiting addition is already in them; try again later'
-        : 'the waiting addition is already in the instructions (an earlier Apply could not record it), so nothing can join it until the person presses Apply again' };
+        : at === 'changed'
+          ? 'the waiting addition is already in the instructions but was edited there, so nothing can join it; the person can Dismiss it on the page, then you can propose again'
+          : 'the waiting addition is already in the instructions (an earlier Apply could not record it), so nothing can join it until the person presses Apply again' };
     }
     const joined = String(p.text).trimEnd() + '\n' + body.replace(/^\n+/, '');
     if (Buffer.byteLength(joined, 'utf8') > MAX_TEXT_BYTES) {
@@ -194,7 +197,7 @@ function propose(agent, text, askedBy, now, opts) {
     }
     /* A new id: the page's Apply carries the id it showed, so text added after the person read it is never applied
        unseen (apply refuses a stale id). The heading's date stays the first ask's. */
-    rec.pending = Object.assign({}, p, { text: joined, id: newId() });
+    rec.pending = Object.assign({}, p, { text: joined, id: newId() }, !p.askerKey && askerKey ? { askerKey } : {});
     all.agents[k] = rec;
     writeAll(all);
     return { ok: true, pending: rec.pending, joined: true };

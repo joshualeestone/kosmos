@@ -104,7 +104,7 @@ async function winRun(argv, answer, env) {
   try {
     const code = await wincli.main(argv, { env: env || {}, hook: hookStub, url: 'http://127.0.0.1:' + srv.address().port,
       out: (s) => out.push(s), err: (s) => err.push(s),
-      readFile: (f) => { if (f === 'add.md') return ADD; const e = new Error('ENOENT: ' + f); e.code = 'ENOENT'; throw e; } });
+      readFile: (f) => { if (f === 'add.md' || f === '--rule') return ADD; const e = new Error('ENOENT: ' + f); e.code = 'ENOENT'; throw e; } });
     return { code, seen, out: out.join('\n'), err: err.join('\n') };
   } finally { await new Promise((r) => srv.close(r)); }
 }
@@ -189,7 +189,8 @@ test('#11645 flags before --from, and a file literally named --rule, on both CLI
   assert.equal(r.code, 0, r.out);
   assert.equal(seen[0].body.more, true); assert.equal(seen[0].body.rule, false, 'the file name after --from was read as a flag');
   const w = await winRun(['agent', 'instructions-add', 'sally', '--from', '--rule'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
-  assert.equal(w.code, 2, 'Windows read a file named --rule (add.md is the only file its stub reads)'); assert.equal(w.seen, null);
+  assert.equal(w.code, 0, w.err); assert.equal(w.seen.body.rule, false, 'Windows read the file name after --from as a flag');
+  assert.equal(w.seen.body.text, ADD);
   const w2 = await winRun(['agent', 'instructions-add', 'sally', '--rule', '--from', 'add.md'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
   assert.equal(w2.code, 0, w2.err); assert.equal(w2.seen.body.rule, true);
 }));
