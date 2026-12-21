@@ -27,6 +27,7 @@ writers would be per-screen. One layer at the page instead:
    - invites and links: `#fedinv-code`, `#pjs-own-code`, `#pj-invite-code`, `#fedinv-email`, the one-time webhook
      links `#pjs-hook-url`, `#pjs-hook-public` (review round 1);
    - any email field (`input[type="email"]`, review round 4);
+   - the owner-seal compare code `.ownseal-code` and the waiting browser's code entry `.waitcodein` (review round 7);
    - accounts: `.acct-keytail`, API key fields (`input[id$="-key"]`), `#plus-signin-email`.
    They are drawn as dots (`-webkit-text-security: disc`) AND blurred: a blur alone can leave large digits legible
    (review round 2). An element so drawn is still there and still works (copy buttons copy the real value).
@@ -34,7 +35,8 @@ writers would be per-screen. One layer at the page instead:
    `getAttribute` and the `title`, `placeholder` and `ariaLabel` properties (review round 4: restTitle and the room
    search placeholder save one and write it back) return the real text (getAttribute since review round 3: the Remove button's armLabel and the
    download button's dlAria save a label and write it back later, which would otherwise stay masked), built from the kept originals: `textContent` by walking the node's text, the others from a
-   detached copy with the originals put in. Nothing is written to the page, so no other observer on the page sees a
+   copy with the originals put in, made in an inert document of its own (review round 7: a copy in the page's document
+would start loading its images and media on every poll). Nothing is written to the page, so no other observer on the page sees a
    change (review round 2: the first version wrote and re-masked, which could loop with an observer that reads what it
    watches). A read checks for masked nodes by the maps while they are small and by its own subtree when not; a leaf
    returns at once. The board has 14
@@ -47,6 +49,9 @@ addresses, keys, codes and money while you share your screen. Turns off when Kos
 everything." While on, a small red "Presenting" mark sits beside the account menu. Pressing it opens the account menu
 with the switch focused; it does NOT turn Presenting off (Mona's review: one stray click mid-demo must never unmask
 the screen).
+
+**The menu switch closes the menu**, as every account-menu item does (#3360, Josh 2026-09-21). The first version left
+it open as an exception; review round 7 found it overrides that ruling. The mark beside the closed menu shows the state.
 
 **A reload during a demo** marks the body presenting from a one-line script at the top of the body, so code and key
 places are blurred from the first frame; text is masked when the page's script runs (review round 6).

@@ -4468,7 +4468,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   input[id$="-key"], input[type="password"], input[type="email"]) {
   -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
@@ -40195,8 +40195,8 @@ async function worldHideSubmit() {
          handlers apply the change, this closes the menu. Josh, 2026-09-21: every item takes
          its action and closes the dropdown, the appearance toggle included (it used to stay
          open). The settings-link buttons close via their own handlers above; a stray press on
-         empty menu chrome still leaves it open. */
-      if (e.target.closest('[data-layout-switch], [data-theme-set]')) close();
+         empty menu chrome still leaves it open. #11643: the Presenting switch too, by the same ruling. */
+      if (e.target.closest('[data-layout-switch], [data-theme-set], #userpop-presenting-toggle')) close();
       return;
     }
     close();
@@ -107919,7 +107919,7 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
      pattern knows, drawn as dots and blurred.
    - reads give the real text: while it is on, textContent, innerHTML, outerHTML, cloneNode, getAttribute and the
-     title, placeholder and ariaLabel properties return the real text, built from the kept originals and never by
+     title, placeholder, ariaLabel, ariaDescription and alt properties return the real text, built from the kept originals and never by
      writing to the page (a copy runs no constructor: the board defines no custom elements). The board's "redraw only
      if it changed" guards compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
      list its focus), and a copy or a build on masked text would stay masked after Presenting went off.
@@ -107976,7 +107976,11 @@ function presentingText(n) {
 function presentingGetAttr(el, a) { return PRESENTING_NATIVE ? PRESENTING_NATIVE.getAttr.call(el, a) : el.getAttribute(a); }
 function presentingAttr(el, a) {
   const v = presentingGetAttr(el, a);
-  if (v === null) return;
+  if (v === null) {   // the board removed it: nothing to restore, and a stale record would only inflate the maps
+    const old = PRESENTING_ATTR.get(el);
+    if (old && old[a]) { delete old[a]; if (!Object.keys(old).length) PRESENTING_ATTR.delete(el); }
+    return;
+  }
   const rec = PRESENTING_ATTR.get(el) || {};
   if (rec[a] && v === rec[a][1]) return;
   const masked = presentingMask(v);
@@ -108014,10 +108018,14 @@ function presentingHas(node) {
   for (let n = tw.nextNode(); n; n = tw.nextNode()) if (PRESENTING_TEXT.has(n) || PRESENTING_ATTR.has(n)) return true;
   return false;
 }
-/* A detached copy of `node` with the real text and attributes in it. The copy is in no document, so no observer on
-   the page sees it change. */
+/* A copy of `node` with the real text and attributes in it, made in an inert document of its own: no observer on the
+   page sees it change, and an img, video or audio in it loads nothing (a copy in the page's own document would start
+   loading, on every poll of a container that holds media). cloneNode's result is adopted back into the page's
+   document, as a native cloneNode's would be. */
+let PRESENTING_INERT = null;
 function presentingRealCopy(node, deep) {
-  const copy = PRESENTING_NATIVE.clone.call(node, deep);
+  if (!PRESENTING_INERT) PRESENTING_INERT = document.implementation.createHTMLDocument('');
+  const copy = PRESENTING_INERT.importNode(node, deep);
   const fix = (a, b) => {
     if (a.nodeType === 3) { const o = presentingOrig(a); if (o !== null) b.data = o; return; }
     const rec = a.nodeType === 1 && PRESENTING_ATTR.get(a);
@@ -108039,7 +108047,8 @@ function presentingWrap(on) {
     // The reflected properties a writer may save and write back (restTitle = el.title; roomSearch.placeholder).
     const props = [];
     for (const [proto, prop, attr] of [[HTMLElement.prototype, 'title', 'title'], [HTMLInputElement.prototype, 'placeholder', 'placeholder'],
-      [HTMLTextAreaElement.prototype, 'placeholder', 'placeholder'], [Element.prototype, 'ariaLabel', 'aria-label']]) {
+      [HTMLTextAreaElement.prototype, 'placeholder', 'placeholder'], [Element.prototype, 'ariaLabel', 'aria-label'],
+      [Element.prototype, 'ariaDescription', 'aria-description'], [HTMLImageElement.prototype, 'alt', 'alt']]) {
       const d = Object.getOwnPropertyDescriptor(proto, prop);
       if (!d || !d.get || !d.configurable) continue;
       props.push([proto, prop, d]);
@@ -108060,7 +108069,7 @@ function presentingWrap(on) {
       for (let n = tw.nextNode(); n; n = tw.nextNode()) { const o = presentingOrig(n); out += o !== null ? o : n.data; }
       return out;
     } });
-    N.cloneNode = function cloneNode(deep) { return presentingHas(this) ? presentingRealCopy(this, !!deep) : clone.call(this, deep); };
+    N.cloneNode = function cloneNode(deep) { return presentingHas(this) ? document.adoptNode(presentingRealCopy(this, !!deep)) : clone.call(this, deep); };
     // A label saved while it is on and written back later (the Remove button's armLabel, the download button's dlAria)
     // must be the real one, or it stays masked after Presenting goes off.
     E.getAttribute = function getAttribute(name) {
@@ -108132,8 +108141,9 @@ function presentingSet(on) {
   }
   presentingPaint();
 }
-/* #3360's rule is that a menu line acts and closes the menu; this switch is the exception and leaves it open, so the
-   person sees the state they just set. */
+/* The menu's switch acts and the menu closes (#3360, Josh 2026-09-21: every item closes the dropdown); the closing is
+   wireUserpop's, which lists this switch beside the View and Appearance picks. The mark beside the closed menu shows
+   the state that was set. */
 for (const id of ['presenting-toggle', 'userpop-presenting-toggle']) {
   document.getElementById(id)?.addEventListener('click', () => presentingSet(!PRESENTING_ON));
 }
