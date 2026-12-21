@@ -106,6 +106,17 @@ class AgentsMuteTest {
         assertNull("its own press puts it away", Agents.muteStarted(failed, "dana", want = true, now = 2_600L)!!.muteNote)
     }
 
+    // ...and stays when that other agent's save then succeeds.
+    @Test fun aSaveKeepsAnotherAgentsNote() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val failed = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true,
+            reply = BoardReply(500, null, contentType = json), now = 2_500L)
+        val cleo = Agents.muteStarted(failed, "cleo", want = true, now = 2_600L)!!
+        val s = Agents.muteAnswered(cleo, mac, "cleo", cleo.muting.getValue("cleo"), want = true, reply = saved("cleo"), now = 2_700L)
+        assertTrue("premise: cleo's save took", s.feed.agents.first { it.session == "cleo" }.muted)
+        assertEquals("cleo's save put away dana's note", "dana", s.muteNote?.session)
+    }
+
     @Test fun aSaveTheRowTakesAndOnlyThatRow() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved("dana"), now = 2_500L)

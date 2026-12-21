@@ -946,7 +946,7 @@ object Agents {
             return done.copy(
                 feed = state.feed.copy(agents = agents),
                 muteHeld = done.muteHeld + (session to MuteHold(nowMuted, now)),
-                muteNote = if (nowMuted == want) null else MuteNote(session, muteFailure(want, 200, reply?.body), want),
+                muteNote = if (nowMuted == want) state.muteNote?.takeIf { it.session != session } else MuteNote(session, muteFailure(want, 200, reply?.body), want),
             )
         }
         return done.copy(
