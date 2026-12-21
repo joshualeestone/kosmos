@@ -64,25 +64,38 @@ enum WidgetSnapshot {
         return (try? e.encode(p)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    // Whether the team kept already shows what `p` would: the same count and agents, written less than `refreshAfter`
-    // before `p`. Compared with the kept item, not a copy in memory, so an item something else deleted (a Sign out,
-    // PushNotificationManager.take) is written again on the next read.
+    // Whether `kept` already shows what `p` would: the same count and agents, written less than `refreshAfter` before `p`.
+    static func same(_ p: Payload, as kept: Payload) -> Bool {
+        kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at - kept.at < refreshAfter
+    }
+
     static func same(_ p: Payload, asKept text: String?) -> Bool {
         guard let text, let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)) else { return false }
-        return kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at - kept.at < refreshAfter
+        return same(p, as: kept)
     }
+
+    // The team this launch last wrote, so an unchanged board is not read back from the keychain on every poll. Nil at
+    // launch (the first read compares with the kept item) and after forget(), which is the one place this app deletes it.
+    private static var lastWritten: Payload?
 
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and
     // the widget forgets the team. Written, and the widget reloaded, only when what it shows changed.
     static func publish(agents: [Board.Agent]?, waiting: Int?) {
         guard let agents else { forget(); return }
         let p = payload(agents: agents, waiting: waiting, at: Date())
-        if same(p, asKept: SessionKeychain.widgetTeam.load()) { return }
+        if let last = lastWritten, same(p, as: last) { return }
+        if lastWritten == nil, let text = SessionKeychain.widgetTeam.load(),
+           let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)), same(p, as: kept) {
+            lastWritten = kept
+            return
+        }
         guard let text = encode(p), SessionKeychain.widgetTeam.save(text) else { return }
+        lastWritten = p
         reload()
     }
 
     static func forget() {
+        lastWritten = nil
         SessionKeychain.widgetTeam.delete()
         reload()
     }

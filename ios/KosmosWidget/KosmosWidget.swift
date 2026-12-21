@@ -126,9 +126,10 @@ struct Count: View {
 // When the app last read the board. A time today; a date before that, so a team from another day never reads as today's.
 struct AsOf: View {
     let at: Double
+    let now: Date   // the entry's date, not the clock, so the day it is compared with is the one the entry is for
     var body: some View {
         let when = Date(timeIntervalSince1970: at)
-        (Text("As of ") + (Calendar.current.isDateInToday(when) ? Text(when, style: .time) : Text(when, style: .date)))
+        (Text("As of ") + (Calendar.current.isDate(when, inSameDayAs: now) ? Text(when, style: .time) : Text(when, style: .date)))
             .font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
@@ -166,7 +167,7 @@ struct TeamWidgetView: View {
     private func small(_ team: TeamWidget.Team) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Count(waiting: team.waiting, old: TeamWidget.isOld(team, now: entry.date))
-            if TeamWidget.isOld(team, now: entry.date) { AsOf(at: team.at).padding(.top, 2) }
+            if TeamWidget.isOld(team, now: entry.date) { AsOf(at: team.at, now: entry.date).padding(.top, 2) }
             Spacer(minLength: 6)
             HStack(spacing: -6) {
                 ForEach(Array(team.agents.prefix(TeamWidget.shownInSmall).enumerated()), id: \.offset) { _, row in Face(row: row, size: 30) }
@@ -183,7 +184,7 @@ struct TeamWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Count(waiting: team.waiting, old: TeamWidget.isOld(team, now: entry.date))
                 Spacer(minLength: 4)
-                AsOf(at: team.at)
+                AsOf(at: team.at, now: entry.date)
             }
             .frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {

@@ -58,7 +58,7 @@ if [ "$lit" -eq 0 ] && [ "$ref" -ge 2 ] && [ "$nref" -eq 2 ] && [ "$wref" -eq 2 
 # kosmos#6487: App Store validation flags an extension whose version differs from its app's (kosmos#11095: the widget's too).
 versions=$(grep -E '^[[:space:]]*MARKETING_VERSION = ' "$pbx" | sort -u | wc -l | tr -d ' ')
 if [ "$versions" -eq 1 ] && [ "$(grep -cE '^[[:space:]]*MARKETING_VERSION = ' "$pbx")" -eq 6 ]; then echo "PASS  the app, the extension and the widget carry one version"
-else echo "FAIL  the app and the extension carry different versions ($versions distinct)"; fail=1; fi
+else echo "FAIL  the app, the extension and the widget do not carry one version and build ($versions distinct)"; fail=1; fi
 # Each target signs by hand with its own profile setting, never one profile for two.
 if [ "$(grep -cF 'PROVISIONING_PROFILE_SPECIFIER = "$(KOSMOS_APP_PROFILE)";' "$pbx")" -eq 2 ] && [ "$(grep -cF 'PROVISIONING_PROFILE_SPECIFIER = "$(KOSMOS_NOTICE_PROFILE)";' "$pbx")" -eq 2 ] \
   && [ "$(grep -cF 'PROVISIONING_PROFILE_SPECIFIER = "$(KOSMOS_WIDGET_PROFILE)";' "$pbx")" -eq 2 ] \

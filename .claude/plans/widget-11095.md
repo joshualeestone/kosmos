@@ -17,7 +17,7 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   board read, through a closure hook `BoardClient.teamShown` set at launch (a closure so the 18 logic test
   runners that compile BoardClient.swift need no new file). Written only when the count or agents changed.
 - Forgotten on: a board forget with clearIcon (another account or computer), a Sign out
-  (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install (FreshInstall items).
+  (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install at its first launch (FreshInstall items; see the known gap below).
 - New target KosmosWidget (`<bundle>.widget`), embedded beside KosmosNotice, deployment 16.0,
   containerBackground on 17+. No App Group: a keychain group with the team prefix needs no portal capability.
 - Pictures are initials circles in v1 (a keychain item is no place for images). Portraits are a follow-up.
@@ -40,6 +40,12 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
 - The widget learns of a sign-out when the app reloads it (every forget path does) or at its half-hourly backstop read.
 - A team older than an hour shows its count grey with its time and drops the agents' lines (it may outlive the
   session it came from, as after a session expiry, which no forget path covers); the gallery's sample is stamped when drawn.
+
+- Known gap, accepted: iOS keeps keychain items when the app is deleted, and only the app can tell a fresh install
+  (FreshInstall at its first launch). Between a reinstall and the first open, the widget can show the last
+  install's team on the same phone: names and count, no lines once it is an hour old. The widget has no way to
+  tell; an App Group could, and that is a portal change this card avoids.
+- Names and the count show on a locked phone by choice; only the lines are private.
 
 ## Checks
 
