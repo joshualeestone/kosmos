@@ -392,7 +392,11 @@ test('#5531 review 26: an unknown join is asked about every few minutes while it
   const val = Function('return ' + ms[1])();
   assert.ok(val > 0 && val <= 5 * 60 * 1000, 'the follow-up is slower than the few minutes the person is told: ' + val);
   const start = src.slice(src.indexOf('function start(port = PORT)'));
-  assert.match(start.slice(0, 4000), /if \(oe\.joinUnknown\(\) && age !== null && age < 24 \* 60 \* 60 \* 1000\) orgEnrollRefresh\(\);/, 'start() does not run the short follow-up only while the marker exists (and only for a day)');
+  /* The body of start(), to its closing brace at the start of a line: a fixed 4000-character window broke whenever a
+     line was added above this one (kosmos#11627). */
+  const body = start.slice(0, start.indexOf('\n}\n') + 2);
+  assert.ok(body.length > 100, 'start()\'s closing brace was not found');
+  assert.match(body, /if \(oe\.joinUnknown\(\) && age !== null && age < 24 \* 60 \* 60 \* 1000\) orgEnrollRefresh\(\);/, 'start() does not run the short follow-up only while the marker exists (and only for a day)');
 });
 
 test('#5531 review 32: a code that is not text is refused before the screen\'s ticket is touched', async (t) => {
