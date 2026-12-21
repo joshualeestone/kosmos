@@ -108532,10 +108532,10 @@ function presentingMask(s) {
   // address after a separator is left to the address pass, which hides its domain, and masked text never matches
   // again. Not caught: a password holding one of those characters (a raw / or @, or ; , ' ( ) * which a URL allows
   // unencoded) falls to the address pass, which hides the domain but leaves the user name and the password's start.
-  // A host followed by another @ (a raw @ in the password) or by * (text already masked) is not taken, so the address
-  // pass sees the whole text and masking stays idempotent.
+  // A raw @ in the password makes the host end at it; the user and password are still hidden, and the domain left
+  // after it is hidden by the split-address pass below.
   return s
-    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{1,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@[\p{L}\p{N}.-]{1,253}(?![\p{L}\p{N}.@*-])/giu, '$1***:***@***')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{1,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@[\p{L}\p{N}.-]{1,253}/giu, '$1***:***@***')
     .replace(/[\p{L}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{N}-]{1,59}|\p{L}{2,24})/gu, (m) => [...m][0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text), and
     // a domain left after an address already masked (a raw @ in a URL's password).
