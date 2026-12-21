@@ -15,7 +15,10 @@ const path = require('node:path');
 const store = require('./store');
 
 const FILE = path.join(store.ROOT, 'irreversible-allow.json');
+/* The last command held for each agent, so the board can show it beside the agent's question with Allow once. */
+const HELD_FILE = path.join(store.ROOT, 'irreversible-held.json');
 const TTL_MS = 10 * 60 * 1000;
+const HELD_TTL_MS = 30 * 60 * 1000;
 const MAX_GRANTS = 50;          // a bound on the file; the oldest grants beyond it are dropped
 const MAX_COMMAND = 8000;
 
@@ -78,4 +81,36 @@ function take(agent, command, opts = {}) {
   }
 }
 
-module.exports = { grant, take, sameForm, FILE, TTL_MS };
+function readHeld(file) {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return v && v.held && typeof v.held === 'object' && !Array.isArray(v.held) ? v.held : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remember that `command` was just held for `agent` (the hook calls this). Never throws. */
+function noteHeld(agent, command, opts = {}) {
+  const file = opts.heldFile || HELD_FILE;
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  if (typeof agent !== 'string' || !agent || typeof command !== 'string' || !sameForm(command)) return;
+  try {
+    const held = readHeld(file);
+    for (const k of Object.keys(held)) if (!(held[k] && held[k].at > now - HELD_TTL_MS)) delete held[k];
+    held[agent] = { command: sameForm(command).slice(0, MAX_COMMAND), at: now };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    store.saveFlushed(file, JSON.stringify({ held }) + '\n');
+  } catch { /* the board just shows no Allow once */ }
+}
+
+/** The command last held for `agent` in the past HELD_TTL_MS, or null. */
+function heldFor(agent, opts = {}) {
+  const file = opts.heldFile || HELD_FILE;
+  const now = Number.isFinite(opts.now) ? opts.now : Date.now();
+  if (typeof agent !== 'string' || !agent) return null;
+  const h = Object.prototype.hasOwnProperty.call(readHeld(file), agent) ? readHeld(file)[agent] : null;
+  return h && typeof h.command === 'string' && Number.isFinite(h.at) && h.at > now - HELD_TTL_MS ? { command: h.command, at: h.at } : null;
+}
+
+module.exports = { grant, take, noteHeld, heldFor, sameForm, FILE, HELD_FILE, TTL_MS, HELD_TTL_MS };

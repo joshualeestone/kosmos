@@ -300,6 +300,7 @@ function answer(input, deps) {
   if (!what) return null;
   // kosmos#11627 slice 2: a grant the person made in Kosmos for exactly this command lets it through, once.
   if (deps && typeof deps.allowOnce === 'function' && deps.allowOnce(command)) return null;
+  if (deps && typeof deps.onHeld === 'function') deps.onHeld(command);
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REASON } };
 }
 
@@ -314,15 +315,18 @@ function ownAgent(env) {
   }
 }
 
-/** Use up the person's grant for this agent and exactly this command (engine/irreversiblehold-grants.js). */
-function allowOnceFor(env) {
-  return (command) => {
-    const agent = ownAgent(env);
-    return agent ? require('./irreversiblehold-grants').take(agent, command) : false;
+/** The hook's grant lookup and held note for this agent (engine/irreversiblehold-grants.js): `allowOnce` uses up the
+    person's grant for exactly this command; `onHeld` records the command so the board can offer Allow once. */
+function grantDepsFor(env) {
+  let agent;
+  const who = () => (agent === undefined ? (agent = ownAgent(env)) : agent);
+  return {
+    allowOnce: (command) => (who() ? require('./irreversiblehold-grants').take(who(), command) : false),
+    onHeld: (command) => { if (who()) require('./irreversiblehold-grants').noteHeld(who(), command); },
   };
 }
 
-module.exports = { heldBecause, answer, allowOnceFor, REASON, SHELL_TOOLS };
+module.exports = { heldBecause, answer, grantDepsFor, REASON, SHELL_TOOLS };
 
 if (require.main === module) {
   let s = '';
@@ -331,7 +335,7 @@ if (require.main === module) {
   process.stdin.on('error', () => { process.exitCode = 0; });
   process.stdin.on('end', () => {
     try {
-      const a = answer(JSON.parse(s), { allowOnce: allowOnceFor(process.env) });
+      const a = answer(JSON.parse(s), grantDepsFor(process.env));
       if (a) process.stdout.write(JSON.stringify(a));
     } catch { /* unreadable input: no answer */ }
     process.exitCode = 0;

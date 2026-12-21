@@ -87,3 +87,31 @@ test('#11627 the real hook finds its own agent from its Kosmos token and uses th
   assert.equal(runHook(PUSH, { KOSMOS_AGENT_TOKEN: leo.token }), '', 'Leo\'s grant did not let his command through');
   assert.match(runHook(PUSH, { KOSMOS_AGENT_TOKEN: leo.token }), /"deny"/, 'the grant let the command through twice');
 });
+
+test('#11627 a held command is remembered for that agent for half an hour, newest only', () => {
+  const heldFile = file();
+  grants.noteHeld('Leo', 'npm publish', { heldFile, now: 0 });
+  grants.noteHeld('Leo', PUSH, { heldFile, now: 1000 });
+  assert.deepEqual(grants.heldFor('Leo', { heldFile, now: 2000 }), { command: PUSH, at: 1000 });
+  assert.equal(grants.heldFor('Mona', { heldFile, now: 2000 }), null);
+  assert.equal(grants.heldFor('Leo', { heldFile, now: 1000 + grants.HELD_TTL_MS + 1 }), null, 'an old hold still showed');
+  assert.equal(grants.heldFor('__proto__', { heldFile, now: 2000 }), null);
+});
+
+test('#11627 the hook notes a command only when it holds it', () => {
+  const noted = [];
+  const deps = { allowOnce: () => false, onHeld: (c) => noted.push(c) };
+  hold.answer({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: '/tmp' }, deps);
+  assert.deepEqual(noted, []);
+  hold.answer({ tool_name: 'Bash', tool_input: { command: PUSH }, cwd: '/tmp' }, deps);
+  assert.deepEqual(noted, [PUSH]);
+  hold.answer({ tool_name: 'Bash', tool_input: { command: PUSH }, cwd: '/tmp' }, { allowOnce: () => true, onHeld: (c) => noted.push(c) });
+  assert.deepEqual(noted, [PUSH], 'a command let through by a grant was noted as held');
+});
+
+test('#11627 the real hook records what it held for its own agent', () => {
+  const kit = sendertoken.mint('Kit');
+  assert.ok(kit.ok);
+  assert.match(runHook('npm publish', { KOSMOS_AGENT_TOKEN: kit.token }), /"deny"/);
+  assert.equal(grants.heldFor('Kit').command, 'npm publish');
+});
