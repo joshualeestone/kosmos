@@ -55,7 +55,11 @@ Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out
 - A file under a subfolder whose path carries two key words passes the floor whatever its own name; the line then
   names up to five of them, newest first.
 - chat.deliver records only whether the line reached the agent (deliverystreak); nothing counts it as a message to
-  answer.
+  answer, and the line says no reply is needed. A failed line (a busy pane) starts a streak, but a stall needs three
+  failures in a row (STALL_MIN_FAILS) and every earlier-work line follows a placed hand-out, which ends the streak, so
+  these lines alone can never make one.
+- Membership is by exact name. An agent a project lists only by its key (a paneless agent, which /api/find also
+  matches by key) gets no line from that project: narrower, never wider, than kosmos find.
 
 ## Not in this slice
 
