@@ -6252,7 +6252,8 @@
       "status": "shown",
       "shownIn": "0.8.69",
       "shipped": {
-        "mac": "0.8.69"
+        "mac": "0.8.69",
+        "windows": "0.8.69"
       }
     },
     {
@@ -6263,9 +6264,25 @@
       "notesOnly": true,
       "since": "0.8.70",
       "status": "pending"
+    },
+    {
+      "title": "New Agent opens on ready-made teams",
+      "line": "New Agent now opens on ready-made teams and agents. Open one to see how its work flows, then add it.",
+      "icon": "swarm",
+      "rank": 1,
+      "since": "0.8.70",
+      "status": "pending"
+    },
+    {
+      "title": "Kosmos+ teams say why",
+      "line": "A team that comes with Kosmos+ now says so when you add it, on the Kosmos+ page it opens.",
+      "icon": "spark",
+      "rank": 2,
+      "since": "0.8.70",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.68",
+  "lastProdWin": "0.8.69",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"

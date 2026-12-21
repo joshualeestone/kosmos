@@ -1,18 +1,15 @@
 {
-  "version": "0.8.69",
+  "version": "0.8.70",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Sign back in to an OpenAI account",
-      "line": "An OpenAI account you added in Kosmos that your agents use now stays in Settings, AI Models when it is signed out, so you can sign in again.",
-      "platforms": [
-        "mac"
-      ]
+      "icon": "swarm",
+      "title": "New Agent opens on ready-made teams",
+      "line": "New Agent now opens on ready-made teams and agents. Open one to see how its work flows, then add it."
     },
     {
-      "icon": "chat",
-      "title": "Stay at the newest message while pictures load",
-      "line": "While you read the newest messages, you now stay at the bottom even when pictures in them load one after another."
+      "icon": "spark",
+      "title": "Kosmos+ teams say why",
+      "line": "A team that comes with Kosmos+ now says so when you add it, on the Kosmos+ page it opens."
     }
   ]
 }
