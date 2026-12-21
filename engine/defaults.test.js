@@ -783,3 +783,14 @@ test('#11182: the hour rule names kosmos remind for a set time, on every platfor
   assert.match(fs.readFileSync(path.join(root, 'install', 'kosmos'), 'utf8'), /\n {2}remind\) shift; cmd_remind "\$@" ;;/, 'the Mac CLI no longer routes kosmos remind');
   assert.match(fs.readFileSync(path.join(root, 'tools', 'windows', 'kosmos-cli.js'), 'utf8'), /\n {2}remind: verbRemind,/, 'the Windows CLI no longer routes kosmos remind');
 });
+
+test('#11645 every platform\'s working rules say how to propose a rule to keep, with --rule, and no em dash', () => {
+  for (const p of defaults.PLATFORMS) {
+    const b = defaults.blockFor(p);
+    const para = b.split(/\n\s*\n/).find((x) => /To make a rule you must keep/.test(x));
+    assert.ok(para, p + ': the paragraph is missing');
+    assert.match(para, /`kosmos agent instructions-add <your name> [^`]*--rule[^`]*--from <file>[^`]*`/, p);
+    assert.match(para, /your\s+person applies it on your page\./, p);
+    assert.ok(!para.includes('—'), p + ': an em dash');
+  }
+});

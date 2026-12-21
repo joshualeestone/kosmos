@@ -174,6 +174,16 @@ function propose(agent, text, askedBy, now, opts) {
         ? 'the waiting addition is not a rule, so a rule cannot join it; propose it after the person applies or dismisses that one'
         : 'the waiting addition is a rule, so this can join it only as a rule (--rule)' };
     }
+    /* An Apply that wrote the file but could not record it leaves this text in the file; joining now would give it a new
+       block, and the next Apply would add the old text a second time, out of Undo's reach. */
+    const { cur, text: curText } = readText(agent);
+    const absent = !!(cur && !cur.exists && cur.editable);
+    const at = absent ? 'gone' : whereIs(curText, { block: blockOf(p) });
+    if (at !== 'gone') {
+      return { ok: false, code: 'bad', because: at === 'unread'
+        ? 'the instructions could not be read, so Kosmos cannot tell whether the waiting addition is already in them; try again later'
+        : 'the waiting addition is already in the instructions (an earlier Apply could not record it), so nothing can join it until the person presses Apply again' };
+    }
     const joined = String(p.text).trimEnd() + '\n' + body.replace(/^\n+/, '');
     if (Buffer.byteLength(joined, 'utf8') > MAX_TEXT_BYTES) {
       return { ok: false, code: 'bad', because: `the waiting addition with this added would be too long (at most ${MAX_TEXT_BYTES / 1024} KB)` };
@@ -193,13 +203,18 @@ function propose(agent, text, askedBy, now, opts) {
 }
 
 /** The person dismisses the waiting addition. */
-function dismiss(agent) {
+function dismiss(agent, opts) {
   const k = keyFor(agent);
   if (!k) return { ok: false, because: 'that is not a name we can look up' };
   const all = readForWrite();
   if (failedRead(all)) return { ok: false, because: failSaid(all) };
   const rec = recOf(all, k);
   if (!rec || !rec.pending) return { ok: false, code: 'none', because: 'there is no addition waiting' };
+  /* kosmos#11645: as apply, a page that showed an earlier text (before --more) dismisses nothing. */
+  const shown = opts && opts.id;
+  if (shown != null && shown !== rec.pending.id) {
+    return { ok: false, code: 'changed', because: 'the waiting addition changed after this page showed it, so nothing was dismissed. Read it again first' };
+  }
   /* Review 10: an Apply that wrote the file but could not record it leaves the addition both waiting and in the file.
      Dismissing then would leave it there with nothing on the page that says so or can take it out. */
   const { cur, text } = readText(agent);
