@@ -8952,6 +8952,17 @@ html.has-speak.conv-on .convbtn { display: grid; }
 /* kosmos#11485: the bell-slash after a muted agent's name (mutedMark). */
 .amuted { display: inline-flex; flex: none; vertical-align: middle; margin-inline-start: 4px; color: var(--k-ink-2); }
 .amuted svg { display: block; }
+/* kosmos#11651: Talk mode's header button (the conversation toggle's look) and its bar above the message box. */
+.hfbtn { display: none; flex: 0 0 auto; place-items: center; width: 34px; height: 34px;
+  border: 0; border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; }
+html.has-hf .hfbtn { display: grid; }
+.hfbtn:hover { background: color-mix(in srgb, var(--k-ink) 8%, transparent); color: var(--k-ink); }
+.hfbtn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+.hfbtn[aria-pressed="true"] { color: var(--k-ink); background: color-mix(in srgb, var(--k-ink) 14%, transparent);
+  box-shadow: inset 0 0 0 2px var(--k-ink); }
+.hfbar { display: flex; align-items: center; gap: 12px; padding: 6px 4px; font-size: 13px; color: var(--k-ink-2); }
+.hfbar[hidden] { display: none; }
+.hfbar .hfline { flex: 1 1 auto; min-width: 0; }
 /* #4409 slice 2: the mic inside a dialog's text box: top right of a textarea (clear of its resize grip), centred in a
    one-line input. The wrapper takes the box's place in its row (a .frow is a flex row that sized the input itself), so
    no box changes size where the mic is not drawn; the box gets room on the right only where it is (html.has-voice). */
@@ -15017,6 +15028,8 @@ window.kosmosMeasureScrollbarWidth();
       <button class="pj-back d-crumb-back" id="d-crumb-back" type="button" aria-label="Back to All agents"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <span class="d-crumb-rootwrap"><button class="linkish d-crumb-root" id="d-crumb-root" type="button" tabindex="-1" aria-hidden="true">All agents</button><span class="pj-crumb-sep" aria-hidden="true">/</span></span>
       <h3 id="d-talk-label"></h3>
+      <!-- kosmos#11651: Talk mode, in the header beside search (never the input box: Josh 10-09), in the Mac app only (html.has-hf). -->
+      <button class="hfbtn" id="d-hf" type="button" aria-pressed="false" aria-label="Talk: a spoken conversation with this agent" title="Talk"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
       <button class="convbtn" id="d-conv" type="button" data-conv-for="dm" aria-pressed="false" aria-label="Read new messages aloud as they arrive" title="Read new messages aloud"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
       <button class="mutebtn" id="d-mute" type="button" aria-pressed="false" aria-label="Mute this agent's notifications" title="Mute notifications"><svg class="mute-off" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><svg class="mute-on" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg></button>
       <div class="tsearch" id="d-talk-search-wrap">
@@ -15115,6 +15128,8 @@ window.kosmosMeasureScrollbarWidth();
     <!-- #4256: "Replying to <name>: <first words>" with an x, as the room's (#3745). -->
     <div class="pj-replying" id="d-reply" hidden></div>
     <p class="vh" id="d-reply-say" role="status" aria-live="polite"></p>
+    <!-- kosmos#11651: Talk mode's bar: what it is doing, and its buttons. No live region (the countdown must not be spoken into the microphone). -->
+    <div class="hfbar" id="d-hfbar" hidden><span class="hfline" id="d-hfline"></span><button class="linkish" id="d-hfcancel" type="button" hidden>Cancel</button><button class="linkish" id="d-hfsend" type="button" hidden>Send</button><button class="linkish" id="d-hfstop" type="button" hidden>Stop</button><button class="linkish" id="d-hftalk" type="button" hidden>Talk</button><button class="linkish" id="d-hfend" type="button" hidden>End</button></div>
     <div class="dmbar composerbox">
       <button class="attachbtn" id="d-attach" type="button" aria-label="Add a file to this conversation" title="Add a file"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
       <input id="d-attach-file" type="file" multiple hidden>
@@ -51105,6 +51120,7 @@ function paintTalkThread(body, name) {
     }
     if (!filtering && CURRENT && CURRENT.sessionName) unreadEdgeApply(thread, 'dm:' + CURRENT.sessionName);   // #3743
     if (!filtering && CURRENT && CURRENT.sessionName) convFollow(thread, 'dm:' + CURRENT.sessionName);   // #5624
+    if (!filtering && typeof hfFollow === 'function') hfFollow(thread);   // kosmos#11651: Talk mode
     else if (filtering) convPause();   // #5624 review 1: a search shows a subset; after it, re-mark rather than read late
   }
 }
@@ -94847,6 +94863,296 @@ document.addEventListener('click', (e) => {
   CONV.novoice = false;   // review 4: the no-voice notice is re-learned at the next reading, not carried over
   convPaint();
 });
+/* ---- kosmos#11651 (slice 1 of #11642 on the Mac, after the iPhone's #11644): Talk mode in a direct conversation ----
+   Hands-free turns: the person talks (the #4409 dictation, through the Mac app's ON-DEVICE recognizer); after
+   HF_QUIET_MS of quiet a visible "Sending in N" countdown runs; at its end the words go through the composer's own Send;
+   the agent's next reply is read aloud with an on-device voice (Conversation mode's parts); then the microphone opens
+   again. A permission card is read and waits for a click: a misheard "yes" must never approve anything. Decided on
+   #11642. Only in the Mac app (html.has-hf): a browser or a phone page would send the audio away.
+   Nothing here changes the dictation or Conversation mode (still held); Talk drives them from outside.
+   The countdown is shown, never announced (no live region): a screen reader through the speakers would be heard by the
+   open microphone and typed into the message (the iPhone's review 1). */
+const HF_QUIET_MS = 1500;
+const HF_COUNT = 2;
+const HF_QUIET_RESTARTS = 6;
+const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
+  beforeAsk: 'listening', lastSent: '', sentAt: 0, timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0 };
+/* PURE: words said since the microphone opened (a draft already in the box never starts a send by itself). */
+function hfAdded(box, start) {
+  const now = String(box || '').trim();
+  return !!now && now !== String(start || '').trim();
+}
+/* PURE: the countdown at `now` (ms): null while still listening, 0 to send, else the whole seconds left. */
+function hfCountdownLeft(words, heardAt, now) {
+  if (!heardAt || !String(words || '').trim()) return null;
+  const quiet = now - heardAt;
+  if (quiet < HF_QUIET_MS) return null;
+  const left = HF_COUNT * 1000 - (quiet - HF_QUIET_MS);
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+/* PURE: what to do with the agent rows now. `rows`: [{ mid, text }] (agents' only, oldest first); `ask`: the live
+   permission card ({ id, text }) or null. A permission not asked aloud yet comes first; else the newest row not read
+   (`read` holds the rows on screen at the start and every row read since). */
+function hfNext(rows, ask, read, asked) {
+  if (ask && ask.id && !asked.has(ask.id)) return { kind: 'ask', id: ask.id, text: ask.text };
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r || !r.mid || read.has(r.mid)) continue;
+    return r.text ? { kind: 'read', id: r.mid, text: r.text } : { kind: 'none' };
+  }
+  return { kind: 'none' };
+}
+function hfPermissionLine(agent, said) {
+  return agent + ' is asking permission.' + (said ? ' ' + said : '') + ' Answer with a click on the screen.';
+}
+/* PURE: the bar's words. */
+function hfBarLine(phase, agent, left) {
+  switch (phase) {
+    case 'listening': return 'Listening. Talk, then pause to send.';
+    case 'counting': return 'Sending in ' + left;
+    case 'sending': return 'Sending…';
+    case 'waiting': return 'Sent. Waiting for ' + agent + '.';
+    case 'reading': return 'Reading ' + agent + '’s reply';
+    case 'ask': return agent + ' is asking permission. Answer it above.';
+    case 'notsent': return 'Not sent. Check the words, then try again or cancel.';
+    default: return '';
+  }
+}
+function hfOn() { return HF.phase !== 'off'; }
+function hfMic() { return document.getElementById('d-mic'); }
+function hfBox() { return document.getElementById('d-say'); }
+function hfPaint(left) {
+  const btn = document.getElementById('d-hf');
+  if (btn) {
+    btn.setAttribute('aria-pressed', hfOn() ? 'true' : 'false');
+    btn.title = hfOn() ? 'End Talk' : 'Talk';
+    btn.setAttribute('aria-label', hfOn() ? 'End Talk' : 'Talk: a spoken conversation with this agent');
+  }
+  const bar = document.getElementById('d-hfbar');
+  if (!bar) return;
+  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left) : HF.note;
+  bar.hidden = !line;
+  const t = document.getElementById('d-hfline');
+  if (t) t.textContent = line;
+  const show = (id, on) => { const b = document.getElementById(id); if (b) b.hidden = !on; };
+  show('d-hfcancel', HF.phase === 'counting' || HF.phase === 'notsent');
+  show('d-hfsend', HF.phase === 'counting' || HF.phase === 'notsent');
+  const send = document.getElementById('d-hfsend');
+  if (send) send.textContent = HF.phase === 'notsent' ? 'Try again' : 'Send';
+  show('d-hfstop', HF.speaking);
+  show('d-hftalk', HF.phase === 'waiting');
+  show('d-hfend', hfOn());
+}
+function hfSet(phase, left) { HF.phase = phase; hfPaint(left); }
+/* The agent rows on screen, and the live permission card (the page's own DM_CHOICES with a request). */
+function hfRows(root) {
+  const thread = root || document.getElementById('d-dmthread');
+  if (!thread) return [];
+  /* The agent's own words only: not the person's (.you), a guest's (.ext), a pending bubble, or Kosmos's own notes
+     (data-kosmos), which are drawn as message rows but are not the agent answering. */
+  return Array.from(thread.querySelectorAll('.msg:not(.you):not(.ext):not([data-kosmos])[data-mid]'))
+    .filter((r) => !String(r.getAttribute('data-mid')).startsWith('pending:'))
+    .map((r) => ({ mid: r.getAttribute('data-mid'), text: convOpening(speechTextOfRow(r), CONV_MAX) }));
+}
+function hfAsk() {
+  const c = typeof DM_CHOICES !== 'undefined' ? DM_CHOICES : null;
+  if (!c || !c.request || typeof CURRENT === 'undefined' || !CURRENT || c.session !== CURRENT.sessionName) return null;
+  return { id: c.request, text: hfPermissionLine(HF.agent, speechTidy(String(c.head || c.asked || ''))) };
+}
+function hfStart() {
+  if (hfOn()) return;
+  const h = voiceBridge();
+  if (!h || h.phone || !speakCan() || !speakVoice()) {
+    HF.note = !speakVoice() ? 'Talk needs an on-device voice, and this computer has none for your language.' : 'Talk is only in the Kosmos app.';
+    hfPaint(); return;
+  }
+  HF.note = '';
+  HF.where = viewKey();
+  HF.agent = (CURRENT && (CURRENT.name || CURRENT.sessionName)) || 'the agent';
+  HF.read = new Set(hfRows().map((r) => r.mid));
+  HF.asked = new Set();
+  HF.waitingOn = ''; HF.quietEnds = 0; HF.seq += 1;
+  HF.phase = 'listening';
+  HF.startBox = (hfBox() && hfBox().value) || '';
+  HF.timer = setInterval(hfTick, 250);
+  hfFollow();   // a permission already waiting is read now, before any microphone
+  if (HF.phase === 'listening') hfListen(true);
+  hfPaint();
+}
+function hfEnd(saying) {
+  if (!hfOn()) return;
+  clearInterval(HF.timer); HF.timer = 0;
+  clearTimeout(HF.stopWait); HF.stopWait = 0;
+  HF.phase = 'off';
+  hfStopVoice();
+  if (VOICE.btn === hfMic()) voiceCancel();
+  HF.waitingOn = ''; HF.heardAt = 0;
+  HF.note = saying || '';
+  hfPaint();
+}
+/* `rebase`: words now in the box count as said before (a fresh turn); not after a permission, where they still go. */
+function hfListen(rebase) {
+  if (!hfOn()) return;
+  if (HF.phase !== 'listening') HF.phase = 'listening';
+  const box = hfBox();
+  if (rebase) { HF.startBox = (box && box.value) || ''; HF.heardAt = 0; }
+  const mic = hfMic();
+  if (mic && VOICE.btn !== mic) voiceToggle(mic);
+  hfPaint();
+}
+function hfTick() {
+  if (!hfOn()) return;
+  if (viewKey() !== HF.where || document.hidden === true) { hfEnd('Talk ended when this conversation was left'); return; }
+  const box = hfBox();
+  const val = (box && box.value) || '';
+  if (HF.phase === 'waiting' && HF.lastSent && Date.now() - HF.sentAt > 3000 && val.trim() === HF.lastSent) { hfSet('notsent'); return; }
+  if (HF.phase !== 'listening' && HF.phase !== 'counting') return;
+  const left = hfCountdownLeft(hfAdded(val, HF.startBox) ? val : '', HF.heardAt, Date.now());
+  if (left === null) { if (HF.phase === 'counting') hfSet('listening'); return; }
+  if (left === 0) { hfGo(); return; }
+  if (HF.phase !== 'counting' || HF.lastLeft !== left) { HF.lastLeft = left; hfSet('counting', left); }
+}
+/* The words changed (a dictated word, or typing). */
+function hfHeard() {
+  if (HF.phase !== 'listening' && HF.phase !== 'counting') return;
+  const box = hfBox();
+  HF.heardAt = hfAdded(box && box.value, HF.startBox) ? Date.now() : 0;
+  if (HF.phase === 'counting') {
+    hfSet('listening');
+    if (VOICE.btn !== hfMic()) hfListen(false);   // the recognizer ended during the countdown: open it again
+  }
+}
+/* Send: the recognizer is stopped first and its last words awaited ('stopped'), then the composer's own Send. */
+function hfGo() {
+  HF.heardAt = 0;
+  const mic = hfMic();
+  const h = voiceBridge();
+  if (mic && VOICE.btn === mic && h) {
+    hfSet('sending');
+    voiceStop(h);
+    HF.stopWait = setTimeout(() => { if (HF.phase === 'sending') { voiceCancel(); hfSend(); } }, 2500);
+    return;
+  }
+  hfSend();
+}
+function hfSend() {
+  clearTimeout(HF.stopWait); HF.stopWait = 0;
+  const box = hfBox();
+  const text = ((box && box.value) || '').trim();
+  const send = document.getElementById('d-send');
+  if (!text || !send || send.disabled) { hfSet('notsent'); return; }
+  HF.lastSent = text; HF.sentAt = Date.now(); HF.quietEnds = 0;
+  send.click();
+  hfSet('waiting');
+  hfFollow();   // a reply that came while the person talked is read now
+}
+/* The dictation's events, after the page's own handler (wrapped below). */
+function hfVoiceEvent(ev) {
+  if (!hfOn() || !ev) return;
+  if (ev.kind === 'partial' || ev.kind === 'final') { hfHeard(); return; }
+  if (HF.phase === 'sending' && (ev.kind === 'stopped' || ev.kind === 'error')) { hfSend(); return; }
+  if (HF.phase !== 'listening') return;
+  if (ev.kind === 'refused' || (ev.kind === 'error' && ev.reason && ev.reason !== 'nothing-heard')) {
+    hfEnd(VOICE_SAYS[ev.reason] || VOICE_SAYS.recognizer); return;
+  }
+  if (ev.kind === 'stopped' || ev.kind === 'error') {
+    const box = hfBox();
+    if (hfAdded(box && box.value, HF.startBox)) { if (!HF.heardAt) HF.heardAt = Date.now(); return; }
+    HF.quietEnds += 1;
+    if (HF.quietEnds >= HF_QUIET_RESTARTS) { hfEnd('Talk ended after a quiet while'); return; }
+    setTimeout(() => { if (HF.phase === 'listening' && VOICE.btn !== hfMic()) hfListen(true); }, 0);
+  }
+}
+/* After the direct thread is drawn (beside convFollow), and after a reading or a send. */
+function hfFollow(root) {
+  if (!hfOn()) return;
+  const ask = hfAsk();
+  if (HF.phase === 'ask') {
+    if (ask && ask.id === HF.waitingOn) return;
+    HF.waitingOn = '';
+    hfStopVoice();
+    if (HF.beforeAsk === 'waiting' || HF.beforeAsk === 'reading') hfSet('waiting');
+    else if (HF.beforeAsk === 'notsent') hfSet('notsent');
+    else { hfListen(false); const box = hfBox(); if (hfAdded(box && box.value, HF.startBox)) HF.heardAt = Date.now(); }
+  }
+  const next = hfNext(hfRows(root), ask, HF.read, HF.asked);
+  if (next.kind === 'ask') {
+    if (HF.phase === 'reading') return;
+    HF.asked.add(next.id); HF.waitingOn = next.id;
+    HF.beforeAsk = HF.phase === 'counting' || HF.phase === 'sending' ? 'listening' : HF.phase;
+    hfSpeak(next.text, 'ask');
+  } else if (next.kind === 'read') {
+    const box = hfBox();
+    const idle = HF.phase === 'waiting' || (HF.phase === 'listening' && !hfAdded(box && box.value, HF.startBox));
+    if (!idle) return;
+    HF.read.add(next.id);
+    hfSpeak(next.text, 'reading');
+  }
+}
+/* Reads with an on-device voice; only the newest reading's end moves Talk on (a seq, as convSpeak keeps). */
+function hfSpeak(text, phase) {
+  if (VOICE.btn) voiceCancel();   // the microphone closes first, so the voice is never typed into the box
+  hfStopVoice();
+  const voice = speakVoice();
+  HF.phase = phase;
+  if (!voice || !text) { hfPaint(); hfFinished(HF.seq); return; }
+  const mine = ++HF.seq;
+  HF.speaking = true;
+  hfPaint();
+  const parts = speechChunks(text, 220);
+  parts.forEach((part, i) => {
+    const u = new SpeechSynthesisUtterance(part);
+    u.voice = voice; u.lang = voice.lang;
+    if (i === parts.length - 1) { u.onend = () => hfFinished(mine); u.onerror = () => hfFinished(mine); }
+    window.speechSynthesis.speak(u);
+  });
+}
+function hfStopVoice() {
+  HF.seq += 1;
+  if (HF.speaking) { HF.speaking = false; try { window.speechSynthesis.cancel(); } catch { /* nothing playing */ } }
+}
+function hfFinished(mine) {
+  if (mine !== HF.seq || !hfOn()) return;
+  HF.speaking = false;
+  if (HF.phase === 'reading') {
+    HF.phase = 'waiting';
+    hfFollow();
+    if (HF.phase === 'waiting') hfListen(true);
+  } else hfFollow();
+  hfPaint();
+}
+function hfStopReading() {
+  if (!HF.speaking) return;
+  const mine = HF.seq;
+  if (HF.phase === 'reading') { HF.speaking = false; try { window.speechSynthesis.cancel(); } catch { /* none */ } hfFinished(mine); }
+  else { hfStopVoice(); hfPaint(); }
+}
+function hfCancel() {
+  if (HF.phase !== 'counting' && HF.phase !== 'notsent') return;
+  if (VOICE.btn === hfMic()) voiceCancel();
+  const box = hfBox();
+  if (box) { box.value = HF.startBox; box.dispatchEvent(new Event('input', { bubbles: true })); }
+  HF.heardAt = 0;
+  hfListen(true);
+}
+try {
+  const pageVoiceEvent = window.kosmosVoiceEvent;
+  window.kosmosVoiceEvent = (ev) => { pageVoiceEvent(ev); try { hfVoiceEvent(ev); } catch { /* Talk must never break dictation */ } };
+  const vb = voiceBridge();
+  if (vb && !vb.phone && speakCan()) document.documentElement.classList.add('has-hf');
+  document.addEventListener('click', (e) => {
+    const t = e.target && e.target.closest && e.target.closest('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfend');
+    if (!t) return;
+    e.preventDefault();
+    if (t.id === 'd-hf') { if (hfOn()) hfEnd(); else hfStart(); }
+    else if (t.id === 'd-hfcancel') hfCancel();
+    else if (t.id === 'd-hfsend') { if (HF.phase === 'counting' || HF.phase === 'notsent') hfGo(); }
+    else if (t.id === 'd-hfstop') hfStopReading();
+    else if (t.id === 'd-hftalk') { if (HF.phase === 'waiting') hfListen(true); }
+    else if (t.id === 'd-hfend') hfEnd();
+  });
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'd-say') hfHeard(); });
+} catch { /* no page root (the node harnesses) */ }
 /* #2700: fold a run of consecutive room refusals that share one reason into a
    single 'refused-group' row, so a valve-stopped busy room shows ONE band
    naming every held agent (see the refused-group branch in pjRoomRow) instead
