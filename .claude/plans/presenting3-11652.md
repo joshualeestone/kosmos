@@ -15,7 +15,8 @@ No PR until both merge; then rebase onto main.
 - **An upper-case punycode last label** (`XN--P1AI`) is matched in either case, in both address passes.
 - **The whole invitation** (`#fedinv-whole`), the read-only text shown when copying an invitation is refused,
   which holds the single-use code: blurred, with a browser-check arm on and off.
-- **One list of the shapes not caught**: it lives in the comment at `presentingMask`; this plan does not repeat it.
+- **One list of the shapes not caught**: it lives in the comment at `presentingMask`; this plan does not repeat it,
+  and the #11649 plan now points there instead of its own list.
 - **The #11649 unit test is split by behaviour** (six tests), with the IPv6, upper-case punycode and upper-case
   scheme cases added.
 
@@ -32,6 +33,6 @@ not-caught list; they behave as on #11649.
 ## Tests and controls
 
 - `web.presenting-11643.test.js`: 15 tests (six for #11649 and #11652; each no-show case is also masked twice).
-- `docs/browser-checks/render-presenting-11643.js`: the Gemini arm, on and off.
+- `docs/browser-checks/render-presenting-11643.js`: the Gemini arm and the whole-invitation arm, each on and off.
 - Controls: C34 both Gemini ids removed (browser arm red), C35 the IPv6 host alternative removed (unit red),
   C36 `xn--` back to lower case only (unit red), C37 `#fedinv-whole` removed (browser arm red).

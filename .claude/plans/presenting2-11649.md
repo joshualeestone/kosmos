@@ -12,7 +12,8 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
   used to leave the domain's tail showing), and a URL's `user:password@host`, host included (both halves required, neither holding a separator or a `*`, masked to `***:***@`
   before the address pass, so a bare `name@host`, a host:port, a bracketed link or an address in a query still loses
   its domain, and masked text never matches again). Not caught: a raw `/` or `:` inside a password, or `user:password@` with no scheme,
-  which leaves a user name or a first letter showing; a bracketed IPv6 host is left whole.
+  which leaves a user name or a first letter showing. (Since #11652 the comment at presentingMask holds the one
+  list of shapes not caught.)
   Unit tests, red without each part.
 - Example addresses in placeholders (`you@example.com`) are masked too while Presenting is on: harmless, and left so.
 - The three observers that watch text changes (stamp sync, drailSay, railPjMore) are named in the comment; no loop.
@@ -37,7 +38,8 @@ case by case: nothing this branch changes shows a domain, user name or password 
 URL query, a bracketed link, a host:port, a user:password@host whose host is an address's domain, a database URL).
 Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw / or :, or
 user:password@ with no scheme, which leaves the user name and the password's first letters showing (the domain stays hidden); a
-bracketed IPv6 host is left whole. A raw @ in a password hides user, password and domain.
+bracketed host is covered by #11652 (see the comment at presentingMask for the list). A raw @ in a password
+hides user, password and domain.
 
 ## Tests
 

@@ -108526,19 +108526,20 @@ function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
   // The name takes the characters an address may hold (& / = ! # ? ^ { | } ~ too, #11649); labels take combining
-  // marks, and the last label is letters or a punycode one (xn--), so an internationalised domain is masked whole.
+  // marks, and the last label is letters or a punycode one (xn--, either case), so an internationalised domain is masked whole.
   // A URL's user:password@host becomes ***:***@*** first, host included (it is often the domain of an address beside
   // it, and an underscore host or a bracketed one of hex digits, colons and dots is masked whole); the user may be
   // empty (redis://:secret@host), and neither half may hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a
   // host:port, a link in brackets or an address after a separator is left to the address pass, which hides its
-  // domain, and masked text never matches again. A raw @ in a
-  // password ends the host there; the domain after it is hidden by the split-address pass below when it has a dot and
-  // a last label (a dotless one such as localhost stays, as before).
+  // domain, and masked text never matches again. A raw @ in a password ends the host there; the domain after it is
+  // hidden by the split-address pass below when it has a dot and a last label (a dotless one such as localhost stays,
+  // as before).
   // The host is taken whole, however long, so none of it is left after the mask.
   // Not caught (the one list of these; kosmos#11652): a password holding a raw / or : or one of ; , ' ( ) * (a URL
   // allows those unencoded), or user:password@ with no scheme before it: the address pass hides the domain but
   // leaves the user name and the password's start. A bracketed host holding anything else (a zone id such as
-  // [fe80::1%25en0], an IPvFuture literal) or under two characters is not taken, so its user name and password show.
+  // [fe80::1%25en0], an IPvFuture literal) or under two characters is not taken, so its user name and password show;
+  // text run straight on after a bracketed host ([::1]evil.corp.com) stays after the masked bracket.
   return s
     .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{0,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@(?:\[[0-9a-f:.]{2,45}\]|[\p{L}\p{M}\p{N}_.-]+)/giu, '$1***:***@***')
     .replace(/[\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:[xX][nN]--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, (m) => [...m][0] + '***@***')
