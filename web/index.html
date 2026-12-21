@@ -13256,7 +13256,7 @@ body.plus-active:not(.consolidated).pj-roadmap #pj-list:not(.asgrid) .pj-row.att
    behind everything else in the pane. Every direct child is lifted above it. */
 #s-sec-plus { position: relative; }
 #s-sec-plus .plus-from { margin: 0 0 12px; max-width: 620px; font-weight: 600; }   /* kosmos#11618 */
-#s-sec-plus .plus-from:empty { margin: 0; }
+#s-sec-plus > #plus-from:empty { display: none; }   /* a .dsec is a flex column with a gap: an empty item still takes a gap and moves the centred sign-in card */
 @media (max-width: 600px) {
   #s-sec-plus #plus-org-code, #s-sec-plus #pb-restore-code { min-height: 44px; }   /* kosmos#7404: the restore field too */
 }
