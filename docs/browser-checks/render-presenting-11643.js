@@ -13,6 +13,10 @@
  *  - a reload keeps it on; pressing the mark opens the account menu with the switch focused and does NOT turn it off
  *    (one stray click must not unmask a shared screen); the menu's switch turns it off and puts back exactly what was
  *    there, the text built while it was on included;
+ *  - reading the real text never writes to the page (another observer reading it does not loop); cloneNode and
+ *    outerHTML give the real text; a masked node taken off the page and put back is masked again, and real once off;
+ *  - a code place is drawn as dots as well as blurred; a placeholder is masked; 3000 masked rows and 5000 reads stay
+ *    quick (a loose bound, for a read that scans everything, not a benchmark);
  *  - the page throws nothing.
  * What the screen shows is read from text nodes' .data and innerText: textContent and innerHTML give the real text
  * while Presenting is on, on purpose.
@@ -43,7 +47,8 @@ function addProbe() {
     + '<input data-pz="typing" value="dana@example.org">'
     + '<div data-pz="edit" contenteditable="true">write to lee@example.net</div>'
     + '<input class="tk-inp" type="text" readonly id="pjs-hook-url" value="https://hook.example.com/s3cr3t">'
-    + '<div data-pz="guarded"><button type="button" data-pz="gbtn">Move to pat@example.com</button></div>';
+    + '<div data-pz="guarded"><button type="button" data-pz="gbtn">Move to pat@example.com</button></div>'
+    + '<input data-pz="ph" placeholder="like jo@example.com">';
   document.body.appendChild(box);
 }
 function read() {
@@ -57,6 +62,8 @@ function read() {
     edit: q('edit').firstChild.data,
     blur: getComputedStyle(q('key')).filter,
     hook: getComputedStyle(document.getElementById('pjs-hook-url')).filter,
+    dots: getComputedStyle(q('key')).webkitTextSecurity,
+    ph: q('ph').getAttribute('placeholder'),
     mark: !document.getElementById('presenting-mark').hidden,
     on: document.body.classList.contains('presenting'),
   };
@@ -84,7 +91,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(on.on && on.mark, tag + ' the Settings switch turns it on and the mark shows');
     say(on.email === 'Runs on Work (p***@***)' && on.title === 'signed in as p***@***', tag + ' an email leaves the text and the title', JSON.stringify(on));
     say(on.money === 'about $** at API prices' && on.aria === 'about $** at API prices', tag + ' a dollar figure leaves the text and the aria-label', JSON.stringify(on));
-    say(/blur/.test(on.blur) && /blur/.test(on.hook), tag + ' a key place and a secret link are blurred', on.blur + ' ' + on.hook);
+    say(/blur/.test(on.blur) && /blur/.test(on.hook) && on.dots === 'disc', tag + ' a key place and a secret link are drawn as dots and blurred', on.blur + ' ' + on.hook + ' ' + on.dots);
+    say(on.ph === 'like j***@***', tag + ' a placeholder is masked', on.ph);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));
@@ -117,6 +125,46 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(guard.redraws === 0 && guard.kept && guard.shown === 'Move to p***@***', tag + ' a redraw-if-changed writer sees the real text: no redraw, focus kept', JSON.stringify(guard));
     say(guard.built === 'about $** at API prices today', tag + ' a writer building on what it reads builds on the real text, shown masked', guard.built);
 
+    const more = await page.evaluate(async () => {
+      const box = document.querySelector('[data-pz="box"]');
+      const t0 = document.querySelector('[data-pz="email"]');
+      // Another observer on the page that reads the text of what it watches.
+      const watched = document.createElement('div'); watched.innerHTML = '<span>owner kim@example.com</span>'; box.appendChild(watched);
+      await new Promise((r) => setTimeout(r, 0));
+      let calls = 0;
+      const mo = new MutationObserver(() => { calls += 1; void watched.textContent; void watched.innerHTML; });
+      mo.observe(watched, { subtree: true, characterData: true, childList: true, attributes: true });
+      void watched.textContent; void watched.innerHTML;
+      await new Promise((r) => setTimeout(r, 50));
+      mo.disconnect();
+      const copy = t0.cloneNode(true);
+      const outer = t0.outerHTML;
+      // Taken off the page and put back.
+      const kept = box.querySelector('[data-pz="money"]');
+      kept.remove();
+      await new Promise((r) => setTimeout(r, 0));
+      const away = kept.firstChild.data;
+      box.appendChild(kept);
+      await new Promise((r) => setTimeout(r, 0));
+      const back = kept.firstChild.data;
+      // Many masked rows, many reads.
+      const many = document.createElement('div');
+      many.innerHTML = Array.from({ length: 3000 }, (_, i) => '<p>row ' + i + ' paid $' + i + '.50 by u' + i + '@example.com</p>').join('');
+      box.appendChild(many);
+      await new Promise((r) => setTimeout(r, 0));
+      const rows = many.children;
+      const start = performance.now();
+      for (let i = 0; i < 5000; i++) void rows[i % 3000].textContent;
+      const ms = performance.now() - start;
+      const sample = rows[7].firstChild.data;
+      many.remove();
+      await new Promise((r) => setTimeout(r, 0));
+      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample };
+    });
+    say(more.calls === 0, tag + ' reading the real text writes nothing to the page (another observer sees no change)', String(more.calls));
+    say(more.copy === 'Runs on Home (sam@example.com)' && /sam@example\.com/.test(more.outer), tag + ' cloneNode and outerHTML give the real text', JSON.stringify([more.copy, more.outer]));
+    say(more.away === 'about $12.40 at API prices today' && more.back === 'about $** at API prices today', tag + ' a masked node taken off the page is real again, and masked when put back', JSON.stringify([more.away, more.back]));
+    say(more.sample === 'row 7 paid $** by u***@***' && more.ms < 2000, tag + ' 3000 masked rows, 5000 reads stay quick', more.ms + 'ms ' + more.sample);
     const body = await page.evaluate(() => document.body.innerText);
     say(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(body.replace('write to lee@example.net', '')) && !/\$\s?\d/.test(body),
       tag + ' no email or dollar figure left in the page text (innerText), outside the field being typed in');
@@ -138,7 +186,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     await page.evaluate(() => document.getElementById('userpop-presenting-toggle').click());
     const off = await page.evaluate(read);
     say(!off.on && !off.mark && off.email === 'Runs on Work (pat@example.com)' && off.title === 'signed in as pat@example.com'
-      && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none',
+      && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none'
+      && off.ph === 'like jo@example.com',
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));

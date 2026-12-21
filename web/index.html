@@ -4455,13 +4455,14 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 .toggle.on { background: #2f7d5a; }
 .toggle.on i { transform: translateX(18px); }
 /* kosmos#11643: Presenting. The places that hold a code or a key (no pattern can know them) are shown blurred; they
-   still work, and a copy button still copies the real value. One list, here; the pattern mask is presentingMask(). */
+   still work, and a copy button still copies the real value. Drawn as dots AND blurred: a blur alone on large digits
+   can stay legible. One list, here; the pattern mask is presentingMask(). */
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
   #fedinv-email, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   input[id$="-key"], input[type="password"]) {
-  filter: blur(6px); }
+  -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
   background: #b4441f; color: #fff; margin-right: 8px; align-self: center; }
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -107580,35 +107581,39 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
 
 /* ---- kosmos#11643: Presenting -------------------------------------------------------------------------------------
    One switch (account menu and Settings) that hides email addresses, keys, codes and money on the board while a
-   screen is shared. Two parts, both here:
+   screen is shared. Three parts, all here:
    - presentingMask(): the pattern mask, run on what the page shows (text nodes, and the title, aria-label,
-     aria-description and alt attributes) by one MutationObserver while Presenting is on. The original is kept and put
-     back when it goes off. Places a person types into are never rewritten.
+     aria-description, alt and placeholder attributes) by one MutationObserver while Presenting is on. The original is
+     kept and put back when it goes off. Places a person types into are never rewritten.
    - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
-     pattern knows, shown blurred.
-   While it is on, READING innerHTML or textContent gives the real text (presentingReal): the board's "redraw only if
-   it changed" guards compare against what they wrote, and a masked read would redraw them every poll (a select would
-   lose its choice, a list its focus) or build new text out of masked text.
+     pattern knows, drawn as dots and blurred.
+   - reads give the real text: while it is on, textContent, innerHTML, outerHTML and cloneNode return the real text
+     (built from the kept originals, never by writing to the page). The board's "redraw only if it changed" guards
+     compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
+     list its focus), and a copy or a build on masked text would stay masked after Presenting went off.
    What it does NOT catch, said by the help line ("It may not catch everything"): a key or a code outside the CSS list
    (an agent printing one in a chat has no shape to find); an email or a dollar figure split across elements (the
-   name in <b>pat</b>@example.com stays, only its @example.com goes; a "$" in its own element leaves the digits); an
-   email in an input's value outside the CSS list.
-   Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off. */
+   name in <b>pat</b>@example.com stays, only its @example.com goes; a "$" in its own element leaves the digits); other
+   currencies (12 EUR, a pound sign); an email in an input's value outside the CSS list; the window title. Selecting
+   text on screen and copying it copies what is shown, masked.
+   Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off (the Mac app makes a fresh web view each
+   launch and restores no session, native-app/main.swift). */
 const PRESENTING_KEY = 'kosmos-presenting';
-const PRESENTING_ATTRS = ['title', 'aria-label', 'aria-description', 'alt'];
+const PRESENTING_ATTRS = ['title', 'aria-label', 'aria-description', 'alt', 'placeholder'];
 const PRESENTING_ATTR_SEL = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',');
 function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
+  // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
   return s
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, (m) => m[0] + '***@***')
+    .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, (m) => m[0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text).
-    .replace(/(^|[^A-Za-z0-9._%+*-])@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '$1@***')
-    .replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, '$**');
+    .replace(/(^|[^A-Za-z0-9._%+*-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, '$1@***')
+    .replace(/\$\s?\d[\d,]{0,24}(?:\.\d{1,12})?/g, '$**');
 }
 let PRESENTING_ON = false;
 let PRESENTING_WATCH = null;
-let PRESENTING_REAL = null;          // the native innerHTML and textContent getters, while they are wrapped
-const PRESENTING_TEXT = new Map();   // text node -> [original, masked]; pruned of nodes gone from the page
+let PRESENTING_NATIVE = null;        // the native getters and cloneNode, while they are wrapped
+const PRESENTING_TEXT = new Map();   // text node -> [original, masked]
 const PRESENTING_ATTR = new Map();   // element -> { attr: [original, masked] }
 function presentingSkip(el) {
   for (let a = el; a && a !== document.body; a = a.parentElement) {
@@ -107646,39 +107651,70 @@ function presentingWalk(root) {
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = tw.nextNode(); n; n = tw.nextNode()) presentingText(n);
 }
-/* Runs read() with the real text and attributes back under `node`, then masks them again. Nothing paints in between:
-   it is one synchronous step, and the observer ignores the writes (each ends equal to what it recorded). */
-function presentingReal(node, read) {
-  const back = [];
-  for (const [n, pair] of PRESENTING_TEXT) if (n.data === pair[1] && (n === node || node.contains(n))) { back.push(n); n.data = pair[0]; }
-  const backA = [];
-  for (const [el, rec] of PRESENTING_ATTR) if (el === node || node.contains(el)) {
-    for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) { backA.push([el, a]); el.setAttribute(a, rec[a][0]); }
+/* The real text of a node read back: masked-and-unchanged text nodes give their original. */
+function presentingOrig(n) { const p = PRESENTING_TEXT.get(n); return p && n.data === p[1] ? p[0] : null; }
+/* Whether anything masked is under `node`: by the maps when they are small, by the node's own subtree when not. */
+function presentingHas(node) {
+  if (node.nodeType === 3) return presentingOrig(node) !== null;
+  if (node.nodeType !== 1 && node.nodeType !== 11) return false;
+  if (!node.firstChild && !PRESENTING_ATTR.has(node)) return false;
+  if (PRESENTING_TEXT.size + PRESENTING_ATTR.size <= 256) {
+    for (const n of PRESENTING_TEXT.keys()) if (node.contains(n)) return true;
+    for (const el of PRESENTING_ATTR.keys()) if (node.contains(el)) return true;
+    return false;
   }
-  try { return read(); }
-  finally {
-    for (const n of back) n.data = PRESENTING_TEXT.get(n)[1];
-    for (const [el, a] of backA) el.setAttribute(a, PRESENTING_ATTR.get(el)[a][1]);
-  }
+  if (PRESENTING_ATTR.has(node)) return true;
+  const tw = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) if (PRESENTING_TEXT.has(n) || PRESENTING_ATTR.has(n)) return true;
+  return false;
 }
-function presentingWrapGetters(on) {
+/* A detached copy of `node` with the real text and attributes in it. The copy is in no document, so no observer on
+   the page sees it change. */
+function presentingRealCopy(node, deep) {
+  const copy = PRESENTING_NATIVE.clone.call(node, deep);
+  const fix = (a, b) => {
+    if (a.nodeType === 3) { const o = presentingOrig(a); if (o !== null) b.data = o; return; }
+    const rec = a.nodeType === 1 && PRESENTING_ATTR.get(a);
+    if (rec) for (const k of Object.keys(rec)) if (a.getAttribute(k) === rec[k][1]) b.setAttribute(k, rec[k][0]);
+  };
+  fix(node, copy);
+  if (deep) {
+    const ta = document.createTreeWalker(node, NodeFilter.SHOW_ALL), tb = document.createTreeWalker(copy, NodeFilter.SHOW_ALL);
+    for (let a = ta.nextNode(), b = tb.nextNode(); a && b; a = ta.nextNode(), b = tb.nextNode()) fix(a, b);
+  }
+  return copy;
+}
+function presentingWrap(on) {
   const E = Element.prototype, N = Node.prototype;
-  if (on && !PRESENTING_REAL) {
-    const html = Object.getOwnPropertyDescriptor(E, 'innerHTML');
-    const text = Object.getOwnPropertyDescriptor(N, 'textContent');
-    if (!html || !html.get || !text || !text.get) return;   // an engine without them: masked reads, as before
-    PRESENTING_REAL = { html, text };
-    Object.defineProperty(E, 'innerHTML', { ...html, get() { return PRESENTING_TEXT.size || PRESENTING_ATTR.size ? presentingReal(this, () => html.get.call(this)) : html.get.call(this); } });
-    Object.defineProperty(N, 'textContent', { ...text, get() { return PRESENTING_TEXT.size ? presentingReal(this, () => text.get.call(this)) : text.get.call(this); } });
-  } else if (!on && PRESENTING_REAL) {
-    Object.defineProperty(E, 'innerHTML', PRESENTING_REAL.html);
-    Object.defineProperty(N, 'textContent', PRESENTING_REAL.text);
-    PRESENTING_REAL = null;
+  if (on && !PRESENTING_NATIVE) {
+    const html = Object.getOwnPropertyDescriptor(E, 'innerHTML'), outer = Object.getOwnPropertyDescriptor(E, 'outerHTML');
+    const text = Object.getOwnPropertyDescriptor(N, 'textContent'), clone = N.cloneNode;
+    if (!html || !html.get || !outer || !outer.get || !text || !text.get || typeof clone !== 'function') return;   // masked reads, as before
+    PRESENTING_NATIVE = { html, outer, text, clone };
+    Object.defineProperty(E, 'innerHTML', { ...html, get() { return presentingHas(this) ? html.get.call(presentingRealCopy(this, true)) : html.get.call(this); } });
+    Object.defineProperty(E, 'outerHTML', { ...outer, get() { return presentingHas(this) ? outer.get.call(presentingRealCopy(this, true)) : outer.get.call(this); } });
+    Object.defineProperty(N, 'textContent', { ...text, get() {
+      if (this.nodeType === 3) { const o = presentingOrig(this); return o !== null ? o : text.get.call(this); }
+      if (!presentingHas(this)) return text.get.call(this);
+      let out = '';
+      const tw = document.createTreeWalker(this, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) { const o = presentingOrig(n); out += o !== null ? o : n.data; }
+      return out;
+    } });
+    N.cloneNode = function cloneNode(deep) { return presentingHas(this) ? presentingRealCopy(this, !!deep) : clone.call(this, deep); };
+  } else if (!on && PRESENTING_NATIVE) {
+    Object.defineProperty(E, 'innerHTML', PRESENTING_NATIVE.html);
+    Object.defineProperty(E, 'outerHTML', PRESENTING_NATIVE.outer);
+    Object.defineProperty(N, 'textContent', PRESENTING_NATIVE.text);
+    N.cloneNode = PRESENTING_NATIVE.clone;
+    PRESENTING_NATIVE = null;
   }
 }
+function presentingRestoreText(n, pair) { if (n.data === pair[1]) n.data = pair[0]; }
+function presentingRestoreAttr(el, rec) { for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) el.setAttribute(a, rec[a][0]); }
 function presentingRestore() {
-  for (const [n, [orig, masked]] of PRESENTING_TEXT) if (n.data === masked) n.data = orig;
-  for (const [el, rec] of PRESENTING_ATTR) for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) el.setAttribute(a, rec[a][0]);
+  for (const [n, pair] of PRESENTING_TEXT) presentingRestoreText(n, pair);
+  for (const [el, rec] of PRESENTING_ATTR) presentingRestoreAttr(el, rec);
   PRESENTING_TEXT.clear();
   PRESENTING_ATTR.clear();
 }
@@ -107699,21 +107735,24 @@ function presentingSet(on) {
         else if (r.type === 'attributes') presentingAttr(r.target, r.attributeName);
         else for (const n of r.addedNodes) presentingWalk(n);
       }
-      // Nodes gone from the page are dropped, so a long demo does not hold every row (and its real text) it ever drew.
-      for (const n of PRESENTING_TEXT.keys()) if (!n.isConnected) PRESENTING_TEXT.delete(n);
-      for (const el of PRESENTING_ATTR.keys()) if (!el.isConnected) PRESENTING_ATTR.delete(el);
+      /* A node gone from the page gets its real text back and is forgotten: if the board keeps it and puts it back
+         later, it comes back real and is masked again then, and nothing stays masked after Presenting goes off. */
+      for (const [n, pair] of PRESENTING_TEXT) if (!n.isConnected) { presentingRestoreText(n, pair); PRESENTING_TEXT.delete(n); }
+      for (const [el, rec] of PRESENTING_ATTR) if (!el.isConnected) { presentingRestoreAttr(el, rec); PRESENTING_ATTR.delete(el); }
     });
     PRESENTING_WATCH.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: PRESENTING_ATTRS });
     presentingWalk(document.body);
-    presentingWrapGetters(true);
+    presentingWrap(true);
   } else if (!PRESENTING_ON && PRESENTING_WATCH) {
     PRESENTING_WATCH.disconnect();
     PRESENTING_WATCH = null;
-    presentingWrapGetters(false);
+    presentingWrap(false);
     presentingRestore();
   }
   presentingPaint();
 }
+/* #3360's rule is that a menu line acts and closes the menu; this switch is the exception and leaves it open, so the
+   person sees the state they just set. */
 for (const id of ['presenting-toggle', 'userpop-presenting-toggle']) {
   document.getElementById(id)?.addEventListener('click', () => presentingSet(!PRESENTING_ON));
 }
