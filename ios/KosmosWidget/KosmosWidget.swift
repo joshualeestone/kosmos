@@ -29,7 +29,8 @@ struct TeamProvider: TimelineProvider {
         let now = Date()
         let shown = Self.read()
         var entries = [TeamEntry(date: now, shown: shown)]
-        // A second entry at the moment the team turns old, so the widget says so then rather than at the next read.
+        // A second entry at the moment the team turns old. The system may read again sooner (the policy below), which
+        // draws the same team, old or not by then.
         if case .team(let team) = shown {
             let old = Date(timeIntervalSince1970: team.at + TeamWidget.oldAfter + 1)
             if old > now { entries.append(TeamEntry(date: old, shown: shown)) }

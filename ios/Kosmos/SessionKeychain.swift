@@ -20,7 +20,7 @@ struct SessionKeychain: SessionStore {
     // that Mac for a notification's words.
     static let macSession = SessionKeychain(account: "mac-session", shared: true)
     // kosmos#11095: the Home Screen widget's team (WidgetSnapshot), in the same shared group, which the widget extension
-    // (KosmosWidget) reads. Never a session; forgotten at a sign-out and on a fresh install, like the two above.
+    // (KosmosWidget) reads. Never a session; forgotten at a sign-out and on a fresh install, like `live` and `macSession`.
     static let widgetTeam = SessionKeychain(account: "widget-team", shared: true)
     /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
     static let phoneMark = SessionKeychain(account: "phone-mark")
@@ -175,11 +175,11 @@ enum FreshInstall {
         return .cleared
     }
 
-    /// The app's own check, run before anything reads the session or writes a preference. Says whether the once-a-launch
-    /// marks may be written: not while locked or still there, where a mark would make the next launch read as installed.
     /// What this launch's run() found (kosmos#11095: the widget is told when it was .cleared). Nil before run().
     private(set) static var outcome: Outcome?
 
+    /// The app's own check, run before anything reads the session or writes a preference. Says whether the once-a-launch
+    /// marks may be written: not while locked or still there, where a mark would make the next launch read as installed.
     static func run() -> Bool {
         let got = check(.standard, preferencesFile: preferencesFileExists(),
                         items: [SessionKeychain.live, SessionKeychain.macSession, SessionKeychain.widgetTeam].map { s in (held: { s.held() }, delete: { s.delete() }) })
