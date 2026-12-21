@@ -3,7 +3,8 @@
  * (engine/kosmos-irreversible-hold.js is the hook; engine/agentpermission.js puts it in the agents' settings file when
  * this reads on). Atomic save; a write failure returns a reason and never throws.
  *
- * OFF when never configured (a missing file); settleDefault (below) writes the file once at the board's start. A file that exists but cannot be read or parsed reads ON: this is a
+ * OFF when never configured (a missing file); settleDefault (below) writes the file once at the board's start.
+ * A file that exists but cannot be read or parsed reads ON: this is a
  * safety hold, so a switch nobody can read keeps holding rather than silently lifting.
  */
 const fs = require('node:fs');
@@ -43,7 +44,8 @@ function write(patch, file = FILE) {
    the file and never decide again. Files any earlier run leaves in the data root mark an install that already existed;
    none of them present marks a new one. A throwaway board says so with AGENT_WORKFORCE_DRY_RUN=1 (every check board
    sets it) or KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off. Returns what it did; never throws. */
-const EARLIER_RUN = ['ping.json', 'seen-version.json', 'agent-permission-settings.json'];
+const EARLIER_RUN = ['ping.json', 'seen-version.json', 'agent-permission-settings.json', 'first-run.json',
+  'board-alive.json', 'board-restart-history.json'];
 function settleDefault(opts = {}) {
   const file = opts.file || FILE;
   const root = opts.root || path.dirname(file);
