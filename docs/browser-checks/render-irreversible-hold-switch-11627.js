@@ -3,11 +3,12 @@
 
 /**
  * kosmos#11627 slice 3: the hold's switch in Settings > AI policies. Through the page's own paintHoldSwitch and
- * holdSwitchClick, with a stubbed fetch:
- *   a read of off or on paints that position; CONTROL: a read the engine could not make (ok false) or a failed fetch
- *   shows no switch and says so, so the painted arms can fail;
- *   a press PUTs the other position and paints what the answer says; a refusal leaves the position and says why;
- *   a press on a switch nobody read sends nothing;
+ * holdSwitchClick, with a stubbed fetch, through settingsOpen and a real click:
+ *   opening AI policies (settingsOpen) reads the switch: off or on paints that position; a setting the engine could
+ *   not read (ok false) shows On with a sentence, and one click writes a clean value; CONTROL: a failed read shows no
+ *   switch and says so, so the painted arms can fail;
+ *   a click PUTs the other position and paints what the answer says; a refusal leaves the position and says why;
+ *   a click on a switch nobody read sends nothing;
  *   the words say what is asked and for which agents, and the list waits behind Which actions? (Baron's review).
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-irreversible-hold-switch-11627.js
@@ -41,46 +42,57 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
     await page.goto(PAGE);
     const t = `[${engine}]`;
 
-    /* read: the GET answer (status, body) or 'throw'; put: the PUT answer or null for no press. */
+    /* read: the hold setting's GET answer (status, body) or 'throw'; put: the PUT answer, or null for no press. The section
+       is opened through the page's own settingsOpen and the switch pressed with a real click, so the wiring is exercised. */
     const run = (read, put) => page.evaluate(async ({ read, put }) => {
       const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
-      for (let el = document.getElementById('ih-toggle'); el && el !== document.body; el = el.parentElement) { el.hidden = el.id === 'ih-toggle' ? el.hidden : false; }
       const sent = [];
+      let gotRead = false;
       window.fetch = async (url, opts) => {
+        const u = String(url);
         const method = (opts && opts.method) || 'GET';
-        sent.push({ url: String(url), method, body: opts && opts.body });
+        sent.push({ url: u, method, body: opts && opts.body });
+        if (u.indexOf('/api/irreversible-hold-setting') === -1) return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
         if (method === 'GET') {
+          gotRead = true;
           if (read === 'throw') throw new TypeError('Failed to fetch');
           return new Response(JSON.stringify(read.body), { status: read.status, headers: { 'content-type': 'application/json' } });
         }
         return new Response(JSON.stringify(put.body), { status: put.status, headers: { 'content-type': 'application/json' } });
       };
-      await paintHoldSwitch();
+      const settle = async (done) => { for (let i = 0; i < 40 && !done(); i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 25)); };
+      settingsOpen('policy');
+      await settle(() => gotRead);
+      /* The Settings screen is not open on this bare page: show the box's parents so visibility can be measured. */
+      for (let el = document.getElementById('ih-box'); el && el !== document.body; el = el.parentElement) el.hidden = false;
       const tog = document.getElementById('ih-toggle');
       const state = () => ({ shown: !tog.hidden && tog.getClientRects().length > 0, checked: tog.getAttribute('aria-checked'), msg: document.getElementById('ih-msg').textContent });
       const before = state();
-      if (put) { await holdSwitchClick(); }
+      if (put) { tog.click(); await settle(() => sent.some((s) => s.method === 'PUT') && !tog.disabled); }
       return { before, after: state(), sent, hint: document.getElementById('ih-hint').textContent, list: document.getElementById('ih-list').textContent, listClosed: !document.getElementById('ih-which').open };
     }, { read, put });
 
     let r = await run({ status: 200, body: { on: false, ok: true } }, null);
-    chk(r.before.shown && r.before.checked === 'false', `${t} a read of off paints Off`, JSON.stringify(r.before));
-    chk(/publish, send or pay/.test(r.hint) && /Only Claude agents/.test(r.hint) && /main branch/.test(r.list) && /not asked about yet/.test(r.list) && r.listClosed, `${t} the words say what and who, and the list waits behind Which actions?`, JSON.stringify({ hint: r.hint, closed: r.listClosed }));
+    chk(r.before.shown && r.before.checked === 'false', `${t} opening AI policies reads the switch, and off paints Off`, JSON.stringify(r.before));
+    chk(/publish, send mail or make payments/.test(r.hint) && /Only Claude agents/.test(r.hint) && /main branch/.test(r.list) && /Stripe/.test(r.list) && /not asked about yet/.test(r.list) && r.listClosed, `${t} the words say what and who, and the exact list waits behind Which actions?`, JSON.stringify({ hint: r.hint, closed: r.listClosed }));
     r = await run({ status: 200, body: { on: true, ok: true } }, null);
-    chk(r.before.shown && r.before.checked === 'true', `${t} a read of on paints On`);
+    chk(r.before.shown && r.before.checked === 'true' && r.before.msg === '', `${t} a read of on paints On`);
     r = await run({ status: 200, body: { on: true, ok: false } }, null);
-    chk(!r.before.shown && r.before.checked === null && /could not read/.test(r.before.msg), `${t} CONTROL: an unreadable setting shows no switch and says so`, JSON.stringify(r.before));
+    chk(r.before.shown && r.before.checked === 'true' && /could not read your choice/.test(r.before.msg), `${t} a setting that could not be read shows On (as the engine holds) and says so`, JSON.stringify(r.before));
     r = await run('throw', null);
-    chk(!r.before.shown && /could not reach/.test(r.before.msg), `${t} CONTROL: a failed read shows no switch and says so`);
+    chk(!r.before.shown && r.before.checked === null && /could not reach Kosmos to read/.test(r.before.msg), `${t} CONTROL: a failed read shows no switch and says so`, JSON.stringify(r.before));
 
     r = await run({ status: 200, body: { on: false, ok: true } }, { status: 200, body: { on: true, ok: true } });
-    const puts = r.sent.filter((s) => s.method === 'PUT');
-    chk(puts.length === 1 && puts[0].url === '/api/irreversible-hold-setting' && JSON.parse(puts[0].body).on === true, `${t} a press PUTs the other position`, JSON.stringify(puts));
+    let puts = r.sent.filter((s) => s.method === 'PUT');
+    chk(puts.length === 1 && puts[0].url === '/api/irreversible-hold-setting' && JSON.parse(puts[0].body).on === true, `${t} a click PUTs the other position`, JSON.stringify(puts));
     chk(r.after.checked === 'true' && /^On\./.test(r.after.msg) && /next start/.test(r.after.msg), `${t} the answer is painted and said, with when it takes effect`, JSON.stringify(r.after));
+    r = await run({ status: 200, body: { on: true, ok: false } }, { status: 200, body: { on: false, ok: true } });
+    puts = r.sent.filter((s) => s.method === 'PUT');
+    chk(puts.length === 1 && JSON.parse(puts[0].body).on === false && r.after.checked === 'false', `${t} on a setting that could not be read, one click writes a clean value`, JSON.stringify(r.after));
     r = await run({ status: 200, body: { on: false, ok: true } }, { status: 403, body: { error: 'only you can change this, from Settings' } });
     chk(r.after.checked === 'false' && /only you can change this/.test(r.after.msg), `${t} a refusal keeps the position and says why`, JSON.stringify(r.after));
-    r = await run({ status: 200, body: { on: true, ok: false } }, { status: 200, body: { on: false, ok: true } });
-    chk(r.sent.filter((s) => s.method === 'PUT').length === 0, `${t} a press on a switch nobody read sends nothing`);
+    r = await run('throw', { status: 200, body: { on: false, ok: true } });
+    chk(r.sent.filter((s) => s.method === 'PUT').length === 0, `${t} a click on a switch nobody read sends nothing`);
 
     chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
     await browser.close();

@@ -67,6 +67,8 @@ test('#11627 slice 3: off when never set; only a screen changes it, to true or f
   assert.equal(r.status, 400, 'a non-boolean was taken');
   r = await call('PUT', '/api/irreversible-hold-setting', { on: true, token: 'x' }, screen());
   assert.equal(r.status, 403, 'a request carrying an agent token changed it');
+  assert.ok(!fs.existsSync(path.join(store.ROOT, 'irreversible-hold.json')), 'a refused PUT wrote the switch file');
+  assert.notEqual(hasHold(), true, 'a refused PUT put the hold in the agents\' settings');
   r = await call('PUT', '/api/irreversible-hold-setting', { on: true }, screen());
   assert.deepEqual([r.status, r.json], [200, { on: true, ok: true }]);
   assert.equal(hasHold(), true, 'switched on, the settings file has no hold hook');
