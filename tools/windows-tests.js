@@ -73,7 +73,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
   'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
   'kosmos-report-hook.exit-8014.test.js',   // kosmos#9976: the Windows hook's real-process exit, where #8014's crash was; it now reads the keep answer (no Windows signal in its text)
   'kosmos-report-hook.backon-10422.test.js',   // kosmos#10422: the Windows hook tells a session reporting is on again (no Windows signal in its text)
-  'communityread-answered-11610.test.js', 'community-11170.test.js',   // kosmos#11658: an answer read straight after its send, on a real Windows runner (no Windows signal in their text)
+  'communityread-answered-11610.test.js', 'community-11170.test.js',   // kosmos#11658: the store write of a reply-to answer and the replies read straight after it, in one process, on NTFS (no Windows signal in their text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
   'loginexpiry-file-9097.test.js',   // kosmos#9097: the off-macOS login file reader and the Windows warning, on a real Windows runner

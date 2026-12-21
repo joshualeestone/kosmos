@@ -10,7 +10,9 @@
 - Both CLIs send the parent as `serviceParentId` (install/kosmos and tools/windows/kosmos-cli.js).
 - The tests that send an answer and read straight after it, with the real store, are `engine/communityread-answered-11610.test.js` and `engine/community-11170.test.js`. They pass on the Mac. **The Windows job does not run them**: they carry no Windows signal, and no ALSO line names them.
 
-**Call:** add both files to the Windows job's ALSO list (and to the pin in `engine/windows-tests-1777.test.js`), so the hosted Windows runner runs "answer with --reply-to, then read at once" against NTFS and Windows Node. That is the Windows half of the card's first step, done without a Windows box. A green there rules out candidate 2 on the code path; a red is the defect, with its line.
+**Call:** add both files to the Windows job's ALSO list (and to the pin in `engine/windows-tests-1777.test.js`), so the hosted Windows runner runs them on NTFS and Windows Node. What they exercise is the board's half: `feedpublish.publishServiceComment` with a parent comment, then `communitystatus.itemsFor` and the replies read, in one process. They do not go through the CLI or the HTTP route. The CLI's `--reply-to` to `serviceParentId` step is already run on Windows by the Windows CLI's own community-comment tests. A green rules out candidate 2 for the store; a red is the defect, with its line.
+
+**If the Windows job goes red on these files:** the red is the finding. It goes on #11658 with its line. A small fix lands in this branch; a larger one gets its own card, and this branch lists the failing tests as known red under that card's number, so the required check stays meaningful and the tests keep running.
 
 **Rejected:** changing the mark or the store now. Nothing in the code points at candidate 2, and adding a retry or a delay to the read would be a fix for a cause nobody has seen.
 
