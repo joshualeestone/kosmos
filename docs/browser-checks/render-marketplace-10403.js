@@ -595,13 +595,20 @@ const screen = (page) => page.evaluate(() => {
     chk(realLead.sec === 'plus' && realLead.join && realLead.calls.length === 0, `${name}: without Kosmos+, the page's own plusLead opens Settings at Kosmos+, Join shown, and no setup`, JSON.stringify(realLead));
     // kosmos#11618: and the Kosmos+ section says why in one line, naming the team, shown at the top of the section.
     const fromLine = () => page.evaluate(() => { const l = document.getElementById('plus-from');
-      return l ? { shown: Boolean(l.offsetParent) && !l.hidden, text: l.textContent } : null; });
+      return l ? { shown: Boolean(l.offsetParent) && l.textContent !== '', text: l.textContent } : null; });
     const from = await fromLine();
     chk(from && from.shown && from.text === 'Marketing comes with Kosmos+.', `${name}: Add without Kosmos+ lands on a Kosmos+ page that names the team in one line`, JSON.stringify(from));
-    // CONTROL: the line belongs to that arrival. Another section, then Kosmos+ again by the menu, shows no line.
+    // CONTROL: the line belongs to that arrival. Another section, then Kosmos+ again by the menu, shows no line; and
+    // so does leaving Settings for another tab and coming back (showTab alone, no settingsGo).
     await page.evaluate(() => { settingsGo('you'); settingsGo('plus'); });
     const again = await fromLine();
     chk(again && !again.shown && again.text === '', `${name}: coming back to Kosmos+ later shows no stale team line (control)`, JSON.stringify(again));
+    await page.click('#mk-add');
+    await page.waitForTimeout(250);
+    chk((await fromLine()).text === 'Marketing comes with Kosmos+.', `${name}: Add again shows the line again`);
+    await page.evaluate(() => { showTab('agents'); showTab('settings'); });
+    const tabBack = await fromLine();
+    chk(tabBack && tabBack.text === '', `${name}: leaving Settings and coming back shows no stale team line`, JSON.stringify(tabBack));
     await page.evaluate(() => { delete window.__plusDetail; window.plusLead = window.__realPlusLead; window.guidedSetupOpen = window.__gsBefore; window.__calls = []; showTab('agents'); });
     await page.waitForTimeout(150);
 
