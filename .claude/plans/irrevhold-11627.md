@@ -29,16 +29,18 @@ and check the settings file carries the hook only when the switch is on.
   nice, nohup, exec, timeout, xargs, caffeinate, npx, bunx, pnpm/yarn dlx and exec); a cd moves the folder a bare push
   is judged in (~ expanded; a variable or cd - makes it unknown, and an unknown folder is not guessed at). Held: git push reaching
   main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an earlier cd; --all,
-  --mirror); gh pr merge; gh release create, upload, edit; npm/yarn/pnpm publish or unpublish as a plain word anywhere (not --dry-run, not under run, help, view and similar);
+  --mirror); gh pr merge; gh release create, upload, edit (an -R/--repo before the subcommand is skipped); npm/yarn/pnpm publish or unpublish as a plain word anywhere (not --dry-run, not under run, help, view and similar);
   vercel --prod or --target production (not build, ls and other local verbs), promote, rollback, alias set; sendmail, mail, mailx, mutt, msmtp; stripe with
   a writing verb.
 - The hook always exits 0 and answers nothing for anything it cannot read: a broken hook must not block more than none.
 
 ## Residuals, stated
 - A list stands in for a class: a script that pushes (bash publish.sh) passes. Slice 1 catches the direct command.
-- Text matching: a command spelled to hide its verb (a variable, an alias, eval) passes. A quoted string is read only
+- Text matching: a command spelled to hide its verb (a variable, an alias) passes. A quoted string is read only
   where a shell would run it (sh -c, $(...)); otherwise its words stay part of the command they belong to, so a
   message that mentions a listed command is not held.
+- Other publish and deploy tools are not on the list: changeset or lerna publish, netlify deploy --prod, wrangler
+  deploy, firebase deploy. The list is the slice; adding a tool is one line and a test.
 - Scripts inside scripts are read four levels deep. A script piped into a shell from a file (cat x | sh) is not seen.
 - Comments are not taken out of the command, so `ls # then npm publish` is held: over-blocking only.
 - A subshell's cd, pushd and popd are not undone or followed for the bare-push folder.

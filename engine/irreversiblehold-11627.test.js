@@ -100,6 +100,16 @@ test('#11627 the listed acts are held', () => {
     'eval npm publish',
     'npm --registry https://r.example publish',
     'npm --otp 123456 publish',
+    `git commit -m "Fix the site's header" && URL=$(vercel --prod) && echo 'done'`,
+    'npx vercel@latest --prod',
+    'pnpm dlx vercel@latest deploy --prod',
+    'vc --prod',
+    'gh pr create --body "use\ncat <<EOF here\n" && npm publish',
+    "cat <<'EOF' | bash\nnpm publish\nEOF",
+    'gh pr -R owner/repo merge 5',
+    'gh release -R o/r create v2',
+    'sendmail < msg.txt',
+    'bash --login -c "npm publish"',
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -143,6 +153,11 @@ test('#11627 near misses are not held', () => {
     'vercel build --prod',
     'vercel ls --prod',
     "cat <<'EOF' > notes.md\nnpm publish\nEOF",
+    'npm ls publish',
+    'npm install publish',
+    'mail',
+    'cat <<END-MSG\nnpm publish\nEND-MSG',
+    'gh pr -R owner/repo view 5',
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
@@ -150,6 +165,7 @@ test('#11627 near misses are not held', () => {
 test('#11627 a bare push is held only when the checkout is on main or master', () => {
   assert.ok(hold.heldBecause('git push', '/tmp', onBranch('main')));
   assert.ok(hold.heldBecause('git push origin', '/tmp', onBranch('master')));
+  assert.ok(hold.heldBecause('git push -o ci.skip origin', '/tmp', onBranch('main')), 'a push option value was read as a refspec');
   assert.equal(hold.heldBecause('git push', '/tmp', onBranch('feature-x')), null, 'CONTROL: a feature branch was held');
   assert.equal(hold.heldBecause('git push', '/tmp', { exec: () => { throw new Error('no git'); } }), null, 'an unreadable branch is not guessed');
   for (const c of ['git push origin HEAD', 'git push -u origin @', 'git push 2>&1', 'git push > log.txt']) {
