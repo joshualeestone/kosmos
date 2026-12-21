@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketswitch-11207
-diff_hash: ee67f9b4a6a8451a13904fed9694631b69bde319bea24bdb4fb75df77b9a9805
+diff_hash: 4abee11dca456dce57c76c26d681fc67a6426de52e283632b3fd9107d50c0380
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-16T02:04:44-0600
+timestamp: 2026-12-21T00:40:53Z
 iterations: 7
 converged: true
 ---
@@ -20,6 +20,9 @@ converged: true
 The full validation was run after the reviews, not before the first one (the queue rule on this Mac). The static gates and the affected tests ran first.
 
 The shas named in iterations 1 to 4 are from before the rebase. Same commits after it: c3b818d001 is b71748646c, 04df781e4c is 17d7bd7005, cb11913888 is 46966ebb4d, 4675a3ab68 is 9b7228fd8b.
+
+
+**Rebased 2026-12-20 onto main efa3c2e560** (160 commits on), every commit unchanged (git range-diff: only one hunk header in docs/browser-checks/README.md moved). Validation on d13ba497b0: 5,856 tests, 5,842 pass, 0 fail. Earlier validation runs were on the older base.
 
 ### Per-Iteration Breakdown
 
