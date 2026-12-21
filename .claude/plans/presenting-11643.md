@@ -115,13 +115,3 @@ wrap turns out to cost too much on a busy board, the fallback is to mark the 14 
   getAttribute real; a node taken off the page comes back real; reload keeps it on; the mark opens the menu; the menu
   switch turns it off and restores exactly (the control); the phone remote hides the mark with the account menu.
 - design shots for Mona: Settings and the board mark, light and dark, desktop and phone.
-
-## Follow-up kosmos#11649 (review round 8's leftovers)
-
-- One-time-code fields (`input[autocomplete="one-time-code"]`: the step-up and account code fields, and both second
-  factor fields) are blurred while Presenting is on; a browser-check arm, red without the selector.
-- The mask takes the characters an address may hold (`& / = ! # ? ^ { | } ~`), a punycode last label (`xn--`, which
-  used to leave the domain's tail showing), and a URL's `user:password@` (masked to `***@`, before the address pass).
-  Unit tests, red without each part.
-- Example addresses in placeholders (`you@example.com`) are masked too while Presenting is on: harmless, and left so.
-- The two observers that watch text changes are named in the comment; no loop.
