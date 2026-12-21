@@ -126,8 +126,15 @@ test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks agai
   assert.deepEqual(noHelper, { ok: false, because: ha.SAY.noHelper });
   const odd = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: new TypeError('/Users/someone/app/bin/kosmos-se: cannot read') }) });
   assert.deepEqual(odd, { ok: false, because: ha.SAY.notSent });
+  // A request that failed is "not taken, try again", never "Kosmos+ sent the wrong thing".
+  const failed = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error('Kosmos+ did not give the hand-over to sign; try again in a moment') }) });
+  assert.deepEqual(failed, { ok: false, because: ha.SAY.notSent });
   const oddReview = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new TypeError('x is undefined') }) });
-  assert.deepEqual(oddReview, { ok: false, because: ha.SAY.mismatch });
+  assert.deepEqual(oddReview, { ok: false, because: ha.SAY.notSent });
+  for (const m of ['Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed', 'Kosmos+ sent something to sign that is not a hand-over', 'the coordinator sent hand-over bytes we cannot read']) {
+    const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error(m) }) });
+    assert.deepEqual(r, { ok: false, because: ha.SAY.mismatch }, m);
+  }
 
   const cancelled = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('it was not signed; ask again to sign it'), { askAgain: true }) }) });
   // The helper's own words are wrapped into that error; they never reach the screen.

@@ -30,8 +30,10 @@ const SAY = Object.freeze({
   mismatch: 'Kosmos+ sent something to sign that does not match the hand-over shown, so nothing was signed.',
   noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
 });
-// handoversign's one refusal worth telling apart: the helper is missing, so trying again cannot help.
+// handoversign's refusals worth telling apart, by their fixed words: the helper is missing (trying again cannot help),
+// and what Kosmos+ sent is not the hand-over shown. Anything else, a failed request included, is "not taken, try again".
 const NO_HELPER = /^this Kosmos cannot sign as an admin/;
+const MISMATCH = /different hand-over|do not agree|not a hand-over|we cannot read/;
 
 const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
 const str = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512;
@@ -88,7 +90,7 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   const hs = sign || require('./handoversign');
   let reviewed;
   try { reviewed = await hs.review({ org, id: live.id, from: live.from, to: live.to, agents: live.agents }, { send }); }
-  catch { return { ok: false, because: SAY.mismatch }; }
+  catch (err) { return { ok: false, because: err && MISMATCH.test(String(err.message)) ? SAY.mismatch : SAY.notSent }; }
   if (reviewed.signed === true) return { ok: true, because: SAY.already };
   let answer;
   try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
