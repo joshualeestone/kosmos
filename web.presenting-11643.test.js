@@ -39,6 +39,19 @@ test('#11643: an address split across elements loses its @domain half, so the do
   assert.equal(mask('@renet said hi'), '@renet said hi');
 });
 
+test('#11643: code in a chat loses its decorator and $1 on screen (a known, accepted cost)', () => {
+  assert.equal(mask('@app.route("/")'), '@***("/")');
+  assert.equal(mask('echo $1'), 'echo $**');
+  assert.equal(mask('@renet thanks'), '@renet thanks');
+});
+
+test('#11643: a long run of address-like text stays quick', () => {
+  const big = 'a'.repeat(200000) + ' @ ' + 'b.'.repeat(50000);
+  const t = Date.now();
+  mask(big);
+  assert.ok(Date.now() - t < 2000, 'took ' + (Date.now() - t) + 'ms');
+});
+
 test('#11643: a dollar figure is hidden, whole or with cents', () => {
   assert.equal(mask('about $12.40 at API prices'), 'about $** at API prices');
   assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');

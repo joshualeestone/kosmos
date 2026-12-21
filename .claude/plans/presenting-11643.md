@@ -17,15 +17,6 @@ writers would be per-screen. One layer at the page instead:
    masked again (review round 2). The patterns are bounded to email's own limits, so a long text cannot make them slow.
    Placeholders are masked too. Editable places (input, textarea, contenteditable) are never rewritten, so typing is never
    touched. A bare `@domain.tld` (an address split across elements) is masked to `@***`, so the domain never shows.
-3. **Reads give the real text.** While Presenting is on, `textContent`, `innerHTML`, `outerHTML` and `cloneNode`
-   return the real text, built from the kept originals: `textContent` by walking the node's text, the others from a
-   detached copy with the originals put in. Nothing is written to the page, so no other observer on the page sees a
-   change (review round 2: the first version wrote and re-masked, which could loop with an observer that reads what it
-   watches). A read checks for masked nodes by the maps while they are small and by its own subtree when not; a leaf
-   returns at once. The board has 14
-   "redraw only if `innerHTML` changed" writers (review round 1): with masked reads they would redraw every poll, so a
-   select would lose its choice and a list its focus; and a writer that builds on `textContent` would build on masked
-   text and leave it masked after Presenting went off. The getters are put back when Presenting goes off.
 2. **One selector list for secrets a pattern cannot know.** Codes and keys have no fixed shape (KOS-..., hex, six digits,
    a key tail), so known places are named once, in one CSS rule under `body.presenting`, and shown blurred:
    - sign-in: `#plus-si-code-to`, `#plus-si-secret`, `#plus-si-keychanged-key`, `#plus-si-company-code`;
@@ -37,6 +28,16 @@ writers would be per-screen. One layer at the page instead:
    - accounts: `.acct-keytail`, API key fields (`input[id$="-key"]`), `#plus-signin-email`.
    They are drawn as dots (`-webkit-text-security: disc`) AND blurred: a blur alone can leave large digits legible
    (review round 2). An element so drawn is still there and still works (copy buttons copy the real value).
+3. **Reads give the real text.** While Presenting is on, `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and
+   `getAttribute` return the real text (getAttribute since review round 3: the Remove button's armLabel and the
+   download button's dlAria save a label and write it back later, which would otherwise stay masked), built from the kept originals: `textContent` by walking the node's text, the others from a
+   detached copy with the originals put in. Nothing is written to the page, so no other observer on the page sees a
+   change (review round 2: the first version wrote and re-masked, which could loop with an observer that reads what it
+   watches). A read checks for masked nodes by the maps while they are small and by its own subtree when not; a leaf
+   returns at once. The board has 14
+   "redraw only if `innerHTML` changed" writers (review round 1): with masked reads they would redraw every poll, so a
+   select would lose its choice and a list its focus; and a writer that builds on `textContent` would build on masked
+   text and leave it masked after Presenting went off. The getters are put back when Presenting goes off.
 
 **The switch.** "Presenting" in the account menu and in Settings, with one line of help (Mona's words): "Hides email
 addresses, keys, codes and money while you share your screen. Turns off when Kosmos quits. It may not catch
@@ -70,16 +71,21 @@ a key an agent prints in a chat is NOT (no pattern knows it), and the help line 
 
 ## Weakest premise
 
-That wrapping `textContent`, `innerHTML`, `outerHTML` and `cloneNode` is safe for the whole page while Presenting is
+That wrapping `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and `getAttribute` is safe for the whole page while Presenting is
 on. The wrap exists only while it is on and writes nothing; the browser check times 5000 reads over 3000 masked rows
-(a loose bound). A read that
-WANTS what the screen shows must use a text node's `.data` or `innerText` (the browser check does). If a page-wide
+and 200 innerHTML reads of the whole 3000-row list (loose bounds). A read that WANTS what the screen shows must use a
+text node's `.data`, `innerText` or an attribute node's `.value` (the browser check does). If a page-wide
 wrap turns out to cost too much on a busy board, the fallback is to mark the 14 guarded writers instead.
 
 ## Tests
 
-- engine-free unit test of the mask functions (emails, dollar figures, idempotence, restore).
-- browser check: with Presenting on, the leak guard's own read (body text, input values, title, aria-label, alt,
-  placeholder) finds no example.com email and no `$` figure on Settings account, Connections, usage, task receipt;
-  with it off, they are back (control).
+- engine-free unit test of presentingMask: emails, a split address, dollar figures, untouched text, idempotence, the
+  accepted cost on code in a chat (`@app.route`, `$1`), and a 200 KB run staying quick. Restore and the observer are
+  covered by the browser check, not here.
+- browser check, on a probe box the check writes into the shipped page (it does not open Settings, Connections, usage
+  or a task receipt; those screens are covered by the same one layer, not by a per-screen test): text, title,
+  aria-label and placeholder masked; inputs and contenteditable untouched; key places dotted and blurred; new and
+  redrawn text masked; guarded writers see the real text and keep focus; reads write nothing; cloneNode, outerHTML and
+  getAttribute real; a node taken off the page comes back real; reload keeps it on; the mark opens the menu; the menu
+  switch turns it off and restores exactly (the control); the phone remote hides the mark with the account menu.
 - design shots for Mona: Settings and the board mark, light and dark, desktop and phone.

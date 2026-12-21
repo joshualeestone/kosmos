@@ -1849,6 +1849,9 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   /* kosmos#6721: the phone header row is meant to be empty under the Kosmos+ bar; Reconnecting would add a line there. The
      phone still gets the rule that matters: the full card only after two unanswered polls. */
   html.kremote .apphead .hdr-reconnect { display: none; }
+  /* kosmos#11643: the Presenting mark opens the account menu, which this layout hides, and the row is meant to be empty;
+     the phone remote shows Presenting by its switch in Settings. */
+  html.kremote .apphead .presenting-mark { display: none; }
   /* With those gone the header row holds only notices, which are empty on a quiet board: no gap, no padding, no rule,
      so the Kosmos+ bar (on the page's own ground, kosmos#9608) is the whole header. */
   html.kremote .apphead { border-bottom: 0; }
@@ -107911,7 +107914,7 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
      kept and put back when it goes off. Places a person types into are never rewritten.
    - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
      pattern knows, drawn as dots and blurred.
-   - reads give the real text: while it is on, textContent, innerHTML, outerHTML and cloneNode return the real text
+   - reads give the real text: while it is on, textContent, innerHTML, outerHTML, cloneNode and getAttribute return the real text
      (built from the kept originals, never by writing to the page). The board's "redraw only if it changed" guards
      compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
      list its focus), and a copy or a build on masked text would stay masked after Presenting went off.
@@ -107919,9 +107922,13 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    (an agent printing one in a chat has no shape to find); an email or a dollar figure split across elements (the
    name in <b>pat</b>@example.com stays, only its @example.com goes; a "$" in its own element leaves the digits); other
    currencies (12 EUR, a pound sign); an email in an input's value outside the CSS list; the window title. Selecting
-   text on screen and copying it copies what is shown, masked.
+   text on screen and copying it copies what is shown, masked; the .title and .placeholder properties read masked (the
+   page reads attributes with getAttribute). Code in a chat can lose words too: "@app.route" shows as "@***", "$1" as
+   "$**" (on screen only). A future observer that rewrites a masked attribute from its own data would fight the mask:
+   none on the page does today (their attribute filters are hidden, class, style, disabled and data-theme).
    Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off (the Mac app makes a fresh web view each
-   launch and restores no session, native-app/main.swift). */
+   launch and restores no session, native-app/main.swift). It is per window: a second browser window of the board
+   starts off, and a browser that restores its tabs may bring it back on. */
 const PRESENTING_KEY = 'kosmos-presenting';
 const PRESENTING_ATTRS = ['title', 'aria-label', 'aria-description', 'alt', 'placeholder'];
 const PRESENTING_ATTR_SEL = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',');
@@ -107955,13 +107962,18 @@ function presentingText(n) {
   PRESENTING_TEXT.set(n, [n.data, masked]);
   n.data = masked;
 }
+/* What the page holds now, masked or not: the module's own reads go past the getAttribute wrap. */
+function presentingGetAttr(el, a) { return PRESENTING_NATIVE ? PRESENTING_NATIVE.getAttr.call(el, a) : el.getAttribute(a); }
 function presentingAttr(el, a) {
-  const v = el.getAttribute(a);
+  const v = presentingGetAttr(el, a);
   if (v === null) return;
   const rec = PRESENTING_ATTR.get(el) || {};
   if (rec[a] && v === rec[a][1]) return;
   const masked = presentingMask(v);
-  if (masked === v) { if (rec[a]) delete rec[a]; return; }
+  if (masked === v) {
+    if (rec[a]) { delete rec[a]; if (!Object.keys(rec).length) PRESENTING_ATTR.delete(el); }
+    return;
+  }
   rec[a] = [v, masked];
   PRESENTING_ATTR.set(el, rec);
   el.setAttribute(a, masked);
@@ -107999,7 +108011,7 @@ function presentingRealCopy(node, deep) {
   const fix = (a, b) => {
     if (a.nodeType === 3) { const o = presentingOrig(a); if (o !== null) b.data = o; return; }
     const rec = a.nodeType === 1 && PRESENTING_ATTR.get(a);
-    if (rec) for (const k of Object.keys(rec)) if (a.getAttribute(k) === rec[k][1]) b.setAttribute(k, rec[k][0]);
+    if (rec) for (const k of Object.keys(rec)) if (presentingGetAttr(a, k) === rec[k][1]) b.setAttribute(k, rec[k][0]);
   };
   fix(node, copy);
   if (deep) {
@@ -108012,9 +108024,9 @@ function presentingWrap(on) {
   const E = Element.prototype, N = Node.prototype;
   if (on && !PRESENTING_NATIVE) {
     const html = Object.getOwnPropertyDescriptor(E, 'innerHTML'), outer = Object.getOwnPropertyDescriptor(E, 'outerHTML');
-    const text = Object.getOwnPropertyDescriptor(N, 'textContent'), clone = N.cloneNode;
-    if (!html || !html.get || !outer || !outer.get || !text || !text.get || typeof clone !== 'function') return;   // masked reads, as before
-    PRESENTING_NATIVE = { html, outer, text, clone };
+    const text = Object.getOwnPropertyDescriptor(N, 'textContent'), clone = N.cloneNode, getAttr = E.getAttribute;
+    if (!html || !html.get || !outer || !outer.get || !text || !text.get || typeof clone !== 'function' || typeof getAttr !== 'function') return;   // masked reads, as before
+    PRESENTING_NATIVE = { html, outer, text, clone, getAttr };
     Object.defineProperty(E, 'innerHTML', { ...html, get() { return presentingHas(this) ? html.get.call(presentingRealCopy(this, true)) : html.get.call(this); } });
     Object.defineProperty(E, 'outerHTML', { ...outer, get() { return presentingHas(this) ? outer.get.call(presentingRealCopy(this, true)) : outer.get.call(this); } });
     Object.defineProperty(N, 'textContent', { ...text, get() {
@@ -108026,16 +108038,25 @@ function presentingWrap(on) {
       return out;
     } });
     N.cloneNode = function cloneNode(deep) { return presentingHas(this) ? presentingRealCopy(this, !!deep) : clone.call(this, deep); };
+    // A label saved while it is on and written back later (the Remove button's armLabel, the download button's dlAria)
+    // must be the real one, or it stays masked after Presenting goes off.
+    E.getAttribute = function getAttribute(name) {
+      const v = getAttr.call(this, name);
+      const rec = PRESENTING_ATTR.get(this);
+      const k = typeof name === 'string' ? name.toLowerCase() : name;
+      return rec && rec[k] && v === rec[k][1] ? rec[k][0] : v;
+    };
   } else if (!on && PRESENTING_NATIVE) {
     Object.defineProperty(E, 'innerHTML', PRESENTING_NATIVE.html);
     Object.defineProperty(E, 'outerHTML', PRESENTING_NATIVE.outer);
     Object.defineProperty(N, 'textContent', PRESENTING_NATIVE.text);
     N.cloneNode = PRESENTING_NATIVE.clone;
+    E.getAttribute = PRESENTING_NATIVE.getAttr;
     PRESENTING_NATIVE = null;
   }
 }
 function presentingRestoreText(n, pair) { if (n.data === pair[1]) n.data = pair[0]; }
-function presentingRestoreAttr(el, rec) { for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) el.setAttribute(a, rec[a][0]); }
+function presentingRestoreAttr(el, rec) { for (const a of Object.keys(rec)) if (presentingGetAttr(el, a) === rec[a][1]) el.setAttribute(a, rec[a][0]); }
 function presentingRestore() {
   for (const [n, pair] of PRESENTING_TEXT) presentingRestoreText(n, pair);
   for (const [el, rec] of PRESENTING_ATTR) presentingRestoreAttr(el, rec);

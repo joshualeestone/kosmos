@@ -13,10 +13,11 @@
  *  - a reload keeps it on; pressing the mark opens the account menu with the switch focused and does NOT turn it off
  *    (one stray click must not unmask a shared screen); the menu's switch turns it off and puts back exactly what was
  *    there, the text built while it was on included;
- *  - reading the real text never writes to the page (another observer reading it does not loop); cloneNode and
- *    outerHTML give the real text; a masked node taken off the page and put back is masked again, and real once off;
+ *  - reading the real text never writes to the page (another observer reading it does not loop); cloneNode, outerHTML
+ *    and getAttribute give the real text (so a label the board saves while it is on and writes back later is the real one); a masked node taken off the page and put back is masked again, and real once off;
  *  - a code place is drawn as dots as well as blurred; a placeholder is masked; 3000 masked rows and 5000 reads stay
- *    quick (a loose bound, for a read that scans everything, not a benchmark);
+ *    quick, and so do 200 innerHTML reads of the whole 3000-row list (loose bounds, not a benchmark);
+ *  - on the phone remote (html.kremote), whose header hides the account menu, the mark is hidden too;
  *  - the page throws nothing.
  * What the screen shows is read from text nodes' .data and innerText: textContent and innerHTML give the real text
  * while Presenting is on, on purpose.
@@ -55,15 +56,16 @@ function read() {
   const q = (k) => document.querySelector('[data-pz="' + k + '"]');
   return {
     email: q('email').firstChild.data,
-    title: q('email').getAttribute('title'),
+    // What the screen holds, read from the attribute node: getAttribute gives the real value while it is on.
+    title: q('email').attributes.title.value,
     money: q('money').firstChild.data,
-    aria: q('money').getAttribute('aria-label'),
+    aria: q('money').attributes['aria-label'].value,
     typing: q('typing').value,
     edit: q('edit').firstChild.data,
     blur: getComputedStyle(q('key')).filter,
     hook: getComputedStyle(document.getElementById('pjs-hook-url')).filter,
     dots: getComputedStyle(q('key')).webkitTextSecurity,
-    ph: q('ph').getAttribute('placeholder'),
+    ph: q('ph').attributes.placeholder.value,
     mark: !document.getElementById('presenting-mark').hidden,
     on: document.body.classList.contains('presenting'),
   };
@@ -138,6 +140,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       await new Promise((r) => setTimeout(r, 50));
       mo.disconnect();
       const copy = t0.cloneNode(true);
+      // A label saved while it is on, to be written back later (the board's armLabel and dlAria do this).
+      const savedTitle = t0.getAttribute('title');
       const outer = t0.outerHTML;
       // Taken off the page and put back.
       const kept = box.querySelector('[data-pz="money"]');
@@ -156,15 +160,22 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const start = performance.now();
       for (let i = 0; i < 5000; i++) void rows[i % 3000].textContent;
       const ms = performance.now() - start;
+      const start2 = performance.now();
+      let len = 0;
+      for (let i = 0; i < 200; i++) len = many.innerHTML.length;
+      const msHtml = performance.now() - start2;
+      const realHtml = /u7@example\.com/.test(many.innerHTML) && len > 0;
       const sample = rows[7].firstChild.data;
       many.remove();
       await new Promise((r) => setTimeout(r, 0));
-      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample };
+      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle };
     });
     say(more.calls === 0, tag + ' reading the real text writes nothing to the page (another observer sees no change)', String(more.calls));
     say(more.copy === 'Runs on Home (sam@example.com)' && /sam@example\.com/.test(more.outer), tag + ' cloneNode and outerHTML give the real text', JSON.stringify([more.copy, more.outer]));
     say(more.away === 'about $12.40 at API prices today' && more.back === 'about $** at API prices today', tag + ' a masked node taken off the page is real again, and masked when put back', JSON.stringify([more.away, more.back]));
     say(more.sample === 'row 7 paid $** by u***@***' && more.ms < 2000, tag + ' 3000 masked rows, 5000 reads stay quick', more.ms + 'ms ' + more.sample);
+    say(more.realHtml && more.msHtml < 8000, tag + ' 200 innerHTML reads of the 3000-row list give the real text and stay quick', more.msHtml + 'ms');
+    say(more.savedTitle === 'signed in as pat@example.com', tag + ' getAttribute gives the real label', more.savedTitle);
     const body = await page.evaluate(() => document.body.innerText);
     say(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(body.replace('write to lee@example.net', '')) && !/\$\s?\d/.test(body),
       tag + ' no email or dollar figure left in the page text (innerText), outside the field being typed in');
@@ -191,6 +202,24 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));
+    await browser.close();
+  }
+  // The phone remote (html.kremote on a touch phone): its header hides the account menu, so the mark goes too.
+  {
+    const browser = await pw.chromium.launch({ headless: process.env.HEADED === '0' });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.addInitScript(standIn);
+    await page.goto('file://' + PAGE);
+    const remote = await page.evaluate(async () => {
+      document.documentElement.classList.add('kremote');
+      document.getElementById('presenting-toggle').click();
+      await new Promise((r) => setTimeout(r, 0));
+      const m = document.getElementById('presenting-mark');
+      const menu = document.querySelector('.apphead header .userpop');
+      return { on: document.body.classList.contains('presenting'), markShown: !m.hidden && getComputedStyle(m).display !== 'none',
+        menuHidden: !menu || getComputedStyle(menu).display === 'none' };
+    });
+    say(remote.on && remote.menuHidden && !remote.markShown, '[chromium phone remote] the account menu is hidden there, and so is the mark', JSON.stringify(remote));
     await browser.close();
   }
   console.log(fails.length ? `render-presenting-11643: ${fails.length} FAILED` : 'render-presenting-11643: all passed');
