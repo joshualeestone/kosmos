@@ -17056,7 +17056,8 @@ const server = http.createServer(async (req, res) => {
         .catch(() => sendJson(res, 200, { key: true, list: [], error: ha.SAY.notRead }));
       return;
     }
-    readBody(req, 16384)
+    // Room for the largest hand-over the list accepts (50 agents of up to 512 characters, engine/handoverapprove.js).
+    readBody(req, 65536)
       .then(async (buf) => {
         let body = {};
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
