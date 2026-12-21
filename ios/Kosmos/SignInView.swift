@@ -19,6 +19,8 @@ final class SignInModel: ObservableObject {
         }
     }
     @Published var email = ""
+    /// kosmos#11662: this copy came across onto another phone; the email step says why the person is signed out.
+    @Published var newPhone = NewPhone.noteDue()
     /// kosmos#8791/#8795 (Mona Lisa, 11-19): a fresh sign-in for the account already signed in. Its address is shown and
     /// cannot be changed, so no "Use a different email": that would sign into another account mid-action.
     @Published var fixedEmail = false
@@ -620,6 +622,7 @@ final class SignInModel: ObservableObject {
         case "review": reviewDoor = true
         case "password": reviewDoor = true; step = .password
         // kosmos#7050 slice C: the email step with passkey sign-in offered, and a passkey that was not used.
+        case "newphone": newPhone = true   // kosmos#11662
         case "passkey": passkeys = true
         case "passkeyerror": passkeys = true; error = SignIn.passkeyWords.notUsed
         case "error": step = .code(email: email); code = "48291"; error = "That code is not right or has expired."
@@ -750,6 +753,7 @@ struct SignInView: View {
             primary("Send code", action: model.sendCode)
         case .email:
             title("Sign in to Kosmos+").task { async let passkeys: Void = model.checkPasskeys(); await model.checkReviewDoor(); await passkeys }
+            if model.newPhone { line(NewPhone.words).accessibilityIdentifier("signin-new-phone") }   // kosmos#11662
             line("Use the email address of your Kosmos+ account. We will send you a six-digit code.")
             TextField("Email address", text: $model.email)
                 .textContentType(.username).keyboardType(.emailAddress)

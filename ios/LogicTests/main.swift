@@ -7346,6 +7346,46 @@ do {
         }
         names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
     }
+    // kosmos#11662: a copy restored onto another phone says why it is signed out; a first install, a reinstall, an update
+    // on the same phone, a locked phone and a failed keychain write do not.
+    do {
+        let names = ["a", "b", "c", "d", "e"].map { "kosmos-logic-11662" + $0 }
+        func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
+        final class Mark { var value: String?; var unknown = false; var refuse = false; var n = 0
+            func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil ? .absent : .present) }
+            func save(_ v: String) -> Bool { if refuse { return false }; value = v; return true }
+            func next() -> String { n += 1; return "mark-\(n)" } }
+        func run(_ d: UserDefaults, _ k: Mark) -> NewPhone.Outcome { NewPhone.check(d, held: k.held, load: { k.value }, save: k.save, newMark: k.next) }
+
+        let phone = suite(0), kc = Mark()
+        check(run(phone, kc) == .marked && kc.value == "mark-1" && phone.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(phone),
+              "a first launch (a first install, a reinstall, or the first launch of this build) only marks the phone")
+        check(run(phone, kc) == .same && kc.value == "mark-1" && !NewPhone.noteDue(phone), "the next launch on the same phone changes nothing")
+
+        // The restore: UserDefaults came across, the keychain did not.
+        let moved = suite(1); moved.set("mark-1", forKey: NewPhone.markKey)
+        let newKC = Mark(); newKC.n = 1
+        check(run(moved, newKC) == .moved && NewPhone.noteDue(moved) && newKC.value == "mark-2" && moved.string(forKey: NewPhone.markKey) == "mark-2",
+              "settings with a mark and a keychain without one: a moved copy, re-marked, with the note due")
+        check(run(moved, newKC) == .same && NewPhone.noteDue(moved), "the next launch there is the same phone; the note waits for a sign-in")
+        // A phone whose keychain kept another copy's mark after the app was deleted reads as moved too.
+        let other = suite(2); other.set("mark-1", forKey: NewPhone.markKey)
+        let leftover = Mark(); leftover.value = "mark-9"; leftover.n = 2
+        check(run(other, leftover) == .moved && NewPhone.noteDue(other) && leftover.value == "mark-3", "a keychain mark that differs from the settings' is a moved copy")
+
+        let locked = suite(3); locked.set("mark-1", forKey: NewPhone.markKey)
+        let lk = Mark(); lk.unknown = true
+        check(run(locked, lk) == .locked && lk.value == nil && locked.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(locked),
+              "a keychain that cannot answer: nothing written, no note")
+        let refused = suite(4); refused.set("mark-1", forKey: NewPhone.markKey)
+        let rk = Mark(); rk.refuse = true
+        check(run(refused, rk) == .unsaved && refused.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(refused),
+              "a keychain write that fails changes nothing, so the next launch decides again")
+        rk.refuse = false
+        check(run(refused, rk) == .moved && NewPhone.noteDue(refused), "CONTROL: the same phone once the write succeeds is a moved copy")
+        check(!NewPhone.words.isEmpty && !NewPhone.words.contains("\u{2014}") && NewPhone.words.contains("Sign in again"), "the note's words")
+        names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
+    }
     // kosmos#7420: where an empty chat's scroll sits against its content.
     check(Board.scrollPlace(offset: 400, content: 2000, view: 700, insetTop: 0, insetBottom: 80) == ("within", 0, 1380), "a scroll inside the content is within; its end counts the bottom inset")
     check(Board.scrollPlace(offset: 1380, content: 2000, view: 700, insetTop: 0, insetBottom: 80).place == "within", "at the end exactly is within")

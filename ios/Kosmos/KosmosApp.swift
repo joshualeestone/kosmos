@@ -15,10 +15,12 @@ struct KosmosApp: App {
 
     // kosmos#9471: first, before anything reads the session: a first launch after an install signs out (FreshInstall).
     // kosmos#7684: once, before any view reads it, a sort saved before this build is forgotten (Board.resetOldAgentSort).
+    // kosmos#11662: then, only where that check settled, whether this copy came across onto another phone (NewPhone).
     // kosmos#8058: no orb to warm since the dots replaced it.
     init() {
         if FreshInstall.run() {
             Board.resetOldAgentSort(UserDefaults.standard)
+            NewPhone.run()   // kosmos#11662: a copy restored onto another phone says why it is signed out
         }
         #if DEBUG
         // kosmos#9833: KOSMOS_SAMPLE_DIAG_UNSET=1 forgets "Show diagnostic messages", so a check sees a phone that never set it.
