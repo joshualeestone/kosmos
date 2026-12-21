@@ -108509,7 +108509,8 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    hover (the Mac app has none). Code in a chat can lose words too: "@app.route" shows as "@***", "$1" as
    "$**" (on screen only). A future observer that rewrites a masked attribute from its own data would fight the mask:
    none on the page does today (their attribute filters are hidden, class, style, disabled, data-theme, data-dot and
-   data-needs). Reads NOT given the real text: a text node's .data and nodeValue, an attribute node's .value, an
+   data-needs). Two of them also watch text changes (the stamp sync and railPjMore): each masking write fires them
+   once, and they write nothing this one masks again, so there is no loop (review round 8, #11649). Reads NOT given the real text: a text node's .data and nodeValue, an attribute node's .value, an
    option's .text, a selection's toString() and innerText. Nothing on the page reads one of those to write it back or
    send it (measured at #11643); a writer that does would leave text masked for good, or send masked text. An
    option with no value attribute takes its value from its text, so it too reads masked; every option the board
