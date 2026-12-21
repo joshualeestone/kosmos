@@ -64,6 +64,10 @@ test('#8710 5b: an agent is refused both ways; a computer with no admin key here
   const token = { 'x-kosmos-agent-token': sendertoken.mint('leo').token };
   assert.equal((await call('GET', '/api/org/handovers', { ...SCREEN, ...token })).status, 403);
   assert.equal((await call('POST', '/api/org/handovers', { ...SCREEN, ...token }, { approve: ROW })).status, 403);
+  // A page on another of the account's computers (a same-site read the relay passes through) is refused both ways.
+  const sibling = { 'sec-fetch-site': 'same-site' };
+  assert.equal((await call('GET', '/api/org/handovers', sibling)).status, 403, 'another computer read the hand-overs');
+  assert.equal((await call('POST', '/api/org/handovers', sibling, { approve: ROW })).status, 403, 'another computer approved a hand-over');
   // This checkout keeps no admin key, so signingOpts is null: nothing listed, and the coordinator is not asked.
   const got = await call('GET', '/api/org/handovers', SCREEN);
   assert.equal(got.status, 200);

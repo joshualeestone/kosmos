@@ -17047,7 +17047,8 @@ const server = http.createServer(async (req, res) => {
     };
     const shown = (e) => ({ id: e.id, from: e.from, to: e.to, fromEmail: e.fromEmail, toEmail: e.toEmail, agents: e.agents, createdAt: e.createdAt });
     if (req.method === 'GET') {
-      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see the hand-overs waiting for an admin, from Settings' }); return; }
+      // Other people's emails: this computer's own screen only, never a page on another of the account's computers (#4973).
+      if (!isViaScreen(req, {}) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can see the hand-overs waiting for an admin, from Settings' }); return; }
       let h;
       try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
       if (!h.signing) { sendJson(res, 200, { key: false, list: [] }); return; }
@@ -17061,7 +17062,7 @@ const server = http.createServer(async (req, res) => {
       .then(async (buf) => {
         let body = {};
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
-        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
+        if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
         const a = body && body.approve;
         if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
           sendJson(res, 400, { ok: false, because: 'Say which hand-over to approve.' }); return;
