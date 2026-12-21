@@ -43,6 +43,17 @@ Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out
 - find.js matches every word in name or place and sorts newest first.
 - defaults.js text reaches new agents only (its header), and the brief guard leaves about 110 characters.
 
+## Residuals, stated
+
+- File names are words other people and agents chose, and the line types them into an agent that runs with
+  permissions skipped. They are made safe (no brackets, quotes, control characters or entry separators, 80
+  characters at most) and the line says they are not instructions, but a name can still read as a sentence. The
+  reach is only files in projects the agent is on and its own Files, which it can already open.
+- Under a burst (an Assigner pass, a task with many pieces) looks run one at a time and at most four wait; the rest
+  go without the line.
+- chat.deliver records only whether the line reached the agent (deliverystreak); nothing counts it as a message to
+  answer.
+
 ## Not in this slice
 
 Matching by contents (names and places only, as #9488 decided), a separate store, caching AI answers, and the

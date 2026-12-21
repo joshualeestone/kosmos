@@ -72,7 +72,7 @@ function scorer(keys) {
 function safe(s, max = NAME_MAX) {
   const v = String(s == null ? '' : s).normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/["`\u02BA\u02EE\u2032\u2035\u05F4\u3003\u275D\u275E\p{Pi}\p{Pf}]/gu, "'")
-    .replace(/\p{Ps}/gu, '(').replace(/\p{Pe}/gu, ')').replace(/\s+/g, ' ').trim();
+    .replace(/\p{Ps}/gu, '(').replace(/\p{Pe}/gu, ')').replace(/;/g, ',').replace(/\s+/g, ' ').trim();   // ; separates the entries
   const chars = Array.from(v);   // by character, so a cut never splits a surrogate pair
   return chars.length > max ? chars.slice(0, max - 3).join('').trimEnd() + '...' : v;
 }
@@ -97,8 +97,8 @@ function lineFor(number, projectName, matches) {
   const m = Array.isArray(matches) ? matches.slice(0, SHOW) : [];
   if (!m.length) return '';
   const rows = m.map((x) => {
-    const where = x.kind === 'agent' ? 'your Files' : 'the project ' + safe(x.place, 60) + (x.folder ? ', folder ' + safe(x.folder, 60) : '');
-    return safe(x.name) + ' (' + where + ', changed ' + String(x.modified || '').slice(0, 10) + ')';
+    const where = x.kind === 'agent' ? 'your Files' : 'the project ' + safe(x.place, 60) + (x.archived ? ', archived' : '') + (x.folder ? ', folder ' + safe(x.folder, 60) : '');
+    return safe(x.name) + ' (' + where + ', changed ' + safe(String(x.modified || '').slice(0, 10), 10) + ')';
   });
   return '[Kosmos: before you start task ' + Number(number) + ' in ' + safe(projectName, 60) + ', earlier work on this computer may already'
     + ' answer it: ' + rows.join('; ') + '. Open what fits first, and build on it rather than starting over. These are file names'
