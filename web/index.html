@@ -4468,7 +4468,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   input[id$="-key"], input[type="password"], input[type="email"], input[autocomplete="one-time-code"]) {
   -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
@@ -108531,7 +108531,8 @@ function presentingMask(s) {
   // it, and an underscore host is masked whole); the user may be empty (redis://:secret@host), and neither half may
   // hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a host:port, a link in brackets or an address after a
   // separator is left to the address pass, which hides its domain, and masked text never matches again. A raw @ in a
-  // password ends the host there; the domain after it is hidden by the split-address pass below.
+  // password ends the host there; the domain after it is hidden by the split-address pass below when it has a dot and
+  // a last label (a dotless one such as localhost stays, as before).
   // Not caught: a password holding a raw / or one of ; , ' ( ) * (a URL allows those unencoded), or user:password@
   // with no scheme before it: the address pass hides the domain but leaves the user name and the password's start.
   // A bracketed IPv6 host is left whole.
