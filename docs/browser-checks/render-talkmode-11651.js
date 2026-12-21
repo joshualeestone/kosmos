@@ -28,6 +28,12 @@
  *   H13 another tab of the same agent (the box hidden) ends Talk (review 1)
  *   H11 opening another agent while the last words are awaited sends nothing to it (review 1 BLOCKER)
  *   H17 the quiet microphone writes no spoken "Listening" alert and leaves focus where it was (review 1)
+ *   H7b the permission's own row in the thread is not read again as a reply once it is answered (review 2)
+ *   H18 typing during Talk pauses it: no countdown and no send; Talk then opens the mic again (review 2)
+ *   H19 a "nothing heard" from Talk's quiet mic writes no spoken alert the next mic would type (review 2)
+ *   H20 an earlier page loaded above the thread is not read aloud (review 2)
+ *   H21 with a reply-to attached, the countdown stops for the person's own Send instead of sending (review 2)
+ *   H22 a press (pointerdown) on the mic during Talk ends Talk and opens no mic of its own (review 2)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -214,6 +220,10 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     await page.evaluate(() => window.__endReading());
     const h14after = await state(page);
     chk(h14.button && h14.before && !h14.listening && h14.phase === 'reading' && h14.utts > 0 && h14after.listening, 'H14 a read-aloud button during Talk closes the microphone first, then it reopens', JSON.stringify({ h14, after: h14after.phase }));
+    thread = thread.concat([agentRow(8, 'Run npm test?')]);
+    await paint(page, thread);
+    await page.evaluate(() => window.__endReading());
+    await page.evaluate(() => { window.__spoken = []; });
     await page.evaluate(() => {
       DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], asked: 'Run npm test?', head: 'Run npm test?', request: 'a'.repeat(64), gen: 99 };
       hfFollow();
@@ -224,6 +234,10 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     const held = await state(page);
     await page.evaluate(() => { DM_CHOICES = null; hfFollow(); });
     const answered = await state(page);
+    await paint(page, thread);
+    const h7b = await state(page);
+    const askedTimes = (h7b.said.match(/Run npm test\?/g) || []).length;
+    chk(askedTimes === 1 && h7b.phase === 'listening', 'H7b the permission\'s own row is not read again once answered', JSON.stringify({ askedTimes, phase: h7b.phase, said: h7b.said }));
     chk(asking.phase === 'ask' && !asking.listening && /April is asking permission\. Run npm test\? Answer with a click on the screen\./.test(asking.said)
       && held.phase === 'ask' && !held.listening && held.starts === asking.starts && held.posts.length === 1
       && answered.phase === 'listening' && answered.listening,
@@ -237,6 +251,53 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     const cancelled = await state(page);
     chk(c.phase === 'counting' && cancelled.phase === 'listening' && cancelled.box === '' && cancelled.posts.length === 1,
       'H8 Cancel during a countdown puts the box back and sends nothing', JSON.stringify({ c: c.phase, after: cancelled.phase, box: cancelled.box, posts: cancelled.posts.length }));
+
+    // H18: typing during Talk.
+    await page.focus('#d-say');
+    await page.keyboard.type('typed by hand');
+    const h18a = await state(page);
+    await quiet(page, 6000);
+    const h18 = await state(page);
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; });
+    await page.click('#d-hftalk');
+    const h18c = await state(page);
+    chk(h18a.phase === 'typing' && h18.phase === 'typing' && h18.posts.length === 1 && h18c.phase === 'listening' && h18c.listening,
+      'H18 typing pauses Talk with no countdown and no send; Talk opens the mic again', JSON.stringify({ a: h18a.phase, after: h18.phase, posts: h18.posts.length, again: h18c.phase }));
+    // H19: nothing heard.
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'listening' }); window.kosmosVoiceEvent({ kind: 'error', reason: 'nothing-heard' }); });
+    const h19 = await page.evaluate(() => (document.getElementById('d-say-msg') || {}).textContent || '');
+    chk(!/Nothing was heard/.test(h19), 'H19 a nothing-heard from Talk\'s mic writes no spoken alert', JSON.stringify(h19));
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'stopped' }); });
+    await page.waitForTimeout(50);
+    // H20: an earlier page loaded above.
+    await page.evaluate(() => { window.__spoken = []; });
+    thread = [agentRow(-30, 'An old message from an earlier page.')].concat(thread);
+    await paint(page, thread);
+    const h20 = await state(page);
+    chk(!/earlier page/.test(h20.said) && h20.phase === 'listening', 'H20 an earlier page loaded above is not read aloud', JSON.stringify({ said: h20.said, phase: h20.phase }));
+    // H21: a reply-to is attached.
+    const h21set = await page.evaluate(() => { try { DM_REPLY['april'] = { at: '2026-12-21T20:01:00.000Z', name: 'April', text: 'Earlier work' }; return !!DM_REPLY['april']; } catch (e) { return String(e); } });
+    await page.evaluate(() => { if (VOICE.btn !== document.getElementById('d-mic')) hfListen(true); });
+    await hear(page, 'yes do that');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    const h21 = await state(page);
+    await page.click('#d-hfcancel');
+    await page.evaluate(() => { try { delete DM_REPLY['april']; } catch { /* kept */ } });
+    const h21c = await state(page);
+    chk(h21set === true && h21.phase === 'confirm' && h21.posts.length === 1 && h21c.phase === 'listening' && h21c.box === '',
+      'H21 with a reply-to attached, the countdown waits for the person\'s own Send', JSON.stringify({ set: h21set, phase: h21.phase, posts: h21.posts.length, after: h21c.phase, box: h21c.box }));
+    // H22: pointerdown on the mic.
+    const h22 = await page.evaluate(() => {
+      const before = window.__voice.filter((m) => m.op === 'start').length;
+      const m = document.getElementById('d-mic');
+      m.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, isPrimary: true }));
+      m.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, isPrimary: true }));
+      m.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      return { phase: HF.phase, listening: VOICE.btn === m, starts: window.__voice.filter((x) => x.op === 'start').length - before };
+    });
+    chk(h22.phase === 'off' && !h22.listening && h22.starts === 0, 'H22 a press on the mic during Talk ends Talk and opens no mic', JSON.stringify(h22));
+    await page.click('#d-hf');
 
     await page.click('#d-hfend');
     s = await state(page);
