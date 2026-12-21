@@ -44,7 +44,7 @@
  *       says who hears inside the dialog; P12 no bar, no audio; P13 a stop with no end still ends; P14 the composer
  *       fits a phone with the mic in it; P15 a cancel then a new start survives the old one's late events; P16 Escape
  *       on a phone says Finishing too; P17 a phone mic stops itself at 300 s; P18 the Mac bridge wins on any screen;
- *       P19 a stop before listening began keeps Finishing; P20 the Kosmos+ privacy line names its exceptions
+ *       P19 a stop before listening began keeps Finishing; P20 the Kosmos+ privacy box names talking to type on a phone, with no explainer list
  *   P4 (slice 3) read aloud is offered and speaks on a phone
  *   V1b in a browser (no bridge) the Name field fills its row exactly as with no wrapper: wrapping changes nothing
  *
@@ -954,7 +954,7 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     const priv = await phone.evaluate(() => (document.querySelector('.plus-privacy') || {}).textContent || '');
     const privItems = await phone.evaluate(() => document.querySelectorAll('.plus-privacy li').length);
     chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone', priv);
-    chk(!/exceptions|Daily report|community are public|before this update/.test(priv) && privItems === 0, 'P20 the Kosmos+ privacy box has no explainer list', priv);
+    chk(!/exceptions|Daily report|community are public|before this update|shows when it is listening/.test(priv) && privItems === 0, 'P20 the Kosmos+ privacy box has no explainer list', priv);
     // P15: a cancel and an immediate new start: the old recognizer's late 'aborted' and end do not end the new session.
     await phone.evaluate(() => { document.getElementById('d-mic').click(); });
     await phone.waitForFunction(() => VOICE.listening === true);
