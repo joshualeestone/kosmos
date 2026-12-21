@@ -28,3 +28,12 @@ Weakest premises:
   unannounced feature is told (Josh on #5711).
 - Both lines go to Windows: the marketplace default and the Kosmos+ line are shared code (engine and web/index.html).
   That is reasoned from the code, not measured on a Windows install.
+
+
+## 12:45 CST: line 2 held for 0.8.71
+
+#11625 missed the freeze: its 183-check Linux browser run went red on render-plus-signin-3478 at 12:30, and a fixed
+head needs a fresh run of about 70 minutes, past 14:00. Baron moved #11625 to 0.8.71 (fleetreleases m17475). So the
+"Kosmos+ teams say why" item is set to status held, since 0.8.71, and web/whats-new.json rebuilt with only line 1
+(mac 1, windows 1). Held rather than deleted, so Mona Lisa's words ship with #11625: when it merges, set the item back
+to pending. since 0.8.71 is a note for that person; the build chooses by status, not since.
