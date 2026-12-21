@@ -4467,6 +4467,9 @@ body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, 
 .presenting-mark { font: 600 12px/1 inherit; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
   background: #b4441f; color: #fff; margin-right: 8px; align-self: center; }
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* A finger's 44px: the mark is 27px tall, so its press area reaches past it (the #5206 way). */
+.presenting-mark { position: relative; }
+.presenting-mark::after { content: ''; position: absolute; inset: -9px -2px; }
 /* 🛑 A SWITCH HAS THREE STATES AND ONLY TWO OF THEM ARE POSITIONS. On, off,
    and NOT YET READ -- and every switch on this screen was born in the OFF
    position and corrected once its fetch answered. On a first paint where that
