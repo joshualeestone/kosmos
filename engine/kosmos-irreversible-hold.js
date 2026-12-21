@@ -220,7 +220,8 @@ function pushIsHeld(rest, dir, d) {
   const onDefault = () => DEFAULT_BRANCHES.has(currentBranch(dir, d));
   if (refspecs.length === 0) return onDefault();
   return refspecs.some((r) => {
-    const dest = r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '');
+    const ref = r.replace(/^\+/, '');
+    const dest = ref.slice(ref.lastIndexOf(':') + 1).replace(/^refs\/heads\//, '');   // src:dst names dst
     if (dest === 'HEAD' || dest === '@') return onDefault();
     return DEFAULT_BRANCHES.has(dest);
   });
