@@ -84,6 +84,9 @@ test('#11649: characters an address may hold, a punycode domain and a URL user n
   }
   // An empty user (the redis form) is still the user:password@ shape, so no letter of the password shows.
   assert.strictEqual(mask('redis://:hunterpw@redis.corp.com:6379'), 'redis://***:***@***:6379');
+  assert.strictEqual(mask('https://u:p@ss@corp.com/x'), 'https://***:***@***@***/x');
+  assert.strictEqual(mask('ftp://a:b@c.io@corp.com'), 'ftp://***:***@***@***');
+  assert.strictEqual(mask('https://u:p@my_corp.com/x'), 'https://***:***@***/x');
   // The host after user:password@ is hidden too: it is often the domain of an address beside it (review 3 of #11649).
   for (const s of ['https://jo:pw@corp.com,bob@corp.com', 'https://user:pass@corp.com bob@corp.com', 'postgres://admin:hunter2@db.corp.com/x',
     'https://u:p@ss@corp.com/x', 'ftp://a:b@c.io@corp.com', 'https://u:p@host.io/a/b@corp.com', 'https://u:p@my_corp.com/x',

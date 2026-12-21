@@ -4,6 +4,7 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 
 ## Built
 
+- The project join code field (`#pj-join-code`), the receiving end of the invite code already blurred.
 - One-time-code fields (`input[autocomplete="one-time-code"]`: newly `#acct-code`, `#stepup-code-in`, `#plus-si-code-in`
   and `#plus-si-company-second`; `#plus-si-second-in` and `#plus-si-enrol-code` were already listed by id) are blurred while Presenting is on; a browser-check arm, red without the selector.
 - The mask takes the characters an address may hold (ampersand, slash, equals, exclamation mark, hash, question mark, caret, braces, bar and tilde), a punycode last label (`xn--`, which
@@ -29,7 +30,8 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 
 That widening the name's characters masks nothing a person needs to read: code like `a=b@c.com` or a URL's
 `?x=y@z.org` now masks from further back (a long query can take the URL before it with it, for example
-`https:/***@***`, and an address in a URL's path can take the path's first letter). Shown on a shared screen, more hidden is the safe side. The rule that must hold, and is tested
+`https:/***@***`: an address in a URL's path or query hides the host and path before it, and code such as
+`a=b@c.com` or `a/b@c.com` loses its prefix; on a shared screen that is the safe side). Shown on a shared screen, more hidden is the safe side. The rule that must hold, and is tested
 case by case: nothing this branch changes shows a domain, user name or password the earlier mask hid (an address in a
 URL query, a bracketed link, a host:port, a user:password@host whose host is an address's domain, a database URL).
 Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw /, or user:password@

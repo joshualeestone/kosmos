@@ -68,6 +68,7 @@ function read() {
     edit: q('edit').firstChild.data,
     blur: getComputedStyle(q('key')).filter,
     hook: getComputedStyle(document.getElementById('pjs-hook-url')).filter,
+    join: getComputedStyle(document.getElementById('pj-join-code')).filter,
     dots: getComputedStyle(q('key')).webkitTextSecurity,
     mail: getComputedStyle(q('mail')).filter,
     otp: getComputedStyle(q('otp')).filter,
@@ -105,6 +106,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(on.ph === 'like j***@***', tag + ' a placeholder is masked', on.ph);
     say(/blur/.test(on.mail), tag + ' an email field is blurred', on.mail);
     say(/blur/.test(on.otp), tag + ' a one-time-code field is blurred (kosmos#11649: the step-up and account code fields)', on.otp);
+    say(/blur/.test(on.join), tag + ' the project join code field is blurred (kosmos#11649), as the invite code it receives is', on.join);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));
@@ -266,7 +268,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const off = await page.evaluate(read);
     say(!off.on && !off.mark && off.email === 'Runs on Work (pat@example.com)' && off.title === 'signed in as pat@example.com'
       && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none'
-      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none',
+      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none' && off.join === 'none',
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));
