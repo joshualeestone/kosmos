@@ -18,6 +18,9 @@ enum WidgetSnapshot {
     static let kind = "KosmosTeam"   // the widget's kind (KosmosWidget/KosmosWidget.swift), whose timeline a change reloads
     static let maxAgents = 12
     static let maxLine = 60
+    // The widget says when the app last read the board ("As of"), so a team that has not changed is still written again
+    // once it is this old, and the time it shows is never older than this while the app is reading.
+    static let refreshAfter: TimeInterval = 15 * 60
 
     struct Row: Codable, Equatable { let n: String; let s: String; let l: String }
     struct Payload: Codable, Equatable { let v: Int; let at: Double; let waiting: Int; let agents: [Row] }
@@ -61,12 +64,12 @@ enum WidgetSnapshot {
         return (try? e.encode(p)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    // Whether the team kept now shows what `p` would: the same count and agents. The time alone changing is not a change,
-    // so a quiet board does not rewrite the keychain on every read. Compared with the kept item, not a copy in memory, so
-    // an item something else deleted (a Sign out, PushNotificationManager.take) is written again on the next read.
+    // Whether the team kept already shows what `p` would: the same count and agents, written less than `refreshAfter`
+    // before `p`. Compared with the kept item, not a copy in memory, so an item something else deleted (a Sign out,
+    // PushNotificationManager.take) is written again on the next read.
     static func same(_ p: Payload, asKept text: String?) -> Bool {
         guard let text, let kept = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)) else { return false }
-        return kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents
+        return kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at - kept.at < refreshAfter
     }
 
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and

@@ -10,7 +10,10 @@ enum TeamWidget {
     static let kind = "KosmosTeam"   // WidgetSnapshot.kind: the app reloads this timeline by it
     static let version = 1
     static let shownInSmall = 4    // portraits in the small widget
-    static let shownInMedium = 4   // rows in the medium widget
+    static let shownInMedium = 3   // rows in the medium widget: two lines each, so a fourth would not fit its height
+    // The app rewrites the team at least every 15 minutes while it reads the board (WidgetSnapshot.refreshAfter). Older
+    // than this, the app has not read it for a while, and the widget says how old it is instead of passing it off as now.
+    static let oldAfter: TimeInterval = 60 * 60
 
     struct Row: Decodable, Equatable { let n: String; let s: String; let l: String }
     struct Team: Decodable, Equatable { let v: Int; let at: Double; let waiting: Int; let agents: [Row] }
@@ -46,6 +49,10 @@ enum TeamWidget {
     // The words under the big number. The number itself is the count; these say what it counts.
     static func countWords(_ waiting: Int) -> String {
         waiting == 0 ? "Nothing waiting for you" : "waiting for you"
+    }
+
+    static func isOld(_ team: Team, now: Date) -> Bool {
+        now.timeIntervalSince1970 - team.at > oldAfter
     }
 
     // The status a person hears from VoiceOver for one agent.

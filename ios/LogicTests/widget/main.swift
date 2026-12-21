@@ -61,11 +61,16 @@ check(later != text && TeamWidget.shown(later) == .signedOut, "another version o
 
 // Written again only when what the widget shows changed: the time alone is not a change; a count, an agent or an
 // unreadable or missing kept item is.
-let later2 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_800_000_000))
-check(WidgetSnapshot.same(later2, asKept: text), "the same team at a later time is not rewritten")
+let later2 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_700_000_000 + 14 * 60))
+check(WidgetSnapshot.same(later2, asKept: text), "the same team 14 minutes later is not rewritten")
+let later3 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_700_000_000 + 15 * 60))
+check(!WidgetSnapshot.same(later3, asKept: text), "CONTROL: the same team 15 minutes later is rewritten, so its time stays current")
 check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: board, waiting: 9, at: Date()), asKept: text), "CONTROL: another count is rewritten")
 check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: Array(board.dropLast()), waiting: nil, at: Date()), asKept: text), "one agent fewer is rewritten")
 check(!WidgetSnapshot.same(p, asKept: nil) && !WidgetSnapshot.same(p, asKept: "x"), "nothing kept, or an unreadable item, is written")
+check(!TeamWidget.isOld(TeamWidget.Team(v: 1, at: 1000, waiting: 1, agents: []), now: Date(timeIntervalSince1970: 1000 + 3600)), "a team an hour old is not old yet")
+check(TeamWidget.isOld(TeamWidget.Team(v: 1, at: 1000, waiting: 1, agents: []), now: Date(timeIntervalSince1970: 1000 + 3601)), "CONTROL: past an hour it is old")
+check(TeamWidget.oldAfter > WidgetSnapshot.refreshAfter, "a team the app is reading is rewritten before it can turn old")
 
 // The widget's own rules.
 check(TeamWidget.status("you") == .you && TeamWidget.status("working") == .working, "the widget reads both coloured statuses")
