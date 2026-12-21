@@ -21,7 +21,8 @@ call on PR #11653: a sign on the phone that shows the state and cannot be presse
   - The kremote comment that says the phone shows Presenting only in Settings is updated.
 - `docs/browser-checks/render-presenting-11643.js`: one arm at the END of the arm list (Kitty's follow-ups add arms
   before it), on a 390 phone remote: the sign shows while on, reads "Presenting is on", is not focusable and is
-  not a button or link (no role, no aria-label), and the mark is hidden at the same moment; turning Presenting off hides it again. Controls: a
+  not a button or link (no role, no aria-label), has the mark's computed red, ink, type, padding and shape (the look is
+  copied by hand, so this is what keeps the two in step), and the mark is hidden at the same moment; turning Presenting off hides it again. Controls: a
   Kosmos+ remote (kremote) at 1280, a narrow kremote window with no touch, and a local board at 1280 keep the mark and
   show no sign while on. A phone held sideways (844x390, touch; Chromium, which emulates a mobile viewport) shows the
   sign, as the media block's landscape half says.
