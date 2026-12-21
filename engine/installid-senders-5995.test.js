@@ -83,6 +83,7 @@ const HOLD_PROFILE_COPY = Object.freeze({
   'tools/capture-agent-card.js': 'blanks it when a card is captured as a fixture',
 });
 const NAME_ID_FILE = Object.freeze({
+  'engine/irreversiblehold-setting.js': 'kosmos#11627: only asks whether the file exists, as a mark of an earlier run; never reads the id',
   'engine/ping.js': 'keeps the id there',
   'install/setup.sh': 'a comment: the files an uninstall leaves in place',
   'tools/test-install.sh': 'a comment about what a test install writes',
