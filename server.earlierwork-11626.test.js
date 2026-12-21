@@ -187,3 +187,19 @@ test('a burst of hand-outs: looks run one at a time, at most four in the queue; 
     assert.equal(c2.lines.length, 2, 'after the burst drained, a hand-out got no earlier-work line');
   } finally { c2.restore(); }
 });
+
+test('the async path (deliverAsync, as task creation and a new part use): one look, through the same deliver, answer unchanged', async () => {
+  const s = setup('ewada8', 'Compare the shipping rates');
+  put(s.folder, 'shipping rates compared.md');
+  const real = chat.deliverAsync;
+  const lines = [];
+  chat.deliverAsync = async (who, line) => { lines.push({ who, line }); return { state: chat.DELIVERY.PLACED, because: null }; };
+  try {
+    const g = await givePart(s.pid, s.n, 1, 'ewada8', { screen: true, roster: s.board.agents, asyncDelivery: true });
+    assert.equal(g.ok, true, g.because);
+    assert.equal(g.heard && g.heard.state, chat.DELIVERY.PLACED, 'the awaited hand-out answer changed');
+    await idle();
+    assert.equal(lines.length, 2, 'expected the hand-out and one earlier-work line through deliverAsync: ' + JSON.stringify(lines));
+    assert.ok(lines[1].line.startsWith(EW) && lines[1].line.includes('shipping rates compared.md'), lines[1].line);
+  } finally { chat.deliverAsync = real; s.board.restore(); }
+});
