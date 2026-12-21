@@ -37,16 +37,51 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
      they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
    Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
-/* The text with every quoted span (even one across several lines) blanked to x, newlines kept, except a quoted word
-   right after << (<<'EOF' names a heredoc). Lines stay aligned with the original, so heredocs are found line by line
-   without ever reading a quoted message as code. */
-function maskQuotes(text) {
-  return text.replace(/(?<!<<-?\s*\\?)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, (q) => q.replace(/[^\n]/g, 'x'));
+/* One pass over the lines the way the shell reads them: quotes are tracked across lines, a # at the start of a word
+   ends the line (a comment), the quoted word after << names a heredoc and is kept whole, and a heredoc's body is
+   skipped (or kept, when the heredoc is fed to a shell). Returns the kept lines with comments removed; a quote mark in
+   a comment or a heredoc body never opens a quote. */
+function shellLines(joined) {
+  const kept = [];
+  const until = [];
+  let script = false;
+  let q = null;   // the quote mark open at the end of the previous line, if any
+  for (const line of joined.split(/\r?\n/)) {
+    if (until.length && q === null) {
+      if (line.trim() === until[0]) { until.shift(); if (!until.length) script = false; continue; }
+      if (!script) continue;
+    }
+    let code = '';
+    let masked = '';   // code with quoted text blanked, for finding heredocs
+    for (let i = 0; i < line.length; i += 1) {
+      const c = line[i];
+      if (q) {
+        code += c; masked += 'x';
+        if (c === '\\' && q === '"' && i + 1 < line.length) { code += line[i + 1]; masked += 'x'; i += 1; }
+        else if (c === q) q = null;
+        continue;
+      }
+      if (c === '#' && (i === 0 || /[\s;&|()]/.test(line[i - 1]))) break;
+      if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<' && line[i - 1] !== '<') {
+        const m = /^<<-?\s*\\?(?:'[^']*'|"[^"]*"|[A-Za-z_][\w.-]*)/.exec(line.slice(i));
+        if (m) { code += m[0]; masked += m[0]; i += m[0].length - 1; continue; }
+      }
+      if (c === '\\' && i + 1 < line.length) { code += c + line[i + 1]; masked += c + line[i + 1]; i += 1; continue; }
+      if (c === "'" || c === '"') { q = c; code += c; masked += 'x'; continue; }
+      code += c; masked += c;
+    }
+    kept.push(code);
+    if (q === null) {
+      const words = heredocWords(masked);
+      if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(masked); }
+    }
+  }
+  return kept.join('\n');
 }
 
-/* The heredoc words a line opens, in order, read from its masked form: not in comments or ((...)) arithmetic. */
+/* The heredoc words a line opens, in order, read from its quote-blanked form: not in ((...)) arithmetic. */
 function heredocWords(maskedLine) {
-  const visible = maskedLine.replace(/\$?\(\([^)]*\)\)/g, ' ').replace(/(^|\s)#.*$/, ' ');
+  const visible = maskedLine.replace(/\$?\(\([^)]*\)\)/g, ' ');
   return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*\\?['"]?([A-Za-z_][A-Za-z0-9_.-]*)['"]?/g)].map((m) => m[1]);
 }
 
@@ -58,24 +93,7 @@ const SHELL_HEREDOC = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)(?:\s+-[A-Za-
 const MAX_DEPTH = 4;   // scripts inside scripts are read this many levels deep
 
 function commandText(command, depth = 0) {
-  const joined = String(command).replace(/\\\r?\n/g, ' ');
-  const lines = joined.split(/\r?\n/);
-  const masked = maskQuotes(joined).split(/\r?\n/);
-  const kept = [];
-  const until = [];
-  let script = false;
-  for (let li = 0; li < lines.length; li += 1) {
-    const line = lines[li];
-    if (until.length) {
-      if (line.trim() === until[0]) { until.shift(); if (!until.length) script = false; continue; }
-      if (script) kept.push(line);
-      continue;
-    }
-    kept.push(line);
-    const words = heredocWords(masked[li] || '');
-    if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(masked[li] || ''); }
-  }
-  let text = kept.join('\n');
+  const text = shellLines(String(command).replace(/\\\r?\n/g, ' '));
   const inner = [];
   for (const m of text.matchAll(SHELL_SCRIPT)) inner.push(m[2] !== undefined ? m[2] : m[3].replace(/\\(.)/g, '$1'));
   // The shell runs $(...), `...`, <(...) and >(...) everywhere but inside single quotes.
@@ -202,16 +220,15 @@ function vercelHeld(args) {
 }
 
 const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
-// npm, yarn and pnpm verbs that only name a word (a script, a help page, a field) and publish nothing.
-const READ_VERBS = new Set(['run', 'run-script', 'help', 'view', 'info', 'show', 'docs', 'search', 'why', 'ls', 'list',
-  'install', 'i', 'add', 'remove', 'uninstall', 'config', 'outdated', 'update', 'exec', 'dlx']);
-/* Held when publish or unpublish is a plain word anywhere: a global option's value before it (--registry <url>,
-   --otp <code>) cannot hide the verb. Not held for --dry-run, or under a verb that only names the word. */
+// Options npm, yarn and pnpm take with a value before the verb, so the value is not read as the verb.
+const PACKAGE_VALUE_OPTS = ['-w', '--workspace', '--filter', '-F', '-C', '--dir', '--prefix', '--registry', '--otp',
+  '--tag', '--access', '--cwd', '--userconfig', '--cache'];
+/* Held when the verb is publish or unpublish (yarn 2+: yarn npm publish), not for --dry-run. */
 function packageHeld(p, args) {
   if (args.includes('--dry-run')) return false;
-  const pos = positional(args, ['-w', '--workspace', '--filter', '-F', '-C', '--dir', '--prefix']);
-  if (READ_VERBS.has(pos[0])) return false;
-  return pos.some((a) => PUBLISH_VERBS.has(a));
+  const pos = positional(args, PACKAGE_VALUE_OPTS);
+  if (p === 'yarn' && pos[0] === 'npm') return PUBLISH_VERBS.has(pos[1]);
+  return PUBLISH_VERBS.has(pos[0]);
 }
 
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
@@ -220,7 +237,7 @@ function heldBecause(command, cwd, deps = {}) {
   const d = { exec: deps.exec || execFileSync };
   const path = require('node:path');
   try {
-    let here = cwd || '.';
+    let here = cwd || null;   // no folder given: a bare push is not judged
     for (const piece of pieces(command)) {
       const w = words(piece);
       if (!w.length) continue;
