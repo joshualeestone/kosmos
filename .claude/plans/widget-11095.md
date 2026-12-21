@@ -1,0 +1,36 @@
+# widget-11095: the iPhone Home Screen Team widget (kosmos#11095)
+
+## Decision (Mona Lisa, 2026-12-21, under the no-parking ruling)
+
+Build the Team dashboard widget first, small and medium, as drawn in the 12-14 mock-ups. Large and the
+tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-21).
+
+- Read-only: a tap opens Kosmos; nothing is answered from the Home Screen.
+- Rejected for now: the inbox widget (answering from the Home Screen needs interactive intents and an
+  answer path outside the app's sign-in), and building both at once.
+- Weakest premise: that the widget can read the app's state without a second sign-in. Resolved by the
+  design below (the shared keychain group the notice extension already uses).
+
+## Design
+
+- The app writes a small JSON team (`WidgetSnapshot`, version 1) into the shared keychain group on every
+  board read, through a closure hook `BoardClient.teamShown` set at launch (a closure so the 18 logic test
+  runners that compile BoardClient.swift need no new file). Written only when the count or agents changed.
+- Forgotten on: a board forget with clearIcon (another account or computer), a Sign out
+  (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install (FreshInstall items).
+- New target KosmosWidget (`<bundle>.widget`), embedded beside KosmosNotice, deployment 16.0,
+  containerBackground on 17+. No App Group: a keychain group with the team prefix needs no portal capability.
+- Pictures are initials circles in v1 (a keychain item is no place for images). Portraits are a follow-up.
+- Signing: `KOSMOS_IOS_WIDGET_PROFILE` (archive.sh, export-options.sh), adopt-archive.sh signs the widget
+  and sets its KosmosSharedKeychainGroup, check-ipa-entitlements.sh refuses a store build whose widget is
+  missing, development-signed, misnamed or without the group. PigeonPete registers the App ID and the
+  "Kosmos Widget App Store" profile when this PR is near green (m17587).
+
+## Checks
+
+- `ios/LogicTests/run-widget.sh` (writer with reader), CI step "Widget logic tests".
+- `ios/tools/test-check-ipa-entitlements.sh`, `ios/tools/test-archive-config.sh`.
+- `ios.fresh-install-9471.test.js`, `ios.privacy-manifest-7352.test.js` updated for the third item and target.
+- CI archive step asserts `KosmosWidget.appex` carries `io.kosmos.app.widget`.
+- Not seen yet: the widget on a real phone. No simulator on the fleet Mac while Josh is active; seen on the
+  first TestFlight build that carries it.
