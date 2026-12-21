@@ -38,6 +38,9 @@
  *       with the mic closed) (review 3)
  *   H24 no 'stopped' after the stop: the words still go after the 2.5 s wait (review 3)
  *   H25 a permission answered after an unsure send, or while typing, sends nothing by itself (review 3 BLOCKER)
+ *   H26 a choice card with no request id is still asked aloud and answered by a click, with the mic closed (review 4)
+ *   H27 a thread repaint during the countdown keeps its number ("Sending in 2", never "undefined") (review 4)
+ *   H28 Enter in an empty box during Talk is left to the page: no "Not sent" (review 4)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -353,6 +356,36 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
         'H25 a permission answered after ' + (was === 'unsure' ? 'an unsure send' : 'typing') + ' sends nothing by itself', JSON.stringify({ r, phase: after.phase, posts: after.posts.length }));
       await page.evaluate(() => { HF.lastSent = ''; document.getElementById('d-say').value = ''; });
     }
+
+    // H26: a card with no request id.
+    await page.evaluate(() => { if (VOICE.btn !== document.getElementById('d-mic')) hfListen(true); window.__spoken = []; });
+    const h26 = await page.evaluate(() => {
+      DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Staging' }, { n: 2, label: 'Production' }], asked: 'Which one?', head: 'Which one?', request: null, gen: 101 };
+      hfFollow();
+      const r = { phase: HF.phase, listening: VOICE.btn === document.getElementById('d-mic') };
+      window.__endReading();
+      r.held = HF.phase; r.heldListening = VOICE.btn === document.getElementById('d-mic');
+      DM_CHOICES = null; hfFollow();
+      r.after = HF.phase;
+      return r;
+    });
+    const h26said = (await state(page)).said;
+    chk(h26.phase === 'ask' && !h26.listening && h26.held === 'ask' && !h26.heldListening && h26.after === 'listening' && /April is asking\. Which one\? Answer with a click/.test(h26said),
+      'H26 a choice card with no request id is asked aloud and answered by a click', JSON.stringify({ h26, said: h26said }));
+    // H27: a repaint during the countdown.
+    await hear(page, 'count me down');
+    await quiet(page, 1600);
+    await paint(page, thread);
+    const h27 = await state(page);
+    chk(h27.phase === 'counting' && h27.line === 'Sending in 2', 'H27 a repaint during the countdown keeps its number', JSON.stringify({ phase: h27.phase, line: h27.line }));
+    await page.click('#d-hfcancel');
+    // H28: Enter in an empty box.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; });
+    await page.focus('#d-say');
+    await page.keyboard.press('Enter');
+    await quiet(page, 300);
+    const h28 = await state(page);
+    chk(h28.phase !== 'notsent' && h28.phase !== 'sending', 'H28 Enter in an empty box is left to the page, no Not sent', JSON.stringify({ phase: h28.phase }));
 
     await page.click('#d-hfend');
     s = await state(page);
