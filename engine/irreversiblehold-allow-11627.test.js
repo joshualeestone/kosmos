@@ -1,0 +1,89 @@
+'use strict';
+/**
+ * kosmos#11627 slice 2: Allow once. The person allows one held command, for one agent, once
+ * (engine/irreversiblehold-grants.js); the hook (engine/kosmos-irreversible-hold.js) uses the grant up.
+ * The board route that writes a grant is pinned in server.irreversible-allow-11627.test.js.
+ *
+ *   node --test engine/irreversiblehold-allow-11627.test.js
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-11627allow-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+const grants = require('./irreversiblehold-grants');
+const hold = require('./kosmos-irreversible-hold');
+const sendertoken = require('./sendertoken');
+test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
+
+const PUSH = 'git push origin main';
+const file = () => path.join(SANDBOX, 'g-' + Math.random().toString(36).slice(2) + '.json');
+
+test('#11627 a grant lets exactly that command through for that agent, once', () => {
+  const f = file();
+  assert.equal(grants.grant('Leo', PUSH, { file: f, now: 1000 }).ok, true);
+  assert.equal(grants.take('Mona', PUSH, { file: f, now: 2000 }), false, 'another agent used the grant');
+  assert.equal(grants.take('Leo', 'git push origin master', { file: f, now: 2000 }), false, 'another command used the grant');
+  assert.equal(grants.take('Leo', '  git   push origin \\\nmain ', { file: f, now: 2000 }), true, 'the same command, spaced differently, did not match');
+  assert.equal(grants.take('Leo', PUSH, { file: f, now: 3000 }), false, 'the grant was used twice');
+});
+
+test('#11627 a grant runs out after ten minutes', () => {
+  const f = file();
+  grants.grant('Leo', PUSH, { file: f, now: 0 });
+  assert.equal(grants.take('Leo', PUSH, { file: f, now: grants.TTL_MS + 1 }), false);
+  grants.grant('Leo', PUSH, { file: f, now: 0 });
+  assert.equal(grants.take('Leo', PUSH, { file: f, now: grants.TTL_MS - 1 }), true, 'CONTROL: a grant inside its time works');
+});
+
+test('#11627 a bad grant is refused, and an unreadable file grants nothing', () => {
+  const f = file();
+  assert.equal(grants.grant('', PUSH, { file: f }).ok, false);
+  assert.equal(grants.grant('Leo', '   ', { file: f }).ok, false);
+  assert.equal(grants.grant('Leo', 'x'.repeat(9000), { file: f }).ok, false);
+  fs.writeFileSync(f, 'not json');
+  assert.equal(grants.take('Leo', PUSH, { file: f }), false);
+});
+
+test('#11627 the hook asks for the grant only for a held command, and lets it through only when one is used up', () => {
+  const asked = [];
+  const yes = (c) => { asked.push(c); return true; };
+  const no = (c) => { asked.push(c); return false; };
+  const input = (command) => ({ tool_name: 'Bash', tool_input: { command }, cwd: '/tmp' });
+  assert.equal(hold.answer(input(PUSH), { allowOnce: yes }), null, 'a used grant did not let the command through');
+  const denied = hold.answer(input(PUSH), { allowOnce: no });
+  assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny', 'CONTROL: no grant, still held');
+  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /needs_you/);
+  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /allow it once/);
+  asked.length = 0;
+  assert.equal(hold.answer(input('git status'), { allowOnce: yes }), null);
+  assert.deepEqual(asked, [], 'a grant was spent on a command the hold does not hold');
+});
+
+const SCRIPT = path.join(__dirname, 'kosmos-irreversible-hold.js');
+function runHook(command, env) {
+  const r = spawnSync(process.execPath, [SCRIPT], {
+    input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: '/tmp' }),
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0);
+  return r.stdout;
+}
+
+test('#11627 the real hook finds its own agent from its Kosmos token and uses that agent\'s grant only', () => {
+  const leo = sendertoken.mint('Leo');
+  const mona = sendertoken.mint('Mona');
+  assert.ok(leo.ok && mona.ok);
+  assert.match(runHook(PUSH, { KOSMOS_AGENT_TOKEN: leo.token }), /"deny"/, 'CONTROL: no grant yet, held');
+  assert.equal(grants.grant('Leo', PUSH).ok, true);
+  assert.match(runHook(PUSH, { KOSMOS_AGENT_TOKEN: mona.token }), /"deny"/, 'Mona used Leo\'s grant');
+  assert.match(runHook(PUSH, { KOSMOS_AGENT_TOKEN: '' }), /"deny"/, 'a hook with no token used a grant');
+  assert.equal(runHook(PUSH, { KOSMOS_AGENT_TOKEN: leo.token }), '', 'Leo\'s grant did not let his command through');
+  assert.match(runHook(PUSH, { KOSMOS_AGENT_TOKEN: leo.token }), /"deny"/, 'the grant let the command through twice');
+});

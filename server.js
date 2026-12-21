@@ -11526,6 +11526,18 @@ const server = http.createServer(async (req, res) => {
      conversation in front of the person, so a replied push waiting on it (phonenotify.macShown) is not sent to the phone.
      The page's only: a request carrying an agent token is refused, so an agent cannot quiet the person's phone. Body
      { session }. 204 whether or not a push was waiting: the page does not need to know. */
+  /* kosmos#11627 slice 2: the person allows one held command once (engine/irreversiblehold-grants.js). The page's own
+     request only, like mac-notice above: a request carrying an agent token, or not from the page, is refused, so an agent
+     does not allow its own command by an ordinary request. Body { agent, command }; answers { until }. */
+  if (pathname === '/api/irreversible-allow' && req.method === 'POST') {
+    if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the person, in Kosmos, can allow a held command' }); return; }
+    let body;
+    try { body = JSON.parse((await readBody(req, 16384)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
+    const r = require('./engine/irreversiblehold-grants').grant(body && body.agent, body && body.command);
+    if (!r.ok) { sendJson(res, 400, { error: r.because }); return; }
+    sendJson(res, 200, { until: r.until });
+    return;
+  }
   if (pathname === '/api/mac-notice/shown' && req.method === 'POST') {
     if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the Kosmos app on a Mac says what it showed' }); return; }
     let body;
