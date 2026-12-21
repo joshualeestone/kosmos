@@ -299,8 +299,11 @@ function answer(input, deps) {
   const what = heldBecause(command, typeof input.cwd === 'string' ? input.cwd : null, deps);
   if (!what) return null;
   // kosmos#11627 slice 2: a grant the person made in Kosmos for exactly this command lets it through, once.
-  if (deps && typeof deps.allowOnce === 'function' && deps.allowOnce(command)) return null;
-  if (deps && typeof deps.onHeld === 'function') deps.onHeld(command);
+  // A throw in either step counts as no grant and nothing noted: a held command always ends in the refusal.
+  let allowed = false;
+  try { allowed = Boolean(deps && typeof deps.allowOnce === 'function' && deps.allowOnce(command)); } catch { allowed = false; }
+  if (allowed) return null;
+  try { if (deps && typeof deps.onHeld === 'function') deps.onHeld(command); } catch { /* the board shows no Allow once */ }
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REASON } };
 }
 
@@ -309,7 +312,9 @@ function answer(input, deps) {
 function ownAgent(env) {
   try {
     const r = require('./sendertoken').resolveName(env && env.KOSMOS_AGENT_TOKEN);
-    return r && r.ok && !r.twins && typeof r.name === 'string' && r.name ? r.name : null;
+    // The name the token carries, or for an older token minted without one its key (the same store key the board files under).
+    const who = r && r.ok && !r.twins ? (r.name || r.key) : null;
+    return typeof who === 'string' && who ? who : null;
   } catch {
     return null;
   }

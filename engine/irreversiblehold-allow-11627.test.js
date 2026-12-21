@@ -194,3 +194,13 @@ test('#11627 an unreadable grant file is removed, not kept forever', () => {
   assert.ok(!fs.readdirSync(f).includes('a'.repeat(64) + '.json'), 'the unreadable grant file stayed');
   assert.equal(fs.readdirSync(f).length, 1, 'CONTROL: the new grant is there');
 });
+
+test('#11627 a throw in the grant or the note still ends in the refusal', () => {
+  const input = { tool_name: 'Bash', tool_input: { command: PUSH }, cwd: '/tmp' };
+  const boom = () => { throw new Error('store broken'); };
+  const r1 = hold.answer(input, { allowOnce: boom, onHeld: () => {} });
+  assert.equal(r1 && r1.hookSpecificOutput.permissionDecision, 'deny', 'a throwing grant check let the held command run');
+  const r2 = hold.answer(input, { allowOnce: () => false, onHeld: boom });
+  assert.equal(r2 && r2.hookSpecificOutput.permissionDecision, 'deny', 'a throwing note let the held command run');
+  assert.equal(hold.answer(input, { allowOnce: () => true, onHeld: boom }), null, 'CONTROL: a real grant still lets it through');
+});
