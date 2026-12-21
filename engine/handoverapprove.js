@@ -49,8 +49,9 @@ function entryOf(x, org) {
 }
 
 /**
- * The hand-overs waiting for an admin in `org`, as `{ ok: true, list }`, or `{ ok: false, because }` when Kosmos+ could
- * not be asked. A 404 (the hand-over switch is off there) is an empty list, not a failure: nothing waits.
+ * The hand-overs waiting for an admin in `org`, as `{ ok: true, list }` (at most MAX), or `{ ok: false, because }` when
+ * Kosmos+ could not be asked or its answer cannot be trusted: no list in it, rows none of which can be read (a row for
+ * another company counts as unreadable), or two rows for one hand-over that differ in anything shown. A 404 (the hand-over switch is off there) is an empty list, not a failure: nothing waits.
  * The 404 is read from the refusal the tunnel prints (kosmos#5744); the tunnel ships in the same app as this board, so
  * it always prints one. A tunnel that printed none would make every read here a failure, said once a minute.
  */
@@ -71,11 +72,16 @@ async function pending({ org, send } = {}) {
     if (!e) continue;
     // Two readable rows for one hand-over that differ: Kosmos+ contradicts itself, so nothing it listed is shown.
     // Every row is read for this, the ones past the MAX shown included.
-    if (byId.has(e.id)) { if (!same(byId.get(e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
+    if (byId.has(e.id)) { if (!sameRow(byId.get(e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
     byId.set(e.id, e);
   }
   if (raw.length > 0 && byId.size === 0) return { ok: false, because: SAY.notRead };
   return { ok: true, list: [...byId.values()].slice(0, MAX) };
+}
+
+/* Two rows the screen would show identically: the same hand-over, people, emails, agents and time. */
+function sameRow(a, b) {
+  return same(a, b) && a.fromEmail === b.fromEmail && a.toEmail === b.toEmail && a.createdAt === b.createdAt;
 }
 
 /* Same hand-over, same people, same agents in the same order. */
@@ -87,7 +93,8 @@ function same(a, b) {
 
 /**
  * Approve `shown` ({ id, from, to, agents } as the screen showed it) in `org`. `signing` is adminkey.signingOpts(org);
- * `appDir`, when given, is whose bin/kosmos-se signs; when not, signing's own appDir (if any) is used. Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
+ * `appDir`, when given, is whose bin/kosmos-se signs; when not, signing's own appDir (if any) is used.
+ * Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
  */
 async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   if (!signing) return { ok: false, because: SAY.noKey };

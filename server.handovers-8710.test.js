@@ -101,7 +101,9 @@ test('#11632: an approval with an empty id still holds the one slot', async (t) 
   assert.match(second.json.because || '', /already under way/);
   assert.equal(calls, 1, 'a second approval started while one with an empty id was out');
   release();
-  await first;
+  const done = await first;
+  assert.equal(done.status, 409);
+  assert.equal(done.json.because, ha.SAY.gone);
 });
 
 test('#8710 5b: one approval at a time on this computer, so Touch ID never asks twice', async (t) => {
