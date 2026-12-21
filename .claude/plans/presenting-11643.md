@@ -11,7 +11,8 @@ writers would be per-screen. One layer at the page instead:
 1. **Pattern mask on what is shown.** A MutationObserver on the body masks, in text nodes and in the title, aria-label,
    aria-description and alt attributes:
    - email addresses: `name@domain.tld` becomes `n***@***`;
-   - dollar figures: `$12.40`, `$1,200`, `$0.0041` become `$**`.
+   - dollar figures: `$12.40`, `$1,200`, `$0.0041`, `$.50` become `$**`.
+   Names and domains in any script are matched (`jürgen@example.com` becomes `j***@***`, review round 5).
    The original is kept beside the node (a Map) and put back when Presenting goes off; a node that leaves the page
    gets its original back at once and is forgotten, so a node the board keeps and re-attaches comes back real and is
    masked again (review round 2). The patterns are bounded to email's own limits, so a long text cannot make them slow.
@@ -70,14 +71,23 @@ a key an agent prints in a chat is NOT (no pattern knows it), and the help line 
 - other currencies (12 EUR, a pound sign);
 - a mailto: link's address in a browser's status line on hover (the Mac app has no status line);
 - an email in an input's value outside the CSS list, and the window title;
-- text selected on screen and copied: it copies what is shown, masked.
+- text selected on screen and copied: it copies what is shown, masked (so does a copy button that selects the text
+  rather than using the clipboard API);
+- reads other than the wrapped ones (a text node's `.data` and `nodeValue`, an attribute node's `.value`, an option's
+  `.text`, a selection, `innerText`) give the masked text. Nothing on the page reads one of them to write back or send
+  (review round 5 measured it); a future writer that did would leave text masked for good.
+
+A code is hidden from the presenter too: comparing a device code during a demo means turning Presenting off for that
+moment. The help line says "Turns off when Kosmos quits" (Mona's words): true of the Mac app; in a plain browser that
+restores its tabs it may come back on, which the code comment says.
 
 ## Weakest premise
 
 That wrapping `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and `getAttribute` is safe for the whole page while Presenting is
 on. The wrap exists only while it is on and writes nothing; the browser check times 5000 reads over 3000 masked rows
 and 200 innerHTML reads of the whole 3000-row list: measured 2 ms and 150 to 310 ms (1.5 ms a read at worst),
-bounded at 500 ms and 3 s. The observer's clean-up of nodes gone from the page runs only for a batch that removed
+bounded at 500 ms and 3 s. At the usual board size (about 200 masked strings, where a read scans the maps), 2000
+polls of a row and of the whole list took 105 to 225 ms (about 0.1 ms a poll), bounded at 3 s (review round 5). The observer's clean-up of nodes gone from the page runs only for a batch that removed
 something (review round 4). A read that WANTS what the screen shows must use a
 text node's `.data`, `innerText` or an attribute node's `.value` (the browser check does). If a page-wide
 wrap turns out to cost too much on a busy board, the fallback is to mark the 14 guarded writers instead.

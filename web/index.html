@@ -4461,7 +4461,9 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 .toggle.on { background: #2f7d5a; }
 .toggle.on i { transform: translateX(18px); }
 /* kosmos#11643: Presenting. The places that hold a code or a key (no pattern can know them) are shown blurred; they
-   still work, and a copy button still copies the real value. Drawn as dots AND blurred: a blur alone on large digits
+   still work, and a copy button that copies its value through the clipboard API copies the real one (one that selects
+   what is on screen copies what is shown). A code is hidden from the presenter too: comparing a device code during a
+   demo means turning Presenting off for that moment. Drawn as dots AND blurred: a blur alone on large digits
    can stay legible. One list, here; the pattern mask is presentingMask(). */
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
@@ -107926,7 +107928,10 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    text on screen and copying it copies what is shown, masked; a mailto: link's address in the browser's status line on
    hover (the Mac app has none). Code in a chat can lose words too: "@app.route" shows as "@***", "$1" as
    "$**" (on screen only). A future observer that rewrites a masked attribute from its own data would fight the mask:
-   none on the page does today (their attribute filters are hidden, class, style, disabled and data-theme).
+   none on the page does today (their attribute filters are hidden, class, style, disabled, data-theme, data-dot and
+   data-needs). Reads NOT given the real text: a text node's .data and nodeValue, an attribute node's .value, an
+   option's .text, a selection's toString() and innerText. Nothing on the page reads one of those to write it back or
+   send it (measured at #11643); a writer that does would leave text masked for good, or send masked text.
    Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off (the Mac app makes a fresh web view each
    launch and restores no session, native-app/main.swift). It is per window: a second browser window of the board
    starts off, and a browser that restores its tabs may bring it back on. */
@@ -107937,10 +107942,10 @@ function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
   return s
-    .replace(/[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, (m) => m[0] + '***@***')
+    .replace(/[\p{L}\p{N}._%+'-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.\p{L}{2,24}/gu, (m) => [...m][0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text).
-    .replace(/(^|[^A-Za-z0-9._%+*-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, '$1@***')
-    .replace(/\$\s?\d[\d,]{0,24}(?:\.\d{1,12})?/g, '$**');
+    .replace(/(^|[^\p{L}\p{N}._%+'*-])@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.\p{L}{2,24}/gu, '$1@***')
+    .replace(/\$\s?(?:\d[\d,]{0,24}(?:\.\d{1,12})?|\.\d{1,12})/g, '$**');
 }
 let PRESENTING_ON = false;
 let PRESENTING_WATCH = null;

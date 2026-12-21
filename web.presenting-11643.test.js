@@ -37,6 +37,12 @@ test('#11643: an apostrophe in the name is part of the address', () => {
   assert.equal(mask("o'brien@example.com"), 'o***@***');
 });
 
+test('#11643: a name or domain outside ASCII is masked whole, and so is a figure under a dollar', () => {
+  assert.equal(mask('jürgen@example.com'), 'j***@***');
+  assert.equal(mask('mail émilie@exämple.de now'), 'mail é***@*** now');
+  assert.equal(mask('only $.50 left'), 'only $** left');
+});
+
 test('#11643: an address split across elements loses its @domain half, so the domain never shows', () => {
   assert.equal(mask('@example.com'), '@***');
   assert.equal(mask(' (@mail.example.co.uk)'), ' (@***)');
