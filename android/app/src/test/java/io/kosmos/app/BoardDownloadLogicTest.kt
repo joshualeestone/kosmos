@@ -34,7 +34,7 @@ class BoardDownloadLogicTest {
         assertEquals(BoardDownload.Target(m, "/api/agent/ada/export"), t("$m/api/agent/ada/export"))
         assertEquals(BoardDownload.Target(m, "/api/attachment/0123456789abcdef01234567"), t("$m/api/attachment/0123456789abcdef01234567"))
         assertEquals(BoardDownload.Target(m, "/api/diagnostics"), t("$m/api/diagnostics"))
-        assertEquals(BoardDownload.Target(m, "/api/export/download"), t("$m/api/export/download"))
+        assertNull("the whole-account export is not fetched in the app", t("$m/api/export/download"))
     }
 
     @Test fun anotherComputerOrSiteIsNot() {
@@ -147,16 +147,17 @@ class BoardDownloadLogicTest {
         assertEquals(BoardDownload.failedLine, BoardDownload.failedSaid(null))
     }
 
-    /** Every route server.js keys downloads for (DL_KEY_ROUTES, read from server.js itself) is fetched here. The app may
-     *  list one this branch's server.js does not yet have (kosmos#10088's export, on main), never the other way. */
+    /** The routes fetched here and the routes deliberately not fetched are, together, exactly the routes server.js keys
+     *  downloads for (DL_KEY_ROUTES, read from server.js itself). */
     @Test fun everyServerDownloadRouteIsFetched() {
         var dir: java.io.File? = java.io.File("").absoluteFile
         while (dir != null && !java.io.File(dir, "server.js").isFile) dir = dir.parentFile
         val js = java.io.File(requireNotNull(dir) { "server.js not found above the test's folder" }, "server.js").readText()
         val block = requireNotNull(Regex("""const DL_KEY_ROUTES = \[(.*?)\];""", RegexOption.DOT_MATCHES_ALL).find(js)) { "DL_KEY_ROUTES not found" }
         val server = Regex("""/(\^.*?\$)/,""").findAll(block.groupValues[1]).map { it.groupValues[1].replace("\\/", "/") }.toList()
-        assertEquals("server.js lists its five routes at least (a parse that found none would pass below)", true, server.size >= 5)
+        assertEquals("server.js lists six routes (a parse that lost one would pass below)", 6, server.size)
         val app = BoardDownload.routes.map { it.pattern }
-        assertEquals("missing here", emptyList<String>(), server.filterNot { it in app })
+        val skipped = BoardDownload.notFetched.map { it.pattern }
+        assertEquals("fetched or skipped, each server route once", server.sorted(), (app + skipped).sorted())
     }
 }

@@ -24,4 +24,11 @@ Weakest premise: the device check on 12-10 was of the shell branch's app. Main's
 "Your computer" error page, tab colours), none of it in the code this touches, so the device result is reasoned to
 carry over, not measured again.
 
+Changed from #10671 (review round 1): the whole-account export (/api/export/download, kosmos#10088, which reached
+main after #10671 was written) is no longer fetched in the app. Reasoned from server.js, not measured: the WebView's own
+request starts the export before the app sees the download, and the server answers a second request with 429 while one
+runs, so the app's fetch would fail. The zip is also usually past the phone's 100 MB limit. A link to it now says
+"This download can't be opened in the app." The route test now requires the fetched and skipped routes together to be
+exactly server.js's six. Rejected: retrying on 429 (unmeasured timing, and the size limit refuses most exports anyway).
+
 #10671 is closed in favour of this PR once it opens.
