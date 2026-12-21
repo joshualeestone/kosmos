@@ -18,8 +18,9 @@
  *  - a code place is drawn as dots as well as blurred; a placeholder is masked; 3000 masked rows and 5000 reads stay
  *    quick, and so do 200 innerHTML reads of the whole 3000-row list (loose bounds, not a benchmark);
  *  - on the phone remote (html.kremote), whose header hides the account menu, the mark is hidden too;
- *  - kosmos#11654: there a sign says Presenting is on instead: shown while on, named "Presenting is on", never focusable
- *    and not a button or link, gone again once it is off; at a computer's width it stays hidden (the control);
+ *  - kosmos#11654: there a sign says Presenting is on instead of the mark: shown while on, named "Presenting is on",
+ *    never focusable and not a button or link, gone again once it is off; a Kosmos+ remote at a computer's width (and a
+ *    local board) keeps the mark and never shows the sign (the controls), so exactly one of the two shows;
  *  - the page throws nothing.
  * What the screen shows is read from text nodes' .data and innerText: textContent and innerHTML give the real text
  * while Presenting is on, on purpose.
@@ -318,29 +319,34 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const r = await page.evaluate(async (kr) => {
         if (kr) document.documentElement.classList.add('kremote');
         const s = document.getElementById('presenting-sign');
-        const shown = () => { const b = s.getBoundingClientRect(); return getComputedStyle(s).display !== 'none' && b.width > 0 && b.height > 0; };
+        const m = document.getElementById('presenting-mark');
+        const vis = (el) => { const b = el.getBoundingClientRect(); return getComputedStyle(el).display !== 'none' && !el.hidden && b.width > 0 && b.height > 0; };
+        const shown = () => vis(s);
         const before = shown();
         document.getElementById('presenting-toggle').click();
         await new Promise((res) => setTimeout(res, 0));
         const on = document.body.classList.contains('presenting');
         const whileOn = shown();
+        const markOn = vis(m);
         s.focus();
         const focusable = document.activeElement === s || s.tabIndex >= 0;
         const kind = s.tagName + '/' + (s.getAttribute('role') || '');
         const name = s.getAttribute('aria-label');
         document.getElementById('presenting-toggle').click();
         await new Promise((res) => setTimeout(res, 0));
-        return { before, on, whileOn, focusable, kind, name, afterOff: shown(), off: !document.body.classList.contains('presenting') };
+        return { before, on, whileOn, markOn, focusable, kind, name, afterOff: shown(), off: !document.body.classList.contains('presenting') };
       }, kremote);
       await page.close();
       return r;
     };
     const phone = await read(true, 390);
-    say(!phone.before && phone.on && phone.whileOn, `[${engine} phone remote] kosmos#11654 the sign shows while Presenting is on, not before`, JSON.stringify(phone));
+    say(!phone.before && phone.on && phone.whileOn && !phone.markOn, `[${engine} phone remote] kosmos#11654 the sign shows while Presenting is on, not before, and the mark does not`, JSON.stringify(phone));
     say(phone.name === 'Presenting is on' && phone.kind === 'SPAN/img' && !phone.focusable, `[${engine} phone remote] kosmos#11654 the sign is named "Presenting is on" and cannot be focused or pressed`, JSON.stringify(phone));
     say(phone.off && !phone.afterOff, `[${engine} phone remote] kosmos#11654 the sign goes once Presenting is off`, JSON.stringify(phone));
+    const remoteDesk = await read(true, 1280);
+    say(remoteDesk.on && !remoteDesk.whileOn && remoteDesk.markOn, `[${engine} Kosmos+ remote 1280] kosmos#11654 control: a remote at a computer's width keeps the mark and shows no sign`, JSON.stringify(remoteDesk));
     const desk = await read(false, 1280);
-    say(desk.on && !desk.whileOn, `[${engine} 1280] kosmos#11654 control: at a computer's width the sign stays hidden while on (the mark says it)`, JSON.stringify(desk));
+    say(desk.on && !desk.whileOn && desk.markOn, `[${engine} 1280] kosmos#11654 control: a local board keeps the mark and shows no sign`, JSON.stringify(desk));
     await browser.close();
   }
   console.log(fails.length ? `render-presenting-11643: ${fails.length} FAILED` : 'render-presenting-11643: all passed');
