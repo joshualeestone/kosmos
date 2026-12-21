@@ -55,16 +55,17 @@ class BoardDownloader(
         val name = prepared.name
         busy = true
         say(BoardDownload.startedLine)
+        var fetched = false
         scope.launch {
             try {
                 ChatFileOpen.run(
-                    fetch = { placed -> withContext(Dispatchers.IO) { fetch(target, name, placed) } },
+                    fetch = { placed -> withContext(Dispatchers.IO) { fetch(target, name, placed) }?.also { fetched = true } },
                     hand = { ChatFileHandOver.hand(context, it) },
                     stillCurrent = { scope.isActive },
                     discard = { f -> f.parentFile?.let(ChatFileStore::discard) },
                     foreground = foreground,
                     forgetOthers = { withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = KEPT_ID) } },
-                    set = { state, note -> if (state == CardState.FAILED) say(BoardDownload.failedSaid(note)) },
+                    set = { state, note -> if (state == CardState.FAILED) say(BoardDownload.failedSaid(note, fetched, foreground())) },
                     failed = { Log.w(TAG, "a board download could not be fetched", it) },
                 )
             } finally {

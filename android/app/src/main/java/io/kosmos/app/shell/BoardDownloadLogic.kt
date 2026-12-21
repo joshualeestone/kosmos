@@ -51,6 +51,8 @@ object BoardDownload {
     const val busyLine = "Still downloading the last file."
     /** The line said when it could not be downloaded. */
     const val failedLine = "That file could not be downloaded."
+    /** The file arrived while the app was not on screen, so it was not opened: Android refuses that from the background. */
+    const val backgroundLine = "The file was not opened because Kosmos was in the background. Tap the download again."
     /** The line said for a file the phone does not open here (ChatFiles.opensHere: a web page or markup file, an
      *  installer or certificate, a type the phone does not know). */
     const val notOnPhoneLine = "This kind of file can't be opened on the phone. Download it on the computer."
@@ -81,9 +83,14 @@ object BoardDownload {
         return if (ChatFiles.opensHere(a, lookup)) null else notOnPhoneLine
     }
 
-    /** What a failed download says: the phone having no app for it is said as it is; any other failure is [failedLine]
-     *  (the chat's own line asks for a tap on its card, which a board download has none of). */
-    fun failedSaid(note: String?): String = if (note == ChatFiles.noAppLine) ChatFiles.noAppLine else failedLine
+    /** What a failed download says: the phone having no app for it is said as it is; a file that was [fetched] while
+     *  the app was not [onScreen] says [backgroundLine]; any other failure is [failedLine] (the chat's own line asks
+     *  for a tap on its card, which a board download has none of). */
+    fun failedSaid(note: String?, fetched: Boolean = false, onScreen: Boolean = true): String = when {
+        note == ChatFiles.noAppLine -> ChatFiles.noAppLine
+        fetched && !onScreen -> backgroundLine
+        else -> failedLine
+    }
 
     /**
      * The download at [url] as a [Target], or null when the app does not fetch it: not https, the page the WebView
