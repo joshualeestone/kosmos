@@ -25,7 +25,11 @@ the board decides whether a push is sent; slice 2 adds only the control and the 
   written by agent-create; the person's preference does not belong in it. Rejected: localStorage, which would not
   follow the person across devices.
 - **Route: GET/PUT /api/agent-notify**, refused for agent tokens (403), as /api/agent-stars and the project `notify`
-  field are: an agent must not be able to unmute itself.
+  field are: a request carrying an agent's token is refused. That stops the kosmos CLI, not a process on this
+  computer that leaves its token off (the same limit as stars).
+- **Joined computers:** mutes are keyed by session name on this board. An agent from a joined computer with the same
+  name as a muted local agent shows the bell-slash here, though its pushes come from its own board. Left as is: names
+  rarely collide, and the cost is a wrong icon, never a lost message.
 - **Clients learn it from the agents list**: each row of /api/status gains `notify: 'muted'` when muted (absent = all),
   so no extra poll.
 - **Push path: the same gate as #7210.** phonenotify.levelAllows gains an agent check for `replied` events, wired from

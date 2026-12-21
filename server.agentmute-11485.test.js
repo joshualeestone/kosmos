@@ -3,7 +3,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 /**
  * kosmos#11485 (Josh, 2026-12-18: "It would be cool if I could mute particular agents so I didn't get notifications
  * from them"): one agent's notification level, All or Muted, kept on the board (engine/agentnotify.js).
- *   - GET/PUT /api/agent-notify keep it; an agent's token is refused, so an agent cannot unmute itself;
+ *   - GET/PUT /api/agent-notify keep it; a request carrying an agent's token is refused;
  *   - the agents list carries notify: 'muted' on a muted agent's row, and nothing on any other;
  *   - the phone push obeys it: a muted agent's direct-message answer (replied) is not sent; its needs-you is, and a
  *     project event follows the project's own level.
