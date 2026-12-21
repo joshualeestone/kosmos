@@ -38,6 +38,8 @@ make_ipa() {
   [ "${EXT:-}" = style ] && /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.usernotifications.communication bool true' "$ents" >/dev/null
   local group="$4.shared"
   /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $group" "$ents" >/dev/null
+  # APP=otherfirst: another group listed before the shared one (kosmos#11095).
+  [ "${APP:-}" = otherfirst ] && /usr/libexec/PlistBuddy -c "Add :keychain-access-groups:0 string $4.other" "$ents" >/dev/null
   if [ "${EXT:-}" != none ]; then
     local appex="$dir/Payload/Kosmos.app/PlugIns/KosmosNotice.appex" xents="$dir/xents.plist" xid="$4.notice"
     mkdir -p "$appex"
@@ -128,6 +130,15 @@ for case in "none:no notification extension" "devsigned:extension get-task-allow
     echo "FAIL  ext-$mode: wanted the refusal '$why', got rc=$rc"; printf '%s\n' "$out" | sed 's/^/      /'; fail=1
   fi
 done
+
+# kosmos#11095: an app whose first keychain group is not the shared one is refused (its saves can fall back there).
+APP=otherfirst make_ipa app-otherfirst production false $T.io.kosmos.app $T >/dev/null
+out=$("$here/check-ipa-entitlements.sh" "$work/app-otherfirst.ipa" "$T"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qF "the app's first keychain group is $T.io.kosmos.app.other"; then
+  echo "PASS  app-otherfirst (refused: another keychain group first)"
+else
+  echo "FAIL  app-otherfirst: wanted the first-group refusal, got rc=$rc"; printf '%s\n' "$out" | sed 's/^/      /'; fail=1
+fi
 
 # kosmos#11095: the Home Screen widget inside the app, each refused for its own reason. The store-build case above is the
 # control: the same fixture with the widget done right passes.
