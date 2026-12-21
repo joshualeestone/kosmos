@@ -190,7 +190,7 @@ const LONGTITLE_10981 = 'Long title check 10981';   // a throwaway project for t
 const HOLDUNTIL_7184 = { task: 'Supplier order', at: 'Courier booking' };   // kosmos#7184: each hold screen's own throwaway project (#7185: a reused name inherits the last one's task activity)
 /* kosmos#8710 slice 5b: the plus-org-joined view with one hand-over waiting, pressed when `approve`. */
 async function handoverShot(page, approve) {
-  let list = [{ id: 'ho-1', from: 'acct-a', to: 'acct-b', fromEmail: 'a.rivera@example.test', toEmail: 'r.ortiz@example.test', agents: ['notes', 'helper', 'grants-clerk'], createdAt: 1797000000 }];
+  let list = [{ id: 'ho-1', from: 'acct-a', to: 'acct-b', fromEmail: 'a.rivera@example.com', toEmail: 'r.ortiz@example.com', agents: ['notes', 'helper', 'grants-clerk'], createdAt: 1797000000 }];
   await page.route((u) => new URL(u).pathname === '/api/org/handovers', (r) => {
     if (r.request().method() === 'POST') { list = []; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, because: 'Approved. The leaving person\'s computer packs those agents next.' }) }).catch(() => {}); }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ key: true, list }) }).catch(() => {});
@@ -3264,7 +3264,7 @@ const SCREENS = [
     await page.evaluate(() => document.getElementById('plus-org').scrollIntoView({ block: 'start' }));
   } },
   /* kosmos#8710 slice 5b: hand-overs waiting for an admin, on the admin's computer. /api/org/handovers stubbed with sample
-     people (example.test addresses, never real ones); the approved shot presses Approve against a stub that answers yes. */
+     people (example.com addresses, never real ones); the approved shot presses Approve against a stub that answers yes. */
   { name: 'plus-org-handover', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await handoverShot(page, false); } },
   { name: 'plus-org-handover-approved', owner: 'Ice Cream Kitty', noServiceWorker: true, go: async (page) => { await handoverShot(page, true); } },
   /* kosmos#7404: personal backup in Settings, Kosmos+, one shot per view. The routes are stubbed (the price is a sample
