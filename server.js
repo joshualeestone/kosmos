@@ -590,14 +590,21 @@ function heardBy(projectId, t, who, sentence, roster, deliver = chat.deliver, no
    its key, as the route does for twins. A list of agents not read in full, or no roster, gives nothing. It does not
    spend the hourly paging allowance (heardBudgetAllows): it only ever follows a hand-out line that already went, so it
    is at most one more line per hand-out. */
+/* One look at a time, and at most EARLIER_WORK_QUEUE_MAX waiting: an Assigner pass or a task with many pieces queues
+   its looks instead of running them side by side. */
+const EARLIER_WORK_QUEUE_MAX = 4;
+let earlierWorkWaiting = 0;
+let earlierWorkChain = Promise.resolve();
 let earlierWorkTell = null;   // a test seam: (projectId, t, name, sentence, title, roster, deliver) => void, or false for off
 function setEarlierWorkForTests(fn) { earlierWorkTell = fn === undefined ? null : fn; }
 function earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver) {
   if (earlierWorkTell === false) return;
   if (typeof earlierWorkTell === 'function') { try { earlierWorkTell(projectId, t, name, sentence, title, roster, deliver); } catch { /* nothing to tell */ } return; }
   if (!Array.isArray(roster)) return;
-  setImmediate(() => {
-    (async () => {
+  if (earlierWorkWaiting >= EARLIER_WORK_QUEUE_MAX) return;   // a burst of hand-outs: the rest go without the line
+  earlierWorkWaiting += 1;
+  earlierWorkChain = earlierWorkChain.then(() => new Promise((resolve) => setImmediate(resolve))).then(async () => {
+    try {
       const ew = require('./engine/earlierwork');
       const known = knownAgentNames({ readRoster: () => roster });
       if (!known.complete) return;
@@ -609,7 +616,8 @@ function earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver) 
       const found = await ew.lookup(t, sentence, { projects: mine, allProjects: all, agents: shared ? [] : [name], known: [...known.names], maxMs: ew.WAIT_MS });
       const line = ew.lineFor(t.number, title, found);
       if (line) await deliver(name, line, roster);
-    })().catch(() => { /* the hand-out stands; this line is a help, not a promise */ });
+    } catch { /* the hand-out stands; this line is a help, not a promise */ }
+    finally { earlierWorkWaiting -= 1; }
   });
 }
 /* #6330 slice 1: an agent's built mark tells the people the work is handed to, so nobody has to poll for it: the task's

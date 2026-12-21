@@ -148,3 +148,31 @@ test('the seam: called once after a placed hand-out with the task and the agent,
     s.board.restore();
   } finally { setEarlierWorkForTests(); }
 });
+
+test('a burst of hand-outs: looks run one at a time and at most four wait; the rest go without the line', async () => {
+  const s = setup('ewada7', 'Collect the supplier quotes 1');
+  put(s.folder, 'supplier quotes collected.md');
+  const ns = [s.n];
+  for (let i = 2; i <= 6; i += 1) {
+    const t = tasks.create(s.pid, { sentence: 'Collect the supplier quotes ' + i, made: { via: 'screen' } });
+    ns.push(t.task ? t.task.number : t.number);
+  }
+  const c = capture(chat.DELIVERY.PLACED);
+  try {
+    for (const n of ns) givePart(s.pid, n, 1, 'ewada7', { screen: true, roster: s.board.agents });
+    for (let i = 0; i < 80 && c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start')).length < 4; i += 1) await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 300));
+    const extra = c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start'));
+    assert.equal(c.lines.length - extra.length, 6, 'fixture: not all six hand-outs were typed');
+    assert.equal(extra.length, 4, 'expected four earlier-work lines from a burst of six: ' + extra.length);
+    assert.deepEqual(extra.map((x) => Number(/task (\d+)/.exec(x.line)[1])), ns.slice(0, 4), 'the looks did not run in hand-out order');
+  } finally { c.restore(); s.board.restore(); }
+  // The queue drains: a later hand-out gets its line again.
+  const t7 = tasks.create(s.pid, { sentence: 'Collect the supplier quotes 7', made: { via: 'screen' } });
+  const c2 = capture(chat.DELIVERY.PLACED);
+  try {
+    givePart(s.pid, t7.task ? t7.task.number : t7.number, 1, 'ewada7', { screen: true, roster: s.board.agents });
+    await settle(c2.lines, 2);
+    assert.equal(c2.lines.length, 2, 'after the burst drained, a hand-out got no earlier-work line');
+  } finally { c2.restore(); }
+});
