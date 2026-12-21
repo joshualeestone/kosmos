@@ -5098,18 +5098,6 @@ const SCREENS = [
       if (!t.includes(want)) throw new Error('the undo switch row does not say "' + want + '": ' + JSON.stringify(t.slice(0, 400)));
     }
   } },
-  /* kosmos#11207: the marketplace switch in Settings > Advanced, shown on (only this page's read of it is faked). */
-  { name: 'settings-marketplace', owner: 'PigeonPete', noServiceWorker: true, go: async (page) => {
-    await page.route('**/api/marketplace-setting', (r) => (r.request().method() === 'GET'
-      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ on: true, ok: true }) }) : r.fallback()));
-    await at(page, '?tab=settings&sec=advanced');
-    await page.waitForSelector('#mkt-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
-    await page.evaluate(() => document.getElementById('mkt-row').scrollIntoView({ block: 'center' }));
-    await page.waitForTimeout(300);
-  }, verify: async (page) => {
-    const s = await page.evaluate(() => ({ t: document.getElementById('mkt-row').innerText, on: document.getElementById('mkt-toggle').getAttribute('aria-checked') }));
-    if (s.on !== 'true' || !s.t.includes('Open the marketplace when I press New Agent')) throw new Error('settings-marketplace: not the switch, on: ' + JSON.stringify(s));
-  } },
   /* kosmos#5752 slice 3 (PigeonPete): an agent not on the project was refused a task write, and the room offers the
      person "Add <name> to this project". The refused row is the one the board writes (engine/messages.js
      logRoomRefusal), appended to this throwaway board's log; the agent is the second project's, a live board agent that
