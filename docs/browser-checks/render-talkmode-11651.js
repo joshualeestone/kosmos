@@ -20,6 +20,14 @@
  *   H7 a permission is read, says it is answered by a click, and the microphone stays closed until it is answered
  *   H8 Cancel during a countdown puts the box back and sends nothing
  *   H9 End stops the microphone and the reading, and hides the bar
+ *   H6b a reply arriving while the microphone is OPEN (nothing said) closes it before the reading (review 1)
+ *   H15 two new replies at once: only the newest is read, the older one is not read after it (review 1)
+ *   H14 a message's read-aloud button pressed during Talk closes the microphone first (review 1)
+ *   H16 Escape in the box ends Talk (a stop would otherwise send what was said) (review 1)
+ *   H12 words that come back empty at the stop leave only the old draft, which is not sent (review 1)
+ *   H13 another tab of the same agent (the box hidden) ends Talk (review 1)
+ *   H11 opening another agent while the last words are awaited sends nothing to it (review 1 BLOCKER)
+ *   H17 the quiet microphone writes no spoken "Listening" alert and leaves focus where it was (review 1)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -139,8 +147,11 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     let s = await state(page);
     chk(s.phase === 'listening' && s.listening && s.starts === 1 && s.bar && /^Listening/.test(s.line) && s.said === '',
       'H2 pressing Talk opens the microphone through the bridge and the bar says it is listening; nothing on screen is read', JSON.stringify(s));
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'listening' }); window.kosmosVoiceEvent({ kind: 'partial', text: '' }); });
+    const h17 = await page.evaluate(() => ({ alert: (document.getElementById('d-say-msg') || {}).textContent || '', focused: document.activeElement && document.activeElement.id }));
     await quiet(page, 9000);
     s = await state(page);
+    chk(!/Listening/.test(h17.alert) && h17.focused !== 'd-say', 'H17 the quiet microphone writes no spoken alert and does not focus the box', JSON.stringify(h17));
     chk(s.phase === 'listening' && s.posts.length === 0, 'H3 a draft already in the box is not sent by itself, however long the quiet', JSON.stringify(s));
     // Clear the draft (as the person would) and start a fresh turn.
     await page.evaluate(() => { voiceCancel(); const b = document.getElementById('d-say'); b.value = ''; hfListen(true); });
@@ -177,6 +188,32 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
       'H6 the reply is read with the on-device voice while the microphone is closed, then the microphone opens again',
       JSON.stringify({ reading: reading.phase, voices: reading.voices, readingStarts: reading.starts, after: after.phase, afterStarts: after.starts }));
 
+    // H6b: the microphone is open (H6 reopened it) and nothing has been said; a reply arrives.
+    thread = thread.concat([agentRow(5, 'One more thing: the build is green.')]);
+    await paint(page, thread);
+    const h6b = await state(page);
+    await page.evaluate(() => window.__endReading());
+    chk(h6b.phase === 'reading' && !h6b.listening && /the build is green/.test(h6b.said), 'H6b a reply arriving while the microphone is open closes it before the reading', JSON.stringify({ phase: h6b.phase, listening: h6b.listening }));
+    // H15: two replies at once.
+    await page.evaluate(() => { window.__spoken = []; });
+    thread = thread.concat([agentRow(6, 'First of two.'), agentRow(7, 'Second of two.')]);
+    await paint(page, thread);
+    await page.evaluate(() => window.__endReading());
+    await paint(page, thread);
+    await page.evaluate(() => window.__endReading());
+    const h15 = await state(page);
+    chk(/Second of two\./.test(h15.said) && !/First of two\./.test(h15.said) && h15.phase === 'listening', 'H15 two new replies: only the newest is read, the older is not read after it', JSON.stringify({ said: h15.said, phase: h15.phase }));
+    // H14: a read-aloud button pressed while Talk listens.
+    const h14 = await page.evaluate(() => {
+      const b = document.querySelector('#d-dmthread .msg:not(.you) .rxn-speak');
+      if (!b) return { button: false };
+      const before = VOICE.btn === document.getElementById('d-mic');
+      b.click();
+      return { button: true, before, listening: VOICE.btn === document.getElementById('d-mic'), phase: HF.phase, utts: window.__utts.length };
+    });
+    await page.evaluate(() => window.__endReading());
+    const h14after = await state(page);
+    chk(h14.button && h14.before && !h14.listening && h14.phase === 'reading' && h14.utts > 0 && h14after.listening, 'H14 a read-aloud button during Talk closes the microphone first, then it reopens', JSON.stringify({ h14, after: h14after.phase }));
     await page.evaluate(() => {
       DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], asked: 'Run npm test?', head: 'Run npm test?', request: 'a'.repeat(64), gen: 99 };
       hfFollow();
@@ -205,6 +242,53 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     s = await state(page);
     const pressed = await page.evaluate(() => document.getElementById('d-hf').getAttribute('aria-pressed'));
     chk(s.phase === 'off' && !s.listening && !s.bar && pressed === 'false', 'H9 End stops the microphone and hides the bar', JSON.stringify({ phase: s.phase, listening: s.listening, bar: s.bar }));
+
+    // H16: Escape in the box.
+    await page.click('#d-hf');
+    await hear(page, 'stop here');
+    await page.focus('#d-say');
+    await page.keyboard.press('Escape');
+    await quiet(page, 5000);
+    s = await state(page);
+    chk(s.phase === 'off' && s.posts.length === 1, 'H16 Escape in the box ends Talk and sends nothing', JSON.stringify({ phase: s.phase, posts: s.posts.length }));
+
+    // H12: only an old draft is left when the last words come back empty.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = 'hey can you'; b.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.click('#d-hf');
+    await hear(page, 'um');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    const h12s = await state(page);
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'final', text: '' }); window.kosmosVoiceEvent({ kind: 'stopped' }); });
+    await page.waitForTimeout(150);
+    s = await state(page);
+    chk(h12s.phase === 'sending' && s.posts.length === 1 && s.box === 'hey can you' && s.phase === 'listening',
+      'H12 words that come back empty leave the old draft, which is not sent', JSON.stringify({ sending: h12s.phase, posts: s.posts.length, box: s.box, phase: s.phase }));
+    await page.click('#d-hfend');
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; });
+
+    // H13: another tab of the same agent.
+    await page.click('#d-hf');
+    await page.evaluate(() => { document.getElementById('d-sec-talk').hidden = true; });
+    await quiet(page, 300);
+    s = await state(page);
+    await page.evaluate(() => { document.getElementById('d-sec-talk').hidden = false; });
+    chk(s.phase === 'off' && !s.listening, 'H13 another tab (the box hidden) ends Talk', JSON.stringify({ phase: s.phase, listening: s.listening }));
+
+    // H11: another agent opened while the last words are awaited.
+    await page.click('#d-hf');
+    await hear(page, 'deploy it');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    const h11s = await state(page);
+    await page.evaluate(() => {
+      CURRENT = { sessionName: 'casey', name: 'Casey' };
+      const b = document.getElementById('d-say'); b.value = 'casey draft';
+      window.kosmosVoiceEvent({ kind: 'stopped' });
+    });
+    await page.waitForTimeout(150);
+    s = await state(page);
+    chk(h11s.phase === 'sending' && s.posts.length === 1 && s.phase === 'off', 'H11 opening another agent while the last words are awaited sends nothing', JSON.stringify({ sending: h11s.phase, posts: s.posts, phase: s.phase }));
   } finally {
     await browser.close();
   }

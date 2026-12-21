@@ -66,16 +66,17 @@ test('#11651: the countdown starts after the quiet, counts whole seconds, and re
   assert.equal(hfCountdownLeft('hi', 0, t0 + 9000), null, 'nothing heard yet, no send');
 });
 
-test('#11651: a permission is asked first, once; otherwise the newest unread agent row is read', () => {
+test('#11651: a permission is asked first, once; otherwise the newest unread agent row, passing over the older ones', () => {
   const { hfNext } = lifted;
   const rows = [{ mid: 'a', text: 'old' }, { mid: 'b', text: 'newer' }, { mid: 'c', text: 'newest' }];
   const ask = { id: 'r1', text: 'May I run this?' };
   assert.deepEqual(hfNext(rows, ask, new Set(), new Set()), { kind: 'ask', id: 'r1', text: 'May I run this?' }, 'a reply was read before the permission');
-  assert.deepEqual(hfNext(rows, ask, new Set(['a', 'b']), new Set(['r1'])), { kind: 'read', id: 'c', text: 'newest' }, 'a permission already asked was asked again');
-  assert.deepEqual(hfNext(rows, null, new Set(['a']), new Set()), { kind: 'read', id: 'c', text: 'newest' }, 'the newest only, not each one');
-  assert.deepEqual(hfNext(rows, null, new Set(['a', 'b', 'c']), new Set()), { kind: 'none' }, 'everything read');
-  assert.deepEqual(hfNext([{ mid: 'x', text: '' }], null, new Set(), new Set()), { kind: 'none' }, 'a row with no words is not read');
-  assert.deepEqual(hfNext([], { id: '', text: 'x' }, new Set(), new Set()), { kind: 'none' }, 'a permission with no id is not one');
+  assert.deepEqual(hfNext(rows, ask, new Set(['a', 'b']), new Set(['r1'])), { kind: 'read', id: 'c', text: 'newest', skip: [] }, 'a permission already asked was asked again');
+  // Review 1: the older unread rows are passed over WITH the newest, or they are read next, newest first.
+  assert.deepEqual(hfNext(rows, null, new Set(['a']), new Set()), { kind: 'read', id: 'c', text: 'newest', skip: ['b'] }, 'the older unread row was not passed over');
+  assert.deepEqual(hfNext(rows, null, new Set(['a', 'b', 'c']), new Set()), { kind: 'none', skip: [] }, 'everything read');
+  assert.deepEqual(hfNext([{ mid: 'x', text: '' }], null, new Set(), new Set()), { kind: 'none', skip: ['x'] }, 'a row with no words is not read, and is passed over');
+  assert.deepEqual(hfNext([], { id: '', text: 'x' }, new Set(), new Set()), { kind: 'none', skip: [] }, 'a permission with no id is not one');
 });
 
 test('#11651: a permission says it is answered by a click, and the bar says each step', () => {
@@ -100,7 +101,8 @@ test('#11651: Talk is in the DM header beside search, not in the message box, an
   assert.match(PAGE, /html\.has-hf \.hfbtn \{ display: grid; \}/, 'drawn only under html.has-hf');
   assert.match(PAGE, /if \(vb && !vb\.phone && speakCan\(\)\) document\.documentElement\.classList\.add\('has-hf'\)/,
     'has-hf must need the native (non-phone) bridge: a phone page would send the audio away');
-  assert.ok(!/id="d-hfbar"[^>]*aria-live/.test(PAGE), 'the countdown bar must not be a live region: a screen reader would be heard by the microphone');
+  const barTag = (PAGE.match(/<div class="hfbar" id="d-hfbar"[^>]*>[\s\S]*?<\/div>/) || [''])[0];
+  assert.ok(barTag && !/aria-live|role="(alert|status|log|timer)"/.test(barTag), 'the countdown bar (or a button in it) must not be a live region: a screen reader would be heard by the microphone');
 });
 
 test('#11651: Talk wraps the voice events and sends through the composer, changing neither', () => {
@@ -108,6 +110,15 @@ test('#11651: Talk wraps the voice events and sends through the composer, changi
     'the page\'s own voice handler must run first, and a Talk error must never reach it');
   assert.match(fn('hfSend'), /send\.click\(\)/, 'Talk must send through the composer\'s own Send, so every send guard applies');
   assert.match(fn('hfSpeak'), /if \(VOICE\.btn\) voiceCancel\(\);/, 'the microphone must close before a reading, or the voice is typed into the box');
+  // Review 1 BLOCKER: the send re-checks the place and the words at the moment it goes.
+  assert.match(fn('hfSend'), /if \(!hfPlaceOk\(\)\) \{ hfEnd\(/, 'hfSend must end Talk when the conversation or tab changed since the countdown');
+  assert.match(fn('hfSend'), /if \(!asked && !hfAdded\(text, HF\.startBox\)\)/, 'hfSend must not send an old draft alone');
+  assert.match(fn('hfVoiceEvent'), /if \(ev\.id != null && ev\.id !== HF\.micId\) return;/, 'an event from a microphone Talk did not open must not move Talk');
+  // Review 1: Talk's microphone takes no focus and writes no spoken alert (the open mic would type both).
+  assert.match(fn('hfListen'), /voiceToggle\(mic, true\)/, 'Talk must open the mic quiet');
+  assert.match(fn('voiceToggle'), /VOICE\.quiet = quiet === true;/);
+  assert.match(fn('voiceToggle'), /if \(!h\.phone && !VOICE\.quiet\) box\.focus/, 'a quiet mic must not focus the box');
+  assert.match(fn('voiceOnEvent'), /voiceMsgEmpty\(btn\) && !VOICE\.quiet\) voiceSay\(btn, voiceListeningLine\(\)\)/, 'a quiet mic must not write the assertive listening alert');
   assert.match(PAGE, /hfFollow\(thread\);   \/\/ kosmos#11651/, 'paintTalk no longer hands Talk the drawn thread');
   const id = (fn('hfRows').match(/getElementById\('([^']+)'\)/) || [])[1];
   assert.ok(id && PAGE.includes('id="' + id + '"'), 'hfRows reads a thread id the page does not have (' + id + '): every row on screen would be read as new');
