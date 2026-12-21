@@ -114,6 +114,16 @@ test('#11627 the listed acts are held', () => {
     'cat <<"EOF" > notes.md\nsay "hi"\nEOF\ngit push origin main',
     "# Don't forget\nnpm publish\necho 'done'",
     "git commit -F - <<'EOF'\nit's done\nEOF\ngit push origin main",
+    "bash <<'EOF'\ncat <<X > f\nx\nX\nnpm publish\nEOF",
+    "bash <<'EOF'\ncat <<X > f\nx\nX\nEOF\ngit push origin main",
+    "echo It\\'s done; npm publish; echo 'ok'",
+    'echo say \\"hi; npm publish; echo "ok"',
+    'bash -o pipefail -c "npm publish"',
+    'npm --loglevel verbose publish',
+    'yarn workspace pkg npm publish',
+    'npm exec vercel -- --prod',
+    'sudo --user bob git push origin main',
+    "cat <<'END MSG'\ntext\nEND MSG\nnpm publish",
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -167,6 +177,12 @@ test('#11627 near misses are not held', () => {
     'npm test publish',
     'ls # then npm publish',
     "echo don\\'t; npm test",
+    `gh pr comment 5 --body 'Run bash -c "npm publish" to release'`,
+    `git commit -m "docs: explain sh -c 'npm publish'"`,
+    'git commit -m "use eval \\"npm publish\\" carefully"',
+    'mail -f ~/mbox',
+    "cat <<'---'\nnpm publish\n---",
+    'echo $(( (a+1) << n ))',
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });

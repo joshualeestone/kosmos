@@ -18,7 +18,7 @@ const REASON = 'Kosmos holds this for your person\'s yes: it publishes, sends or
   + 'Ask them in plain words what you want to do and why, and wait for their answer. Do not try another way to do it.';
 
 const MAIL = new Set(['sendmail', 'mail', 'mailx', 'mutt', 'msmtp']);
-// With no argument these open the mailbox to read; sendmail and msmtp with none still send what they are given.
+// With no argument, or -f <mailbox>, these open a mailbox to read; sendmail and msmtp with none still send.
 const MAIL_READERS = new Set(['mail', 'mailx', 'mutt']);
 const STRIPE_WRITES = new Set(['create', 'update', 'delete', 'post', 'pay', 'capture', 'confirm', 'refund', 'cancel', 'finalize', 'void']);
 const DEFAULT_BRANCHES = new Set(['main', 'master']);
@@ -28,83 +28,98 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
 /* What the shell runs, as plain lines, one command per piece once split:
    - a backslash at the end of a line joins it to the next (a long `vercel deploy \` on two lines is one command);
-   - heredoc bodies (from the line after <<WORD to the closing WORD, each in turn) are taken out: they are a file's or
-     a message's text. A here-string (<<<), and << inside quotes, a comment or ((...)), is not a heredoc;
-   - a heredoc fed to a shell (bash <<'EOF') keeps its body, which is a script;
-   - a script given to sh/bash/zsh -c or eval, and the bodies of $(...), `...`, <(...) and >(...) outside single quotes,
-     are added as commands of their own, read the same way, up to MAX_DEPTH levels deep;
-   - inside quoted text ('...' and "...") the quote marks and every separator go, so the quoted words stay in the piece
-     they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
+   - the lines are read once, left to right, with quotes tracked across lines (shellText): a # at the start of a word
+     ends the line, the word after << names a heredoc, and a heredoc's body (each in turn, a nested one before the one
+     around it) is taken out, unless the heredoc is fed to a shell (bash <<'EOF'), whose body is a script;
+   - a script given to sh, bash, zsh or dash with -c, or to eval, outside quotes, and the bodies of $(...), `...`,
+     <(...) and >(...) outside single quotes, are added as commands of their own, read the same way, up to MAX_DEPTH
+     levels deep;
+   - inside quoted text the quote marks and every separator go, so the quoted words stay in the piece they belong to
+     (a commit message that mentions a listed command is part of the git commit, not a command);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
    Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
-/* One pass over the lines the way the shell reads them: quotes are tracked across lines, a # at the start of a word
-   ends the line (a comment), the quoted word after << names a heredoc and is kept whole, and a heredoc's body is
-   skipped (or kept, when the heredoc is fed to a shell). Returns the kept lines with comments removed; a quote mark in
-   a comment or a heredoc body never opens a quote. */
-function shellLines(joined) {
-  const kept = [];
-  const until = [];
-  let script = false;
-  let q = null;   // the quote mark open at the end of the previous line, if any
+
+/* Four aligned readings of the kept lines, built in one pass:
+   text: the code as written (comments and heredoc text bodies taken out);
+   masked: quote marks kept, quoted characters blanked to x (for finding heredocs and sh -c outside quotes);
+   unquoted: single-quoted spans blanked to spaces (the shell runs substitutions everywhere else);
+   own: quote marks dropped and separators inside quotes (or escaped by a backslash) turned to spaces. */
+function shellText(joined) {
+  const out = { text: [], masked: [], unquoted: [], own: [] };
+  const bodies = [];   // heredocs whose bodies are being read, innermost last: { word, script }
+  let q = null;        // the quote mark open at the end of the previous line, if any
   for (const line of joined.split(/\r?\n/)) {
-    if (until.length && q === null) {
-      if (line.trim() === until[0]) { until.shift(); if (!until.length) script = false; continue; }
-      if (!script) continue;
+    const top = bodies[bodies.length - 1];
+    if (top && q === null) {
+      if (line.trim() === top.word) { bodies.pop(); continue; }
+      if (!top.script) continue;
     }
-    let code = '';
-    let masked = '';   // code with quoted text blanked, for finding heredocs
+    let text = ''; let masked = ''; let unquoted = ''; let own = '';
+    const put = (c, m, u, o) => { text += c; masked += m; unquoted += u; own += o; };
+    const sep = (c) => (/[;&|<>()`$]/.test(c) ? ' ' : c);
     for (let i = 0; i < line.length; i += 1) {
       const c = line[i];
       if (q) {
-        code += c; masked += 'x';
-        if (c === '\\' && q === '"' && i + 1 < line.length) { code += line[i + 1]; masked += 'x'; i += 1; }
-        else if (c === q) q = null;
+        if (c === '\\' && q === '"' && i + 1 < line.length) {
+          put(c + line[i + 1], 'xx', c + line[i + 1], ' ' + sep(line[i + 1])); i += 1; continue;
+        }
+        if (c === q) { put(c, c, q === "'" ? ' ' : c, ''); q = null; continue; }
+        put(c, 'x', q === "'" ? ' ' : c, sep(c));
         continue;
       }
       if (c === '#' && (i === 0 || /[\s;&|()]/.test(line[i - 1]))) break;
       if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<' && line[i - 1] !== '<') {
-        const m = /^<<-?\s*\\?(?:'[^']*'|"[^"]*"|[A-Za-z_][\w.-]*)/.exec(line.slice(i));
-        if (m) { code += m[0]; masked += m[0]; i += m[0].length - 1; continue; }
+        const m = HEREDOC.exec(line.slice(i));
+        if (m) { put(m[0], m[0], m[0], ' '.repeat(m[0].length)); i += m[0].length - 1; continue; }
       }
-      if (c === '\\' && i + 1 < line.length) { code += c + line[i + 1]; masked += c + line[i + 1]; i += 1; continue; }
-      if (c === "'" || c === '"') { q = c; code += c; masked += 'x'; continue; }
-      code += c; masked += c;
+      if (c === '\\' && i + 1 < line.length) { put(c + line[i + 1], c + 'x', c + line[i + 1], c + sep(line[i + 1])); i += 1; continue; }
+      if (c === "'" || c === '"') { q = c; put(c, c, c === "'" ? ' ' : c, ''); continue; }
+      put(c, c, c, c);
     }
-    kept.push(code);
+    out.text.push(text); out.masked.push(masked); out.unquoted.push(unquoted); out.own.push(own);
     if (q === null) {
       const words = heredocWords(masked);
-      if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(masked); }
+      const script = words.length > 0 && SHELL_HEREDOC.test(masked);
+      for (let k = words.length - 1; k >= 0; k -= 1) bodies.push({ word: words[k], script });
     }
   }
-  return kept.join('\n');
+  return { text: out.text.join('\n'), masked: out.masked.join('\n'), unquoted: out.unquoted.join('\n'), own: out.own.join('\n') };
 }
 
-/* The heredoc words a line opens, in order, read from its quote-blanked form: not in ((...)) arithmetic. */
+// A heredoc start: << (or <<-), then its word, plain or quoted (a quoted word may hold spaces).
+const HEREDOC = /^<<-?\s*\\?(?:'([^']*)'|"([^"]*)"|([^\s;&|<>()'"]+))/;
+/* The heredoc words a line opens, in order, read from its masked form: not in ((...)) arithmetic. */
 function heredocWords(maskedLine) {
-  const visible = maskedLine.replace(/\$?\(\([^)]*\)\)/g, ' ');
-  return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*\\?['"]?([A-Za-z_][A-Za-z0-9_.-]*)['"]?/g)].map((m) => m[1]);
+  const visible = maskedLine.replace(/\$?\(\((?:[^()]|\([^()]*\))*\)\)/g, ' ');
+  const words = [];
+  for (const m of visible.matchAll(/(?<!<)<<(?!<)/g)) {
+    const h = HEREDOC.exec(visible.slice(m.index));
+    if (h) words.push(h[1] !== undefined ? h[1] : h[2] !== undefined ? h[2] : h[3]);
+  }
+  return words;
 }
 
-/* A shell given a script with -c (sh -c, bash -lc, zsh -ec), or eval given a quoted string: the script's own text,
-   separators and all, so it is split into commands as the shell will split it. */
-const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:(?:sh|bash|zsh|dash)\s+(?:--?[A-Za-z-]+\s+)*-[A-Za-z]*c[A-Za-z]*|eval)\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
+/* A shell given a script with -c (sh -c, bash -lc, bash -o pipefail -c, zsh -ec), or eval given a quoted string, read
+   on the masked text so a mention inside a quoted message is not one. Group 1 is the quoted script. */
+const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:(?:sh|bash|zsh|dash)\s+(?:(?:-o|--rcfile|--init-file)\s+\S+\s+|--?[A-Za-z-]+\s+)*-[A-Za-z]*c[A-Za-z]*|eval)\s+('x*'|"x*")/dg;
 // A line that feeds a heredoc to a shell (bash <<'EOF', sh -s <<EOF, cat <<'EOF' | bash): its body is a script.
 const SHELL_HEREDOC = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)(?:\s+-[A-Za-z]+)*\s*<<(?!<)|<<.*\|\s*(?:\S*\/)?(?:sh|bash|zsh|dash)\b/;
 const MAX_DEPTH = 4;   // scripts inside scripts are read this many levels deep
 
 function commandText(command, depth = 0) {
-  const text = shellLines(String(command).replace(/\\\r?\n/g, ' '));
+  const s = shellText(String(command).replace(/\\\r?\n/g, ' '));
   const inner = [];
-  for (const m of text.matchAll(SHELL_SCRIPT)) inner.push(m[2] !== undefined ? m[2] : m[3].replace(/\\(.)/g, '$1'));
-  // The shell runs $(...), `...`, <(...) and >(...) everywhere but inside single quotes.
-  const unquoted = text.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => (q[0] === "'" ? ' ' : q));
-  for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
-    for (const m of unquoted.matchAll(re)) inner.push(m[1]);
+  for (const m of s.masked.matchAll(SHELL_SCRIPT)) {
+    const [start, end] = m.indices[1];
+    const body = s.text.slice(start + 1, end - 1);
+    inner.push(s.text[start] === '"' ? body.replace(/\\(.)/g, '$1') : body);
   }
-  const own = text
-    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.slice(1, -1).replace(/[;&|<>\n()`$]/g, ' '))
+  for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
+    for (const m of s.unquoted.matchAll(re)) inner.push(m[1]);
+  }
+  const own = s.own
     .replace(/(?:(?<![^\s])\d+)?(?:>&\d+|&>>?\s*[^\s;&|<>()]+|>>?(?!\()\s*[^\s;&|<>()]+|<(?![(<])\s*[^\s;&|<>()]+)/g, ' ');
-  const nested = depth < MAX_DEPTH ? inner.map((s) => commandText(s, depth + 1)) : [];
+  const nested = depth < MAX_DEPTH ? inner.map((x) => commandText(x, depth + 1)) : [];
   return [own, ...nested].join('\n');
 }
 
@@ -118,7 +133,7 @@ function pieces(command) {
    arguments come before the command (timeout's duration). */
 const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'do', 'while', 'until', '!', '{', '(']);
 const WRAPPERS = {
-  sudo: { value: ['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D', '-R'] },
+  sudo: { value: ['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D', '-R', '--user', '--group', '--host', '--prompt'] },
   env: { value: ['-u', '-C', '-P', '-S'] },
   time: { value: ['-f', '-o'] },
   nice: { value: ['-n'] },
@@ -141,7 +156,7 @@ function words(piece) {
   for (;;) {
     if (!w.length) break;
     if (KEYWORDS.has(w[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) { w.shift(); continue; }
-    if ((w[0] === 'pnpm' || w[0] === 'yarn') && RUNNER_VERBS.has(w[1])) {
+    if (((w[0] === 'pnpm' || w[0] === 'yarn') && RUNNER_VERBS.has(w[1])) || (w[0] === 'npm' && (w[1] === 'exec' || w[1] === 'x'))) {
       w.splice(0, 2);
       while (w.length && w[0].startsWith('-')) { const o = w.shift(); if (o === '-p' || o === '--package') w.shift(); }
       continue;
@@ -222,11 +237,12 @@ function vercelHeld(args) {
 const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
 // Options npm, yarn and pnpm take with a value before the verb, so the value is not read as the verb.
 const PACKAGE_VALUE_OPTS = ['-w', '--workspace', '--filter', '-F', '-C', '--dir', '--prefix', '--registry', '--otp',
-  '--tag', '--access', '--cwd', '--userconfig', '--cache'];
+  '--tag', '--access', '--cwd', '--userconfig', '--cache', '--loglevel'];
 /* Held when the verb is publish or unpublish (yarn 2+: yarn npm publish), not for --dry-run. */
 function packageHeld(p, args) {
   if (args.includes('--dry-run')) return false;
-  const pos = positional(args, PACKAGE_VALUE_OPTS);
+  let pos = positional(args, PACKAGE_VALUE_OPTS);
+  if (p === 'yarn' && pos[0] === 'workspace') pos = pos.slice(2);   // yarn workspace <name> <command>
   if (p === 'yarn' && pos[0] === 'npm') return PUBLISH_VERBS.has(pos[1]);
   return PUBLISH_VERBS.has(pos[0]);
 }
@@ -261,7 +277,7 @@ function heldBecause(command, cwd, deps = {}) {
         return 'publishing a package';
       } else if (p === 'vercel' && vercelHeld(w.slice(1))) {
         return 'deploying a site to production';
-      } else if (MAIL.has(p) && (w.length > 1 || !MAIL_READERS.has(p))) {
+      } else if (MAIL.has(p) && !(MAIL_READERS.has(p) && (w.length === 1 || w.includes('-f')))) {
         return 'sending mail';
       } else if (p === 'stripe' && w.slice(1).some((a) => STRIPE_WRITES.has(a))) {
         return 'a payment action';
