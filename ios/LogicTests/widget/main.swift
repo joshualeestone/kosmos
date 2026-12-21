@@ -15,6 +15,8 @@ func agent(_ name: String, _ state: String, task: String? = nil, reason: String?
 
 check(WidgetSnapshot.kind == TeamWidget.kind, "the app reloads the widget by the widget's own kind")
 check(WidgetSnapshot.version == TeamWidget.version, "the app writes the version the widget reads")
+check(TeamWidget.keychainService == SessionKeychain.service && TeamWidget.keychainAccount == SessionKeychain.widgetTeam.account,
+      "the widget reads the keychain item the app writes (service and account)")
 
 // Status: the board's tones map to the widget's three colours.
 check(WidgetSnapshot.status(agent("A", "working")) == "working", "a working agent is green")

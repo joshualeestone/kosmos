@@ -25,7 +25,9 @@ struct SessionKeychain: SessionStore {
     /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
     static let phoneMark = SessionKeychain(account: "phone-mark")
 
-    private let service = "io.kosmos.app.coordinator-session"
+    // kosmos#11095: static so the widget's reader (KosmosWidget/TeamWidgetLogic.swift, a copy) is checked against it.
+    static let service = "io.kosmos.app.coordinator-session"
+    private var service: String { Self.service }
     let account: String
     // kosmos#6487: the shared store's group (Info.plist KosmosSharedKeychainGroup, from the entitlements'
     // keychain-access-groups). Nil in a build with no signing team, where the group has no team prefix.

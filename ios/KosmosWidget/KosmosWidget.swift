@@ -20,28 +20,39 @@ struct TeamProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (TeamEntry) -> Void) {
         // The widget gallery shows the made-up team; the Home Screen shows the person's own.
-        completion(context.isPreview ? placeholder(in: context) : TeamEntry(date: Date(), shown: TeamWidget.shown(Self.kept())))
+        completion(context.isPreview ? placeholder(in: context) : TeamEntry(date: Date(), shown: Self.read()))
     }
 
     // The app reloads this timeline when the team changes (WidgetSnapshot.publish). The half-hourly read is only a
     // backstop, so the widget catches up with a keychain the app wrote while the widget could not be reloaded.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TeamEntry>) -> Void) {
         let now = Date()
-        let shown = TeamWidget.shown(Self.kept())
+        let shown = Self.read()
         var entries = [TeamEntry(date: now, shown: shown)]
         // A second entry at the moment the team turns old, so the widget says so then rather than at the next read.
         if case .team(let team) = shown {
             let old = Date(timeIntervalSince1970: team.at + TeamWidget.oldAfter + 1)
             if old > now { entries.append(TeamEntry(date: old, shown: shown)) }
         }
-        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60))))
+        // A keychain that could not be read is asked again in five minutes, not half an hour.
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(shown == .locked ? 5 * 60 : 30 * 60))))
     }
 
-    // The team the app kept, from the keychain group the two share. Nil when the group is not this team's (an unsigned
-    // build) or nothing is kept.
-    static func kept() -> String? {
+    // What to show from the keychain: nothing kept reads as signed out; any other failure (before the first unlock after
+    // a restart, the keychain answers errSecInteractionNotAllowed) as locked, never as a sign-out.
+    static func read() -> TeamWidget.Shown {
+        switch kept() {
+        case .some(.some(let text)): return TeamWidget.shown(text)
+        case .some(.none): return .signedOut
+        case .none: return .locked
+        }
+    }
+
+    // The team the app kept, from the keychain group the two share: the text, .some(nil) when nothing is kept (or the
+    // group is not this team's, an unsigned build), nil when the keychain could not be read.
+    static func kept() -> String?? {
         guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.sharedGroupKey) as? String,
-              TeamWidget.hasTeamPrefix(group) else { return nil }
+              TeamWidget.hasTeamPrefix(group) else { return .some(nil) }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: TeamWidget.keychainService,
@@ -51,8 +62,10 @@ struct TeamProvider: TimelineProvider {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &out)
+        if status == errSecItemNotFound { return .some(nil) }
+        guard status == errSecSuccess, let data = out as? Data else { return nil }
+        return .some(String(data: data, encoding: .utf8))
     }
 }
 
@@ -142,6 +155,7 @@ struct TeamWidgetView: View {
         Group {
             switch entry.shown {
             case .signedOut: Note(words: "Open Kosmos to see your team here.")
+            case .locked: Note(words: "Your team shows here once this phone is unlocked.")
             case .noAgents: Note(words: "No agents yet. Open Kosmos to make one.")
             case .team(let team): family == .systemMedium ? AnyView(medium(team)) : AnyView(small(team))
             }
@@ -176,7 +190,7 @@ struct TeamWidgetView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(row.n).font(.caption.weight(.semibold)).foregroundColor(TeamColours.primary).lineLimit(1)
                             if !redaction.contains(.privacy) {
-                                Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1)
+                                Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).privacySensitive()
                             }
                         }
                     }
