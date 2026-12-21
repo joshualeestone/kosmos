@@ -18,6 +18,9 @@ struct SessionKeychain: SessionStore {
     // the keychain group the app shares with its Notification Service Extension (KosmosNotice), which uses it to ask
     // that Mac for a notification's words.
     static let macSession = SessionKeychain(account: "mac-session", shared: true)
+    // kosmos#11095: the Home Screen widget's team (WidgetSnapshot), in the same shared group, which the widget extension
+    // (KosmosWidget) reads. Never a session; forgotten at a sign-out and on a fresh install, like the two above.
+    static let widgetTeam = SessionKeychain(account: "widget-team", shared: true)
     /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
     static let phoneMark = SessionKeychain(account: "phone-mark")
 
@@ -173,7 +176,7 @@ enum FreshInstall {
     /// marks may be written: not while locked or still there, where a mark would make the next launch read as installed.
     static func run() -> Bool {
         let got = check(.standard, preferencesFile: preferencesFileExists(),
-                        items: [SessionKeychain.live, SessionKeychain.macSession].map { s in (held: { s.held() }, delete: { s.delete() }) })
+                        items: [SessionKeychain.live, SessionKeychain.macSession, SessionKeychain.widgetTeam].map { s in (held: { s.held() }, delete: { s.delete() }) })
         NSLog("[Install] %@", String(describing: got))   // kosmos#9471: says on a device which arm ran
         return got == .existing || got == .cleared
     }

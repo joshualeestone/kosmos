@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		K0000000000000000000022 /* KosmosNotice.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = K0000000000000000000020 /* KosmosNotice.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		K0000000000000000000040 /* KosmosWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = K0000000000000000000041 /* KosmosWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,13 @@
 			remoteGlobalIDString = K0000000000000000000006;
 			remoteInfo = Kosmos;
 		};
+		K0000000000000000000042 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = K000000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = K0000000000000000000046;
+			remoteInfo = KosmosWidget;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -35,6 +43,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				K0000000000000000000022 /* KosmosNotice.appex in Embed Foundation Extensions */,
+				K0000000000000000000040 /* KosmosWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -46,6 +55,7 @@
 		K0000000000000000000020 /* KosmosNotice.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KosmosNotice.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		K0000000000000000000010 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		K0000000000000000000031 /* KosmosUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KosmosUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		K0000000000000000000041 /* KosmosWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KosmosWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +72,11 @@
 		K0000000000000000000032 /* KosmosUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KosmosUITests;
+			sourceTree = "<group>";
+		};
+		K0000000000000000000043 /* KosmosWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KosmosWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -88,6 +103,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		K0000000000000000000044 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -96,6 +118,7 @@
 			children = (
 				K0000000000000000000001 /* Kosmos */,
 				K0000000000000000000021 /* KosmosNotice */,
+				K0000000000000000000043 /* KosmosWidget */,
 				K0000000000000000000032 /* KosmosUITests */,
 				K0000000000000000000010 /* Signing.xcconfig */,
 				K0000000000000000000005 /* Products */,
@@ -107,6 +130,7 @@
 			children = (
 				K0000000000000000000002 /* Kosmos.app */,
 				K0000000000000000000020 /* KosmosNotice.appex */,
+				K0000000000000000000041 /* KosmosWidget.appex */,
 				K0000000000000000000031 /* KosmosUITests.xctest */,
 			);
 			name = Products;
@@ -128,6 +152,7 @@
 			);
 			dependencies = (
 				K0000000000000000000024 /* PBXTargetDependency */,
+				K0000000000000000000048 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				K0000000000000000000001 /* Kosmos */,
@@ -178,6 +203,26 @@
 			productReference = K0000000000000000000031 /* KosmosUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		K0000000000000000000046 /* KosmosWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = K000000000000000000004B /* Build configuration list for PBXNativeTarget "KosmosWidget" */;
+			buildPhases = (
+				K0000000000000000000047 /* Sources */,
+				K0000000000000000000044 /* Frameworks */,
+				K0000000000000000000045 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				K0000000000000000000043 /* KosmosWidget */,
+			);
+			name = KosmosWidget;
+			productName = KosmosWidget;
+			productReference = K0000000000000000000041 /* KosmosWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -192,6 +237,9 @@
 						CreatedOnToolsVersion = 26.6;
 					};
 					K0000000000000000000026 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+					K0000000000000000000046 = {
 						CreatedOnToolsVersion = 26.6;
 					};
 					K0000000000000000000036 = {
@@ -215,6 +263,7 @@
 			targets = (
 				K0000000000000000000006 /* Kosmos */,
 				K0000000000000000000026 /* KosmosNotice */,
+				K0000000000000000000046 /* KosmosWidget */,
 				K0000000000000000000036 /* KosmosUITests */,
 			);
 		};
@@ -236,6 +285,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		K0000000000000000000035 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		K0000000000000000000045 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -266,6 +322,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		K0000000000000000000047 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -278,6 +341,11 @@
 			isa = PBXTargetDependency;
 			target = K0000000000000000000006 /* Kosmos */;
 			targetProxy = K0000000000000000000030 /* PBXContainerItemProxy */;
+		};
+		K0000000000000000000048 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = K0000000000000000000046 /* KosmosWidget */;
+			targetProxy = K0000000000000000000042 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -489,6 +557,60 @@
 			};
 			name = Release;
 		};
+		K0000000000000000000049 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = K0000000000000000000010 /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KosmosWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KosmosWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Kosmos;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOSMOS_BUNDLE_ID).widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOSMOS_WIDGET_PROFILE)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		K000000000000000000004A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = K0000000000000000000010 /* Signing.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = KosmosWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KosmosWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Kosmos;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOSMOS_BUNDLE_ID).widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOSMOS_WIDGET_PROFILE)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -524,6 +646,15 @@
 			buildConfigurations = (
 				K0000000000000000000038 /* Debug */,
 				K0000000000000000000039 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		K000000000000000000004B /* Build configuration list for PBXNativeTarget "KosmosWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				K0000000000000000000049 /* Debug */,
+				K000000000000000000004A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

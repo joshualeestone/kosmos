@@ -48,9 +48,10 @@ function manifestText(file = MANIFEST) {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '') : '';
 }
 
-/* Apple checks each bundle's own manifest: the app, and the notification extension (KosmosNotice.appex). Each folder
-   is a synchronized group of its target, so its sources and its PrivacyInfo.xcprivacy go into that bundle. */
-const TARGETS = ['Kosmos', 'KosmosNotice'];
+/* Apple checks each bundle's own manifest: the app, the notification extension (KosmosNotice.appex) and the Home Screen
+   widget (KosmosWidget.appex, kosmos#11095). Each folder is a synchronized group of its target, so its sources and its
+   PrivacyInfo.xcprivacy go into that bundle. */
+const TARGETS = ['Kosmos', 'KosmosNotice', 'KosmosWidget'];
 
 test('kosmos#7352: every Swift folder under ios/ is a target checked here (a new extension cannot slip past)', () => {
   const withSwift = fs.readdirSync(IOS, { withFileTypes: true })

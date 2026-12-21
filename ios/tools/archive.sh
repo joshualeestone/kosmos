@@ -22,8 +22,9 @@
 # --check-config never creates either.
 #
 # KOSMOS_IOS_PROFILE=<profile name> with KOSMOS_IOS_NOTICE_PROFILE=<profile name> (the notification extension's,
-# kosmos#6487, for <bundle id>.notice) signs by hand instead (#6262): the archive and the export both use an
-# Apple Distribution certificate and that App Store profile, made beforehand (by the API or in the portal). This Mac
+# kosmos#6487, for <bundle id>.notice) and KOSMOS_IOS_WIDGET_PROFILE=<profile name> (the Home Screen widget's, kosmos#11095,
+# for <bundle id>.widget) signs by hand instead (#6262): the archive and the export both use an
+# Apple Distribution certificate and those App Store profiles, made beforehand (by the API or in the portal). This Mac
 # then needs the certificate with its private key in the login keychain (usable by codesign), and the profile installed
 # where Xcode finds it. Automatic signing archives with a development profile first, which needs a registered device; a
 # new team has none, and Xcode then stops with "Your team has no devices from which to generate a provisioning profile".
@@ -60,7 +61,8 @@ check_only=0
 # The archive passes the checked team and bundle id to xcodebuild on its command line, which wins over a
 # team set in Xcode's Signing pane (project.pbxproj) or XCODE_XCCONFIG_FILE, so what is checked is what is signed.
 # The bundle id goes as KOSMOS_BUNDLE_ID, which each target builds its own from (kosmos#6487: the app is <id>, its
-# notification extension <id>.notice); PRODUCT_BUNDLE_IDENTIFIER would give the extension the app's id.
+# notification extension <id>.notice, kosmos#11095: its widget <id>.widget); PRODUCT_BUNDLE_IDENTIFIER would give the
+# extensions the app's id.
 xcconfig="${KOSMOS_IOS_XCCONFIG:-$ios/Signing.xcconfig}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -118,7 +120,8 @@ fi
 # A deny-list of what PlistBuddy mangles (plus control characters, to be safe), on the whole string: a grep is
 # per line, so a newline slipped by.
 # kosmos#6487: the notification extension (KosmosNotice, <bundle id>.notice) is signed with its own profile, named in
-# KOSMOS_IOS_NOTICE_PROFILE, checked the same way; signing by hand needs both.
+# KOSMOS_IOS_NOTICE_PROFILE, and (kosmos#11095) the Home Screen widget (KosmosWidget, <bundle id>.widget) with its own, in
+# KOSMOS_IOS_WIDGET_PROFILE, each checked the same way; signing by hand needs all three.
 profile_name_ok() {   # $1: the variable's name
   local value="${!1}" bad=0
   case "$value" in ''|' '*|*\'*|*\"*|*\\*|*\$*) bad=1 ;; esac   # $: xcodebuild expands it, the export does not
@@ -135,8 +138,13 @@ if [ -n "${KOSMOS_IOS_PROFILE+x}" ]; then
     exit 1
   fi
   profile_name_ok KOSMOS_IOS_NOTICE_PROFILE
-elif [ -n "${KOSMOS_IOS_NOTICE_PROFILE+x}" ]; then
-  echo "archive.sh: KOSMOS_IOS_NOTICE_PROFILE is set without KOSMOS_IOS_PROFILE: set both to sign by hand, or neither to sign automatically." >&2
+  if [ -z "${KOSMOS_IOS_WIDGET_PROFILE+x}" ]; then
+    echo "archive.sh: KOSMOS_IOS_PROFILE signs the app by hand, so the Home Screen widget ($bundle.widget) needs its own App Store profile too: set KOSMOS_IOS_WIDGET_PROFILE to its name." >&2
+    exit 1
+  fi
+  profile_name_ok KOSMOS_IOS_WIDGET_PROFILE
+elif [ -n "${KOSMOS_IOS_NOTICE_PROFILE+x}" ] || [ -n "${KOSMOS_IOS_WIDGET_PROFILE+x}" ]; then
+  echo "archive.sh: KOSMOS_IOS_NOTICE_PROFILE or KOSMOS_IOS_WIDGET_PROFILE is set without KOSMOS_IOS_PROFILE: set all three to sign by hand, or none to sign automatically." >&2
   exit 1
 fi
 if [ "$check_only" -eq 1 ]; then
@@ -145,7 +153,7 @@ if [ "$check_only" -eq 1 ]; then
 fi
 
 if [ -n "$from" ] && [ -z "${KOSMOS_IOS_PROFILE+x}" ]; then
-  echo "archive.sh: --from-archive signs by hand: KOSMOS_IOS_PROFILE and KOSMOS_IOS_NOTICE_PROFILE must name the two App Store profiles." >&2
+  echo "archive.sh: --from-archive signs by hand: KOSMOS_IOS_PROFILE, KOSMOS_IOS_NOTICE_PROFILE and KOSMOS_IOS_WIDGET_PROFILE must name the three App Store profiles." >&2
   exit 2
 fi
 if [ -n "$from" ]; then
@@ -192,10 +200,10 @@ archive="$out/Kosmos.xcarchive"
 # The export options are committed without a team; this copy gets the one from Signing.xcconfig. export-options.sh
 # also sets hand signing when KOSMOS_IOS_PROFILE is given, and prints the archive's matching build settings (#6262).
 options="$out/ExportOptions.plist"
-"$here/export-options.sh" "$team" "$bundle" "$options" "${KOSMOS_IOS_PROFILE:-}" "${KOSMOS_IOS_NOTICE_PROFILE:-}" > "$out/build-settings"
+"$here/export-options.sh" "$team" "$bundle" "$options" "${KOSMOS_IOS_PROFILE:-}" "${KOSMOS_IOS_NOTICE_PROFILE:-}" "${KOSMOS_IOS_WIDGET_PROFILE:-}" > "$out/build-settings"
 manual=()
 while IFS= read -r line; do manual+=("$line"); done < "$out/build-settings"
-[ -z "${KOSMOS_IOS_PROFILE:-}" ] || echo "== signing by hand: Apple Distribution, profiles '$KOSMOS_IOS_PROFILE' and '$KOSMOS_IOS_NOTICE_PROFILE' (extension)"
+[ -z "${KOSMOS_IOS_PROFILE:-}" ] || echo "== signing by hand: Apple Distribution, profiles '$KOSMOS_IOS_PROFILE', '$KOSMOS_IOS_NOTICE_PROFILE' (extension) and '$KOSMOS_IOS_WIDGET_PROFILE' (widget)"
 
 # kosmos#11677: the archive to be signed must be built against the iOS 27.1 SDK or later, or the iPhone Duo keeps the app
 # in a narrower window. Run on a taken archive as soon as it is unpacked, and on every archive just before the export.

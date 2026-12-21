@@ -16,6 +16,9 @@ trap 'rm -rf "$work"' EXIT
 # strstyle sets the flag as the string "true", which the extension does not read as on; extcomm puts the entitlement on
 # the extension instead of the app. appteam and extteam (kosmos#11262) leave the team out of the group the app's or the
 # extension's Info.plist names, as a compile without signing does.
+# kosmos#11095: every fixture carries the Home Screen widget too (PlugIns/KosmosWidget.appex, <appid>.widget) with the
+# same group. WID (unset = that) breaks one thing about it: none, devsigned, otherid, nogroup, teamless (its Info.plist
+# names the group without the team).
 make_ipa() {
   local dir="$work/$1"
   mkdir -p "$dir/Payload/Kosmos.app"
@@ -51,6 +54,19 @@ make_ipa() {
     [ "${EXT:-}" = nogroup ] || /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $group" "$xents" >/dev/null
     codesign -f -s - --entitlements "$xents" "$appex" 2>/dev/null || { echo "could not sign $1's extension"; return 1; }
   fi
+  if [ "${WID:-}" != none ]; then
+    local wappex="$dir/Payload/Kosmos.app/PlugIns/KosmosWidget.appex" wents="$dir/wents.plist" wid="$4.widget"
+    mkdir -p "$wappex"
+    cp /usr/bin/true "$wappex/KosmosWidget"
+    [ "${WID:-}" = otherid ] && wid="$4.other"
+    /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string KosmosWidget' -c "Add :CFBundleIdentifier string ${wid#*.}" \
+      -c "Add :KosmosSharedKeychainGroup string $([ "${WID:-}" = teamless ] && echo "${4#*.}" || echo "$4").shared" "$wappex/Info.plist" >/dev/null
+    /usr/libexec/PlistBuddy -c 'Clear dict' "$wents" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Add :application-identifier string $wid" "$wents" >/dev/null
+    /usr/libexec/PlistBuddy -c "Add :get-task-allow bool $([ "${WID:-}" = devsigned ] && echo true || echo false)" "$wents" >/dev/null
+    [ "${WID:-}" = nogroup ] || /usr/libexec/PlistBuddy -c 'Add :keychain-access-groups array' -c "Add :keychain-access-groups:0 string $group" "$wents" >/dev/null
+    codesign -f -s - --entitlements "$wents" "$wappex" 2>/dev/null || { echo "could not sign $1's widget"; return 1; }
+  fi
   codesign -f -s - --entitlements "$ents" "$dir/Payload/Kosmos.app" 2>/dev/null || { echo "could not sign $1"; return 1; }
   (cd "$dir" && zip -qr "$work/$1.ipa" Payload)
 }
@@ -76,6 +92,8 @@ T=ABCDE12345
 expect store-build          0 production  false $T.io.kosmos.app     $T         $T
 printf '%s\n' "$out" | grep -qF 'ok       attachment-style notices' \
   || { echo "FAIL  store-build: the build did not say its notices are attachment-style"; fail=1; }
+printf '%s\n' "$out" | grep -qF 'ok       the widget holds the keychain group ABCDE12345.io.kosmos.app.shared' \
+  || { echo "FAIL  store-build: the widget's checks did not run"; fail=1; }
 expect store-build-no-team  0 production  false $T.io.kosmos.app     $T         ""
 expect development-aps      1 development false $T.io.kosmos.app     $T         $T
 expect no-aps               1 ""          false $T.io.kosmos.app     $T         $T
@@ -108,6 +126,20 @@ for case in "none:no notification extension" "devsigned:extension get-task-allow
     echo "PASS  ext-$mode (refused: $why)"
   else
     echo "FAIL  ext-$mode: wanted the refusal '$why', got rc=$rc"; printf '%s\n' "$out" | sed 's/^/      /'; fail=1
+  fi
+done
+
+# kosmos#11095: the Home Screen widget inside the app, each refused for its own reason. The store-build case above is the
+# control: the same fixture with the widget done right passes.
+for case in "none:no widget (PlugIns/KosmosWidget.appex)" "devsigned:widget get-task-allow: true" "otherid:widget application-identifier: $T.io.kosmos.app.other" \
+  "nogroup:the widget does not hold the keychain group" "teamless:KosmosWidget.appex's Info.plist names the keychain group io.kosmos.app.shared"; do
+  mode=${case%%:*}; why=${case#*:}
+  WID=$mode make_ipa "wid-$mode" production false $T.io.kosmos.app $T >/dev/null
+  out=$("$here/check-ipa-entitlements.sh" "$work/wid-$mode.ipa" "$T"); rc=$?
+  if [ "$rc" -ne 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "VERDICT: FAIL" ] && printf '%s\n' "$out" | grep -qF "$why"; then
+    echo "PASS  wid-$mode (refused: $why)"
+  else
+    echo "FAIL  wid-$mode: wanted the refusal '$why', got rc=$rc"; printf '%s\n' "$out" | sed 's/^/      /'; fail=1
   fi
 done
 

@@ -962,6 +962,11 @@ final class BoardClient: ObservableObject {
     // app's sight, so a number this app last set says nothing about what the icon shows now. iOS shows it only when the
     // person allows badges for Kosmos. On a Mac build (the LogicTests binary, which has no app bundle for the
     // notification center) it does nothing.
+    // kosmos#11095: the Home Screen widget's hook, set by the app at launch (WidgetSnapshot.publish). A closure rather than
+    // a call, so the logic tests that compile this file need not compile the widget's writer; nil there, and nothing is
+    // written. Called with the agents and the count on every read of the board, and with nil when they are forgotten.
+    static var teamShown: ((_ agents: [Board.Agent]?, _ waiting: Int?) -> Void)?
+
     private func showIconBadge(_ waiting: Int?) {
         #if canImport(UIKit)
         UNUserNotificationCenter.current().setBadgeCount(Board.iconBadge(waiting)) { _ in }
@@ -974,6 +979,7 @@ final class BoardClient: ObservableObject {
         tasksTask = nil
         waitingCount = nil
         if clearIcon { showIconBadge(nil) }   // kosmos#9745: the old one's number leaves the icon too (a sign-out, another account or computer)
+        if clearIcon { Self.teamShown?(nil, nil) }   // kosmos#11095: and the old one's team leaves the widget
         tasksTab = nil
         projectsUnread = nil
         fedShown = false
@@ -3072,6 +3078,7 @@ final class BoardClient: ObservableObject {
             dropPicturesNotListed()   // kosmos#7677 review 1
             waitingCount = Board.waitingCount(data)   // kosmos#7030: the Today tab's badge, the Dock's number
             if let n = Board.iconBadge(fromStatus: data) { showIconBadge(n) }   // kosmos#9745: the same number on the app icon
+            Self.teamShown?(agents, waitingCount)   // kosmos#11095: the Home Screen widget's team
             tasksTab = AppTabs.tasksTab(fromStatus: data)   // kosmos#7032: Tasks earned, with no board page loaded
             projectsUnread = AppTabs.projectsUnread(fromStatus: data)     // kosmos#7032: the Projects tab's badge
             swarmsOn = Board.swarmsOn(fromStatus: data)   // kosmos#7488: New Agent's Swarm choice

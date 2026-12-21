@@ -22,6 +22,7 @@ struct KosmosApp: App {
             Board.resetOldAgentSort(UserDefaults.standard)
             NewPhone.run()   // kosmos#11662: a copy restored onto another phone says why it is signed out
         }
+        BoardClient.teamShown = WidgetSnapshot.publish(agents:waiting:)   // kosmos#11095: the Home Screen widget's team
         #if DEBUG
         // kosmos#9833: KOSMOS_SAMPLE_DIAG_UNSET=1 forgets "Show diagnostic messages", so a check sees a phone that never set it.
         if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_UNSET"] == "1" { UserDefaults.standard.removeObject(forKey: Board.showDiagnosticsKey) }

@@ -1,0 +1,84 @@
+import Foundation
+
+// kosmos#11095: the Home Screen widget's team, run on a Mac. The app's writer (Kosmos/WidgetSnapshot.swift) and the
+// widget's reader (KosmosWidget/TeamWidgetLogic.swift) are compiled together, so a change to one side that the other
+// cannot read fails here. Each rule carries a control that would fail if the rule never fired.
+var failures = 0
+func check(_ ok: Bool, _ what: String) { if ok { print("ok   " + what) } else { failures += 1; print("FAIL " + what) } }
+
+func agent(_ name: String, _ state: String, task: String? = nil, reason: String? = nil, question: Bool = false) -> Board.Agent {
+    var a = Board.Agent(session: name.lowercased(), name: name, role: nil, state: state, task: task, needsYou: state == "needs_you")
+    a.askingQuestion = question
+    a.needsReason = reason
+    return a
+}
+
+check(WidgetSnapshot.kind == TeamWidget.kind, "the app reloads the widget by the widget's own kind")
+check(WidgetSnapshot.version == TeamWidget.version, "the app writes the version the widget reads")
+
+// Status: the board's tones map to the widget's three colours.
+check(WidgetSnapshot.status(agent("A", "working")) == "working", "a working agent is green")
+check(WidgetSnapshot.status(agent("A", "needs_you", question: true)) == "you", "an agent asking a question is waiting on the person")
+check(WidgetSnapshot.status(agent("A", "needs_you")) == "you", "an agent that needs the person is waiting on them")
+check(WidgetSnapshot.status(agent("A", "idle")) == "quiet", "CONTROL: an idle agent is grey, not waiting on the person")
+
+// The order: waiting on the person first, then working, then quiet, the board's order within each.
+let board = [agent("Ada", "idle"), agent("Bo", "working"), agent("Cy", "needs_you"), agent("Di", "working"), agent("Ed", "needs_you", question: true)]
+let p = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_700_000_000.4))
+check(p.agents.map(\.n) == ["Cy", "Ed", "Bo", "Di", "Ada"], "waiting on you first, then working, then quiet, in the board's order (\(p.agents.map(\.n)))")
+check(p.waiting == 2, "with no count from the board, the agents waiting on the person are counted (\(p.waiting))")
+check(WidgetSnapshot.payload(agents: board, waiting: 5, at: Date()).waiting == 5, "CONTROL: the board's own count wins when it sent one")
+check(WidgetSnapshot.payload(agents: board, waiting: -1, at: Date()).waiting == 0, "a count below zero is shown as zero")
+check(p.at == 1_700_000_000, "the time is kept in whole seconds")
+let many = (0..<20).map { agent("A\($0)", "working") }
+check(WidgetSnapshot.payload(agents: many, waiting: 0, at: Date()).agents.count == WidgetSnapshot.maxAgents, "at most \(WidgetSnapshot.maxAgents) agents are kept")
+check(WidgetSnapshot.payload(agents: Array(many.prefix(3)), waiting: 0, at: Date()).agents.count == 3, "CONTROL: fewer are all kept")
+
+// The line under the name.
+check(WidgetSnapshot.line(agent("A", "working", task: "Matching invoices")) == "Matching invoices", "a working agent says what it is working on")
+check(WidgetSnapshot.line(agent("A", "needs_you", reason: "Approve the close?")) == "Approve the close?", "an agent waiting says why")
+check(WidgetSnapshot.line(agent("A", "working")) == "Working", "CONTROL: with nothing said, the board's word")
+check(WidgetSnapshot.line(agent("A", "idle", task: "Old task")) == "Idle", "a quiet agent shows its word, not a stale task")
+check(WidgetSnapshot.line(agent("A", "working", task: "  ")) == "Working", "a blank task reads as none")
+check(WidgetSnapshot.line(agent("A", "working", task: "one\ntwo")) == "one two", "a task over two lines is one line")
+let long = WidgetSnapshot.line(agent("A", "working", task: String(repeating: "x", count: 200)))
+check(long.count == WidgetSnapshot.maxLine && long.hasSuffix("\u{2026}"), "a long line is cut to \(WidgetSnapshot.maxLine) characters, with an ellipsis")
+check(WidgetSnapshot.line(agent("A", "working", task: String(repeating: "x", count: 60))).count == 60, "CONTROL: exactly the limit is not cut")
+
+// What the app writes, the widget reads.
+let text = WidgetSnapshot.encode(p)
+check(text != nil, "the team encodes")
+if case .team(let t) = TeamWidget.shown(text) {
+    check(t.agents.map(\.n) == p.agents.map(\.n) && t.agents.map(\.s) == p.agents.map(\.s) && t.agents.map(\.l) == p.agents.map(\.l)
+          && t.waiting == p.waiting && t.at == p.at, "the widget reads back every agent, the count and the time")
+} else { check(false, "the widget reads the app's team as a team") }
+let none = WidgetSnapshot.encode(WidgetSnapshot.payload(agents: [], waiting: 0, at: Date(timeIntervalSince1970: 5)))
+check(TeamWidget.shown(none) == .noAgents(at: Date(timeIntervalSince1970: 5)), "a team with no agents says so, not signed out")
+check(TeamWidget.shown(nil) == .signedOut, "nothing kept reads as signed out")
+check(TeamWidget.shown("not json") == .signedOut, "a kept item that is not the form reads as signed out")
+let later = text?.replacingOccurrences(of: "\"v\":1", with: "\"v\":2")
+check(later != text && TeamWidget.shown(later) == .signedOut, "another version of the form reads as signed out, never as a team")
+
+// Written again only when what the widget shows changed: the time alone is not a change; a count, an agent or an
+// unreadable or missing kept item is.
+let later2 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_800_000_000))
+check(WidgetSnapshot.same(later2, asKept: text), "the same team at a later time is not rewritten")
+check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: board, waiting: 9, at: Date()), asKept: text), "CONTROL: another count is rewritten")
+check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: Array(board.dropLast()), waiting: nil, at: Date()), asKept: text), "one agent fewer is rewritten")
+check(!WidgetSnapshot.same(p, asKept: nil) && !WidgetSnapshot.same(p, asKept: "x"), "nothing kept, or an unreadable item, is written")
+
+// The widget's own rules.
+check(TeamWidget.status("you") == .you && TeamWidget.status("working") == .working, "the widget reads both coloured statuses")
+check(TeamWidget.status("lost") == .quiet, "a status it does not know is grey")
+check(TeamWidget.countWords(0) == "Nothing waiting for you" && TeamWidget.countWords(3) == "waiting for you", "the count's words")
+check(TeamWidget.initials("Maya Chen") == "MC" && TeamWidget.initials("theo") == "T" && TeamWidget.initials("month-end close") == "MC",
+      "initials: first and last word")
+check(TeamWidget.initials("") == "" && TeamWidget.initials("42") == "4", "a name with no letters keeps its first character")
+check(TeamWidget.spoken(TeamWidget.Row(n: "Maya", s: "you", l: "Approve?")) == "Maya, waiting for you, Approve?", "VoiceOver hears who waits and why")
+for g in ["6563JLN5HF.io.kosmos.app.shared", "io.kosmos.app.shared", "6563jln5hf.io.kosmos.app.shared", "6563JLN5H.io.kosmos.app.shared", "6563JLN5HF.", ""] {
+    check(TeamWidget.hasTeamPrefix(g) == (SessionKeychain.usableGroup(g) != nil), "the widget and the app agree on the group '\(g)'")
+}
+check(TeamWidget.hasTeamPrefix("6563JLN5HF.io.kosmos.app.shared"), "CONTROL: a signed build's group is usable")
+
+print(failures == 0 ? "VERDICT: PASS" : "VERDICT: FAIL (\(failures))")
+exit(failures == 0 ? 0 : 1)

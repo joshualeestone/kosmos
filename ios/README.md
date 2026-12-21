@@ -184,6 +184,9 @@ simulator running iOS 26.5 (the app targets iOS 16), loads the live Kosmos+ sign
 - `KOSMOS_IOS_NOTICE_PROFILE=<profile name>` goes with it (kosmos#6487): the App Store profile for the notification
   extension, `KosmosNotice` (`<team>.<KOSMOS_BUNDLE_ID>.notice`). Hand signing needs both, and each target takes its
   own (`KOSMOS_APP_PROFILE`, `KOSMOS_NOTICE_PROFILE` in `project.pbxproj`), so one profile is never given to both.
+- `KOSMOS_IOS_WIDGET_PROFILE=<profile name>` goes with them too (kosmos#11095): the App Store profile for the Home
+  Screen widget, `KosmosWidget` (`<team>.<KOSMOS_BUNDLE_ID>.widget`, made as "Kosmos Widget App Store"). Hand signing
+  needs all three, and the widget takes its own through `KOSMOS_WIDGET_PROFILE`.
 
 ### A TestFlight build without compiling on this Mac (kosmos#11262)
 
@@ -201,19 +204,31 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
 3. `gh workflow run ios-archive.yml -f commit=<40-character commit> -f build=<N>`, and when it is green,
    `gh run download <run id>`: a `.tar` and its `.sha256`, kept for 7 days. Use only a run you started yourself from
    main: the hash catches a bad download, not an archive somebody else made.
-4. From a checkout of that same commit, with both profile settings above:
+4. From a checkout of that same commit, with the three profile settings above:
    `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it (the tar names its commit, and
    signing files that differ from it are refused). Add `--upload` to send it too. If the export here refuses the
    archive because this Mac's Xcode is older than the one that built it, install Xcode 27.2 here (the
    version the workflow builds with) and sign again; compiling the build here with the older Xcode is refused before it starts.
 
 An unsigned compile fills in `$(AppIdentifierPrefix)` with nothing. Outside the entitlements it is used for one value,
-`KosmosSharedKeychainGroup` in both Info.plists; `adopt-archive.sh` sets it and `check-ipa-entitlements.sh` refuses a
+`KosmosSharedKeychainGroup` in the three Info.plists (the app's, the notice's and the widget's); `adopt-archive.sh` sets it and `check-ipa-entitlements.sh` refuses a
 build without it. A new use needs the same.
 
 The archive is unsigned: the certificate and the App Store Connect key stay on this Mac, never in GitHub. Every build
 that Apple accepts goes to the internal testers by itself. External testers and the App Store are separate steps that
 need the owner's yes.
+
+### The Home Screen widget (kosmos#11095)
+
+`KosmosWidget` shows the person's team on the Home Screen, small and medium: how many things wait for them, and each
+agent with a dot (gold waiting on you, green working, grey otherwise). It never asks the computer anything. The app
+writes the team on every read of the board (`WidgetSnapshot.publish`, set as `BoardClient.teamShown` at launch) into
+the shared keychain group, as `SessionKeychain.widgetTeam`, and reloads the widget when it changed; a sign-out, another
+account or computer, and a fresh install forget it. A tap opens Kosmos; nothing is answered from the widget.
+
+- The keychain group is the one the notice uses, so the widget needs no App Group and no capability in the portal.
+- `LogicTests/run-widget.sh` compiles the app's writer with the widget's reader (`KosmosWidget/TeamWidgetLogic.swift`)
+  and checks that what one writes, the other reads; `tools/check-ipa-entitlements.sh` checks the widget in a store build.
 
 ### The notification extension (kosmos#6487)
 

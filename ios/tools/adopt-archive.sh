@@ -4,11 +4,12 @@
 #
 #   ios/tools/adopt-archive.sh <kosmos-ios-N.tar> <folder> <team> <bundle-id> <build>
 #
-# Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app and its
-# notification extension carry the bundle ids and the build number asked for, and one version, and that the files this
+# Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app, its
+# notification extension and its Home Screen widget (kosmos#11095) carry the bundle ids and the build number asked for, and one version, and that the files this
 # run signs with are the same here as at the commit the archive was built from. It puts the team back into each
 # Info.plist's KosmosSharedKeychainGroup, which a compile without signing writes with no team prefix: the app and the
-# extension then cannot share the kept session, and notices lose the agent's words (build 90). Then it signs both ad hoc
+# extension then cannot share the kept session, and notices lose the agent's words (build 90); the widget cannot read
+# the kept team and always says to open Kosmos. Then it signs all three ad hoc
 # with the repo's entitlements: an export takes the entitlements from the archive's signature, and an unsigned archive
 # has none. The export replaces the ad hoc signature with the real one.
 # Prints the version, alone, on stdout.
@@ -31,18 +32,19 @@ tar -xf "$tar" -C "$out"
 commit=$(cat "$out/commit" 2>/dev/null || true)
 printf '%s' "$commit" | LC_ALL=C grep -Ec '^[0-9a-f]{40}$' >/dev/null || die "the archive does not say which commit it was built from"
 git -C "$ios" cat-file -e "$commit^{commit}" 2>/dev/null || die "the archive was built from $commit, which this checkout does not have: fetch first"
-git -C "$ios" diff --quiet "$commit" -- Kosmos.entitlements KosmosNotice.entitlements Signing.xcconfig \
+git -C "$ios" diff --quiet "$commit" -- Kosmos.entitlements KosmosNotice.entitlements KosmosWidget.entitlements Signing.xcconfig \
   || die "the entitlements or Signing.xcconfig here differ from $commit, which the archive was built from: use a checkout of that commit"
 app="$archive/Products/Applications/Kosmos.app"
 ext="$app/PlugIns/KosmosNotice.appex"
+wid="$app/PlugIns/KosmosWidget.appex"
 version=""
-for pair in "$app|$bundle" "$ext|$bundle.notice"; do
+for pair in "$app|$bundle" "$ext|$bundle.notice" "$wid|$bundle.widget"; do
   code="${pair%|*}"; id="${pair##*|}"; plist="$code/Info.plist"
   [ -f "$plist" ] || die "the archive has no $(basename "$code")"
   is=$("$pb" -c 'Print :CFBundleIdentifier' "$plist"); [ "$is" = "$id" ] || die "the archive's bundle id is $is, not $id"
   is=$("$pb" -c 'Print :CFBundleVersion' "$plist"); [ "$is" = "$build" ] || die "the archive is build $is, not $build"
   is=$("$pb" -c 'Print :CFBundleShortVersionString' "$plist")
-  [ -z "$version" ] || [ "$is" = "$version" ] || die "the app is version $version and its extension $is"
+  [ -z "$version" ] || [ "$is" = "$version" ] || die "the app is version $version and its $(basename "$code") $is"
   version=$is
   is=$("$pb" -c 'Print :KosmosSharedKeychainGroup' "$plist" 2>/dev/null) || die "$(basename "$code") names no KosmosSharedKeychainGroup"
   case "$is" in "$bundle.shared"|"$team.$bundle.shared") ;; *) die "$(basename "$code")'s KosmosSharedKeychainGroup is $is, not $bundle.shared" ;; esac
@@ -59,6 +61,7 @@ sign() {   # <entitlements file> <bundle id> <code>
 }
 # Inside out: signing the app seals the extension as it then is.
 sign "$ios/KosmosNotice.entitlements" "$bundle.notice" "$ext"
+sign "$ios/KosmosWidget.entitlements" "$bundle.widget" "$wid"
 sign "$ios/Kosmos.entitlements" "$bundle" "$app"
 
 # An unsigned archive leaves these two empty.
