@@ -2,148 +2,108 @@
 pre_challenge: true
 method: challenge-loop
 branch: irrevswitch-11627
-diff_hash: fd76bf512b0e0f1e386d604904cea77a6af8770c21491c1e1b67d6223989ab35
+diff_hash: 830e606b27ff371c8661c29c6dbcb21b81842941730fbd0ab018a028703b26dd
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T20:37:10Z
-iterations: 8
-converged: false
+timestamp: 2026-12-21T23:49:44Z
+iterations: 5
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at the standing review-loop cap of 8 (Angel's must-follow rule: only an open BLOCKER earns round 9). Round 8 raised no BLOCKER; its two new WARNINGs were fixed in 93d9077 and the final validation passed on that HEAD. This is not a user-requested stop.
-**Total findings:** 22 actionable (0 BLOCKERs, 19 WARNINGs, 3 CONVENTIONs incl. one synthetic validation finding) plus NITs
-**Fixed:** 17 | **Deferred:** 5 distinct (several re-raised as duplicates) | **Asked (awaiting user):** 0
+Post-rebase loop, 2026-12-21. Slice 2 (#11641) merged at 17:02; this branch was rebased onto main from slice 2's tip
+(de467a14c4, 16 commits, clean) and the PR retargeted to main. The earlier proof covered slices 2 and 3 together, so the
+loop ran again on the slice 3 diff alone. Hosted CI on the pre-rebase head (9b68e29) had failed server.preview-sweep-5254
+on test and windows; that is fixed here and recorded as a validation-type finding.
 
-Diff base note: the hash is over origin/main...HEAD, which includes slice 2 (#11641, open, stacked beneath). Reviewers reviewed origin/irrevallow-11627...HEAD (this slice only).
+**Iterations:** 5
+**Converged:** Yes
+**Total findings:** 14 (2 BLOCKERs, 9 WARNINGs, 3 CONVENTIONs, plus NITs)
+**Fixed:** 9 | **Deferred:** 5 | **Asked (awaiting user):** 0
+
+Validation: passed (hash 830e606b27ff), subdir audit passed. Focused suites run locally at the final head's code:
+engine/irreversiblehold-default-11627, server.irreversible-hold-fresh-11627, install.boot-adds-5584,
+server.preview-sweep-5254, server.board-auth-worldswitch-3055, server.orgenroll-5531, tools.throwaway-board-store-11140
+(all pass).
 
 ### Per-Iteration Breakdown
 
+#### Pre-loop (hosted CI on the old head)
+- [BLOCKER] server.js start(): the settle block pushed filepreview.sweep past server.preview-sweep-5254's 400-character
+  window (test and windows red on 9b68e29) --> FIXED e46ce85 (the settle step is its own function, called first; the
+  fresh-install test still fails with an earlier-run file planted before it, then restored)
+
 #### Iteration 1
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 6 WARNINGs, 1 CONVENTION
-**Self-generated:** 0 of the above (ITER_COMMITS empty)
-- [WARNING] web/index.html: an unreadable setting hid the switch --> FIXED (59c72a1)
-- [WARNING] web/index.html: the "Which actions?" list overclaimed what the hook checks --> FIXED (59c72a1)
-- [WARNING] docs/browser-checks/render-irreversible-hold-switch-11627.js: the check bypassed the real click wiring --> FIXED (59c72a1)
-- [WARNING] web/index.html: message and painted position could disagree --> FIXED (59c72a1)
-- [WARNING] server.irreversible-hold-setting-11627.test.js: no proof a refused PUT writes nothing --> FIXED (59c72a1)
-- [WARNING] server.js: bad body answers 400 where a write fault might be 500 --> DEFERRED: matches the sibling Settings routes
-- [CONVENTION] docs/browser-checks: shots comment split --> FIXED (59c72a1)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] engine/irreversiblehold-setting.js EARLIER_RUN: a marker written before the first start would read a new install as old --> DEFERRED: setup.sh and the CLI only read or delete the six files, no native or Windows writer, restartnote writes only on a restart, start() settles first and server.irreversible-hold-fresh-11627 guards it
+- [WARNING] install/setup.sh uninstall keeps irreversible-hold.json --> FIXED c709108 (plan: a reinstall keeps the person's choice; ping.json is kept too, so it would settle off anyway)
+- [CONVENTION] proof file tracked --> intended (the hook's artifact)
 
 #### Iteration 2
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] engine/irreversiblehold-setting.js: an older install without the three markers read as new --> FIXED (15aa1c4, more EARLIER_RUN markers)
-- [WARNING] engine/irreversiblehold-setting.js: exists-then-write race --> DEFERRED: one board per data root, and the PUT cannot precede listen
-- [WARNING] server.js: ensureSettings failure swallowed --> DEFERRED: every agent launch rewrites it; residual in plan
-- [WARNING] nightly re-settle --> DEFERRED: settled-once test covers an existing file
-- [NIT] header wrap (fixed); hide hint once opened (not taken)
+- [BLOCKER] tools/test-install.sh EXPECTED_ADDS lacks ./Kosmos/irreversible-hold.json, so the next cut's install gate goes red --> FIXED 4422798 (perturbed: install.boot-adds-5584 and the helpers test both fail without the entry)
+- [WARNING] tools/browser-checks.sh shell-started boards and test-install's launchd board settle ON --> FIXED 4422798 (both export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off)
+- [WARNING] the helpers test missed the shell harnesses --> FIXED 4422798; the overclaiming "every check board sets it" comment deleted
 
 #### Iteration 3
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] web/index.html: list did not name the real tools --> FIXED (b47fbd5)
-- [WARNING] web/index.html: a press on an unread switch lifted the hold --> FIXED (b47fbd5; perturbation turns 2 checks red)
-- [WARNING] .github/workflows, engine/win32board.js: other CI installs and the Windows shim did not carry the off default --> FIXED (b47fbd5)
-- [WARNING] server.js: an agent can call the PUT --> DEFERRED: an agent can write the hold file directly anyway; residual in plan
-- [WARNING] .claude/plans/irrevswitch-11627.md: markers, lowercase, worlds residual --> FIXED (b47fbd5)
-- [NIT] tmpscope env check (fixed); lib re-require side effects, background-paint first-hold (not taken)
+- [WARNING] installer-path heuristic --> duplicate of iteration 1, DEFERRED
+- [WARNING] an agent can PUT the switch off through the new route --> DEFERRED: the plan's residual; the screen-only isViaScreen shape every setting route uses, 403 with an agent token, and an agent can write the file directly, so the route is not the weakest point
+- [CONVENTION] engine/irreversiblehold-setting.js header "OFF when never configured" read as the install default --> FIXED 53fa574
 
 #### Iteration 4
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Reviewer model:** opus
+**New findings:** 1 BLOCKER, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-**Duplicates of prior findings:** 2 (agent PUT, ensureSettings swallow)
-- [WARNING] server.js: a failed settle write was silent --> FIXED (f68a9e2, log and test)
-- [NIT] repaint race, localStorage, regex wiring (not taken)
-
-#### Validation (6g)
-- [CONVENTION] engine/installid-senders-5995.test.js: new file asks for ping.json without being listed --> FIXED (a609102, synthetic, BRANCH)
+- [BLOCKER] server.orgenroll-5531's fixed 4000-character window over start(): the pinned line moved from 3965 to 4052 --> FIXED afb40b1 (the window is start()'s whole body; perturbed: removing the guarded line fails it)
+- [WARNING] tools/lib/throwaway-board.sh (the release gates' sign-in and render board) settles ON --> FIXED 358005941b (passes the off value; plan and helpers test name it)
+- [WARNING] the fresh test's header claimed more than it covers --> FIXED 358005941b (narrowed)
 
 #### Iteration 5
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 5 NITs
-**Self-generated:** 1 of the above (the iteration 4 log-only fix was inadequate)
-- [WARNING] server.js: a failed first write left a new install off forever --> FIXED (40343e2 retryDefault, a61251e give-up callback; perturbation turns 1 test red)
-- [NIT] master in the list, unused http, nightly control arm, FILE capture comment (fixed); paint epoch race (not taken)
-
-#### Iteration 6
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
+**New findings:** 0 BLOCKERs, 0 new WARNINGs, 0 new CONVENTIONs, 2 NITs
 **Self-generated:** 0 of the above
-- [WARNING] server.js: settle ordering unguarded at the call site --> FIXED (c263a73, comment naming the test that fails)
-- [WARNING] web/index.html: IH_UNREAD not cleared when not read --> DEFERRED: not an issue, a failed read sets it false
-- [NIT] localStorage stored command text (fixed); ensureSettings log (not taken)
-
-#### Iteration 7
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
-**Self-generated:** 0 of the above
-- [WARNING] install/setup.sh: the Mac launchd job did not carry the off default --> FIXED (d026ba4, setup.sh block plus tools/test-hold-default-plist-11627.sh in test:shell)
-- [WARNING] docs/browser-checks/README.md, plan: unreadable state described wrongly --> FIXED (d026ba4)
-- [NIT] residual premise named the wrong file, log said retry when none, test restore of undefined (fixed); paint epoch race, at-less holds (not taken)
-
-#### Iteration 8
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 2 NITs
-**Self-generated:** 1 of the above (retry wiring from iteration 5)
-**Duplicates of prior findings:** 1 (marker list and installer ordering, iteration 6)
-- [WARNING] server.js: a retry that finally saved did not rewrite the agents' settings --> FIXED (93d9077, onDone calls ensureSettings)
-- [WARNING] server.js: a default forced off by the variable left no trace --> FIXED (93d9077, every settle logged with its reason)
-- [CONVENTION] plist test wiring --> confirmed: in package.json test:shell
-- [NIT] list drift test (not taken); ensureSettings UI promise (duplicate)
-**Stopped at cap 8** with no open BLOCKER.
+- [WARNING] installer heuristic; agent PUT --> duplicates (iterations 1 and 3)
+- [WARNING] two presses to reach Off from an unreadable value --> DEFERRED: the plan's rule, a first press never saves off; the hint says so
+- [CONVENTION] route comment omits the 500; header omits the retry window --> DEFERRED: read() never throws, so the 500 is defensive; the header already says "after a first write failed"
+**Converged**: no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | web/index.html | BRANCH | unreadable hid switch | FIXED | 59c72a1 |
-| 2 | 1 | WARNING | web/index.html | BRANCH | list overclaimed | FIXED | 59c72a1 |
-| 3 | 1 | WARNING | render-irreversible-hold-switch-11627.js | BRANCH | check bypassed wiring | FIXED | 59c72a1 |
-| 4 | 1 | WARNING | web/index.html | BRANCH | message/position mismatch | FIXED | 59c72a1 |
-| 5 | 1 | WARNING | server.irreversible-hold-setting-11627.test.js | BRANCH | refused PUT untested | FIXED | 59c72a1 |
-| 6 | 1 | WARNING | server.js | BRANCH | 400 vs 500 | DEFERRED | sibling routes |
-| 7 | 1 | CONVENTION | docs/browser-checks | BRANCH | shots comment | FIXED | 59c72a1 |
-| 8 | 2 | WARNING | irreversiblehold-setting.js | BRANCH | missing markers | FIXED | 15aa1c4 |
-| 9 | 2 | WARNING | irreversiblehold-setting.js | BRANCH | exists/write race | DEFERRED | one board per root |
-| 10 | 2 | WARNING | server.js | BRANCH | ensureSettings swallow | DEFERRED | launch rewrites; plan |
-| 11 | 2 | WARNING | nightly | BRANCH | re-settle | DEFERRED | settled-once test |
-| 12 | 3 | WARNING | web/index.html | BRANCH | list tools | FIXED | b47fbd5 |
-| 13 | 3 | WARNING | web/index.html | BRANCH | unread click lifted hold | FIXED | b47fbd5 |
-| 14 | 3 | WARNING | workflows, win32board.js | BRANCH | CI and shim carry | FIXED | b47fbd5 |
-| 15 | 3 | WARNING | server.js | BRANCH | agent can PUT | DEFERRED | file writable anyway; plan |
-| 16 | 3 | WARNING | plan | BRANCH | markers, worlds | FIXED | b47fbd5 |
-| 17 | 4 | WARNING | server.js | BRANCH | silent failed write | FIXED | f68a9e2 |
-| 18 | 6g | CONVENTION | installid-senders-5995.test.js | BRANCH | name list | FIXED | a609102 |
-| 19 | 5 | WARNING | server.js | SELF | failed write permanent off | FIXED | 40343e2, a61251e |
-| 20 | 6 | WARNING | server.js | BRANCH | ordering unguarded | FIXED | c263a73 |
-| 21 | 6 | WARNING | web/index.html | BRANCH | IH_UNREAD | DEFERRED | not an issue |
-| 22 | 7 | WARNING | install/setup.sh | BRANCH | Mac plist carry | FIXED | d026ba4 |
-| 23 | 7 | WARNING | README, plan | BRANCH | unreadable described wrong | FIXED | d026ba4 |
-| 24 | 8 | WARNING | server.js | SELF | retry did not rewrite agent settings | FIXED | 93d9077 |
-| 25 | 8 | WARNING | server.js | BRANCH | forced off leaves no trace | FIXED | 93d9077 |
-
-### Outstanding questions (ASKED, still unresolved when the run ended)
-- None.
+| 1 | pre | BLOCKER | server.js start() | BRANCH | #5254 400-char window | FIXED | e46ce85 |
+| 2 | 1 | WARNING | engine/irreversiblehold-setting.js | BRANCH | earlier-run heuristic | DEFERRED | no writer before start; fresh test guards it |
+| 3 | 1 | WARNING | install/setup.sh uninstall | BRANCH | reinstall keeps the hold file | FIXED | c709108 (plan) |
+| 4 | 2 | BLOCKER | tools/test-install.sh | BRANCH | EXPECTED_ADDS lacks the hold file | FIXED | 4422798 |
+| 5 | 2 | WARNING | tools/browser-checks.sh, test-install.sh | BRANCH | shell boards settle ON | FIXED | 4422798 |
+| 6 | 2 | WARNING | engine/irreversiblehold-default-11627.test.js | BRANCH | helpers test misses shell harnesses | FIXED | 4422798 |
+| 7 | 3 | WARNING | server.js PUT route | BRANCH | agent can turn the hold off | DEFERRED | plan residual |
+| 8 | 3 | CONVENTION | engine/irreversiblehold-setting.js:6 | BRANCH | header read as the default | FIXED | 53fa574 |
+| 9 | 4 | BLOCKER | server.orgenroll-5531.test.js | BRANCH | 4000-char window | FIXED | afb40b1 |
+| 10 | 4 | WARNING | tools/lib/throwaway-board.sh | BRANCH | release-gate board settles ON | FIXED | 358005941b |
+| 11 | 4 | WARNING | server.irreversible-hold-fresh-11627.test.js | BRANCH | header overclaims | FIXED | 358005941b |
+| 12 | 5 | WARNING | web/index.html holdSwitchClick | BRANCH | two presses to Off | DEFERRED | plan rule |
+| 13 | 5 | CONVENTION | server.js route comment | BRANCH | omits the 500 | DEFERRED | read() never throws |
+| 14 | 5 | CONVENTION | engine/irreversiblehold-setting.js header | BRANCH | omits retry window | DEFERRED | already stated |
 
 ### NITs (non-blocking, across all iterations)
-- Hide the hint once "Which actions?" is opened (iteration 2)
-- lib-sandbox-home re-require side effects (iteration 3, commented in iteration 7)
-- Switch repaint has no epoch guard (iterations 4, 5, 7)
-- First-hold marker keyed on an absent time repeats (iteration 7)
-- A test tying the list copy to the hook's patterns (iteration 8)
+- best-effort ensureSettings on the PUT and on a late retry (iteration 1)
+- the page is the only enforcer of "never off first" (iteration 1)
+- storecheck HOLDS has no entry for irreversible-hold.json (iteration 2)
+- the first-hold hint is once per browser and repeats when storage throws (iterations 3, 4, 5)
+- retryDefault without onGiveUp leaves its give-up in the log only (iteration 3)
+- the header omits the downgrade case (iteration 4)
 
 ### Strengths (across all iterations)
-- The default is decided once and written; an existing file, chosen or damaged, is never overwritten (iterations 5, 7, 8)
-- The fresh-board test asserts no earlier-run file exists before or after load, guarding the silent all-off failure (iteration 7)
-- Linux, Mac and Windows carry only the fixed word off, with injection-shaped controls (iterations 7, 8)
-- The PUT is screen-only and boolean-checked, and a refused PUT changes no file (iterations 1, 7)
-- An unreadable setting fails closed to on, and its first press saves on (iterations 3, 7)
-
-Final validation (6j): validation-log PASSED hash fd76bf512b0e on HEAD 93d9077, subdirectory audit clean. Perturbations run: unread-press guard (2 red), retry write (1 red).
+- The default is decided once, written, and never decided again; an existing or damaged file is never touched, and a failed first write retries with the same decision
+- Throwaway boards are off at every layer, each carrying only the fixed word off, with injection-shaped controls
+- The UI never shows a confident Off on a failed read, and a first press on an unreadable value saves on
+- The PUT route follows the house screen-only pattern, and a refused PUT leaves both files unchanged
