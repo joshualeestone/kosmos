@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketon-11111
-diff_hash: afad6d6d1d92ab2fbfb8c71a60bd8f0a59a384676717195ce541f4d357ecf3da
+diff_hash: 2c351409be617644bc7407d4f6e383022e6aabea26bcbe3656d9554cdcd746c0
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-15T17:40:04Z
+timestamp: 2026-12-21T00:40:53Z
 iterations: 11
 converged: true
 ---
@@ -50,6 +50,9 @@ Those lines were reviewed whole-branch, twice.
 Past the 8-round cap: round 8 left no BLOCKER and its new WARNINGs went to follow-up card #11116, as Splinter's rule says. The final validation then went red on the round 7 fix (a #6206 test), which is a BLOCKER, so the fix got a round of its own (9), over the whole branch.
 
 The merge gate is not part of the review: Splinter (16:22) ruled that #11111 merges only after Josh has seen it on and says yes, and after the 0.8.61 cut. The plan records it.
+
+
+**Rebased 2026-12-20 onto main efa3c2e560** (160 commits on), every commit unchanged (git range-diff: only one hunk header in docs/browser-checks/README.md moved). Validation on 8bbf14cd28: 5,845 tests, 5,831 pass, 0 fail. Earlier validation runs were on the older base.
 
 ### Per-Iteration Breakdown
 
