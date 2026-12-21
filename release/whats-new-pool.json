@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.69",
+  "lastProd": "0.8.70",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6263,7 +6263,10 @@
       "rank": 238,
       "notesOnly": true,
       "since": "0.8.70",
-      "status": "pending"
+      "status": "pending",
+      "shipped": {
+        "mac": "0.8.70"
+      }
     },
     {
       "title": "New agent opens on ready-made teams",
@@ -6271,7 +6274,11 @@
       "icon": "swarm",
       "rank": 1,
       "since": "0.8.70",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.70",
+      "shipped": {
+        "mac": "0.8.70"
+      }
     },
     {
       "title": "Kosmos+ teams say why",
