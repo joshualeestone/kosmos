@@ -18,31 +18,46 @@ const REASON = 'Kosmos holds this for your person\'s yes: it publishes, sends or
   + 'Ask them in plain words what you want to do and why, and wait for their answer. Do not try another way to do it.';
 
 const MAIL = new Set(['sendmail', 'mail', 'mailx', 'mutt', 'msmtp']);
-const STRIPE_WRITES = new Set(['create', 'update', 'delete', 'post', 'pay', 'capture', 'confirm', 'refund', 'cancel', 'finalize', 'void', 'trigger']);
+const STRIPE_WRITES = new Set(['create', 'update', 'delete', 'post', 'pay', 'capture', 'confirm', 'refund', 'cancel', 'finalize', 'void']);
 const DEFAULT_BRANCHES = new Set(['main', 'master']);
 // The shell tools, as the allow hook beside it counts them (kosmos-permission-allow.js): PowerShell on Windows. The
 // matching itself reads POSIX-shaped words, which the listed programs share in PowerShell.
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
-/* What is not a command, taken out before the line is split: heredoc bodies (from the line after <<WORD to the closing
-   WORD) and redirects (2>&1, >&2, &>file, > file); and inside quoted text ('...' and "...") the quote marks and every
-   separator, so the quoted words stay in the piece they belong to. So a commit message or a file being written that
-   mentions a listed command is not held, `git push origin "main"` is still a push to main, and `git push 2>&1` is still
-   a bare push. A command run INSIDE quotes (sh -c "npm publish") is therefore not seen: the same kind of hidden spelling
-   as a script. */
+/* What the shell runs, as plain lines, one command per piece once split:
+   - a backslash at the end of a line joins it to the next (a long `vercel deploy \` on two lines is one command);
+   - heredoc bodies (from the line after <<WORD to the closing WORD) are taken out: they are a file's or a message's
+     text. A here-string (<<<), and << inside quotes or $((...)), is not a heredoc;
+   - the bodies of $(...), `...`, <(...) and >(...) are added as commands of their own, since the shell runs them;
+   - inside quoted text ('...' and "...") the quote marks and every separator go, so the quoted words stay in the piece
+     they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
+   - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
+   Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
+function heredocWord(line) {
+  // Quoted text is not looked in, except the quoted word right after << (<<'EOF' is a heredoc).
+  const visible = line.replace(/(?<!<<-?\s*)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, ' ').replace(/\$\(\([^)]*\)\)/g, ' ');
+  const m = visible.match(/(?<!<)<<(?!<)-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/);
+  return m ? m[1] : null;
+}
+
 function commandText(command) {
-  const lines = String(command).split('\n');
-  const out = [];
+  const lines = String(command).replace(/\\\r?\n/g, ' ').split(/\r?\n/);
+  const kept = [];
   let until = null;
   for (const line of lines) {
     if (until !== null) { if (line.trim() === until) until = null; continue; }
-    out.push(line);
-    const m = line.match(/<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/);
-    if (m) until = m[1];
+    kept.push(line);
+    until = heredocWord(line);
   }
-  return out.join('\n')
-    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.slice(1, -1).replace(/[;&|<>\n()]/g, ' '))
-    .replace(/\d*>&\d+|&>>?\s*\S+|\d*>>?\s*\S+|\d*<\s*\S+/g, ' ');
+  let text = kept.join('\n');
+  const inner = [];
+  for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
+    for (const m of text.matchAll(re)) inner.push(m[1]);
+  }
+  text = text + (inner.length ? '\n' + inner.join('\n') : '');
+  return text
+    .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.slice(1, -1).replace(/[;&|<>\n()`$]/g, ' '))
+    .replace(/(?:(?<![^\s])\d+)?(?:>&\d+|&>>?\s*\S+|>>?(?!\()\s*\S+|<(?![(<])\s*\S+)/g, ' ');
 }
 
 /* The commands in one shell line: split on && || ; | & and newlines, after commandText. */
@@ -50,20 +65,35 @@ function pieces(command) {
   return commandText(command).split(/&&|\|\||[;|&\n]/).map((s) => s.trim()).filter(Boolean);
 }
 
-/* Wrappers that run the command after them, and the options each takes before it. */
-const WRAPPERS = new Set(['sudo', 'env', 'time', 'command', 'exec', 'nohup', 'nice']);
-const WRAPPER_VALUE_OPTS = new Set(['-u', '-g', '-h', '-p', '-C', '-n', '-S', '-U']);
+/* Words that start a piece without being its command: shell keywords, and wrappers that run the command after them.
+   For each wrapper, the options that take a value (so the value is not read as the command), and how many plain
+   arguments come before the command (timeout's duration). */
+const KEYWORDS = new Set(['if', 'then', 'elif', 'else', 'do', 'while', 'until', '!', '{', '(']);
+const WRAPPERS = {
+  sudo: { value: ['-u', '-g', '-h', '-p', '-C', '-U', '-r', '-t', '-D', '-R'] },
+  env: { value: ['-u', '-C', '-P', '-S'] },
+  time: { value: ['-f', '-o'] },
+  nice: { value: ['-n'] },
+  nohup: { value: [] },
+  command: { value: [] },
+  exec: { value: ['-a'] },
+  timeout: { value: ['-s', '-k', '--signal', '--kill-after'], positional: 1 },
+  xargs: { value: ['-n', '-I', '-L', '-P', '-s', '-d', '-E', '-a'] },
+  caffeinate: { value: ['-t', '-w'] },
+};
 
-/* A piece's words, without the subshell or group marks around it, NAME=value assignments, wrappers and their options, or a
-   leading path on the program (/usr/bin/git is git). */
+/* A piece's words, without the subshell or group marks around it, keywords, NAME=value assignments, wrappers and their
+   options, or a leading path on the program (/usr/bin/git is git). */
 function words(piece) {
   const w = piece.replace(/^[({\s]+/, '').replace(/[)}\s]+$/, '').split(/\s+/).filter(Boolean);
   for (;;) {
     if (!w.length) break;
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) { w.shift(); continue; }
-    if (WRAPPERS.has(w[0].replace(/^.*\//, ''))) {
+    if (KEYWORDS.has(w[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) { w.shift(); continue; }
+    const wrap = WRAPPERS[w[0].replace(/^.*\//, '')];
+    if (wrap) {
       w.shift();
-      while (w.length && w[0].startsWith('-')) { const o = w.shift(); if (WRAPPER_VALUE_OPTS.has(o)) w.shift(); }
+      while (w.length && w[0].startsWith('-')) { const o = w.shift(); if (wrap.value.includes(o)) w.shift(); }
+      for (let n = wrap.positional || 0; n > 0 && w.length; n -= 1) w.shift();
       continue;
     }
     break;
@@ -82,6 +112,16 @@ function gitVerb(w) {
     i += GIT_VALUE_OPTS.has(w[i]) ? 2 : 1;
   }
   return { verb: w[i], rest: w.slice(i + 1), dir };
+}
+
+/* A command's plain arguments, in order, skipping options and the values of the options listed. */
+function positional(args, valueOpts = []) {
+  const out = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i].startsWith('-')) { if (valueOpts.includes(args[i])) i += 1; continue; }
+    out.push(args[i]);
+  }
+  return out;
 }
 
 function currentBranch(dir, d) {
@@ -104,13 +144,28 @@ function pushIsHeld(rest, dir, d) {
   });
 }
 
-const VERCEL_PROD = (args) => args.some((a, i) => a === '--prod' || a === '--prod=true' || a === '--target=production' || (a === '--target' && args[i + 1] === 'production'))
-  || args[0] === 'promote';
+const VERCEL_VALUE_OPTS = ['--token', '-t', '--scope', '-S', '--cwd', '-A', '--local-config', '-Q', '--global-config', '--team', '-T'];
+function vercelHeld(args) {
+  if (args.some((a, i) => a === '--prod' || a === '--prod=true' || a === '--target=production' || (a === '--target' && args[i + 1] === 'production'))) return true;
+  const pos = positional(args, VERCEL_VALUE_OPTS);
+  return pos[0] === 'promote' || pos[0] === 'rollback' || (pos[0] === 'alias' && pos[1] === 'set');
+}
+
+const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
+function packageHeld(p, args) {
+  if (args.includes('--dry-run')) return false;
+  const pos = positional(args);
+  if (p === 'yarn' && pos[0] === 'npm') return PUBLISH_VERBS.has(pos[1]);   // yarn 2+: yarn npm publish
+  return PUBLISH_VERBS.has(pos[0]);
+}
+
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
  * same line moves it). Never throws. */
-function heldBecause(command, cwd, deps = {}) {
+function heldBecause(command, cwd, deps = {}, depth = 0) {
   const d = { exec: deps.exec || execFileSync };
+  const path = require('node:path');
   try {
     let here = cwd || '.';
     for (const piece of pieces(command)) {
@@ -118,16 +173,19 @@ function heldBecause(command, cwd, deps = {}) {
       if (!w.length) continue;
       const p = w[0];
       if (p === 'cd' && w[1]) {
-        here = w[1].startsWith('/') ? w[1] : require('node:path').join(here, w[1]);
+        here = path.resolve(here, w[1]);
+      } else if (SHELLS.has(p) && w[1] === '-c' && depth < 3) {
+        const inner = heldBecause(w.slice(2).join(' '), here, deps, depth + 1);
+        if (inner) return inner;
       } else if (p === 'git') {
         const g = gitVerb(w);
-        if (g.verb === 'push' && pushIsHeld(g.rest, g.dir || here, d)) return 'a push to a default branch';
+        if (g.verb === 'push' && pushIsHeld(g.rest, g.dir ? path.resolve(here, g.dir) : here, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
         if (w[1] === 'pr' && w[2] === 'merge') return 'merging a pull request';
-        if (w[1] === 'release' && w[2] === 'create') return 'publishing a release';
-      } else if ((p === 'npm' || p === 'yarn' || p === 'pnpm') && w.slice(1).includes('publish')) {
+        if (w[1] === 'release' && (w[2] === 'create' || w[2] === 'upload' || w[2] === 'edit')) return 'publishing a release';
+      } else if ((p === 'npm' || p === 'yarn' || p === 'pnpm') && packageHeld(p, w.slice(1))) {
         return 'publishing a package';
-      } else if (p === 'vercel' && VERCEL_PROD(w.slice(1))) {
+      } else if (p === 'vercel' && vercelHeld(w.slice(1))) {
         return 'deploying a site to production';
       } else if (MAIL.has(p)) {
         return 'sending mail';
