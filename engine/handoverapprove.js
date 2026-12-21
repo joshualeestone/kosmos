@@ -104,7 +104,7 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   // Kosmos+'s word only (handoversign review 1): said as its claim, never as approved here, and the entry stays listed.
   if (reviewed.signed === true) return { ok: false, because: SAY.already, kosmosSays: true };
   let answer;
-  try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
+  try { answer = await hs.approveAndSend(reviewed, { ...signing, ...(appDir ? { appDir } : {}), send }); }
   catch (err) {
     if (err && err.askAgain) return { ok: false, because: SAY.notSignedAsk, askAgain: true };
     return { ok: false, because: err && err.code === 'noHelper' ? SAY.noHelper : SAY.notSent };

@@ -54,6 +54,13 @@ test('pending: a 404 (the switch is off) is an empty list; any other failure say
   assert.deepEqual(refused, { ok: false, because: ha.SAY.notRead });
 });
 
+test('approve: with no appDir given, an appDir the signing options carry is kept (kosmos#11632)', async () => {
+  const s = signer();
+  const r = await ha.approve(SHOWN, { org: ORG, signing: { ...SIGNING, appDir: '/from-signing' }, send: coordinator([ROW]).send, sign: s });
+  assert.equal(r.ok, true);
+  assert.equal(s.seen.send[0].opts.appDir, '/from-signing');
+});
+
 test('pending: with no company nothing is asked', async () => {
   const c = coordinator([ROW]);
   assert.deepEqual(await ha.pending({ org: '', send: c.send }), { ok: true, list: [] });
