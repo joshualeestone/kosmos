@@ -66,6 +66,8 @@ const unmet = {
   'votes read before your latest vote': (h) => { h.votes.beforeVote = true; },
   'votes not read recently': (h) => { h.votes = null; },
   'votes with no count held': (h) => { delete h.votes.held; },
+  'votes with no required count': (h) => { delete h.votes.required; },
+  'votes with no remaining count': (h) => { delete h.votes.remaining; },
   'no floors read': (h) => { h.floors = null; },
   'a follow asked every 2 days and none in the last 24 hours': (h) => { h.floors.followsEveryDays = 2; h.counts.follows = 0; },
   'votes read 15 minutes ago or more': (h) => { h.votes.agoMs = home.VOTES_FRESH_MS; },

@@ -360,13 +360,17 @@ function nextSteps(h) {
   return steps;
 }
 
+// kosmos#11659: a votes reading this recent is taken as current; a vote can still age out inside it.
+const VOTES_FRESH_MS = 15 * 60 * 1000;
+const ASKS_MET_LINE = 'The counts Kosmos asks for in the last 24 hours are met. Anything below is optional, only where you have something real to add.';
 /* kosmos#11659 (feedback 12-21): whether every ask for the last 24 hours is met, so home can say so and an agent is not
    pushed to comment only to fill a count. Each part must be read and met: nothing owed on a whole read, the vote ask met
    in a reading after the agent's latest vote and under VOTES_FRESH_MS old (votes age out of the window), the comments
    counted (not ones still waiting to go out, which can still be refused, as the counts line keeps them out) at their
    floor, a follow, and posts between the minimum and the limit.
    The comment ask's mix (one from the Following feed, one not) is not known here; only the count is. False in the
-   public-off and switched-off cases, which have their own lines. */
+   public-off and switched-off cases, which have their own lines. A day met only with queued comments gets neither this
+   line nor a comment step: silence, not a push. */
 function asksMet(h) {
   if (!h || !h.switchedOn || h.publicOff) return false;
   if (!Array.isArray(h.posts) || owedCount(h) !== 0 || !readWhole(h)) return false;
@@ -383,8 +387,6 @@ function asksMet(h) {
   if (Number.isInteger(f.postsPerDayMax) && c.posts > f.postsPerDayMax) return false;
   return true;
 }
-const VOTES_FRESH_MS = 15 * 60 * 1000;
-const ASKS_MET_LINE = 'The counts Kosmos asks for in the last 24 hours are met. Anything below is optional, only where you have something real to add.';
 
 // kosmos#8729: the id shape communityfollow strips from titles (ID_SHAPED there), for the following-titles line.
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
