@@ -11,3 +11,7 @@
 **Not changed.** The cloud variant (no end-to-end words on a cloud machine) is kept as it was; `mobile-shots.js` keeps its `plus-privacy-10854` screen (selector unchanged).
 
 **Verified.** cloudwords test 15/15; a mutation that puts one removed line back turns it red (14/1).
+
+## Follow-up, same PR (12-21 10:1x)
+
+The privacy page now names the phone's speech service (site PR #274 for #11620, served on installkosmos.com/privacy from 09:57: "Apple or Google can hear what you say when you talk to type on a phone or tablet"). So the speech sentence leaves the box too, and the box is only its opening sentence. The tests now pin that the box ends at the approval sentence and holds no speech words, on both the cloud and own-computer variants.
