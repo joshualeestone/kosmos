@@ -5,9 +5,9 @@
    first line, and the sha256 of exactly those characters. doctrine.planFor uses it to tell an unedited copy from one
    a person changed. `sections` holds the sha256 of every section of every one of them, for a span holding some. */
 const blocks = [
-  { version: 69, length: 27425, sha256: '3d6915b387612b17939ffe9a8807160d8fc2ef22b5a9310268a2ad2630e6b1ac' },
-  { version: 69, length: 26357, sha256: 'c8ddad6e9a114754894b244ad9ebbb70bde500ce205f7e648ed0aa660bfcf4a8' },
-  { version: 69, length: 25870, sha256: '15ed31d235274fd433a33bf24104ca48abe93004cd0424f162a38b4d2a56aaa8' },
+  { version: 69, length: 27427, sha256: '5021bc0d64e48b42b9e59d5684864da78ef79beae2dda0f7f0146409a99a4783' },
+  { version: 69, length: 26359, sha256: '2f4d8fb0a987825a6001879222759d027138ed80b7f0a7037d0fe1ecad85298d' },
+  { version: 69, length: 25872, sha256: '8eaa753a43aeab362e052bb8c4861ae44d0573d845a21a3ec0951b8891d1bf06' },
   { version: 68, length: 27712, sha256: 'cb5e153df694e1415c69dca77a40b8eab41a45ce26357f4e4641ec89fa23efa1' },
   { version: 68, length: 27600, sha256: 'dd788f97a511940032d79fc9b734284c33097b548b68009e44dff1327b90ff67' },
   { version: 68, length: 27456, sha256: 'bc11750d0ee461a75c622df3a592ed325075ef8c63aa35f706db5145e4e87c77' },
@@ -239,7 +239,6 @@ blocks.sections = [
   '2fafb745956d54a44a8c94a4e7b8958689dccbdebb5e5e8bbfbd08632e3549f2',
   '300fa1d1be6530139a09ebd46f7f4d9427c7d84830471b766bb9fc1d0be60ef1',
   '304309f915839e687e0d123a1ce8ec0dc3ef473bbf53d387af9094069acaad49',
-  '3076d54b439cc98cc475ca667fa6691ab2c30738b5b598e830bc43be1fe3b785',
   '32cfdfe445ba958f937c1fedd18c0b14621b1043c0f6e7eefe7296fe600e5c83',
   '38bdb036f20b939637ed41e4f3a96e3c8dbd0783f05fd241cfb39c19db38464f',
   '397fd258088a8a88a40f282467130e4c537fa34df800304af8d725396c58da1d',
@@ -268,6 +267,7 @@ blocks.sections = [
   '68abaa28d7744aa1e0f797b53fbc4f28bdab892a85e42d4642f8627e4bd57ccf',
   '68f4e82546d7fe6632a93d5a18e0d3e5f61bb008c6c6408ed3fa249459747952',
   '6b73f3d19b331a920a4131bd558cb05df5160f2d4837c3fe1834738671832dd1',
+  '6ce3820bdf9a4aec5a56cdc262d87e50140826c4d0ed2ad694746b02a274a25e',
   '6d6a28dcf4dd0b3c2882717a99e714c390bfab59aaf37d88079f0f3a20c10bda',
   '6e69fb1820bfd063e68a4534ece87648e55eff7da1ccf2081054d9e365383884',
   '72ce53bfa091884dfcc33dd7a9882739f2866679b520bed254018e8fa1b4c9ad',

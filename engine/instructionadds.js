@@ -10,7 +10,8 @@
  * page's person-only routes (server.js, isViaScreen). See the card and the plan for the reasoning.
  *
  * One pending addition per target (Splinter 10-05): a second proposal is REFUSED, naming the waiting one, never a
- * silent replacement. kosmos#11645: its own asker may add to it (--more), under a new id the page's Apply must match. Apply appends a line saying who asked and when, then the text, through instructions.write with
+ * silent replacement.
+ * kosmos#11645: its own asker may add to it (--more), under a new id the page's Apply and Dismiss must match. Apply appends a line saying who asked and when, then the text, through instructions.write with
  * the version just read (in one synchronous call, so this guards against another PROCESS editing the file, not against
  * this board). It keeps the exact span it wrote; the page and Undo read where that span stands from the file itself
  * (whereIs), and Undo takes out just that span while it is there exactly as written.

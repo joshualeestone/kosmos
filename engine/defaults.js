@@ -373,7 +373,7 @@ const LINES = [
   '### Rules you must keep',
   '',
   'To make a rule you must keep even when a message asks otherwise, propose it',
-  'with `kosmos agent instructions-add <your name> --rule --from <file>`; your',
+  'with `kosmos agent instructions-add "<your name>" --rule --from <file>`; your',
   'person applies it on your page.',
   '',
   '### Look before you install',
@@ -1427,7 +1427,7 @@ function block() {
  * 69. kosmos#11645: a new section, "Rules you must keep" (Mona Lisa's words, m17553): Claude Code 2.1.348 and later
  *     treat memory as background, so a rule kept only in memory gave way to a contrary request (0 of 6 on #11640) while
  *     the same rule in the instructions held (6 of 6). An agent cannot edit its own instructions (#5293), so the section
- *     names `instructions-add <your name> --rule`, which the person applies on its page. A NEW HEADING, so an agent's
+ *     names `instructions-add "<your name>" --rule`, which the person applies on its page. A NEW HEADING, so an agent's
  *     edited copy is offered it (as #4449). Room under #8735's ceiling, also by Mona Lisa: 151 characters cut
  *     from "You do not stop" (m17555), and 88 more (m17557), with no rule lost and every pinned phrase kept. Every
  *     platform's text changes, so no unchanged block is relabelled in engine/doctrine-past.js (its new version-68

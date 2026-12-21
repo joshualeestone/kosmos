@@ -165,9 +165,10 @@ test('#11645 Windows: --rule and --more reach the board as true, and a joined ad
 /* kosmos#11645 review 1: the command the working rules teach, exactly as written there, works on both CLIs. */
 function taughtArgv(file) {
   const d = require('./engine/defaults');
-  const m = /`kosmos (agent instructions-add <your name> [^`]*)`/.exec(d.blockFor('darwin'));
-  assert.ok(m, 'the working rules no longer teach an instructions-add command');
-  return m[1].replace('<your name>', 'sally').split(' ').map((w) => (w === '<file>' ? file : w));
+  const m = /`kosmos (agent instructions-add "<your name>" [^`]*)`/.exec(d.blockFor('darwin'));
+  assert.ok(m, 'the working rules no longer teach an instructions-add command with the name quoted');
+  /* Review 4: as a shell reads it, quotes kept together, with a two-word name (names can have spaces). */
+  return m[1].match(/"[^"]*"|\S+/g).map((w) => (w === '"<your name>"' ? 'Sally Sales' : w === '<file>' ? file : w));
 }
 test('#11645 the instructions-add command the working rules teach is accepted as written (Mac)', { skip: SKIP_POSIX_SHELL }, () => withStub(HELD, async (port, seen) => {
   const argv = taughtArgv(addFile());
@@ -175,11 +176,13 @@ test('#11645 the instructions-add command the working rules teach is accepted as
   const r = await cli(port, argv, { TMUX_PANE: '%7' });
   assert.equal(r.code, 0, r.out);
   assert.equal(seen.length, 1); assert.equal(seen[0].body.rule, true); assert.equal(seen[0].body.text, ADD);
+  assert.equal(seen[0].url, '/api/agent/Sally%20Sales/instruction-add', 'the two-word name did not reach its route whole');
 }));
 test('#11645 the instructions-add command the working rules teach is accepted as written (Windows)', async () => {
   const r = await winRun(taughtArgv('add.md'), HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
   assert.equal(r.code, 0, r.err);
   assert.equal(r.seen.body.rule, true); assert.equal(r.seen.body.text, ADD);
+  assert.equal(r.seen.url, '/api/agent/Sally%20Sales/instruction-add');
 });
 test('#11645 flags before --from, and a file literally named --rule, on both CLIs', { skip: SKIP_POSIX_SHELL }, () => withStub(HELD, async (port, seen) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-ia-flagfile-'));
