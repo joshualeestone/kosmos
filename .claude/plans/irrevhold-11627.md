@@ -23,7 +23,7 @@ and check the settings file carries the hook only when the switch is on.
 - settingsText reads the switch, so both writers (ensureSettings and agentchat.launchFor) carry the hook with no change
   of their own. Agents pick up a change at their next start, as with every key in that file.
 - The list, by the command's first words. Before splitting (on && || ; | & and newlines): backslash line joins are
-  joined, the lines read once with quotes tracked across lines, # comments taken out, heredoc bodies taken out in
+  joined, the lines read once with quotes (and backslash escapes) tracked across lines, nested heredocs closed in order, # comments taken out, heredoc bodies taken out in
   turn (not here-strings, not << in quotes or arithmetic), a heredoc fed to a shell kept as
   its script, a script given to sh/bash/zsh -c or eval and the bodies of $(...), backticks, <(...) and >(...) outside single quotes added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
   subshell marks, shell keywords (if, then, do, !), NAME=value and wrappers with their own options (sudo, env, time,
@@ -42,6 +42,8 @@ and check the settings file carries the hook only when the switch is on.
   message that mentions a listed command is not held.
 - Other publish and deploy tools are not on the list: changeset or lerna publish, netlify deploy --prod, wrangler
   deploy, firebase deploy. The list is the slice; adding a tool is one line and a test.
+- A case ... esac branch is not read as a command, and a heredoc body line ending in a backslash is joined to the
+  next line before heredocs are found (both rare, both fail open).
 - Scripts inside scripts are read four levels deep. A script piped into a shell from a file (cat x | sh) is not seen.
 - Stripe is held for every writing verb, test mode included: the hook cannot tell a test key from a live one.
 - A subshell's cd, pushd and popd are not undone or followed for the bare-push folder.
