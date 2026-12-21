@@ -28267,7 +28267,7 @@ const server = http.createServer(async (req, res) => {
           const who = resolveAgentSender(req, body, roster);
           if (!who || !who.ok) { sendJson(res, 200, { ok: false, because: (who && who.because) || 'we could not tell which agent is asking' }); return; }
           const askedBy = (who.card && (who.card.name || who.card.sessionName)) || '';
-          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy, undefined, { more: body.more === true, rule: body.rule === true }));   // kosmos#11645
+          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy, undefined, { more: body.more === true, rule: body.rule === true, askerKey: (who.card && who.card.sessionName) || null }));   // kosmos#11645
           return;
         }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can do this, from the agent’s page' }); return; }

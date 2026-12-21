@@ -151,6 +151,7 @@ test('#11645 rule and more reach the engine (only as true), and Apply refuses an
   const first = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule one.', rule: true }, headers: asLeo() });
   assert.equal(first.json.ok, true, JSON.stringify(first.json));
   assert.equal(first.json.pending.rule, true);
+  assert.equal(first.json.pending.askerKey, 'leo', 'the route did not pass the asking agent\'s session name');
   const truthy = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule two.', rule: true, more: 'yes' }, headers: asLeo() });
   assert.equal(truthy.json.ok, false, 'a more that is not literal true joined the text');
   assert.equal(truthy.json.code, 'pending');
