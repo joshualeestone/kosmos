@@ -95,8 +95,8 @@ test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave
   // Text run straight on after the bracket is part of the host and goes with it.
   assert.strictEqual(mask('see https://u:p@[::1]evil.corp.com/x'), 'see https://***:***@***/x');
   // The shapes the comment names as not caught stay as they were (a zone id, a one-character bracket).
-  assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x');
-  assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x');
+  assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x', 'a known gap, not a regression: update when fixed');
+  assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x', 'a known gap, not a regression: update when fixed');
 });
 
 test('#11649: a raw @ in a password hides user, password and the domain after it', () => {
