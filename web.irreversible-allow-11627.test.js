@@ -1,10 +1,11 @@
 'use strict';
 /**
- * kosmos#11627 slice 2: the page half of Allow once. The question box shows the held command and an Allow once button
- * only while the agent asks (body.heldCommand), and the button posts exactly the command shown, for the agent shown.
+ * kosmos#11627 slice 2: the page half of Allow once. The question box offers Allow once and Don't allow only while the
+ * agent asks (body.heldCommand); each posts exactly the command it holds, for the agent shown, then tells the agent.
  *
  *   node --test web.irreversible-allow-11627.test.js
  */
+require('./test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

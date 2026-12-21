@@ -87,5 +87,6 @@ test('#11627 a malformed request is refused', async () => {
   assert.equal((await allow(PAGE, { command: PUSH })).status, 400);
   grants.noteHeld('Leo', PUSH);
   assert.equal((await allow(PAGE, { agent: 'Leo', command: PUSH, answer: 'No' })).status, 400, 'a misspelt no fell through to allow');
+  assert.equal((await allow(PAGE, { agent: 'Leo', command: PUSH, token: 'x' })).status, 403, 'a token in the body was taken');
   assert.equal(grants.take('Leo', PUSH), false);
 });

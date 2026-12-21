@@ -148,3 +148,21 @@ test('#11627 the hook (token name) and the board (session name) meet on one key'
   assert.equal(grants.take('Sam Doe', PUSH, { dir: f }), false, 'CONTROL: once only');
   assert.equal(grants.grant('***', PUSH, { dir: f }).ok, false, 'a name with no key was granted');
 });
+
+test('#11627 the box goes only beside the question that came from the hold', () => {
+  const heldDir = file();
+  grants.noteHeld('Leo', PUSH, { heldDir, now: Date.parse('2026-12-21T12:00:00Z') });
+  const at = (iso) => grants.heldBeside('Leo', iso, { heldDir, now: Date.parse('2026-12-21T12:15:00Z') });
+  assert.equal(at('2026-12-21T12:00:20Z').command, PUSH, 'the question just after the hold got no box');
+  assert.equal(at('2026-12-21T12:12:00Z'), null, 'an unrelated question 12 minutes later got the box');
+  assert.equal(at('2026-12-21T11:50:00Z'), null, 'an older question got the box');
+  assert.equal(at(null), null, 'a question with no start got the box');
+});
+
+test('#11627 a held command past its time is removed from disk', () => {
+  const heldDir = file();
+  grants.noteHeld('Leo', PUSH, { heldDir, now: 0 });
+  assert.equal(fs.readdirSync(heldDir).length, 1, 'CONTROL: it was written');
+  assert.equal(grants.heldFor('Leo', { heldDir, now: grants.HELD_TTL_MS + 1 }), null);
+  assert.equal(fs.readdirSync(heldDir).length, 0, 'an old held command stayed on disk');
+});

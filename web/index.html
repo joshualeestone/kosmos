@@ -15034,7 +15034,7 @@ window.kosmosMeasureScrollbarWidth();
           <details id="d-qask-held-details" style="margin:4px 0 8px;"><summary class="fhint">Details</summary>
             <p class="fhint" style="margin:6px 0 0;">What it would run, once, in the next 10 minutes: <code id="d-qask-held-command" style="overflow-wrap:anywhere;white-space:pre-wrap;min-width:0;"></code></p>
           </details>
-          <div class="frow" style="gap:8px;flex-wrap:wrap;">
+          <div class="frow" id="d-qask-held-buttons" style="gap:8px;flex-wrap:wrap;">
             <button class="btn" id="d-qask-held-allow" type="button">Allow once</button>
             <button class="btn" id="d-qask-held-no" type="button">Don&rsquo;t allow</button>
           </div>
@@ -51336,7 +51336,10 @@ async function paintTalk(sessionName, agentName) {
      paint. */
   /* #4607: the box also shows for Codex's hook review (body.codexHooks), a permission decision answered with a
      button, like the folder-trust recovery. */
-  const nowHidden = !(body.asking && (body.answerNote || body.codexHooks || body.importsAsk || body.heldCommand));
+  /* kosmos#11627 slice 2: an answer to a held command stays on screen for a minute, even after the answer clears the
+     held command or the agent stops asking, so "We could not tell ..." is seen (review round 3). */
+  const heldAnswer = window.__heldAnswer && window.__heldAnswer.forAgent === sessionName && window.__heldAnswer.until > Date.now() ? window.__heldAnswer : null;
+  const nowHidden = !((body.asking && (body.answerNote || body.codexHooks || body.importsAsk || body.heldCommand)) || heldAnswer);
   /**
    * ⚠️ THE RESCUE COMES BEFORE EVERY HIDE IN THIS SECTION, and its first
    * version did not.
@@ -51417,7 +51420,7 @@ async function paintTalk(sessionName, agentName) {
   const qHeld = document.getElementById('d-qask-held');
   if (qHeld) qHeld.hidden = true;
   const heldNow = body.asking && body.heldCommand && typeof body.heldCommand.command === 'string' ? body.heldCommand.command : '';
-  if (window.__heldShown && (window.__heldShown.forAgent !== sessionName || window.__heldShown.command !== heldNow)) {
+  if (window.__heldShown && (window.__heldShown.forAgent !== sessionName || window.__heldShown.command !== heldNow) && !(heldAnswer && !heldNow)) {
     const m = document.getElementById('d-qask-held-msg'); if (m) m.textContent = '';
     const b = document.getElementById('d-qask-held-allow'); if (b) b.disabled = false;
     const n = document.getElementById('d-qask-held-no'); if (n) n.disabled = false;
@@ -51447,6 +51450,14 @@ async function paintTalk(sessionName, agentName) {
     /* kosmos#11627 slice 2: the agent asked about a command Kosmos held for the person's yes. */
     qlab.textContent = name + ' wants to do something that can\u2019t be undone. It waits for your yes.';
     document.getElementById('d-qask-held-command').textContent = heldNow;   // all of it: the grant is for exactly these words
+    document.getElementById('d-qask-held-buttons').hidden = false;
+    qHeld.hidden = false;
+    if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }   // a question for the person, not an error
+  } else if (heldAnswer && qHeld && !(body.asking && (body.answerNote || body.codexHooks))) {
+    /* The receipt for an answer just given: the buttons go, the line under them stays. */
+    qlab.textContent = 'You answered ' + name + '.';
+    document.getElementById('d-qask-held-command').textContent = heldAnswer.command;
+    document.getElementById('d-qask-held-buttons').hidden = true;
     qHeld.hidden = false;
     if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }   // a question for the person, not an error
   } else if (body.asking && body.codexHooks && qCodex) {
@@ -62058,6 +62069,7 @@ async function answerHeldFromBox(yes) {
       body: JSON.stringify(yes ? { agent: forAgent, command: shown.command } : { agent: forAgent, command: shown.command, answer: 'no' }) });
     const r = await res.json().catch(() => ({}));
     ok = res.ok;
+    if (ok) window.__heldAnswer = { forAgent, command: shown.command, until: Date.now() + 60000 };
     if (CURRENT && CURRENT.sessionName === forAgent) {
       note.textContent = ok ? (yes ? 'Allowed once.' : 'Not allowed.') : (r.error || (yes ? 'We could not allow it.' : 'We could not record that.'));
     }
