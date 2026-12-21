@@ -67,6 +67,19 @@ test('#11643: a dollar figure is hidden, whole or with cents', () => {
   assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');
 });
 
+test('#11649: characters an address may hold, a punycode domain and a URL user name all leave the screen', () => {
+  assert.strictEqual(mask('first&last@x.com'), 'f***@***');
+  assert.strictEqual(mask('mailto:a=b@c.co'), 'mailto:a***@***');
+  assert.strictEqual(mask('ops!team@z.org'), 'o***@***');
+  assert.strictEqual(mask('write a@b.xn--p1ai now'), 'write a***@*** now');
+  assert.strictEqual(mask('see @b.xn--p1ai'), 'see @***');
+  const url = mask('https://user:pass@host.com/x');
+  assert.ok(!/user|pass/.test(url), url);
+  assert.strictEqual(url, 'https://***@host.com/x');
+  // twice changes nothing more
+  for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai']) assert.strictEqual(mask(mask(s)), mask(s));
+});
+
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
   for (const s of ['Hello', '@renet said hi', 'costs 5 dollars', '$HOME/work', 'a @ b.com', '', 'x@y']) assert.equal(mask(s), s, s);
   assert.equal(mask(undefined), undefined);
