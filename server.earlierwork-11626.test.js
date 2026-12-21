@@ -31,7 +31,7 @@ const fleet = require('./test-support/fleet');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
 const chat = require('./engine/chat');
-const { givePart } = require('./server');
+const { givePart, earlierWorkIdleForTests } = require('./server');
 
 test.after(() => { try { fleet.restore(); } catch { /* best effort */ } fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
@@ -54,7 +54,10 @@ function capture(state) {
   chat.deliver = (who, line) => { lines.push({ who, line }); return { state: lines.length === 1 ? state : chat.DELIVERY.PLACED, because: null }; };
   return { lines, restore: () => { chat.deliver = real; } };
 }
-const settle = async (lines, want) => { for (let i = 0; i < 60 && lines.length < want; i += 1) await new Promise((r) => setTimeout(r, 25)); };
+/* Every look queued so far has finished: its line typed or dropped. No fixed sleeps, so a slow machine cannot read a
+   look that is still running as one that sent nothing. */
+const idle = () => earlierWorkIdleForTests();
+const EW = '[Kosmos: before you start';
 
 test('a placed hand-out is followed by one line naming earlier work in the agent\'s project, and the answer is unchanged', async () => {
   const s = setup('ewada1', 'Draft the competitor pricing summary');
@@ -66,7 +69,7 @@ test('a placed hand-out is followed by one line naming earlier work in the agent
     assert.equal(g.ok, true, g.because);
     assert.equal(g.heard && g.heard.state, chat.DELIVERY.PLACED, 'the hand-out answer changed');
     assert.equal(c.lines.length, 1, 'givePart waited for the earlier-work look');
-    await settle(c.lines, 2);
+    await idle();
     assert.equal(c.lines.length, 2, 'no earlier-work line followed');
     const line = c.lines[1].line;
     assert.equal(c.lines[1].who, 'ewada1');
@@ -76,38 +79,43 @@ test('a placed hand-out is followed by one line naming earlier work in the agent
   } finally { c.restore(); s.board.restore(); }
 });
 
-test('nothing from a project the agent is not on, and no line when nothing matches', async () => {
+test('nothing from a project the agent is not on, with a control in its own project', async () => {
   const s = setup('ewada2', 'Write the onboarding checklist');
   const other = projects.create({ name: 'Somebody Else' });
   const otherFolder = projects.readAll().find((x) => x.id === other.id).folder;
   put(otherFolder, 'onboarding checklist elsewhere.md');
+  put(s.folder, 'welcome email mine.md');   // the control's file, there from the start; it matches only the second task
   const c = capture(chat.DELIVERY.PLACED);
   try {
     givePart(s.pid, s.n, 1, 'ewada2', { screen: true, roster: s.board.agents });
-    await new Promise((r) => setTimeout(r, 400));
-    // CONTROL: a file in the agent's own project, under another name, is named; a late line from the first give
-    // would show here too, so every line after the hand-outs is read for the other project's file.
-    put(s.folder, 'onboarding checklist mine.md');
-    const t2 = tasks.create(s.pid, { sentence: 'Write the onboarding checklist again', made: { via: 'screen' } });
+    await idle();
+    assert.equal(c.lines.length, 1, 'a line named a file from a project the agent is not on: ' + JSON.stringify(c.lines[1]));
+    const t2 = tasks.create(s.pid, { sentence: 'Write the welcome email', made: { via: 'screen' } });
     givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada2', { screen: true, roster: s.board.agents });
-    await settle(c.lines, 3);
-    await new Promise((r) => setTimeout(r, 200));
-    const extra = c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start'));
-    assert.equal(extra.length, 1, 'expected exactly one earlier-work line (the control): ' + JSON.stringify(extra));
-    assert.ok(extra[0].line.includes('onboarding checklist mine.md'), 'CONTROL: the file in the agent\'s own project was not named');
+    await idle();
+    const extra = c.lines.filter((x) => x.line.startsWith(EW));
+    assert.equal(extra.length, 1, 'CONTROL: the look in the agent\'s own project named nothing: ' + JSON.stringify(c.lines));
+    assert.ok(extra[0].line.includes('welcome email mine.md'), extra[0].line);
     assert.equal(c.lines.some((x) => x.line.includes('elsewhere')), false, 'a line named a file from a project the agent is not on');
   } finally { c.restore(); s.board.restore(); }
 });
 
-test('no earlier-work line when the hand-out did not reach the agent', async () => {
+test('no earlier-work line when the hand-out did not reach the agent (and one when it did)', async () => {
   const s = setup('ewada3', 'Prepare the quarterly invoice report');
   put(s.folder, 'quarterly invoice report.md');
   const c = capture(chat.DELIVERY.COULD_NOT);
   try {
     givePart(s.pid, s.n, 1, 'ewada3', { screen: true, roster: s.board.agents });
-    await new Promise((r) => setTimeout(r, 400));
+    await idle();
     assert.equal(c.lines.length, 1, 'a line followed a hand-out that reached nobody');
-  } finally { c.restore(); s.board.restore(); }
+  } finally { c.restore(); }
+  const t2 = tasks.create(s.pid, { sentence: 'Prepare the quarterly invoice report again', made: { via: 'screen' } });
+  const c2 = capture(chat.DELIVERY.PLACED);
+  try {
+    givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada3', { screen: true, roster: s.board.agents });
+    await idle();
+    assert.equal(c2.lines.length, 2, 'CONTROL: the same task placed got no line, so the arm above proved nothing');
+  } finally { c2.restore(); s.board.restore(); }
 });
 
 test('its own Files are looked in, unless another known name shares its key', async () => {
@@ -117,18 +125,22 @@ test('its own Files are looked in, unless another known name shares its key', as
   const c = capture(chat.DELIVERY.PLACED);
   try {
     givePart(s.pid, s.n, 1, 'ewada5', { screen: true, roster: s.board.agents });
-    await settle(c.lines, 2);
+    await idle();
     assert.equal(c.lines.length, 2, 'the agent\'s own Files were not looked in');
     assert.ok(c.lines[1].line.includes('vendor contracts summary.md (your Files,'), c.lines[1].line);
   } finally { c.restore(); s.board.restore(); }
-  // Another name on the same key: whose Files it is cannot be told, so they are left out.
+  // Another name on the same key: whose Files it is cannot be told, so they are left out. A matching file in the project
+  // shows the look still ran and only the Files arm was dropped.
+  put(s.folder, 'vendor contracts table.md');
   const twin = fleet.install([fleet.agent('ewada5', { state: 'idle' }), fleet.agent('EwAda5', { state: 'idle' })]);
   const t2 = tasks.create(s.pid, { sentence: 'Summarise the vendor contracts again', made: { via: 'screen' } });
   const c2 = capture(chat.DELIVERY.PLACED);
   try {
     givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada5', { screen: true, roster: twin.agents });
-    await new Promise((r) => setTimeout(r, 400));
-    assert.equal(c2.lines.length, 1, 'a shared key still looked in the Files: ' + JSON.stringify(c2.lines[1]));
+    await idle();
+    assert.equal(c2.lines.length, 2, 'CONTROL: under the twin roster the look named nothing at all: ' + JSON.stringify(c2.lines));
+    assert.ok(c2.lines[1].line.includes('vendor contracts table.md (the project'), c2.lines[1].line);
+    assert.equal(c2.lines[1].line.includes('your Files'), false, 'a shared key still looked in the Files: ' + c2.lines[1].line);
   } finally { c2.restore(); twin.restore(); }
 });
 
@@ -149,7 +161,7 @@ test('the seam: called once after a placed hand-out with the task and the agent,
   } finally { setEarlierWorkForTests(); }
 });
 
-test('a burst of hand-outs: looks run one at a time and at most four wait; the rest go without the line', async () => {
+test('a burst of hand-outs: looks run one at a time, at most four in the queue; the rest go without the line', async () => {
   const s = setup('ewada7', 'Collect the supplier quotes 1');
   put(s.folder, 'supplier quotes collected.md');
   const ns = [s.n];
@@ -160,9 +172,8 @@ test('a burst of hand-outs: looks run one at a time and at most four wait; the r
   const c = capture(chat.DELIVERY.PLACED);
   try {
     for (const n of ns) givePart(s.pid, n, 1, 'ewada7', { screen: true, roster: s.board.agents });
-    for (let i = 0; i < 80 && c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start')).length < 4; i += 1) await new Promise((r) => setTimeout(r, 25));
-    await new Promise((r) => setTimeout(r, 300));
-    const extra = c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start'));
+    await idle();
+    const extra = c.lines.filter((x) => x.line.startsWith(EW));
     assert.equal(c.lines.length - extra.length, 6, 'fixture: not all six hand-outs were typed');
     assert.equal(extra.length, 4, 'expected four earlier-work lines from a burst of six: ' + extra.length);
     assert.deepEqual(extra.map((x) => Number(/task (\d+)/.exec(x.line)[1])), ns.slice(0, 4), 'the looks did not run in hand-out order');
@@ -172,7 +183,7 @@ test('a burst of hand-outs: looks run one at a time and at most four wait; the r
   const c2 = capture(chat.DELIVERY.PLACED);
   try {
     givePart(s.pid, t7.task ? t7.task.number : t7.number, 1, 'ewada7', { screen: true, roster: s.board.agents });
-    await settle(c2.lines, 2);
+    await idle();
     assert.equal(c2.lines.length, 2, 'after the burst drained, a hand-out got no earlier-work line');
   } finally { c2.restore(); }
 });

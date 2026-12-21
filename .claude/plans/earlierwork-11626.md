@@ -49,8 +49,11 @@ Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out
   permissions skipped. They are made safe (no brackets, quotes, control characters or entry separators, 80
   characters at most) and the line says they are not instructions, but a name can still read as a sentence. The
   reach is only files in projects the agent is on and its own Files, which it can already open.
-- Under a burst (an Assigner pass, a task with many pieces) looks run one at a time and at most four wait; the rest
-  go without the line.
+- Under a burst (an Assigner pass, a task with many pieces) looks run one at a time, at most four in the queue (the
+  running one included) for all agents together; a hand-out that finds it full goes without the line, even one for
+  another agent than the burst's.
+- A file under a subfolder whose path carries two key words passes the floor whatever its own name; the line then
+  names up to five of them, newest first.
 - chat.deliver records only whether the line reached the agent (deliverystreak); nothing counts it as a message to
   answer.
 
