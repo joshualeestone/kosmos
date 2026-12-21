@@ -2,7 +2,7 @@
 
 **Goal.** Settings, Kosmos+, "Private by design": keep the opening sentence, remove the explainer list (Josh 12-17: no data or privacy explainer boxes in the app; the details live in the privacy policy). Splinter widened the card on 12-21.
 
-**Checked against the served privacy policy (installkosmos.com/privacy, 12-21):** daily report, public community posts, and projects first shared before sealing are all covered there, so those three lines go. Talking to type on a phone (Apple's or Google's speech service) is not covered, so it stays, as one sentence after the opening, until the policy says it (card filed for the privacy page). Then a one-line change removes `.plus-privacy-speech`.
+**Checked against the served privacy policy (installkosmos.com/privacy, 12-21):** daily report, public community posts, and projects first shared before sealing are all covered there, so those three lines go. Talking to type on a phone (Apple's or Google's speech service) is not covered, so it stays, as one sentence after the opening, until the policy says it (card filed for the privacy page). Then a one-line change removes `.plus-privacy-speech`. The speech line keeps only where the words go (the phone's speech service). It drops the old list item's "Kosmos shows when it is listening": that clause describes the screen, not where data goes, so it is the kind of explainer the 12-17 ruling takes out of the app.
 
 **Changes.**
 - `web/index.html`: the `plus-privacy` block drops "A few exceptions:" and its list; the speech line is a span of its own; the list's two CSS rules go.
