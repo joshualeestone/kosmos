@@ -13255,6 +13255,7 @@ body.plus-active:not(.consolidated).pj-roadmap #pj-list:not(.asgrid) .pj-row.att
 /* The section is the positioning context for the ambient star field, which sits
    behind everything else in the pane. Every direct child is lifted above it. */
 #s-sec-plus { position: relative; }
+#s-sec-plus .plus-from { margin: 0 0 12px; max-width: 620px; font-weight: 600; }   /* kosmos#11618 */
 @media (max-width: 600px) {
   #s-sec-plus #plus-org-code, #s-sec-plus #pb-restore-code { min-height: 44px; }   /* kosmos#7404: the restore field too */
 }
@@ -21860,6 +21861,10 @@ window.kosmosMeasureScrollbarWidth();
          sit FIRST in the section, before state 1 and state 2: after them, a waiting request rendered below the whole
          sign-in wizard, off screen (mobile-shots allow-card, Allow at y=985 on desktop). States 1 and 2 are hidden
          while the connected panel shows, so there this is still directly above #plus-flow. -->
+    <!-- kosmos#11618: Add on a team that comes with Kosmos+, without it, lands here (plusLead); this one line names the
+         team, so the press reads as "this team needs Kosmos+", not "it took me somewhere else". Shown only on that
+         arrival: settingsGo hides it on every other one. -->
+    <p class="plus-from" id="plus-from" role="status" hidden></p>
     <div class="plus-asks" id="plus-asks" role="status" aria-live="polite" hidden>
       <p class="setname" id="plus-asks-title">Waiting for you</p>
       <!-- kosmos#6666: while Kosmos+ is paused for maintenance it shows no new requests; this says why. -->
@@ -54088,6 +54093,9 @@ function settingsGo(section, opts) {
     if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   });
   centreSettingsPill();
+  /* kosmos#11618: the line naming the team Add came from belongs to that one arrival; plusLead shows it after this. */
+  const plusFrom = document.getElementById('plus-from');
+  if (plusFrom) { plusFrom.hidden = true; plusFrom.textContent = ''; }
   let target = null;
   document.querySelectorAll('#panel-settings .dsec').forEach((sec) => {
     const on = sec.dataset.sec === section;
@@ -72678,7 +72686,7 @@ async function guidedSetupOpen(key, onBack, answers) {
   /* kosmos#10414: a team that comes with Kosmos+, on a computer without it, goes to Settings' Kosmos+ section before
      a single question, from every way in (the Team step's Create, the marketplace's Add). The specs route refuses it
      anyway and keeps nothing; this saves the person answering questions for a team they cannot add yet. */
-  if (body.plus && body.plus.have === false) { GS = null; plusLead(); return; }
+  if (body.plus && body.plus.have === false) { GS = null; const mt = marketEntry(key); plusLead(mt ? marketName(mt) : ''); return; }
   document.getElementById('gs-go').textContent = 'Continue';
   const wf = body.team.workflow;
   // No questions to ask now (or none at all): straight on to the Team step, as a team without a workflow goes.
@@ -72722,8 +72730,17 @@ document.getElementById('gs-back').addEventListener('click', () => {
 
 /* kosmos#10414: where Add leads someone whose computer does not have Kosmos+, for a team that comes with it (the
    team's detail read says plus.have false): Settings, at its Kosmos+ section, which already holds Join Kosmos+ and
-   Already a member? Sign in. The marketplace screen calls it; the lock itself is the specs route's 403. */
-function plusLead() { showTab('settings'); settingsGo('plus'); }
+   Already a member? Sign in. The marketplace screen calls it; the lock itself is the specs route's 403. `name` is the
+   team's or agent's name, for the one line at the top of that section (kosmos#11618). */
+function plusLead(name) {
+  showTab('settings'); settingsGo('plus');
+  /* kosmos#11618: say why in one line, naming the team, as #10414 asked; settingsGo cleared any earlier one. */
+  const line = document.getElementById('plus-from');
+  if (!line) return;
+  const who = String(name || '').trim();
+  line.textContent = (who ? who : 'This team') + ' comes with Kosmos+.';
+  line.hidden = false;
+}
 
 async function openTeamCreate(key, opts) {
   openCreate();
@@ -75252,7 +75269,7 @@ document.getElementById('mk-add').addEventListener('click', () => {
   /* Without Kosmos+ for a team that comes with it: to Kosmos+ in Settings (plusLead, #10414), before any setup question.
      A page without plusLead says why on the team's page instead; it never starts a setup the server will refuse at Go. */
   if (MARKET_PLUS && MARKET_PLUS.have === false) {
-    if (typeof window.plusLead === 'function') { window.plusLead(); return; }
+    if (typeof window.plusLead === 'function') { window.plusLead(marketName(t)); return; }
     const msg = document.getElementById('mk-team-msg');
     msg.textContent = MARKET_PLUS.because || 'This team comes with Kosmos+.'; msg.hidden = false;
     return;
