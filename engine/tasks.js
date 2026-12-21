@@ -3134,7 +3134,9 @@ function setParent(projectId, n, parent) {
 const SAID_SEND_ID_RE = /^[0-9a-f]{32}$/;
 /* kosmos#11297: `files`, the stored files the message carries (attachments.rowFields(recs).attachments, attached by the
    route from the sender's own folders before this is called), kept on the row for the page and the phone to draw. */
-function say(projectId, n, text, { by = null, person = false, sendId = null, files = null } = {}) {
+/* kosmos#11665: replyExpected false (`kosmos task message --no-reply`) is kept on the row as reply_expected:false, so the
+   conversation says the message asked for no answer. Anything else stores nothing, so a plain message's row is unchanged. */
+function say(projectId, n, text, { by = null, person = false, sendId = null, files = null, replyExpected } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
   if (!t) throw new Error('a message cannot be empty');
   if (t.length > MESSAGE_MAX) throw new Error(`keep the message to ${MESSAGE_MAX} characters or fewer` + wasLong(t.length));
@@ -3149,7 +3151,8 @@ function say(projectId, n, text, { by = null, person = false, sendId = null, fil
   const who = person === true ? { person: true } : doneWhenSetter(by) ? { by: doneWhenSetter(by) } : {};
   const sid = typeof sendId === 'string' && SAID_SEND_ID_RE.test(sendId) ? { send_id: sendId } : {};
   const att = Array.isArray(files) && files.length ? { attachments: files } : {};
-  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who, ...sid, ...att });
+  const fyi = replyExpected === false ? { reply_expected: false } : {};
+  const ok = taskchat.record(projectId, task.number, { kind: 'said', text: t, ...who, ...sid, ...att, ...fyi });
   if (!ok) throw new Error('we could not record that message');
   return task;
 }

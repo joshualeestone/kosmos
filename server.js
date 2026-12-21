@@ -33879,6 +33879,11 @@ const server = http.createServer(async (req, res) => {
          so the same message sent again after an unanswered try is recorded once. Refused, not ignored, when malformed:
          ignoring it would record a repeat. */
       if ('send_id' in body && !messages.sendIdOk(body.send_id)) { sendJson(res, 400, { error: 'send_id must be 32 lowercase hexadecimal characters' }); return; }
+      /* kosmos#11665: reply_expected, as on /api/msg (#7893) and /api/post (#2908): an optional strict boolean, refused
+         rather than coerced. false (`kosmos task message --no-reply`) marks the message an FYI: its row says so, and the
+         line each recipient is woken with says no reply is requested where it would say how to reply. */
+      if ('reply_expected' in body && typeof body.reply_expected !== 'boolean') { sendJson(res, 400, { error: 'reply_expected must be true or false, so that message was not recorded' }); return; }
+      const noReply = body.reply_expected === false;
       /* kosmos#11297: `file` / `files`, the paths of files the message carries (`kosmos task message --file`), read as a
          reply's or a room post's are (replyFilesOf: 1 to 10, no repeats). Copied below, only once the message will be recorded. */
       const msgPaths = replyFilesOf(body);
@@ -34065,6 +34070,7 @@ const server = http.createServer(async (req, res) => {
         let t;
         try {
           t = tasks.say(id, taskSay[2], saidText, { person: viaScreen, by: saidBy, sendId: 'send_id' in body ? body.send_id : null,   // kosmos#10276
+            replyExpected: noReply ? false : undefined,   // kosmos#11665
             files: msgFiles.length ? require('./engine/attachments').rowFields(msgFiles).attachments : null });
         } catch (e) { for (const rec of msgFiles) replyfile.discard(rec); throw e; }
         /* kosmos#8259: a holder writing in its for-you task's conversation has told the person; the person writing in it
@@ -34135,8 +34141,9 @@ const server = http.createServer(async (req, res) => {
            Typed now it rides chat's trailer argument, as a room post's does, so a name's spaces are typed as they are and
            the line's limit is measured on the line alone. A line kept for later has no trailer, so it is carried in it. */
         const fileTrailer = msgFiles.length ? require('./engine/attachments').wireNote(msgFiles) : '';
-        const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
-          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
+        /* kosmos#11665: a --no-reply message ends with the words msg and post use for one, in place of how to reply. */
+        const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p + '" - '
+          + (noReply ? 'FYI, no reply requested' : 'reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."');
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
         const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';
