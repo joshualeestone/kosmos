@@ -107,6 +107,8 @@ test('#11627 the throwaway-board helpers set the hold default off', () => {
   /* The two shell harnesses that start boards outside a JS check: the variable is exported, not set in one process. */
   const bc = fs.readFileSync(path.join(__dirname, '..', 'tools', 'browser-checks.sh'), 'utf8');
   assert.match(bc, /^export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off$/m, 'tools/browser-checks.sh does not export it');
+  const tb = fs.readFileSync(path.join(__dirname, '..', 'tools', 'lib', 'throwaway-board.sh'), 'utf8');
+  assert.match(tb, /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off TMPDIR=/, 'tools/lib/throwaway-board.sh does not start its board with it');
   const ti = fs.readFileSync(path.join(__dirname, '..', 'tools', 'test-install.sh'), 'utf8');
   assert.match(ti, /^export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off$/m, 'tools/test-install.sh does not export it');
   /* Every fresh install now writes the file, so the install gate's list of expected new files must name it (release.sh
