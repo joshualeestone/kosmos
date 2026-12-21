@@ -18069,6 +18069,34 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
     return;
   }
+  /* kosmos#11627 slice 3: "Ask me before agents publish, send or pay" (Settings > AI policies). Screen-only PUT, as
+     auto-balance's. A file that cannot be read answers ok false (the engine holds then). A save rewrites the agents'
+     shared settings file so it matches at once; agents take it at their next start. */
+  if (pathname === '/api/irreversible-hold-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
+    try {
+      const r = require('./engine/irreversiblehold-setting').read();
+      sendJson(res, 200, { on: r.on, ok: r.ok });
+    } catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
+    return;
+  }
+  if (pathname === '/api/irreversible-hold-setting' && req.method === 'PUT') {
+    readBody(req)
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can change this, from Settings' }); return; }
+        if (typeof body.on !== 'boolean') { sendJson(res, 400, { error: 'that has to be on or off' }); return; }
+        const setting = require('./engine/irreversiblehold-setting');
+        const saved = setting.write({ on: body.on });
+        if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
+        try { require('./engine/agentpermission').ensureSettings({ node: process.execPath }); } catch { /* written at the next start */ }
+        const r = setting.read();
+        sendJson(res, 200, { on: r.on, ok: r.ok });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not save that setting' }));
+    return;
+  }
   /* kosmos#7416 slice 3: "Keep this computer awake while agents are working" (Settings > Computer). Screen-only PUT,
      as auto-balance's. The answer carries whether caffeinate is held right now, read after the pass the save runs. */
   if (pathname === '/api/keepawake-setting' && (req.method === 'GET' || req.method === 'HEAD')) {
