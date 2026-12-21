@@ -37,6 +37,10 @@ wording from his design review).
 
 ## Residuals
 
+- If the one-time write fails on a new install's first start, the board says so in its log and writes the same decision
+  again once a minute, ten times, while the file is still missing (retryDefault). If every try fails in that run, the
+  next start finds this run's own files and settles it off: the failure that would cause it (a data folder Kosmos
+  cannot write) breaks the board far more visibly first.
 - Each Kosmos world (engine/worlds.js) has its own data root, so a NEW world settles on even on a computer whose first
   install settled off. Intended: a world is its own install.
 - An agent can call the switch's PUT itself (isViaScreen accepts a loopback Origin or Sec-Fetch-Site, the same shape as

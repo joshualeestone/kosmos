@@ -52,6 +52,18 @@ test('#11627 a write that fails is reported as not settled, so the board can say
   assert.equal(settle(root()).settled, true, 'CONTROL: a writable root settles');
 });
 
+test('#11627 a decision that could not be saved is written again while the file is still missing, never over a choice', async () => {
+  const d = root();
+  const f = path.join(d, 'irreversible-hold.json');
+  await new Promise((resolve) => setting.retryDefault(true, { file: f, tries: 3, everyMs: 5, onDone: resolve }));
+  assert.deepEqual(setting.read(f), { on: true, ok: true }, 'the retry did not write the decision');
+  const e = root();
+  const g = path.join(e, 'irreversible-hold.json');
+  setting.write({ on: false }, g);   // the person chose off before the retry came round
+  await new Promise((resolve) => setting.retryDefault(true, { file: g, tries: 3, everyMs: 5, onDone: resolve }));
+  assert.deepEqual(setting.read(g), { on: false, ok: true }, 'the retry overwrote the person\'s choice');
+});
+
 test('#11627 settled once: a later start never changes what was written or chosen', () => {
   const d = root();
   settle(d);
