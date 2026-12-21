@@ -3644,6 +3644,21 @@ const SCREENS = [
     await page.waitForFunction(() => /want to connect to your Kosmos/.test((document.getElementById('askcard') || {}).innerText || ''), null, { timeout: 8000 });
   } },
   // Sonya: settings.
+  /* kosmos#11643: Presenting on. Settings > Computer at its row (the mark shows beside the account menu), and the
+     account menu open with its switch on (the menu is the computer's; a phone reaches the switch in Settings). */
+  { name: 'presenting-settings-11643', owner: 'Ice Cream Kitty', go: async (page) => {
+    await at(page, '?tab=settings&sec=mac');
+    await page.waitForSelector('#presenting-toggle', { state: 'visible', timeout: 5000 });
+    await page.click('#presenting-toggle');
+    await page.waitForSelector('#presenting-mark', { state: 'visible', timeout: 5000 });
+    await page.evaluate(() => document.getElementById('presenting-row').scrollIntoView({ block: 'center' }));
+  } },
+  { name: 'presenting-menu-11643', owner: 'Ice Cream Kitty', desktopOnly: true, go: async (page) => {
+    await at(page, '?tab=settings&sec=mac');
+    await page.click('#presenting-toggle');
+    await page.click('#userpop-btn');
+    await page.waitForSelector('#userpop-presenting-toggle', { state: 'visible', timeout: 5000 });
+  } },
   { name: 'settings', owner: 'Sonya', go: async (page) => {
     await at(page, '?tab=settings');
     await page.waitForSelector('#panel-settings', { state: 'visible', timeout: 5000 });
