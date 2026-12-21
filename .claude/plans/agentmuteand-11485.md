@@ -40,6 +40,8 @@ pin the parse, the request, the words, the hold against a late poll, and the not
 - A save whose caller is cancelled (the activity going away) ends with its outcome unknown: its hold ages out and the
   next read decides.
 - The bell's look and its TalkBack words are checked by screenshot and on a device, not by a Compose test.
+- A failure note is read by TalkBack through a live region on a container that is always drawn (the note is added
+  inside it), the form TalkBack announces dependably; that it is spoken is checked on a device, not by a test.
 - A failed save holds the level from before the press for 8 seconds, even if a read in that time shows a level set on
   another device; the next read after the hold decides.
 - The failure note shows only on the list itself: while the list cannot be reached it is out of view, and it comes back

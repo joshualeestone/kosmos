@@ -23,10 +23,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -70,7 +68,7 @@ internal fun MuteButton(p: ChatPalette, mute: ChatMute) {
     }
 }
 
-/** The note under the top bar: said by TalkBack as it appears, put away by a tap. */
+/** The note under the top bar, put away by a tap. Its caller places it inside a live region that is always composed. */
 @Composable
 internal fun MuteNoteLine(words: String, p: ChatPalette, onDismiss: () -> Unit) {
     Text(
@@ -79,7 +77,6 @@ internal fun MuteNoteLine(words: String, p: ChatPalette, onDismiss: () -> Unit) 
             .heightIn(min = 48.dp)
             .background(p.banner, RoundedCornerShape(10.dp))
             .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismiss)
-            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .wrapContentHeight(Alignment.CenterVertically),
     )

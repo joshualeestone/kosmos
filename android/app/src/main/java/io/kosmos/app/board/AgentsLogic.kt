@@ -70,7 +70,7 @@ object Agents {
          *  by a room's working line (kosmos#10064), as the iPhone's. */
         val stateProject: String? = null,
         /** kosmos#11485: its notifications are muted (the row's notify is "muted"; anything else, or none, is not).
-         *  Shown through [isMuted], which a save in the air holds for [muteHoldMs]. */
+         *  Shown through [isMuted], which holds the pressed level while its save is in the air and for [muteHoldMs] after. */
         val muted: Boolean = false,
     )
 
