@@ -30,6 +30,8 @@ No PR until both merge; then rebase onto main.
   `#d-skill-body`) are not blurred. A credential can be typed there, but blurring them hides what the person is
   working with while they work; Presenting is for what the board shows, and these hold only what the presenter
   types. Revisit if one is ever filled by the board itself.
+  Checked 12-21: the board only reads `#acct-qwen-url` and only clears `#pol-url`; neither is filled from saved
+  settings.
 
 - File names such as `src/img/logo@2x.png` mask from the start of the path. That hides more and shows nothing
   new; accepted.
@@ -38,6 +40,10 @@ No PR until both merge; then rebase onto main.
 
 That `[0-9a-f:.]` (case-insensitive) is enough for a bracketed host. The shapes it does not take are in the comment's
 not-caught list; they behave as on #11649.
+
+And that the probes stand in for the real fields: the scan preview and the whole invitation are checked by their
+class or id on an element the check adds or reads while hidden, so the check proves the CSS rule applies, not that the
+board still builds the element with that class. A rename in the builder would not turn it red.
 
 ## Tests and controls
 
