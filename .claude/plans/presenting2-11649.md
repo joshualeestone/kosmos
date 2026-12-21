@@ -9,8 +9,8 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 - The mask takes the characters an address may hold (ampersand, slash, equals, exclamation mark, hash, question mark, caret, braces, bar and tilde), a punycode last label (`xn--`, which
   used to leave the domain's tail showing), and a URL's `user:password@host`, host included (both halves required, neither holding a separator or a `*`, masked to `***:***@`
   before the address pass, so a bare `name@host`, a host:port, a bracketed link or an address in a query still loses
-  its domain, and masked text never matches again). Not caught: a raw `/` or `@` inside a password (both must be
-  percent-encoded in a URL), which leaves a user name or a first letter showing.
+  its domain, and masked text never matches again). Not caught: a raw `/` inside a password, or `user:password@` with no scheme,
+  which leaves a user name or a first letter showing; a bracketed IPv6 host is left whole.
   Unit tests, red without each part.
 - Example addresses in placeholders (`you@example.com`) are masked too while Presenting is on: harmless, and left so.
 - The three observers that watch text changes (stamp sync, drailSay, railPjMore) are named in the comment; no loop.
@@ -32,9 +32,9 @@ That widening the name's characters masks nothing a person needs to read: code l
 `https:/***@***`, and an address in a URL's path can take the path's first letter). Shown on a shared screen, more hidden is the safe side. The rule that must hold, and is tested
 case by case: nothing this branch changes shows a domain, user name or password the earlier mask hid (an address in a
 URL query, a bracketed link, a host:port, a user:password@host whose host is an address's domain, a database URL).
-Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw / or @, which leaves
-the user name and the password's first letters showing (the domain stays hidden; a host followed by another @ is left
-to the address pass for that reason).
+Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw /, or user:password@
+with no scheme, which leaves the user name and the password's first letters showing (the domain stays hidden); a
+bracketed IPv6 host is left whole. A raw @ in a password hides user, password and domain.
 
 ## Tests
 
