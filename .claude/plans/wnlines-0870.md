@@ -12,8 +12,8 @@ Chosen, words by Mona Lisa (m17383, 10:10 CST, from PigeonPete's drafts):
    0.8.69 download. "New agent" is the button's own spelling. "Open one to see what it does" (Mona Lisa m17387,
    10:13) replaced "how its work flows", which a single agent or a team without a flow section would not show.
 2. "Kosmos+ teams say why" (rank 2, every platform): #11625 (#11618). Review round 3: the line is shown only on a
-   computer without Kosmos+, and for single agents too, so the line says both (PigeonPete's rewording, sent to Mona
-   Lisa). Baron merges this branch only after #11625 is on
+   computer without Kosmos+, and for single agents too, so the line says both (PigeonPete's rewording, in Mona Lisa's
+   words, m17389). Baron merges this branch only after #11625 is on
    main (asked in Fleet Releases). If #11625 misses the freeze, this item is taken out of the pool and the file rebuilt
    before 14:00.
 
