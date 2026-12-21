@@ -38,8 +38,8 @@ struct TeamProvider: TimelineProvider {
         completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(shown == .locked ? 5 * 60 : 30 * 60))))
     }
 
-    // What to show from the keychain: nothing kept reads as signed out; any other failure (before the first unlock after
-    // a restart, the keychain answers errSecInteractionNotAllowed) as locked, never as a sign-out.
+    // What to show from the keychain: errSecInteractionNotAllowed (not unlocked since the phone started) reads as locked;
+    // nothing kept, and any other failure, as signed out.
     static func read() -> TeamWidget.Shown {
         switch kept() {
         case .some(.some(let text)): return TeamWidget.shown(text)
@@ -49,7 +49,7 @@ struct TeamProvider: TimelineProvider {
     }
 
     // The team the app kept, from the keychain group the two share: the text, .some(nil) when nothing is kept (or the
-    // group is not this team's, an unsigned build), nil when the keychain could not be read.
+    // group is not this team's, an unsigned build, or any other failure), nil before the first unlock.
     static func kept() -> String?? {
         guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.sharedGroupKey) as? String,
               TeamWidget.hasTeamPrefix(group) else { return .some(nil) }
@@ -63,8 +63,8 @@ struct TeamProvider: TimelineProvider {
         ]
         var out: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &out)
-        if status == errSecItemNotFound { return .some(nil) }
-        guard status == errSecSuccess, let data = out as? Data else { return nil }
+        if status == errSecInteractionNotAllowed { return nil }   // not unlocked since the phone started
+        guard status == errSecSuccess, let data = out as? Data else { return .some(nil) }   // nothing kept, or unreadable
         return .some(String(data: data, encoding: .utf8))
     }
 }
@@ -176,7 +176,10 @@ struct TeamWidgetView: View {
     }
 
     private func medium(_ team: TeamWidget.Team) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        // What each agent is doing shows only for a team the app read in the last hour, and never when the system hides
+        // private content (a locked phone). An old team may outlive the session it came from, so it keeps names and dots.
+        let lines = !redaction.contains(.privacy) && !TeamWidget.isOld(team, now: entry.date)
+        return HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 Count(waiting: team.waiting, old: TeamWidget.isOld(team, now: entry.date))
                 Spacer(minLength: 4)
@@ -189,13 +192,13 @@ struct TeamWidgetView: View {
                         Face(row: row, size: 24)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(row.n).font(.caption.weight(.semibold)).foregroundColor(TeamColours.primary).lineLimit(1)
-                            if !redaction.contains(.privacy) {
+                            if lines {
                                 Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).privacySensitive()
                             }
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(TeamWidget.spoken(row, line: !redaction.contains(.privacy)))
+                    .accessibilityLabel(TeamWidget.spoken(row, line: lines))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -206,7 +209,7 @@ struct TeamWidgetView: View {
 extension View {
     // iOS 17 draws a widget's ground itself (and says "Please adopt containerBackground" without this); iOS 16 does not.
     @ViewBuilder func widgetGround(_ colour: Color) -> some View {
-        if #available(iOSApplicationExtension 17.0, *) {
+        if #available(iOS 17.0, *) {
             containerBackground(colour, for: .widget)
         } else {
             padding().background(colour)
