@@ -22,7 +22,7 @@ enum TeamWidget {
 
     enum Shown: Equatable {
         case signedOut           // nothing kept: never signed in, signed out, or a fresh install
-        case noAgents(at: Date)  // signed in, no agents yet
+        case noAgents            // signed in, no agents yet
         case team(Team)
     }
 
@@ -34,7 +34,7 @@ enum TeamWidget {
 
     static func shown(_ text: String?) -> Shown {
         guard let team = decode(text) else { return .signedOut }
-        return team.agents.isEmpty ? .noAgents(at: Date(timeIntervalSince1970: team.at)) : .team(team)
+        return team.agents.isEmpty ? .noAgents : .team(team)
     }
 
     // A status this build does not know is grey, never gold or green.
@@ -55,12 +55,16 @@ enum TeamWidget {
         now.timeIntervalSince1970 - team.at > oldAfter
     }
 
-    // The status a person hears from VoiceOver for one agent.
-    static func spoken(_ row: Row) -> String {
-        switch status(row.s) {
-        case .you: return "\(row.n), waiting for you, \(row.l)"
-        case .working: return "\(row.n), working, \(row.l)"
-        case .quiet: return "\(row.n), \(row.l)"
+    // What VoiceOver says for one agent. With `line` false (the system asked for private content to be hidden, on a
+    // locked phone) only the name and the state, never what the agent is doing or why it waits.
+    static func spoken(_ row: Row, line: Bool = true) -> String {
+        switch (status(row.s), line) {
+        case (.you, true): return "\(row.n), waiting for you, \(row.l)"
+        case (.you, false): return "\(row.n), waiting for you"
+        case (.working, true): return "\(row.n), working, \(row.l)"
+        case (.working, false): return "\(row.n), working"
+        case (.quiet, true): return "\(row.n), \(row.l)"
+        case (.quiet, false): return row.n
         }
     }
 
@@ -80,11 +84,13 @@ enum TeamWidget {
             && parts[0].unicodeScalars.allSatisfy { ("A"..."Z").contains($0) || ("0"..."9").contains($0) }
     }
 
-    // The gallery's and the placeholder's team: made up, never a real one.
-    static let sample = Team(v: version, at: 0, waiting: 2, agents: [
+    // The gallery's and the placeholder's team: made up, never a real one. Stamped with the moment it is drawn, so it is
+    // never shown as old.
+    static func sample(at now: Date) -> Team { Team(v: version, at: now.timeIntervalSince1970, waiting: 2, agents: sampleAgents) }
+    static let sampleAgents = [
         Row(n: "Maya", s: "you", l: "Approve the March close?"),
         Row(n: "Theo", s: "you", l: "Which bank file is current?"),
         Row(n: "Ines", s: "working", l: "Matching invoices to payments"),
         Row(n: "Ravi", s: "quiet", l: "Idle"),
-    ])
+    ]
 }
