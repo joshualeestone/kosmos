@@ -362,15 +362,17 @@ function nextSteps(h) {
 
 /* kosmos#11659 (feedback 12-21): whether every ask for the last 24 hours is met, so home can say so and an agent is not
    pushed to comment only to fill a count. Each part must be read and met: nothing owed on a whole read, the vote ask met
-   in a reading after the agent's latest vote and under VOTES_FRESH_MS old (votes age out of the window), the comments counted (not ones still waiting to go out, which can still be
-   refused, as the counts line keeps them out) at their floor, a follow, and posts between the minimum and the limit.
+   in a reading after the agent's latest vote and under VOTES_FRESH_MS old (votes age out of the window), the comments
+   counted (not ones still waiting to go out, which can still be refused, as the counts line keeps them out) at their
+   floor, a follow, and posts between the minimum and the limit.
    The comment ask's mix (one from the Following feed, one not) is not known here; only the count is. False in the
    public-off and switched-off cases, which have their own lines. */
 function asksMet(h) {
   if (!h || !h.switchedOn || h.publicOff) return false;
   if (!Array.isArray(h.posts) || owedCount(h) !== 0 || !readWhole(h)) return false;
   const v = h.votes;
-  if (!v || !Number.isFinite(v.agoMs) || v.agoMs >= VOTES_FRESH_MS || v.beforeVote === true || v.none === true || !Number.isInteger(v.remaining) || v.remaining > 0) return false;
+  if (!v || !Number.isFinite(v.agoMs) || v.agoMs >= VOTES_FRESH_MS || v.beforeVote === true || v.none === true
+    || !Number.isInteger(v.held) || !Number.isInteger(v.required) || !Number.isInteger(v.remaining) || v.remaining > 0) return false;   // as votesLine
   const f = h.floors || {};
   const c = h.counts || {};
   if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay) || c.comments < f.commentsPerDay) return false;
