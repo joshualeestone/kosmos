@@ -62,11 +62,11 @@ async function pending({ org, send } = {}) {
     return { ok: false, because: SAY.notRead };
   }
   // kosmos#11632: an answer with no list in it is a broken answer, not "nothing waits"; and so is a list with rows
-  // in it none of which can be read, since Kosmos+ said something waits.
+  // in it none of which can be read (a row for another company counts as unreadable), since Kosmos+ said something waits.
   if (!r.data || !Array.isArray(r.data.handovers)) return { ok: false, because: SAY.notRead };
   const raw = r.data.handovers;
   const list = [];
-  const seen = new Set();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
+  const seen = new Set();   // one row per id, the first readable one: the screen marks, and approve() finds, a hand-over by its id
   for (const x of raw) {
     const e = entryOf(x, org);
     if (!e || seen.has(e.id)) continue;

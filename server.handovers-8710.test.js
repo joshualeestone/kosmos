@@ -90,6 +90,20 @@ test('#8710 5b: an approval names a hand-over with string agents, in a company',
   assert.match(none.json.because, /not in a company/);
 });
 
+test('#11632: an approval with an empty id still holds the one slot', async (t) => {
+  let release, calls = 0;
+  ha.approve = async () => { calls += 1; if (calls === 1) await new Promise((r) => { release = r; }); return { ok: false, because: ha.SAY.gone }; };
+  t.after(() => { ha.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
+  enroll();
+  const first = call('POST', '/api/org/handovers', SCREEN, { approve: { ...ROW, id: '' } });
+  while (calls === 0) await new Promise((r) => setTimeout(r, 10));
+  const second = await call('POST', '/api/org/handovers', SCREEN, { approve: ROW });
+  assert.match(second.json.because || '', /already under way/);
+  assert.equal(calls, 1, 'a second approval started while one with an empty id was out');
+  release();
+  await first;
+});
+
 test('#8710 5b: one approval at a time on this computer, so Touch ID never asks twice', async (t) => {
   let release, calls = 0;
   // Only the first call waits (for Touch ID, as it were); any other answers at once, so a missing guard fails, not hangs.
