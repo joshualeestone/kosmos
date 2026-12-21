@@ -7,10 +7,11 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 - One-time-code fields (`input[autocomplete="one-time-code"]`: the step-up and account code fields, and both second
   factor fields) are blurred while Presenting is on; a browser-check arm, red without the selector.
 - The mask takes the characters an address may hold (`& / = ! # ? ^ { | } ~`), a punycode last label (`xn--`, which
-  used to leave the domain's tail showing), and a URL's `user:password@` (masked to `***@`, before the address pass).
+  used to leave the domain's tail showing), and a URL's `user:password@` (both halves required, stopping at `?`, `#` and `/`, masked to `***:***@` before the
+  address pass, so a bare `name@host` or an address in a query still loses its domain).
   Unit tests, red without each part.
 - Example addresses in placeholders (`you@example.com`) are masked too while Presenting is on: harmless, and left so.
-- The two observers that watch text changes are named in the comment; no loop.
+- The three observers that watch text changes (stamp sync, drailSay, railPjMore) are named in the comment; no loop.
 
 ## Decided, not built
 
@@ -25,7 +26,9 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 ## Weakest premise
 
 That widening the name's characters masks nothing a person needs to read: code like `a=b@c.com` or a URL's
-`?x=y@z.org` now masks from further back. Shown on a shared screen, more hidden is the safe side.
+`?x=y@z.org` now masks from further back (a long query can take the URL before it with it, for example
+`https:/***@***`). Shown on a shared screen, more hidden is the safe side, so long as no domain is uncovered, which a
+unit test asserts for addresses inside URLs.
 
 ## Tests
 
