@@ -200,7 +200,19 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(body.replace('write to lee@example.net', '')) && !/\$\s?\d/.test(body),
       tag + ' no email or dollar figure left in the page text (innerText), outside the field being typed in');
 
+    // A reload during a demo: the code and key places are blurred from the first frame. The init script notes whether
+    // the body is already marked when the parser reaches #boot-cover, the body's first element, long before the
+    // page's script at its end runs.
+    await page.addInitScript(() => {
+      new MutationObserver((recs, mo) => {
+        for (const r of recs) for (const n of r.addedNodes) if (n.id === 'boot-cover') {
+          window.__pzFirst = !!document.body && document.body.classList.contains('presenting'); mo.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
     await page.reload();
+    const firstFrame = await page.evaluate(() => window.__pzFirst);
+    say(firstFrame === true, tag + ' after a reload the body is marked presenting by the time its first element is parsed', String(firstFrame));
     await page.evaluate(addProbe);
     await page.evaluate(tick);
     const again = await page.evaluate(read);
