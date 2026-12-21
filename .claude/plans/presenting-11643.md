@@ -48,6 +48,12 @@ everything." While on, a small red "Presenting" mark sits beside the account men
 with the switch focused; it does NOT turn Presenting off (Mona's review: one stray click mid-demo must never unmask
 the screen).
 
+**A reload during a demo** marks the body presenting from a one-line script at the top of the body, so code and key
+places are blurred from the first frame; text is masked when the page's script runs (review round 6).
+
+**The phone remote shows no mark** (its header hides the account menu the mark opens); the Settings switch shows the
+state. Whether the phone needs a non-interactive sign is Mona's call, asked on the PR (review round 6).
+
 **It lasts until the app quits.** Kept in sessionStorage: a reload during a demo keeps it on (a reload that unmasked
 would be the worst moment), quitting the app turns it off, as the card asks. Read in native-app/main.swift: the Mac app
 makes a fresh WKWebView each launch and restores no session state, so sessionStorage does not survive a quit.
@@ -87,8 +93,8 @@ That wrapping `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and `getAttri
 on. The wrap exists only while it is on and writes nothing; the browser check times 5000 reads over 3000 masked rows
 and 200 innerHTML reads of the whole 3000-row list: measured 2 ms and 150 to 310 ms (1.5 ms a read at worst),
 bounded at 500 ms and 3 s. At the usual board size (about 200 masked strings, where a read scans the maps), 2000
-polls of a row and of the whole list took 105 to 225 ms (about 0.1 ms a poll), bounded at 3 s (review round 5). The observer's clean-up of nodes gone from the page runs only for a batch that removed
-something (review round 4). A read that WANTS what the screen shows must use a
+polls of a row and of the whole list took 105 to 225 ms (about 0.1 ms a poll), bounded at 3 s (review round 5). The observer's clean-up of nodes gone from the page walks only the removed subtrees, not
+the maps (review rounds 4 and 6). A read that WANTS what the screen shows must use a
 text node's `.data`, `innerText` or an attribute node's `.value` (the browser check does). If a page-wide
 wrap turns out to cost too much on a busy board, the fallback is to mark the 14 guarded writers instead.
 

@@ -14281,6 +14281,9 @@ window.kosmosMeasureScrollbarWidth();
 </script>
 </head>
 <body>
+<!-- kosmos#11643: Presenting kept on across a reload blurs its code and key places from the first frame, before the
+     script at the end of the page masks text (presentingSet). -->
+<script>try { if (sessionStorage.getItem('kosmos-presenting') === '1') document.body.classList.add('presenting'); } catch { /* no storage */ }</script>
 <!-- #1553: shown from the first frame, removed by revealBoot() only after the
      first-run gate resolves, so no view is painted and then retracted. -->
 <div id="boot-cover"><span class="spin spin-sweep orb-wait boot-spin" style="--sz:88px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
@@ -107592,10 +107595,9 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
      pattern knows, drawn as dots and blurred.
    - reads give the real text: while it is on, textContent, innerHTML, outerHTML, cloneNode, getAttribute and the
-     title, placeholder and ariaLabel properties return the real text
-     (built from the kept originals, never by writing to the page; a copy runs no constructor here, as the board defines
-   no custom elements). The board's "redraw only if it changed" guards
-     compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
+     title, placeholder and ariaLabel properties return the real text, built from the kept originals and never by
+     writing to the page (a copy runs no constructor: the board defines no custom elements). The board's "redraw only
+     if it changed" guards compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
      list its focus), and a copy or a build on masked text would stay masked after Presenting went off.
    What it does NOT catch, said by the help line ("It may not catch everything"): a key or a code outside the CSS list
    (an agent printing one in a chat has no shape to find); an email or a dollar figure split across elements (the
@@ -107607,7 +107609,9 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
    none on the page does today (their attribute filters are hidden, class, style, disabled, data-theme, data-dot and
    data-needs). Reads NOT given the real text: a text node's .data and nodeValue, an attribute node's .value, an
    option's .text, a selection's toString() and innerText. Nothing on the page reads one of those to write it back or
-   send it (measured at #11643); a writer that does would leave text masked for good, or send masked text.
+   send it (measured at #11643); a writer that does would leave text masked for good, or send masked text. An
+   option with no value attribute takes its value from its text, so it too reads masked; every option the board
+   makes sets its value.
    Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off (the Mac app makes a fresh web view each
    launch and restores no session, native-app/main.swift). It is per window: a second browser window of the board
    starts off, and a browser that restores its tabs may bring it back on. */
@@ -107751,6 +107755,19 @@ function presentingWrap(on) {
     PRESENTING_NATIVE = null;
   }
 }
+/* A removed node and everything under it: still off the page, so its real text goes back and it is forgotten (a node
+   moved within the batch is on the page again and kept). Costs the removed subtree, not the maps. */
+function presentingForget(root) {
+  if (root.isConnected) return;
+  const one = (n) => {
+    const t = PRESENTING_TEXT.get(n); if (t) { presentingRestoreText(n, t); PRESENTING_TEXT.delete(n); }
+    const a = PRESENTING_ATTR.get(n); if (a) { presentingRestoreAttr(n, a); PRESENTING_ATTR.delete(n); }
+  };
+  one(root);
+  if (root.nodeType !== 1 && root.nodeType !== 11) return;
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) one(n);
+}
 function presentingRestoreText(n, pair) { if (n.data === pair[1]) n.data = pair[0]; }
 function presentingRestoreAttr(el, rec) { for (const a of Object.keys(rec)) if (presentingGetAttr(el, a) === rec[a][1]) el.setAttribute(a, rec[a][0]); }
 function presentingRestore() {
@@ -107771,17 +107788,14 @@ function presentingSet(on) {
   try { if (PRESENTING_ON) sessionStorage.setItem(PRESENTING_KEY, '1'); else sessionStorage.removeItem(PRESENTING_KEY); } catch { /* no storage: on until reload */ }
   if (PRESENTING_ON && !PRESENTING_WATCH && typeof MutationObserver === 'function') {
     PRESENTING_WATCH = new MutationObserver((recs) => {
-      let removed = false;
       for (const r of recs) {
         if (r.type === 'characterData') presentingText(r.target);
         else if (r.type === 'attributes') presentingAttr(r.target, r.attributeName);
-        else { for (const n of r.addedNodes) presentingWalk(n); if (r.removedNodes.length) removed = true; }
+        else for (const n of r.addedNodes) presentingWalk(n);
       }
-      if (!removed) return;
       /* A node gone from the page gets its real text back and is forgotten: if the board keeps it and puts it back
          later, it comes back real and is masked again then, and nothing stays masked after Presenting goes off. */
-      for (const [n, pair] of PRESENTING_TEXT) if (!n.isConnected) { presentingRestoreText(n, pair); PRESENTING_TEXT.delete(n); }
-      for (const [el, rec] of PRESENTING_ATTR) if (!el.isConnected) { presentingRestoreAttr(el, rec); PRESENTING_ATTR.delete(el); }
+      for (const r of recs) for (const n of r.removedNodes) presentingForget(n);
     });
     PRESENTING_WATCH.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: PRESENTING_ATTRS });
     presentingWalk(document.body);
