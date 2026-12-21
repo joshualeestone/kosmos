@@ -77,6 +77,11 @@ test('#11651: a permission is asked first, once; otherwise the newest unread age
   assert.deepEqual(hfNext(rows, null, new Set(['a', 'b', 'c']), new Set()), { kind: 'none', skip: [] }, 'everything read');
   assert.deepEqual(hfNext([{ mid: 'x', text: '' }], null, new Set(), new Set()), { kind: 'none', skip: ['x'] }, 'a row with no words is not read, and is passed over');
   assert.deepEqual(hfNext([], { id: '', text: 'x' }, new Set(), new Set()), { kind: 'none', skip: [] }, 'a permission with no id is not one');
+  // Review 2: an earlier page loaded ABOVE the known rows is old, not new: passed over, never read.
+  const paged = [{ mid: 'x', text: 'older page' }, { mid: 'y', text: 'older page 2' }, { mid: 'a', text: 'known' }, { mid: 'b', text: 'known 2' }];
+  assert.deepEqual(hfNext(paged, null, new Set(['a', 'b']), new Set()), { kind: 'none', skip: ['x', 'y'] }, 'a row from an earlier page was read aloud');
+  assert.deepEqual(hfNext([{ mid: 'x', text: 'older' }, { mid: 'a', text: 'known' }, { mid: 'c', text: 'new' }], null, new Set(['a']), new Set()),
+    { kind: 'read', id: 'c', text: 'new', skip: ['x'] }, 'control: a row below the known ones is read, the one above passed over');
 });
 
 test('#11651: a permission says it is answered by a click, and the bar says each step', () => {
