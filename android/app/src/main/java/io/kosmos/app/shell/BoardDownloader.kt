@@ -58,6 +58,7 @@ class BoardDownloader(
         busy = true
         say(BoardDownload.startedLine)
         var fetched = false
+        var onScreen = true   // the answer ChatFileOpen.run acted on, read once, before the hand-over
         val startedUnder = session()
         val current = { scope.isActive && session() == startedUnder }
         scope.launch {
@@ -67,9 +68,9 @@ class BoardDownloader(
                     hand = { ChatFileHandOver.hand(context, it) },
                     stillCurrent = current,
                     discard = { f -> f.parentFile?.let(ChatFileStore::discard) },
-                    foreground = foreground,
+                    foreground = { foreground().also { onScreen = it } },
                     forgetOthers = { withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = KEPT_ID) } },
-                    set = { state, note -> if (state == CardState.FAILED) say(BoardDownload.failedSaid(note, fetched, foreground())) },
+                    set = { state, note -> if (state == CardState.FAILED) say(BoardDownload.failedSaid(note, fetched, onScreen)) },
                     failed = { Log.w(TAG, "a board download could not be fetched", it) },
                 )
             } finally {
