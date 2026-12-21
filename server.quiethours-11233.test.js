@@ -266,6 +266,21 @@ test('two agents answer, then a Mac shows the NEWEST: the older one, still unsee
   assert.match(got[0], /ada/);
 });
 
+test('#11485: the newest agent is muted while both wait: the older one still goes, and the muted one does not', async () => {
+  const mute = (notify) => fetch(base + '/api/agent-notify', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'kai', notify }) });
+  try {
+    quietEndingIn(AHEAD);
+    await reply('ada', 'Done');
+    await reply('kai', 'Also done');
+    assert.equal((await mute('muted')).status, 200, 'fixture: the mute was not saved');
+    endQuiet();
+    await wait(100);
+    const got = ids();
+    assert.equal(got.length, 1, JSON.stringify(got));
+    assert.match(got[0], /ada/, 'the unmuted agent\'s answer was lost with the muted one');
+  } finally { await mute('all'); }
+});
+
 test('the person wrote to the newest agent: the older one still goes', async () => {
   let wroteKai = null;
   phonenotify.setPersonWroteAt((s) => (s === 'kai' ? wroteKai : null));
