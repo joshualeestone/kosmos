@@ -6278,8 +6278,8 @@
       "line": "Without Kosmos+, adding a team or agent that comes with it now says so on the Kosmos+ page it opens.",
       "icon": "spark",
       "rank": 2,
-      "since": "0.8.70",
-      "status": "pending"
+      "since": "0.8.71",
+      "status": "held"
     }
   ],
   "lastProdWin": "0.8.69",

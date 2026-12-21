@@ -5,11 +5,6 @@
       "icon": "swarm",
       "title": "New agent opens on ready-made teams",
       "line": "New agent now opens on ready-made teams and agents. Open one to see what it does, then add it."
-    },
-    {
-      "icon": "spark",
-      "title": "Kosmos+ teams say why",
-      "line": "Without Kosmos+, adding a team or agent that comes with it now says so on the Kosmos+ page it opens."
     }
   ]
 }
