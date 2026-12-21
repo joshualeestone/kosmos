@@ -33,6 +33,12 @@ test('#11643: an email address shows only its first letter', () => {
   assert.equal(mask('a@b.io and c.d@e.org'), 'a***@*** and c***@***');
 });
 
+test('#11643: an address split across elements loses its @domain half, so the domain never shows', () => {
+  assert.equal(mask('@example.com'), '@***');
+  assert.equal(mask(' (@mail.example.co.uk)'), ' (@***)');
+  assert.equal(mask('@renet said hi'), '@renet said hi');
+});
+
 test('#11643: a dollar figure is hidden, whole or with cents', () => {
   assert.equal(mask('about $12.40 at API prices'), 'about $** at API prices');
   assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');
@@ -44,7 +50,7 @@ test('#11643: text with no email and no dollar figure is left exactly as it was'
 });
 
 test('#11643: masking twice changes nothing more, so the page watcher cannot loop on its own writes', () => {
-  for (const s of ['pat@example.com paid $9.99', 'Total: $1,234.56 for dana@example.org']) {
+  for (const s of ['pat@example.com paid $9.99', 'Total: $1,234.56 for dana@example.org', '@example.com']) {
     assert.equal(mask(mask(s)), mask(s), s);
   }
 });
