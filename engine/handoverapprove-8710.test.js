@@ -1,0 +1,143 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#8710 slice 5b: the hand-overs waiting for an admin, and approving one (engine/handoverapprove.js). The
+ * coordinator is stood in for by a `send` function and engine/handoversign.js by a `sign` object, so what is tested here
+ * is what this file decides: which entries are shown, and that only the one shown, unchanged, is ever signed. The
+ * signing itself is engine/handoversign-8819.test.js's.
+ *
+ *   node --test engine/handoverapprove-8710.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ha = require('./handoverapprove');
+
+const ORG = 'org1';
+const ROW = { id: 'h1', org: ORG, from: 'acct-a', to: 'acct-b', from_email: 'a@x.test', to_email: 'b@x.test', agents: ['notes', 'helper'], created_at: 1800000000 };
+const SHOWN = { id: 'h1', from: 'acct-a', to: 'acct-b', agents: ['notes', 'helper'] };
+const SIGNING = { adminId: 'a1', expectedKey: Buffer.alloc(65), keyFile: '/nowhere' };
+
+/* A coordinator answering the pending route with `rows`, recording every call. */
+function coordinator(rows) {
+  const calls = [];
+  const send = async (method, route, body) => {
+    calls.push({ method, route, body });
+    return { ok: true, data: { handovers: rows } };
+  };
+  return { send, calls };
+}
+/* A stand-in for handoversign: review answers `reviewed` (or throws), approveAndSend answers `answer` (or throws). */
+function signer({ reviewed = { signed: false, prepared: {} }, reviewThrows = null, answer = { ok: true, signed: true }, sendThrows = null } = {}) {
+  const seen = { review: [], send: [] };
+  return {
+    seen,
+    async review(expect) { seen.review.push(expect); if (reviewThrows) throw reviewThrows; return reviewed; },
+    async approveAndSend(r, opts) { seen.send.push({ r, opts }); if (sendThrows) throw sendThrows; return answer; },
+  };
+}
+
+test('pending: the route is asked with an empty body, and a good row comes back with its emails beside the account ids', async () => {
+  const c = coordinator([ROW]);
+  const r = await ha.pending({ org: ORG, send: c.send });
+  assert.deepEqual(c.calls, [{ method: 'POST', route: '/v1/mac/org/handover/pending', body: {} }]);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.list, [{ id: 'h1', org: ORG, from: 'acct-a', to: 'acct-b', agents: ['notes', 'helper'], fromEmail: 'a@x.test', toEmail: 'b@x.test', createdAt: 1800000000 }]);
+});
+
+test('pending: a 404 (the switch is off) is an empty list; any other failure says Kosmos+ could not be asked', async () => {
+  const off = await ha.pending({ org: ORG, send: async () => ({ ok: false, because: 'x', refusal: { status: 404, code: null } }) });
+  assert.deepEqual(off, { ok: true, list: [] });
+  const down = await ha.pending({ org: ORG, send: async () => ({ ok: false, because: 'the tunnel said something' }) });
+  assert.deepEqual(down, { ok: false, because: ha.SAY.notRead });
+  // CONTROL: a 403 is not read as "nothing waits".
+  const refused = await ha.pending({ org: ORG, send: async () => ({ ok: false, because: 'x', refusal: { status: 403, code: 'nope' } }) });
+  assert.deepEqual(refused, { ok: false, because: ha.SAY.notRead });
+});
+
+test('pending: with no company nothing is asked', async () => {
+  const c = coordinator([ROW]);
+  assert.deepEqual(await ha.pending({ org: '', send: c.send }), { ok: true, list: [] });
+  assert.equal(c.calls.length, 0);
+});
+
+test('pending: rows that are not what the route promises are left out, and only those', async () => {
+  const bad = [
+    { ...ROW, id: 'h/2' },
+    { ...ROW, id: 'h3', org: 'other' },
+    { ...ROW, id: 'h4', to: 'acct-a' },
+    { ...ROW, id: 'h5', agents: [] },
+    { ...ROW, id: 'h6', agents: ['notes', 'notes'] },
+    { ...ROW, id: 'h7', agents: ['notes', 7] },
+    { ...ROW, id: 'h8', from: '' },
+    null,
+  ];
+  const r = await ha.pending({ org: ORG, send: coordinator([...bad, ROW]).send });
+  assert.deepEqual(r.list.map((e) => e.id), ['h1'], 'a malformed row was shown, or the good one was dropped');
+  // An email that is not a string is shown as unknown, and the entry still stands on its account ids.
+  const odd = await ha.pending({ org: ORG, send: coordinator([{ ...ROW, from_email: null, to_email: 5 }]).send });
+  assert.equal(odd.list.length, 1);
+  assert.equal(odd.list[0].fromEmail, null);
+  assert.equal(odd.list[0].toEmail, null);
+});
+
+test('approve: signs exactly the entry shown, read again first, with this Mac\'s admin key', async () => {
+  const c = coordinator([ROW]);
+  const s = signer();
+  const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, appDir: '/app', send: c.send, sign: s });
+  assert.deepEqual(r, { ok: true, because: ha.SAY.approved });
+  assert.equal(c.calls.length, 1, 'the list was not read again before signing');
+  assert.deepEqual(s.seen.review, [{ org: ORG, id: 'h1', from: 'acct-a', to: 'acct-b', agents: ['notes', 'helper'] }]);
+  assert.equal(s.seen.send.length, 1);
+  assert.equal(s.seen.send[0].opts.adminId, 'a1');
+  assert.equal(s.seen.send[0].opts.keyFile, '/nowhere');
+  assert.equal(s.seen.send[0].opts.appDir, '/app');
+});
+
+test('approve: nothing is signed when the entry is gone, or differs from what was shown in any part', async () => {
+  const cases = [
+    ['gone', [], ha.SAY.gone],
+    ['other successor', [{ ...ROW, to: 'acct-c' }], ha.SAY.changed],
+    ['other leaver', [{ ...ROW, from: 'acct-c' }], ha.SAY.changed],
+    ['agents reordered', [{ ...ROW, agents: ['helper', 'notes'] }], ha.SAY.changed],
+    ['an agent added', [{ ...ROW, agents: ['notes', 'helper', 'clerk'] }], ha.SAY.changed],
+  ];
+  for (const [what, rows, because] of cases) {
+    const s = signer();
+    const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send: coordinator(rows).send, sign: s });
+    assert.deepEqual(r, { ok: false, because }, what);
+    assert.equal(s.seen.review.length + s.seen.send.length, 0, `${what}: the signer was asked`);
+  }
+});
+
+test('approve: with no admin key here nothing is asked of Kosmos+ or the signer', async () => {
+  const c = coordinator([ROW]);
+  const s = signer();
+  assert.deepEqual(await ha.approve(SHOWN, { org: ORG, signing: null, send: c.send, sign: s }), { ok: false, because: ha.SAY.noKey });
+  assert.equal(c.calls.length, 0);
+  assert.equal(s.seen.review.length, 0);
+});
+
+test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks again, and an approval already made is said as one', async () => {
+  const send = coordinator([ROW]).send;
+  const refused = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed') }) });
+  assert.deepEqual(refused, { ok: false, because: 'Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed' });
+
+  const cancelled = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('it was not signed; ask again to sign it'), { askAgain: true }) }) });
+  assert.deepEqual(cancelled, { ok: false, because: 'it was not signed; ask again to sign it', askAgain: true });
+
+  const s = signer({ reviewed: { signed: true, kosmosSays: true } });
+  assert.deepEqual(await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: s }), { ok: true, because: ha.SAY.already });
+  assert.equal(s.seen.send.length, 0, 'an approved hand-over was signed again');
+});
+
+test('approve: an answer that does not say the record was kept is not called approved', async () => {
+  const send = coordinator([ROW]).send;
+  for (const answer of [{ ok: true }, { ok: true, signed: false }, null]) {
+    const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ answer }) });
+    assert.deepEqual(r, { ok: false, because: ha.SAY.notSent }, JSON.stringify(answer));
+  }
+});
+
+test('the sentences carry no em dash', () => {
+  for (const s of Object.values(ha.SAY)) assert.ok(!s.includes('\u2014'), s);
+});
