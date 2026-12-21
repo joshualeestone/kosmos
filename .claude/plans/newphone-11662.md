@@ -1,0 +1,52 @@
+# newphone-11662: say why a person moved to a new iPhone has to sign in again (kosmos#11662)
+
+## Finished looks like
+
+- On the first launch of a copy restored onto another phone (or the same phone after an erase), the sign-in screen's
+  email step carries one line saying why the person is signed out and what to do: sign in again, then connect to their
+  computer again. It stays until a sign-in succeeds on this phone, then never shows again.
+- A first install, a reinstall, and an ordinary update on the same phone never show it.
+- A locked phone at launch changes nothing and shows nothing.
+- The decision is covered by logic tests with controls (same phone, first time, reinstall, locked, a keychain write
+  that fails), and a UI test shows the line on the sign-in screen through a DEBUG sample.
+
+## How the app tells a moved copy
+
+Every sign-in is kept in the keychain as AfterFirstUnlockThisDeviceOnly, so it never comes across in a backup, while
+UserDefaults does. NewPhone keeps one random mark in both places: a ThisDeviceOnly keychain item (account "phone-mark")
+and the same value in UserDefaults. At launch, after FreshInstall.run():
+
+- keychain unreadable (locked): nothing is changed (`locked`).
+- no mark in UserDefaults: a first install, a reinstall (iOS deletes UserDefaults with the app), or the first launch of
+  this build. Write a new mark to both (`marked`).
+- the two marks match: the same phone (`same`).
+- a mark in UserDefaults and none, or another, in the keychain: the settings came across without the keychain, so this
+  copy was restored onto another phone or an erased one (`moved`). Write a new mark to both and set the note.
+- a keychain write that fails sets nothing, so the next launch decides again (`unsaved`).
+
+The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls.
+
+## Decisions (the card asked for them to be written here)
+
+1. **The note: built.** Words: "Kosmos came across from a backup, but sign-ins stay on the phone they were made on.
+   Sign in again here, then connect to your computer again." "From a backup" rather than "a new phone": an erased and
+   restored phone takes the same path and is not new.
+2. **New-phone help: in the app, the note above is the help**, since a person who sees it has already installed the
+   app again. The step before that (install again from TestFlight when that is where the copy came from) has to reach
+   a person before they open the app, so it belongs in TestFlight's tester notes or the store listing. Both are public
+   text under the owner's name: drafted for Splinter, not published here.
+3. **Releasing 1.1 to the App Store: not mine.** A store release is public and needs the owner's yes; routed to
+   Splinter with the reasoning on the card.
+
+Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a deliberate security choice).
+
+## Known limits
+
+- The first launch of this build on every phone only writes the mark, so a person who moved phones BEFORE updating to
+  this build is not told. Only moves after it are caught.
+- A copy restored onto a phone that had Kosmos before, whose keychain items survived the app's deletion, reads as moved
+  too (the marks differ). The note shows only on the sign-in screen, so a person still signed in from that leftover
+  never sees it.
+- Weakest premise: that UserDefaults comes across in a restore. Apple documents app data in backups; a transfer that
+  carries no app data at all leaves no mark, reads as a first install, and shows no note (the plain first start, as
+  today).

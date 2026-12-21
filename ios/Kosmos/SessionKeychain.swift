@@ -17,6 +17,8 @@ struct SessionKeychain: SessionStore {
     // the keychain group the app shares with its Notification Service Extension (KosmosNotice), which uses it to ask
     // that Mac for a notification's words.
     static let macSession = SessionKeychain(account: "mac-session", shared: true)
+    /// kosmos#11662: this phone's mark (NewPhone). ThisDeviceOnly like the others, so it never comes across in a backup.
+    static let phoneMark = SessionKeychain(account: "phone-mark")
 
     private let service = "io.kosmos.app.coordinator-session"
     let account: String
@@ -176,7 +178,10 @@ enum FreshInstall {
     }
 
     /// A sign-in on this install: whatever the first launch could not settle, this session is never taken for a leftover.
-    static func signedIn() { UserDefaults.standard.set(true, forKey: key) }
+    static func signedIn() {
+        UserDefaults.standard.set(true, forKey: key)
+        UserDefaults.standard.removeObject(forKey: NewPhone.noteKey)   // kosmos#11662: the note is answered by a sign-in
+    }
 
     /// The app's preferences file, whose existence can be read even while its contents cannot.
     private static func preferencesFileExists() -> Bool {
@@ -184,4 +189,41 @@ enum FreshInstall {
               let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return true }
         return FileManager.default.fileExists(atPath: library.appendingPathComponent("Preferences/\(id).plist").path)
     }
+}
+
+/// kosmos#11662: a copy restored onto another phone (or an erased one) opens signed out, because every sign-in is kept
+/// ThisDeviceOnly; the sign-in screen then says why. One random mark is kept twice: in the keychain (ThisDeviceOnly, so it
+/// stays behind) and in UserDefaults (which a restore brings across). A mark in UserDefaults with none, or another, in
+/// the keychain is a moved copy.
+enum NewPhone {
+    static let markKey = "kosmos.phoneMark11662"
+    static let noteKey = "kosmos.newPhoneNote11662"
+    static let words = "Kosmos came across from a backup, but sign-ins stay on the phone they were made on. Sign in again here, then connect to your computer again."
+    enum Outcome: Equatable { case marked, same, moved, locked, unsaved }
+
+    /// `held` and `load` read the keychain's mark, `save` writes it. Nothing is written while the keychain cannot answer,
+    /// and a keychain write that fails leaves UserDefaults as it was, so the next launch decides again.
+    static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
+                      newMark: () -> String = { UUID().uuidString }) -> Outcome {
+        let h = held()
+        if h == .unknown { return .locked }
+        let saved = d.string(forKey: markKey)
+        if let saved, h == .present, load() == saved { return .same }
+        let mark = newMark()
+        guard save(mark) else { return .unsaved }
+        d.set(mark, forKey: markKey)
+        if saved == nil { return .marked }
+        d.set(true, forKey: noteKey)
+        return .moved
+    }
+
+    /// The app's own check, after FreshInstall.run.
+    static func run() {
+        let k = SessionKeychain.phoneMark
+        let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) })
+        NSLog("[NewPhone] %@", String(describing: got))
+    }
+
+    /// Whether the sign-in screen says why this phone is signed out.
+    static func noteDue(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: noteKey) }
 }

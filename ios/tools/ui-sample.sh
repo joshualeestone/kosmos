@@ -249,6 +249,9 @@ classes="$classes AgentActionsUITests:1"
 #   after Undo for Unpin, read from the app's own report since VoiceOver does not run here (1 check), and its control with
 #   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
+# kosmos#11662: NewPhoneUITests, the sign-in screen of a copy restored onto another phone saying why it is signed out,
+#   with the plain sign-in screen as its control (1 check). Its own line, as above; in 2/2. Plain arm only.
+classes="$classes NewPhoneUITests:1"
 skip=""
 arm="plain"
 if [ "$uikit" = 1 ]; then
