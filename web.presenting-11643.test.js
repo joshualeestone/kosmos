@@ -67,39 +67,56 @@ test('#11643: a dollar figure is hidden, whole or with cents', () => {
   assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');
 });
 
-test('#11649: characters an address may hold, a punycode domain and a URL user name all leave the screen', () => {
+test('#11649: characters an address may hold and a punycode last label (either case) leave the screen', () => {
   assert.strictEqual(mask('first&last@x.com'), 'f***@***');
   assert.strictEqual(mask('mailto:a=b@c.co'), 'mailto:a***@***');
   assert.strictEqual(mask('ops!team@z.org'), 'o***@***');
   assert.strictEqual(mask('write a@b.xn--p1ai now'), 'write a***@*** now');
   assert.strictEqual(mask('see @b.xn--p1ai'), 'see @***');
-  const url = mask('https://user:pass@host.com/x');
-  assert.ok(!/user|pass/.test(url), url);
-  assert.strictEqual(url, 'https://***:***@***/x');
-  // An address inside a URL keeps its domain hidden (review 1 of #11649); a long query may take the URL before it too.
+  // kosmos#11652: a domain is not case-sensitive, so an upper-case punycode label is masked whole too.
+  assert.strictEqual(mask('write x@y.XN--P1AI now'), 'write x***@*** now');
+  assert.strictEqual(mask('see @y.XN--P1AI'), 'see @***');
+});
+
+test('#11649: a URL user name, password and host leave the screen', () => {
+  assert.strictEqual(mask('https://user:pass@host.com/x'), 'https://***:***@***/x');
+  assert.strictEqual(mask('HTTPS://user:pass@host.com/x'), 'HTTPS://***:***@***/x');
+  // An empty user (the redis form) is still the user:password@ shape, so no letter of the password shows.
+  assert.strictEqual(mask('redis://:hunterpw@redis.corp.com:6379'), 'redis://***:***@***:6379');
+  assert.strictEqual(mask('https://u:p@my_corp.com/x'), 'https://***:***@***/x');
+  const longHost = Array.from({ length: 5 }, () => 'b'.repeat(60)).join('.') + '.corp.com';
+  assert.strictEqual(mask('https://u:p@' + longHost + '/x'), 'https://***:***@***/x');
+  // kosmos#11652: a bracketed IPv6 host, which used to leave user name and password showing.
+  assert.strictEqual(mask('https://u:p@[::1]:80/'), 'https://***:***@***:80/');
+  assert.strictEqual(mask('https://admin:hunter2@[fe80::1]/x'), 'https://***:***@***/x');
+});
+
+test('#11649: a raw @ in a password hides user, password and the domain after it', () => {
+  assert.strictEqual(mask('https://u:p@ss@corp.com/x'), 'https://***:***@***@***/x');
+  assert.strictEqual(mask('ftp://a:b@c.io@corp.com'), 'ftp://***:***@***@***');
+});
+
+test('#11649: an address inside a URL keeps its domain hidden, a separator or a port never uncovers it', () => {
   for (const s of ['see https://example.com?email=bob@corp.com', 'https://pat@corp.com', 'https://jo@corp.com:pw@host.com', 'https://a.io/#x=bob@corp.com',
     '[http://host:8080](mailto:bob@corp.com)', 'https://a.com:443;me@corp.com', 'http://h:1,bob@corp.com', 'see (https://x:y"bob@corp.com)']) {
     const m = mask(s);
     assert.ok(!m.includes('corp.com') && !m.includes('bob') && !m.includes('pat@'), s + ' -> ' + m);
   }
-  // An empty user (the redis form) is still the user:password@ shape, so no letter of the password shows.
-  assert.strictEqual(mask('redis://:hunterpw@redis.corp.com:6379'), 'redis://***:***@***:6379');
-  assert.strictEqual(mask('https://u:p@ss@corp.com/x'), 'https://***:***@***@***/x');
-  assert.strictEqual(mask('ftp://a:b@c.io@corp.com'), 'ftp://***:***@***@***');
-  assert.strictEqual(mask('https://u:p@my_corp.com/x'), 'https://***:***@***/x');
-  const longHost = Array.from({ length: 5 }, () => 'b'.repeat(60)).join('.') + '.corp.com';
-  assert.strictEqual(mask('https://u:p@' + longHost + '/x'), 'https://***:***@***/x');
-  // The host after user:password@ is hidden too: it is often the domain of an address beside it (review 3 of #11649).
+});
+
+test('#11649: nothing the earlier mask hid shows (the host beside an address, a database URL, IDN and underscore hosts)', () => {
   for (const s of ['https://jo:pw@corp.com,bob@corp.com', 'https://user:pass@corp.com bob@corp.com', 'postgres://admin:hunter2@db.corp.com/x',
     'https://u:p@ss@corp.com/x', 'ftp://a:b@c.io@corp.com', 'https://u:p@host.io/a/b@corp.com', 'https://u:p@my_corp.com/x',
-    'redis://:hunterpw@redis.corp.com:6379', 'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x']) {
+    'redis://:hunterpw@redis.corp.com:6379', 'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x', 'https://admin:hunter2@[fe80::1]/x']) {
     const m = mask(s);
     assert.ok(!m.includes('corp.com') && !m.includes('hunter') && !m.includes('admin') && !m.includes('u:p') && !m.includes('a:b'), s + ' -> ' + m);
-    assert.strictEqual(mask(m), m, s);
   }
-  // twice changes nothing more
-  for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai', 'https://user:pa/ss@host.com', 'https://u:p@ss@host.com/x',
-    '[http://host:8080](mailto:bob@corp.com)']) assert.strictEqual(mask(mask(s)), mask(s), s);
+});
+
+test('#11649: masking the new shapes twice changes nothing more', () => {
+  for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai', 'x@y.XN--P1AI', 'https://user:pa/ss@host.com',
+    'https://u:p@ss@host.com/x', '[http://host:8080](mailto:bob@corp.com)', 'redis://:hunterpw@redis.corp.com:6379', 'https://u:p@[::1]:80/',
+    'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
 });
 
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
