@@ -70,6 +70,7 @@ test('#11627 Don\'t allow grants nothing and forgets the held command', async ()
   assert.equal(grants.heldFor('Mo'), null, 'the held command is still shown');
   assert.equal(grants.take('Mo', PUSH), false, 'saying no granted it');
   assert.equal((await allow({}, { agent: 'Mo', command: PUSH, answer: 'no' })).status, 403, 'CONTROL: no from outside the page is refused too');
+  assert.equal((await allow(PAGE, { agent: 'Mo', command: PUSH, answer: 'no' })).status, 409, 'a no to a command no longer held was taken');
 });
 
 test('#11627 only the command held for that agent now can be allowed', async () => {

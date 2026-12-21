@@ -166,3 +166,12 @@ test('#11627 a held command past its time is removed from disk', () => {
   assert.equal(grants.heldFor('Leo', { heldDir, now: grants.HELD_TTL_MS + 1 }), null);
   assert.equal(fs.readdirSync(heldDir).length, 0, 'an old held command stayed on disk');
 });
+
+test('#11627 an answer to an older hold never removes a newer one', () => {
+  const heldDir = file();
+  grants.noteHeld('Leo', PUSH, { heldDir, now: 1000 });
+  grants.noteHeld('Leo', 'npm publish', { heldDir, now: 2000 });
+  grants.clearHeld('Leo', PUSH, { heldDir });
+  assert.equal(grants.heldFor('Leo', { heldDir, now: 3000 }).command, 'npm publish', 'a no to the old command removed the new one');
+  assert.equal(fs.readdirSync(heldDir).length, 1, 'CONTROL: the older hold was replaced, not kept beside it');
+});

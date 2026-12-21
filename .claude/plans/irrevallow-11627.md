@@ -18,7 +18,8 @@ answer in its conversation, and the line under the buttons says whether that mes
    per grant named by a hash of agent and command; `take(agent, command)` claims the file by renaming it first, so
    two hooks cannot both use one grant and no grant is lost to a read-and-write-back. Commands compare as exact text
    after dropping `\`-newline (as the shell does) and trimming the ends. `noteHeld` / `heldFor` / `clearHeld`: the
-   last command held for each agent, one file per agent, kept 30 minutes, for the board to show; an answer clears it.
+   last command held for each agent, one file per hold (the newest is the one shown, and a delete removes only the file
+   it read, so a newer hold is never lost to it), kept 30 minutes, for the board to show; an answer clears it.
    Everything is filed under the agent's store key, so the hook (which knows its token's name) and the board (which
    knows the session name) meet on the same files; the hook refuses when two names share one key.
 2. `engine/kosmos-irreversible-hold.js`: on a held command, first ask for a grant (`deps.allowOnce`), then note the
