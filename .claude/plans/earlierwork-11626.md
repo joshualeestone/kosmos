@@ -23,8 +23,12 @@ no line. Nothing about the hand-out itself changes: its text, its return value a
   `tellEarlierWork` without waiting for it. Its result is never part of what heardBy returns, so givePart and
   the Assigner (which reads give()'s answer synchronously, engine/assigner.js:741) are untouched. Errors are
   swallowed: a lookup that fails tells nothing. A test seam turns it off or replaces it.
-- `engine/defaults.js`: one line for new agents: run `kosmos find` before researching or making something, and
-  save what you make in the project folder under a name that says what it is.
+- NOT `engine/defaults.js` (decided while building): a line telling agents to run `kosmos find` first was written
+  and taken out. The new-agent brief guard (engine/create.brief-size-8735.test.js) has about 110 characters left under
+  its 42,500 ceiling and the line needed about 290 (pm measured 42,679 with it), and the ceiling is a ratchet. The
+  working rules also reach only new agents, while the hand-out line reaches every agent at the moment it matters.
+  Rejected: a shorter one-sentence line (it would spend nearly all the room every other change shares, and need a
+  doctrine bump for a habit the hand-out line already prompts).
 
 Why a second line and not a clause in the first: heardBy can return synchronously (chat.deliver), and the
 Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out would break its accounting.
@@ -35,7 +39,7 @@ Assigner treats a promise as a refusal, so an awaited lookup inside the hand-out
   with --who (31990) and a new part (34057).
 - `kosmos find` scope for an agent: its own Files and the projects it is on (server.js /api/find, #9488).
 - find.js matches every word in name or place and sorts newest first.
-- defaults.js text reaches new agents only (its header).
+- defaults.js text reaches new agents only (its header), and the brief guard leaves about 110 characters.
 
 ## Not in this slice
 
