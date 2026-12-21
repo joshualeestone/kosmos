@@ -1,6 +1,6 @@
 # handoverleft2-11638: what #11632's review loop left open
 
-Card: kosmos#11638. Stacked on handoverleft-11632 (kosmos PR #11639) until that merges; then rebased onto main.
+Card: kosmos#11638. Built on handoverleft-11632 (kosmos PR #11639, merged 12-21 as 7104bddcf2); rebased onto main.
 
 ## Pieces
 
