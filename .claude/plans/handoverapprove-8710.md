@@ -49,3 +49,9 @@ ids, and the help text says the addresses are what Kosmos+ says.
   cancelled Touch ID, already approved; an answer that does not say it was kept is not called approved. Control: making
   the agents check order-blind turns "agents reordered" red.
 - `docs/browser-checks/render-handover-approve-8710.js`: Chromium and WebKit at 1280 and 390, real clicks.
+
+## Review round 6
+- The list and an approval answer this computer's own screen only: a same-site read from a page on another of the
+  account's computers is refused (isSiblingRead), because the list carries other people's emails.
+- An older coordinator reads as an empty list only because the tunnel prints the refusal's status (kosmos#5744). The
+  tunnel ships in the same app as this board, so that holds; a tunnel without it would show "could not be asked".

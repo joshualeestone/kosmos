@@ -51,6 +51,8 @@ function entryOf(x, org) {
 /**
  * The hand-overs waiting for an admin in `org`, as `{ ok: true, list }`, or `{ ok: false, because }` when Kosmos+ could
  * not be asked. A 404 (the hand-over switch is off there) is an empty list, not a failure: nothing waits.
+ * The 404 is read from the refusal the tunnel prints (kosmos#5744); the tunnel ships in the same app as this board, so
+ * it always prints one. A tunnel that printed none would make every read here a failure, said once a minute.
  */
 async function pending({ org, send } = {}) {
   if (typeof org !== 'string' || !org) return { ok: true, list: [] };
