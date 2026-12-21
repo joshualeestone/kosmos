@@ -18,9 +18,10 @@
  *  - a code place is drawn as dots as well as blurred; a placeholder is masked; 3000 masked rows and 5000 reads stay
  *    quick, and so do 200 innerHTML reads of the whole 3000-row list (loose bounds, not a benchmark);
  *  - on the phone remote (html.kremote), whose header hides the account menu, the mark is hidden too;
- *  - kosmos#11654: there a sign says Presenting is on instead of the mark: shown while on, named "Presenting is on",
- *    never focusable and not a button or link, gone again once it is off; a Kosmos+ remote at a computer's width (and a
- *    local board) keeps the mark and never shows the sign (the controls), so exactly one of the two shows;
+ *  - kosmos#11654: there a sign says Presenting is on instead of the mark: shown while on, plain text that reads
+ *    "Presenting is on" (" is on" visually hidden; no role, no aria-label), never focusable and not a button or link,
+ *    gone again once it is off; a phone held sideways shows it too; a Kosmos+ remote at a computer's width, a narrow
+ *    remote with no touch and a local board keep the mark and never show the sign (the controls), so exactly one shows;
  *  - the page throws nothing.
  * What the screen shows is read from text nodes' .data and innerText: textContent and innerHTML give the real text
  * while Presenting is on, on purpose.
@@ -332,18 +333,20 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
         const markOn = vis(m);
         s.focus();
         const focusable = document.activeElement === s || s.tabIndex >= 0;
-        const kind = s.tagName + '/' + (s.getAttribute('role') || '');
-        const name = s.getAttribute('aria-label');
+        const kind = s.tagName + '/' + (s.getAttribute('role') || '') + '/' + (s.getAttribute('aria-label') || '');
+        const name = s.textContent;
+        const tail = s.querySelector('.vh');
+        const tailHidden = !!tail && tail.textContent === ' is on' && tail.getBoundingClientRect().width <= 1;
         document.getElementById('presenting-toggle').click();
         await new Promise((res) => setTimeout(res, 0));
-        return { before, on, whileOn, markOn, focusable, kind, name, afterOff: shown(), off: !document.body.classList.contains('presenting') };
+        return { before, on, whileOn, markOn, focusable, kind, name, tailHidden, afterOff: shown(), off: !document.body.classList.contains('presenting') };
       }, kremote);
       await page.close();
       return r;
     };
     const phone = await read(true, 390, 844, true);
     say(!phone.before && phone.on && phone.whileOn && !phone.markOn, `[${engine} phone remote] kosmos#11654 the sign shows while Presenting is on, not before, and the mark does not`, JSON.stringify(phone));
-    say(phone.name === 'Presenting is on' && phone.kind === 'SPAN/img' && !phone.focusable, `[${engine} phone remote] kosmos#11654 the sign is named "Presenting is on" and cannot be focused or pressed`, JSON.stringify(phone));
+    say(phone.name === 'Presenting is on' && phone.tailHidden && phone.kind === 'SPAN//' && !phone.focusable, `[${engine} phone remote] kosmos#11654 the sign reads "Presenting is on" as plain text (" is on" visually hidden) and cannot be focused or pressed`, JSON.stringify(phone));
     say(phone.off && !phone.afterOff, `[${engine} phone remote] kosmos#11654 the sign goes once Presenting is off`, JSON.stringify(phone));
     if (engine === 'chromium') {
       // Sideways phone: the media block's landscape half (touch, held sideways, within 56rem by 30rem).
