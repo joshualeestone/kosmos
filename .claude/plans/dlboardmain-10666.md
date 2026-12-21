@@ -42,6 +42,14 @@ Added in review on this branch (none of it run on a device; the 12-10 device che
 - Round 3: .github/workflows/android.yml also runs on a change to server.js, since BoardDownloadLogicTest reads its
   download routes; otherwise a server route change would turn the Android build red on somebody else's PR later.
 
+- Round 5: a file that arrived with the app on screen but could not be handed over says "The file downloaded but
+  could not be opened." instead of that it could not be downloaded.
+
+Accepted, as for a chat file: the download runs in the board host's own scope, so recreating the activity (a rotation
+or a theme change; the manifest declares no configChanges) ends it with no line, and the person taps the link again.
+A chat file's open (ChatFileOpen.run) behaves the same on cancel. Rejected: a process-wide scope, which would need its
+own session and lifecycle checks to stay safe.
+
 Unchanged from #10671 and worth knowing: one download at a time ("Still downloading the last file."), and the size and
 type refusals are asked of the saved name before anything is fetched.
 
