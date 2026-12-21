@@ -22,7 +22,7 @@ process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
-const { start, server } = require('./server');
+const { start, server, remoteStepUpRefusal } = require('./server');
 const fleet = require('./test-support/fleet');
 const sendertoken = require('./engine/sendertoken');
 const store = require('./engine/store');
@@ -92,7 +92,7 @@ test('#8710 5b: one approval at a time on this computer, so Touch ID never asks 
   while (calls === 0) await new Promise((r) => setTimeout(r, 10));
   const second = await call('POST', '/api/org/handovers', SCREEN, { approve: { ...ROW, id: 'ho-2' } });
   assert.equal(second.status, 409);
-  assert.match(second.json.because, /already waiting/);
+  assert.match(second.json.because, /already under way/);
   assert.equal(calls, 1, 'a second approval started while one was out');
   release();
   assert.deepEqual((await first).json, { ok: true, because: ha.SAY.approved });
@@ -102,4 +102,15 @@ test('#8710 5b: one approval at a time on this computer, so Touch ID never asks 
   assert.equal(third.status, 409);
   assert.equal(third.json.because, ha.SAY.gone);
   assert.equal(calls, 2);
+});
+
+test('#8710 5b: a remote session signs in again before it approves, as it does before making the admin key', () => {
+  const t = Math.floor(Date.now() / 1000);
+  const caps = new Set(['session-headers']);
+  const remote = (second) => ({ method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid',
+    'x-forwarded-for': '203.0.113.9', 'x-kosmos-session-iat': String(t - 60), 'x-kosmos-session-second': second ? '1' : '0' } });
+  assert.notEqual(remoteStepUpRefusal(remote(false), '/api/org/handovers', t, caps), null, 'a remote approval went through without signing in again');
+  assert.equal(remoteStepUpRefusal(remote(true), '/api/org/handovers', t, caps), null, 'CONTROL: a fresh full sign-in approves');
+  assert.equal(remoteStepUpRefusal({ ...remote(false), method: 'GET' }, '/api/org/handovers', t, caps), null, 'CONTROL: reading the list is not held to it');
+  assert.notEqual(remoteStepUpRefusal(remote(false), '/api/org/adminkey', t, caps), null, 'CONTROL: the same session is held at the admin key too');
 });

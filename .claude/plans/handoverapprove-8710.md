@@ -15,8 +15,11 @@ signing code exists (engine/handoversign.js) and nothing on the board uses it. T
   - `approve(shown, {org, signing, appDir})` reads the list again, refuses if the entry is gone or differs in any part
     (people, or agents in number or order), then calls handoversign.review and approveAndSend with this Mac's admin key
     (adminkey.signingOpts). It answers only with its own fixed sentences: a thrown error's words are never passed on
-    (a review refusal, a missing key helper and a cancelled Touch ID each have their own sentence; anything else is
-    "Kosmos+ did not take the approval").
+    (a review refusal, a missing key helper and a cancelled Touch ID each have their own sentence, sorted by the
+    `code` handoversign now puts on those refusals, never by their words; anything else is "Kosmos+ did not take the
+    approval"). When Kosmos+ answers that an admin already signed it, that is its word only (handoversign review 1):
+    said as "Kosmos+ says", not counted as approved, and the hand-over stays listed.
+  - One approval at a time on this computer (server.js HANDOVER_APPROVING), so Touch ID never asks twice.
 - `server.js` `/api/org/handovers`
   - GET: the screen only (isViaScreen). `{key:false, list:[]}` with nothing asked of Kosmos+ unless this computer holds
     this company's admin key.

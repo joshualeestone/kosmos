@@ -119,10 +119,10 @@ test('approve: with no admin key here nothing is asked of Kosmos+ or the signer'
 
 test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks again, and an approval already made is said as one', async () => {
   const send = coordinator([ROW]).send;
-  const refused = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed') }) });
+  const refused = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: Object.assign(new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed'), { code: 'mismatch' }) }) });
   assert.deepEqual(refused, { ok: false, because: ha.SAY.mismatch });
   // A missing helper is told apart; anything else thrown (here a TypeError's words) never reaches the screen.
-  const noHelper = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed') }) });
+  const noHelper = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('any words'), { code: 'noHelper' }) }) });
   assert.deepEqual(noHelper, { ok: false, because: ha.SAY.noHelper });
   const odd = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: new TypeError('/Users/someone/app/bin/kosmos-se: cannot read') }) });
   assert.deepEqual(odd, { ok: false, because: ha.SAY.notSent });
@@ -131,17 +131,19 @@ test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks agai
   assert.deepEqual(failed, { ok: false, because: ha.SAY.notSent });
   const oddReview = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new TypeError('x is undefined') }) });
   assert.deepEqual(oddReview, { ok: false, because: ha.SAY.notSent });
-  for (const m of ['Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed', 'Kosmos+ sent something to sign that is not a hand-over', 'the coordinator sent hand-over bytes we cannot read']) {
-    const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error(m) }) });
-    assert.deepEqual(r, { ok: false, because: ha.SAY.mismatch }, m);
-  }
+  // Sorted by handoversign's code, never by its words: the same words without the code are "not taken".
+  const marked = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: Object.assign(new Error('any words'), { code: 'mismatch' }) }) });
+  assert.deepEqual(marked, { ok: false, because: ha.SAY.mismatch });
+  const unmarked = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed') }) });
+  assert.deepEqual(unmarked, { ok: false, because: ha.SAY.notSent });
 
   const cancelled = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('it was not signed; ask again to sign it'), { askAgain: true }) }) });
   // The helper's own words are wrapped into that error; they never reach the screen.
   assert.deepEqual(cancelled, { ok: false, because: ha.SAY.notSignedAsk, askAgain: true });
 
+  // Kosmos+ saying it was already approved is its claim: not called approved here, and nothing is signed.
   const s = signer({ reviewed: { signed: true, kosmosSays: true } });
-  assert.deepEqual(await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: s }), { ok: true, because: ha.SAY.already });
+  assert.deepEqual(await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: s }), { ok: false, because: ha.SAY.already, kosmosSays: true });
   assert.equal(s.seen.send.length, 0, 'an approved hand-over was signed again');
 });
 
@@ -151,6 +153,15 @@ test('approve: an answer that does not say the record was kept is not called app
     const r = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ answer }) });
     assert.deepEqual(r, { ok: false, because: ha.SAY.notSent }, JSON.stringify(answer));
   }
+});
+
+test('handoversign marks its refusals with the codes approve() sorts by', async () => {
+  const hs = require('./handoversign');
+  // A coordinator answering bytes that cannot be read: the real review refuses with code 'mismatch'.
+  const send = async () => ({ ok: true, data: { bytes: '!!', nonce: 'AA', generation: 1 } });
+  await assert.rejects(hs.review({ org: ORG, id: 'h1', from: 'acct-a', to: 'acct-b', agents: ['notes'] }, { send }), (e) => e.code === 'mismatch');
+  // A failed request carries no code, so it reads as "not taken, try again".
+  await assert.rejects(hs.review({ org: ORG, id: 'h1', from: 'acct-a', to: 'acct-b', agents: ['notes'] }, { send: async () => ({ ok: false, because: 'x' }) }), (e) => e.code === undefined);
 });
 
 test('the sentences carry no em dash, and each is a whole sentence', () => {
