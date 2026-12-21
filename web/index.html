@@ -85125,6 +85125,8 @@ const HOLD_SHOWN_TRIES = new Map();   // key -> { busy, at (answered), fails }
 const HOLD_SHOWN_AGAIN_MS = 60 * 1000;
 function holdShownKey(projectId, t) {
   if (!projectId || !t || t.onHold !== true || t.onHoldForPerson !== true || t.onHoldByPerson === true) return null;
+  // A closed task: the board records nothing for it (its rule asks for an open task), so there is nothing to send.
+  if (t.isClosed === true || (typeof t.closedAt === 'string' && t.closedAt) || (t.progress && t.progress.closed === true)) return null;
   if (typeof t.onHoldShownAt === 'string' && t.onHoldShownAt) return null;   // already recorded
   if (!Number.isInteger(t.number) || t.number <= 0) return null;
   return { task: String(projectId) + '#' + t.number, question: typeof t.onHoldBecause === 'string' ? t.onHoldBecause : '' };
