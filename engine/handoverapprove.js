@@ -61,9 +61,19 @@ async function pending({ org, send } = {}) {
     if (r && r.refusal && r.refusal.status === 404) return { ok: true, list: [] };
     return { ok: false, because: SAY.notRead };
   }
-  const raw = r.data && Array.isArray(r.data.handovers) ? r.data.handovers : [];
+  // kosmos#11632: an answer with no list in it is a broken answer, not "nothing waits"; and so is a list with rows
+  // in it none of which can be read, since Kosmos+ said something waits.
+  if (!r.data || !Array.isArray(r.data.handovers)) return { ok: false, because: SAY.notRead };
+  const raw = r.data.handovers;
   const list = [];
-  for (const x of raw) { const e = entryOf(x, org); if (e) list.push(e); if (list.length === MAX) break; }
+  const seen = new Set();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
+  for (const x of raw) {
+    const e = entryOf(x, org);
+    if (!e || seen.has(e.id)) continue;
+    seen.add(e.id); list.push(e);
+    if (list.length === MAX) break;
+  }
+  if (raw.length > 0 && list.length === 0) return { ok: false, because: SAY.notRead };
   return { ok: true, list };
 }
 

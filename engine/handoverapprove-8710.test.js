@@ -80,6 +80,22 @@ test('pending: rows that are not what the route promises are left out, and only 
   assert.equal(odd.list[0].toEmail, null);
 });
 
+test('pending (#11632): an answer with no list, or only unreadable rows, says Kosmos+ could not be asked; an empty list is nothing waiting', async () => {
+  for (const data of [undefined, null, {}, { handovers: 'x' }]) {
+    const r = await ha.pending({ org: ORG, send: async () => ({ ok: true, data }) });
+    assert.deepEqual(r, { ok: false, because: ha.SAY.notRead }, JSON.stringify(data));
+  }
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([{ ...ROW, id: 'h/2' }, null]).send }), { ok: false, because: ha.SAY.notRead });
+  // CONTROL: an empty list is the ordinary "nothing waits", and one good row beside a bad one is shown.
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([]).send }), { ok: true, list: [] });
+  assert.deepEqual((await ha.pending({ org: ORG, send: coordinator([null, ROW]).send })).list.map((e) => e.id), ['h1']);
+});
+
+test('pending (#11632): a hand-over listed twice is shown once, the first time it comes', async () => {
+  const r = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, agents: ['other'] }, { ...ROW, id: 'h2' }]).send });
+  assert.deepEqual(r.list.map((e) => [e.id, e.agents.join()]), [['h1', ROW.agents.join()], ['h2', ROW.agents.join()]]);
+});
+
 test('approve: signs exactly the entry shown, read again first, with this Mac\'s admin key', async () => {
   const c = coordinator([ROW]);
   const s = signer();
