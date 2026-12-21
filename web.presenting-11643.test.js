@@ -76,6 +76,7 @@ test('#11649, #11652: characters an address may hold and a punycode last label (
   // kosmos#11652: a domain is not case-sensitive, so an upper-case punycode label is masked whole too.
   assert.strictEqual(mask('write x@y.XN--P1AI now'), 'write x***@*** now');
   assert.strictEqual(mask('see @y.XN--P1AI'), 'see @***');
+  assert.strictEqual(mask('x@y.Xn--p1ai and x@y.xN--p1ai'), 'x***@*** and x***@***');
 });
 
 test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave the screen', () => {
@@ -110,10 +111,11 @@ test('#11649: nothing the earlier mask hid shows (the host beside an address, a 
     'redis://:hunterpw@redis.corp.com:6379', 'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x', 'https://admin:hunter2@[fe80::1]/x']) {
     const m = mask(s);
     assert.ok(!m.includes('corp.com') && !m.includes('hunter') && !m.includes('admin') && !m.includes('u:p') && !m.includes('a:b'), s + ' -> ' + m);
+    assert.strictEqual(mask(m), m, s);
   }
 });
 
-test('#11649: masking the new shapes twice changes nothing more', () => {
+test('#11649, #11652: masking the new shapes twice changes nothing more', () => {
   for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai', 'x@y.XN--P1AI', 'https://user:pa/ss@host.com',
     'https://u:p@ss@host.com/x', '[http://host:8080](mailto:bob@corp.com)', 'redis://:hunterpw@redis.corp.com:6379', 'https://u:p@[::1]:80/',
     'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
