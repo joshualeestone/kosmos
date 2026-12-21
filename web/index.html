@@ -20994,6 +20994,16 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="fmsg" id="pol-msg" role="status" aria-live="polite"></p>
     </section>
+    <!-- kosmos#11627 slice 3: the hold's switch. The words name the list and what is not covered (the card's point 4).
+         The switch stays hidden until a read says on or off (paintSwitch), as every status control here. -->
+    <section class="dbox" id="ih-box">
+      <div class="setrow" style="align-items:center;">
+        <div><b>Ask me before agents publish, send or pay</b>
+          <p class="dhint" id="ih-hint" style="margin:4px 0 0;">A Claude agent has to get your yes before it publishes (a push to a main branch, merging a pull request, a release, publishing a package, a production deploy), sends mail or messages, or pays. You answer beside its question with Allow once. Other AI models, and anything not on that list, are not covered yet. Agents pick this up the next time they start.</p>
+          <p class="dhint" id="ih-msg" role="status" style="margin:8px 0 0;"></p></div>
+        <button class="toggle" id="ih-toggle" type="button" role="switch" aria-label="Ask me before agents publish, send or pay" aria-describedby="ih-hint" hidden><i></i></button>
+      </div>
+    </section>
   </section>
   <!-- #2054: the "Agents Talking" top-level tab was deleted here; its one block
        (the conversation limit) moved into Settings > Automation as block 3. See
@@ -55483,7 +55493,7 @@ paintDiagShow();
 function settingsOpen(sec, opts) {
   settingsGo(sec, opts);
   if (sec === 'gskills') loadSkills('/api/skills', 'g-skills-list', 'g-skills-msg');
-  if (sec === 'policy') paintPolicy();
+  if (sec === 'policy') { paintPolicy(); paintHoldSwitch(); }
   if (sec === 'connect') { paintConnLive(); paintConnShelf(); paintConnFound(); }
   if (sec === 'usage') paintUsage();
   if (sec === 'text') paintTextSize();
@@ -56508,6 +56518,46 @@ function polFrom(p) {
   const from = p.source === 'pasted' ? 'Pasted' : 'From ' + p.source;
   return from + (when ? ', updated ' + when : '') + '.';
 }
+/* kosmos#11627 slice 3: the hold's switch in AI policies. A setting the engine could not read (ok false) is held on
+   by the engine; the page shows no switch and says so, never a confident position nobody read. */
+let IH_SAVING = false;
+async function paintHoldSwitch() {
+  const msg = document.getElementById('ih-msg');
+  try {
+    const r = await fetch('/api/irreversible-hold-setting', { cache: 'no-store' });
+    const out = await r.json().catch(() => ({}));
+    const known = r.ok && out.ok !== false && typeof out.on === 'boolean';
+    paintSwitch('ih-toggle', known ? out.on : null);
+    if (msg) msg.textContent = known ? '' : 'We could not read this setting just now, so agents are asked before these, to be safe.';
+  } catch {
+    paintSwitch('ih-toggle', null);
+    if (msg) msg.textContent = 'We could not reach Kosmos to read this setting.';
+  }
+}
+async function holdSwitchClick() {
+  const tog = document.getElementById('ih-toggle');
+  const msg = document.getElementById('ih-msg');
+  if (!tog || !tog.hasAttribute('aria-checked')) return;   // not read: never write over a stored value
+  if (IH_SAVING) { if (msg) msg.textContent = 'Still saving the last change. Try again in a moment.'; return; }
+  IH_SAVING = true;
+  tog.disabled = true;
+  try {
+    const res = await fetch('/api/irreversible-hold-setting', {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ on: tog.getAttribute('aria-checked') !== 'true' }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || typeof out.on !== 'boolean') { if (msg) msg.textContent = out.error || 'We could not save that setting.'; return; }
+    paintSwitch('ih-toggle', out.ok !== false ? out.on : null);
+    if (msg) msg.textContent = out.on ? 'On. Each agent asks you from its next start.' : 'Off. Each agent stops asking from its next start.';
+  } catch {
+    if (msg) msg.textContent = 'We could not reach Kosmos to save that.';
+  } finally {
+    IH_SAVING = false;
+    tog.disabled = false;
+  }
+}
+document.getElementById('ih-toggle') && document.getElementById('ih-toggle').addEventListener('click', holdSwitchClick);
 async function paintPolicy() {
   const box = document.getElementById('pol-state');
   box.textContent = '';
