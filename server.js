@@ -35845,7 +35845,9 @@ function nameCheckFleet(platform = process.platform) {
 function start(port = PORT) {
   snapshotWorlds();   // #5247: the worlds the gate may accept, as of now
   /* kosmos#11627 slice 3: the hold's default, settled once and written before any agent's settings file is (on for a new
-     install, off for one that already existed or a throwaway board; engine/irreversiblehold-setting.js settleDefault). */
+     install, off for one that already existed or a throwaway board; engine/irreversiblehold-setting.js settleDefault).
+     Keep it FIRST: anything above it that writes an EARLIER_RUN file would make every new install read as old
+     (server.irreversible-hold-fresh-11627.test.js fails if that happens). */
   try {
     const s = require('./engine/irreversiblehold-setting').settleDefault();
     /* A failed write leaves no file, so the switch reads off; the board log says so rather than nothing. */

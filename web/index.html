@@ -51514,10 +51514,10 @@ async function paintTalk(sessionName, agentName) {
     document.getElementById('d-qask-held-command').textContent = heldNow;   // all of it: the grant is for exactly these words
     document.getElementById('d-qask-held-buttons').hidden = false;
     /* Splinter's second condition (kosmos#11627 slice 3): the first hold this browser shows names the switch and where it
-       is, in one line. The first hold is remembered (agent, command, time) so the line stays through repaints of that
+       is, in one line. The first hold is remembered (agent, time) so the line stays through repaints of that
        hold and is not shown again for a later one. Storage that cannot be used shows it, which only repeats a hint. */
     { const w = document.getElementById('d-qask-held-where');
-      const me = JSON.stringify([sessionName, heldNow, heldAt]);
+      const me = JSON.stringify([sessionName, heldAt]);   // the agent and the hold's time; never the command's words
       let first = null;
       try { first = localStorage.getItem('kosmos.heldWhereFirst'); if (first === null) { localStorage.setItem('kosmos.heldWhereFirst', me); first = me; } } catch { first = me; }
       if (w) w.hidden = first !== me; }
