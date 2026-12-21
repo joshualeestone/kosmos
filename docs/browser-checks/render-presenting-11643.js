@@ -155,6 +155,17 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       box.appendChild(kept);
       await new Promise((r) => setTimeout(r, 0));
       const back = kept.firstChild.data;
+      // The usual board: about 200 masked strings, so a read scans the maps (the under-256 path), polled like a redraw guard.
+      const few = document.createElement('div');
+      few.innerHTML = Array.from({ length: 200 }, (_, i) => '<p>seat ' + i + ' $' + i + ' for s' + i + '@example.com</p>').join('');
+      box.appendChild(few);
+      await new Promise((r) => setTimeout(r, 0));
+      const s3 = performance.now();
+      let fewReal = true;
+      for (let i = 0; i < 2000; i++) { void few.children[i % 200].textContent; if (few.innerHTML.indexOf('s7@example.com') < 0) fewReal = false; }
+      const msFew = performance.now() - s3;
+      few.remove();
+      await new Promise((r) => setTimeout(r, 0));
       // Many masked rows, many reads.
       const many = document.createElement('div');
       many.innerHTML = Array.from({ length: 3000 }, (_, i) => '<p>row ' + i + ' paid $' + i + '.50 by u' + i + '@example.com</p>').join('');
@@ -172,13 +183,14 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const sample = rows[7].firstChild.data;
       many.remove();
       await new Promise((r) => setTimeout(r, 0));
-      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle, props };
+      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle, props, msFew: Math.round(msFew), fewReal };
     });
     say(more.calls === 0, tag + ' reading the real text writes nothing to the page (another observer sees no change)', String(more.calls));
     say(more.copy === 'Runs on Home (sam@example.com)' && /sam@example\.com/.test(more.outer), tag + ' cloneNode and outerHTML give the real text', JSON.stringify([more.copy, more.outer]));
     say(more.away === 'about $12.40 at API prices today' && more.back === 'about $** at API prices today', tag + ' a masked node taken off the page is real again, and masked when put back', JSON.stringify([more.away, more.back]));
     say(more.sample === 'row 7 paid $** by u***@***' && more.ms < 500, tag + ' 3000 masked rows, 5000 reads stay quick', more.ms + 'ms ' + more.sample);
-    console.log('      ' + tag + ' timings: 5000 textContent ' + more.ms + 'ms, 200 innerHTML of 3000 rows ' + more.msHtml + 'ms');
+    console.log('      ' + tag + ' timings: 2000 row reads + 2000 list innerHTML at 200 masked ' + more.msFew + 'ms; 5000 textContent ' + more.ms + 'ms, 200 innerHTML of 3000 rows ' + more.msHtml + 'ms');
+    say(more.fewReal && more.msFew < 3000, tag + ' at the usual 200 masked strings, 2000 polls of a row and the list stay quick and real', more.msFew + 'ms');
     say(more.realHtml && more.msHtml < 3000, tag + ' 200 innerHTML reads of the 3000-row list give the real text and stay quick', more.msHtml + 'ms');
     say(more.savedTitle === 'signed in as pat@example.com', tag + ' getAttribute gives the real label', more.savedTitle);
     say(more.props[0] === 'signed in as pat@example.com' && more.props[1] === 'like jo@example.com'
