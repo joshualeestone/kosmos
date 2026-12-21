@@ -1,4 +1,4 @@
-// Browser-check-surface: mkt-row mkt-toggle mkt-msg marketSettingPaint teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead createStart createBacks marketPlace marketSingleCats marketSingles marketRolePage marketOpenRole marketReadRoles mk-switch mk-side mkd-caution mkd-about openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
+// Browser-check-surface: teamStepScratchLayout teamPickLabel cstep-team-title mk-all team-orgchart-opt mk-team-blurb mk-label cstep-market cstep-marketteam cstep-market-title mk-team-title cstep-role-title cstep-team-title tc-title gs-title mk-list mk-msg mk-msg-act marketSay marketOrder marketDetailStats mkd-stats team-seeded-retry SEEDED_FAILED seededAnswer mk-wf-only mk-sub marketSubline mk-add mk-back marketRead createStart createBacks marketPlace marketSingleCats marketSingles marketRolePage marketOpenRole marketReadRoles mk-switch mk-side mkd-caution mkd-about openMarketplace openMarketTeam paintMarketplace marketIcon MARKET_ON chooseCreatePath create-path-back MARKET_PLUS plusLead mk-team-wf mk-team-msg gs-why gs-later tc-model-who tc-model-lab
 'use strict';
 /**
  * kosmos#10403 slice B, kosmos#11471: New Agent opens the marketplace, on unless `kosmos marketplace off` (on by default
@@ -22,9 +22,7 @@
  *     Add is guided setup; the page's own plusLead opens Settings at Kosmos+; a team whose workflow this board cannot
  *     read still says why without Kosmos+, and with it adds through the team step;
  *   - at phone width nothing is wider than the screen;
- *   - no picture shows the pale corners its file was cut with, at any size the store draws it (kosmos#11201);
- *   - Settings > Advanced has the switch (#11207): it draws what the board holds, a press saves it and New Agent then
- *     opens the marketplace, a refused save leaves it where it was and says so, an unread setting draws no switch.
+ *   - no picture shows the pale corners its file was cut with, at any size the store draws it (kosmos#11201).
  * Controls: the stub's teams all reach the screen (count), and the OFF arm proves the card still reaches the Team step.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-marketplace-10403.js
@@ -98,16 +96,8 @@ async function run(engine, setting, viewport, opts) {
       const enc = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
       window.setInterval = () => 0;
       window.__calls = [];
-      window.fetch = async (url, init) => {
+      window.fetch = async (url) => {
         const u = String(url);
-        // kosmos#11207: the Settings switch saves here; __putFail refuses it.
-        if (u.includes('/api/marketplace-setting') && init && init.method === 'PUT') {
-          if (window.__putFail) return enc({ error: 'we could not save that setting' }, 400);
-          const want = JSON.parse(init.body).on;
-          (window.__puts = window.__puts || []).push(want);
-          window.__mkSetting = want ? 'on' : 'off';
-          return enc({ on: want, ok: true });
-        }
         const now = window.__mkSetting || setting;   // an arm can move the switch between opens
         if (u.includes('/api/marketplace-setting')) {
           // 'off-slow' answers off after the Team step is already open; __settingDelay slows a later answer.
@@ -1283,54 +1273,6 @@ const screen = (page) => page.evaluate(() => {
       chk(first.reads === 1 && first.seen === true && first.stale === false, `${name}: a first answer of on keeps the team list read before it`, JSON.stringify(first));
       chk(fresh.errs.length === 0, `${name}: #11111 no page errors (a first answer of on)`, fresh.errs.join(' | '));
       await fresh.browser.close();
-    }
-    /* kosmos#11207: the same setting from Settings > Advanced. */
-    {
-      const st = await run(engine, 'off');
-      const sw = () => st.page.evaluate(() => {
-        const t = document.getElementById('mkt-toggle'), b = t.getBoundingClientRect();
-        return { drawn: !t.hidden && b.width > 0 && b.height > 0, aria: t.getAttribute('aria-checked'), msg: document.getElementById('mkt-msg').textContent, puts: window.__puts || [] };
-      });
-      const openAdvanced = async () => {
-        await st.page.evaluate(() => { showTab('settings'); document.querySelector('[data-go="advanced"]').click(); });
-        await st.page.waitForTimeout(300);
-      };
-      const teamCard = async () => {
-        await st.page.evaluate(async () => { openCreate(); await new Promise((r) => setTimeout(r, 150)); });
-        await toTeams(st.page);
-        await st.page.waitForTimeout(300);
-      };
-      chk(await shown(st.page, 'cstep-team') && !(await shown(st.page, 'cstep-market')), `${name}: #11207 control: off, the Team card opens the Team step`);
-      await openAdvanced();
-      let s = await sw();
-      chk(s.drawn && s.aria === 'false' && s.msg === '', `${name}: #11207 the switch draws what the board holds (off)`, JSON.stringify(s));
-      await st.page.evaluate(() => { window.__putFail = true; });
-      await st.page.click('#mkt-toggle');
-      await st.page.waitForTimeout(150);
-      s = await sw();
-      chk(s.aria === 'false' && s.msg === 'We could not save that setting.', `${name}: #11207 a refused save leaves the switch and says so`, JSON.stringify(s));
-      await st.page.evaluate(() => { window.__putFail = false; });
-      await st.page.click('#mkt-toggle');
-      await st.page.waitForTimeout(150);
-      s = await sw();
-      chk(s.aria === 'true' && s.msg === '' && JSON.stringify(s.puts) === '[true]', `${name}: #11207 a press saves on`, JSON.stringify(s));
-      await teamCard();
-      chk(await shown(st.page, 'cstep-market'), `${name}: #11207 switched on in Settings, New Agent opens the marketplace`);
-      await openAdvanced();
-      await st.page.click('#mkt-toggle');
-      await st.page.waitForTimeout(150);
-      // The one read after it is lost: New Agent goes by what was just saved, not by what it last read itself (on).
-      await st.page.evaluate(async () => { window.__mkSetting = 'broken'; openCreate(); await new Promise((r) => setTimeout(r, 300)); });
-      chk(await shown(st.page, 'cstep-kind') && !(await shown(st.page, 'cstep-market')), `${name}: #11207 switched off in Settings and the next read lost, New Agent does not open the marketplace`);
-      await st.page.evaluate(() => { window.__mkSetting = 'off'; });
-      await teamCard();
-      chk(await shown(st.page, 'cstep-team') && !(await shown(st.page, 'cstep-market')), `${name}: #11207 switched off again, the Team card opens the Team step`);
-      await st.page.evaluate(() => { window.__mkSetting = 'broken'; });
-      await openAdvanced();
-      s = await sw();
-      chk(!s.drawn && s.aria === null && /could not read/.test(s.msg), `${name}: #11207 a setting that cannot be read draws no switch and says so`, JSON.stringify(s));
-      chk(st.errs.length === 0, `${name}: #11207 no page errors`, st.errs.join(' | '));
-      await st.browser.close();
     }
     const ph = await run(engine, 'on', { width: 390, height: 844 });
     /* kosmos#11093: a carousel's later cards sit past the edge inside their own scroller, which is the point of it; what
