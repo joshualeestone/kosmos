@@ -109,12 +109,12 @@ test('#10085: the Kosmos+ "Private by design" box leaves out its end-to-end line
   const cloud = shown('data-cloud-hide');
   const here = shown('data-cloud-only');
   assert.doesNotMatch(cloud, /end-to-end/);
-  assert.match(cloud, /Every new device requires approval\. Talking to type on a phone/);
+  assert.match(cloud, /Your work stays on this computer\. Every new device requires approval\.\s*$/);
   assert.equal((cloud.match(/new device requires approval/g) || []).length, 1);
   // CONTROL: on the person's own computer the words are what they were.
-  assert.match(here, /Your work stays on this computer\. Connections are end-to-end encrypted, and every new device requires approval\. Talking to type on a phone/);
+  assert.match(here, /Your work stays on this computer\. Connections are end-to-end encrypted, and every new device requires approval\.\s*$/);
   // The explainer list is gone (Josh 12-17: privacy details live in the privacy policy), on both machines.
-  for (const words of [cloud, here]) assert.doesNotMatch(words, /exceptions|Daily report|community are public|before this update|shows when it is listening/);
+  for (const words of [cloud, here]) assert.doesNotMatch(words, /exceptions|Daily report|community are public|before this update|shows when it is listening|speech|[Tt]alking to type/);
   assert.equal((here.match(/new device requires approval/g) || []).length, 1);
 });
 

@@ -247,10 +247,10 @@ async function settingsArm(browser, { cloud, width }) {
     check('cloud: No agents yet says the agent runs on your cloud machine', /runs on your cloud machine and keeps going while you are away/.test(hc.empty), hc.empty.slice(0, 160));
     check('CONTROL mac: No agents yet keeps "this computer"', /runs on this computer/.test(hm.empty), hm.empty.slice(0, 160));
     check('cloud (kosmos#10085): the Kosmos+ box is painted without its end-to-end lines, and still says each new device needs approval',
-      /Your work stays on this computer\. Every new device requires approval\. Talking to type on a phone/.test(hc.privacy) && !/end-to-end/.test(hc.privacy), hc.privacy.slice(0, 200));
+      /Your work stays on this computer\. Every new device requires approval\.\s*$/.test(hc.privacy) && !/end-to-end/.test(hc.privacy), hc.privacy.slice(0, 200));
     check('CONTROL mac: the Kosmos+ box keeps its end-to-end sentence, has no explainer list, and says approval once',
-      /Connections are end-to-end encrypted, and every new device requires approval\. Talking to type on a phone/.test(hm.privacy)
-      && !/exceptions|before this update/.test(hm.privacy) && hm.privacy.match(/new device requires approval/g).length === 1, hm.privacy.slice(0, 200));
+      /Connections are end-to-end encrypted, and every new device requires approval\.\s*$/.test(hm.privacy)
+      && !/exceptions|before this update|speech/.test(hm.privacy) && hm.privacy.match(/new device requires approval/g).length === 1, hm.privacy.slice(0, 200));
     check('cloud: the rename hint says your cloud machine', /where they live on your cloud machine,/.test(hc.hint), hc.hint);
     check('cloud (kosmos#8786): the Update Kosmos automatically switch is shown, with the nightly words', hc.autoShown && /^On by default\. Once a night, while no agent is working,.*Turn this off and it stops updating itself\.$/.test(hc.autoHint), `${hc.autoShown} ${hc.autoHint.slice(0, 80)}`);
     check('CONTROL mac (kosmos#8786): the switch is shown with the Mac words', hm.autoShown && /^On by default\. New versions install themselves/.test(hm.autoHint), `${hm.autoShown} ${hm.autoHint.slice(0, 80)}`);
