@@ -4454,6 +4454,16 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
             box-shadow: 0 1px 2px rgba(20,22,26,.3); }
 .toggle.on { background: #2f7d5a; }
 .toggle.on i { transform: translateX(18px); }
+/* kosmos#11643: Presenting. The places that hold a code or a key (no pattern can know them) are shown blurred; they
+   still work, and a copy button still copies the real value. One list, here; the pattern mask is presentingMask(). */
+body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
+  #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
+  #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
+  #fedinv-email, #pjs-own-code, #pj-invite-code, .acct-keytail, #plus-signin-email, input[id$="-key"], input[type="password"]) {
+  filter: blur(6px); }
+.presenting-mark { font: 600 12px/1 inherit; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
+  background: #b4441f; color: #fff; margin-right: 8px; align-self: center; }
+.presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* 🛑 A SWITCH HAS THREE STATES AND ONLY TWO OF THEM ARE POSITIONS. On, off,
    and NOT YET READ -- and every switch on this screen was born in the OFF
    position and corrected once its fetch answered. On a first paint where that
@@ -14477,6 +14487,8 @@ window.kosmosMeasureScrollbarWidth();
          "Stop showing tips" and the Settings switch are the controls. -->
     <!-- kosmos#6721: one unanswered status poll says this, small, instead of the full "not answering" card. -->
     <span class="hdr-reconnect" id="hdr-reconnect" role="status" aria-live="polite"></span>
+    <!-- kosmos#11643: says Presenting is on, so nobody forgets it; pressing it turns Presenting off. -->
+    <button class="presenting-mark" id="presenting-mark" type="button" hidden>Presenting<span class="vh">, on. Press to turn it off</span></button>
     <div class="userpop" id="userpop">
       <!-- #3051: NO aria-label. The accessible name derives from the visible name
            (#userpop-name; the avatar and chevron are aria-hidden), so it satisfies
@@ -14558,6 +14570,11 @@ window.kosmosMeasureScrollbarWidth();
               <span class="vh">Agents and Projects on one screen</span>
             </button>
           </div>
+        </div>
+        <!-- kosmos#11643: Presenting. Hides emails, keys, codes and money on this screen while it is shared (presentingSet). -->
+        <div class="userpop-row userpop-row-presenting">
+          <span class="userpop-lbl" id="userpop-presenting-lbl"><svg class="userpop-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>Presenting</span>
+          <button class="toggle" type="button" id="userpop-presenting-toggle" role="switch" aria-checked="false" aria-labelledby="userpop-presenting-lbl"><i></i></button>
         </div>
         <div class="userpop-row userpop-status">
           <div class="checked stamp" id="checked"></div>
@@ -21029,6 +21046,15 @@ window.kosmosMeasureScrollbarWidth();
       <p class="dhint" id="asb-row-msg" role="status" hidden></p>
       <!-- #4405: switched ON (the default) with no guide on this computer yet: say so, and offer the one click. -->
       <p class="dhint" id="asb-row-state" hidden>The Kosmos Guide is not set up on this computer yet. <button type="button" class="linkish" id="asb-row-setup">Set it up now</button></p>
+    </section>
+
+    <section class="dbox" id="presenting-box">
+      <h3 class="dlab">Sharing your screen</h3>
+      <div class="setrow" id="presenting-row">
+        <div><b id="presenting-lbl">Presenting</b>
+          <p class="dhint" style="margin:2px 0 0;">Hides email addresses, keys, codes and money on this screen while you share it, until Kosmos quits. It may not catch everything.</p></div>
+        <button class="toggle" type="button" id="presenting-toggle" role="switch" aria-checked="false" aria-labelledby="presenting-lbl"><i></i></button>
+      </div>
     </section>
 
     <section class="dbox">
@@ -107546,6 +107572,106 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
   if (TIPS_STATE.off && TIP_OPEN && TIP_AUTO) tipClose({ record: false });   // off means the one on screen goes too
   paintTipsToggle();
 });
+
+/* ---- kosmos#11643: Presenting -------------------------------------------------------------------------------------
+   One switch (account menu and Settings) that hides email addresses, keys, codes and money on this screen while it is
+   shared. Two parts, both here:
+   - presentingMask(): the pattern mask, run on what the page shows (text, and the title, aria-label,
+     aria-description and alt attributes) by one MutationObserver while Presenting is on. The original is kept and put
+     back when it goes off. Places a person types into are never rewritten.
+   - the CSS list under body.presenting (beside .toggle): places that hold a code or a key, which no pattern knows,
+     shown blurred.
+   Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off. It may not catch everything (a key an
+   agent prints in a chat has no shape to find), and the help line says so. */
+const PRESENTING_KEY = 'kosmos-presenting';
+const PRESENTING_ATTRS = ['title', 'aria-label', 'aria-description', 'alt'];
+function presentingMask(s) {
+  if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
+  return s
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, (m) => m[0] + '***@***')
+    .replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, '$**');
+}
+let PRESENTING_ON = false;
+let PRESENTING_WATCH = null;
+const PRESENTING_TEXT = new Map();   // text node -> [original, masked]
+const PRESENTING_ATTR = new Map();   // element -> { attr: [original, masked] }
+function presentingSkip(el) {
+  for (let a = el; a && a !== document.body; a = a.parentElement) {
+    const t = a.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SCRIPT' || t === 'STYLE' || a.isContentEditable) return true;
+  }
+  return false;
+}
+function presentingText(n) {
+  const was = PRESENTING_TEXT.get(n);
+  if (was && n.data === was[1]) return;           // our own write, or unchanged since
+  const masked = presentingMask(n.data);
+  if (masked === n.data) { PRESENTING_TEXT.delete(n); return; }
+  if (n.parentElement && presentingSkip(n.parentElement)) return;
+  PRESENTING_TEXT.set(n, [n.data, masked]);
+  n.data = masked;
+}
+function presentingAttr(el, a) {
+  const v = el.getAttribute(a);
+  if (v === null) return;
+  const rec = PRESENTING_ATTR.get(el) || {};
+  if (rec[a] && v === rec[a][1]) return;
+  const masked = presentingMask(v);
+  if (masked === v) { if (rec[a]) delete rec[a]; return; }
+  rec[a] = [v, masked];
+  PRESENTING_ATTR.set(el, rec);
+  el.setAttribute(a, masked);
+}
+function presentingWalk(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { presentingText(root); return; }
+  if (root.nodeType !== 1) return;
+  for (const a of PRESENTING_ATTRS) if (root.hasAttribute(a)) presentingAttr(root, a);
+  const sel = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',');
+  for (const el of root.querySelectorAll(sel)) for (const a of PRESENTING_ATTRS) if (el.hasAttribute(a)) presentingAttr(el, a);
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) presentingText(n);
+}
+function presentingRestore() {
+  for (const [n, [orig, masked]] of PRESENTING_TEXT) if (n.data === masked) n.data = orig;
+  for (const [el, rec] of PRESENTING_ATTR) for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) el.setAttribute(a, rec[a][0]);
+  PRESENTING_TEXT.clear();
+  PRESENTING_ATTR.clear();
+}
+function presentingPaint() {
+  document.body.classList.toggle('presenting', PRESENTING_ON);
+  const mark = document.getElementById('presenting-mark');
+  if (mark) mark.hidden = !PRESENTING_ON;
+  paintSwitch('presenting-toggle', PRESENTING_ON);
+  paintSwitch('userpop-presenting-toggle', PRESENTING_ON);
+}
+function presentingSet(on) {
+  PRESENTING_ON = !!on;
+  try { if (PRESENTING_ON) sessionStorage.setItem(PRESENTING_KEY, '1'); else sessionStorage.removeItem(PRESENTING_KEY); } catch { /* no storage: on until reload */ }
+  if (PRESENTING_ON && !PRESENTING_WATCH && typeof MutationObserver === 'function') {
+    PRESENTING_WATCH = new MutationObserver((recs) => {
+      for (const r of recs) {
+        if (r.type === 'characterData') presentingText(r.target);
+        else if (r.type === 'attributes') presentingAttr(r.target, r.attributeName);
+        else for (const n of r.addedNodes) presentingWalk(n);
+      }
+      // Nodes gone from the page are dropped, so a long demo does not hold every row it ever drew.
+      if (PRESENTING_TEXT.size > 4000) for (const n of PRESENTING_TEXT.keys()) if (!n.isConnected) PRESENTING_TEXT.delete(n);
+      if (PRESENTING_ATTR.size > 4000) for (const el of PRESENTING_ATTR.keys()) if (!el.isConnected) PRESENTING_ATTR.delete(el);
+    });
+    PRESENTING_WATCH.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: PRESENTING_ATTRS });
+    presentingWalk(document.body);
+  } else if (!PRESENTING_ON && PRESENTING_WATCH) {
+    PRESENTING_WATCH.disconnect();
+    PRESENTING_WATCH = null;
+    presentingRestore();
+  }
+  presentingPaint();
+}
+for (const id of ['presenting-toggle', 'userpop-presenting-toggle', 'presenting-mark']) {
+  document.getElementById(id)?.addEventListener('click', () => presentingSet(id === 'presenting-mark' ? false : !PRESENTING_ON));
+}
+try { presentingSet(sessionStorage.getItem(PRESENTING_KEY) === '1'); } catch { presentingSet(false); }
 
 /* ---- #3034: the setup assistant (the Mac UI; the guide itself is Renet's, #3666) -------------
    A bubble with the guide's picture in the corner of every screen and a small chat that opens in
