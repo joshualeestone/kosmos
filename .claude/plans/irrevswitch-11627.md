@@ -28,7 +28,9 @@ wording from his design review).
   variable; every workflow that installs a board sets it at the workflow level (test-linux-setup, linux-family-install,
   linux-systemd, mac-first-install-newterm, win-setup-staged and the five windows workflows); engine/linuxboard.js
   carries it into the board's and the nightly systemd unit, and engine/win32board.js into the logon shim, in both cases
-  as the fixed word off when the value is off in any case, never the raw value; the load-profile board sets it. engine/irreversiblehold-default-11627.test.js asserts
+  as the fixed word off when the value is off in any case, never the raw value; the load-profile board sets it; tools/browser-checks.sh exports it for every board it starts from the shell, and
+  tools/test-install.sh exports it so setup.sh carries it into the launchd job (and its fresh-install file list expects
+  irreversible-hold.json). engine/irreversiblehold-default-11627.test.js asserts
   each of those, and server.irreversible-hold-fresh-11627.test.js starts a real board on a fresh root without it and
   reads ON (which also proves nothing writes an earlier-run file before the decision).
 - **Condition 2, the first hold names the switch:** one line under the buttons, "You can turn these questions off in

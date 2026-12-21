@@ -42,8 +42,8 @@ function write(patch, file = FILE) {
 /* kosmos#11627 slice 3 (Splinter's call, 2026-12-21, on the card): ON for a new install, OFF for every install that
    already existed, and OFF on a throwaway board. Settled once, at the board's start, and written, so later starts read
    the file and never decide again. Files any earlier run leaves in the data root mark an install that already existed;
-   none of them present marks a new one. A throwaway board says so with AGENT_WORKFORCE_DRY_RUN=1 (every check board
-   sets it) or KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off. Returns what it did; never throws. */
+   none of them present marks a new one. A throwaway board says so with AGENT_WORKFORCE_DRY_RUN=1 or
+   KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off. Returns what it did; never throws. */
 const EARLIER_RUN = ['ping.json', 'seen-version.json', 'agent-permission-settings.json', 'first-run.json',
   'board-alive.json', 'board-restart-history.json'];
 function settleDefault(opts = {}) {

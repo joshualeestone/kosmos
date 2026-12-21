@@ -90,6 +90,8 @@ export KOSMOS_BC_LOGIN_UNTIL_MS=4102488000000
 export AGENT_WORKFORCE_CREATED_URL=http://127.0.0.1:9/api/created
 export AGENT_WORKFORCE_FEEDBACK_URL=http://127.0.0.1:9/api/feedback
 export AGENT_WORKFORCE_COMMUNITY_URL=http://127.0.0.1:9/
+# kosmos#11627: every board this script starts, from the shell or from a check, settles the irreversible hold off.
+export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off
 export AGENT_WORKFORCE_PERSON_LOCALE=en   # #5050: a test that inherits this env writes no language block, whatever this Mac's language is
 
 log()  { printf '%s\n' "$*"; }

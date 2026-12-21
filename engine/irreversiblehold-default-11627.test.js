@@ -104,4 +104,13 @@ test('#11627 the throwaway-board helpers set the hold default off', () => {
   }
   const prof = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'profile-board-load-4468.js'), 'utf8');
   assert.match(prof, /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off'/, 'the load-profile board does not set it');
+  /* The two shell harnesses that start boards outside a JS check: the variable is exported, not set in one process. */
+  const bc = fs.readFileSync(path.join(__dirname, '..', 'tools', 'browser-checks.sh'), 'utf8');
+  assert.match(bc, /^export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off$/m, 'tools/browser-checks.sh does not export it');
+  const ti = fs.readFileSync(path.join(__dirname, '..', 'tools', 'test-install.sh'), 'utf8');
+  assert.match(ti, /^export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off$/m, 'tools/test-install.sh does not export it');
+  /* Every fresh install now writes the file, so the install gate's list of expected new files must name it (release.sh
+     runs that gate at every cut). */
+  assert.match(ti, /\.\/Kosmos\/community\.json \.\/Kosmos\/irreversible-hold\.json \.\/Kosmos\/ping\.json /,
+    'tools/test-install.sh EXPECTED_ADDS does not list irreversible-hold.json');
 });

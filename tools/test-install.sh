@@ -240,9 +240,11 @@ DATA_PATHS_BEFORE="$(data_paths)"
 # #4350: the board records the setup guide's last outcome on first boot so the
 # existing install ping can report whether setup assistance was seeded or which
 # gate stopped it. That deliberate runtime record is created by guidestate.js.
+# kosmos#11627: the board settles the hold's default once, at its first start, and writes irreversible-hold.json
+# (engine/irreversiblehold-setting.js settleDefault); this sandbox board settles it off. ('i') sorts after community.
 # kosmos#7411: the board records the version it starts on and when (engine/restartline.js atStart), so the
 # restart line can name the agents started before an update. version-start.json ('v') sorts last.
-EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
+EXPECTED_ADDS="$(printf '%s\n' ./Kosmos/.world-confirmed.json ./Kosmos/bin/agent-supervisor.sh ./Kosmos/bin/agy-report-bridge.js ./Kosmos/bin/codex-report-bridge.js ./Kosmos/bin/engine-path ./Kosmos/bin/gemini-report-bridge.js ./Kosmos/bin/grok-report-bridge.js ./Kosmos/board-alive.json ./Kosmos/board-up.json ./Kosmos/community.json ./Kosmos/irreversible-hold.json ./Kosmos/ping.json ./Kosmos/prompter-nudges.json ./Kosmos/setup-guide-state.json ./Kosmos/source-channel ./Kosmos/version-start.json)"
 
 # ⚠️ THE PRODUCT'S DEFAULT PORT, RECORDED BEFORE ANYTHING RUNS, and checked
 # again at the end. Found by Splinter, 2026-08-21: a test run left a board
@@ -378,6 +380,9 @@ export AGENT_WORKFORCE_PERSON_LOCALE=en   # #5050: the harness's boards write no
 # harness starts; the build's smoke test sandboxes both, so does this.
 # tools/test-build-smoke-sandbox.sh audits these exports against the gate.
 export AGENT_WORKFORCE_PROJECTS="$SB/projects" AGENT_WORKFORCE_WORKERS="$SB/workers" AGENT_WORKFORCE_DRY_RUN=1
+# kosmos#11627: setup.sh carries this, as the fixed word off, into the launchd job, so the board launchd starts settles
+# the hold off too (AGENT_WORKFORCE_DRY_RUN does not reach that job).
+export KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off
 # 🛑 kosmos#1651. THE COMMENT ABOVE SAID IT: "the harness never sets TMUX_BIN, so
 # install/kosmos may hand a board the machine's tmux". DRY_RUN makes SENDS no-ops
 # and does nothing to READS, so those boards enumerated the real fleet. Naming a
