@@ -42,6 +42,8 @@ and check the settings file carries the hook only when the switch is on.
   message that mentions a listed command is not held.
 - Other publish and deploy tools are not on the list: changeset or lerna publish, netlify deploy --prod, wrangler
   deploy, firebase deploy. The list is the slice; adding a tool is one line and a test.
+- A $'...' string is read as a plain single-quoted one, and a comment ending in a backslash is joined to the next
+  line (both fail open). stripe is held for any writing verb, local ones such as `stripe samples create` included.
 - A case ... esac branch is not read as a command, and a heredoc body line ending in a backslash is joined to the
   next line before heredocs are found (both rare, both fail open).
 - Scripts inside scripts are read four levels deep. A script piped into a shell from a file (cat x | sh) is not seen.

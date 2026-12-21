@@ -183,6 +183,9 @@ test('#11627 near misses are not held', () => {
     'mail -f ~/mbox',
     "cat <<'---'\nnpm publish\n---",
     'echo $(( (a+1) << n ))',
+    'gh pr comment 5 --body "Run:\ngh pr merge 5\nnpm publish\n"',
+    "git commit -m 'Release notes\n\ngit push origin main happens later'",
+    'gh pr comment 5 --body "use \\`npm publish\\` later and \\`mail x\\`"',
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
@@ -207,6 +210,8 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   assert.equal(seen, 'untouched', 'git was asked about an unknown folder');
   hold.heldBecause('git -C ~/site push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
   assert.equal(seen, path.join(os.homedir(), 'site'), 'git -C ~ was not expanded');
+  hold.heldBecause('cd -P /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  assert.equal(seen, '/work/other', 'cd -P read the option as the folder');
   let dir = null;
   hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');

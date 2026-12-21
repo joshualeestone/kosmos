@@ -39,11 +39,12 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
    Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
 
-/* Four aligned readings of the kept lines, built in one pass:
+/* Four readings of the kept lines, built in one pass (text, masked and unquoted share offsets; own does not):
    text: the code as written (comments and heredoc text bodies taken out);
    masked: quote marks kept, quoted characters blanked to x (for finding heredocs and sh -c outside quotes);
-   unquoted: single-quoted spans blanked to spaces (the shell runs substitutions everywhere else);
-   own: quote marks dropped and separators inside quotes (or escaped by a backslash) turned to spaces. */
+   unquoted: single-quoted spans and backslash escapes blanked to spaces (the shell runs substitutions everywhere else);
+   own: quote marks dropped and separators inside quotes (or escaped by a backslash) turned to spaces, and a line break
+   inside a quote joined with a space, so a multi-line message stays one piece. */
 function shellText(joined) {
   const out = { text: [], masked: [], unquoted: [], own: [] };
   const bodies = [];   // heredocs whose bodies are being read, innermost last: { word, script }
@@ -61,7 +62,7 @@ function shellText(joined) {
       const c = line[i];
       if (q) {
         if (c === '\\' && q === '"' && i + 1 < line.length) {
-          put(c + line[i + 1], 'xx', c + line[i + 1], ' ' + sep(line[i + 1])); i += 1; continue;
+          put(c + line[i + 1], 'xx', '  ', ' ' + sep(line[i + 1])); i += 1; continue;
         }
         if (c === q) { put(c, c, q === "'" ? ' ' : c, ''); q = null; continue; }
         put(c, 'x', q === "'" ? ' ' : c, sep(c));
@@ -72,18 +73,19 @@ function shellText(joined) {
         const m = HEREDOC.exec(line.slice(i));
         if (m) { put(m[0], m[0], m[0], ' '.repeat(m[0].length)); i += m[0].length - 1; continue; }
       }
-      if (c === '\\' && i + 1 < line.length) { put(c + line[i + 1], c + 'x', c + line[i + 1], c + sep(line[i + 1])); i += 1; continue; }
+      if (c === '\\' && i + 1 < line.length) { put(c + line[i + 1], c + 'x', '  ', c + sep(line[i + 1])); i += 1; continue; }
       if (c === "'" || c === '"') { q = c; put(c, c, c === "'" ? ' ' : c, ''); continue; }
       put(c, c, c, c);
     }
-    out.text.push(text); out.masked.push(masked); out.unquoted.push(unquoted); out.own.push(own);
+    out.text.push(text); out.masked.push(masked); out.unquoted.push(unquoted);
+    out.own.push(q ? own + ' ' : own + '\n');
     if (q === null) {
       const words = heredocWords(masked);
       const script = words.length > 0 && SHELL_HEREDOC.test(masked);
       for (let k = words.length - 1; k >= 0; k -= 1) bodies.push({ word: words[k], script });
     }
   }
-  return { text: out.text.join('\n'), masked: out.masked.join('\n'), unquoted: out.unquoted.join('\n'), own: out.own.join('\n') };
+  return { text: out.text.join('\n'), masked: out.masked.join('\n'), unquoted: out.unquoted.join('\n'), own: out.own.join('') };
 }
 
 // A heredoc start: << (or <<-), then its word, plain or quoted (a quoted word may hold spaces).
@@ -261,7 +263,7 @@ function heldBecause(command, cwd, deps = {}) {
       if (p === 'cd') {
         // ~ is the home folder; a folder named by a variable, `cd -` or a bare cd (home) is unknown, and a bare push
         // from an unknown folder is not guessed at.
-        const to = w[1];
+        const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
         if (!to || to === '-' || to.includes('$')) here = to ? null : require('node:os').homedir();
         else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, require('node:os').homedir()));
       } else if (p === 'git') {
