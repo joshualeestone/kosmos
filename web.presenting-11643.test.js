@@ -96,7 +96,12 @@ test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave
   assert.strictEqual(mask('see https://u:p@[::1]evil.corp.com/x'), 'see https://***:***@***/x');
   // The shapes the comment names as not caught stay as they were (a zone id, a one-character bracket).
   assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x', 'a known gap, not a regression: update this and the comment\'s list when fixed');
-  assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x', 'a known gap, not a regression: update when fixed');
+  assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x', 'a known gap, not a regression: update this and the comment\'s list when fixed');
+  // The bracket takes 2 to 45 characters: 45 is masked, 46 is the known gap the comment names.
+  assert.strictEqual(mask('https://u:p@[' + ':'.repeat(45) + ']/x'), 'https://***:***@***/x');
+  assert.strictEqual(mask('https://u:p@[' + ':'.repeat(46) + ']/x'), 'https://u:p@[' + ':'.repeat(46) + ']/x', 'a known gap, not a regression: update this and the comment\'s list when fixed');
+  // The browser check blurs the scan preview through a probe with its class; this holds the builder to that class.
+  assert.ok(PAGE.includes("'<textarea class=\"fr-scanpreview\" id=\"scanprev-'"), 'the first-run scan preview is still built with class fr-scanpreview');
 });
 
 test('#11649: a raw @ in a password hides user, password and the domain after it', () => {
