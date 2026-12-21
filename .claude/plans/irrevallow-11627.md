@@ -16,10 +16,11 @@ answer in its conversation, and the line under the buttons says whether that mes
 
 1. `engine/irreversiblehold-grants.js` (new): `grant(agent, command)` writes a one-shot grant (10 minutes), one file
    per grant named by a hash of agent and command; `take(agent, command)` claims the file by renaming it first, so
-   two hooks cannot both use one grant and no grant is lost to a read-and-write-back. Commands compare after joining
-   `\`-newline and collapsing spaces inside each line; a bare newline still separates two commands.
-   `noteHeld` / `heldFor` / `clearHeld`: the last command held for each agent, kept 30 minutes, for the board to
-   show; an answer clears it.
+   two hooks cannot both use one grant and no grant is lost to a read-and-write-back. Commands compare as exact text
+   after dropping `\`-newline (as the shell does) and trimming the ends. `noteHeld` / `heldFor` / `clearHeld`: the
+   last command held for each agent, one file per agent, kept 30 minutes, for the board to show; an answer clears it.
+   Everything is filed under the agent's store key, so the hook (which knows its token's name) and the board (which
+   knows the session name) meet on the same files; the hook refuses when two names share one key.
 2. `engine/kosmos-irreversible-hold.js`: on a held command, first ask for a grant (`deps.allowOnce`), then note the
    hold (`deps.onHeld`). The agent is the one the hook's own `KOSMOS_AGENT_TOKEN` resolves to
    (`sendertoken.resolveName`); no token, no match, or a key two names share means no agent, so no grant is used and

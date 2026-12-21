@@ -77,11 +77,15 @@ test('#11627 only the command held for that agent now can be allowed', async () 
   assert.equal((await allow(PAGE, { agent: 'Ivy', command: 'npm publish' })).status, 409, 'another command was allowed');
   assert.equal((await allow(PAGE, { agent: 'Nobody', command: PUSH })).status, 409, 'an agent with nothing held was allowed');
   assert.equal(grants.take('Ivy', 'npm publish'), false);
-  assert.equal((await allow(PAGE, { agent: 'Ivy', command: '  git push   origin main ' })).status, 200, 'CONTROL: the held command, spaced differently');
+  assert.equal((await allow(PAGE, { agent: 'Ivy', command: 'git push  origin main' })).status, 409, 'a differently spaced command was allowed');
+  assert.equal((await allow(PAGE, { agent: 'Ivy', command: ' git push origin main ' })).status, 200, 'CONTROL: the held command, padded');
 });
 
 test('#11627 a malformed request is refused', async () => {
   assert.equal((await allow(PAGE, 'nope')).status, 400);
   assert.equal((await allow(PAGE, { agent: 'Leo' })).status, 400);
   assert.equal((await allow(PAGE, { command: PUSH })).status, 400);
+  grants.noteHeld('Leo', PUSH);
+  assert.equal((await allow(PAGE, { agent: 'Leo', command: PUSH, answer: 'No' })).status, 400, 'a misspelt no fell through to allow');
+  assert.equal(grants.take('Leo', PUSH), false);
 });

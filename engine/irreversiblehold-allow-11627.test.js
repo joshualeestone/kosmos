@@ -29,7 +29,8 @@ test('#11627 a grant lets exactly that command through for that agent, once', ()
   assert.equal(grants.grant('Leo', PUSH, { dir: f, now: 1000 }).ok, true);
   assert.equal(grants.take('Mona', PUSH, { dir: f, now: 2000 }), false, 'another agent used the grant');
   assert.equal(grants.take('Leo', 'git push origin master', { dir: f, now: 2000 }), false, 'another command used the grant');
-  assert.equal(grants.take('Leo', '  git   push origin \\\nmain ', { dir: f, now: 2000 }), true, 'the same command, spaced differently, did not match');
+  assert.equal(grants.take('Leo', 'git push  origin main', { dir: f, now: 2000 }), false, 'a different spacing matched (spaces can be inside quotes)');
+  assert.equal(grants.take('Leo', '  git push origin \\\nmain ', { dir: f, now: 2000 }), true, 'the same command, continued on a second line and padded, did not match');
   assert.equal(grants.take('Leo', PUSH, { dir: f, now: 3000 }), false, 'the grant was used twice');
 });
 
@@ -88,13 +89,13 @@ test('#11627 the real hook finds its own agent from its Kosmos token and uses th
 });
 
 test('#11627 a held command is remembered for that agent for half an hour, newest only', () => {
-  const heldFile = file();
-  grants.noteHeld('Leo', 'npm publish', { heldFile, now: 0 });
-  grants.noteHeld('Leo', PUSH, { heldFile, now: 1000 });
-  assert.deepEqual(grants.heldFor('Leo', { heldFile, now: 2000 }), { command: PUSH, at: 1000 });
-  assert.equal(grants.heldFor('Mona', { heldFile, now: 2000 }), null);
-  assert.equal(grants.heldFor('Leo', { heldFile, now: 1000 + grants.HELD_TTL_MS + 1 }), null, 'an old hold still showed');
-  assert.equal(grants.heldFor('__proto__', { heldFile, now: 2000 }), null);
+  const heldDir = file();
+  grants.noteHeld('Leo', 'npm publish', { heldDir, now: 0 });
+  grants.noteHeld('Leo', PUSH, { heldDir, now: 1000 });
+  assert.deepEqual(grants.heldFor('Leo', { heldDir, now: 2000 }), { command: PUSH, at: 1000 });
+  assert.equal(grants.heldFor('Mona', { heldDir, now: 2000 }), null);
+  assert.equal(grants.heldFor('Leo', { heldDir, now: 1000 + grants.HELD_TTL_MS + 1 }), null, 'an old hold still showed');
+  assert.equal(grants.heldFor('__proto__', { heldDir, now: 2000 }), null);
 });
 
 test('#11627 the hook notes a command only when it holds it', () => {
@@ -116,19 +117,19 @@ test('#11627 the real hook records what it held for its own agent', () => {
 });
 
 test('#11627 an answer forgets the held command, but only that command', () => {
-  const heldFile = file(); const f = file();
-  grants.noteHeld('Leo', PUSH, { heldFile });
-  grants.clearHeld('Leo', 'npm publish', { heldFile });
-  assert.equal(grants.heldFor('Leo', { heldFile }).command, PUSH, 'another command cleared it');
-  grants.grant('Leo', PUSH, { dir: f, heldFile });
-  assert.equal(grants.heldFor('Leo', { heldFile }), null, 'a grant left the box up');
+  const heldDir = file(); const f = file();
+  grants.noteHeld('Leo', PUSH, { heldDir });
+  grants.clearHeld('Leo', 'npm publish', { heldDir });
+  assert.equal(grants.heldFor('Leo', { heldDir }).command, PUSH, 'another command cleared it');
+  grants.grant('Leo', PUSH, { dir: f, heldDir });
+  assert.equal(grants.heldFor('Leo', { heldDir }), null, 'a grant left the box up');
 });
 
 test('#11627 a newline still separates two commands', () => {
   const f = file();
   grants.grant('Leo', 'echo a\nnpm publish', { dir: f, now: 0 });
   assert.equal(grants.take('Leo', 'echo a npm publish', { dir: f, now: 1 }), false, 'two commands matched one');
-  assert.equal(grants.take('Leo', 'echo   a \n npm publish', { dir: f, now: 1 }), true, 'CONTROL: the same two lines, spaced differently');
+  assert.equal(grants.take('Leo', 'echo a\r\nnpm publish', { dir: f, now: 1 }), true, 'CONTROL: the same two lines');
 });
 
 test('#11627 two hooks racing for one grant: only one gets it', () => {
@@ -136,4 +137,14 @@ test('#11627 two hooks racing for one grant: only one gets it', () => {
   grants.grant('Leo', PUSH, { dir: f, now: 0 });
   const got = [grants.take('Leo', PUSH, { dir: f, now: 1 }), grants.take('Leo', PUSH, { dir: f, now: 1 })];
   assert.deepEqual(got, [true, false]);
+});
+
+test('#11627 the hook (token name) and the board (session name) meet on one key', () => {
+  const f = file(); const heldDir = file();
+  grants.noteHeld('Sam Doe', PUSH, { heldDir });
+  assert.equal(grants.heldFor('sam doe', { heldDir }).command, PUSH, 'the board did not see what the hook held');
+  grants.grant('sam doe', PUSH, { dir: f, heldDir });
+  assert.equal(grants.take('Sam Doe', PUSH, { dir: f }), true, 'the hook did not find the board\'s grant');
+  assert.equal(grants.take('Sam Doe', PUSH, { dir: f }), false, 'CONTROL: once only');
+  assert.equal(grants.grant('***', PUSH, { dir: f }).ok, false, 'a name with no key was granted');
 });
