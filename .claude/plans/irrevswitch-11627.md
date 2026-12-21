@@ -38,6 +38,10 @@ wording from his design review).
 
 ## Residuals
 
+- An uninstall keeps irreversible-hold.json (setup.sh's sweep does not list it), so a reinstall keeps the person's last
+  choice rather than settling again. Decided: the switch is the person's setting, not a remembered first-run answer,
+  and the sweep keeps ping.json too, so a reinstall would read as an earlier install and settle off anyway.
+
 - If the one-time write fails on a new install's first start, the board says so in its log and writes the same decision
   again once a minute, ten times, while the file is still missing (retryDefault). If every try fails in that run, the
   next start finds this run's own files and settles it off: the failure that would cause it (a data folder Kosmos
