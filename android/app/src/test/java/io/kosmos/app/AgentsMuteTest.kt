@@ -121,6 +121,15 @@ class AgentsMuteTest {
         assertEquals("cleo's save must keep dana's note", "dana", s.muteNote?.session)
     }
 
+    // A 200 whose list does not hold the level asked for: the row takes the saved level, held, and a note says so.
+    @Test fun aSavedListThatDisagreesShowsTheSavedLevel() {
+        val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
+        val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved(), now = 2_500L)
+        assertFalse("the row shows what was saved", s.feed.agents.first { it.session == "dana" }.muted)
+        assertFalse("held at the saved level", Agents.isMuted(s, "dana"))
+        assertEquals("That agent could not be muted. Try again in a moment.", s.muteNote?.words)
+    }
+
     @Test fun aSaveTheRowTakesAndOnlyThatRow() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = saved("dana"), now = 2_500L)
@@ -166,7 +175,7 @@ class AgentsMuteTest {
         assertTrue(Agents.isMuted(agrees, "dana"))
     }
 
-    // The list moved to another Mac, and the same name is saving there: the old answer must not end that save.
+    // The list moved to another Mac: an answer for the old Mac changes nothing.
     @Test fun anAnswerForAListNoLongerShownChangesNothing() {
         val pressed = Agents.muteStarted(listed(), "dana", want = true, now = 2_000L)!!
         val other = pressed.copy(listMac = "https://other.kosmosplus.com/")
