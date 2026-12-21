@@ -35842,11 +35842,10 @@ function nameCheckFleet(platform = process.platform) {
   return [...named].map(([handle, shown]) => ({ handle, shown }));
 }
 
-function start(port = PORT) {
-  snapshotWorlds();   // #5247: the worlds the gate may accept, as of now
+function settleIrreversibleHoldDefault() {
   /* kosmos#11627 slice 3: the hold's default, settled once and written before any agent's settings file is (on for a new
      install, off for one that already existed or a throwaway board; engine/irreversiblehold-setting.js settleDefault).
-     Keep it FIRST: anything above it that writes an EARLIER_RUN file would make every new install read as old
+     start() calls it first: anything before it that wrote an EARLIER_RUN file would make every new install read as old
      (server.irreversible-hold-fresh-11627.test.js fails if that happens). */
   try {
     const s = require('./engine/irreversiblehold-setting').settleDefault();
@@ -35864,6 +35863,11 @@ function start(port = PORT) {
       });
     }
   } catch { /* the switch then reads off, as before */ }
+}
+
+function start(port = PORT) {
+  snapshotWorlds();   // #5247: the worlds the gate may accept, as of now
+  settleIrreversibleHoldDefault();   // kosmos#11627: keep it FIRST (see the function)
   /* #5254: cached first pages whose PDF, project or agent is gone are removed now and hourly (engine/filepreview.js). */
   try { filepreview.sweep(); } catch { /* best effort */ }
   setInterval(() => { try { filepreview.sweep(); } catch { /* best effort */ } }, 60 * 60 * 1000).unref();
