@@ -25,8 +25,8 @@ enum Talk {
         case notSent                // the chat refused the send (its reason is under the box); no countdown until asked
     }
 
-    // Whether the person has said anything since the microphone opened: the box differs from what was in it then (a
-    // draft already in the box is never sent as if spoken).
+    // Whether the person has said anything since the microphone opened: the box differs from what was in it then. A draft
+    // already in the box never starts a send by itself; once words are added, it goes with them, as it would by hand.
     static func added(box: String, start: String) -> Bool {
         let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
         return !now.isEmpty && now != start.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,8 +42,15 @@ enum Talk {
         return left > 0 ? Int(left.rounded(.up)) : 0
     }
 
-    // One chat row, as much of it as Talk needs. `asking`: a permission prompt not answered yet (read from the row
-    // itself, never from the agent's state, which can arrive later). `buttons`: the phone draws its answer buttons.
+    // Review 2: whether a permission row is still waiting for its answer, as the chat decides it (Board.liveChoices and
+    // Board.askingNow): the newest question or permission row, and either its buttons are live (the Mac serves them only
+    // while its menu is open) or the agent's own state is a wait on the person. Answered, both go, so this turns false.
+    static func asking(permission: Bool, newestAsk: Bool, liveButtons: Bool, agentWaiting: Bool) -> Bool {
+        permission && newestAsk && (liveButtons || agentWaiting)
+    }
+
+    // One chat row, as much of it as Talk needs. `asking`: a permission prompt not answered yet (Talk.asking).
+    // `buttons`: the phone draws its answer buttons.
     struct Row: Equatable {
         let id: String
         let fromAgent: Bool

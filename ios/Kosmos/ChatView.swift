@@ -1985,7 +1985,7 @@ struct ChatView: View {
         // composer being left).
         .onDisappear { talk.end(); dictation.reset(); emojiOpen = false }   // kosmos#11644: Talk first, it drives the dictation
         .onChange(of: dictation.busy) { busy in talk.dictationChanged(busy: busy, refusal: ComposerExtras.micLine(dictation.state)) }
-        .onChange(of: thread?.rows) { _ in if talk.on { talk.rowsChanged(talkRows) } }
+        .onChange(of: talk.on ? talkRows : []) { now in if talk.on { talk.rowsChanged(now) } }   // rows, buttons, the agent's state; only while on
         .onDisappear { trayOpen = false }
         .onChange(of: draftText) { [was = draftText] now in
             phoneWarned = nil
@@ -2246,18 +2246,20 @@ struct ChatView: View {
 
     // kosmos#7346 review: with no arrow to grey out, a Send that cannot go says why (the note line announces itself
     // to VoiceOver) until the box changes.
-    // kosmos#11644: Talk mode's rows, and its start and end. A permission still asking is answered by a tap only, so it
-    // is read from the row itself (the Mac's permission reading, or a permission row, not yet reported, and the newest
-    // question or permission), never from the agent's state, which can arrive after the row (review 1). `buttons`: the
-    // chat draws its answer buttons for it (Board.liveChoices), so the spoken line says tap; otherwise the computer.
+    // kosmos#11644: Talk mode's rows, and its start and end. A permission still waiting is answered by a tap only
+    // (Talk.asking, the chat's own rule: newest ask row, live buttons or the agent waiting on the person). Recomputed when
+    // the agent's state changes too (the onChange below watches this, not only the rows), since awaitingApproval and the
+    // buttons can arrive after the row (review 2). `buttons`: the spoken line says tap only where the phone has them.
     private var talkRows: [Talk.Row] {
         let rows = thread?.rows ?? []
         let newestAsk = rows.last(where: { $0.wayThrough == .question || $0.wayThrough == .permission })?.id
-        let buttons = thread.map { Board.liveChoices($0) != nil } ?? false
+        let live = thread.map { Board.liveChoices($0) != nil } ?? false
+        let waiting = Board.waitsOnAnswer(shown)
         return rows.map { row in
-            let permission = row.wayThrough == .permission || (row.wayThrough == .question && (row.permission != nil || shown.awaitingApproval))
-            let asking = permission && !row.reported && row.id == newestAsk
-            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking, buttons: asking && buttons)
+            let permission = row.wayThrough == .permission
+                || (row.wayThrough == .question && (row.permission != nil || row.denyOnly != nil || shown.awaitingApproval))
+            let asking = Talk.asking(permission: permission && !row.reported, newestAsk: row.id == newestAsk, liveButtons: live, agentWaiting: waiting)
+            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking, buttons: asking && live)
         }
     }
     private func toggleTalk() {
