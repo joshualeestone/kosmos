@@ -2743,7 +2743,7 @@ const TASK_MESSAGE_USAGE = 'Usage: kosmos task message [--no-reply] <project-id>
 /* kosmos#11297, as install/kosmos _take_files: --file for a task message, read as a reply's and a post's are (takeFileArg). */
 const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 /* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
-const TASK_MSG_STDIN_HOW = 'kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] --stdin';
+const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
 /* kosmos#11294, as install/kosmos _take_stdin_flag: `--stdin` before `--`, wherever it sits among the options, reads the words
    from standard input, as post, msg and reply do (#2909); past `--` it is a word. Returns { fromStdin, rest }. */
 /* kosmos#11665, as install/kosmos _take_no_reply_flag: `--no-reply` before `--`, wherever it sits among a task message's

@@ -220,7 +220,7 @@ test('#11294 review 1: no message at all is the usage error and names --stdin, t
     for (const argv of [['task', 'message', projectId, 'x'], ['task', 'message', projectId], ['task', 'message']]) {
       const r = await run(argv, token('mara'));
       assert.equal(r.code, 2, label + ' ' + argv.join(' ') + ': ' + r.text);
-      assert.match(r.text, /Usage: kosmos task message <project-id> <task-number> \[--to <agent> \.\.\.\] \[--file <path> \.\.\.\] \[--stdin\]/, label + ' ' + argv.join(' ') + ': ' + r.text);
+      assert.match(r.text, /Usage: kosmos task message \[--no-reply\] <project-id> <task-number> \[--to <agent> \.\.\.\] \[--file <path> \.\.\.\] \[--stdin\]/, label + ' ' + argv.join(' ') + ': ' + r.text);
       assert.match(r.text, /is read only with --stdin: kosmos task message/, label + ' ' + argv.join(' ') + ': ' + r.text);
     }
   }
