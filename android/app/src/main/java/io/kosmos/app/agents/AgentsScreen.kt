@@ -211,17 +211,19 @@ private fun AgentList(
     Column(Modifier.fillMaxSize()) {
         // kosmos#11485: a save that did not do what was asked, named by agent, pinned above the list so it is in sight
         // wherever the list is scrolled; a tap puts it away, and it clears itself once the list shows what was asked.
-        if (muteNote != null) {
-            Text(
-                muteNote, color = p.primary, fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                    .heightIn(min = 48.dp)
-                    .background(p.banner, RoundedCornerShape(10.dp))
-                    .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismissMuteNote)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .wrapContentHeight(Alignment.CenterVertically),
-            )
+        // The live region is the box, composed whether or not a note shows, so the note arrives as a change inside it.
+        Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            if (muteNote != null) {
+                Text(
+                    muteNote, color = p.primary, fontSize = 13.sp,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                        .heightIn(min = 48.dp)
+                        .background(p.banner, RoundedCornerShape(10.dp))
+                        .clickable(onClickLabel = "Dismiss", role = Role.Button, onClick = onDismissMuteNote)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .wrapContentHeight(Alignment.CenterVertically),
+                )
+            }
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             // Above the list, as the iPhone's first section (AgentsView.list). The host offers it only over a current list.

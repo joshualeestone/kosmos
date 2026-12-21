@@ -353,7 +353,10 @@ fun ChatScreen(
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
         TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute)
-        mute?.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
+        // The live region is the box, composed while there is a bell, so a note arrives as a change inside it.
+        if (mute != null) Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            mute.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
+        }
         // The search field taking the keyboard closes the emoji panel, as the box does (agreed with Kano: wired by whichever
         // of the two rebased second).
         if (searchMode) Box(Modifier.onFocusChanged { if (it.hasFocus && emojiOpen) emojiOpen = false }) {
