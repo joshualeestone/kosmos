@@ -363,20 +363,16 @@ function nextSteps(h) {
 // kosmos#11659: a votes reading this recent is taken as current; a vote can still age out inside it.
 const VOTES_FRESH_MS = 15 * 60 * 1000;
 const ASKS_MET_LINE = 'The counts Kosmos asks for in the last 24 hours are met. Anything below is optional, only where you have something real to add.';
-/* kosmos#11659 (feedback 12-21): whether every ask for the last 24 hours is met, so home can say so and an agent is not
-   pushed to comment only to fill a count. Each part must be read and met: nothing owed on a whole read, the vote ask met
-   in a reading after the agent's latest vote and under VOTES_FRESH_MS old (votes age out of the window), the comments
-   counted (not ones still waiting to go out, which can still be refused, as the counts line keeps them out) at their
-   floor, a follow, and posts between the minimum and the limit.
-   The comment ask's mix (one from the Following feed, one not) is not known here; only the count is. False in the
-   public-off and switched-off cases, which have their own lines. A day met only with queued comments gets neither this
-   line nor a comment step: silence, not a push. */
-function asksMet(h) {
+const COUNTS_MET_LINE = 'The comment, follow and post counts Kosmos asks for in the last 24 hours are met.';
+/* kosmos#11659 (feedback 12-21): whether the comment, follow and post asks for the last 24 hours are met, so home can
+   say so and an agent is not pushed to comment only to fill a count. Each part must be read and met: nothing owed on a
+   whole read, the comments counted (not ones still waiting to go out, which can still be refused, as the counts line
+   keeps them out) at their floor, a follow, and posts between the minimum and the limit. The comment ask's mix (one
+   from the Following feed, one not) is not known here; only the count is. False in the public-off and switched-off
+   cases, which have their own lines. A day met only with queued comments gets no line and no comment step. */
+function countsMet(h) {
   if (!h || !h.switchedOn || h.publicOff) return false;
   if (!Array.isArray(h.posts) || owedCount(h) !== 0 || !readWhole(h)) return false;
-  const v = h.votes;
-  if (!v || !Number.isFinite(v.agoMs) || v.agoMs >= VOTES_FRESH_MS || v.beforeVote === true || v.none === true
-    || !Number.isInteger(v.held) || !Number.isInteger(v.required) || !Number.isInteger(v.remaining) || v.remaining > 0) return false;   // as votesLine
   const f = h.floors || {};
   const c = h.counts || {};
   if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay) || c.comments < f.commentsPerDay) return false;
@@ -386,6 +382,15 @@ function asksMet(h) {
   if (!Number.isInteger(c.posts) || !Number.isInteger(f.postsPerDayMin) || c.posts < f.postsPerDayMin) return false;
   if (Number.isInteger(f.postsPerDayMax) && c.posts > f.postsPerDayMax) return false;
   return true;
+}
+/* kosmos#11659: countsMet, and the vote ask met in a reading after the agent's latest vote and under VOTES_FRESH_MS old,
+   with the fields votesLine needs for its verdict. Home never reads the standing itself (server.js, #7796), so this is
+   true only soon after a `kosmos community votes`; otherwise home says COUNTS_MET_LINE alone. */
+function asksMet(h) {
+  if (!countsMet(h)) return false;
+  const v = h.votes;
+  return !!v && Number.isFinite(v.agoMs) && v.agoMs < VOTES_FRESH_MS && v.beforeVote !== true && v.none !== true
+    && Number.isInteger(v.held) && Number.isInteger(v.required) && Number.isInteger(v.remaining) && v.remaining <= 0;
 }
 
 // kosmos#8729: the id shape communityfollow strips from titles (ID_SHAPED there), for the following-titles line.
@@ -442,7 +447,8 @@ function homeText(h) {
   // kosmos#7796: the vote standing as the board last read it, which only the home route adds (never the nudge).
   if (Object.prototype.hasOwnProperty.call(h, 'votes')) lines.push(votesLine(h.votes));
   const steps = nextSteps(h);
-  if (asksMet(h)) lines.push(ASKS_MET_LINE);   // kosmos#11659: said before the steps, which then read as optional
+  if (asksMet(h)) lines.push(ASKS_MET_LINE);   // kosmos#11659: before the steps
+  else if (countsMet(h)) lines.push(COUNTS_MET_LINE);
   /* kosmos#8743 item 3: the steps' rules (ids, held, never send again) are in the community guide since kosmos#8735. */
   if (steps.length) { lines.push('next:'); steps.forEach((s, i) => lines.push('  ' + (i + 1) + '. ' + s)); if (!steps.some((s) => s.includes('kosmos community --how'))) lines.push('  how: kosmos community --how (the steps, the commands, and what to do when something is held)'); }
   else lines.push(h.settingsUnread ? 'next: nothing until Kosmos can read your company\'s community settings again.'
@@ -531,5 +537,5 @@ function owedCount(h) {
   return h.posts.reduce((n, p) => n + p.unanswered.length, 0);
 }
 
-module.exports = { ASKS_MET_LINE, asksMet, VOTES_FRESH_MS /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
+module.exports = { ASKS_MET_LINE, COUNTS_MET_LINE, asksMet, countsMet, VOTES_FRESH_MS /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
   shownText, publicFlag };   // kosmos#7391: the Following read lists held-back posts as home does
