@@ -1849,9 +1849,10 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   /* kosmos#6721: the phone header row is meant to be empty under the Kosmos+ bar; Reconnecting would add a line there. The
      phone still gets the rule that matters: the full card only after two unanswered polls. */
   html.kremote .apphead .hdr-reconnect { display: none; }
-  /* kosmos#11643: the Presenting mark opens the account menu, which this layout hides, so it goes too; kosmos#11654: the
-     phone shows the sign beside it instead, which only says Presenting is on (rule under .presenting-mark). */
+  /* kosmos#11643: the Presenting mark opens the account menu, which this layout hides, so it goes too; kosmos#11654: in
+     the same layout, and only there, the sign beside it says Presenting is on instead (its look is under .presenting-mark). */
   html.kremote .apphead .presenting-mark { display: none; }
+  html.kremote body.presenting .apphead .presenting-sign { display: inline-block; }
   /* With those gone the header row holds only notices and, while Presenting is on, its sign; on a quiet board it is
      empty: no gap, no padding, no rule, so the Kosmos+ bar (on the page's own ground, kosmos#9608) is the whole header. */
   html.kremote .apphead { border-bottom: 0; }
@@ -4476,11 +4477,10 @@ body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, 
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* A finger's 44px: the mark is 27px tall, so its press area reaches past it (the #5206 way). */
 .presenting-mark::after { content: ''; position: absolute; inset: -9px -2px; }
-/* kosmos#11654: the phone remote hides the mark (its menu is hidden there), so it shows this sign instead: the mark's red
-   and shape, nothing to press, and only while Presenting is on. */
+/* kosmos#11654: the sign the phone remote shows where it hides the mark: the mark's red and shape, nothing to press. Hidden
+   here; shown by the phone layout's rule beside the one that hides the mark, so exactly one of the two shows. */
 .presenting-sign { display: none; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px;
   background: #b4441f; color: #fff; align-self: center; margin: 6px 8px 6px 0; }
-html.kremote body.presenting .apphead .presenting-sign { display: inline-block; }
 /* 🛑 A SWITCH HAS THREE STATES AND ONLY TWO OF THEM ARE POSITIONS. On, off,
    and NOT YET READ -- and every switch on this screen was born in the OFF
    position and corrected once its fetch answered. On a first paint where that
