@@ -6,10 +6,12 @@
  * loaded from disk, no board: fetch is a small stand-in answering as /api/org/handovers does, and every press is a real
  * click, at a computer's width and a phone's, in Chromium and WebKit:
  *  - a computer with no admin key for the company, and one with a key and nothing waiting, show nothing;
- *  - a waiting hand-over names both people, every agent, when it started, and one Approve;
+ *  - a waiting hand-over, in its own box, names both people, every agent in plain text, when it started, and one
+ *    Approve hand-over;
  *  - Approve sends back exactly the entry shown, once: while it is out every Approve is off and says so;
- *  - an approval's answer is said and keeps the focus, and the list is read again (the approved one goes);
- *  - a refusal is said and the hand-over stays, Approve on again; a failed read is said;
+ *  - an approval's answer names the hand-over, keeps the focus, and the list is read again (the approved one goes);
+ *    with nothing left waiting the heading goes and the answer stands alone; the next minute's read clears it;
+ *  - a refusal is said and the hand-over stays, Approve on again; a failed read is said, and the next good read clears it;
  *  - a phone has no sideways scroll, and the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-handover-approve-8710.js
@@ -27,7 +29,7 @@ const say = (ok, label, extra) => { console.log((ok ? 'PASS  ' : 'FAIL  ') + lab
 
 /* In the page: the board's route, from window.__b. A POST can be held until window.__b.release() is called. */
 function standIn() {
-  const b = window.__b = { key: true, list: [], error: null, posts: [], gets: 0, answer: { ok: true, because: 'Approved. The leaving person\'s computer packs those agents next.' }, hold: false, release: null };
+  const b = window.__b = { key: true, list: [], error: null, posts: [], gets: 0, answer: { ok: true, because: 'The leaving person\'s computer packs those agents next.' }, hold: false, release: null };
   window.setInterval = () => 0;
   window.fetch = async (url, init) => {
     const answer = (j, status = 200) => ({ ok: status < 400, status, json: async () => JSON.parse(JSON.stringify(j)) });
@@ -81,8 +83,11 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     const text = await box.innerText();
     say(/a\.rivera@meridian\.example\.gov is leaving\. Their 3 agents move to r\.ortiz@meridian\.example\.gov:/.test(text), `${tag} it names both people and how many agents`, JSON.stringify(text.slice(0, 300)));
     say(text.includes('notes, helper, grants-clerk'), `${tag} every agent is named, in order`);
+    say(await page.locator('#plus-org-handovers code').count() === 0, `${tag} agent names are plain text, not the code font`);
+    say(await page.evaluate(() => getComputedStyle(document.getElementById('plus-org-handovers')).borderTopStyle === 'solid'), `${tag} the hand-overs sit in their own box`);
     say(/Started \S/.test(text), `${tag} it says when it started`);
-    say(await page.locator('#plus-org-handovers-list button').count() === 1, `${tag} one Approve`);
+    const labels = await page.locator('#plus-org-handovers-list button').allInnerTexts();
+    say(labels.length === 1 && labels[0] === 'Approve hand-over', `${tag} one Approve hand-over`, JSON.stringify(labels));
     await pic('waiting');
 
     // Approve, held: every Approve is off while it is out.
@@ -98,7 +103,8 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     const posts = await page.evaluate(() => window.__b.posts);
     say(posts.length === 1, `${tag} one approval was sent`, JSON.stringify(posts));
     say(JSON.stringify(posts[0]) === JSON.stringify({ approve: { id: 'ho-1', from: 'acct-a', to: 'acct-b', agents: ['notes', 'helper', 'grants-clerk'] } }), `${tag} it sends back exactly the entry shown`, JSON.stringify(posts[0]));
-    say((await page.locator('#plus-org-handovers-msg').innerText()) === 'Approved. The leaving person\'s computer packs those agents next.', `${tag} the answer is said`);
+    const said = await page.locator('#plus-org-handovers-msg').innerText();
+    say(said === 'Approved: a.rivera@meridian.example.gov\'s 3 agents to r.ortiz@meridian.example.gov. The leaving person\'s computer packs those agents next.', `${tag} the answer names the hand-over`, JSON.stringify(said));
     say(await page.evaluate(() => document.activeElement && document.activeElement.id === 'plus-org-handovers-msg'), `${tag} the answer keeps the focus`);
     const left = await page.locator('#plus-org-handovers-list li').allInnerTexts();
     say(left.length === 1 && left[0].includes('d.cho@'), `${tag} the list is read again and the approved one is gone`, JSON.stringify(left));
@@ -112,10 +118,23 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     say(!(await page.locator('#plus-org-handovers-list button').first().isDisabled()), `${tag} Approve is on again after a refusal`);
     await pic('refused');
 
-    // A failed read is said.
-    await page.evaluate(() => { PLUS_HO.said = ''; window.__b.error = 'Kosmos+ could not be asked which hand-overs are waiting. Try again in a moment.'; });
+    // The next minute's read clears an approval's answer.
     await board({});
+    say((await page.locator('#plus-org-handovers-msg').innerText()) === '', `${tag} the next minute's read clears the last answer`);
+
+    // A failed read is said, and the next good read clears it.
+    await board({ error: 'Kosmos+ could not be asked which hand-overs are waiting. Try again in a moment.' });
     say(/could not be asked/.test(await page.locator('#plus-org-handovers-msg').innerText()), `${tag} a failed read is said`);
+    await board({ error: null });
+    say((await page.locator('#plus-org-handovers-msg').innerText()) === '', `${tag} the next good read clears a failed read's line`);
+
+    // The last one approved: nothing waits, so the heading and help go and the answer stands alone.
+    await page.evaluate(() => { window.__b.answer = { ok: true, because: 'The leaving person\'s computer packs those agents next.' }; });
+    await page.locator('#plus-org-handovers-list button').first().click();
+    await page.waitForFunction(() => !PLUS_HO.busy && /^Approved: d\.cho@/.test(document.getElementById('plus-org-handovers-msg').textContent));
+    say(await box.isVisible(), `${tag} the answer stays up after the last one goes`);
+    say(!(await page.locator('#plus-org-handovers-head').isVisible()), `${tag} with nothing waiting the heading goes`);
+    await pic('approved-last');
 
     say(errs.length === 0, `${tag} the page threw nothing`, errs.join(' | '));
     await browser.close();

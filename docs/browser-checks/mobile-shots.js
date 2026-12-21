@@ -192,7 +192,7 @@ const HOLDUNTIL_7184 = { task: 'Supplier order', at: 'Courier booking' };   // k
 async function handoverShot(page, approve) {
   let list = [{ id: 'ho-1', from: 'acct-a', to: 'acct-b', fromEmail: 'a.rivera@example.com', toEmail: 'r.ortiz@example.com', agents: ['notes', 'helper', 'grants-clerk'], createdAt: 1797000000 }];
   await page.route((u) => new URL(u).pathname === '/api/org/handovers', (r) => {
-    if (r.request().method() === 'POST') { list = []; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, because: 'Approved. The leaving person\'s computer packs those agents next.' }) }).catch(() => {}); }
+    if (r.request().method() === 'POST') { list = []; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, because: 'The leaving person\'s computer packs those agents next.' }) }).catch(() => {}); }
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ key: true, list }) }).catch(() => {});
   });
   await orgConnected(page, true); await at(page, '?tab=settings&sec=plus');
