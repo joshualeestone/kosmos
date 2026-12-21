@@ -145,6 +145,10 @@ class BoardDownloadLogicTest {
         assertEquals(io.kosmos.app.board.ChatFiles.noAppLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.noAppLine))
         assertEquals("the chat's tap-again line is not said", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine))
         assertEquals(BoardDownload.failedLine, BoardDownload.failedSaid(null))
+        assertEquals("arrived off screen", BoardDownload.backgroundLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = true, onScreen = false))
+        assertEquals("not fetched, off screen", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = false, onScreen = false))
+        assertEquals("fetched, on screen, then failed", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = true, onScreen = true))
+        assertEquals("no app wins", io.kosmos.app.board.ChatFiles.noAppLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.noAppLine, fetched = true, onScreen = false))
     }
 
     /** The routes fetched here and the routes deliberately not fetched are, together, exactly the routes server.js keys
