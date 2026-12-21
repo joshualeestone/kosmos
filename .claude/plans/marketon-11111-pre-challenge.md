@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketon-11111
-diff_hash: 2c351409be617644bc7407d4f6e383022e6aabea26bcbe3656d9554cdcd746c0
+diff_hash: f197e824375945d2e1d40ce34ed7d2fd6e63b42c3cab74228d831e121cd677f1
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T00:40:53Z
+timestamp: 2026-12-21T01:34:37Z
 iterations: 11
 converged: true
 ---
@@ -53,6 +53,8 @@ The merge gate is not part of the review: Splinter (16:22) ruled that #11111 mer
 
 
 **Rebased 2026-12-20 onto main efa3c2e560** (160 commits on), every commit unchanged (git range-diff: only one hunk header in docs/browser-checks/README.md moved). Validation on 8bbf14cd28: 5,845 tests, 5,831 pass, 0 fail. Earlier validation runs were on the older base.
+
+**Re-stamped 19:36:** the hash above is now taken as the PR's hook takes it, leaving out this file by the PR branch's name (marketon-11111). The earlier stamp was taken in a worktree on another branch name, so it counted this file; the code is unchanged.
 
 ### Per-Iteration Breakdown
 
