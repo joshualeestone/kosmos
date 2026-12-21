@@ -76,6 +76,7 @@ function read() {
     conn: (document.getElementById('fr-conn-code') ? getComputedStyle(document.getElementById('fr-conn-code')).filter : 'absent'),
     whole: (document.getElementById('fedinv-whole') ? getComputedStyle(document.getElementById('fedinv-whole')).filter : 'absent'),
     scan: getComputedStyle(q('scan')).filter,
+    restore: getComputedStyle(document.getElementById('plus-restore-code')).filter,
     gem: ['acct-gemini-sub-paste', 'fr-gemini-sub-paste'].map((id) => (document.getElementById(id) ? getComputedStyle(document.getElementById(id)).filter : 'absent')).join(' '),
     dots: getComputedStyle(q('key')).webkitTextSecurity,
     mail: getComputedStyle(q('mail')).filter,
@@ -119,6 +120,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(/^blur\S* blur/.test(on.gem), tag + ' both Gemini sign-in code paste fields are blurred (kosmos#11652)', on.gem);
     say(/blur/.test(on.whole), tag + ' the whole invitation (shown only when copying is refused) has the blur rule, as its code does (kosmos#11652)', on.whole);
     say(/blur/.test(on.scan), tag + ' the first-run scan preview, which the board fills from a found CLAUDE.md, is blurred (kosmos#11652)', on.scan);
+    say(/blur/.test(on.restore), tag + ' this computer\'s restore code, which the board fills, is blurred (kosmos#11652)', on.restore);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));
@@ -280,7 +282,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const off = await page.evaluate(read);
     say(!off.on && !off.mark && off.email === 'Runs on Work (pat@example.com)' && off.title === 'signed in as pat@example.com'
       && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none'
-      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none' && off.join === 'none' && off.conn === 'none' && off.gem === 'none none' && off.whole === 'none' && off.scan === 'none',
+      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none' && off.join === 'none' && off.conn === 'none' && off.gem === 'none none' && off.whole === 'none' && off.scan === 'none' && off.restore === 'none',
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));

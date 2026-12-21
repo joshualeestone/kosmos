@@ -19,6 +19,8 @@ No PR until both merge; then rebase onto main.
 - **The first-run scan preview** (`.fr-scanpreview`), which the board fills with a found CLAUDE.md's text (it can
   hold a key): blurred, with a browser-check arm on and off (a probe with the page's class, since the preview is
   built only when a file is found).
+- **This computer's restore code** (`#plus-restore-code`), filled by the board for a company admin: blurred, with a
+  browser-check arm on and off. A unit assertion holds the scan preview's builder to the class the check probes.
 - **One list of the shapes not caught**: it lives in the comment at `presentingMask`; this plan does not repeat it,
   and the #11649 plan now points there instead of its own list.
 - **The #11649 unit test is split by behaviour** (six tests), with the IPv6, upper-case punycode and upper-case
@@ -51,4 +53,5 @@ board still builds the element with that class. A rename in the builder would no
 - `docs/browser-checks/render-presenting-11643.js`: the Gemini arm and the whole-invitation arm, each on and off.
 - Controls: C34 both Gemini ids removed (browser arm red), C35 the IPv6 host alternative removed (unit red),
   C36 `xn--` back to lower case only (unit red), C37 `#fedinv-whole` removed (browser arm red), C38 the run-on
-  class after the bracket removed (unit red), C39 `.fr-scanpreview` removed (browser arm red).
+  class after the bracket removed (unit red), C39 `.fr-scanpreview` removed (browser arm red),
+  C40 `#plus-restore-code` removed (browser arm red).
