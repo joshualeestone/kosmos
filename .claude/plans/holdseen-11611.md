@@ -28,7 +28,7 @@ task's card in the project's column (kosmos#8137 calls it "the list most people 
   changes nothing and says so (409 for a changed question, so a tab still showing an old question cannot mark the new
   one shown). It reads before it writes, so at most one task write per hold, however often the page asks.
 - **The page:** the three places carry the task and the question as data attributes while the board has no record.
-  A sweep every 5 seconds, and when the tab comes back, posts for each one on a visible tab with a layout box. A
+  A sweep every 5 seconds, and when the tab comes back, posts for each one on a visible, focused tab with a layout box. A
   (task, question) the board answered is not sent again for a minute; one still marked after that is a new hold with
   the same words, and is sent again.
 - **The holder sees it:** `kosmos task list --blocked` and `kosmos task show` add "its question shown on the person's

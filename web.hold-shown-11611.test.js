@@ -138,7 +138,9 @@ test('a server error or a lost request is tried once more, then left', async () 
 test('the three places that draw the question carry the marks, and the sweep is armed', () => {
   assert.match(SCRIPT, /'<span class="tkcard-from tkcard-for-you"' \+ \(typeof holdShownAttr === 'function' \? holdShownAttr\(p && p\.id, t\) : ''\)/, 'the column card');
   assert.match(SCRIPT, /'<div class="why tsk-for-you"' \+ \(typeof holdShownAttr === 'function' \? holdShownAttr\(t\.projectId, t\) : ''\)/, 'the Tasks row');
-  assert.match(SCRIPT, /shownRow\.dataset\.holdShown = shownKey\.task; shownRow\.dataset\.holdQ = shownKey\.question;/, 'the task page');
+  // On the task page the marks go on the line that draws the question, in the step that fills it, and only with a question.
+  assert.match(SCRIPT, /line\.hidden = !html;\n(?:  \/\*[^]*?\*\/\n)?  const shownRow = line;\n  const shownKey = held && why && typeof holdShownKey === 'function' \? holdShownKey\(p && p\.id, t\) : null;\n  if \(shownRow && shownRow\.dataset\) \{\n    if \(shownKey\) \{ shownRow\.dataset\.holdShown = shownKey\.task; shownRow\.dataset\.holdQ = shownKey\.question; \}/, 'the task page');
+  assert.doesNotMatch(SCRIPT, /getElementById\('tk-hold-why-row'\)\.dataset|shownRow = document\.getElementById\('tk-hold-why-row'\)/, 'not the editable reason row');
   assert.match(SCRIPT, /\nsetInterval\(holdShownSweep, 5000\);\n/);
   assert.match(SCRIPT, /addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) holdShownSweep\(\); \}\)/);
   assert.match(SCRIPT, /\nwindow\.addEventListener\('focus', \(\) => holdShownSweep\(\)\);\n/);

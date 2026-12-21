@@ -250,6 +250,8 @@ function markShown(projectId, n, question, at = Date.now()) {
   let before = null;
   let moved = false;
   const wrote = stamp(projectId, Number(n), (x) => {
+    before = null;
+    moved = false;
     if (!waiting(x)) return false;
     if (!asked(x)) { moved = true; return false; }
     if (typeof x.onHoldShownAt === 'string' && x.onHoldShownAt) { before = x.onHoldShownAt; return false; }
