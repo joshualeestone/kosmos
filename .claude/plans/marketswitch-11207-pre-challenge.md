@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: marketswitch-11207
-diff_hash: 4abee11dca456dce57c76c26d681fc67a6426de52e283632b3fd9107d50c0380
+diff_hash: e8cacc0d0ac92e10300d5604cd3bd7fa9dfe60c1f77f7c1e64a6d68ce11c422c
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T00:40:53Z
+timestamp: 2026-12-21T01:04:32Z
 iterations: 7
 converged: true
 ---
@@ -23,6 +23,8 @@ The shas named in iterations 1 to 4 are from before the rebase. Same commits aft
 
 
 **Rebased 2026-12-20 onto main efa3c2e560** (160 commits on), every commit unchanged (git range-diff: only one hunk header in docs/browser-checks/README.md moved). Validation on d13ba497b0: 5,856 tests, 5,842 pass, 0 fail. Earlier validation runs were on the older base.
+
+**Rebased again 2026-12-20 19:05 onto #11117's head 49c2cbe894**, the switch's three commits unchanged (git range-diff). The only file that differs from the validated tree is #11117's own proof (.claude/plans/marketon-11111-pre-challenge.md, a document no test reads), so the validation above stands and this hash is the new tree's.
 
 ### Per-Iteration Breakdown
 
