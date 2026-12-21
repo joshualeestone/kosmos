@@ -1,16 +1,17 @@
-// Browser-check-surface: d-qask d-qask-lab d-qask-held d-qask-held-command d-qask-held-allow d-qask-held-msg heldCommand
+// Browser-check-surface: d-qask d-qask-lab d-qask-held d-qask-held-command d-qask-held-allow d-qask-held-no d-qask-held-details d-qask-held-msg heldCommand
 'use strict';
 
 /**
  * kosmos#11627 slice 2: when Kosmos holds a command that publishes, sends or pays, the agent asks its person, and the
- * needs-you box shows the exact command with Allow once. The press POSTs /api/irreversible-allow with the agent and the
- * command shown, and nothing else.
+ * needs-you box asks for a yes in plain words, with the exact command under Details, and Allow once or Don't allow.
+ * Either press POSTs /api/irreversible-allow with the agent and the command shown, then tells the agent the answer.
  *
  * Through the page's own paintTalk, with a stubbed fetch:
  *   the box, the command and the button show for heldCommand while the agent asks;
  *   CONTROL: the same thread without heldCommand, or no longer asking, shows none of it, so the show arm can fail;
- *   the press sends exactly the command shown, for the agent shown, and its answer reaches the page;
- *   a refusal gives the button back; a press answered after the person moved to another agent does not land there.
+ *   each press sends exactly the command shown, for the agent shown, and then a message telling the agent;
+ *   a refusal gives the button back; a press answered after the person moved on does not land under the next agent,
+ *   and the agent it was for is still told.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-irreversible-allow-11627.js
  */
@@ -56,38 +57,46 @@ const CMD = 'git push origin main';
       await paintTalk('sam doe', 'Sam');
       const vis = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && e.getClientRects().length > 0; };
       return {
-        box: vis('d-qask'), held: vis('d-qask-held'), button: vis('d-qask-held-allow'), imports: vis('d-qask-imports'),
+        box: vis('d-qask'), held: vis('d-qask-held'), button: vis('d-qask-held-allow'), no: vis('d-qask-held-no'), imports: vis('d-qask-imports'),
+        commandShown: !!(document.getElementById('d-qask-held-details') || {}).open, glyph: ((document.querySelector('#d-qask > .haz, #d-qask > .ask') || {}).className || ''),
         label: (document.getElementById('d-qask-lab') || {}).textContent || '',
         command: (document.getElementById('d-qask-held-command') || {}).textContent || '',
         buttonText: (document.getElementById('d-qask-held-allow') || {}).textContent || '',
+        noText: (document.getElementById('d-qask-held-no') || {}).textContent || '',
       };
     }, thread);
 
-    const press = (reply, thenMove) => page.evaluate(async ({ reply, thenMove }) => {
+    const press = (reply, thenMove, which = 'd-qask-held-allow') => page.evaluate(async ({ reply, thenMove, which }) => {
       const sent = [];
       window.fetch = async (url, opts) => {
-        sent.push({ url: String(url), method: opts && opts.method, body: opts && opts.body });
+        const u = String(url);
+        const method = (opts && opts.method) || 'GET';
+        sent.push({ url: u, method, body: opts && opts.body });
+        /* The answer's message to the agent, and the repaint it triggers: the thread as it was, still asking. */
+        if (u.indexOf('/thread') !== -1) {
+          return new Response(JSON.stringify(method === 'GET' ? { messages: [], presence: 'on', asking: true, heldCommand: { command: 'git push origin main', at: 1 } } : { delivery: { state: 'placed' }, recorded: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
         if (thenMove) CURRENT = { sessionName: 'other', name: 'Other' };
         if (reply === 'throw') throw new Error('no network');
         return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } });
       };
       const msg = document.getElementById('d-qask-held-msg');
       msg.textContent = '';
-      document.getElementById('d-qask-held-allow').disabled = false;
-      document.getElementById('d-qask-held-allow').click();
-      await new Promise((r) => setTimeout(r, 60));
-      const out = { sent, msg: msg.textContent, disabled: document.getElementById('d-qask-held-allow').disabled };
+      ['d-qask-held-allow', 'd-qask-held-no'].forEach((id) => { document.getElementById(id).disabled = false; });
+      document.getElementById(which).click();
+      await new Promise((r) => setTimeout(r, 120));
+      const out = { sent, msg: msg.textContent, disabled: document.getElementById(which).disabled };
       if (thenMove) CURRENT = { sessionName: 'sam doe', name: 'Sam' };
       return out;
-    }, { reply, thenMove });
+    }, { reply, thenMove, which });
 
     const base = { messages: [], presence: 'on', asking: true };
     const a = await paint({ ...base, heldCommand: { command: CMD, at: 1 } });
-    chk(a.box && a.held && a.button, `${t} the box, the command and Allow once show for a held command`, JSON.stringify(a));
-    chk(a.command === CMD, `${t} the exact command is shown`, a.command);
-    chk(a.buttonText === 'Allow once', `${t} the button says what it does`, a.buttonText);
-    chk(/^Sam wants to run a command that publishes, sends or pays, and cannot be taken back, so Kosmos held it for your yes\./.test(a.label), `${t} the label names the agent and why it was held`, a.label);
-    chk(/Allow once lets this exact command run one time in the next 10 minutes\.$/.test(a.label), `${t} the label says what the button does`, a.label);
+    chk(a.box && a.held && a.button && a.no, `${t} the box, Allow once and Don't allow show for a held command`, JSON.stringify(a));
+    chk(a.command === CMD && a.commandShown === false, `${t} the exact command is there, folded under Details`, JSON.stringify(a));
+    chk(a.buttonText === 'Allow once' && a.noText === 'Don\u2019t allow', `${t} the buttons say what they do`, a.buttonText + ' / ' + a.noText);
+    chk(a.label === 'Sam wants to do something that can\u2019t be undone. It waits for your yes.', `${t} the label is the plain sentence`, a.label);
+    chk(a.glyph === 'ask', `${t} the calm question glyph, not the red hazard`, a.glyph);
     chk(a.imports === false, `${t} the imports button stays hidden here`, JSON.stringify(a));
 
     const c = await paint({ ...base });
@@ -97,17 +106,27 @@ const CMD = 'git push origin main';
 
     await paint({ ...base, heldCommand: { command: CMD, at: 1 } });
     const ok = await press({ status: 200, body: { until: 1 } });
-    chk(ok.sent.length === 1 && /\/api\/irreversible-allow$/.test(ok.sent[0].url) && ok.sent[0].method === 'POST', `${t} the press POSTs the allow route`, JSON.stringify(ok.sent));
+    chk(ok.sent.length >= 1 && /\/api\/irreversible-allow$/.test(ok.sent[0].url) && ok.sent[0].method === 'POST', `${t} the press POSTs the allow route`, JSON.stringify(ok.sent));
     let body = null; try { body = JSON.parse(ok.sent[0].body); } catch { /* checked below */ }
     chk(body && body.agent === 'sam doe' && body.command === CMD && Object.keys(body).length === 2, `${t} it sends only the agent and the command shown`, String(ok.sent[0] && ok.sent[0].body));
-    chk(/^Allowed once, for the next 10 minutes\./.test(ok.msg), `${t} the page says it was allowed`, ok.msg);
+    const told = ok.sent.find((x) => /\/api\/agent\/sam%20doe\/thread$/.test(x.url) && x.method === 'POST');
+    chk(!!told && /^\{"text":"Yes, go ahead\./.test(String(told.body)), `${t} the agent is told yes in its conversation`, JSON.stringify(ok.sent));
+    chk(ok.msg === 'Allowed once. Sam was told.', `${t} the page says it was allowed and the agent told`, ok.msg);
     chk(ok.disabled === true, `${t} after a success the button stays off for this command`, String(ok.disabled));
+    await paint({ ...base, heldCommand: { command: CMD, at: 2 } });
+    const nay = await press({ status: 200, body: { declined: true } }, false, 'd-qask-held-no');
+    let nb = null; try { nb = JSON.parse(nay.sent[0].body); } catch { /* checked below */ }
+    chk(nb && nb.agent === 'sam doe' && nb.command === CMD && nb.answer === 'no' && Object.keys(nb).length === 3, `${t} Don't allow sends the agent, the command and no`, String(nay.sent[0] && nay.sent[0].body));
+    const toldNo = nay.sent.find((x) => /\/thread$/.test(x.url) && x.method === 'POST');
+    chk(!!toldNo && /^\{"text":"No, don/.test(String(toldNo.body)), `${t} the agent is told no in its conversation`, JSON.stringify(nay.sent));
+    chk(nay.msg === 'Not allowed. Sam was told.', `${t} the page says it was not allowed and the agent told`, nay.msg);
     const no = await press({ status: 403, body: { error: 'only the person, in Kosmos, can allow a held command' } });
     chk(no.msg === 'only the person, in Kosmos, can allow a held command' && no.disabled === false, `${t} a refusal is said and the button comes back`, JSON.stringify(no));
     const thrown = await press('throw');
     chk(/could not reach Kosmos/.test(thrown.msg), `${t} no network is said, not left blank`, thrown.msg);
     const moved = await press({ status: 200, body: { until: 1 } }, true);
     chk(!/^Allowed once/.test(moved.msg), `${t} an answer after moving to another agent does not land under that one`, moved.msg);
+    chk(moved.sent.some((x) => /\/api\/agent\/sam%20doe\/thread$/.test(x.url) && x.method === 'POST'), `${t} the agent it was allowed for is still told after the person moved on`, JSON.stringify(moved.sent));
 
     if (process.env.SHOTS) { await paint({ ...base, heldCommand: { command: CMD, at: 1 } }); await page.screenshot({ path: nodePath.join(process.env.SHOTS, `11627-${engine}.png`) }); }
     chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));

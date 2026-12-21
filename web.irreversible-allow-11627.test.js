@@ -19,11 +19,14 @@ test('#11627 the box is in the question area, hidden until the thread route send
   assert.match(HTML, /const heldNow = body\.asking && body\.heldCommand/);
 });
 
-test('#11627 Allow once posts the command shown, for the agent shown', () => {
-  const at = HTML.indexOf("getElementById('d-qask-held-allow').addEventListener('click'");
+test('#11627 both answers post the command shown, for the agent shown, then tell the agent', () => {
+  const at = HTML.indexOf('async function answerHeldFromBox(yes)');
   assert.ok(at > 0);
-  const fn = HTML.slice(at, at + 1800);
+  const fn = HTML.slice(at, at + 2600);
   assert.match(fn, /'\/api\/irreversible-allow'/);
-  assert.match(fn, /JSON\.stringify\(\{ agent: forAgent, command: shown\.command \}\)/);
+  assert.match(fn, /\{ agent: forAgent, command: shown\.command \} : \{ agent: forAgent, command: shown\.command, answer: 'no' \}/);
   assert.match(fn, /shown\.forAgent !== CURRENT\.sessionName\) return/);
+  assert.match(fn, /fetch\('\/api\/agent\/' \+ encodeURIComponent\(forAgent\) \+ '\/thread'/);
+  assert.match(HTML, /getElementById\('d-qask-held-allow'\)\.addEventListener\('click', \(\) => answerHeldFromBox\(true\)\)/);
+  assert.match(HTML, /getElementById\('d-qask-held-no'\)\.addEventListener\('click', \(\) => answerHeldFromBox\(false\)\)/);
 });
