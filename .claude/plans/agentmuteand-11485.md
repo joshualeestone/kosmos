@@ -1,6 +1,6 @@
 # agentmuteand-11485: mute one agent's notifications from Android (kosmos#11485 slice 2b)
 
-Stacked on agentmute-11485 (PR #11492, the server and desktop half). The iPhone half is PR #11496.
+The server and desktop half (PR #11492) is on main; this branch adds only Android. The iPhone half is PR #11496.
 
 ## Finished looks like
 
@@ -30,6 +30,11 @@ pin the parse, the request, the words, the hold against a late poll, and the not
 - Drawn with Canvas, as the magnifier is: no icon set is bundled.
 
 ## Known limits (decided)
+
+- A failure note stays until it is tapped or a later read shows the level the person asked for, even after its cause
+  is gone (signed in again, the Mac updated), so it can name a cause that no longer holds. Decided: it records a save
+  that did not happen, which is still true, and one tap puts it away; ageing it out could hide a failed save the person
+  has not yet seen. A follow-up could clear a signed-out note at the next good list read.
 
 - One set of words the iPhone does not have: a 401, or no session to send, says "This computer has signed you out.
   Sign in again, then try." instead of "try again in a moment", which could not help.
