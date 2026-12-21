@@ -3,8 +3,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 
 /**
  * kosmos#11627 slice 3 through the real server: a board started on a FRESH data root with no throwaway flag settles the
- * hold ON at start. It also proves nothing at load time writes an earlier-run file (ping.json and the rest) before the
- * decision, which would quietly make every new install read as an old one.
+ * hold ON at start, and checks that loading server.js and calling start() write no earlier-run file (ping.json and the rest)
+ * before the decision. It does not run the block server.js runs only as the main module.
  */
 
 const fs = require('node:fs');
