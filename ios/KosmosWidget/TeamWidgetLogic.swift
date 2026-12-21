@@ -22,6 +22,7 @@ enum TeamWidget {
 
     enum Shown: Equatable {
         case signedOut           // nothing kept: never signed in, signed out, or a fresh install
+        case locked              // the keychain could not be read (a phone not unlocked since it started)
         case noAgents            // signed in, no agents yet
         case team(Team)
     }
