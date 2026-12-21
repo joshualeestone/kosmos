@@ -29,10 +29,12 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 
 That widening the name's characters masks nothing a person needs to read: code like `a=b@c.com` or a URL's
 `?x=y@z.org` now masks from further back (a long query can take the URL before it with it, for example
-`https:/***@***`). Shown on a shared screen, more hidden is the safe side. The rule that must hold, and is tested
+`https:/***@***`, and an address in a URL's path can take the path's first letter). Shown on a shared screen, more hidden is the safe side. The rule that must hold, and is tested
 case by case: nothing this branch changes shows a domain, user name or password the earlier mask hid (an address in a
 URL query, a bracketed link, a host:port, a user:password@host whose host is an address's domain, a database URL).
-Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw / or @.
+Not caught, as before: a password holding a character a URL allows raw (; , ' ( ) *) or a raw / or @, which leaves
+the user name and the password's first letters showing (the domain stays hidden; a host followed by another @ is left
+to the address pass for that reason).
 
 ## Tests
 
