@@ -10,7 +10,8 @@ No PR until both merge; then rebase onto main.
   `body.presenting :is(...)` list. The browser check reads both real fields (they are in the page's static HTML):
   blurred when on, `none` when off.
 - **A bracketed IPv6 host** is taken by the user:password@host pass (`\[[0-9a-f:.]{2,45}\]` as a host), so
-  `https://u:p@[::1]:80/` no longer shows its user name and password.
+  `https://u:p@[::1]:80/` no longer shows its user name and password. The class is looser than IPv6: a bracket of
+  hex letters alone (`[deadbeef]`) is masked too, which only hides more.
 - **An upper-case punycode last label** (`XN--P1AI`) is matched in either case, in both address passes.
 - **One list of the shapes not caught**: it lives in the comment at `presentingMask`; this plan does not repeat it.
 - **The #11649 unit test is split by behaviour** (six tests), with the IPv6, upper-case punycode and upper-case
@@ -23,8 +24,8 @@ No PR until both merge; then rebase onto main.
 
 ## Weakest premise
 
-That `[0-9a-f:.]` (case-insensitive) is enough for a bracketed host. A zone id (`[fe80::1%25en0]`) or an IPvFuture
-literal is not taken and falls through as before: no worse than #11649, not better.
+That `[0-9a-f:.]` (case-insensitive) is enough for a bracketed host. The shapes it does not take are in the comment's
+not-caught list; they behave as on #11649.
 
 ## Tests and controls
 
