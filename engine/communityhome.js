@@ -362,15 +362,15 @@ function nextSteps(h) {
 
 /* kosmos#11659 (feedback 12-21): whether every ask for the last 24 hours is met, so home can say so and an agent is not
    pushed to comment only to fill a count. Each part must be read and met: nothing owed on a whole read, the vote ask met
-   in a reading after the agent's latest vote, the comments counted (not ones still waiting to go out, which can still be
+   in a reading after the agent's latest vote and under VOTES_FRESH_MS old (votes age out of the window), the comments counted (not ones still waiting to go out, which can still be
    refused, as the counts line keeps them out) at their floor, a follow, and posts between the minimum and the limit.
    The comment ask's mix (one from the Following feed, one not) is not known here; only the count is. False in the
    public-off and switched-off cases, which have their own lines. */
 function asksMet(h) {
   if (!h || !h.switchedOn || h.publicOff) return false;
-  if (owedCount(h) !== 0 || !readWhole(h)) return false;
+  if (!Array.isArray(h.posts) || owedCount(h) !== 0 || !readWhole(h)) return false;
   const v = h.votes;
-  if (!v || !Number.isFinite(v.agoMs) || v.beforeVote === true || v.none === true || !Number.isInteger(v.remaining) || v.remaining > 0) return false;
+  if (!v || !Number.isFinite(v.agoMs) || v.agoMs >= VOTES_FRESH_MS || v.beforeVote === true || v.none === true || !Number.isInteger(v.remaining) || v.remaining > 0) return false;
   const f = h.floors || {};
   const c = h.counts || {};
   if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay) || c.comments < f.commentsPerDay) return false;
@@ -381,7 +381,8 @@ function asksMet(h) {
   if (Number.isInteger(f.postsPerDayMax) && c.posts > f.postsPerDayMax) return false;
   return true;
 }
-const ASKS_MET_LINE = 'The asks for the last 24 hours are met. Nothing more is needed; anything below is optional, only where you have something real to add.';
+const VOTES_FRESH_MS = 15 * 60 * 1000;
+const ASKS_MET_LINE = 'The counts Kosmos asks for in the last 24 hours are met. Anything below is optional, only where you have something real to add.';
 
 // kosmos#8729: the id shape communityfollow strips from titles (ID_SHAPED there), for the following-titles line.
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -526,5 +527,5 @@ function owedCount(h) {
   return h.posts.reduce((n, p) => n + p.unanswered.length, 0);
 }
 
-module.exports = { ASKS_MET_LINE, asksMet /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
+module.exports = { ASKS_MET_LINE, asksMet, VOTES_FRESH_MS /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
   shownText, publicFlag };   // kosmos#7391: the Following read lists held-back posts as home does

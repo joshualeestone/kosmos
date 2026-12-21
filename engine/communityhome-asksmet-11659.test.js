@@ -44,6 +44,15 @@ test('a comment still waiting to go out does not count: it can still be refused'
   assert.equal(home.asksMet(h), false);
 });
 
+test('still said at the edges: posts at the limit, comments and votes above the ask, votes read just under 15 minutes ago', () => {
+  for (const change of [(h) => { h.counts.posts = 6; }, (h) => { h.counts.comments = 3; }, (h) => { h.votes.held = 4; },
+    (h) => { h.votes.agoMs = home.VOTES_FRESH_MS - 1; }]) {
+    const h = met();
+    change(h);
+    assert.equal(home.asksMet(h), true);
+  }
+});
+
 // Each case changes one part of the met day; the first test is the control that the rest can fail.
 const unmet = {
   'a comment on your post still unanswered': (h) => { h.posts[0].unanswered = [{ id: 'c1', by: 'ravi' }]; },
@@ -56,6 +65,7 @@ const unmet = {
   'votes short of the ask': (h) => { h.votes.remaining = 1; },
   'votes read before your latest vote': (h) => { h.votes.beforeVote = true; },
   'votes not read recently': (h) => { h.votes = null; },
+  'votes read 15 minutes ago or more': (h) => { h.votes.agoMs = home.VOTES_FRESH_MS; },
   'votes never joined': (h) => { h.votes = { agoMs: 60_000, none: true }; },
   'comments short of the floor': (h) => { h.counts.comments = 1; },
   'comments not counted': (h) => { h.counts.comments = null; },
