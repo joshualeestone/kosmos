@@ -43,6 +43,18 @@ test('#11627 the listed acts are held', () => {
     'mutt -s x someone < body.txt',
     'stripe refunds create --charge ch_1',
     'ls; npm publish',
+    'env GIT_SSH_COMMAND=x git push origin main',
+    'env FOO=1 npm publish',
+    'sudo -u bob git push origin main',
+    'time git push origin main',
+    '(git push origin main)',
+    'git push origin "main"',
+    'git push --all origin',
+    'git push --mirror backup',
+    'git --git-dir x push origin main',
+    'vercel deploy --target production',
+    'vercel --target=production',
+    'vercel promote https://x.vercel.app',
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -65,6 +77,11 @@ test('#11627 near misses are not held', () => {
     'stripe customers list',
     'echo "mail is not sent here"',
     'grep -rn publish engine/',
+    'git commit -m "a; npm publish later"',
+    "git commit -F - <<'EOF'\nnpm publish is the next step\ngit push origin main\nEOF",
+    'cat > README.md <<EOF\nRun: git push origin main\nEOF',
+    'git push origin HEAD',
+    'git push 2>&1 | tail -1',
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
@@ -74,6 +91,12 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   assert.ok(hold.heldBecause('git push origin', '/tmp', onBranch('master')));
   assert.equal(hold.heldBecause('git push', '/tmp', onBranch('feature-x')), null, 'CONTROL: a feature branch was held');
   assert.equal(hold.heldBecause('git push', '/tmp', { exec: () => { throw new Error('no git'); } }), null, 'an unreadable branch is not guessed');
+  for (const c of ['git push origin HEAD', 'git push -u origin @', 'git push 2>&1', 'git push > log.txt']) {
+    assert.ok(hold.heldBecause(c, '/tmp', onBranch('main')), 'not held on main: ' + c);
+  }
+  let seen = null;
+  hold.heldBecause('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
+  assert.equal(seen, '/work/other', 'a bare push after cd asked about the wrong folder');
   let dir = null;
   hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
@@ -85,6 +108,7 @@ test('#11627 the answer: deny with the plain reason for a held Bash command, not
   assert.ok(/yes/.test(hold.REASON) && /plain words/.test(hold.REASON));
   assert.equal(hold.answer({ tool_name: 'Bash', tool_input: { command: 'gh pr view 3' } }), null);
   assert.equal(hold.answer({ tool_name: 'Write', tool_input: { command: 'gh pr merge 3' } }), null, 'another tool was judged');
+  assert.equal(hold.answer({ tool_name: 'PowerShell', tool_input: { command: 'gh pr merge 3' } }).hookSpecificOutput.permissionDecision, 'deny', 'the PowerShell tool was not judged');
   assert.equal(hold.answer(null), null);
   assert.equal(hold.answer({ tool_name: 'Bash', tool_input: {} }), null);
 });
@@ -105,7 +129,7 @@ test('#11627 the real script, as Claude Code runs it: deny JSON for a held comma
 test('#11627 the settings file carries the hold only while it is on', () => {
   const on = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: true }));
   assert.equal(on.hooks.PreToolUse.length, 1);
-  assert.equal(on.hooks.PreToolUse[0].matcher, 'Bash');
+  assert.equal(on.hooks.PreToolUse[0].matcher, '^(Bash|PowerShell)$');
   assert.ok(on.hooks.PreToolUse[0].hooks[0].command.includes(ap.HOLD_SCRIPT), on.hooks.PreToolUse[0].hooks[0].command);
   assert.equal(on.hooks.PermissionRequest.length, 1, 'the allow hook went missing');
   const off = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: false }));
@@ -119,7 +143,7 @@ test('#11627 the switch: off when never set, read from its file, ON when the fil
   assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse, undefined, 'the default carried the hold');
   assert.deepEqual(setting.write({ on: true }), { ok: true });
   assert.deepEqual(setting.read(), { on: true, ok: true });
-  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse[0].matcher, 'Bash', 'the switch did not reach the settings file');
+  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse[0].matcher, '^(Bash|PowerShell)$', 'the switch did not reach the settings file');
   fs.writeFileSync(setting.FILE, '{not json');
   assert.deepEqual(setting.read(), { on: true, ok: false }, 'an unreadable switch lifted the hold');
   fs.writeFileSync(setting.FILE, JSON.stringify({ on: 'yes' }));
