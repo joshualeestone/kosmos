@@ -58,7 +58,9 @@ test('#11627 settled once: a later start never changes what was written or chose
    lint) and every check that boots a board requires lib-sandbox-home (tools.browser-checks-home-3675.test.js), so
    both setting it covers them; this proves each one does, on its own. */
 test('#11627 the throwaway-board helpers set the hold default off', () => {
-  assert.equal(process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT, 'off', 'tmpscope did not set it');
+  /* Read from tmpscope's source, not from this process's environment, which a workflow-level variable could already set. */
+  const tmpscope = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'tmpscope.js'), 'utf8');
+  assert.match(tmpscope, /process\.env\.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = 'off'/, 'tmpscope does not set it');
   const was = process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT;
   try {
     delete process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT;
@@ -69,6 +71,11 @@ test('#11627 the throwaway-board helpers set the hold default off', () => {
   } finally { process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was; }
   const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test-linux-setup-4920.yml'), 'utf8');
   assert.match(ci, /^\s+KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"$/m, 'the Linux install workflow does not set it');
+  /* Every workflow that installs or starts a real board (round 3 named them) sets it at the workflow level. */
+  for (const wf of ['linux-family-install-7281', 'linux-systemd', 'mac-first-install-newterm-10559', 'win-setup-staged', 'windows-edgehub-11185', 'windows-rest', 'windows-restart-lag-9403', 'windows-rootacl-8439', 'windows']) {
+    const y = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', wf + '.yml'), 'utf8');
+    assert.match(y, /^env:\n(?:  .*\n)*?  KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"/m, wf + ' does not set it at the workflow level');
+  }
   const prof = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'profile-board-load-4468.js'), 'utf8');
   assert.match(prof, /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off'/, 'the load-profile board does not set it');
 });

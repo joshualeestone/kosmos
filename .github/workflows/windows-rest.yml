@@ -30,6 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"   # kosmos#11627: a CI install is a throwaway board, so the hold starts off
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 
 jobs:

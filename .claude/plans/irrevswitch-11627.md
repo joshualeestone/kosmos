@@ -17,15 +17,17 @@ wording from his design review).
 - **When it takes effect:** at each agent's next start (Claude reads its hooks at start). The line after a change says so.
 - **The default (Splinter's call, 2026-12-21 13:48, written on #11627 comment 7924430034; Josh can overturn it):** ON for a
   new install, OFF for every install that already existed, never the fleet. `settleDefault`, first thing in the board's
-  start, writes the file once: an earlier-run file in the data root (ping.json, seen-version.json,
-  agent-permission-settings.json) means an existing install, so off; none means a new one, so on. Every fleet board
+  start, writes the file once: an earlier-run file in the data root (EARLIER_RUN: ping.json, seen-version.json,
+  agent-permission-settings.json, first-run.json, board-alive.json, board-restart-history.json) means an existing install, so off; none means a new one, so on. Every fleet board
   already has those files, so none of them changes. A file already there (the person's choice, or a damaged one) is
   never touched.
 - **Condition 1, throwaway boards are off explicitly, and how it is asserted:** `AGENT_WORKFORCE_DRY_RUN=1` or
   `KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off` settles it off. tmpscope (required first by every test file, the #9104 lint)
   and lib-sandbox-home (required by every check that boots a board, tools.browser-checks-home-3675.test.js) set the
-  variable; the Linux install workflow sets it and engine/linuxboard.js carries it (only the exact word off) into the
-  board's and the nightly unit; the load-profile board sets it. engine/irreversiblehold-default-11627.test.js asserts
+  variable; every workflow that installs a board sets it at the workflow level (test-linux-setup, linux-family-install,
+  linux-systemd, mac-first-install-newterm, win-setup-staged and the five windows workflows); engine/linuxboard.js
+  carries it into the board's and the nightly systemd unit, and engine/win32board.js into the logon shim, in both cases
+  as the fixed word off when the value is off in any case, never the raw value; the load-profile board sets it. engine/irreversiblehold-default-11627.test.js asserts
   each of those, and server.irreversible-hold-fresh-11627.test.js starts a real board on a fresh root without it and
   reads ON (which also proves nothing writes an earlier-run file before the decision).
 - **Condition 2, the first hold names the switch:** one line under the buttons, "You can turn these questions off in
@@ -35,6 +37,14 @@ wording from his design review).
 
 ## Residuals
 
+- Each Kosmos world (engine/worlds.js) has its own data root, so a NEW world settles on even on a computer whose first
+  install settled off. Intended: a world is its own install.
+- An agent can call the switch's PUT itself (isViaScreen accepts a loopback Origin or Sec-Fetch-Site, the same shape as
+  the other Settings switches) and turn the hold off for agents started afterwards, unseen. Not closed here: an agent
+  can edit agent-permission-settings.json directly anyway, so the route is not the weakest point. A follow-up could
+  make turning it off something the person sees.
+- If the PUT-time rewrite of agent-permission-settings.json fails, the answer still says "from its next start": that
+  stays true because each agent's launch writes the file again (agentchat.launchFor calls ensureSettings).
 - The first-hold line is per browser: a person on a second computer or a phone sees it once there too.
 - A switch turned off does not release agents already running with the hook until they restart, the same as on.
 - Other providers (Codex, Gemini and the rest) are not held; the hint says so.
