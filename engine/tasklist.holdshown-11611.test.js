@@ -27,8 +27,9 @@ test('shown: the time it was first shown, on this computer\'s clock', () => {
   assert.ok(compact(row({ onHoldShownAt: at })).includes('  (its question shown on the person\'s screen at ' + local + ')'));
 });
 
-test('an older board (no key), an ordinary hold, and the person\'s own hold say nothing about it', () => {
-  for (const t of [row(), row({ onHoldForPerson: false, onHoldShownAt: null }), row({ onHoldByPerson: true, onHoldShownAt: null })]) {
+test('an older board (no key), an ordinary hold, the person\'s own hold and a closed task say nothing about it', () => {
+  for (const t of [row(), row({ onHoldForPerson: false, onHoldShownAt: null }), row({ onHoldByPerson: true, onHoldShownAt: null }),
+    row({ isClosed: true, onHoldShownAt: null }), row({ closedAt: '2026-12-20T10:00:00.000Z', onHoldShownAt: null })]) {
     assert.doesNotMatch(show(t) || '', /person's screen/);
     assert.doesNotMatch(compact(t), /person's screen/);
   }

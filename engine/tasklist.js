@@ -392,6 +392,7 @@ const clean = (v) => String(v).replace(/[\p{Cc}\p{Cf}]/gu, (c) => (/[\t\n\r\u200
    engine/markwords.js, so a task's own title cannot print it. */
 function shownWords(x, lead = ', ') {
   if (!x || x.onHold !== true || x.onHoldForPerson !== true || x.onHoldByPerson === true) return '';
+  if (x.isClosed === true || (typeof x.closedAt === 'string' && x.closedAt)) return '';   // the board records none for it
   if (!Object.prototype.hasOwnProperty.call(x, 'onHoldShownAt')) return '';
   const close = lead.endsWith('(') ? ')' : '';
   const at = typeof x.onHoldShownAt === 'string' && Number.isFinite(Date.parse(x.onHoldShownAt)) ? x.onHoldShownAt : null;

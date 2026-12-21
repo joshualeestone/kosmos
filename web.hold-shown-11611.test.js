@@ -44,6 +44,9 @@ test('holdShownKey: only a for-you hold, on a known project, not yet shown', () 
   assert.equal(holdShownKey('p1', held({ onHoldForPerson: false })), null, 'an ordinary hold');
   assert.equal(holdShownKey('p1', held({ onHoldByPerson: true })), null, 'the person\'s own hold');
   assert.equal(holdShownKey('p1', held({ onHold: false })), null, 'not held');
+  assert.equal(holdShownKey('p1', held({ isClosed: true })), null, 'closed (a list row)');
+  assert.equal(holdShownKey('p1', held({ closedAt: '2026-12-20T10:00:00.000Z' })), null, 'closed (a project task)');
+  assert.equal(holdShownKey('p1', held({ progress: { closed: true } })), null, 'closed (all its parts done)');
   assert.equal(holdShownKey('', held()), null, 'no project');
   assert.equal(holdShownKey('p1', held({ number: 0 })), null, 'no number');
 });
