@@ -25,11 +25,13 @@ writers would be per-screen. One layer at the page instead:
    - device allow and device sign-in: `.askcodebig`, `.askcodein`, `.devcode`, `.oa-devcode`;
    - invites and links: `#fedinv-code`, `#pjs-own-code`, `#pj-invite-code`, `#fedinv-email`, the one-time webhook
      links `#pjs-hook-url`, `#pjs-hook-public` (review round 1);
+   - any email field (`input[type="email"]`, review round 4);
    - accounts: `.acct-keytail`, API key fields (`input[id$="-key"]`), `#plus-signin-email`.
    They are drawn as dots (`-webkit-text-security: disc`) AND blurred: a blur alone can leave large digits legible
    (review round 2). An element so drawn is still there and still works (copy buttons copy the real value).
-3. **Reads give the real text.** While Presenting is on, `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and
-   `getAttribute` return the real text (getAttribute since review round 3: the Remove button's armLabel and the
+3. **Reads give the real text.** While Presenting is on, `textContent`, `innerHTML`, `outerHTML`, `cloneNode`,
+   `getAttribute` and the `title`, `placeholder` and `ariaLabel` properties (review round 4: restTitle and the room
+   search placeholder save one and write it back) return the real text (getAttribute since review round 3: the Remove button's armLabel and the
    download button's dlAria save a label and write it back later, which would otherwise stay masked), built from the kept originals: `textContent` by walking the node's text, the others from a
    detached copy with the originals put in. Nothing is written to the page, so no other observer on the page sees a
    change (review round 2: the first version wrote and re-masked, which could loop with an observer that reads what it
@@ -66,6 +68,7 @@ a key an agent prints in a chat is NOT (no pattern knows it), and the help line 
 - an email or dollar figure split across elements: the name in `<b>pat</b>@example.com` stays (its domain goes); a
   `$` in its own element leaves the digits;
 - other currencies (12 EUR, a pound sign);
+- a mailto: link's address in a browser's status line on hover (the Mac app has no status line);
 - an email in an input's value outside the CSS list, and the window title;
 - text selected on screen and copied: it copies what is shown, masked.
 
@@ -73,7 +76,9 @@ a key an agent prints in a chat is NOT (no pattern knows it), and the help line 
 
 That wrapping `textContent`, `innerHTML`, `outerHTML`, `cloneNode` and `getAttribute` is safe for the whole page while Presenting is
 on. The wrap exists only while it is on and writes nothing; the browser check times 5000 reads over 3000 masked rows
-and 200 innerHTML reads of the whole 3000-row list (loose bounds). A read that WANTS what the screen shows must use a
+and 200 innerHTML reads of the whole 3000-row list: measured 2 ms and 150 to 310 ms (1.5 ms a read at worst),
+bounded at 500 ms and 3 s. The observer's clean-up of nodes gone from the page runs only for a batch that removed
+something (review round 4). A read that WANTS what the screen shows must use a
 text node's `.data`, `innerText` or an attribute node's `.value` (the browser check does). If a page-wide
 wrap turns out to cost too much on a busy board, the fallback is to mark the 14 guarded writers instead.
 

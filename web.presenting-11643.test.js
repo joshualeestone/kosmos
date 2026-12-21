@@ -33,6 +33,10 @@ test('#11643: an email address shows only its first letter', () => {
   assert.equal(mask('a@b.io and c.d@e.org'), 'a***@*** and c***@***');
 });
 
+test('#11643: an apostrophe in the name is part of the address', () => {
+  assert.equal(mask("o'brien@example.com"), 'o***@***');
+});
+
 test('#11643: an address split across elements loses its @domain half, so the domain never shows', () => {
   assert.equal(mask('@example.com'), '@***');
   assert.equal(mask(' (@mail.example.co.uk)'), ' (@***)');
@@ -46,7 +50,7 @@ test('#11643: code in a chat loses its decorator and $1 on screen (a known, acce
 });
 
 test('#11643: a long run of address-like text stays quick', () => {
-  const big = 'a'.repeat(200000) + ' @ ' + 'b.'.repeat(50000);
+  const big = 'a'.repeat(200000) + ' @ ' + 'b.'.repeat(50000) + ' x@' + 'c-'.repeat(50000) + ' y@d.' + 'e'.repeat(100000);
   const t = Date.now();
   mask(big);
   assert.ok(Date.now() - t < 2000, 'took ' + (Date.now() - t) + 'ms');
