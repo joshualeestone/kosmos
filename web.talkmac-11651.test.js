@@ -124,7 +124,7 @@ test('#11651: Talk wraps the voice events and sends through the composer, changi
   assert.match(fn('voiceToggle'), /VOICE\.quiet = quiet === true;/);
   assert.match(fn('voiceToggle'), /if \(!h\.phone && !VOICE\.quiet\) box\.focus/, 'a quiet mic must not focus the box');
   assert.match(fn('voiceOnEvent'), /voiceMsgEmpty\(btn\) && !VOICE\.quiet\) voiceSay\(btn, voiceListeningLine\(\)\)/, 'a quiet mic must not write the assertive listening alert');
-  assert.match(PAGE, /hfFollow\(thread\);   \/\/ kosmos#11651/, 'paintTalk no longer hands Talk the drawn thread');
+  assert.match(PAGE, /\{ hfPaint\(\); if \(!filtering\) hfFollow\(thread\); \}   \/\/ kosmos#11651/, 'paintTalk no longer hands Talk the drawn thread (and repaints its bar for the view)');
   const id = (fn('hfRows').match(/getElementById\('([^']+)'\)/) || [])[1];
   assert.ok(id && PAGE.includes('id="' + id + '"'), 'hfRows reads a thread id the page does not have (' + id + '): every row on screen would be read as new');
 });

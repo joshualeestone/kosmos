@@ -51122,7 +51122,7 @@ function paintTalkThread(body, name) {
     if (!filtering && CURRENT && CURRENT.sessionName) unreadEdgeApply(thread, 'dm:' + CURRENT.sessionName);   // #3743
     if (!filtering && CURRENT && CURRENT.sessionName) convFollow(thread, 'dm:' + CURRENT.sessionName);   // #5624
     else if (filtering) convPause();   // #5624 review 1: a search shows a subset; after it, re-mark rather than read late
-    if (!filtering && typeof hfFollow === 'function') hfFollow(thread);   // kosmos#11651: Talk mode
+    if (typeof hfPaint === 'function') { hfPaint(); if (!filtering) hfFollow(thread); }   // kosmos#11651: Talk mode (the bar follows the view)
   }
 }
 /* #8629: the one line a failed poll adds UNDER the rows it keeps (null text removes it). At the thread's end,
@@ -94880,7 +94880,7 @@ const HF_COUNT = 2;
 const HF_QUIET_RESTARTS = 6;
 const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
   beforeAsk: 'listening', lastSent: '', timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0,
-  micId: '', sendSeen: false, manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
+  micId: '', selfSend: false, micGoneAt: 0, manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
 /* PURE: words said since the microphone opened (a draft already in the box never starts a send by itself). */
 function hfAdded(box, start) {
   const now = String(box || '').trim();
@@ -94956,7 +94956,7 @@ function hfPaint(left) {
   const send = document.getElementById('d-hfsend');
   if (send) send.textContent = HF.phase === 'notsent' ? 'Try again' : 'Send';
   show('d-hfstop', HF.speaking);
-  show('d-hftalk', HF.phase === 'waiting' || HF.phase === 'typing');
+  show('d-hftalk', (HF.phase === 'waiting' && !hfSending()) || HF.phase === 'typing');
   show('d-hfend', hfOn());
 }
 function hfSet(phase, left) { HF.phase = phase; hfPaint(left); }
@@ -95005,15 +95005,15 @@ function hfStart() {
   if (!h || h.phone || !speakCan() || !speakVoice()) {
     HF.where = viewKey();
     HF.note = !speakVoice() ? 'Talk needs an on-device voice, and this computer has none for your language.' : 'Talk is only in the Kosmos app.';
-    hfPaint(); return;
+    hfPaint(); hfAnnounce(HF.note); return;
   }
   HF.note = '';
   HF.where = viewKey();
-  if (!hfPlaceOk()) { HF.note = 'Talk needs a conversation you can type in.'; hfPaint(); return; }
+  if (!hfPlaceOk()) { HF.note = 'Talk needs a conversation you can type in.'; hfPaint(); hfAnnounce(HF.note); return; }
   HF.agent = (CURRENT && (CURRENT.name || CURRENT.sessionName)) || 'the agent';
   HF.read = new Set(hfRows().map((r) => r.mid));
   HF.asked = new Set();
-  HF.waitingOn = ''; HF.quietEnds = 0; HF.seq += 1; HF.lastSent = ''; HF.sendSeen = false; HF.manual = false;
+  HF.waitingOn = ''; HF.quietEnds = 0; HF.seq += 1; HF.lastSent = ''; HF.manual = false; HF.micGoneAt = 0;
   hfAnnounce('');
   HF.phase = 'listening';
   HF.startBox = (hfBox() && hfBox().value) || '';
@@ -95056,12 +95056,21 @@ function hfTick() {
   if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
   const box = hfBox();
   const val = (box && box.value) || '';
-  if (HF.phase === 'waiting' && HF.lastSent) {
-    if (hfSending()) HF.sendSeen = true;
-    else { const back = hfCameBack(val); if (back) { hfSet(back); return; } }   // the send is over and its words came back
+  /* The last send: over, and its words came back (in any phase: the person may have pressed Talk while it was on its
+     way, review 3), or over and gone, which ends the watch. */
+  if (HF.lastSent && !hfSending() && HF.phase !== 'notsent' && HF.phase !== 'unsure') {
+    const back = hfCameBack(val);
+    if (back) { if (VOICE.btn === hfMic()) voiceCancel(); hfStopVoice(); hfSet(back); return; }
+    if (val.trim() !== HF.lastSent) HF.lastSent = '';
   }
   if ((HF.phase === 'notsent' || HF.phase === 'unsure') && !hfSending() && !val.trim()) { hfSet('waiting'); return; }   // it went after all
   if (HF.phase !== 'listening' && HF.phase !== 'counting') return;
+  /* Review 3: the microphone went away with no event that reopened it (a cancel whose stop came while counting): open
+     it again after a second, rather than saying "Listening" with nothing listening. */
+  if (VOICE.btn !== hfMic()) {
+    if (!HF.micGoneAt) HF.micGoneAt = Date.now();
+    else if (Date.now() - HF.micGoneAt > 1000) { HF.micGoneAt = 0; hfListen(false); return; }
+  } else HF.micGoneAt = 0;
   const left = hfCountdownLeft(hfAdded(val, HF.startBox) ? val : '', HF.heardAt, Date.now());
   if (left === null) { if (HF.phase === 'counting') hfSet('listening'); return; }
   if (left === 0) { if (hfExtras()) { hfConfirm(); return; } hfGo(false); return; }
@@ -95071,7 +95080,8 @@ function hfTick() {
    themselves, or press Talk to talk again (review 2). */
 function hfTyped() {
   if (HF.selfWrite || !hfOn() || VOICE.btn === hfMic()) return;
-  if (HF.phase !== 'listening' && HF.phase !== 'counting' && HF.phase !== 'confirm') return;
+  if (HF.phase !== 'listening' && HF.phase !== 'counting' && HF.phase !== 'confirm' && HF.phase !== 'sending') return;
+  clearTimeout(HF.stopWait); HF.stopWait = 0;   // review 3: a key during the stop abandons the send; the person sends it themselves
   HF.heardAt = 0;
   hfSet('typing');
 }
@@ -95116,9 +95126,11 @@ function hfSend(asked) {
   const send = document.getElementById('d-send');
   if (!asked && !hfAdded(text, HF.startBox)) { hfListen(false); return; }   // the last words came back empty: only the old draft is left
   if (!text || !send || send.disabled) { hfSet('notsent'); return; }
-  HF.lastSent = text; HF.sentStart = HF.startBox; HF.sendSeen = false; HF.quietEnds = 0;
-  send.click();
-  hfSet('waiting');
+  HF.lastSent = text; HF.sentStart = HF.startBox; HF.quietEnds = 0;
+  HF.phase = 'waiting';   // review 3: before the click, whose repaint runs hfFollow (a card read there must keep its phase)
+  HF.selfSend = true;
+  try { send.click(); } finally { HF.selfSend = false; }
+  if (HF.phase === 'waiting') hfPaint();
   hfFollow();   // a reply that came while the person talked is read now
 }
 /* The dictation's events, after the page's own handler (wrapped below). Only the microphone Talk opened counts. */
@@ -95155,9 +95167,11 @@ function hfFollow(root) {
     if (ask && ask.id === HF.waitingOn) return;
     HF.waitingOn = '';
     hfStopVoice();
+    /* Back to where the card found Talk. Only a listening turn reopens the mic; its words (dictated) still go. A
+       typed, unsure, failed or confirm-waiting box never counts down (review 3: an unsure send went twice). */
     if (HF.beforeAsk === 'waiting' || HF.beforeAsk === 'reading') hfSet('waiting');
-    else if (HF.beforeAsk === 'notsent') hfSet('notsent');
-    else { hfListen(false); const box = hfBox(); if (hfAdded(box && box.value, HF.startBox)) HF.heardAt = Date.now(); }
+    else if (['notsent', 'unsure', 'typing', 'confirm'].includes(HF.beforeAsk)) hfSet(HF.beforeAsk);
+    else { hfListen(false); const box = hfBox(); if (hfOn() && hfAdded(box && box.value, HF.startBox)) HF.heardAt = Date.now(); }
     if (!hfOn()) return;
   }
   const next = hfNext(hfRows(root), ask, HF.read, HF.asked);
@@ -95181,6 +95195,8 @@ function hfFollow(root) {
 function hfSpeak(text, phase) {
   if (VOICE.btn) voiceCancel();   // the microphone closes first, so the voice is never typed into the box
   hfStopVoice();
+  if (SPEAK.btn) speakStop();
+  try { window.speechSynthesis.cancel(); } catch { /* nothing playing */ }   // review 3: Conversation mode may have read it already
   const voice = speakVoice();
   HF.phase = phase;
   if (!voice || !text) { hfPaint(); hfFinished(HF.seq); return; }
@@ -95207,6 +95223,7 @@ function hfFinished(mine) {
       HF.manual = false;
       const was = HF.afterManual;
       if (was === 'waiting') { hfSet('waiting'); hfFollow(); return; }
+      if (was === 'typing') { hfSet('typing'); return; }   // review 3: typed words never count down
       hfListen(false);
       const box = hfBox();
       if (hfOn() && hfAdded(box && box.value, HF.startBox)) HF.heardAt = Date.now();
@@ -95252,30 +95269,35 @@ try {
      through Talk, which closes the microphone first. */
   /* Review 2: the page starts and stops the mic on pointerdown, before any click, so Talk takes that press first. */
   window.addEventListener('pointerdown', (e) => {
-    if (hfOn() && e.target && e.target.closest && e.target.closest('#d-mic')) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); HF.eatMicClick = Date.now() + 1500; }
+    if (hfOn() && e.button === 0 && !e.ctrlKey && e.target && e.target.closest && e.target.closest('#d-mic')) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); HF.eatMicClick = Date.now() + 1500; }
   }, true);
   window.addEventListener('click', (e) => {
     /* That press's own click must not then reach the page's mic, which would open a mic of its own. */
     if (HF.eatMicClick && e.target && e.target.closest && e.target.closest('#d-mic')) {
-      const eat = Date.now() < HF.eatMicClick;
+      const eat = Date.now() < HF.eatMicClick && e.detail > 0;   // a keyboard press (detail 0) is a new press
       HF.eatMicClick = 0;
       if (eat) { e.stopImmediatePropagation(); e.preventDefault(); return; }
     }
     if (!hfOn() || !e.target || !e.target.closest) return;
     if (e.target.closest('#d-mic')) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); return; }
+    /* Review 3: the composer's own Send during Talk goes through Talk's send (stop, last words, place check), so Talk
+       knows a send is on its way and does not sit "Listening" with the mic closed. */
+    if (!HF.selfSend && e.target.closest('#d-send') && hfComposerSend()) { e.stopImmediatePropagation(); e.preventDefault(); return; }
     const sp = e.target.closest('.rxn-speak, .asp-speak');
     const row = sp && sp.closest('.msg, .asp-m');
     if (!row || !row.closest('#d-dmthread')) return;
     e.stopImmediatePropagation(); e.preventDefault();
     if (HF.phase !== 'listening' && HF.phase !== 'waiting' && HF.phase !== 'counting' && HF.phase !== 'typing') return;
     HF.manual = true;
-    HF.afterManual = HF.phase === 'waiting' ? 'waiting' : 'listening';
+    HF.afterManual = HF.phase === 'waiting' || HF.phase === 'typing' ? HF.phase : 'listening';
     if (HF.phase === 'counting') HF.phase = 'listening';
     HF.heardAt = 0;
     hfSpeak(convOpening(speechTextOfRow(row), CONV_MAX), 'reading');
   }, true);
   window.addEventListener('keydown', (e) => {
-    if (hfOn() && e.key === 'Escape' && e.target === hfBox()) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); }
+    if (!hfOn() || e.target !== hfBox()) return;
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.isComposing && hfComposerSend()) { e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
   document.addEventListener('click', (e) => {
     const t = e.target && e.target.closest && e.target.closest('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfend');
@@ -95285,12 +95307,19 @@ try {
     else if (t.id === 'd-hfcancel') hfCancel();
     else if (t.id === 'd-hfsend') { if (HF.phase === 'counting' || HF.phase === 'notsent' || HF.phase === 'confirm') hfGo(true); }
     else if (t.id === 'd-hfstop') hfStopReading();
-    else if (t.id === 'd-hftalk') { if (HF.phase === 'waiting' || HF.phase === 'typing') hfListen(true); }
+    else if (t.id === 'd-hftalk') { if ((HF.phase === 'waiting' && !hfSending()) || HF.phase === 'typing') hfListen(true); }
     else if (t.id === 'd-hfend') hfEnd();
     hfFocusBack(t);
   });
   document.addEventListener('input', (e) => { if (e.target && e.target.id === 'd-say') hfTyped(); });
 } catch { /* no page root (the node harnesses) */ }
+/* The person sent from the composer during Talk: Talk's own send, as if they pressed Send in its bar. Returns false
+   (the page's own Send runs) in a phase with no turn of the person's to send. */
+function hfComposerSend() {
+  if (!['listening', 'counting', 'typing', 'confirm', 'notsent'].includes(HF.phase)) return false;
+  hfGo(true);
+  return true;
+}
 /* A bar button that hid itself on the press hands focus to End (or the Talk button), never to the page. */
 function hfFocusBack(t) {
   if (!t || !t.hidden) return;

@@ -34,6 +34,10 @@
  *   H20 an earlier page loaded above the thread is not read aloud (review 2)
  *   H21 with a reply-to attached, the countdown stops for the person's own Send instead of sending (review 2)
  *   H22 a press (pointerdown) on the mic during Talk ends Talk and opens no mic of its own (review 2)
+ *   H23 the composer's own Send during a countdown goes through Talk: posted once, and Talk waits (not "Listening"
+ *       with the mic closed) (review 3)
+ *   H24 no 'stopped' after the stop: the words still go after the 2.5 s wait (review 3)
+ *   H25 a permission answered after an unsure send, or while typing, sends nothing by itself (review 3 BLOCKER)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -75,7 +79,14 @@ function harness() {
     window.SpeechSynthesisUtterance = function (text) { this.text = text; };
     window.__endReading = () => { const us = window.__utts.splice(0); us.forEach((u) => { if (u.onend) u.onend(); }); };
     window.__voice = [];
-    if (bridge) window.webkit = { messageHandlers: { kosmosVoice: { postMessage: (m) => window.__voice.push(m) } } };
+    /* As the app does (main.swift cancel()): a cancel is answered by 'stopped' with the id the session started with,
+       a moment later. A stop's 'stopped' is sent by the check itself, after the last words (review 3). */
+    let lastId = null;
+    if (bridge) window.webkit = { messageHandlers: { kosmosVoice: { postMessage: (m) => {
+      window.__voice.push(m);
+      if (m.op === 'start') lastId = m.id;
+      if (m.op === 'cancel') { const id = lastId; setTimeout(() => window.kosmosVoiceEvent && window.kosmosVoiceEvent({ kind: 'stopped', id }), 0); }
+    } } } };
     window.__posts = [];
     const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
     window.fetch = async (url, init) => {
@@ -293,25 +304,70 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
       const m = document.getElementById('d-mic');
       m.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, isPrimary: true }));
       m.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, isPrimary: true }));
-      m.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+      m.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 }));   // a pointer's click
       return { phase: HF.phase, listening: VOICE.btn === m, starts: window.__voice.filter((x) => x.op === 'start').length - before };
     });
     chk(h22.phase === 'off' && !h22.listening && h22.starts === 0, 'H22 a press on the mic during Talk ends Talk and opens no mic', JSON.stringify(h22));
     await page.click('#d-hf');
+
+    // H23: the composer's own Send during a countdown.
+    await page.evaluate(() => { if (VOICE.btn !== document.getElementById('d-mic')) hfListen(true); });
+    await hear(page, 'send it now');
+    await quiet(page, 1600);
+    const h23c = await state(page);
+    await page.click('#d-send');
+    await page.evaluate(() => window.kosmosVoiceEvent({ kind: 'stopped' }));
+    await page.waitForTimeout(200);
+    await quiet(page, 1500);
+    const h23 = await state(page);
+    chk(h23c.phase === 'counting' && h23.posts.length === h23c.posts.length + 1 && h23.posts[h23.posts.length - 1] === 'send it now' && h23.phase === 'waiting',
+      'H23 the composer\'s Send during a countdown goes through Talk, once, and Talk waits', JSON.stringify({ c: h23c.phase, posts: h23.posts.slice(-2), phase: h23.phase }));
+
+    // H24: no 'stopped' arrives after the stop.
+    await page.click('#d-hftalk');
+    await hear(page, 'no stop event');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    const h24s = await state(page);
+    await page.waitForTimeout(2800);
+    const h24 = await state(page);
+    chk(h24s.phase === 'sending' && h24.posts[h24.posts.length - 1] === 'no stop event' && h24.posts.length === h24s.posts.length + 1,
+      'H24 with no stopped after the stop, the words go after the 2.5 s wait', JSON.stringify({ s: h24s.phase, last: h24.posts[h24.posts.length - 1] }));
+
+    // H25: a permission after an unsure send, and while typing, then answered.
+    for (const was of ['unsure', 'typing']) {
+      const r = await page.evaluate(async (w) => {
+        const box = document.getElementById('d-say');
+        box.value = 'the words that may have gone';
+        HF.lastSent = w === 'unsure' ? box.value : ''; HF.phase = w; HF.heardAt = 0; hfPaint();
+        DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], asked: 'Go on?', head: 'Go on?', request: (w === 'unsure' ? 'b' : 'c').repeat(64), gen: 100 };
+        hfFollow();
+        const asked = HF.phase;
+        window.__endReading();
+        DM_CHOICES = null; hfFollow();
+        return { asked, after: HF.phase, before: window.__posts.length };
+      }, was);
+      await quiet(page, 6000);
+      const after = await state(page);
+      chk(r.asked === 'ask' && r.after === was && after.posts.length === r.before && after.phase === was,
+        'H25 a permission answered after ' + (was === 'unsure' ? 'an unsure send' : 'typing') + ' sends nothing by itself', JSON.stringify({ r, phase: after.phase, posts: after.posts.length }));
+      await page.evaluate(() => { HF.lastSent = ''; document.getElementById('d-say').value = ''; });
+    }
 
     await page.click('#d-hfend');
     s = await state(page);
     const pressed = await page.evaluate(() => document.getElementById('d-hf').getAttribute('aria-pressed'));
     chk(s.phase === 'off' && !s.listening && !s.bar && pressed === 'false', 'H9 End stops the microphone and hides the bar', JSON.stringify({ phase: s.phase, listening: s.listening, bar: s.bar }));
 
-    // H16: Escape in the box.
+    // H16: Escape in the box. Send counts from here on are relative to this baseline.
+    const baseP = (await state(page)).posts.length;
     await page.click('#d-hf');
     await hear(page, 'stop here');
     await page.focus('#d-say');
     await page.keyboard.press('Escape');
     await quiet(page, 5000);
     s = await state(page);
-    chk(s.phase === 'off' && s.posts.length === 1, 'H16 Escape in the box ends Talk and sends nothing', JSON.stringify({ phase: s.phase, posts: s.posts.length }));
+    chk(s.phase === 'off' && s.posts.length === baseP, 'H16 Escape in the box ends Talk and sends nothing', JSON.stringify({ phase: s.phase, posts: s.posts.length }));
 
     // H12: only an old draft is left when the last words come back empty.
     await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = 'hey can you'; b.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -323,7 +379,7 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'final', text: '' }); window.kosmosVoiceEvent({ kind: 'stopped' }); });
     await page.waitForTimeout(150);
     s = await state(page);
-    chk(h12s.phase === 'sending' && s.posts.length === 1 && s.box === 'hey can you' && s.phase === 'listening',
+    chk(h12s.phase === 'sending' && s.posts.length === baseP && s.box === 'hey can you' && s.phase === 'listening',
       'H12 words that come back empty leave the old draft, which is not sent', JSON.stringify({ sending: h12s.phase, posts: s.posts.length, box: s.box, phase: s.phase }));
     await page.click('#d-hfend');
     await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; });
@@ -349,7 +405,7 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     });
     await page.waitForTimeout(150);
     s = await state(page);
-    chk(h11s.phase === 'sending' && s.posts.length === 1 && s.phase === 'off', 'H11 opening another agent while the last words are awaited sends nothing', JSON.stringify({ sending: h11s.phase, posts: s.posts, phase: s.phase }));
+    chk(h11s.phase === 'sending' && s.posts.length === baseP && s.phase === 'off', 'H11 opening another agent while the last words are awaited sends nothing', JSON.stringify({ sending: h11s.phase, posts: s.posts, phase: s.phase }));
   } finally {
     await browser.close();
   }
