@@ -2244,8 +2244,6 @@ struct ChatView: View {
         }
     }
 
-    // kosmos#7346 review: with no arrow to grey out, a Send that cannot go says why (the note line announces itself
-    // to VoiceOver) until the box changes.
     // kosmos#11644: Talk mode's rows, and its start and end. A permission still waiting is answered by a tap only
     // (Talk.asking, the chat's own rule: newest ask row, live buttons or the agent waiting on the person). Recomputed when
     // the agent's state changes too (the onChange below watches this, not only the rows), since awaitingApproval and the
@@ -2253,26 +2251,31 @@ struct ChatView: View {
     private var talkRows: [Talk.Row] {
         let rows = thread?.rows ?? []
         let newestAsk = rows.last(where: { $0.wayThrough == .question || $0.wayThrough == .permission })?.id
-        let live = thread.map { Board.liveChoices($0) != nil } ?? false
+        let choices = thread.flatMap { Board.liveChoices($0) }
+        let live = choices != nil
+        let yesHere = live && choices?.denyOnly != true   // review 3: a No-only request is answered Yes on the computer
         let waiting = Board.waitsOnAnswer(shown)
         return rows.map { row in
             let permission = row.wayThrough == .permission
                 || (row.wayThrough == .question && (row.permission != nil || row.denyOnly != nil || shown.awaitingApproval))
             let asking = Talk.asking(permission: permission && !row.reported, newestAsk: row.id == newestAsk, liveButtons: live, agentWaiting: waiting)
-            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking, buttons: asking && live)
+            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking, buttons: asking && yesHere)
         }
     }
     private func toggleTalk() {
         if talk.on { talk.end(); return }
         talk.start(dictation: dictation, agent: shown.name, rows: talkRows, box: { draftText }, setBox: { draftText = $0 }) {
             // The chat's own send, with every guard a typed message meets. The dictation stops first (Send refuses while it
-            // listens); the countdown has run 3.5 s of quiet by then, so its last words are already in the box.
+            // listens); at least 1.5 s of quiet has passed by then (Send pressed during the countdown), so its last words
+            // are in the box.
             dictation.stop()
             sendOrSayWhy()
             return draftText.isEmpty
         }
     }
 
+    // kosmos#7346 review: with no arrow to grey out, a Send that cannot go says why (the note line announces itself
+    // to VoiceOver) until the box changes.
     private func sendOrSayWhy() {
         if canSend { send(); return }
         if let why = sendBlocked {

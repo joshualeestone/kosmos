@@ -83,7 +83,7 @@ section("the bar's words")
 check(Talk.barLine(.counting(2), agent: "Ana") == "Sending in 2", "the countdown")
 check(Talk.barLine(.waiting, agent: "Ana") == "Sent. Waiting for Ana.", "waiting names the agent")
 check(Talk.barLine(.tapToAnswer, agent: "Ana").contains("Answer it above"), "a permission points at its row")
-check(Talk.barLine(.notSent, agent: "Ana") == "Not sent. The reason is under the box.", "review 1: a refused send says so")
+check(Talk.barLine(.notSent, agent: "Ana") == "Not sent. Check the words, then try again or cancel.", "review 1 and 3: a refused send says so, without promising a reason line")
 check(Talk.barLine(.off, agent: "Ana").isEmpty, "off: no bar")
 let every: [Talk.Phase] = [.off, .listening, .counting(1), .waiting, .reading, .tapToAnswer, .notSent]
 check(every.allSatisfy { !Talk.barLine($0, agent: "Ana").contains("\u{2014}") }, "no em dash in any line")

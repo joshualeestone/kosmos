@@ -56,6 +56,14 @@ Talk is an item in that same menu, still in the header and not the input box.
   - typing while waiting read as "Not sent": only the sent words coming back do;
   - a countdown whose recognizer ended left no microphone after an edit: it opens again;
   - NIT: a comment on the failed audio session.
+- Round 3 (Opus): 1 MAJOR, 2 MINOR, 3 NIT, all taken:
+  - MAJOR: a permission answered while its line was still read opened the microphone under the voice, whose end then
+    turned the audio off under it: Talk tracks its current utterance (only its own end counts) and an answer mid-line
+    stops the voice and releases the audio before the microphone opens; never two utterances queued;
+  - a No-only request said "tap": Yes is on the computer there, so it says the computer;
+  - no Stop on a long permission line: Stop shows whenever the voice reads;
+  - NITs: start reads a waiting permission before any microphone; a comment moved back to sendOrSayWhy; the send
+    comment's timing; "Not sent" no longer promises a reason line.
 - Not tested on a Mac: TalkMode's own transitions (UIKit and audio); its rules are in TalkLogic, which is.
 
 ## Weakest premise
