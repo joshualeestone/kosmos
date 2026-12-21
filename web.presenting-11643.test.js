@@ -95,7 +95,7 @@ test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave
   // Text run straight on after the bracket is part of the host and goes with it.
   assert.strictEqual(mask('see https://u:p@[::1]evil.corp.com/x'), 'see https://***:***@***/x');
   // The shapes the comment names as not caught stay as they were (a zone id, a one-character bracket).
-  assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x', 'a known gap, not a regression: update when fixed');
+  assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x', 'a known gap, not a regression: update this and the comment\'s list when fixed');
   assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x', 'a known gap, not a regression: update when fixed');
 });
 
@@ -125,7 +125,8 @@ test('#11649: nothing the earlier mask hid shows (the host beside an address, a 
 test('#11649, #11652: masking the new shapes twice changes nothing more', () => {
   for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai', 'x@y.XN--P1AI', 'https://user:pa/ss@host.com',
     'https://u:p@ss@host.com/x', '[http://host:8080](mailto:bob@corp.com)', 'redis://:hunterpw@redis.corp.com:6379', 'https://u:p@[::1]:80/',
-    'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
+    'https://admin:pw@\u0939\u093f\u0928\u094d\u0926\u0940.corp.com/x', 'HTTPS://user:pass@host.com/x', 'https://u:p@[deadbeef]/x',
+    'https://u:p@[FE80::1]/x', 'see https://u:p@[::1]evil.corp.com/x']) assert.strictEqual(mask(mask(s)), mask(s), s);
 });
 
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
