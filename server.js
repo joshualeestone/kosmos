@@ -26387,6 +26387,9 @@ const server = http.createServer(async (req, res) => {
       question: guideThread && question && typeof question.text === 'string' ? { ...question, text: guideMasked(guideName, question.text) } : question,
       questionBecause,
       codexHooks, // #4607
+      /* kosmos#11627 slice 2: the command Kosmos last held for this agent, while it asks, so the page can offer Allow
+         once beside its question. Null when it is not asking or nothing was held in the past half hour. */
+      heldCommand: asking ? require('./engine/irreversiblehold-grants').heldFor(name) : null,
       /* kosmos#8039: Claude Code's external imports question, so the page offers "Continue without them". From the same
          fresh capture as the question. */
       importsAsk: importsAskNow,
