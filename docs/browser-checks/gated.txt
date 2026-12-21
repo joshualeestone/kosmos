@@ -167,6 +167,7 @@ render-guide-hidden-3739
 render-guidedsetup-10405
 render-gutter-return-4506
 render-handoff-restart-3492
+render-handover-approve-8710
 render-head-row
 render-health-line-5959
 render-help-tips-3574
