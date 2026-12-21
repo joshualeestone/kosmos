@@ -59,8 +59,10 @@ by accident; it is not a lock against one setting out to get round the hold.
 ## Residuals
 
 - No Windows or adopted-agent check: an agent launched without a token never gets Allow once (it fails toward held).
-- The thread route's `heldCommand` arm is not exercised by a server test (it needs a card in needs_you); the page half
-  is pinned by the browser check, the store and hook by unit tests.
+- The box is matched to a question by time, not by words: a reported question begun within 10 minutes after a hold
+  gets it even if it is about something else (the command is under Details, one click away), and a question
+  re-reported with the same words as one asked before the hold keeps its earlier start, so it gets no box (the agent
+  can report again in new words, as the refusal asks it to quote the command).
 - Next: a Settings switch (slice 3), then on by default.
 
 ### Residuals named in review round 3
