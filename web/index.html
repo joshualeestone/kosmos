@@ -13256,6 +13256,7 @@ body.plus-active:not(.consolidated).pj-roadmap #pj-list:not(.asgrid) .pj-row.att
    behind everything else in the pane. Every direct child is lifted above it. */
 #s-sec-plus { position: relative; }
 #s-sec-plus .plus-from { margin: 0 0 12px; max-width: 620px; font-weight: 600; }   /* kosmos#11618 */
+#s-sec-plus .plus-from:empty { margin: 0; }
 @media (max-width: 600px) {
   #s-sec-plus #plus-org-code, #s-sec-plus #pb-restore-code { min-height: 44px; }   /* kosmos#7404: the restore field too */
 }
@@ -21862,9 +21863,9 @@ window.kosmosMeasureScrollbarWidth();
          sign-in wizard, off screen (mobile-shots allow-card, Allow at y=985 on desktop). States 1 and 2 are hidden
          while the connected panel shows, so there this is still directly above #plus-flow. -->
     <!-- kosmos#11618: Add on a team that comes with Kosmos+, without it, lands here (plusLead); this one line names the
-         team, so the press reads as "this team needs Kosmos+", not "it took me somewhere else". Shown only on that
-         arrival: settingsGo hides it on every other one. -->
-    <p class="plus-from" id="plus-from" role="status" hidden></p>
+         team, so the press reads as "this team needs Kosmos+", not "it took me somewhere else". Empty except on that
+         arrival. Never hidden, so a screen reader announces it when it is filled. -->
+    <p class="plus-from" id="plus-from" role="status" aria-live="polite"></p>
     <div class="plus-asks" id="plus-asks" role="status" aria-live="polite" hidden>
       <p class="setname" id="plus-asks-title">Waiting for you</p>
       <!-- kosmos#6666: while Kosmos+ is paused for maintenance it shows no new requests; this says why. -->
@@ -31596,6 +31597,7 @@ function syncUrl() {
 }
 
 function showTab(tab) {
+  if (tab !== 'settings' && typeof plusFromClear === 'function') plusFromClear();   // kosmos#11618: the line is for one arrival
   // #5624 review 7: a real tab change leaves any conversation on screen (showTab also re-runs on a layout re-check with
   // the same tab, which must not count).
   if (URL_TAB !== tab && typeof convPause === 'function') convPause();
@@ -54094,8 +54096,7 @@ function settingsGo(section, opts) {
   });
   centreSettingsPill();
   /* kosmos#11618: the line naming the team Add came from belongs to that one arrival; plusLead shows it after this. */
-  const plusFrom = document.getElementById('plus-from');
-  if (plusFrom) { plusFrom.hidden = true; plusFrom.textContent = ''; }
+  if (typeof plusFromClear === 'function') plusFromClear();
   let target = null;
   document.querySelectorAll('#panel-settings .dsec').forEach((sec) => {
     const on = sec.dataset.sec === section;
@@ -72732,6 +72733,7 @@ document.getElementById('gs-back').addEventListener('click', () => {
    team's detail read says plus.have false): Settings, at its Kosmos+ section, which already holds Join Kosmos+ and
    Already a member? Sign in. The marketplace screen calls it; the lock itself is the specs route's 403. `name` is the
    team's or agent's name, for the one line at the top of that section (kosmos#11618). */
+function plusFromClear() { const l = document.getElementById('plus-from'); if (l) l.textContent = ''; }
 function plusLead(name) {
   showTab('settings'); settingsGo('plus');
   /* kosmos#11618: say why in one line, naming the team, as #10414 asked; settingsGo cleared any earlier one. */
@@ -72739,7 +72741,6 @@ function plusLead(name) {
   if (!line) return;
   const who = String(name || '').trim();
   line.textContent = (who ? who : 'This team') + ' comes with Kosmos+.';
-  line.hidden = false;
 }
 
 async function openTeamCreate(key, opts) {

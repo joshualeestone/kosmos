@@ -15,20 +15,24 @@ const HTML = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
 const SCRIPT = page.scriptOf(HTML);
 
 function lead() {
-  const line = { hidden: true, textContent: '' };
+  const line = { textContent: 'stale' };
   const calls = [];
   const run = new Function('showTab', 'settingsGo', 'document', page.lift(SCRIPT, 'plusLead') + '\nreturn plusLead;')(
     (t) => calls.push(['showTab', t]),
-    (s) => { calls.push(['settingsGo', s]); line.hidden = true; line.textContent = ''; },   // as the real one clears it
+    (s) => calls.push(['settingsGo', s]),
     { getElementById: (id) => (id === 'plus-from' ? line : null) });
   return { run, line, calls };
+}
+
+function clearer(line) {
+  return new Function('document', page.lift(SCRIPT, 'plusFromClear') + '\nreturn plusFromClear;')(
+    { getElementById: (id) => (id === 'plus-from' ? line : null) });
 }
 
 test('#11618: plusLead names the team in one line, after landing on Kosmos+', () => {
   const { run, line, calls } = lead();
   run('Help Desk');
   assert.deepEqual(calls, [['showTab', 'settings'], ['settingsGo', 'plus']]);
-  assert.equal(line.hidden, false);
   assert.equal(line.textContent, 'Help Desk comes with Kosmos+.');
 });
 
@@ -36,21 +40,24 @@ test('#11618: with no name it still says why', () => {
   const { run, line } = lead();
   run('  ');
   assert.equal(line.textContent, 'This team comes with Kosmos+.');
-  assert.equal(line.hidden, false);
 });
 
-test('#11618: the line is in the Kosmos+ section, hidden until plusLead shows it', () => {
+test('#11618: the line is at the top of the Kosmos+ section, empty, and never hidden (so it is announced when filled)', () => {
   const sec = HTML.slice(HTML.indexOf('id="s-sec-plus"'));
   const at = sec.indexOf('id="plus-from"');
   assert.ok(at > 0 && at < sec.indexOf('id="plus-asks"'), 'at the top of the section, before the requests');
-  assert.match(sec.slice(at - 60, at + 60), /<p class="plus-from" id="plus-from" role="status" hidden><\/p>/);
+  assert.match(sec.slice(at - 60, at + 80), /<p class="plus-from" id="plus-from" role="status" aria-live="polite"><\/p>/);
 });
 
-test('#11618: settingsGo clears the line on every arrival, so going back to Kosmos+ later does not show a stale one', () => {
-  const body = page.lift(SCRIPT, 'settingsGo');
-  const clear = body.indexOf("getElementById('plus-from')");
-  assert.ok(clear > 0, 'settingsGo reads the line');
-  assert.match(body.slice(clear, clear + 200), /hidden = true; plusFrom\.textContent = ''/);
+test('#11618: plusFromClear empties the line', () => {
+  const line = { textContent: 'Help Desk comes with Kosmos+.' };
+  clearer(line)();
+  assert.equal(line.textContent, '');
+});
+
+test('#11618: the line is cleared on every Settings arrival and on leaving Settings', () => {
+  assert.match(page.lift(SCRIPT, 'settingsGo'), /plusFromClear\(\)/, 'settingsGo clears it');
+  assert.match(page.lift(SCRIPT, 'showTab'), /if \(tab !== 'settings' && typeof plusFromClear === 'function'\) plusFromClear\(\);/, 'leaving Settings clears it');
 });
 
 test('#11618: both ways in pass the name (the marketplace Add, and guided setup)', () => {
