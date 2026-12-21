@@ -32,7 +32,9 @@ mark; it changes no notification path on the phone.
    Mac reads as today).
 2. `Board.muteWriteRequest(mac:name:muted:)` PUT /api/agent-notify `{ name, notify }`; `Board.muteFailure(muted:status:
    data:)` words a refusal by the board's own answer (400 "too many muted agents", 500 "we could not save that setting",
-   anything else try again).
+   404 or 405 "update Kosmos on that computer" for an older one, anything else try again).
+   Not built here: the bell-slash on the Today tab's agent rows (they keep muted: false) and a muted word in the chat
+   title's VoiceOver value; this slice covers the Agents list and the chat menu, and both are small follow-ups.
 3. `BoardClient`: `isMuted(session)` reads a held level for 8 s after a press (the desktop's AGENT_MUTE_HOLD_MS, so a
    late poll does not flip it back), else the row. `toggleMute(session)`: one save at a time per agent, shown at once,
    put back and worded on failure. `muteNote` / `muteNoteAgent` as stars have.
