@@ -11753,6 +11753,7 @@ cmd_agent() {
         held) say "Held. The person applies it on ${ia_name}'s page in Kosmos; nothing changes until they do. Tell them it is waiting there." ;;
         joined) say "Added to the addition already waiting for ${ia_name}. The person applies it all at once on ${ia_name}'s page; nothing changes until they do." ;;
         waiting)
+          # kosmos#11645: this CLI ships in the same bundle as the board, so a board that answers here knows --more.
           local ia_more_said="if you asked for it, --more adds to it."
           [ -n "${KOSMOS_IA_MORE:-}" ] && ia_more_said="only its asker can add to it."
           say "Not sent: ${ia_name} already has an addition waiting, asked by ${ia_who:-another agent}${ia_when:+ on $ia_when}. The person can apply or dismiss it on ${ia_name}'s page first; ${ia_more_said}"; exit 1 ;;

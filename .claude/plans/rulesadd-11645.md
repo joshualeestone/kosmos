@@ -70,3 +70,10 @@ That agents use `--rule` rather than a plain addition. The flag only changes the
 - --more compares the asking agent's session name (askerKey, from the token's card), not its display name, which two agents can share. An entry held before the key existed compares the name, as before.
 - Dropped changedAt on a join: nothing read it.
 - Kept: a join adds one newline, not a blank line. Rules are one line each, so a blank line would only space them out.
+
+## Review round 3 (Opus)
+- The Windows half of the file-named-`--rule` test can now fail: the stub reads that file, and the test expects code 0 with rule false.
+- --more over an addition edited in the file names Dismiss (Apply refuses that case), with a test that Dismiss does clear it.
+- A join onto an entry held before askerKey existed records the key, so later joins compare session names.
+- Decided, version skew: kept the CLI wording. Both CLIs ship in the same bundle as the board (bin/kosmos in the tarball, the CLI in the Windows zip), so the board that answers knows --more and --rule. Said so in a comment at each site.
+- Kept: a dropped reload leaving INSTR_ADD_CHANGED set only matters on the next paint of the same agent, which is the paint it was meant for.

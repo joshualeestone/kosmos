@@ -1428,9 +1428,10 @@ function block() {
  *     treat memory as background, so a rule kept only in memory gave way to a contrary request (0 of 6 on #11640) while
  *     the same rule in the instructions held (6 of 6). An agent cannot edit its own instructions (#5293), so the section
  *     names `instructions-add <your name> --rule`, which the person applies on its page. A NEW HEADING, so an agent's
- *     edited copy is offered it (as #4449). Room under #8735's ceiling, also by Mona Lisa (m17555): 151 characters out
- *     of "You do not stop" (m17555) and 88 more (m17557), with no rule lost and every pinned phrase kept. Every platform's text changes, so no
- *     unchanged block is relabelled in engine/doctrine-past.js.
+ *     edited copy is offered it (as #4449). Room under #8735's ceiling, also by Mona Lisa: 151 characters cut
+ *     from "You do not stop" (m17555), and 88 more (m17557), with no rule lost and every pinned phrase kept. Every
+ *     platform's text changes, so no unchanged block is relabelled in engine/doctrine-past.js (its new version-68
+ *     rows are main's own later 68 edits, #11626 and #11233, which main had not regenerated).
  *     WEAKEST PREMISE, NAMED: that an agent given a ruling it must keep reads this section at that moment; the CLI's
  *     usage lists --rule too.
  */
