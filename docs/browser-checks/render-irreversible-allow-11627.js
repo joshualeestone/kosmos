@@ -120,6 +120,12 @@ const CMD = 'git push origin main';
       label: document.getElementById('d-qask-lab').textContent }));
     chk(kept.box && kept.held && !kept.buttons && kept.msg === 'Allowed once. Sam was told.' && kept.label === 'You answered Sam.',
       `${t} after the answer clears the hold, the receipt stays on screen without the buttons`, JSON.stringify(kept));
+    /* Then a new hold for the same agent, during the receipt: the buttons come back live and the old line goes, from
+       the paint alone (no hand re-enable). The same command with a new time counts as new. */
+    await paint({ ...base, heldCommand: { command: CMD, at: 5 } });
+    const fresh = await page.evaluate(() => ({ allow: document.getElementById('d-qask-held-allow').disabled, no: document.getElementById('d-qask-held-no').disabled,
+      buttons: !document.getElementById('d-qask-held-buttons').hidden, msg: document.getElementById('d-qask-held-msg').textContent }));
+    chk(fresh.allow === false && fresh.no === false && fresh.buttons && fresh.msg === '', `${t} a new hold after an answer gets live buttons and no old line`, JSON.stringify(fresh));
     await page.evaluate(() => { window.__heldAnswer = null; });
     await paint({ ...base, heldCommand: { command: CMD, at: 2 } });
     const nay = await press({ status: 200, body: { declined: true } }, false, 'd-qask-held-no');

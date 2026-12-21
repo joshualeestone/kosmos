@@ -115,6 +115,10 @@ function noteHeld(agent, command, opts = {}) {
   if (typeof agent !== 'string' || !keyOf(agent) || typeof command !== 'string' || !sameForm(command) || command.length > MAX_COMMAND) return;
   try {
     const older = heldFiles(dir, agent);
+    /* The same command held again (an agent retrying before the person answers) keeps its first time, so the box
+       stays beside the question that came from it. */
+    const same = older[0] && readHeldFile(older[0].file);
+    if (same && same.command === sameForm(command) && same.at > now - HELD_TTL_MS) return;
     fs.mkdirSync(dir, { recursive: true });
     const name = keyOf(agent) + '-' + Math.max(0, Math.floor(now)) + '-' + crypto.randomBytes(6).toString('hex') + '.json';
     store.saveFlushed(path.join(dir, name), JSON.stringify({ command: sameForm(command), at: now }) + '\n');
@@ -147,11 +151,10 @@ function heldFor(agent, opts = {}) {
 
 const BESIDE_BEFORE_MS = 10 * 60 * 1000;
 const BESIDE_AFTER_MS = 60 * 1000;
-/** The held command for `agent` only when the question it is asking now (`waitingSince`, when that wait began) came
-    from it: asked at most BESIDE_BEFORE_MS after the hold (or a minute before, for clock skew). A question with no
-    start (read off the screen, not reported) gets none. */
-function heldBeside(agent, waitingSince, opts = {}) {
-  const asked = typeof waitingSince === 'string' ? Date.parse(waitingSince) : NaN;
+/** The held command for `agent` only when `askedAt` (when the question it is asking began) is at most
+    BESIDE_BEFORE_MS after the hold, or a minute before it for clock skew; no `askedAt`, no command. */
+function heldBeside(agent, askedAt, opts = {}) {
+  const asked = typeof askedAt === 'string' ? Date.parse(askedAt) : NaN;
   if (!Number.isFinite(asked)) return null;
   const h = heldFor(agent, opts);
   return h && asked >= h.at - BESIDE_AFTER_MS && asked <= h.at + BESIDE_BEFORE_MS ? h : null;

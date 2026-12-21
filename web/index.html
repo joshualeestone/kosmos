@@ -51427,7 +51427,13 @@ async function paintTalk(sessionName, agentName) {
   const qHeld = document.getElementById('d-qask-held');
   if (qHeld) qHeld.hidden = true;
   const heldNow = body.asking && body.heldCommand && typeof body.heldCommand.command === 'string' ? body.heldCommand.command : '';
-  if (window.__heldShown && (window.__heldShown.forAgent !== sessionName || window.__heldShown.command !== heldNow) && !(heldAnswer && !heldNow)) {
+  const heldAt = heldNow ? body.heldCommand.at : null;
+  /* A new hold (another command, or the same one held again, which has a new time) gets live buttons and no old line;
+     the receipt of an answer just given is kept while no new hold is shown (review round 5). */
+  const lastHeld = window.__heldLastShown;
+  const heldChanged = heldNow ? !(lastHeld && lastHeld.forAgent === sessionName && lastHeld.command === heldNow && lastHeld.at === heldAt) : !heldAnswer;
+  window.__heldLastShown = heldNow ? { forAgent: sessionName, command: heldNow, at: heldAt } : (heldAnswer ? lastHeld : null);
+  if (heldChanged) {
     const m = document.getElementById('d-qask-held-msg'); if (m) m.textContent = '';
     const b = document.getElementById('d-qask-held-allow'); if (b) b.disabled = false;
     const n = document.getElementById('d-qask-held-no'); if (n) n.disabled = false;
