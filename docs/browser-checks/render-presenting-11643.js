@@ -51,7 +51,8 @@ function addProbe() {
     + '<div data-pz="guarded"><button type="button" data-pz="gbtn">Move to pat@example.com</button></div>'
     + '<input data-pz="ph" placeholder="like jo@example.com">'
     + '<input data-pz="mail" type="email" value="ops@example.com">'
-    + '<div data-pz="media"><img alt="photo of pat@example.com" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span>pat@example.com</span></div>';
+    + '<div data-pz="media"><img alt="photo of pat@example.com" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span>pat@example.com</span>'
+    + '<video preload="auto" src="https://media.pz.invalid/clip.mp4"></video></div>';
   document.body.appendChild(box);
 }
 function read() {
@@ -82,6 +83,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     try { browser = await pw[engine].launch({ headless: process.env.HEADED === '0' }); }
     catch (err) { say(false, tag + ' could not start a browser', String(err && err.message).split('\n')[0]); continue; }
     const page = await browser.newPage({ viewport: { width, height: 900 } });
+    let mediaGets = 0;   // every request for the probe's video: a copy made where things load would ask again
+    await page.route('https://media.pz.invalid/**', (r) => { mediaGets += 1; r.fulfill({ status: 404, body: '' }); });
     const errs = [];
     page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errs.push(e.message); });
     await page.addInitScript(standIn);
@@ -131,6 +134,23 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(guard.redraws === 0 && guard.kept && guard.shown === 'Move to p***@***', tag + ' a redraw-if-changed writer sees the real text: no redraw, focus kept', JSON.stringify(guard));
     say(guard.built === 'about $** at API prices today', tag + ' a writer building on what it reads builds on the real text, shown masked', guard.built);
 
+    // The live video asks once and fails on the 404; the baseline is taken after that settles.
+    await page.evaluate(() => new Promise((res) => {
+      const v = document.querySelector('[data-pz="media"] video');
+      if (v.error || v.networkState === 3) return res();
+      v.addEventListener('error', () => res(), { once: true }); setTimeout(res, 3000);
+    }));
+    await page.waitForTimeout(300);
+    const getsBefore = mediaGets;
+    // Only the reads: a cloneNode result belongs to the page and loads its video, as a native clone's does.
+    const mediaReal = await page.evaluate(async () => {
+      const media = document.querySelector('[data-pz="media"]');
+      let real = true;
+      for (let i = 0; i < 20; i++) if (media.innerHTML.indexOf('photo of pat@example.com') < 0) real = false;
+      await new Promise((r) => setTimeout(r, 300));
+      return real;
+    });
+    const getsAfterReads = mediaGets;
     const more = await page.evaluate(async () => {
       const box = document.querySelector('[data-pz="box"]');
       const t0 = document.querySelector('[data-pz="email"]');
@@ -146,8 +166,6 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const copy = t0.cloneNode(true);
       // A container with media, read as a redraw guard would: the copy is made where nothing loads.
       const media = document.querySelector('[data-pz="media"]');
-      let mediaReal = true;
-      for (let i = 0; i < 20; i++) if (media.innerHTML.indexOf('photo of pat@example.com') < 0) mediaReal = false;
       const mediaCopy = media.cloneNode(true);
       const adopted = mediaCopy.ownerDocument === document;
       const altReal = media.querySelector('img').alt === 'photo of pat@example.com';
@@ -191,7 +209,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const sample = rows[7].firstChild.data;
       many.remove();
       await new Promise((r) => setTimeout(r, 0));
-      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle, props, msFew: Math.round(msFew), fewReal, mediaReal, adopted, altReal };
+      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle, props, msFew: Math.round(msFew), fewReal, adopted, altReal };
     });
     say(more.calls === 0, tag + ' reading the real text writes nothing to the page (another observer sees no change)', String(more.calls));
     say(more.copy === 'Runs on Home (sam@example.com)' && /sam@example\.com/.test(more.outer), tag + ' cloneNode and outerHTML give the real text', JSON.stringify([more.copy, more.outer]));
@@ -200,7 +218,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     console.log('      ' + tag + ' timings: 2000 row reads + 2000 list innerHTML at 200 masked ' + more.msFew + 'ms; 5000 textContent ' + more.ms + 'ms, 200 innerHTML of 3000 rows ' + more.msHtml + 'ms');
     say(more.fewReal && more.msFew < 3000, tag + ' at the usual 200 masked strings, 2000 polls of a row and the list stay quick and real', more.msFew + 'ms');
     say(more.realHtml && more.msHtml < 3000, tag + ' 200 innerHTML reads of the 3000-row list give the real text and stay quick', more.msHtml + 'ms');
-    say(more.mediaReal && more.adopted && more.altReal, tag + ' a container with an image reads real, its copy belongs to the page, and img.alt is real', JSON.stringify([more.mediaReal, more.adopted, more.altReal]));
+    say(mediaReal && getsAfterReads === getsBefore, tag + ' 20 innerHTML reads of a container with a video are real and load nothing', (getsAfterReads - getsBefore) + ' new requests');
+    say(more.adopted && more.altReal, tag + ' a copy belongs to the page, and img.alt is real', JSON.stringify([more.adopted, more.altReal]));
     say(more.savedTitle === 'signed in as pat@example.com', tag + ' getAttribute gives the real label', more.savedTitle);
     say(more.props[0] === 'signed in as pat@example.com' && more.props[1] === 'like jo@example.com'
       && (more.props[2] === undefined || more.props[2] === 'about $12.40 at API prices'),
