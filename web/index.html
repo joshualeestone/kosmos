@@ -14316,12 +14316,11 @@ window.kosmosMeasureScrollbarWidth();
 </script>
 </head>
 <body>
-<!-- kosmos#11643: Presenting kept on across a reload blurs its code and key places from the first frame, before the
-     script at the end of the page masks text (presentingSet). -->
-<script id="presenting-boot">try { if (sessionStorage.getItem('kosmos-presenting') === '1') document.body.classList.add('presenting'); } catch { /* no storage */ }</script>
 <!-- #1553: shown from the first frame, removed by revealBoot() only after the
      first-run gate resolves, so no view is painted and then retracted. -->
-<div id="boot-cover"><span class="spin spin-sweep orb-wait boot-spin" style="--sz:88px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+<div id="boot-cover"><!-- kosmos#11643: Presenting kept on across a reload blurs its code and key places from the first frame, before the
+     script at the end of the page masks text (presentingSet). Inside #boot-cover, so the body keeps its count of
+     direct children (the grid reserves 42 rows before the rail). --><script id="presenting-boot">try { if (sessionStorage.getItem('kosmos-presenting') === '1') document.body.classList.add('presenting'); } catch { /* no storage */ }</script><span class="spin spin-sweep orb-wait boot-spin" style="--sz:88px" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
 <!-- ⚠️ THE STICKY UNIT IS THE WHOLE BAR, header and tabs together, pulled to
      the page edges with negative margins that mirror the body padding exactly
      (the design pack's own warning: the pull-out must track the stage padding,
