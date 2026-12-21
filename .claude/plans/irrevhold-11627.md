@@ -22,18 +22,24 @@ and check the settings file carries the hook only when the switch is on.
   silently lift). A missing file reads off (never configured).
 - settingsText reads the switch, so both writers (ensureSettings and agentchat.launchFor) carry the hook with no change
   of their own. Agents pick up a change at their next start, as with every key in that file.
-- The list, by the command's first words after taking out heredoc bodies and redirects and neutralizing separators inside quotes and splitting on
-  && || ; | & and newlines, skipping subshell marks, NAME=value and wrappers (sudo, env, time, nice, nohup and their
-  options): git push reaching main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an
-  earlier cd in the same line; --all, --mirror); gh pr merge; gh release create;
-  npm/yarn/pnpm publish; vercel with --prod or --target production, or vercel promote; sendmail, mail, mailx, mutt, msmtp; stripe with a writing verb.
+- The list, by the command's first words. Before splitting (on && || ; | & and newlines): backslash line joins are
+  joined, heredoc bodies taken out (not here-strings, not << in quotes or arithmetic), the bodies of $(...), backticks,
+  <(...) and >(...) added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
+  subshell marks, shell keywords (if, then, do, !), NAME=value and wrappers with their own options (sudo, env, time,
+  nice, nohup, exec, timeout, xargs, caffeinate); sh/bash/zsh -c is judged by what it runs. Held: git push reaching
+  main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an earlier cd; --all,
+  --mirror); gh pr merge; gh release create, upload, edit; npm/yarn/pnpm publish or unpublish (not --dry-run);
+  vercel --prod or --target production, promote, rollback, alias set; sendmail, mail, mailx, mutt, msmtp; stripe with
+  a writing verb.
 - The hook always exits 0 and answers nothing for anything it cannot read: a broken hook must not block more than none.
 
 ## Residuals, stated
 - A list stands in for a class: a script that pushes (bash publish.sh) passes. Slice 1 catches the direct command.
-- Text matching: a command spelled to hide its verb (a variable, an alias) passes, and so does one run inside quotes
-  (sh -c "npm publish"), because separators inside quotes are neutralized so a message that mentions a listed command
-  stays part of the command it belongs to and is not held.
+- Text matching: a command spelled to hide its verb (a variable, an alias, eval) passes. A quoted string is read only
+  where a shell would run it (sh -c, $(...)); otherwise its words stay part of the command they belong to, so a
+  message that mentions a listed command is not held.
+- A bare push from a feature branch whose upstream is main (push.default=upstream) is not held: only the local branch
+  name is read.
 - Matched on the Bash and PowerShell tools by the same POSIX-shaped words.
 - Claude agents only; other providers until their hooks are wired.
 - No UI in this slice: the switch is a file. Slice 2 adds the switch, Allow once, and the default.

@@ -55,6 +55,26 @@ test('#11627 the listed acts are held', () => {
     'vercel deploy --target production',
     'vercel --target=production',
     'vercel promote https://x.vercel.app',
+    'vercel deploy \\\n  --prod',
+    'git push origin \\\n  main',
+    'x=$(npm publish)',
+    'echo `gh pr merge 4`',
+    'cat <(npm publish)',
+    'if npm publish; then echo ok; fi',
+    '! git push origin main',
+    'timeout 30 git push origin main',
+    'timeout -s KILL 30 npm publish',
+    'echo 4 | xargs gh pr merge',
+    'bash -c "npm publish"',
+    'sudo -n git push origin main',
+    'time -p git push origin main',
+    'vercel --token abc promote https://x.vercel.app',
+    'vercel rollback',
+    'vercel alias set x.vercel.app example.com',
+    'npm unpublish pkg@1.0.0',
+    'yarn npm publish',
+    'gh release upload v2 build.zip',
+    'read x <<< foo\nnpm publish',
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -82,6 +102,13 @@ test('#11627 near misses are not held', () => {
     'cat > README.md <<EOF\nRun: git push origin main\nEOF',
     'git push origin HEAD',
     'git push 2>&1 | tail -1',
+    'npm publish --dry-run',
+    'npm help publish',
+    'npm run publish',
+    'npm view pkg publish',
+    'stripe trigger payment_intent.succeeded',
+    'echo $((1 << 4))',
+    'git push origin v2>log.txt',
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
