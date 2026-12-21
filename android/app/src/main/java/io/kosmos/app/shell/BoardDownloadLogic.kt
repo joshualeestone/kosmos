@@ -43,7 +43,8 @@ object BoardDownload {
      *  [path] with its query, ready for Board.macRequest. */
     data class Target(val origin: String, val path: String)
 
-    /** The line said when a download is not one this app fetches (another site's link, a page script's blob). */
+    /** The line said when a download is not one this app fetches (another site's link, a page script's blob, a page on
+     *  the coordinator, the whole-account export in [notFetched]). */
     const val notHereLine = "This download can't be opened in the app."
     /** The line said when a download starts. */
     const val startedLine = "Downloading..."

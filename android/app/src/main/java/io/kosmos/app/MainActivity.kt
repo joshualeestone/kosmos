@@ -323,9 +323,11 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     // kosmos#10666: a board page's download, fetched through the computer's session and handed to an app on the phone.
     val downloadScope = rememberCoroutineScope()
     val downloadLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val downloadSession by androidx.compose.runtime.rememberUpdatedState(session)
     val downloader = remember(downloadScope) {
         BoardDownloader(context, coordinatorHost, downloadScope,
-            foreground = { downloadLifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) })
+            foreground = { downloadLifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) },
+            session = { downloadSession })
     }
     /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
     fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }

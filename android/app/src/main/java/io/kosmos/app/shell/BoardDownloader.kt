@@ -24,8 +24,8 @@ private const val TAG = "KosmosBoardDownload"
 /**
  * kosmos#10666: a board page's download (the WebView's DownloadListener), fetched through the computer's own session
  * and handed to an app on the phone, the way a native chat file is (ChatFileOpener). Which downloads it takes and the
- * name it saves them under are BoardDownload's (unit-tested); this is cookie, network and intent wiring, verified on a
- * device.
+ * name it saves them under are BoardDownload's (unit-tested); this is cookie, network and intent wiring, checked on a
+ * device on the Android shell branch (#10671) before it reached main.
  *
  * Rejected: DownloadManager (it would hand the session cookie to a system service and write to shared Downloads), and
  * opening the address in the phone's browser (the browser holds no session for the computer, so it gets the sign-in
@@ -40,6 +40,9 @@ class BoardDownloader(
     private val scope: CoroutineScope,
     /** Whether the app is on screen: Android 10 and later refuse to start another app's screen from the background. */
     private val foreground: () -> Boolean,
+    /** The board's session now: a download started under one session is neither placed nor handed over under another
+     *  (a Kosmos+ page signing in as another account keeps this board, and this scope, alive). */
+    private val session: () -> String?,
     private val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
 ) {
     /** One download at a time. */
@@ -56,12 +59,14 @@ class BoardDownloader(
         busy = true
         say(BoardDownload.startedLine)
         var fetched = false
+        val startedUnder = session()
+        val current = { scope.isActive && session() == startedUnder }
         scope.launch {
             try {
                 ChatFileOpen.run(
-                    fetch = { placed -> withContext(Dispatchers.IO) { fetch(target, name, placed) }?.also { fetched = true } },
+                    fetch = { placed -> withContext(Dispatchers.IO) { fetch(target, name, placed, current) }?.also { fetched = true } },
                     hand = { ChatFileHandOver.hand(context, it) },
-                    stillCurrent = { scope.isActive },
+                    stillCurrent = current,
                     discard = { f -> f.parentFile?.let(ChatFileStore::discard) },
                     foreground = foreground,
                     forgetOthers = { withContext(Dispatchers.IO) { ChatFileStore.forgetKeptBut(ChatFileStore.folder(context), keep = KEPT_ID) } },
@@ -74,13 +79,13 @@ class BoardDownloader(
         }
     }
 
-    private suspend fun fetch(target: BoardDownload.Target, name: String, placed: (File) -> Unit): File? {
+    private suspend fun fetch(target: BoardDownload.Target, name: String, placed: (File) -> Unit, current: () -> Boolean): File? {
         // Only the blocking cookie read is in the runCatching, so cancellation is never what it catches.
         val cookie = runCatching { Agents.macCookie(CookieManager.getInstance().getCookie(target.origin)) }.getOrNull()
         val request = Board.macRequest(target.origin, "GET", target.path.removePrefix("/"), cookie, accept = "*/*") ?: return null
         return ChatFileFetch.into(
             request.url, request.headers, ChatFileStore.folder(context), KEPT_ID, name, PhoneMime,
-            stillCurrent = { withContext(Dispatchers.Main) { scope.isActive } }, placed = placed,
+            stillCurrent = { withContext(Dispatchers.Main) { current() } }, placed = placed,
             failed = { Log.w(TAG, "a board download could not be fetched", it) },
         )
     }
