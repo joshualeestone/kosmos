@@ -12,11 +12,17 @@ writers would be per-screen. One layer at the page instead:
    aria-description and alt attributes:
    - email addresses: `name@domain.tld` becomes `n***@***`;
    - dollar figures: `$12.40`, `$1,200`, `$0.0041` become `$**`.
-   The original is kept beside the node (a Map, pruned of nodes gone from the page on every batch) and put back when
-   Presenting goes off. Editable places (input, textarea, contenteditable) are never rewritten, so typing is never
+   The original is kept beside the node (a Map) and put back when Presenting goes off; a node that leaves the page
+   gets its original back at once and is forgotten, so a node the board keeps and re-attaches comes back real and is
+   masked again (review round 2). The patterns are bounded to email's own limits, so a long text cannot make them slow.
+   Placeholders are masked too. Editable places (input, textarea, contenteditable) are never rewritten, so typing is never
    touched. A bare `@domain.tld` (an address split across elements) is masked to `@***`, so the domain never shows.
-3. **Reads give the real text.** While Presenting is on, the `innerHTML` (Element) and `textContent` (Node) getters
-   put the real text back for that one read (presentingReal), then mask it again, synchronously. The board has 14
+3. **Reads give the real text.** While Presenting is on, `textContent`, `innerHTML`, `outerHTML` and `cloneNode`
+   return the real text, built from the kept originals: `textContent` by walking the node's text, the others from a
+   detached copy with the originals put in. Nothing is written to the page, so no other observer on the page sees a
+   change (review round 2: the first version wrote and re-masked, which could loop with an observer that reads what it
+   watches). A read checks for masked nodes by the maps while they are small and by its own subtree when not; a leaf
+   returns at once. The board has 14
    "redraw only if `innerHTML` changed" writers (review round 1): with masked reads they would redraw every poll, so a
    select would lose its choice and a list its focus; and a writer that builds on `textContent` would build on masked
    text and leave it masked after Presenting went off. The getters are put back when Presenting goes off.
@@ -29,7 +35,8 @@ writers would be per-screen. One layer at the page instead:
    - invites and links: `#fedinv-code`, `#pjs-own-code`, `#pj-invite-code`, `#fedinv-email`, the one-time webhook
      links `#pjs-hook-url`, `#pjs-hook-public` (review round 1);
    - accounts: `.acct-keytail`, API key fields (`input[id$="-key"]`), `#plus-signin-email`.
-   A blurred element is still there and still works (copy buttons copy the real value); only its look changes.
+   They are drawn as dots (`-webkit-text-security: disc`) AND blurred: a blur alone can leave large digits legible
+   (review round 2). An element so drawn is still there and still works (copy buttons copy the real value).
 
 **The switch.** "Presenting" in the account menu and in Settings, with one line of help (Mona's words): "Hides email
 addresses, keys, codes and money while you share your screen. Turns off when Kosmos quits. It may not catch
@@ -38,7 +45,8 @@ with the switch focused; it does NOT turn Presenting off (Mona's review: one str
 the screen).
 
 **It lasts until the app quits.** Kept in sessionStorage: a reload during a demo keeps it on (a reload that unmasked
-would be the worst moment), quitting the app turns it off, as the card asks.
+would be the worst moment), quitting the app turns it off, as the card asks. Read in native-app/main.swift: the Mac app
+makes a fresh WKWebView each launch and restores no session state, so sessionStorage does not survive a quit.
 
 **Agent messages: masked by the same layer.** The card leaned no because it looked like extra work; in this design it
 costs nothing, since the pattern mask sees chat text like any other. Emails and dollar figures in a chat are masked;
@@ -56,12 +64,15 @@ a key an agent prints in a chat is NOT (no pattern knows it), and the help line 
 - a key or a code outside the CSS list, such as one an agent prints in a chat;
 - an email or dollar figure split across elements: the name in `<b>pat</b>@example.com` stays (its domain goes); a
   `$` in its own element leaves the digits;
-- an email in an input's value outside the CSS list.
+- other currencies (12 EUR, a pound sign);
+- an email in an input's value outside the CSS list, and the window title;
+- text selected on screen and copied: it copies what is shown, masked.
 
 ## Weakest premise
 
-That wrapping the `innerHTML` and `textContent` getters is safe for the whole page while Presenting is on. Each read
-costs one pass over the masked nodes (usually a few dozen), and the wrap exists only while it is on. A read that
+That wrapping `textContent`, `innerHTML`, `outerHTML` and `cloneNode` is safe for the whole page while Presenting is
+on. The wrap exists only while it is on and writes nothing; the browser check times 5000 reads over 3000 masked rows
+(a loose bound). A read that
 WANTS what the screen shows must use a text node's `.data` or `innerText` (the browser check does). If a page-wide
 wrap turns out to cost too much on a busy board, the fallback is to mark the 14 guarded writers instead.
 
