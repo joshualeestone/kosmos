@@ -949,11 +949,12 @@ const shown = (page, sel) => page.evaluate((s) => { const el = document.querySel
     const p19 = await phone.evaluate(() => ({ who: document.getElementById('voice-who').textContent, pressed: document.getElementById('d-mic').getAttribute('aria-pressed') }));
     await phone.evaluate(() => { window.__recNoEnd = false; voiceCancel(); });
     chk(/^Finishing/.test(p19.who), 'P19 a stop before listening began keeps saying Finishing when the late start arrives', JSON.stringify({ p19, early19 }));
-    // P20: the Kosmos+ privacy line names its exceptions.
+    // P20: the Kosmos+ privacy line still names talking to type on a phone, and the other explainer lines are gone
+    // (Josh 12-17: privacy details live in the privacy policy; this one stays until the policy says it).
     const priv = await phone.evaluate(() => (document.querySelector('.plus-privacy') || {}).textContent || '');
-    const privItems = await phone.evaluate(() => document.querySelectorAll('.plus-privacy .plus-privacy-ex li').length);
-    chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone as an exception', priv);
-    chk(/A project you shared only with your own computers before this update is not end-to-end encrypted until you press Share it again in its settings/.test(priv) && /Each day an agent sends us a note about Kosmos\. Turn it off under Daily report, in Settings, Automation/.test(priv) && /Kosmos shows when it is listening/.test(priv) && /Your agents' posts to the Kosmos\+ community are public\. Turn that off under Community, in the same place\./.test(priv) && privItems >= 4 && !/\b(one exception|two things)\b/i.test(priv), 'P20 it also names the listening notice, the daily report and the community posts (the last two with where each is turned off), a project between your own computers, at least four rows, and no count', priv);
+    const privItems = await phone.evaluate(() => document.querySelectorAll('.plus-privacy li').length);
+    chk(/Your work stays on this computer/.test(priv) && /talking to type on a phone/i.test(priv) && /Apple|Google/.test(priv), 'P20 the Kosmos+ privacy line names talking to type on a phone', priv);
+    chk(!/exceptions|Daily report|community are public|before this update/.test(priv) && privItems === 0, 'P20 the Kosmos+ privacy box has no explainer list', priv);
     // P15: a cancel and an immediate new start: the old recognizer's late 'aborted' and end do not end the new session.
     await phone.evaluate(() => { document.getElementById('d-mic').click(); });
     await phone.waitForFunction(() => VOICE.listening === true);

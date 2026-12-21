@@ -1,0 +1,13 @@
+# privbox-11619: the Kosmos+ privacy box loses its explainer list
+
+**Goal.** Settings, Kosmos+, "Private by design": keep the opening sentence, remove the explainer list (Josh 12-17: no data or privacy explainer boxes in the app; the details live in the privacy policy). Splinter widened the card on 12-21.
+
+**Checked against the served privacy policy (installkosmos.com/privacy, 12-21):** daily report, public community posts, and projects first shared before sealing are all covered there, so those three lines go. Talking to type on a phone (Apple's or Google's speech service) is not covered, so it stays, as one sentence after the opening, until the policy says it (card filed for the privacy page). Then a one-line change removes `.plus-privacy-speech`.
+
+**Changes.**
+- `web/index.html`: the `plus-privacy` block drops "A few exceptions:" and its list; the speech line is a span of its own; the list's two CSS rules go.
+- Tests rewritten to the new shape, each asserting the removed lines are gone: `web.cloudwords-4903.test.js`, `docs/browser-checks/render-cloud-signin-4903.js`, `docs/browser-checks/render-voice-4409.js` (P20).
+
+**Not changed.** The cloud variant (no end-to-end words on a cloud machine) is kept as it was; `mobile-shots.js` keeps its `plus-privacy-10854` screen (selector unchanged).
+
+**Verified.** cloudwords test 15/15; a mutation that puts one removed line back turns it red (14/1).

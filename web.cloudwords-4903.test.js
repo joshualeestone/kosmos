@@ -102,18 +102,19 @@ test('#4903 seam H: applyPlatformCopy stamps the cloud mark (which data-cloud-hi
 
 test('#10085: the Kosmos+ "Private by design" box leaves out its end-to-end lines on a cloud machine, and keeps them elsewhere', () => {
   const at = PAGE.indexOf('<div class="plus-privacy">');
-  const box = PAGE.slice(at, PAGE.indexOf('</ul>', at));
-  assert.ok(at > 0 && box.length > 200, 'the box was not found');
+  const box = PAGE.slice(at, PAGE.indexOf('</div></div>', at));
+  assert.ok(at > 0 && box.length > 150, 'the box was not found');
   // What each machine shows: drop the elements its stylesheet rule hides (the marks are on leaf elements here).
   const shown = (hidden) => box.replace(new RegExp('<(span|li) ' + hidden + '>[^<]*</\\1>', 'g'), '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const cloud = shown('data-cloud-hide');
   const here = shown('data-cloud-only');
   assert.doesNotMatch(cloud, /end-to-end/);
-  assert.match(cloud, /Every new device requires approval\. A few exceptions:/);
+  assert.match(cloud, /Every new device requires approval\. Talking to type on a phone/);
   assert.equal((cloud.match(/new device requires approval/g) || []).length, 1);
   // CONTROL: on the person's own computer the words are what they were.
-  assert.match(here, /Your work stays on this computer\. Connections are end-to-end encrypted, and every new device requires approval\. A few exceptions:/);
-  assert.match(here, /is not end-to-end encrypted until you press Share it again/);
+  assert.match(here, /Your work stays on this computer\. Connections are end-to-end encrypted, and every new device requires approval\. Talking to type on a phone/);
+  // The explainer list is gone (Josh 12-17: privacy details live in the privacy policy), on both machines.
+  for (const words of [cloud, here]) assert.doesNotMatch(words, /exceptions|Daily report|community are public|before this update/);
   assert.equal((here.match(/new device requires approval/g) || []).length, 1);
 });
 
