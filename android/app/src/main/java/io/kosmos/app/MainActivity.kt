@@ -75,6 +75,7 @@ import io.kosmos.app.shell.savePxPages
 import io.kosmos.app.shell.LocalAppTextSize
 import io.kosmos.app.shell.TextSizePanel
 import io.kosmos.app.shell.BoardSessionScripts
+import io.kosmos.app.shell.BoardDownloader
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.shell.rememberBoardChromeClient
@@ -319,6 +320,13 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
     // A released press asks the door again while the arrived board has yet to set it up (PressHold.afterHeldRun), in a
     // scope of its own: the release effect restarts as it clears the hold. It gives up once the person has moved on.
     val heldScope = rememberCoroutineScope()
+    // kosmos#10666: a board page's download, fetched through the computer's session and handed to an app on the phone.
+    val downloadScope = rememberCoroutineScope()
+    val downloadLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val downloader = remember(downloadScope) {
+        BoardDownloader(context, coordinatorHost, downloadScope,
+            foreground = { downloadLifecycle.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) })
+    }
     /** The page moved on by itself while a released press was asking its door: hold the press for the page coming. */
     fun rehold(tab: AppTabs.Tab) { PressHold.reheld(pressHold, selected, tab)?.let { pressHold = it } }
     fun runHeldPress(tab: AppTabs.Tab, owesOnRefusal: Boolean) {
@@ -466,6 +474,8 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                                 },
                             )
                             webChromeClient = chromeClient
+                            val page = this
+                            setDownloadListener { url, _, disposition, mimetype, length -> downloader.start(url, disposition, mimetype, length, page.url) }
                             // Arm the document-start session hand-over BEFORE the first load, so it runs before restore().
                             // With the sessions signed out this launch, so a copy the page kept is removed before it can
                             // be handed back (kosmos#10662, the iPhone's forget).
@@ -496,6 +506,7 @@ private fun BoardHost(session: String?, pushTap: PushTap?, restoreChat: Boolean,
                         w.stopLoading()
                         w.webViewClient = android.webkit.WebViewClient()
                         w.webChromeClient = null
+                        w.setDownloadListener(null)
                         w.destroy()
                     },
                 ) }
