@@ -1,0 +1,74 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#11627 slice 3, Splinter's call: the hold is ON for a new install, OFF for an install that already existed, and
+ * OFF on a throwaway board; settled once and written, so a later start never decides again.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const setting = require('./irreversiblehold-setting');
+
+const root = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-ihdefault-')));
+const settle = (dir, env = {}) => setting.settleDefault({ file: path.join(dir, 'irreversible-hold.json'), root: dir, env });
+const on = (dir) => setting.read(path.join(dir, 'irreversible-hold.json'));
+
+test('#11627 a new install (no earlier run in its data root) is settled ON, and written', () => {
+  const d = root();
+  assert.equal(settle(d).on, true);
+  assert.deepEqual(on(d), { on: true, ok: true });
+});
+
+test('#11627 an install that already existed is settled OFF, whichever earlier-run file marks it', () => {
+  for (const n of setting.EARLIER_RUN) {
+    const d = root();
+    fs.writeFileSync(path.join(d, n), '{}');
+    assert.equal(settle(d).on, false, n + ' did not mark an earlier install');
+    assert.deepEqual(on(d), { on: false, ok: true }, n + ': the off was not written');
+  }
+});
+
+test('#11627 a throwaway board is settled OFF: the dry-run flag or the explicit variable', () => {
+  for (const env of [{ AGENT_WORKFORCE_DRY_RUN: '1' }, { KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off' }, { KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'OFF' }]) {
+    const d = root();
+    assert.equal(settle(d, env).on, false, JSON.stringify(env));
+    assert.deepEqual(on(d), { on: false, ok: true });
+  }
+  const d = root();
+  assert.equal(settle(d, { AGENT_WORKFORCE_DRY_RUN: '' }).on, true, 'CONTROL: an empty dry-run flag is not a throwaway board');
+});
+
+test('#11627 settled once: a later start never changes what was written or chosen', () => {
+  const d = root();
+  settle(d);
+  setting.write({ on: false }, path.join(d, 'irreversible-hold.json'));   // the person turned it off
+  assert.equal(settle(d).settled, false);
+  assert.deepEqual(on(d), { on: false, ok: true }, 'a later start turned the person\'s choice back on');
+  const e = root();
+  fs.writeFileSync(path.join(e, 'irreversible-hold.json'), 'not json');
+  assert.equal(settle(e).settled, false, 'a damaged file was overwritten at start');
+  assert.deepEqual(on(e), { on: true, ok: false }, 'CONTROL: a damaged file still reads on (held)');
+});
+
+/* Splinter's first condition: throwaway boards set it off explicitly. Every test file requires tmpscope (the #9104
+   lint) and every check that boots a board requires lib-sandbox-home (tools.browser-checks-home-3675.test.js), so
+   both setting it covers them; this proves each one does, on its own. */
+test('#11627 the throwaway-board helpers set the hold default off', () => {
+  assert.equal(process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT, 'off', 'tmpscope did not set it');
+  const was = process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT;
+  try {
+    delete process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT;
+    const lib = require.resolve('../docs/browser-checks/lib-sandbox-home.js');
+    delete require.cache[lib];
+    require(lib);
+    assert.equal(process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT, 'off', 'lib-sandbox-home did not set it');
+  } finally { process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was; }
+  const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test-linux-setup-4920.yml'), 'utf8');
+  assert.match(ci, /^\s+KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"$/m, 'the Linux install workflow does not set it');
+  const prof = fs.readFileSync(path.join(__dirname, '..', 'test-support', 'profile-board-load-4468.js'), 'utf8');
+  assert.match(prof, /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off'/, 'the load-profile board does not set it');
+});

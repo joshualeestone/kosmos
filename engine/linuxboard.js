@@ -200,7 +200,8 @@ function latchGoneReal() {
 let latchGoneFn = latchGoneReal;
 function setLatchGoneForTests(fn) { latchGoneFn = typeof fn === 'function' ? fn : latchGoneReal; }
 
-/* The two values an install carries from its own environment into the board's unit (#4918 review 2, #5519), in one
+/* The values an install carries from its own environment into the board's unit (#4918 review 2, #5519, and kosmos#11627's
+   hold default, carried only as the exact word off, which a CI install sets), in one
    place: an update re-runs setup.sh from the environment of whatever ran it, and the nightly service (kosmos#8786) must
    hand setup.sh the same values the board's unit would, or the rewritten board unit loses them. */
 function carriedEnv() {
@@ -208,10 +209,11 @@ function carriedEnv() {
     ? process.env.AGENT_WORKFORCE_TMUX_BIN : '';
   const rawBeacon = process.env.AGENT_WORKFORCE_CREATED_URL;
   const beaconUrl = typeof rawBeacon === 'string' && /^https?:\/\/[^\s"'\\%]+$/.test(rawBeacon) ? rawBeacon : '';
-  return { sysTmux, beaconUrl };
+  const holdOff = String(process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT || '').toLowerCase() === 'off';
+  return { sysTmux, beaconUrl, holdOff };
 }
-function carriedEnvLines({ sysTmux, beaconUrl }) {
-  return `${sysTmux ? `Environment="AGENT_WORKFORCE_TMUX_BIN=${sysTmux}"\n` : ''}${beaconUrl ? `Environment="AGENT_WORKFORCE_CREATED_URL=${beaconUrl}"\n` : ''}`;
+function carriedEnvLines({ sysTmux, beaconUrl, holdOff }) {
+  return `${sysTmux ? `Environment="AGENT_WORKFORCE_TMUX_BIN=${sysTmux}"\n` : ''}${beaconUrl ? `Environment="AGENT_WORKFORCE_CREATED_URL=${beaconUrl}"\n` : ''}${holdOff ? 'Environment="KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off"\n' : ''}`;
 }
 function unitPathValue(home, sysTmux) {
   return `${path.join(home, 'tmux', 'bin')}:${sysTmux ? path.dirname(sysTmux) + ':' : ''}/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`;

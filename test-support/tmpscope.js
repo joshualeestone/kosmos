@@ -20,6 +20,8 @@
  * process this one spawns (they inherit the env).
  * One `exit` handler removes the whole directory.
  *
+ * ALSO (kosmos#11627): it sets KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off, so a test's board starts with the hold off.
+ *
  * ALSO (kosmos#9948): it sets the switch watch's budget to 0 (AGENT_WORKFORCE_SWITCH_SETTLE_MS, below), so a switch
  * route's test does not wait 25 s per switch. A test that skips this module and reaches a real restart waits the full
  * budget.
@@ -52,6 +54,9 @@
    read, so it never reaches 'prompt' (that needs the box steady for 3 s): a test that needs 'prompt' sets the budget
    itself, as engine/switchsettle-9948.test.js does. Set only when nothing set it already. */
 if (process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS === undefined) process.env.AGENT_WORKFORCE_SWITCH_SETTLE_MS = '0';
+/* kosmos#11627: a test's board is a throwaway board, so the hold's default starts off (settleDefault), dry run or not. A
+   test that means a fresh install deletes it after requiring this module (server.irreversible-hold-fresh-11627.test.js). */
+if (process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT === undefined) process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = 'off';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

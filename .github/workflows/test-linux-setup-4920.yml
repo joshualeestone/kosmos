@@ -31,6 +31,9 @@ concurrency:
 # loopback:9 instead of installkosmos.com. Guarded by tools/test-ci-created-url-6742.sh.
 env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  # kosmos#11627: a CI install is a throwaway board, so the hold starts off on it (engine/irreversiblehold-setting.js
+  # settleDefault; engine/linuxboard.js carries it into the board's unit).
+  KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"
 
 jobs:
   test-linux-setup:
