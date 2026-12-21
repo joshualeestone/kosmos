@@ -177,10 +177,14 @@ enum FreshInstall {
 
     /// The app's own check, run before anything reads the session or writes a preference. Says whether the once-a-launch
     /// marks may be written: not while locked or still there, where a mark would make the next launch read as installed.
+    /// What this launch's run() found (kosmos#11095: the widget is told when it was .cleared). Nil before run().
+    private(set) static var outcome: Outcome?
+
     static func run() -> Bool {
         let got = check(.standard, preferencesFile: preferencesFileExists(),
                         items: [SessionKeychain.live, SessionKeychain.macSession, SessionKeychain.widgetTeam].map { s in (held: { s.held() }, delete: { s.delete() }) })
         NSLog("[Install] %@", String(describing: got))   // kosmos#9471: says on a device which arm ran
+        outcome = got
         return got == .existing || got == .cleared
     }
 

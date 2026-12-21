@@ -67,6 +67,8 @@ let later2 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIn
 check(WidgetSnapshot.same(later2, asKept: text), "the same team 14 minutes later is not rewritten")
 let later3 = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_700_000_000 + 15 * 60))
 check(!WidgetSnapshot.same(later3, asKept: text), "CONTROL: the same team 15 minutes later is rewritten, so its time stays current")
+let earlier = WidgetSnapshot.payload(agents: board, waiting: nil, at: Date(timeIntervalSince1970: 1_700_000_000 - 60))
+check(!WidgetSnapshot.same(earlier, asKept: text), "a kept team dated after now (the clock went back) is rewritten")
 check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: board, waiting: 9, at: Date()), asKept: text), "CONTROL: another count is rewritten")
 check(!WidgetSnapshot.same(WidgetSnapshot.payload(agents: Array(board.dropLast()), waiting: nil, at: Date()), asKept: text), "one agent fewer is rewritten")
 check(!WidgetSnapshot.same(p, asKept: nil) && !WidgetSnapshot.same(p, asKept: "x"), "nothing kept, or an unreadable item, is written")

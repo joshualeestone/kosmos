@@ -182,8 +182,8 @@ simulator running iOS 26.5 (the app targets iOS 16), loads the live Kosmos+ sign
   profile installed. The name may not hold an apostrophe, a double quote, a backslash, a dollar sign or a control character, start
   with a space or be empty (`--check-config` refuses each; unset the variable to sign automatically). The first TestFlight build (#6262) was uploaded this way.
 - `KOSMOS_IOS_NOTICE_PROFILE=<profile name>` goes with it (kosmos#6487): the App Store profile for the notification
-  extension, `KosmosNotice` (`<team>.<KOSMOS_BUNDLE_ID>.notice`). Hand signing needs both, and each target takes its
-  own (`KOSMOS_APP_PROFILE`, `KOSMOS_NOTICE_PROFILE` in `project.pbxproj`), so one profile is never given to both.
+  extension, `KosmosNotice` (`<team>.<KOSMOS_BUNDLE_ID>.notice`). Each target takes its own (`KOSMOS_APP_PROFILE`,
+  `KOSMOS_NOTICE_PROFILE` in `project.pbxproj`), so one profile is never given to two targets.
 - `KOSMOS_IOS_WIDGET_PROFILE=<profile name>` goes with them too (kosmos#11095): the App Store profile for the Home
   Screen widget, `KosmosWidget` (`<team>.<KOSMOS_BUNDLE_ID>.widget`, made as "Kosmos Widget App Store"). Hand signing
   needs all three, and the widget takes its own through `KOSMOS_WIDGET_PROFILE`.

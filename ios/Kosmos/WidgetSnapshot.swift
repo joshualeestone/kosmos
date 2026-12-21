@@ -66,7 +66,7 @@ enum WidgetSnapshot {
 
     // Whether `kept` already shows what `p` would: the same count and agents, written less than `refreshAfter` before `p`.
     static func same(_ p: Payload, as kept: Payload) -> Bool {
-        kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at - kept.at < refreshAfter
+        kept.v == p.v && kept.waiting == p.waiting && kept.agents == p.agents && p.at >= kept.at && p.at - kept.at < refreshAfter
     }
 
     static func same(_ p: Payload, asKept text: String?) -> Bool {
