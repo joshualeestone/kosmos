@@ -3663,6 +3663,16 @@ const SCREENS = [
   } },
   /* kosmos#11233 slice 2: Settings > Notifications > Quiet hours, off (as it starts), and on (the switch pressed on the
      throwaway board, so the From and to pickers show 10 PM to 7 AM). */
+  /* kosmos#11627 slice 3: the hold's switch in AI policies, switched on (a throwaway board, so it changes nothing real). */
+  { name: 'settings-hold-switch-11627', owner: 'Angel', go: async (page) => {
+    await at(page, '?tab=settings&sec=policy');
+    await page.waitForSelector('#ih-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
+    if (await page.getAttribute('#ih-toggle', 'aria-checked') !== 'true') {
+      await page.click('#ih-toggle');
+      await page.waitForSelector('#ih-toggle[aria-checked="true"]', { timeout: 8000 });
+    }
+    await page.evaluate(() => document.getElementById('ih-box').scrollIntoView({ block: 'center' }));
+  } },
   { name: 'settings-quiethours-11233', owner: 'Ice Cream Kitty', go: async (page) => {
     await at(page, '?tab=settings&sec=notify');
     await page.waitForSelector('#qh-toggle:not([hidden])', { state: 'visible', timeout: 8000 });
