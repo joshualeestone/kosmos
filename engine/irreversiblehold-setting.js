@@ -3,7 +3,8 @@
  * (engine/kosmos-irreversible-hold.js is the hook; engine/agentpermission.js puts it in the agents' settings file when
  * this reads on). Atomic save; a write failure returns a reason and never throws.
  *
- * OFF when never configured (a missing file); settleDefault (below) writes the file once at the board's start.
+ * A missing file reads OFF. settleDefault (below) writes the file at the board's first start (on for a new install), so
+ * a missing file is only seen before that, or after a first write failed.
  * A file that exists but cannot be read or parsed reads ON: this is a
  * safety hold, so a switch nobody can read keeps holding rather than silently lifting.
  */
