@@ -28859,8 +28859,9 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#11611: a for-you hold the person's screen has not shown yet says so with null, so the CLIs can tell it from
          an older board, which sends no onHoldShownAt key at all (engine/tasklist.js shownWords). The person's own hold
          is never theirs to be shown. */
-      const holdShownOf = (t) => (t && t.onHold === true && t.onHoldForPerson === true && t.onHoldByPerson !== true
-        && !(typeof t.onHoldShownAt === 'string' && t.onHoldShownAt) ? Object.assign({}, t, { onHoldShownAt: null }) : t);
+      const waitsOnPerson = require('./engine/holdtold').waitsOnPerson;   // the rule markShown records by
+      const holdShownOf = (t) => (waitsOnPerson(t) && !(typeof t.onHoldShownAt === 'string' && t.onHoldShownAt)
+        ? Object.assign({}, t, { onHoldShownAt: null }) : t);
       const inputOn = (listOrder && (listOnly === 'built' || listOnly === 'held')) || listing;
       const inputCaller = inputOn ? (mineCaller || agentTokenCaller(req)) : null;   // review 5: read once, never per row
       const inputOf = (t) => {

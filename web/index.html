@@ -85118,8 +85118,8 @@ function tkMarkSeen(n, projectId, retried = false, onDone = null, current = null
    records nothing if the hold's question has changed since. Any answer that is not a failure (a 409 included) counts as
    answered, and a (task, question) the board answered is not sent again for
    HOLD_SHOWN_AGAIN_MS: the marks go once the page redraws with the board's record, and one still there after that is a
-   new hold with the same words (the board reads before it writes, so a repeat costs it nothing). A server error, a
-   400 or 403, or a lost request is tried once more at a later sweep, then left for the page load. Returns how many it sent. */
+   new hold with the same words (the board reads before it writes, so a repeat costs it nothing). A server error, any
+   4xx but 409, or a lost request is tried once more at a later sweep, then left for the page load. Returns how many it sent. */
 const HOLD_SHOWN_TRIES = new Map();   // key -> { busy, at (answered), fails }
 const HOLD_SHOWN_AGAIN_MS = 60 * 1000;
 function holdShownKey(projectId, t) {
@@ -85151,8 +85151,9 @@ function holdShownSweep(now = Date.now()) {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }),
     }).then((res) => {
       if (res && typeof res.text === 'function') res.text().catch(() => {});
-      // 400 and 403 will not change by asking again (a page the board does not take as the screen): failures, as a 5xx.
-      if (!res || res.status >= 500 || res.status === 400 || res.status === 403) failed(); else { st.busy = false; st.at = now; }
+      // Only 2xx and 409 (not waiting on the person, or the question changed) are answers. Any other 4xx (not taken as
+      // the screen, no such route on an older board, a stale sign-in) will not change by asking every minute: a failure.
+      if (!res || !(res.status < 400 || res.status === 409)) failed(); else { st.busy = false; st.at = now; }
     }, failed);
   }
   return sent;
