@@ -17,9 +17,9 @@ import java.util.Locale
 object BoardDownload {
 
     /**
-     * The board's download routes, every route server.js keys downloads for (DL_KEY_ROUTES), so a link the board itself
-     * makes into a download is the only kind fetched here. BoardDownloadLogicTest reads server.js and fails when it lists
-     * one this does not.
+     * The board's download routes: every route server.js keys downloads for (DL_KEY_ROUTES) except [notFetched], so a
+     * link the board itself makes into a download is the only kind fetched here. BoardDownloadLogicTest reads server.js
+     * and fails unless the two lists together are exactly its list.
      */
     val routes: List<Regex> = listOf(
         Regex("""^/api/agent/[^/]+/files/(?:download|download-folder)$"""),
@@ -27,7 +27,15 @@ object BoardDownload {
         Regex("""^/api/agent/[^/]+/export$"""),
         Regex("""^/api/attachment/[0-9a-f]{24}$"""),
         Regex("""^/api/diagnostics$"""),
-        // kosmos#10088, on main and not yet on android-shell-8046: the whole-account export zip.
+    )
+
+    /**
+     * Download routes server.js keys that the app does not fetch, so a link to one says [notHereLine].
+     * The whole-account export (kosmos#10088): the WebView's own request starts it on the computer before the app sees
+     * the download, and the server refuses a second one while that runs (429), so the app's fetch would fail; the zip
+     * is also usually past the phone's file size limit. Download it on the computer.
+     */
+    val notFetched: List<Regex> = listOf(
         Regex("""^/api/export/download$"""),
     )
 

@@ -31,8 +31,7 @@ private const val TAG = "KosmosBoardDownload"
  * opening the address in the phone's browser (the browser holds no session for the computer, so it gets the sign-in
  * page). The session cookie goes only to the computer that set it, the origin of the page the WebView shows.
  *
- * [scope] is the board host's own (rememberCoroutineScope): leaving the board (a sign-out, a recreation) ends a
- * download in flight, so nothing is handed over after it. Main thread only: [start] is called from the WebView.
+ * [scope] is the board host's own (rememberCoroutineScope). Main thread only: [start] is called from the WebView.
  */
 class BoardDownloader(
     private val context: Context,
