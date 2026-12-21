@@ -67,7 +67,7 @@ test('#11643: a dollar figure is hidden, whole or with cents', () => {
   assert.equal(mask('$1,200 a month, then $ 0.0041'), '$** a month, then $**');
 });
 
-test('#11649: characters an address may hold and a punycode last label (either case) leave the screen', () => {
+test('#11649, #11652: characters an address may hold and a punycode last label (either case) leave the screen', () => {
   assert.strictEqual(mask('first&last@x.com'), 'f***@***');
   assert.strictEqual(mask('mailto:a=b@c.co'), 'mailto:a***@***');
   assert.strictEqual(mask('ops!team@z.org'), 'o***@***');
@@ -78,7 +78,7 @@ test('#11649: characters an address may hold and a punycode last label (either c
   assert.strictEqual(mask('see @y.XN--P1AI'), 'see @***');
 });
 
-test('#11649: a URL user name, password and host leave the screen', () => {
+test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave the screen', () => {
   assert.strictEqual(mask('https://user:pass@host.com/x'), 'https://***:***@***/x');
   assert.strictEqual(mask('HTTPS://user:pass@host.com/x'), 'HTTPS://***:***@***/x');
   // An empty user (the redis form) is still the user:password@ shape, so no letter of the password shows.
