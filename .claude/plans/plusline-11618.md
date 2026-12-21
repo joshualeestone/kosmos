@@ -9,7 +9,6 @@ and the mk-team-msg line is only for a page without it.
   the device requests), always in the page and empty. plusLead(name) lands as before, then fills it with "<Name>
   comes with Kosmos+." (or "This team comes with Kosmos+." with no name). plusFromClear() empties it; settingsGo calls
   it on every arrival and showTab on every tab other than Settings, so the line belongs to that one arrival.
-  It is never hidden, so a screen reader announces it when it is filled (round 1).
 - Both callers pass the name: the marketplace Add (marketName(t)) and guided setup's Kosmos+ refusal (marketEntry).
 - Free teams are unchanged: the Kosmos+ gate in the Add handler comes before plusLead.
 
