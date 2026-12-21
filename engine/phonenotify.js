@@ -780,6 +780,9 @@ function quietArm() {
   const waited = held.waiting.size;
   for (const [session, w] of [...held.waiting]) {
     if (wroteAfter(session, w.madeAt)) { held.waiting.delete(session); sayReply(session, 'dropping the quiet-hours', 'the person wrote to it since'); }
+    /* kosmos#11485: muted (or its project muted) while it waited. Taken out here, not by held.send's own check, so the
+       push that goes stands only for answers that may still buzz. */
+    else if (!levelAllows(w.event, { sw: 'replied' })) { held.waiting.delete(session); sayReply(session, 'dropping the quiet-hours', 'its notifications were muted since'); }
   }
   const last = quietNewest(held);
   if (held.waiting.size < waited) recountAfterEvents();   // some stopped waiting; the push below may yet wait, or be dropped
