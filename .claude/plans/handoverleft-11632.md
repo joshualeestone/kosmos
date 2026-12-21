@@ -7,8 +7,8 @@ on this branch). This file names only what this branch changes.
 ## Pieces
 
 1. `engine/handoverapprove.js` `pending()`: an answer with no `handovers` array, or a non-empty list none of whose rows
-   can be read, is "Kosmos+ could not be asked", never "nothing waits". A repeated id is shown once (first wins).
-2. `server.js`: one approval at a time is a single id slot rather than a Set (only one can run anyway).
+   can be read, is "Kosmos+ could not be asked", never "nothing waits". A repeated id is shown once (the first readable row wins). A row for another company counts as unreadable.
+2. `server.js`: one approval at a time is a boolean rather than a Set (only one can run anyway; an id slot let an empty id through, review round 2).
 3. `approve()` passes `appDir` to handoversign only when the caller gave one, so an `appDir` in the signing options is
    never overwritten with undefined (review round 1 of this branch).
 
