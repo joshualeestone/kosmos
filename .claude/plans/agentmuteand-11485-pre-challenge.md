@@ -2,145 +2,118 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentmuteand-11485
-diff_hash: 58310cf92cb8a34d5aa26e0009be7e47e423a16e4643a7ffc95f6ceac9a99b17
+diff_hash: 53238bf25a2a95a7409bda28d64a05f3f79b618cf8b7f996534e0002cb1d750b
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-19T00:11:38Z
-iterations: 8
-converged: false
+timestamp: 2026-12-21T22:24:14Z
+iterations: 6
+converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 8
-**Converged:** No. Stopped at Josh's standing 8-round review cap (only an open BLOCKER earns a ninth round; none was raised in any round). Every WARNING from round 8 was fixed and validated before this proof.
-**Total findings (actionable):** 0 BLOCKERs, 22 WARNINGs, 0 CONVENTIONs, plus NITs below
-**Fixed:** 18 | **Deferred:** 4 | **Asked (awaiting user):** 0
+Post-rebase loop, 2026-12-21. The branch was rebased onto main (about 900 commits, one hand-resolved conflict in
+ChatHost.kt beside the new GIF arguments), then onto the current desktop half (origin/agentmute-11485 58451ad).
 
-Validation: kosmos validation (stack typescript) plus the audit, rc=0 every round. Android unit tests run locally each round (validation does not run them): AgentsMuteTest 20/0, AgentsLogicTest 32/0, AgentsPollerTest 10/0 at ae86dd05df.
+**Iterations:** 6
+**Converged:** Yes
+**Total findings:** 20 (0 BLOCKERs, 12 WARNINGs, 1 CONVENTION, 13 NITs counted separately below)
+**Fixed:** 8 | **Deferred:** 5 | **Asked (awaiting user):** 0
+
+Validation: passed (stack typescript, hash 53238bf25a2a), subdir audit passed. Android unit tests run separately
+through the heavy queue after every fix: AgentsLogicTest 32, AgentsMuteTest 23, AgentsPollerTest 10 and the four
+ChatScreen Robolectric suites (20), all passing at 06ade8e. Each new behaviour test was perturbed red (the fix
+reverted, the test failed, the file restored from a copy).
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 4 WARNINGs, 2 CONVENTIONs, 3 NITs
-**Self-generated:** 0
-- [WARNING] AgentsLogic.kt: mute block sat between afterRead and its KDoc --> FIXED (59ad68c94b)
-- [WARNING] AgentsPoller.kt: state writes were read-then-write --> FIXED, compare-and-set and update (59ad68c94b)
-- [WARNING] ChatMuteBell.kt: TalkBack heard the action twice --> FIXED (59ad68c94b)
-- [WARNING] AgentsMuteTest.kt: no poller failure or cancel test --> FIXED (59ad68c94b)
-- [CONVENTION] plan named the wrong test file --> FIXED (59ad68c94b)
-- [CONVENTION] import order --> FIXED (59ad68c94b)
-- [NIT] 13dp list mark is small; 200-disagree words generic; note modifier chain duplicated
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] branch stack: stacked on the old desktop tip 416218d, missing fe239a2 and two later commits --> FIXED (rebased onto origin/agentmute-11485 58451ad; no Android code change)
+- [WARNING] AgentsLogic.kt muteAnswered: a failed save holds the pre-press level 8 s over a fresher read --> DEFERRED: corrects itself when the hold ends; named in the plan's known limits (94a38e7)
+- [CONVENTION] plan Known limits did not mention the note being out of view off the list screen --> FIXED (94a38e7)
+- [NIT] success applies only the pressed row of the returned list
+- [NIT] aPressThatCannotBeSentSaysSignedOut names more than it checks
+- [NIT] the failure note shows only on the list screen
 
 #### Iteration 2
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 6 NITs
-**Self-generated:** 0
-- [WARNING] AgentsLogic.kt pruneMuteHolds: hold aged out while its save was in the air --> FIXED (c16f3e90c2)
-- [WARNING] AgentsLogic.kt muteAnswered: an answer for another Mac's list cleared the new one --> FIXED (c16f3e90c2)
-- [WARNING] AgentsLogic.kt muteFailure: an older Mac's non-404 answer --> DEFERRED: measured main's server, an unknown /api/ path answers 404 "no such endpoint", which the update-Kosmos words cover; a 200 that is not the list is treated as not saved (test added in iteration 7)
-- [WARNING] ChatMuteBell.kt, AgentsScreen.kt: notes under 48dp tall --> FIXED (c16f3e90c2)
-- [NIT] CAS comment overclaimed (removed); holds keyed by session; slash contrast; muted set recomputed; fixed test clock never pruned (fixed); server 500 after a save (slice 1)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] AgentsLogic.kt muteAnswered: a successful save wiped another agent's failure note --> FIXED (5cd29bc, test aSaveKeepsAnotherAgentsNote, perturbed red 1 of 21)
+- [NIT] a press with no list is ignored silently (by design)
+- [NIT] AgentsScreen.kt import order
+- [NIT] muteScope runs on Main; the thread contract holds but is unpinned
 
 #### Iteration 3
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
-**Self-generated:** 1 (the muteAnswered comment written in iteration 2)
-- [WARNING] AgentsLogic.kt: a list lost on the same Mac mid-save left the bell stuck saving --> FIXED, each save numbered and saves cleared when the list goes (9f85002e2b)
-- [WARNING] AgentsMuteTest.kt / muteAnswered doc: premise "that list's state was reset" false on a same-Mac loss --> FIXED, claim deleted, test added (9f85002e2b)
-- [NIT] pressing one bell clears another agent's note (fixed in iteration 6); host scope cancel; 44dp bell; row canvas semantics
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] AgentsLogic.kt muteFailure: the gate's sign-in page (a 2xx page) was worded "try again" --> FIXED (9536cbd, with a JSON-200 control)
+- [WARNING] AgentsMuteTest.kt: the poller's no-cookie 401 fallback was untested --> FIXED (9536cbd, test aPressWithNoCookieThroughThePollerSaysSignedOut; both perturbed red, 2 of 22)
+- [NIT] two saves for one agent possible after the list is lost and recovered
+- [NIT] an assertion message read as the opposite of what it checks (fixed in 9536cbd)
+- [NIT] the bell is 44dp (plan known limit)
 
 #### Iteration 4
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 5 NITs
-**Self-generated:** 0
-- [WARNING] AgentsLogic.kt pageSettled: save counter reset on a move to another Mac and back --> FIXED, muteSeq carried (089a74e436)
-- [WARNING] AgentsMuteTest.kt: no test moved the board away and back mid-save --> FIXED (089a74e436)
-- [NIT] TalkBack comment misquoted (removed); stroke minimum in px (fixed to 1dp); saving alpha contrast (fixed in iteration 6); 44dp; CAS loop defensive
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] AgentsPoller.kt toggleMute: a cancel during the 8 s hold sleep skips the prune --> DEFERRED: a finally would prune with the hold still young and drop nothing; the next read prunes by age (plan known limit)
+- [WARNING] AgentsMuteTest.kt anAnswerForAListNoLongerShownChangesNothing: its comment claimed more than it tests --> FIXED (5e494b3, comment states what it tests)
+- [WARNING] AgentsLogic.kt muteAnswered: a 200 whose list disagrees was untested --> FIXED (5e494b3, test aSavedListThatDisagreesShowsTheSavedLevel)
+- [NIT] 44dp bell
+- [NIT] the note composable is written twice
 
 #### Iteration 5
-**Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 4 NITs
-**Self-generated:** 0
-- [WARNING] AgentsPoller.kt: a cancelled save dropped its hold, so a read could flip the bell --> FIXED, hold kept and ages out (456347fa0d)
-- [WARNING] AgentsHost.kt: no bell for an agent gone from the list --> DEFERRED: by design, nothing to save against; recorded in the plan's known limits (456347fa0d)
-- [WARNING] ChatMuteBell.kt: 44dp bell --> DEFERRED: matches the magnifier beside it; a top-bar change, not this card; recorded in the plan
-- [WARNING] AgentsMuteTest.kt: no Compose test --> DEFERRED: look and TalkBack checked by screenshot and on a device; recorded in the plan
-- [NIT] saving alpha; top-bar width at large font; 200-disagree comment; interleaving doc
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] AgentsScreen.kt / ChatMuteBell.kt: a live region on a just-inserted note may not be announced by TalkBack --> FIXED (06ade8e: the live region is a container always composed, in the Agents list and under the chat top bar; the KDoc claim was deleted; the plan names the device check)
+- [NIT] test name aPressThatCannotBeSentSaysSignedOut (the poller test now covers the path)
+- [NIT] 32dp gap under the note
+- [NIT] Agent.muted KDoc understated the hold (fixed in 06ade8e)
+- [NIT] a departed agent's note stays (plan known limit)
 
 #### Iteration 6
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 7 NITs
-**Self-generated:** 0
-- [WARNING] AgentsLogic.kt muteStarted: pressing one bell wiped another agent's note --> FIXED (0cadaea995)
-- [WARNING] AgentsScreen.kt: note scrolled out of sight --> FIXED, pinned above the list (0cadaea995)
-- [WARNING] ChatMuteBell.kt: half-strength saving bell under 3:1 --> FIXED, full strength (0cadaea995)
-- [NIT] row notify comment (fixed); signed-out words (fixed in iteration 8); ChatMute stability; slash at 13dp; 44dp; rotation cancels; 200-disagree words test
-
-#### Iteration 7
 **Reviewer model:** sonnet
-**New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs (two further WARNINGs deduplicated: cancel limit and no-op press are plan-recorded limits)
-**Self-generated:** 1 (the cancel comment written in iteration 5)
-- [WARNING] AgentsPoller.kt: single-thread assumption not written on toggleMute --> FIXED, measured both run (LaunchedEffect) and toggleMute (rememberCoroutineScope) are on main; doc says so (a3daf4901d)
-- [WARNING] AgentsLogic.kt: unparsable 200 untested --> FIXED, test added (a3daf4901d)
-- [NIT] 44dp; muted set remember; row mark contrast; test timeout
-
-#### Iteration 8
-**Reviewer model:** opus
-**New findings:** 0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 5 NITs
-**Self-generated:** 1 (muteNoteKey left unused by the iteration 6 pin)
-- [WARNING] AgentsLogic.kt: muteNoteKey unused with a stale doc --> FIXED, deleted (77e77acb5a, ae86dd05df)
-- [WARNING] AgentsLogic.kt / AgentsPoller.kt: a press that cannot be sent said "try again in a moment" --> FIXED, non-agent names refused at the press, no session answers as signed out with its own words (77e77acb5a, ae86dd05df)
-- [WARNING] AgentsMuteTest.kt: label test could not fail --> FIXED, pins the held level against a muted row (77e77acb5a)
-- [NIT] toggleable Switch role; no visual saving cue; ChatMute stability; muted set remember; 44dp
-**Stopped at the 8-round cap.**
+**New findings:** 0 BLOCKERs, 0 new WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] AgentsPoller.kt toggleMute doc states a thread rule nothing enforces --> DEFERRED: true of every caller (both on Main), and every state change is an atomic update
+- [WARNING] AgentsHost.kt: the host leaving composition cancels a save --> DEFERRED: the plan's "closing the chat does not cancel it" is accurate; the host leaving is the cancelled-save known limit
+- [WARNING] AgentsLogic.kt: a 200 that disagrees shows the server's level with a note --> DEFERRED: deliberate and tested (aSavedListThatDisagreesShowsTheSavedLevel)
+**Converged**: no new actionable findings.
 
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
-| 1 | 1 | WARNING | AgentsLogic.kt | BRANCH | KDoc misplaced | FIXED | 59ad68c94b |
-| 2 | 1 | WARNING | AgentsPoller.kt | BRANCH | read-then-write state | FIXED | 59ad68c94b |
-| 3 | 1 | WARNING | ChatMuteBell.kt | BRANCH | TalkBack said action twice | FIXED | 59ad68c94b |
-| 4 | 1 | WARNING | AgentsMuteTest.kt | BRANCH | no failure/cancel poller tests | FIXED | 59ad68c94b |
-| 5 | 1 | CONVENTION | plan | BRANCH | wrong test file named | FIXED | 59ad68c94b |
-| 6 | 1 | CONVENTION | AgentsScreen.kt | BRANCH | import order | FIXED | 59ad68c94b |
-| 7 | 2 | WARNING | AgentsLogic.kt | BRANCH | hold pruned mid-save | FIXED | c16f3e90c2 |
-| 8 | 2 | WARNING | AgentsLogic.kt | BRANCH | other Mac's answer clears state | FIXED | c16f3e90c2 |
-| 9 | 2 | WARNING | AgentsLogic.kt | BRANCH | older Mac non-404 | DEFERRED | measured 404 |
-| 10 | 2 | WARNING | ChatMuteBell.kt | BRANCH | notes under 48dp | FIXED | c16f3e90c2 |
-| 11 | 3 | WARNING | AgentsLogic.kt | BRANCH | stuck saving after same-Mac loss | FIXED | 9f85002e2b |
-| 12 | 3 | WARNING | AgentsLogic.kt | SELF | false premise in doc | FIXED | 9f85002e2b |
-| 13 | 4 | WARNING | AgentsLogic.kt | BRANCH | save counter reset by Mac move | FIXED | 089a74e436 |
-| 14 | 4 | WARNING | AgentsMuteTest.kt | BRANCH | no away-and-back test | FIXED | 089a74e436 |
-| 15 | 5 | WARNING | AgentsPoller.kt | BRANCH | cancel dropped hold | FIXED | 456347fa0d |
-| 16 | 5 | WARNING | AgentsHost.kt | BRANCH | no bell for gone agent | DEFERRED | by design, plan |
-| 17 | 5 | WARNING | ChatMuteBell.kt | BRANCH | 44dp bell | DEFERRED | magnifier parity, plan |
-| 18 | 5 | WARNING | AgentsMuteTest.kt | BRANCH | no Compose test | DEFERRED | screenshot + device, plan |
-| 19 | 6 | WARNING | AgentsLogic.kt | BRANCH | press wiped other note | FIXED | 0cadaea995 |
-| 20 | 6 | WARNING | AgentsScreen.kt | BRANCH | note scrolled away | FIXED | 0cadaea995 |
-| 21 | 6 | WARNING | ChatMuteBell.kt | BRANCH | saving contrast | FIXED | 0cadaea995 |
-| 22 | 7 | WARNING | AgentsPoller.kt | SELF | thread assumption unwritten | FIXED | a3daf4901d |
-| 23 | 7 | WARNING | AgentsLogic.kt | BRANCH | unparsable 200 untested | FIXED | a3daf4901d |
-| 24 | 8 | WARNING | AgentsLogic.kt | SELF | unused key, stale doc | FIXED | 77e77acb5a |
-| 25 | 8 | WARNING | AgentsLogic.kt | BRANCH | unsendable press words | FIXED | ae86dd05df |
-| 26 | 8 | WARNING | AgentsMuteTest.kt | BRANCH | label test could not fail | FIXED | 77e77acb5a |
-
-### Outstanding questions
-None.
+| 1 | 1 | WARNING | branch stack | BRANCH | stale base, missing the desktop fix | FIXED | rebase onto 58451ad |
+| 2 | 1 | WARNING | AgentsLogic.kt muteAnswered | BRANCH | failed save holds pre-press level 8 s | DEFERRED | self-corrects; plan known limit |
+| 3 | 1 | CONVENTION | .claude/plans/agentmuteand-11485.md | BRANCH | note off the list screen unlisted | FIXED | 94a38e7 |
+| 4 | 2 | WARNING | AgentsLogic.kt muteAnswered | BRANCH | success wiped another agent's note | FIXED | 5cd29bc |
+| 5 | 3 | WARNING | AgentsLogic.kt muteFailure | BRANCH | gate sign-out worded try again | FIXED | 9536cbd |
+| 6 | 3 | WARNING | AgentsMuteTest.kt | BRANCH | no-cookie fallback untested | FIXED | 9536cbd |
+| 7 | 4 | WARNING | AgentsPoller.kt toggleMute | BRANCH | cancel during hold skips prune | DEFERRED | next read prunes by age |
+| 8 | 4 | WARNING | AgentsMuteTest.kt | BRANCH | other-Mac test comment overclaimed | FIXED | 5e494b3 |
+| 9 | 4 | WARNING | AgentsLogic.kt muteAnswered | BRANCH | disagreeing 200 untested | FIXED | 5e494b3 |
+| 10 | 5 | WARNING | AgentsScreen.kt / ChatMuteBell.kt | BRANCH | live region on an inserted node | FIXED | 06ade8e |
+| 11 | 6 | WARNING | AgentsPoller.kt toggleMute doc | BRANCH | unenforced thread rule | DEFERRED | true of every caller; atomic updates |
+| 12 | 6 | WARNING | AgentsHost.kt | BRANCH | host leaving cancels a save | DEFERRED | plan known limit |
 
 ### NITs (non-blocking, across all iterations)
-- 13dp list mark size and slash contrast (iterations 1, 2, 6): to be judged on the screenshot
-- 44dp bell, same as the magnifier (iterations 3 to 8)
-- muted set and ChatMute rebuilt each recomposition (iterations 2, 6, 7, 8)
-- Role.Switch toggleable instead of Role.Button with a state description (iteration 8)
-- no visual cue while saving (iteration 8)
-- server engine/agentnotify.js answers 500 when the re-read after a save fails (slice 1, iteration 2)
+- success applies only the pressed row (iteration 1)
+- aPressThatCannotBeSentSaysSignedOut names more than it checks (iterations 1, 5)
+- note off the list screen (iteration 1, plan line added)
+- press with no list ignored (iteration 2), import order (iterations 2, 6), muteScope thread (iteration 2)
+- two saves in the air after list loss (iteration 3), 44dp bell (iterations 3, 4, 6), duplicated note composable (iteration 4)
+- 32dp gap under the note (iteration 5), departed agent's note (iteration 5), remember the muted set (iteration 6)
 
 ### Strengths (across all iterations)
-- Pure step functions in Agents, sequenced by AgentsPoller, each risky path tested directly
-- Save numbers matched by Mac and id; muteSeq survives a Mac move
-- Hold never ages while its save is in the air; a note clears itself when the row agrees
-- Failure words copied from the iPhone and matched to the server's real answers
-- TalkBack: label, state and action separate; row says "notifications muted" in words; notes are polite live regions
+- Rebase compatibility: every changed signature gains only a defaulted parameter; the hand-resolved ChatHost.kt hunk is one named argument (iteration 1)
+- Per-save ids carried across a Mac move, so a late answer cannot end or overwrite a newer save, with tests that fail without the guard (iterations 1, 4, 5)
+- Cancellation clears only its own save and rethrows; holds survive a save slower than the hold (iterations 1, 3)
+- The request and reply match the server exactly (server.js agent-notify route, engine/agentnotify.js) (iteration 5)
+- TalkBack: thing, state and action said once; the muted state spoken in the row label; dismissable 48dp notes (iterations 1, 3, 6)
