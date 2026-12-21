@@ -64,6 +64,9 @@ Talk is an item in that same menu, still in the header and not the input box.
   - no Stop on a long permission line: Stop shows whenever the voice reads;
   - NITs: start reads a waiting permission before any microphone; a comment moved back to sendOrSayWhy; the send
     comment's timing; "Not sent" no longer promises a reason line.
+- Round 4 (Sonnet): no BLOCKER or MAJOR; converged. MINOR taken: Stop with no voice playing moves on itself. NIT kept:
+  the utterance check compares ObjectIdentifier across the hop (the reviewer judged reuse there negligible; comparing the
+  object itself would need an unchecked Sendable capture).
 - Not tested on a Mac: TalkMode's own transitions (UIKit and audio); its rules are in TalkLogic, which is.
 
 ## Weakest premise
