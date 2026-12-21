@@ -23,14 +23,14 @@ and check the settings file carries the hook only when the switch is on.
 - settingsText reads the switch, so both writers (ensureSettings and agentchat.launchFor) carry the hook with no change
   of their own. Agents pick up a change at their next start, as with every key in that file.
 - The list, by the command's first words. Before splitting (on && || ; | & and newlines): backslash line joins are
-  joined, heredoc bodies taken out in turn (not here-strings, not << in quotes, comments or arithmetic), a script given
-  to sh/bash/zsh -c and the bodies of $(...), backticks, <(...) and >(...) outside single quotes added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
+  joined, heredoc bodies taken out in turn (not here-strings, not << in quotes, comments or arithmetic), a heredoc fed to a shell kept as
+  its script, a script given to sh/bash/zsh -c or eval and the bodies of $(...), backticks, <(...) and >(...) outside single quotes added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
   subshell marks, shell keywords (if, then, do, !), NAME=value and wrappers with their own options (sudo, env, time,
   nice, nohup, exec, timeout, xargs, caffeinate, npx, bunx, pnpm/yarn dlx and exec); a cd moves the folder a bare push
   is judged in (~ expanded; a variable or cd - makes it unknown, and an unknown folder is not guessed at). Held: git push reaching
   main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an earlier cd; --all,
-  --mirror); gh pr merge; gh release create, upload, edit; npm/yarn/pnpm publish or unpublish (not --dry-run);
-  vercel --prod or --target production, promote, rollback, alias set; sendmail, mail, mailx, mutt, msmtp; stripe with
+  --mirror); gh pr merge; gh release create, upload, edit; npm/yarn/pnpm publish or unpublish as a plain word anywhere (not --dry-run, not under run, help, view and similar);
+  vercel --prod or --target production (not build, ls and other local verbs), promote, rollback, alias set; sendmail, mail, mailx, mutt, msmtp; stripe with
   a writing verb.
 - The hook always exits 0 and answers nothing for anything it cannot read: a broken hook must not block more than none.
 
@@ -39,7 +39,10 @@ and check the settings file carries the hook only when the switch is on.
 - Text matching: a command spelled to hide its verb (a variable, an alias, eval) passes. A quoted string is read only
   where a shell would run it (sh -c, $(...)); otherwise its words stay part of the command they belong to, so a
   message that mentions a listed command is not held.
-- A script inside a script (sh -c "bash -c '...'") is read one level deep.
+- Scripts inside scripts are read four levels deep. A script piped into a shell from a file (cat x | sh) is not seen.
+- Comments are not taken out of the command, so `ls # then npm publish` is held: over-blocking only.
+- A subshell's cd, pushd and popd are not undone or followed for the bare-push folder.
+- On the PowerShell tool the words are read POSIX-shaped: git.exe, npm.cmd and a quoted program path are not seen.
 - A broken install (the switch module cannot load, or the hold script's path cannot ride in a hook command) leaves the
   hold out with no log line; slice 2, which adds the Settings switch, is where that becomes visible.
 - A bare push from a feature branch whose upstream is main (push.default=upstream) is not held: only the local branch
