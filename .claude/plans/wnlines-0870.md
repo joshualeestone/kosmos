@@ -7,11 +7,13 @@ The build also records, as its own output, that Windows prod serves 0.8.69 and s
 Rule (kept from 0.8.68 and 0.8.69): only what a person sees on a default board; no card numbers; plain words.
 
 Chosen, words by Mona Lisa (m17383, 10:10 CST, from PigeonPete's drafts):
-1. "New Agent opens on ready-made teams" (rank 1, every platform): the marketplace is on by default since 0.8.69
+1. "New agent opens on ready-made teams" (rank 1, every platform): the marketplace is on by default since 0.8.69
    (#11117 merged after #11607's lines were written), so it shipped with no line. Mona checked it on the production
-   0.8.69 download. "How its work flows" is the team page's own heading.
-2. "Kosmos+ teams say why" (rank 2, every platform): #11625 (#11618). ONLY if #11625 merges before the freeze; if it
-   does not, this item is taken out of the pool and the file rebuilt before 14:00.
+   0.8.69 download. "how its work flows" follows the team page's heading, "How the work flows". "New agent" is the
+   button's own spelling.
+2. "Kosmos+ teams say why" (rank 2, every platform): #11625 (#11618). Baron merges this branch only after #11625 is on
+   main (asked in Fleet Releases). If #11625 misses the freeze, this item is taken out of the pool and the file rebuilt
+   before 14:00.
 
 Left out, and why:
 - #11612 remind zone (a notesOnly item already), #11613 community answered mark, #11615 hold shown, #11614 whats-new
@@ -20,6 +22,8 @@ Left out, and why:
 - #11621 privacy box: a removal of explainer text; nothing new to point at.
 
 Weakest premises:
+- "Open one to see how its work flows": the flow section is drawn only when a member has focus lines, so a single
+  agent or such a team has none. Told to Mona Lisa; her words stand unless she changes them.
 - Line 1 is told as new to people who already have it since 0.8.69; the tool's own note says that is how a shipped but
   unannounced feature is told (Josh on #5711).
 - Both lines go to Windows: the marketplace default and the Kosmos+ line are shared code (engine and web/index.html).
