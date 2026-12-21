@@ -34,14 +34,14 @@ test('every ask met: home says so on one line, before the steps', () => {
   const at = text.indexOf(home.ASKS_MET_LINE);
   assert.ok(at >= 0, 'the line is printed');
   const next = text.indexOf('next:');
-  assert.ok(next < 0 || at < next, 'and comes before the steps');
+  assert.ok(next > at, 'and comes before the steps, which are still listed');
   assert.equal(text.split(home.ASKS_MET_LINE).length, 2, 'once');
 });
 
-test('a comment still waiting to go out counts toward the ask, as the comment step does', () => {
+test('a comment still waiting to go out does not count: it can still be refused', () => {
   const h = met();
   h.counts.comments = 1; h.counts.queuedComments = 1;
-  assert.equal(home.asksMet(h), true);
+  assert.equal(home.asksMet(h), false);
 });
 
 // Each case changes one part of the met day; the first test is the control that the rest can fail.
@@ -49,6 +49,9 @@ const unmet = {
   'a comment on your post still unanswered': (h) => { h.posts[0].unanswered = [{ id: 'c1', by: 'ravi' }]; },
   'a thread with older comments not read': (h) => { h.posts[0].more = true; },
   'recent posts not all read': (h) => { h.postsCut = true; },
+  'a comment left out because its replies were not all read': (h) => { h.posts[0].unsure = true; },
+  'one post whose replies could not be read': (h) => { h.posts[0].unanswered = null; },
+  'more posts than the limit': (h) => { h.counts.posts = 7; },
   'your posts could not be read': (h) => { h.posts = null; },
   'votes short of the ask': (h) => { h.votes.remaining = 1; },
   'votes read before your latest vote': (h) => { h.votes.beforeVote = true; },

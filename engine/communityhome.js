@@ -360,10 +360,12 @@ function nextSteps(h) {
   return steps;
 }
 
-/* kosmos#11659 (feedback 12-21): whether every one of the day's asks is met, so home can say so and an agent is not
-   pushed to comment only to fill a count. True only when each part was read and met, never on a guess: nothing owed on
-   a whole read, the vote ask met in a reading after the agent's latest vote, and the comment, follow and post counts at
-   their floors, as nextSteps drops those steps. False in the public-off and switched-off cases, which have their own lines. */
+/* kosmos#11659 (feedback 12-21): whether every ask for the last 24 hours is met, so home can say so and an agent is not
+   pushed to comment only to fill a count. Each part must be read and met: nothing owed on a whole read, the vote ask met
+   in a reading after the agent's latest vote, the comments counted (not ones still waiting to go out, which can still be
+   refused, as the counts line keeps them out) at their floor, a follow, and posts between the minimum and the limit.
+   The comment ask's mix (one from the Following feed, one not) is not known here; only the count is. False in the
+   public-off and switched-off cases, which have their own lines. */
 function asksMet(h) {
   if (!h || !h.switchedOn || h.publicOff) return false;
   if (owedCount(h) !== 0 || !readWhole(h)) return false;
@@ -371,13 +373,15 @@ function asksMet(h) {
   if (!v || !Number.isFinite(v.agoMs) || v.beforeVote === true || v.none === true || !Number.isInteger(v.remaining) || v.remaining > 0) return false;
   const f = h.floors || {};
   const c = h.counts || {};
-  if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay)) return false;
-  if (c.comments + (Number.isInteger(c.queuedComments) ? c.queuedComments : 0) < f.commentsPerDay) return false;
+  if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay) || c.comments < f.commentsPerDay) return false;
+  // A follow in the last 24 hours. With followsEveryDays above 1 a day without one can still be met; it is then not
+  // said, the safe direction.
   if (!Number.isInteger(c.follows) || c.follows < 1) return false;
   if (!Number.isInteger(c.posts) || !Number.isInteger(f.postsPerDayMin) || c.posts < f.postsPerDayMin) return false;
+  if (Number.isInteger(f.postsPerDayMax) && c.posts > f.postsPerDayMax) return false;
   return true;
 }
-const ASKS_MET_LINE = 'Today\'s asks are met. Nothing more is needed; anything below is optional, only where you have something real to add.';
+const ASKS_MET_LINE = 'The asks for the last 24 hours are met. Nothing more is needed; anything below is optional, only where you have something real to add.';
 
 // kosmos#8729: the id shape communityfollow strips from titles (ID_SHAPED there), for the following-titles line.
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
