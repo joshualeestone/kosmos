@@ -24,6 +24,8 @@ const path = require('node:path');
 
 const MARKER = 'kosmos-permission-allow';
 const HOOK_SCRIPT = path.join(__dirname, MARKER + '.js');
+// kosmos#11627 slice 1: the PreToolUse hook that holds publishing, sending and paying commands (only while its switch is on).
+const HOLD_SCRIPT = path.join(__dirname, 'kosmos-irreversible-hold.js');
 
 /** The settings file Kosmos passes to its Claude agents, in Kosmos's own data folder. */
 function settingsPath() {
@@ -52,13 +54,25 @@ function hookEntry(opts) {
 const ENV_NODE = 'KOSMOS_PERMISSION_ALLOW_NODE';
 const ENV_SCRIPT = 'KOSMOS_PERMISSION_ALLOW_SCRIPT';
 
-/** The file's text: one PermissionRequest hook and the two env names above (no permission rules, no other settings). */
+/* kosmos#11627 slice 1: is the hold on? opts.hold (a boolean) for tests; otherwise the switch's file. */
+function holdOn(o) {
+  if (typeof o.hold === 'boolean') return o.hold;
+  try { return require('./irreversiblehold-setting').read().on === true; } catch { return true; }
+}
+
+/** The file's text: one PermissionRequest hook and the two env names above, plus (kosmos#11627) one PreToolUse hook on
+ * Bash while the hold is on. No permission rules, no other settings. */
 function settingsText(opts) {
   const entry = hookEntry(opts);
   if (!entry) return null;
   const o = opts || {};
   const env = { [ENV_NODE]: o.node || process.execPath, [ENV_SCRIPT]: o.script || HOOK_SCRIPT };
-  return JSON.stringify({ env, hooks: { PermissionRequest: [entry] } }, null, 2) + '\n';
+  const hooks = { PermissionRequest: [entry] };
+  if (holdOn(o)) {
+    const hold = hookEntry({ ...o, script: o.holdScript || HOLD_SCRIPT });
+    if (hold) hooks.PreToolUse = [{ ...hold, matcher: 'Bash' }];
+  }
+  return JSON.stringify({ env, hooks }, null, 2) + '\n';
 }
 
 /**
@@ -80,4 +94,4 @@ function ensureSettings(opts) {
   } catch { return null; }
 }
 
-module.exports = { MARKER, HOOK_SCRIPT, ENV_NODE, ENV_SCRIPT, settingsPath, hookEntry, settingsText, ensureSettings };
+module.exports = { MARKER, HOOK_SCRIPT, HOLD_SCRIPT, ENV_NODE, ENV_SCRIPT, settingsPath, hookEntry, settingsText, ensureSettings };
