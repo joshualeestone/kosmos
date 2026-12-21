@@ -577,13 +577,17 @@ function heardBy(projectId, t, who, sentence, roster, deliver = chat.deliver, no
   try { sent = deliver(name, line, roster); }
   catch (err2) { return failed(err2); }
   /* kosmos#11626: once the hand-out reached the agent, a second line may follow with earlier work that may answer it.
-     Never awaited and never part of the answer: givePart and the Assigner read this answer as it is today. */
+     Never awaited and never part of the answer: givePart and the Assigner read this answer as it is today. `after`
+     returns what it is given and earlierWorkAfter catches everything, so it cannot turn a delivered answer into a
+     rejection for the async callers. */
   const after = (v) => { if (v && (v.state === chat.DELIVERY.PLACED || v.state === chat.DELIVERY.UNCONFIRMED)) earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver); return v; };
   return sent && typeof sent.then === 'function' ? sent.then(answer, failed).then(after) : after(answer(sent));
 }
-/* kosmos#11626: the earlier-work line (engine/earlierwork.js). The scope is what `kosmos find` gives this agent on its own
-   token (#9488): the projects it is on and its own Files; a list of agents not read in full gives nothing, as the route
-   does. Never throws and never waits on anything the hand-out needs; a slow look past WAIT_MS says nothing. It does not
+/* kosmos#11626: the earlier-work line (engine/earlierwork.js). Nothing runs on the hand-out's own stack: the look starts on
+   a later turn (setImmediate), reads the roster the caller already holds (never a fresh snapshot), and the walk itself
+   stops at earlierwork.WAIT_MS. The scope matches `kosmos find` for an agent on its own token (#9488): the projects it is
+   on (by exact name, so it can only see less than the route) and its own Files, left out when another known name shares
+   its key, as the route does for twins. A list of agents not read in full, or no roster, gives nothing. It does not
    spend the hourly paging allowance (heardBudgetAllows): it only ever follows a hand-out line that already went, so it
    is at most one more line per hand-out. */
 let earlierWorkTell = null;   // a test seam: (projectId, t, name, sentence, title, roster, deliver) => void, or false for off
@@ -591,19 +595,22 @@ function setEarlierWorkForTests(fn) { earlierWorkTell = fn === undefined ? null 
 function earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver) {
   if (earlierWorkTell === false) return;
   if (typeof earlierWorkTell === 'function') { try { earlierWorkTell(projectId, t, name, sentence, title, roster, deliver); } catch { /* nothing to tell */ } return; }
-  (async () => {
-    const ew = require('./engine/earlierwork');
-    const known = knownAgentNames();
-    if (!known.complete) return;
-    const all = projects.readAll();
-    const mine = all.filter((p) => p && projectHasAgent(p, name, false));
-    let timer = null;
-    const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ew.WAIT_MS); if (timer.unref) timer.unref(); });
-    const found = await Promise.race([ew.lookup(t, sentence, { projects: mine, allProjects: all, agents: [name], known: [...known.names] }), late]);
-    clearTimeout(timer);
-    const line = Array.isArray(found) ? ew.lineFor(t.number, title, found) : '';
-    if (line) await deliver(name, line, roster);
-  })().catch(() => { /* the hand-out stands; this line is a help, not a promise */ });
+  if (!Array.isArray(roster)) return;
+  setImmediate(() => {
+    (async () => {
+      const ew = require('./engine/earlierwork');
+      const known = knownAgentNames({ readRoster: () => roster });
+      if (!known.complete) return;
+      const key = store.safeKey(name);
+      const sameKey = (n) => { try { return store.safeKey(n) === key; } catch { return false; } };
+      const shared = [...known.names].some((n) => n !== name && sameKey(n));
+      const all = projects.readAll();
+      const mine = all.filter((p) => p && projectHasAgent(p, name, false));
+      const found = await ew.lookup(t, sentence, { projects: mine, allProjects: all, agents: shared ? [] : [name], known: [...known.names], maxMs: ew.WAIT_MS });
+      const line = ew.lineFor(t.number, title, found);
+      if (line) await deliver(name, line, roster);
+    })().catch(() => { /* the hand-out stands; this line is a help, not a promise */ });
+  });
 }
 /* #6330 slice 1: an agent's built mark tells the people the work is handed to, so nobody has to poll for it: the task's
    other assignees, and the open holders still on the project of the nearest task above it that has any (its parent,

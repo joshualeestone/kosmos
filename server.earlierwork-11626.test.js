@@ -80,19 +80,22 @@ test('nothing from a project the agent is not on, and no line when nothing match
   const s = setup('ewada2', 'Write the onboarding checklist');
   const other = projects.create({ name: 'Somebody Else' });
   const otherFolder = projects.readAll().find((x) => x.id === other.id).folder;
-  put(otherFolder, 'onboarding checklist final.md');
+  put(otherFolder, 'onboarding checklist elsewhere.md');
   const c = capture(chat.DELIVERY.PLACED);
   try {
     givePart(s.pid, s.n, 1, 'ewada2', { screen: true, roster: s.board.agents });
     await new Promise((r) => setTimeout(r, 400));
-    assert.equal(c.lines.length, 1, 'a line named a file from a project the agent is not on: ' + JSON.stringify(c.lines[1]));
-    // CONTROL: the same file in the agent's own project is named.
-    put(s.folder, 'onboarding checklist final.md');
+    // CONTROL: a file in the agent's own project, under another name, is named; a late line from the first give
+    // would show here too, so every line after the hand-outs is read for the other project's file.
+    put(s.folder, 'onboarding checklist mine.md');
     const t2 = tasks.create(s.pid, { sentence: 'Write the onboarding checklist again', made: { via: 'screen' } });
     givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada2', { screen: true, roster: s.board.agents });
     await settle(c.lines, 3);
-    assert.equal(c.lines.length, 3, 'CONTROL: the file in the agent\'s own project was not named');
-    assert.ok(c.lines[2].line.includes('onboarding checklist final.md'), c.lines[2].line);
+    await new Promise((r) => setTimeout(r, 200));
+    const extra = c.lines.filter((x) => x.line.startsWith('[Kosmos: before you start'));
+    assert.equal(extra.length, 1, 'expected exactly one earlier-work line (the control): ' + JSON.stringify(extra));
+    assert.ok(extra[0].line.includes('onboarding checklist mine.md'), 'CONTROL: the file in the agent\'s own project was not named');
+    assert.equal(c.lines.some((x) => x.line.includes('elsewhere')), false, 'a line named a file from a project the agent is not on');
   } finally { c.restore(); s.board.restore(); }
 });
 
@@ -105,4 +108,43 @@ test('no earlier-work line when the hand-out did not reach the agent', async () 
     await new Promise((r) => setTimeout(r, 400));
     assert.equal(c.lines.length, 1, 'a line followed a hand-out that reached nobody');
   } finally { c.restore(); s.board.restore(); }
+});
+
+test('its own Files are looked in, unless another known name shares its key', async () => {
+  const dmfiles = require('./engine/dmfiles');
+  const s = setup('ewada5', 'Summarise the vendor contracts');
+  put(dmfiles.filesDir('ewada5'), 'vendor contracts summary.md');
+  const c = capture(chat.DELIVERY.PLACED);
+  try {
+    givePart(s.pid, s.n, 1, 'ewada5', { screen: true, roster: s.board.agents });
+    await settle(c.lines, 2);
+    assert.equal(c.lines.length, 2, 'the agent\'s own Files were not looked in');
+    assert.ok(c.lines[1].line.includes('vendor contracts summary.md (your Files,'), c.lines[1].line);
+  } finally { c.restore(); s.board.restore(); }
+  // Another name on the same key: whose Files it is cannot be told, so they are left out.
+  const twin = fleet.install([fleet.agent('ewada5', { state: 'idle' }), fleet.agent('EwAda5', { state: 'idle' })]);
+  const t2 = tasks.create(s.pid, { sentence: 'Summarise the vendor contracts again', made: { via: 'screen' } });
+  const c2 = capture(chat.DELIVERY.PLACED);
+  try {
+    givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada5', { screen: true, roster: twin.agents });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(c2.lines.length, 1, 'a shared key still looked in the Files: ' + JSON.stringify(c2.lines[1]));
+  } finally { c2.restore(); twin.restore(); }
+});
+
+test('the seam: called once after a placed hand-out with the task and the agent, never after one that reached nobody', async () => {
+  const { setEarlierWorkForTests } = require('./server');
+  const calls = [];
+  setEarlierWorkForTests((pid, t, who) => calls.push({ pid, n: t.number, who }));
+  try {
+    const s = setup('ewada6', 'Plan the team offsite');
+    const c = capture(chat.DELIVERY.PLACED);
+    try { givePart(s.pid, s.n, 1, 'ewada6', { screen: true, roster: s.board.agents }); } finally { c.restore(); }
+    assert.deepEqual(calls, [{ pid: s.pid, n: s.n, who: 'ewada6' }]);
+    const t2 = tasks.create(s.pid, { sentence: 'Plan the team offsite again', made: { via: 'screen' } });
+    const c2 = capture(chat.DELIVERY.COULD_NOT);
+    try { givePart(s.pid, t2.task ? t2.task.number : t2.number, 1, 'ewada6', { screen: true, roster: s.board.agents }); } finally { c2.restore(); }
+    assert.equal(calls.length, 1, 'the seam ran after a hand-out that reached nobody');
+    s.board.restore();
+  } finally { setEarlierWorkForTests(); }
 });

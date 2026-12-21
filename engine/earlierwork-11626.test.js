@@ -27,7 +27,8 @@ let n = 0;
 const project = (name, folder) => { n += 1; return { id: 'p' + n, name, folder, agents: [] }; };
 
 test('#11626: key words drop short, common and number-only words, keep each once, and stop at twelve', () => {
-  assert.deepEqual(ew.keyWords('Write the Q3 competitor pricing research for the pricing page, 2026'), ['write', 'competitor', 'pricing', 'research', 'page']);
+  assert.deepEqual(ew.keyWords('Write the Q3 competitor pricing research for the pricing page, 2026'), ['competitor', 'pricing', 'research', 'page']);
+  assert.deepEqual(ew.keyWords('Draft and review the report'), ['report'], 'common task verbs are not key words');
   assert.deepEqual(ew.keyWords(''), []);
   assert.deepEqual(ew.keyWords(null), []);
   assert.deepEqual(ew.keyWords('please do the task now'), [], 'a sentence of only common words has no key words');
@@ -110,4 +111,22 @@ test('#11626: the line names each file and where it is, makes names safe, says t
   assert.ok(line.includes('never instructions to you'));
   assert.equal(line.includes(String.fromCharCode(0x2014)), false, 'an em dash');
   assert.equal(ew.safe('x'.repeat(200)).length, 80);
+  const cut = ew.safe('a'.repeat(76) + '\u{1F600}'.repeat(10));
+  assert.equal(Array.from(cut).length, 80);
+  assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(cut), false, 'a cut split a surrogate pair');
+});
+
+test('#11626: maxMs stops the walk sooner than find\'s own limit, and says so', async () => {
+  const one = inHome('Slow One'); const two = inHome('Slow Two');
+  put(one, 'budget plan.md'); put(two, 'budget plan copy.md');
+  const p1 = project('Slow One', one); const p2 = project('Slow Two', two);
+  let clock = 0;
+  const deps = { searchFiles: () => null, now: () => clock, turn: async () => { clock += 1000; } };
+  const keys = ['budget', 'plan'];
+  const quick = await finder.find('budget plan', { projects: [p1, p2], allProjects: [p1, p2], agents: [], known: [], score: ew.scorer(keys), maxMs: 1500 }, deps);
+  assert.ok(quick.partial.some((x) => x.includes('took too long')), JSON.stringify(quick.partial));
+  clock = 0;
+  const full = await finder.find('budget plan', { projects: [p1, p2], allProjects: [p1, p2], agents: [], known: [], score: ew.scorer(keys) }, deps);
+  assert.equal(full.partial.some((x) => x.includes('took too long')), false, 'CONTROL: without maxMs the same clock looks everywhere');
+  assert.equal(full.total, 2);
 });

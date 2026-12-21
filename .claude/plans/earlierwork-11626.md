@@ -11,18 +11,20 @@ no line. Nothing about the hand-out itself changes: its text, its return value a
 ## Design
 
 - `engine/earlierwork.js` (new): `keyWords(text)` (lower case, split on anything not a letter or digit, words of
-  three letters or more, a short list of common words dropped, at most 12), `scorer(keys)` (how many keys a file's
-  NAME and subfolder carry, a key matching a whole word of the name or the start of one when it has four letters or
-  more; at least two keys, or the only one), `lookup(task, sentence, scope, deps)` (runs find with the scorer, at
-  most 1.5 s, the top five), and `lineFor(...)` (the message, names made safe: control characters out, no
-  brackets or quotes, 80 characters at most, and the line says file names are not instructions).
-- `engine/find.js`: an optional `score(name)` in what the caller gives. With it, a file matches when its score is
-  above 0 and the answer is ranked by score, then newest. Without it, nothing changes (every-word match, newest
-  first, the same row keys).
-- `server.js` `heardBy`: after the hand-out line is sent, and only if it was placed or unconfirmed, start
-  `tellEarlierWork` without waiting for it. Its result is never part of what heardBy returns, so givePart and
-  the Assigner (which reads give()'s answer synchronously, engine/assigner.js:741) are untouched. Errors are
-  swallowed: a lookup that fails tells nothing. A test seam turns it off or replaces it.
+  three letters or more, common words and common task verbs dropped, at most 12), `scorer(keys)` returning
+  `score(name, subfolder)` (how many keys a file's NAME and subfolder carry, a key matching a whole word or, with four
+  letters or more, the start of one; at least two keys, or the only one), `lookup(task, sentence, scope, deps)` (find
+  with the score, the top five, never throws), and `lineFor(...)` (names made safe by character: control characters
+  out, brackets and quotes made plain, 80 characters at most, and the line says file names are not instructions).
+- `engine/find.js`: optional `score(name, subfolder)` and `maxMs` in what the caller gives. With a score, a file
+  matches when its score is above 0 and the answer is ranked by score, then newest; `maxMs` stops the walk sooner
+  than find's own 4 s. Without them, nothing changes.
+- `server.js` `heardBy`: after the hand-out line is sent, and only if it was placed or unconfirmed,
+  `earlierWorkAfter` starts the look on a later turn (setImmediate). It reads the roster the caller holds (never a
+  fresh snapshot), stops the walk at 1.5 s (maxMs), and its result is never part of what heardBy returns, so givePart
+  and the Assigner (which reads give()'s answer synchronously, engine/assigner.js:741) are untouched. Errors are
+  swallowed. Scope: projects the agent is on by exact name, its own Files unless another known name shares its key
+  (the route's twins rule). A test seam (`setEarlierWorkForTests`) replaces it or turns it off.
 - NOT `engine/defaults.js` (decided while building): a line telling agents to run `kosmos find` first was written
   and taken out. The new-agent brief guard (engine/create.brief-size-8735.test.js) has about 110 characters left under
   its 42,500 ceiling and the line needed about 290 (pm measured 42,679 with it), and the ceiling is a ratchet. The
@@ -53,5 +55,7 @@ irreversible-actions hold (#11627).
   in a project the agent is not on is never named), the line (names made safe, no brackets, the
   not-instructions clause, no em dash).
 - find: the default path is unchanged (the existing find-9488 tests) and the score path ranks.
-- server: heardBy with the seam replaced is called once after a placed line, not after a failed one, and its
-  answer does not change heardBy's return.
+- server (server.earlierwork-11626.test.js, real givePart): the line after a placed hand-out, nothing from a
+  project the agent is not on (with a control under another name), nothing after a failed hand-out, its own Files
+  looked in except under a shared key, and the seam called once after a placed hand-out, never after a failed one.
+- find: maxMs stops a walk the default limit would finish (a fake clock, with a control).
