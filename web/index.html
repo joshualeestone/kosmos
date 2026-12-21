@@ -20999,7 +20999,10 @@ window.kosmosMeasureScrollbarWidth();
     <section class="dbox" id="ih-box">
       <div class="setrow" style="align-items:center;">
         <div><b>Ask me before agents publish, send or pay</b>
-          <p class="dhint" id="ih-hint" style="margin:4px 0 0;">A Claude agent has to get your yes before it publishes (a push to a main branch, merging a pull request, a release, publishing a package, a production deploy), sends mail or messages, or pays. You answer beside its question with Allow once. Other AI models, and anything not on that list, are not covered yet. Agents pick this up the next time they start.</p>
+          <p class="dhint" id="ih-hint" style="margin:4px 0 0;">Agents ask for your yes before they publish, send or pay for anything. Only Claude agents for now.</p>
+          <details id="ih-which" style="margin:6px 0 0;"><summary class="linkish">Which actions?</summary>
+            <p class="dhint" id="ih-list" style="margin:4px 0 0;">Publishing: pushing code to a main branch, merging a pull request, making a release, publishing a package, deploying to production. Sending: mail and message-sending tools. Paying: payment tools. Anything else an agent does is not asked about yet.</p>
+          </details>
           <p class="dhint" id="ih-msg" role="status" style="margin:8px 0 0;"></p></div>
         <button class="toggle" id="ih-toggle" type="button" role="switch" aria-label="Ask me before agents publish, send or pay" aria-describedby="ih-hint" hidden><i></i></button>
       </div>

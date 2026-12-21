@@ -1,4 +1,4 @@
-// Browser-check-surface: ih-box ih-toggle ih-msg ih-hint irreversible-hold-setting
+// Browser-check-surface: ih-box ih-toggle ih-msg ih-hint ih-which ih-list irreversible-hold-setting
 'use strict';
 
 /**
@@ -8,7 +8,7 @@
  *   shows no switch and says so, so the painted arms can fail;
  *   a press PUTs the other position and paints what the answer says; a refusal leaves the position and says why;
  *   a press on a switch nobody read sends nothing;
- *   the words name the list and say what is not covered.
+ *   the words say what is asked and for which agents, and the list waits behind Which actions? (Baron's review).
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-irreversible-hold-switch-11627.js
  */
@@ -60,12 +60,12 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
       const state = () => ({ shown: !tog.hidden && tog.getClientRects().length > 0, checked: tog.getAttribute('aria-checked'), msg: document.getElementById('ih-msg').textContent });
       const before = state();
       if (put) { await holdSwitchClick(); }
-      return { before, after: state(), sent, hint: document.getElementById('ih-hint').textContent };
+      return { before, after: state(), sent, hint: document.getElementById('ih-hint').textContent, list: document.getElementById('ih-list').textContent, listClosed: !document.getElementById('ih-which').open };
     }, { read, put });
 
     let r = await run({ status: 200, body: { on: false, ok: true } }, null);
     chk(r.before.shown && r.before.checked === 'false', `${t} a read of off paints Off`, JSON.stringify(r.before));
-    chk(/main branch/.test(r.hint) && /pays/.test(r.hint) && /not covered yet/.test(r.hint) && /next time they start/.test(r.hint), `${t} the words name the list, what is not covered, and when it takes effect`);
+    chk(/publish, send or pay/.test(r.hint) && /Only Claude agents/.test(r.hint) && /main branch/.test(r.list) && /not asked about yet/.test(r.list) && r.listClosed, `${t} the words say what and who, and the list waits behind Which actions?`, JSON.stringify({ hint: r.hint, closed: r.listClosed }));
     r = await run({ status: 200, body: { on: true, ok: true } }, null);
     chk(r.before.shown && r.before.checked === 'true', `${t} a read of on paints On`);
     r = await run({ status: 200, body: { on: true, ok: false } }, null);
@@ -76,7 +76,7 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
     r = await run({ status: 200, body: { on: false, ok: true } }, { status: 200, body: { on: true, ok: true } });
     const puts = r.sent.filter((s) => s.method === 'PUT');
     chk(puts.length === 1 && puts[0].url === '/api/irreversible-hold-setting' && JSON.parse(puts[0].body).on === true, `${t} a press PUTs the other position`, JSON.stringify(puts));
-    chk(r.after.checked === 'true' && /^On\./.test(r.after.msg), `${t} the answer is painted and said`, JSON.stringify(r.after));
+    chk(r.after.checked === 'true' && /^On\./.test(r.after.msg) && /next start/.test(r.after.msg), `${t} the answer is painted and said, with when it takes effect`, JSON.stringify(r.after));
     r = await run({ status: 200, body: { on: false, ok: true } }, { status: 403, body: { error: 'only you can change this, from Settings' } });
     chk(r.after.checked === 'false' && /only you can change this/.test(r.after.msg), `${t} a refusal keeps the position and says why`, JSON.stringify(r.after));
     r = await run({ status: 200, body: { on: true, ok: false } }, { status: 200, body: { on: false, ok: true } });
