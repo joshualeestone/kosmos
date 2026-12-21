@@ -1,7 +1,7 @@
 import XCTest
 
 // kosmos#10800 (Josh 12-11 07:59, option 2 of the drawing): the agent chat's bar has the name only (a gold star before it
-// when starred) and one "..." menu: Star or Unstar, Search this chat, Profile and AI settings. The project room's bar has
+// when starred) and one "..." menu: Star or Unstar, Talk (kosmos#11644), Search this chat, Profile and AI settings. The project room's bar has
 // the same menu with Search this room and Project info. A state the title no longer says is a line in the chat.
 // Screenshots, closed and open, are the design shots (the simulator's appearance, light or dark, is set before the run).
 final class TitleMenuUITests: XCTestCase {
@@ -48,7 +48,7 @@ final class TitleMenuUITests: XCTestCase {
         XCTAssertEqual(more.label, "More for Dana")
         shot(app, "chat closed")
         openMore(more)
-        for item in ["Unstar", "Search this chat", "Profile and AI settings"] {
+        for item in ["Unstar", "Talk", "Search this chat", "Profile and AI settings"] {   // kosmos#11644: Talk in the header
             XCTAssertTrue(app.buttons[item].waitForExistence(timeout: 5), "the menu has no \(item)")
         }
         shot(app, "chat open")
