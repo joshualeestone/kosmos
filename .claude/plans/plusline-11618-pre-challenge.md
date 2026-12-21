@@ -2,18 +2,18 @@
 pre_challenge: true
 method: challenge-loop
 branch: plusline-11618
-diff_hash: 3384b7ac76e830a4812ef8923e553946050a54df4ac9d0033b795ac10b5a432d
+diff_hash: 6a84fa0855b1b13a60b71f7f55279ab155de0e8357c04bea1c51aab0f73ef6f3
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T15:58:59Z
-iterations: 6
-converged: true
+timestamp: 2026-12-21T19:04:28Z
+iterations: 8
+converged: false
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 6
-**Converged:** Yes
+**Iterations:** 8
+**Converged:** No (stopped at the fleet's 8-round review rule after iteration 8, with no BLOCKER open; the iteration-8 warnings are listed on the PR)
 **Total findings:** 21 (1 BLOCKER, 6 WARNINGs, 0 CONVENTIONs, 14 NITs)
 **Fixed:** 6 | **Deferred:** 1 | **Asked (awaiting user):** 0
 
@@ -65,6 +65,30 @@ converged: true
 **New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
 **Converged** - no new actionable findings.
+
+#### CI after iteration 6 (synthetic, BRANCH)
+- [BLOCKER] CI browser-checks: render-plus-signin-3478 failed 8 arms (the sign-in card 9px off the pill column); it passes on main. An empty flex item in a .dsec still takes the 18px gap --> FIXED (12be794a80): empty line out of the flow
+
+#### Iteration 7
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 3 NITs
+**Self-generated:** 2 of the above
+- [WARNING] web/index.html:13259 - display:none on the empty role=status line can stop it being announced --> FIXED (8b5e2fe5aa): position absolute while empty, still rendered
+- [WARNING] web/index.html:72741 - the line stayed above the sign-in card after "Sign in", moving the centred card --> FIXED (8b5e2fe5aa): plusSiEnter clears it, with a test and a mutant control
+- [WARNING] web.plusfrom-11618.test.js:45 - test title said "never hidden" --> FIXED (8b5e2fe5aa)
+- [CONVENTION] .claude/plans/plusline-11618.md:9 - plan silent on the empty-line layout --> FIXED (8b5e2fe5aa)
+- [NIT] 12px margin on top of the gap; [NIT] "Marketing comes with Kosmos+." copy; [NIT] the stale-line control's `shown` half
+
+#### Iteration 8
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+- [WARNING] web/index.html:54099 - a re-entry to the same section (settingsGo) clears the line while it is read --> DEFERRED: 8-round rule; listed on the PR
+- [WARNING] web/index.html:72743 - a second arrival with the same text is not announced again --> DEFERRED: 8-round rule; listed on the PR
+- [WARNING] web/index.html:72743 - plusLead while sign-in is already open puts the line above the card --> DEFERRED: 8-round rule; listed on the PR
+- [CONVENTION] web.plusfrom-11618.test.js:52 - source-matching tests; the browser check covers the behaviour --> DEFERRED: listed on the PR
+
+Checks on the final head: render-plus-signin-3478 218/218 and render-marketplace-10403 599/599 locally; pre-pr 4,919 pass, 0 fail.
 
 ### Final Ledger
 
