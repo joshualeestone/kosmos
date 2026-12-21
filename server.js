@@ -11545,6 +11545,7 @@ const server = http.createServer(async (req, res) => {
     // Don't allow: the held command is forgotten, so the box goes; nothing is granted. The page tells the agent.
     if (body.answer === 'no') {
       grants.clearHeld(body.agent, body.command);
+      grants.revoke(body.agent, body.command);   // a grant given earlier for the same command goes too
       sendJson(res, 200, { declined: true });
       return;
     }

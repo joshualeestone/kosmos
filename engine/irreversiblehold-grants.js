@@ -7,7 +7,7 @@
  * file to a name of its own before reading it, so two hooks racing for one grant cannot both get it, and a grant written
  * while a hook reads is never lost (no list is read and written back). A grant lasts TTL_MS.
  *
- * Commands are compared as exact text, after joining backslash-newline continuations and trimming the ends.
+ * Commands are compared as typed, after making line endings \n and trimming the ends.
  *
  * The last command held for each agent is kept in a file of its own (HELD_DIR), so the board can show it with Allow once
  * while the agent asks.
@@ -26,10 +26,10 @@ const TTL_MS = 10 * 60 * 1000;
 const HELD_TTL_MS = 30 * 60 * 1000;
 const MAX_COMMAND = 8000;
 
-/** The form two commands are compared (and shown) in: the exact text with every backslash-newline removed and the
-    ends trimmed. Spaces inside it matter (they can be inside quotes), and a newline still separates commands. */
+/** The form two commands are compared (and shown) in: the text as typed, line endings made \n and the ends trimmed.
+    Nothing inside it is joined or collapsed (inside quotes a space or a backslash-newline is part of the command). */
 function sameForm(command) {
-  return String(command).replace(/\r\n/g, '\n').replace(/\\\n/g, '').trim();
+  return String(command).replace(/\r\n/g, '\n').trim();
 }
 
 /* The hook knows its agent by its token's name, the board by the session name; both reduce to the same store key
@@ -72,6 +72,13 @@ function prune(dir, now) {
     try { v = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { v = null; }   // unreadable counts as run out
     if (!(v && v.until > now)) { try { fs.unlinkSync(p); } catch { /* gone */ } }
   }
+}
+
+/** Take back a grant for this agent and command (Don't allow after Allow once). Never throws. */
+function revoke(agent, command, opts = {}) {
+  const dir = opts.dir || DIR;
+  if (typeof agent !== 'string' || !keyOf(agent) || typeof command !== 'string' || !sameForm(command)) return;
+  try { fs.unlinkSync(grantFile(dir, agent, command)); } catch { /* none */ }
 }
 
 /** Use up a grant for exactly this agent and command, if one is still good. @returns {boolean} */
@@ -163,4 +170,4 @@ function heldBeside(agent, askedAt, opts = {}) {
   return h && asked >= h.at - BESIDE_AFTER_MS && asked <= h.last + BESIDE_BEFORE_MS ? { command: h.command, at: h.at } : null;
 }
 
-module.exports = { grant, take, noteHeld, heldFor, heldBeside, clearHeld, sameForm, DIR, HELD_DIR, TTL_MS, HELD_TTL_MS };
+module.exports = { grant, take, revoke, noteHeld, heldFor, heldBeside, clearHeld, sameForm, DIR, HELD_DIR, TTL_MS, HELD_TTL_MS };

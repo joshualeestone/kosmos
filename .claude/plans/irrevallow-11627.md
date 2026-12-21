@@ -16,8 +16,8 @@ answer in its conversation, and the line under the buttons says whether that mes
 
 1. `engine/irreversiblehold-grants.js` (new): `grant(agent, command)` writes a one-shot grant (10 minutes), one file
    per grant named by a hash of agent and command; `take(agent, command)` claims the file by renaming it first, so
-   two hooks cannot both use one grant and no grant is lost to a read-and-write-back. Commands compare as exact text
-   after dropping `\`-newline (as the shell does) and trimming the ends. `noteHeld` / `heldFor` / `clearHeld`: the
+   two hooks cannot both use one grant and no grant is lost to a read-and-write-back. Commands compare as typed (line
+   endings made \n, the ends trimmed; nothing inside joined, since inside quotes a backslash-newline is literal). `noteHeld` / `heldFor` / `clearHeld`: the
    last command held for each agent, one file per hold (the newest is the one shown, and a delete removes only the file
    it read, so a newer hold is never lost to it), kept 30 minutes, for the board to show; an answer clears it.
    Everything is filed under the agent's store key, so the hook (which knows its token's name) and the board (which
@@ -88,4 +88,8 @@ by accident; it is not a lock against one setting out to get round the hold.
 - **The route does not check that the agent is still asking**, only that the command is the one held now (30 minutes
   at most). The box itself shows only while it asks; a grant minted from a stale tab is still exact, one use and 10
   minutes.
+- **A grant is spent when this hook lets the command through.** If a later gate (another hook, a permission menu)
+  refuses it, the one use is gone and the agent is held again on its next try; the receipt says "Allowed once", not
+  that it ran.
+- **Don't allow also takes back a grant already given for the same command**, so a no is a no by construction.
 
