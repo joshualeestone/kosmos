@@ -11498,17 +11498,25 @@ cmd_agent() {
       set -- "${_mvw[0]}" "${_mvw[1]}" ;;
     instructions-add)
       # kosmos#5293: only PROPOSES. The person applies it on that agent's page; nothing here can.
-      { [ -n "${1:-}" ] && [ "${2:-}" = "--from" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos agent instructions-add \"<name>\" --from <file> [--rule] [--more]   (the text to add, in a file)"; exit 2; }
-      [ -f "$3" ] && [ -r "$3" ] || { say "We could not read $3. Write the addition to a file first."; exit 2; }
-      # kosmos#11645: --rule (rules the agent always keeps) and --more (add to your own waiting addition), after the file.
+      # kosmos#11645: --rule (rules the agent always keeps) and --more (add to your own waiting addition), anywhere
+      # after the name; the word after --from is always the file.
       KOSMOS_IA_RULE=""; KOSMOS_IA_MORE=""
-      local _iaw=("$1" "$2" "$3") _iarest=() _iaword
-      shift 3
-      for _iaword in "$@"; do
-        case "$_iaword" in --rule) KOSMOS_IA_RULE=1 ;; --more) KOSMOS_IA_MORE=1 ;; *) _iarest+=("$_iaword") ;; esac
+      local _iaw=() _iaword _iafile=""
+      [ -n "${1:-}" ] && { _iaw=("$1"); shift; }
+      while [ "$#" -gt 0 ]; do
+        _iaword="$1"; shift
+        case "$_iaword" in
+          --from) _iaw+=("--from"); [ "$#" -gt 0 ] && { _iaw+=("$1"); shift; } ;;
+          --rule) KOSMOS_IA_RULE=1 ;;
+          --more) KOSMOS_IA_MORE=1 ;;
+          *) _iaw+=("$_iaword") ;;
+        esac
       done
-      _no_more_words "agent instructions-add" 3 "Usage: kosmos agent instructions-add \"<name>\" --from <file> [--rule] [--more]" "${_iaw[@]}" ${_iarest[@]+"${_iarest[@]}"}
-      set -- "${_iaw[@]}" ;;
+      { [ -n "${_iaw[0]:-}" ] && [ "${_iaw[1]:-}" = "--from" ] && [ -n "${_iaw[2]:-}" ]; } || { say "Usage: kosmos agent instructions-add \"<name>\" --from <file> [--rule] [--more]   (the text to add, in a file)"; exit 2; }
+      _no_more_words "agent instructions-add" 3 "Usage: kosmos agent instructions-add \"<name>\" --from <file> [--rule] [--more]" "${_iaw[@]}"
+      _iafile="${_iaw[2]}"
+      [ -f "$_iafile" ] && [ -r "$_iafile" ] || { say "We could not read $_iafile. Write the addition to a file first."; exit 2; }
+      set -- "${_iaw[0]}" "${_iaw[1]}" "${_iaw[2]}" ;;
     create)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (quote the name; kosmos agent roles lists roles)"; exit 2; }
       if [ "$2" = "--new-role" ]; then
@@ -11744,7 +11752,10 @@ cmd_agent() {
       case "$ia_out" in
         held) say "Held. The person applies it on ${ia_name}'s page in Kosmos; nothing changes until they do. Tell them it is waiting there." ;;
         joined) say "Added to the addition already waiting for ${ia_name}. The person applies it all at once on ${ia_name}'s page; nothing changes until they do." ;;
-        waiting) say "Not sent: ${ia_name} already has an addition waiting, asked by ${ia_who:-another agent}${ia_when:+ on $ia_when}. The person can apply or dismiss it on ${ia_name}'s page first; if you asked for it, --more adds to it."; exit 1 ;;
+        waiting)
+          local ia_more_said="if you asked for it, --more adds to it."
+          [ -n "${KOSMOS_IA_MORE:-}" ] && ia_more_said="only its asker can add to it."
+          say "Not sent: ${ia_name} already has an addition waiting, asked by ${ia_who:-another agent}${ia_when:+ on $ia_when}. The person can apply or dismiss it on ${ia_name}'s page first; ${ia_more_said}"; exit 1 ;;
         *) clause ia_because
            say "Kosmos did not hold that addition: ${ia_because:-it did not say why}."; exit 1 ;;
       esac

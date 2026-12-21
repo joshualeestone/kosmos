@@ -4380,15 +4380,21 @@ async function agentTeams(ctx, args) {
 async function agentInstructionsAdd(ctx, args) {
   const usage = 'Usage: kosmos agent instructions-add "<name>" --from <file> [--rule] [--more]   (the text to add, in a file)';
   const name = args[0];
-  if (!name || args[1] !== '--from' || !args[2]) { ctx.err(usage); return 2; }
-  /* kosmos#11645: --rule and --more, after the file, as install/kosmos. */
-  const rest = args.slice(3);
-  const rule = rest.includes('--rule');
-  const more = rest.includes('--more');
-  const words = args.slice(0, 3).concat(rest.filter((w) => w !== '--rule' && w !== '--more'));
+  /* kosmos#11645: --rule and --more anywhere after the name, as install/kosmos; the word after --from is the file. */
+  const words = name ? [name] : [];
+  let rule = false, more = false;
+  for (let i = 1; i < args.length; i++) {
+    const w = args[i];
+    if (w === '--from') { words.push(w); if (i + 1 < args.length) words.push(args[++i]); }
+    else if (w === '--rule') rule = true;
+    else if (w === '--more') more = true;
+    else words.push(w);
+  }
+  if (!name || words[1] !== '--from' || !words[2]) { ctx.err(usage); return 2; }
   if (tooManyWords(ctx, 'agent instructions-add', 3, usage, words)) return 2;
+  const file = words[2];
   let text;
-  try { text = ctx.readFile(args[2]); } catch (_) { ctx.err('We could not read ' + args[2] + '. Write the addition to a file first.'); return 2; }
+  try { text = ctx.readFile(file); } catch (_) { ctx.err('We could not read ' + file + '. Write the addition to a file first.'); return 2; }
   const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '', rule, more });
   if (!r.reached) return ctx.unreachable('hold that addition');
   const j = r.json || {};
@@ -4398,7 +4404,7 @@ async function agentInstructionsAdd(ctx, args) {
     const p = j.pending || {};
     const d = p.askedAt ? new Date(p.askedAt) : null;
     const when = d && !isNaN(d) ? ' on ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; if you asked for it, --more adds to it.');
+    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; ' + (more ? 'only its asker can add to it.' : 'if you asked for it, --more adds to it.'));
     return 1;
   }
   const why = clause(j.because || j.error || '') || 'it did not say why';

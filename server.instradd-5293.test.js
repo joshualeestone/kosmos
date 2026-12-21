@@ -164,3 +164,11 @@ test('#11645 rule and more reach the engine (only as true), and Apply refuses an
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.match(maraFile(), new RegExp('## ' + adds.RULE_HEADING + ' \\(added on \\d{4}-\\d{2}-\\d{2}, asked by leo\\)\\n<!-- kosmos addition [0-9a-f]{12} -->\\n\\nRule one\\.\\nRule two\\.\\n$'));
 });
+test('#11645 the dismiss route passes the page\'s id: a stale one gets 409 and keeps the addition', async (t) => {
+  board(t);
+  const first = await call('/api/agent/mara/instruction-add', { body: { text: 'Rule one.', rule: true }, headers: asLeo() });
+  await call('/api/agent/mara/instruction-add', { body: { text: 'Rule two.', rule: true, more: true }, headers: asLeo() });
+  const stale = await call('/api/agent/mara/instruction-add/dismiss', { body: { id: first.json.pending.id }, headers: SCREEN });
+  assert.equal(stale.status, 409); assert.equal(stale.json.code, 'changed');
+  assert.equal(adds.pending('mara').text, 'Rule one.\nRule two.');
+});

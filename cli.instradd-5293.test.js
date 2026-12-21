@@ -161,3 +161,46 @@ test('#11645 Windows: --rule and --more reach the board as true, and a joined ad
   const bad = await winRun(['agent', 'instructions-add', 'sally', '--from', 'add.md', '--rules'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
   assert.equal(bad.code, 2); assert.equal(bad.seen, null, 'a refused flag reached the board');
 });
+
+/* kosmos#11645 review 1: the command the working rules teach, exactly as written there, works on both CLIs. */
+function taughtArgv(file) {
+  const d = require('./engine/defaults');
+  const m = /`kosmos (agent instructions-add <your name> [^`]*)`/.exec(d.blockFor('darwin'));
+  assert.ok(m, 'the working rules no longer teach an instructions-add command');
+  return m[1].replace('<your name>', 'sally').split(' ').map((w) => (w === '<file>' ? file : w));
+}
+test('#11645 the instructions-add command the working rules teach is accepted as written (Mac)', { skip: SKIP_POSIX_SHELL }, () => withStub(HELD, async (port, seen) => {
+  const argv = taughtArgv(addFile());
+  assert.ok(argv.includes('--rule'), argv.join(' '));
+  const r = await cli(port, argv, { TMUX_PANE: '%7' });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(seen.length, 1); assert.equal(seen[0].body.rule, true); assert.equal(seen[0].body.text, ADD);
+}));
+test('#11645 the instructions-add command the working rules teach is accepted as written (Windows)', async () => {
+  const r = await winRun(taughtArgv('add.md'), HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.seen.body.rule, true); assert.equal(r.seen.body.text, ADD);
+});
+test('#11645 flags before --from, and a file literally named --rule, on both CLIs', { skip: SKIP_POSIX_SHELL }, () => withStub(HELD, async (port, seen) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-ia-flagfile-'));
+  const odd = path.join(dir, '--rule');
+  fs.writeFileSync(odd, ADD);
+  const r = await cli(port, ['agent', 'instructions-add', 'sally', '--more', '--from', odd], { TMUX_PANE: '%7' });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(seen[0].body.more, true); assert.equal(seen[0].body.rule, false, 'the file name after --from was read as a flag');
+  const w = await winRun(['agent', 'instructions-add', 'sally', '--from', '--rule'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
+  assert.equal(w.code, 2, 'Windows read a file named --rule (add.md is the only file its stub reads)'); assert.equal(w.seen, null);
+  const w2 = await winRun(['agent', 'instructions-add', 'sally', '--rule', '--from', 'add.md'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
+  assert.equal(w2.code, 0, w2.err); assert.equal(w2.seen.body.rule, true);
+}));
+test('#11645 --more refused because another agent asked: both CLIs say only its asker can add', { skip: SKIP_POSIX_SHELL }, () => {
+  const WAIT = () => ({ ok: false, code: 'pending', pending: { askedBy: 'Ops lead', askedAt: '2026-10-05T14:14:00.000Z' } });
+  return withStub(WAIT, async (port) => {
+    const r = await cli(port, ['agent', 'instructions-add', 'sally', '--from', addFile(), '--more'], { TMUX_PANE: '%7' });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /on sally's page first; only its asker can add to it\.$/m);
+    const w = await winRun(['agent', 'instructions-add', 'sally', '--from', 'add.md', '--more'], WAIT, { KOSMOS_AGENT_TOKEN: 'abc123' });
+    assert.equal(w.code, 1);
+    assert.match(w.err, /on sally's page first; only its asker can add to it\.$/m);
+  });
+});

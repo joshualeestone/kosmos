@@ -28339,7 +28339,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can do this, from the agent’s page' }); return; }
-        const out = act === 'apply' ? instructionadds.apply(name, undefined, { id: typeof body.id === 'string' ? body.id : null }) : act === 'dismiss' ? instructionadds.dismiss(name) : instructionadds.undo(name);
+        const out = act === 'apply' ? instructionadds.apply(name, undefined, { id: typeof body.id === 'string' ? body.id : null }) : act === 'dismiss' ? instructionadds.dismiss(name, { id: typeof body.id === 'string' ? body.id : null }) : instructionadds.undo(name);
         sendJson(res, out.ok ? 200 : 409, out);
       })
       .catch(() => { if (!res.headersSent) sendJson(res, 500, { error: 'that could not be done' }); });

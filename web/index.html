@@ -57149,7 +57149,7 @@ function paintPersonalInstr(personal) {
    own restart. An unsaved edit in the box is never replaced: the "file has changed" note is shown instead. */
 let INSTR_ADD_LOAD = 0;
 let INSTR_ADD_UNDONE = null;   // the agent whose addition was just undone, for the one sentence that says so
-let INSTR_ADD_CHANGED = null;   // kosmos#11645: the agent whose waiting addition changed under an Apply, for the sentence that says so
+let INSTR_ADD_CHANGED = null;   // kosmos#11645: { sessionName, act } when a waiting addition changed under an Apply or Dismiss, for the sentence that says so
 const INSTR_ADD_LAST_SHOWN_MS = 24 * 60 * 60 * 1000;
 function instrAddWhen(iso) {
   const d = new Date(iso);
@@ -57175,7 +57175,7 @@ function instrAddPaint(sessionName, data) {
      while the file itself says the addition is gone; the flag never waits for a later paint (a later Apply). */
   const justUndone = INSTR_ADD_UNDONE === sessionName && !!(last && last.undone);
   INSTR_ADD_UNDONE = null;
-  const justChanged = INSTR_ADD_CHANGED === sessionName;
+  const justChanged = INSTR_ADD_CHANGED && INSTR_ADD_CHANGED.sessionName === sessionName ? INSTR_ADD_CHANGED.act : null;
   INSTR_ADD_CHANGED = null;
   const li = document.createElement('li');
   li.className = 'community-mine-row community-held-row';
@@ -57225,7 +57225,9 @@ function instrAddPaint(sessionName, data) {
     note.style.margin = '2px 0 0';
     note.setAttribute('role', 'status');
     note.hidden = !justChanged;
-    if (justChanged) note.textContent = 'This addition changed after you opened it, so nothing was added. Read it again, then apply.';
+    if (justChanged) note.textContent = justChanged === 'dismiss'
+      ? 'This addition changed after you opened it, so nothing was dismissed. Read it again first.'
+      : 'This addition changed after you opened it, so nothing was added. Read it again, then apply.';
     text.append(meta, note);
     const acts = document.createElement('div');
     acts.className = 'community-held-acts';
@@ -57239,9 +57241,9 @@ function instrAddPaint(sessionName, data) {
     dismiss.type = 'button';
     dismiss.textContent = 'Dismiss';
     dismiss.setAttribute('aria-label', 'Dismiss the addition ' + who + ' asked for');
-    const shownId = typeof p.id === 'string' ? p.id : null;   // kosmos#11645: Apply carries the addition it showed
+    const shownId = typeof p.id === 'string' ? p.id : null;   // kosmos#11645: Apply and Dismiss carry the addition they showed
     apply.addEventListener('click', () => instrAddAct(sessionName, 'apply', note, [apply, dismiss], shownId));
-    dismiss.addEventListener('click', () => instrAddAct(sessionName, 'dismiss', note, [apply, dismiss]));
+    dismiss.addEventListener('click', () => instrAddAct(sessionName, 'dismiss', note, [apply, dismiss], shownId));
     acts.append(apply, dismiss);
     li.append(text, acts);
   } else if (justUndone) {
@@ -57299,7 +57301,7 @@ async function instrAddAct(sessionName, act, note, buttons, shownId) {
   try {
     const res = await fetch('/api/agent/' + encodeURIComponent(sessionName) + '/instruction-add/' + act, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: act === 'apply' && shownId ? JSON.stringify({ id: shownId }) : '{}',
+      body: (act === 'apply' || act === 'dismiss') && shownId ? JSON.stringify({ id: shownId }) : '{}',
     });
     out = await res.json().catch(() => null);
     ok = res.ok && out && out.ok === true;
@@ -57308,8 +57310,8 @@ async function instrAddAct(sessionName, act, note, buttons, shownId) {
   if (!ok) {
     /* Review 1: the addition is already gone (applied or dismissed elsewhere): show where it stands now. */
     if (out && out.code === 'none') { loadInstrAdd(sessionName); return; }
-    /* kosmos#11645: its asker added to it after this page showed it: show the new text, and say why nothing was added. */
-    if (out && out.code === 'changed') { INSTR_ADD_CHANGED = sessionName; loadInstrAdd(sessionName); return; }
+    /* kosmos#11645: its asker added to it after this page showed it: show the new text, and say why nothing happened. */
+    if (out && out.code === 'changed') { INSTR_ADD_CHANGED = { sessionName, act }; loadInstrAdd(sessionName); return; }
     /* Review 3: written but not recorded: the box shows the addition, and the row keeps Apply to finish (never adds twice). */
     if (out && out.code === 'unrecorded') document.getElementById('d-instr-outdated').hidden = false;   // the box is behind the file now
     buttons.forEach((b) => { b.disabled = false; });

@@ -58,3 +58,10 @@ Defaults: the sentence is present, with no em dash.
 ## Weakest premise
 
 That agents use `--rule` rather than a plain addition. The flag only changes the heading, so a plain addition still holds (measured). The flag is about the person telling rules apart from notes.
+
+## Review round 1 (Opus), what changed and why
+- Both CLIs take --rule and --more anywhere after the name (the word after --from is always the file), so the command the working rules teach (`--rule --from <file>`) works as written. A test reads that command out of the defaults and runs it on both CLIs.
+- --more is refused while the waiting text is already in the file from an Apply that could not be recorded (joining would give it a new block and the next Apply would write the old text twice, out of Undo's reach).
+- Dismiss carries the id the page showed, like Apply; a stale one is refused with code 'changed'.
+- A --more refused because another agent asked says "only its asker can add to it".
+- Kept: an Apply or Dismiss with NO id (an older open page, or any caller sending {}) acts on whatever is waiting, as before #11645. That is the residual of the protection, accepted so a page opened before the update still works.

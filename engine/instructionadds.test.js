@@ -883,3 +883,34 @@ test('#11645 a proposal holding a line in the rule heading form is refused (the 
   }
   assert.equal(adds.propose('ruleb', 'These are rules you always keep in mind.', 'Leo').ok, true, 'a sentence that only mentions it mid-line was refused');
 });
+
+/* kosmos#11645 review 1. */
+test('#11645 --more after an unrecorded Apply is refused (the text is already in the file); Apply then finishes it once', () => {
+  makeAgent('sally'); fresh();
+  adds.propose('sally', 'Rule one.', 'Ops lead', undefined, { rule: true });
+  unrecordedApply('sally');
+  const m = adds.propose('sally', 'Rule two.', 'Ops lead', undefined, { rule: true, more: true });
+  assert.equal(m.ok, false, JSON.stringify(m)); assert.match(m.because, /already in the instructions/);
+  assert.equal(adds.pending('sally').text, 'Rule one.', 'the refused --more still joined');
+  assert.equal(adds.apply('sally').ok, true);
+  assert.equal(fileText('sally').split('Rule one.').length - 1, 1, 'the rule was written twice');
+  assert.equal(adds.undo('sally').ok, true);
+  assert.equal(fileText('sally'), BASE);
+});
+test('#11645 CONTROL: --more with nothing yet written joins as before', () => {
+  makeAgent('sally'); fresh();
+  adds.propose('sally', 'Rule one.', 'Ops lead', undefined, { rule: true });
+  assert.equal(adds.propose('sally', 'Rule two.', 'Ops lead', undefined, { rule: true, more: true }).joined, true);
+});
+test('#11645 a stale-id Dismiss is refused and keeps the addition; the current id or no id dismisses', () => {
+  makeAgent('sally'); fresh();
+  const a = adds.propose('sally', 'Rule one.', 'Ops lead', undefined, { rule: true });
+  const b = adds.propose('sally', 'Rule two.', 'Ops lead', undefined, { rule: true, more: true });
+  const stale = adds.dismiss('sally', { id: a.pending.id });
+  assert.equal(stale.ok, false); assert.equal(stale.code, 'changed');
+  assert.equal(adds.pending('sally').text, 'Rule one.\nRule two.');
+  assert.equal(adds.dismiss('sally', { id: b.pending.id }).ok, true);
+  assert.equal(adds.pending('sally'), null);
+  adds.propose('sally', 'Again.', 'Ops lead');
+  assert.equal(adds.dismiss('sally').ok, true, 'a Dismiss with no id (an older page) was refused');
+});
