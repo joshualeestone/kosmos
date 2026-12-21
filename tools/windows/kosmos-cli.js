@@ -163,7 +163,7 @@ const USAGE = {
     '      --no-longer-needed                                       it was delivered and its use has passed: it counts as done',
     '      --replaced-by <task-number>                              another task, older or newer, covers it: closed as replaced',
     '  kosmos task reopen <project-id> <task-number> ["why"]        put a done one back; it keeps its number and history',
-    '  kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
+    '  kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"  say something in a task\'s conversation',
     '      --to <agent>                                             tell this agent too (several allowed); else only the assignees hear it',
     '  kosmos task activity <project-id> <task-number>              read a task\'s conversation, oldest first, in this computer\'s local time, and whether the person has viewed it',
     '  kosmos task show <project-id> <task-number>                  one task whole: its state, who holds it, its checks, and what it delivered',
@@ -2739,13 +2739,31 @@ async function taskActivity(ctx, args) {
    and close do since #4491): the route names the sender from it and leaves the
    sender off the notified list, which a Windows agent (no pane) could not
    otherwise get. */
-const TASK_MESSAGE_USAGE = 'Usage: kosmos task message <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and $ arrive as written)';
+const TASK_MESSAGE_USAGE = 'Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] "<what to say>"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and $ arrive as written)';
 /* kosmos#11297, as install/kosmos _take_files: --file for a task message, read as a reply's and a post's are (takeFileArg). */
 const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 /* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
-const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
+const TASK_MSG_STDIN_HOW = 'kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] --stdin';
 /* kosmos#11294, as install/kosmos _take_stdin_flag: `--stdin` before `--`, wherever it sits among the options, reads the words
    from standard input, as post, msg and reply do (#2909); past `--` it is a word. Returns { fromStdin, rest }. */
+/* kosmos#11665, as install/kosmos _take_no_reply_flag: `--no-reply` before `--`, wherever it sits among a task message's
+   options (the leading form, before the project, is taken by taskMessage itself), marks it an FYI (reply_expected:false),
+   as msg and post do (#7893, #2908); past `--` it is a word, and the word after --file is its path. Twice is once.
+   Returns { noReply, rest }. */
+function takeNoReplyFlag(args) {
+  const rest = [];
+  let past = false;
+  let noReply = false;
+  let path = false;
+  for (const a of args) {
+    if (path) { path = false; rest.push(a); continue; }
+    if (!past && a === '--') past = true;
+    else if (!past && a === '--no-reply') { noReply = true; continue; }
+    else if (!past && a === '--file') path = true;
+    rest.push(a);
+  }
+  return { noReply, rest };
+}
 function takeStdinFlag(args) {
   const rest = [];
   let past = false;
@@ -2790,12 +2808,16 @@ function takeTo(ctx, args) {
 // kosmos#10276: what a task message with a send id says when no answer came back; the words install/kosmos says.
 const TASK_SEND_ID_AGAIN = 'Kosmos did not answer in time or the answer was cut off, so this computer cannot tell yet whether your words were recorded. Run the same command again: Kosmos keeps one copy, and says whether the first one was recorded.';
 const TASK_SEND_ID_REUSE_MS = 60 * 60 * 1000;
-async function taskMessage(ctx, args) {
+async function taskMessage(ctx, argsIn) {
+  const lead = argsIn[0] === '--no-reply';   // kosmos#11665: the leading form, as msg and post
+  const args = lead ? argsIn.slice(1) : argsIn;
   const [project, num] = args;
   const took = takeTo(ctx, args.slice(2));
   if (!took) return 2;
   const st = takeStdinFlag(took.rest);   // kosmos#11294: before --file, so a --stdin is never read as a word
-  const tookFiles = takeFileArg(ctx, st.rest, TASK_FILE_WORDS);   // kosmos#11297
+  const nr = takeNoReplyFlag(st.rest);   // kosmos#11665
+  const noReply = lead || nr.noReply;
+  const tookFiles = takeFileArg(ctx, nr.rest, TASK_FILE_WORDS);   // kosmos#11297
   if (tookFiles.code) return tookFiles.code;
   const files = tookFiles.files;
   const left = textArgs(ctx, 'task message', TASK_MESSAGE_USAGE, tookFiles.rest);   // kosmos#4889
@@ -2820,8 +2842,8 @@ async function taskMessage(ctx, args) {
   /* Review 1: a kept id is reused for an hour, not a direct message's day: the same words on the same task hours later
      are meant as a new message. */
   // kosmos#11297: the files are part of the key, so the same words with another file are a new message.
-  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : '') + (files.length ? ' files ' + JSON.stringify(files) : ''), text, '', false, TASK_SEND_ID_REUSE_MS);
-  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(files.length ? { files } : {}), ...(sid ? { send_id: sid.id } : {}) });
+  const sid = msgSendId(ctx, 'task ' + project + ' ' + num + ' ' + (took.to.length ? JSON.stringify(took.to) : '') + (files.length ? ' files ' + JSON.stringify(files) : ''), text, '', noReply, TASK_SEND_ID_REUSE_MS);   // kosmos#11665: an FYI is its own message
+  const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/message', { text, from_pane: '', ...(took.to.length ? { to: took.to } : {}), ...(files.length ? { files } : {}), ...(sid ? { send_id: sid.id } : {}), ...(noReply ? { reply_expected: false } : {}) });
   if (!r.reached) {
     // kosmos#10276: a timeout or a cut answer can come after the board recorded the words; with a send id, the same command again settles it.
     // Review 1: only when the request may have reached the board. One that never connected was not sent: main's words, exit 1.

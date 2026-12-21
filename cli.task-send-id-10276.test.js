@@ -145,6 +145,7 @@ test('Mac: another project, task number, --to list or text is another send id', 
         ['task', 'message', 'p10276', '4', 'hello'],
         ['task', 'message', 'p10276', '3', '--to', 'mara', 'hello'],
         ['task', 'message', 'p10276', '3', 'hello there'],
+        ['task', 'message', '--no-reply', 'p10276', '3', 'hello'],   // kosmos#11665: an FYI with the same words is its own message
       ];
       const ids = [];
       for (const args of runs) {
@@ -236,12 +237,13 @@ test('Windows: the body carries a send id; a timeout or a cut answer says to run
 
     // Another task, --to list or text is another id (all unanswered, so each stays kept).
     const ids = [];
-    for (const args of [['p10276', '3', 'hello'], ['p10276', '4', 'hello'], ['other', '3', 'hello'], ['p10276', '3', '--to', 'mara', 'hello'], ['p10276', '3', 'hello there']]) {
+    for (const args of [['p10276', '3', 'hello'], ['p10276', '4', 'hello'], ['other', '3', 'hello'], ['p10276', '3', '--to', 'mara', 'hello'], ['p10276', '3', 'hello there'],
+      ['--no-reply', 'p10276', '3', 'hello']]) {   // kosmos#11665: an FYI with the same words is its own message
       const r = winRun([timeoutErr()], home);
       assert.equal(await win.main(['task', 'message', ...args], r.io), 3, r.err());
       ids.push(r.bodies[0].send_id);
     }
-    assert.equal(new Set(ids).size, 5, ids.join(' '));
+    assert.equal(new Set(ids).size, 6, ids.join(' '));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 

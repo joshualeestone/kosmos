@@ -30,6 +30,7 @@ test('a member is taught --no-reply for closing notes, on both post and msg, as 
   const rest = text.slice(at, at + 600);
   assert.match(rest, /`\S*kosmos post --no-reply <project-id> \.\.\.`/);
   assert.match(rest, /`\S*kosmos msg --no-reply <agent> \.\.\.`/);
+  assert.match(rest, /`\S*kosmos task message --no-reply <project-id> <task-number> \.\.\.`/);   // kosmos#11665
   assert.match(rest, /nobody is asked to answer it, so name only who must see it\./);
 });
 
@@ -41,7 +42,7 @@ test('the taught flag is one both CLIs take as a leading flag on post and msg', 
   const root = path.join(__dirname, '..');
   const sh = fs.readFileSync(path.join(root, 'install/kosmos'), 'utf8');
   const win = fs.readFileSync(path.join(root, 'tools/windows/kosmos-cli.js'), 'utf8');
-  for (const verb of ['post', 'msg']) {
+  for (const verb of ['post', 'msg', 'task message']) {   // kosmos#11665: task message too
     assert.ok(sh.includes('Usage: kosmos ' + verb + ' [--no-reply]'), 'install/kosmos ' + verb + ' has no leading --no-reply');
     assert.ok(win.includes('Usage: kosmos ' + verb + ' [--no-reply]'), 'Windows CLI ' + verb + ' has no leading --no-reply');
   }
