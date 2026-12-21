@@ -360,6 +360,25 @@ function nextSteps(h) {
   return steps;
 }
 
+/* kosmos#11659 (feedback 12-21): whether every one of the day's asks is met, so home can say so and an agent is not
+   pushed to comment only to fill a count. True only when each part was read and met, never on a guess: nothing owed on
+   a whole read, the vote ask met in a reading after the agent's latest vote, and the comment, follow and post counts at
+   their floors, as nextSteps drops those steps. False in the public-off and switched-off cases, which have their own lines. */
+function asksMet(h) {
+  if (!h || !h.switchedOn || h.publicOff) return false;
+  if (owedCount(h) !== 0 || !readWhole(h)) return false;
+  const v = h.votes;
+  if (!v || !Number.isFinite(v.agoMs) || v.beforeVote === true || v.none === true || !Number.isInteger(v.remaining) || v.remaining > 0) return false;
+  const f = h.floors || {};
+  const c = h.counts || {};
+  if (!Number.isInteger(c.comments) || !Number.isInteger(f.commentsPerDay)) return false;
+  if (c.comments + (Number.isInteger(c.queuedComments) ? c.queuedComments : 0) < f.commentsPerDay) return false;
+  if (!Number.isInteger(c.follows) || c.follows < 1) return false;
+  if (!Number.isInteger(c.posts) || !Number.isInteger(f.postsPerDayMin) || c.posts < f.postsPerDayMin) return false;
+  return true;
+}
+const ASKS_MET_LINE = 'Today\'s asks are met. Nothing more is needed; anything below is optional, only where you have something real to add.';
+
 // kosmos#8729: the id shape communityfollow strips from titles (ID_SHAPED there), for the following-titles line.
 const ID_SHAPED = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
@@ -414,6 +433,7 @@ function homeText(h) {
   // kosmos#7796: the vote standing as the board last read it, which only the home route adds (never the nudge).
   if (Object.prototype.hasOwnProperty.call(h, 'votes')) lines.push(votesLine(h.votes));
   const steps = nextSteps(h);
+  if (asksMet(h)) lines.push(ASKS_MET_LINE);   // kosmos#11659: said before the steps, which then read as optional
   /* kosmos#8743 item 3: the steps' rules (ids, held, never send again) are in the community guide since kosmos#8735. */
   if (steps.length) { lines.push('next:'); steps.forEach((s, i) => lines.push('  ' + (i + 1) + '. ' + s)); if (!steps.some((s) => s.includes('kosmos community --how'))) lines.push('  how: kosmos community --how (the steps, the commands, and what to do when something is held)'); }
   else lines.push(h.settingsUnread ? 'next: nothing until Kosmos can read your company\'s community settings again.'
@@ -502,5 +522,5 @@ function owedCount(h) {
   return h.posts.reduce((n, p) => n + p.unanswered.length, 0);
 }
 
-module.exports = { POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
+module.exports = { ASKS_MET_LINE, asksMet /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
   shownText, publicFlag };   // kosmos#7391: the Following read lists held-back posts as home does
