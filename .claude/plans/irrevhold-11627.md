@@ -23,10 +23,11 @@ and check the settings file carries the hook only when the switch is on.
 - settingsText reads the switch, so both writers (ensureSettings and agentchat.launchFor) carry the hook with no change
   of their own. Agents pick up a change at their next start, as with every key in that file.
 - The list, by the command's first words. Before splitting (on && || ; | & and newlines): backslash line joins are
-  joined, heredoc bodies taken out (not here-strings, not << in quotes or arithmetic), the bodies of $(...), backticks,
-  <(...) and >(...) added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
+  joined, heredoc bodies taken out in turn (not here-strings, not << in quotes, comments or arithmetic), a script given
+  to sh/bash/zsh -c and the bodies of $(...), backticks, <(...) and >(...) outside single quotes added as commands, separators inside quotes neutralized, redirects taken out. Each piece skips
   subshell marks, shell keywords (if, then, do, !), NAME=value and wrappers with their own options (sudo, env, time,
-  nice, nohup, exec, timeout, xargs, caffeinate); sh/bash/zsh -c is judged by what it runs. Held: git push reaching
+  nice, nohup, exec, timeout, xargs, caffeinate, npx, bunx, pnpm/yarn dlx and exec); a cd moves the folder a bare push
+  is judged in (~ expanded; a variable or cd - makes it unknown, and an unknown folder is not guessed at). Held: git push reaching
   main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an earlier cd; --all,
   --mirror); gh pr merge; gh release create, upload, edit; npm/yarn/pnpm publish or unpublish (not --dry-run);
   vercel --prod or --target production, promote, rollback, alias set; sendmail, mail, mailx, mutt, msmtp; stripe with
@@ -38,6 +39,9 @@ and check the settings file carries the hook only when the switch is on.
 - Text matching: a command spelled to hide its verb (a variable, an alias, eval) passes. A quoted string is read only
   where a shell would run it (sh -c, $(...)); otherwise its words stay part of the command they belong to, so a
   message that mentions a listed command is not held.
+- A script inside a script (sh -c "bash -c '...'") is read one level deep.
+- A broken install (the switch module cannot load, or the hold script's path cannot ride in a hook command) leaves the
+  hold out with no log line; slice 2, which adds the Settings switch, is where that becomes visible.
 - A bare push from a feature branch whose upstream is main (push.default=upstream) is not held: only the local branch
   name is read.
 - Matched on the Bash and PowerShell tools by the same POSIX-shaped words.

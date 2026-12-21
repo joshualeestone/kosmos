@@ -26,38 +26,48 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 
 /* What the shell runs, as plain lines, one command per piece once split:
    - a backslash at the end of a line joins it to the next (a long `vercel deploy \` on two lines is one command);
-   - heredoc bodies (from the line after <<WORD to the closing WORD) are taken out: they are a file's or a message's
-     text. A here-string (<<<), and << inside quotes or $((...)), is not a heredoc;
-   - the bodies of $(...), `...`, <(...) and >(...) are added as commands of their own, since the shell runs them;
+   - heredoc bodies (from the line after <<WORD to the closing WORD, each in turn) are taken out: they are a file's or
+     a message's text. A here-string (<<<), and << inside quotes, a comment or ((...)), is not a heredoc;
+   - a script given to sh/bash/zsh -c, and the bodies of $(...), `...`, <(...) and >(...) outside single quotes, are
+     added as commands of their own, since the shell runs them;
    - inside quoted text ('...' and "...") the quote marks and every separator go, so the quoted words stay in the piece
      they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
    Text matching, not a parser: a command whose verb is built at run time (a variable, an alias, a script) is not seen. */
-function heredocWord(line) {
-  // Quoted text is not looked in, except the quoted word right after << (<<'EOF' is a heredoc).
-  const visible = line.replace(/(?<!<<-?\s*)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, ' ').replace(/\$\(\([^)]*\)\)/g, ' ');
-  const m = visible.match(/(?<!<)<<(?!<)-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/);
-  return m ? m[1] : null;
+function heredocWords(line) {
+  // Quoted text, comments and arithmetic are not looked in, except a quoted word right after << (<<'EOF' is a heredoc).
+  const visible = line
+    .replace(/(?<!<<-?\s*)(?:'[^']*'|"(?:[^"\\]|\\.)*")/g, ' ')
+    .replace(/\$?\(\([^)]*\)\)/g, ' ')
+    .replace(/(^|\s)#.*$/, ' ');
+  return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/g)].map((m) => m[1]);
 }
+
+/* A shell given a script with -c (sh -c, bash -lc, zsh -ec): the script's own text, separators and all, so it is split
+   into commands as the shell will split it. */
+const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
 
 function commandText(command) {
   const lines = String(command).replace(/\\\r?\n/g, ' ').split(/\r?\n/);
   const kept = [];
-  let until = null;
+  const until = [];
   for (const line of lines) {
-    if (until !== null) { if (line.trim() === until) until = null; continue; }
+    if (until.length) { if (line.trim() === until[0]) until.shift(); continue; }
     kept.push(line);
-    until = heredocWord(line);
+    until.push(...heredocWords(line));
   }
   let text = kept.join('\n');
   const inner = [];
+  for (const m of text.matchAll(SHELL_SCRIPT)) inner.push(m[2] !== undefined ? m[2] : m[3].replace(/\\(.)/g, '$1'));
+  // The shell runs $(...), `...`, <(...) and >(...) everywhere but inside single quotes.
+  const unquoted = text.replace(/'[^']*'/g, ' ');
   for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
-    for (const m of text.matchAll(re)) inner.push(m[1]);
+    for (const m of unquoted.matchAll(re)) inner.push(m[1]);
   }
   text = text + (inner.length ? '\n' + inner.join('\n') : '');
   return text
     .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.slice(1, -1).replace(/[;&|<>\n()`$]/g, ' '))
-    .replace(/(?:(?<![^\s])\d+)?(?:>&\d+|&>>?\s*\S+|>>?(?!\()\s*\S+|<(?![(<])\s*\S+)/g, ' ');
+    .replace(/(?:(?<![^\s])\d+)?(?:>&\d+|&>>?\s*[^\s;&|<>()]+|>>?(?!\()\s*[^\s;&|<>()]+|<(?![(<])\s*[^\s;&|<>()]+)/g, ' ');
 }
 
 /* The commands in one shell line: split on && || ; | & and newlines, after commandText. */
@@ -80,7 +90,11 @@ const WRAPPERS = {
   timeout: { value: ['-s', '-k', '--signal', '--kill-after'], positional: 1 },
   xargs: { value: ['-n', '-I', '-L', '-P', '-s', '-d', '-E', '-a'] },
   caffeinate: { value: ['-t', '-w'] },
+  npx: { value: ['-p', '--package', '-c', '--call'] },
+  bunx: { value: ['-p', '--package'] },
 };
+// Package runners spelled as two words: pnpm dlx, yarn dlx, pnpm exec, yarn exec.
+const RUNNER_VERBS = new Set(['dlx', 'exec']);
 
 /* A piece's words, without the subshell or group marks around it, keywords, NAME=value assignments, wrappers and their
    options, or a leading path on the program (/usr/bin/git is git). */
@@ -89,6 +103,11 @@ function words(piece) {
   for (;;) {
     if (!w.length) break;
     if (KEYWORDS.has(w[0]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) { w.shift(); continue; }
+    if ((w[0] === 'pnpm' || w[0] === 'yarn') && RUNNER_VERBS.has(w[1])) {
+      w.splice(0, 2);
+      while (w.length && w[0].startsWith('-')) { const o = w.shift(); if (o === '-p' || o === '--package') w.shift(); }
+      continue;
+    }
     const wrap = WRAPPERS[w[0].replace(/^.*\//, '')];
     if (wrap) {
       w.shift();
@@ -125,6 +144,7 @@ function positional(args, valueOpts = []) {
 }
 
 function currentBranch(dir, d) {
+  if (dir === null) return '';
   try { return String(d.exec('git', ['-C', dir, 'branch', '--show-current'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })).trim(); } catch { return ''; }
 }
 
@@ -154,16 +174,14 @@ function vercelHeld(args) {
 const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
 function packageHeld(p, args) {
   if (args.includes('--dry-run')) return false;
-  const pos = positional(args);
+  const pos = positional(args, ['-w', '--workspace', '--filter', '-F', '-C', '--dir', '--prefix']);
   if (p === 'yarn' && pos[0] === 'npm') return PUBLISH_VERBS.has(pos[1]);   // yarn 2+: yarn npm publish
   return PUBLISH_VERBS.has(pos[0]);
 }
 
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
-
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
  * same line moves it). Never throws. */
-function heldBecause(command, cwd, deps = {}, depth = 0) {
+function heldBecause(command, cwd, deps = {}) {
   const d = { exec: deps.exec || execFileSync };
   const path = require('node:path');
   try {
@@ -172,14 +190,16 @@ function heldBecause(command, cwd, deps = {}, depth = 0) {
       const w = words(piece);
       if (!w.length) continue;
       const p = w[0];
-      if (p === 'cd' && w[1]) {
-        here = path.resolve(here, w[1]);
-      } else if (SHELLS.has(p) && w[1] === '-c' && depth < 3) {
-        const inner = heldBecause(w.slice(2).join(' '), here, deps, depth + 1);
-        if (inner) return inner;
+      if (p === 'cd') {
+        // ~ is the home folder; a folder named by a variable, `cd -` or a bare cd (home) is unknown, and a bare push
+        // from an unknown folder is not guessed at.
+        const to = w[1];
+        if (!to || to === '-' || to.includes('$')) here = to ? null : require('node:os').homedir();
+        else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, require('node:os').homedir()));
       } else if (p === 'git') {
         const g = gitVerb(w);
-        if (g.verb === 'push' && pushIsHeld(g.rest, g.dir ? path.resolve(here, g.dir) : here, d)) return 'a push to a default branch';
+        const dir = g.dir ? (g.dir.startsWith('/') ? g.dir : (here === null ? null : path.resolve(here, g.dir))) : here;
+        if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
         if (w[1] === 'pr' && w[2] === 'merge') return 'merging a pull request';
         if (w[1] === 'release' && (w[2] === 'create' || w[2] === 'upload' || w[2] === 'edit')) return 'publishing a release';

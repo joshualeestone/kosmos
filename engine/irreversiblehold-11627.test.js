@@ -75,6 +75,21 @@ test('#11627 the listed acts are held', () => {
     'yarn npm publish',
     'gh release upload v2 build.zip',
     'read x <<< foo\nnpm publish',
+    "sh -c 'cd pkg && npm publish'",
+    'bash -c "npm ci; npm publish"',
+    'bash -lc "npm publish"',
+    'zsh -ec "git push origin main"',
+    'npm test >out.txt;npm publish',
+    'echo done>log;git push origin main',
+    'cat < f&&npm publish',
+    'npx vercel --prod',
+    'npx -y vercel deploy --prod',
+    'pnpm dlx vercel --prod',
+    'yarn dlx vercel --prod',
+    'bunx vercel --prod',
+    'pnpm --filter @scope/pkg publish',
+    'npm -w pkg publish',
+    'cat <<A <<B\nx\nA\ny\nB\nnpm publish',
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -109,6 +124,10 @@ test('#11627 near misses are not held', () => {
     'stripe trigger payment_intent.succeeded',
     'echo $((1 << 4))',
     'git push origin v2>log.txt',
+    "gh pr comment 5 --body 'Next: run `npm publish` after merge'",
+    "echo '$(git push origin main)'",
+    'cat <<A <<B\nnpm publish\nA\ngit push origin main\nB',
+    "sh -c 'npm test; npm run build'",
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
@@ -124,6 +143,12 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   let seen = null;
   hold.heldBecause('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
   assert.equal(seen, '/work/other', 'a bare push after cd asked about the wrong folder');
+  hold.heldBecause('cd ~/work/site && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  assert.equal(seen, path.join(os.homedir(), 'work/site'), 'cd ~ was not expanded');
+  assert.ok(hold.heldBecause('cd ~/work/site && git push', '/tmp', onBranch('main')));
+  seen = 'untouched';
+  assert.equal(hold.heldBecause('cd $REPO && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } }), null, 'a folder named by a variable was guessed at');
+  assert.equal(seen, 'untouched', 'git was asked about an unknown folder');
   let dir = null;
   hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
