@@ -951,7 +951,8 @@ object Agents {
         }
         return done.copy(
             muteHeld = done.muteHeld + (session to MuteHold(!want, now)),
-            muteNote = MuteNote(session, muteFailure(want, reply?.status ?: 0, reply?.body), want),
+            // A 2xx page is the gate's sign-in page (sessionEnded): worded as the signed-out 401 it is.
+            muteNote = MuteNote(session, muteFailure(want, if (reply != null && sessionEnded(reply.status, reply.contentType)) 401 else reply?.status ?: 0, reply?.body), want),
         )
     }
 

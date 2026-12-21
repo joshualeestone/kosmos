@@ -94,6 +94,10 @@ class AgentsMuteTest {
         val s = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true, reply = page, now = 2_500L)
         assertFalse("shown as not muted", Agents.isMuted(s, "dana"))
         assertEquals("dana", s.muteNote?.session)
+        assertTrue("the gate's sign-in page is a sign-out", s.muteNote!!.words.contains("signed you out"))
+        val garbled = Agents.muteAnswered(pressed, mac, "dana", pressed.muting.getValue("dana"), want = true,
+            reply = BoardReply(200, mapOf("ok" to true), contentType = json), now = 2_500L)
+        assertFalse("control: a JSON 200 that is not the list is not a sign-out", garbled.muteNote!!.words.contains("signed you out"))
     }
 
     // A note about one agent stays when another agent's bell is pressed.
@@ -114,7 +118,7 @@ class AgentsMuteTest {
         val cleo = Agents.muteStarted(failed, "cleo", want = true, now = 2_600L)!!
         val s = Agents.muteAnswered(cleo, mac, "cleo", cleo.muting.getValue("cleo"), want = true, reply = saved("cleo"), now = 2_700L)
         assertTrue("premise: cleo's save took", s.feed.agents.first { it.session == "cleo" }.muted)
-        assertEquals("cleo's save put away dana's note", "dana", s.muteNote?.session)
+        assertEquals("cleo's save must keep dana's note", "dana", s.muteNote?.session)
     }
 
     @Test fun aSaveTheRowTakesAndOnlyThatRow() {
@@ -266,6 +270,29 @@ class AgentsMuteTest {
             now = { clock },
             sleep = { ms -> if (ms == Agents.muteHoldMs) clock += ms else awaitCancellation() },
         )
+    }
+
+    // No cookie when the press is sent: nothing goes out, and the note says signed out (AgentsPoller's 401 fallback).
+    @Test fun aPressWithNoCookieThroughThePollerSaysSignedOut() = runBlocking {
+        val asked = mutableListOf<BoardRequest>()
+        var cookies = 0
+        var clock = 1_000L
+        val p = AgentsPoller(
+            "login.kosmosplus.com",
+            status = { r -> asked.add(r); if (asked.size == 1) list(row("dana", "all")) else awaitCancellation() },
+            picture = { BoardBytes(404, null, null) },
+            cookie = { cookies++; if (cookies == 1) "tok" else null },
+            now = { clock },
+            sleep = { ms -> if (ms == Agents.muteHoldMs) clock += ms else awaitCancellation() },
+        )
+        p.pageSettled(mac, failed = false)
+        val job = launch { p.run { } }
+        withTimeout(5_000) { while (p.state.value.listMac == null) yield() }
+        p.toggleMute("dana")
+        assertEquals("no PUT was sent", 1, asked.size)
+        assertTrue(p.state.value.muteNote!!.words.contains("signed you out"))
+        assertFalse(Agents.isMuted(p.state.value, "dana"))
+        job.cancel(); job.join()
     }
 
     @Test fun aFailedSaveThroughThePollerGoesBackAndSaysWhy() = runBlocking {
