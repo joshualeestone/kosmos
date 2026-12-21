@@ -53,7 +53,7 @@ if case .team(let t) = TeamWidget.shown(text) {
           && t.waiting == p.waiting && t.at == p.at, "the widget reads back every agent, the count and the time")
 } else { check(false, "the widget reads the app's team as a team") }
 let none = WidgetSnapshot.encode(WidgetSnapshot.payload(agents: [], waiting: 0, at: Date(timeIntervalSince1970: 5)))
-check(TeamWidget.shown(none) == .noAgents(at: Date(timeIntervalSince1970: 5)), "a team with no agents says so, not signed out")
+check(TeamWidget.shown(none) == .noAgents, "a team with no agents says so, not signed out")
 check(TeamWidget.shown(nil) == .signedOut, "nothing kept reads as signed out")
 check(TeamWidget.shown("not json") == .signedOut, "a kept item that is not the form reads as signed out")
 let later = text?.replacingOccurrences(of: "\"v\":1", with: "\"v\":2")
@@ -80,6 +80,12 @@ check(TeamWidget.initials("Maya Chen") == "MC" && TeamWidget.initials("theo") ==
       "initials: first and last word")
 check(TeamWidget.initials("") == "" && TeamWidget.initials("42") == "4", "a name with no letters keeps its first character")
 check(TeamWidget.spoken(TeamWidget.Row(n: "Maya", s: "you", l: "Approve?")) == "Maya, waiting for you, Approve?", "VoiceOver hears who waits and why")
+check(TeamWidget.spoken(TeamWidget.Row(n: "Maya", s: "you", l: "Approve?"), line: false) == "Maya, waiting for you", "with private content hidden, VoiceOver hears who waits, not why")
+check(TeamWidget.spoken(TeamWidget.Row(n: "Ines", s: "working", l: "Matching"), line: false) == "Ines, working"
+      && TeamWidget.spoken(TeamWidget.Row(n: "Ravi", s: "quiet", l: "Idle"), line: false) == "Ravi", "and for working and quiet agents, no line either")
+let drawn = Date(timeIntervalSince1970: 2_000_000_000)
+check(!TeamWidget.isOld(TeamWidget.sample(at: drawn), now: drawn), "the gallery's sample team is never shown as old")
+check(TeamWidget.isOld(TeamWidget.sample(at: Date(timeIntervalSince1970: 0)), now: drawn), "CONTROL: the same team stamped long ago would be")
 for g in ["6563JLN5HF.io.kosmos.app.shared", "io.kosmos.app.shared", "6563jln5hf.io.kosmos.app.shared", "6563JLN5H.io.kosmos.app.shared", "6563JLN5HF.", ""] {
     check(TeamWidget.hasTeamPrefix(g) == (SessionKeychain.usableGroup(g) != nil), "the widget and the app agree on the group '\(g)'")
 }

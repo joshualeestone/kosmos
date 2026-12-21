@@ -26,6 +26,20 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   missing, development-signed, misnamed or without the group. PigeonPete registers the App ID and the
   "Kosmos Widget App Store" profile when this PR is near green (m17587).
 
+## Before merge
+
+- **Do not merge until PigeonPete has registered `<team>.io.kosmos.app.widget` and installed the "Kosmos Widget
+  App Store" profile on the signing Mac.** From this commit, hand signing and `--from-archive` refuse without
+  `KOSMOS_IOS_WIDGET_PROFILE`, so merging first would stop the next TestFlight cut. An archive built from a commit
+  before this one is still signed from a checkout of that commit (the README's rule), so it is unaffected.
+
+## Privacy and staleness
+
+- On a locked phone (redactionReasons contains .privacy) the rows show names and dots only, and VoiceOver says
+  names and states, never what an agent is doing or why it waits. The count stays: it says nothing private.
+- The widget learns of a sign-out when the app reloads it (every forget path does) or at its half-hourly backstop read.
+- A team older than an hour shows its count grey with its time; the gallery's sample is stamped when drawn.
+
 ## Checks
 
 - `ios/LogicTests/run-widget.sh` (writer with reader), CI step "Widget logic tests".

@@ -13,7 +13,10 @@ struct TeamEntry: TimelineEntry {
 }
 
 struct TeamProvider: TimelineProvider {
-    func placeholder(in context: Context) -> TeamEntry { TeamEntry(date: Date(), shown: .team(TeamWidget.sample)) }
+    func placeholder(in context: Context) -> TeamEntry {
+        let now = Date()
+        return TeamEntry(date: now, shown: .team(TeamWidget.sample(at: now)))
+    }
 
     func getSnapshot(in context: Context, completion: @escaping (TeamEntry) -> Void) {
         // The widget gallery shows the made-up team; the Home Screen shows the person's own.
@@ -88,7 +91,7 @@ struct Face: View {
                 .overlay(Circle().stroke(TeamColours.ground, lineWidth: 2))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(TeamWidget.spoken(row))
+        .accessibilityLabel(TeamWidget.spoken(row, line: false))   // the small widget's faces: names and states only
     }
 }
 
@@ -130,6 +133,9 @@ struct Note: View {
 
 struct TeamWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    // .privacy: the system asked for private content to be hidden (a locked phone). The rows then show names and dots
+    // only, and VoiceOver says the same, never what an agent is doing or why it waits.
+    @Environment(\.redactionReasons) private var redaction
     let entry: TeamEntry
 
     var body: some View {
@@ -169,11 +175,13 @@ struct TeamWidgetView: View {
                         Face(row: row, size: 24)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(row.n).font(.caption.weight(.semibold)).foregroundColor(TeamColours.primary).lineLimit(1)
-                            Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).privacySensitive()
+                            if !redaction.contains(.privacy) {
+                                Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1)
+                            }
                         }
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(TeamWidget.spoken(row))
+                    .accessibilityLabel(TeamWidget.spoken(row, line: !redaction.contains(.privacy)))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
