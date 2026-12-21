@@ -16,15 +16,17 @@ const ROUTE = '/v1/mac/org/handover/pending';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX = 50;
 
-/* Fixed sentences only, so nothing the coordinator or a helper says reaches the screen. */
+/* The sentences this file says. approve() also passes on handoversign's own refusals, which are fixed sentences of its
+   own; the one that wraps the key helper's words (a cancelled Touch ID) is replaced by notSignedAsk here. */
 const SAY = Object.freeze({
   notRead: 'Kosmos+ could not be asked which hand-overs are waiting. Try again in a moment.',
   gone: 'That hand-over is no longer waiting for an admin, so nothing was signed.',
   changed: 'That hand-over is not the one shown any more, so nothing was signed. Look at it again before approving.',
   noKey: 'This computer has no admin key for this company, so it cannot approve a hand-over.',
-  already: 'An admin has already approved that hand-over.',
-  approved: 'Approved. The leaving person\'s computer packs those agents next.',
+  already: 'An admin had already approved it.',
+  approved: 'The leaving person\'s computer packs those agents next.',
   notSent: 'Kosmos+ did not take the approval. Nothing moves until it does; try again in a moment.',
+  notSignedAsk: 'It was not signed. Press Approve hand-over again to try once more.',
 });
 
 const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
@@ -70,8 +72,8 @@ function same(a, b) {
 
 /**
  * Approve `shown` ({ id, from, to, agents } as the screen showed it) in `org`. `signing` is adminkey.signingOpts(org);
- * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`, always one of SAY's sentences or a
- * sentence handoversign wrote itself (those are fixed too).
+ * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`: one of SAY's sentences, or one of
+ * handoversign's own refusals.
  */
 async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   if (!signing) return { ok: false, because: SAY.noKey };
@@ -87,7 +89,10 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   if (reviewed.signed === true) return { ok: true, because: SAY.already };
   let answer;
   try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
-  catch (err) { return { ok: false, because: err && err.message ? err.message : SAY.notSent, ...(err && err.askAgain ? { askAgain: true } : {}) }; }
+  catch (err) {
+    if (err && err.askAgain) return { ok: false, because: SAY.notSignedAsk, askAgain: true };
+    return { ok: false, because: err && err.message ? err.message : SAY.notSent };
+  }
   return answer && answer.signed === true ? { ok: true, because: SAY.approved } : { ok: false, because: SAY.notSent };
 }
 

@@ -17117,13 +17117,13 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
         const a = body && body.approve;
-        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents)) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
           sendJson(res, 400, { ok: false, because: 'Say which hand-over to approve.' }); return;
         }
         let h;
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
-        const r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents.map(String) }, { org: h.org, signing: h.signing });
+        const r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents }, { org: h.org, signing: h.signing });
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));

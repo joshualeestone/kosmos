@@ -123,7 +123,8 @@ test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks agai
   assert.deepEqual(refused, { ok: false, because: 'Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed' });
 
   const cancelled = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('it was not signed; ask again to sign it'), { askAgain: true }) }) });
-  assert.deepEqual(cancelled, { ok: false, because: 'it was not signed; ask again to sign it', askAgain: true });
+  // The helper's own words are wrapped into that error; they never reach the screen.
+  assert.deepEqual(cancelled, { ok: false, because: ha.SAY.notSignedAsk, askAgain: true });
 
   const s = signer({ reviewed: { signed: true, kosmosSays: true } });
   assert.deepEqual(await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: s }), { ok: true, because: ha.SAY.already });

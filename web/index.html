@@ -13492,6 +13492,8 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus .plus-remove-link:hover { color: #ff9f93; text-decoration: underline; text-underline-offset: 3px; }
 #s-sec-plus .plus-lost-link { color: var(--k-ink-2); font-weight: 500; }
 /* kosmos#8710 slice 5b: hand-overs waiting for an admin. */
+#s-sec-plus .plus-ho-box { border: 1px solid var(--k-line, rgba(127,127,127,.25)); border-radius: 12px; padding: 4px 14px; margin: 10px 0 16px; }
+#s-sec-plus .plus-ho-box #plus-org-handovers-msg:empty { display: none; }
 #s-sec-plus .plus-ho-list { list-style: none; margin: 6px 0; padding: 0; }
 #s-sec-plus .plus-ho-list li { border-top: 1px solid var(--k-line, rgba(127,127,127,.25)); padding: 10px 0; overflow-wrap: anywhere; }
 #s-sec-plus .plus-ho-list li:first-child { border-top: 0; }
@@ -22414,10 +22416,12 @@ window.kosmosMeasureScrollbarWidth();
           </div>
           <!-- kosmos#8710 slice 5b: hand-overs waiting for an admin (/api/org/handovers, plusHandoversMaybe). Shown only on a
                computer holding this company's admin key, and only while one waits or a line is being said. -->
-          <div id="plus-org-handovers" role="group" aria-labelledby="plus-org-handovers-head" hidden>
-            <p class="fhint" id="plus-org-handovers-head"><strong>Hand-overs waiting for an admin</strong></p>
-            <p class="fhint">When someone leaves, their agents move to whoever takes over, once an admin approves it here. Approving asks for Touch ID or this computer's password. The email addresses are what Kosmos+ says; what you approve names these exact agents and these two people's accounts.</p>
-            <ul id="plus-org-handovers-list" class="plus-ho-list" role="list"></ul>
+          <div id="plus-org-handovers" class="plus-ho-box" role="group" aria-labelledby="plus-org-handovers-head" hidden>
+            <div id="plus-org-handovers-waiting">
+              <p class="fhint" id="plus-org-handovers-head"><strong>Hand-overs waiting for an admin</strong></p>
+              <p class="fhint">Approving moves a leaving member's agents to whoever takes over, and asks for Touch ID or this computer's password. Email addresses are as Kosmos+ has them.</p>
+              <ul id="plus-org-handovers-list" class="plus-ho-list" role="list"></ul>
+            </div>
             <p class="fhint" id="plus-org-handovers-msg" role="status" tabindex="-1"></p>
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
@@ -64899,29 +64903,35 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
    unchanged. */
 // company: whether the view is a company now. left: a count of the times it stopped being one, so an answer from before
 // that writes nothing into whatever view is there by then. busy: the id being approved, so one approval runs at a time.
-const PLUS_HO = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '' };
+// said: the last approval's answer, kept through the read that follows it and cleared by the next minute's read.
+// readErr: the last read's failure, replaced by every read.
+const PLUS_HO = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '' };
 function plusHandoversWhen(secs) {
   if (!Number.isSafeInteger(secs)) return '';
   try { return 'Started ' + new Date(secs * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
 }
+// Who and how many, as the list and the answers say it.
+function plusHandoversWho(e) {
+  const from = e.fromEmail || 'A member', to = e.toEmail || 'another member';
+  return { from, to, what: e.agents.length === 1 ? 'one agent' : e.agents.length + ' agents' };
+}
 function plusHandoversShow() {
   const box = document.getElementById('plus-org-handovers');
   if (!box) return;
-  const list = PLUS_HO.company && PLUS_HO.key ? PLUS_HO.list : [];
-  box.hidden = !(PLUS_HO.company && PLUS_HO.key && (list.length > 0 || PLUS_HO.said));
+  const on = PLUS_HO.company && PLUS_HO.key;
+  const list = on ? PLUS_HO.list : [];
+  const line = PLUS_HO.said || PLUS_HO.readErr;
+  box.hidden = !(on && (list.length > 0 || line));
+  // The heading, the help and the list only while something waits; an answer alone stands by itself.
+  document.getElementById('plus-org-handovers-waiting').hidden = list.length === 0;
   const ul = document.getElementById('plus-org-handovers-list');
   ul.replaceChildren();
   for (const e of list) {
+    const { from, to, what } = plusHandoversWho(e);
     const li = document.createElement('li');
     const who = document.createElement('p');
     who.className = 'fhint';
-    const from = e.fromEmail || 'A member', to = e.toEmail || 'another member';
-    who.textContent = `${from} is leaving. ${e.agents.length === 1 ? 'Their agent' : 'Their ' + e.agents.length + ' agents'} move to ${to}:`;
-    const names = document.createElement('p');
-    names.className = 'fhint';
-    const code = document.createElement('code');
-    code.textContent = e.agents.join(', ');
-    names.append(code);
+    who.textContent = `${from} is leaving. ${e.agents.length === 1 ? 'Their agent moves' : 'Their ' + e.agents.length + ' agents move'} to ${to}: ${e.agents.join(', ')}`;
     const when = document.createElement('p');
     when.className = 'fhint plus-ho-when';
     when.textContent = plusHandoversWhen(e.createdAt);
@@ -64930,22 +64940,22 @@ function plusHandoversShow() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn uprime';
-    btn.textContent = PLUS_HO.busy === e.id ? 'Approving...' : 'Approve';
+    btn.textContent = PLUS_HO.busy === e.id ? 'Approving...' : 'Approve hand-over';
     btn.disabled = !!PLUS_HO.busy;
-    btn.setAttribute('aria-label', `Approve moving ${e.agents.length === 1 ? 'one agent' : e.agents.length + ' agents'} from ${from} to ${to}`);
+    btn.setAttribute('aria-label', `Approve moving ${what} from ${from} to ${to}`);
     btn.addEventListener('click', () => plusHandoversApprove(e));
     row.append(btn);
-    li.append(who, names, ...(when.textContent ? [when] : []), row);
+    li.append(who, ...(when.textContent ? [when] : []), row);
     ul.append(li);
   }
-  document.getElementById('plus-org-handovers-msg').textContent = PLUS_HO.said;
+  document.getElementById('plus-org-handovers-msg').textContent = line;
 }
 function plusHandoversMaybe(company, force = false) {
   const box = document.getElementById('plus-org-handovers');
   if (!box) return Promise.resolve();
   if (PLUS_HO.company && !company) PLUS_HO.left += 1;
   PLUS_HO.company = !!company;
-  if (!company) { Object.assign(PLUS_HO, { list: [], key: false, at: 0, said: '' }); box.hidden = true; return Promise.resolve(); }
+  if (!company) { Object.assign(PLUS_HO, { list: [], key: false, at: 0, said: '', readErr: '' }); box.hidden = true; return Promise.resolve(); }
   if (PLUS_HO.busy || (!force && Date.now() - PLUS_HO.at < 60000)) { plusHandoversShow(); return Promise.resolve(); }
   PLUS_HO.at = Date.now();
   const left = PLUS_HO.left;
@@ -64953,8 +64963,9 @@ function plusHandoversMaybe(company, force = false) {
     if (!j || left !== PLUS_HO.left || PLUS_HO.busy) return;
     PLUS_HO.key = j.key === true;
     PLUS_HO.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && Array.isArray(e.agents)) : [];
-    // A read's failure is said only while nothing else is: an approval's line stays until the next approval.
-    if (typeof j.error === 'string' && !PLUS_HO.said) PLUS_HO.said = j.error;
+    PLUS_HO.readErr = typeof j.error === 'string' ? j.error : '';
+    // An approval's answer lasts through the read it asked for (force), and goes at the next minute's.
+    if (!force) PLUS_HO.said = '';
     plusHandoversShow();
   }).catch(() => { /* the next minute tries again */ });
 }
@@ -64964,15 +64975,17 @@ async function plusHandoversApprove(e) {
   PLUS_HO.said = '';
   plusHandoversShow();
   const left = PLUS_HO.left;
-  let said = 'The approval could not be finished, so check the list again before trying.';
+  let ok = false, because = 'The approval could not be finished, so check the list again before trying.';
   try {
     const r = await fetch('/api/org/handovers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: { id: e.id, from: e.from, to: e.to, agents: e.agents } }) });
     const j = await r.json().catch(() => null);
-    if (j && typeof j.because === 'string') said = j.because;
-  } catch { /* said stays the generic line */ }
+    if (j && typeof j.because === 'string') { because = j.because; ok = j.ok === true; }
+  } catch { /* because stays the generic line */ }
   PLUS_HO.busy = '';
   if (left !== PLUS_HO.left) return;
-  PLUS_HO.said = said;
+  // The answer names the hand-over it is about, since an approved one leaves the list.
+  const { from, to, what } = plusHandoversWho(e);
+  PLUS_HO.said = `${ok ? 'Approved' : 'Not approved'}: ${from}'s ${what} to ${to}. ${because}`;
   await plusHandoversMaybe(PLUS_HO.company, true);
   plusHandoversShow();
   const msg = document.getElementById('plus-org-handovers-msg');
