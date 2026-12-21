@@ -2,19 +2,19 @@
 pre_challenge: true
 method: challenge-loop
 branch: wnlines-0870
-diff_hash: 4eac2b8a909a220749c3563ef7493b54ac8277299083a0981ef2f75af93613bf
+diff_hash: 01ef1111e5f3dfe093c6b9a5e43069183ba035ede8d959b172c809a7fa67c733
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T16:55:44Z
-iterations: 5
+timestamp: 2026-12-21T19:01:51Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 5
+**Iterations:** 6
 **Converged:** Yes
-**Total findings:** 21 (0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 17 NITs)
+**Total findings:** 25 (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs, 20 NITs)
 **Fixed:** 2 | **Deferred:** 1 | **Asked (awaiting user):** 0
 
 ### Per-Iteration Breakdown
@@ -53,12 +53,21 @@ converged: true
 **Duplicates of prior findings:** 1 (the merge order, deferred)
 **Converged** - no new actionable findings.
 
+#### Iteration 6 (after commit 776324483f held the Kosmos+ line for 0.8.71)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] .claude/plans/wnlines-0870-pre-challenge.md:5 - the proof covered the branch before the held-line commit --> FIXED: this proof is rewritten over the new diff hash, and this iteration is the round for that commit
+- [NIT] the plan's Chosen section still lists line 2 (the 12:45 section below corrects it); [NIT] the pool item itself does not say it waits on #11625; [NIT] since 0.8.71 files it correctly later
+**Converged** - no new actionable findings.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
 |---|------|----------|-----------|--------|-------------|--------|------------|
 | 1 | 1 | WARNING | release/whats-new-pool.json:6280 | BRANCH | Kosmos+ line depends on open #11625 | DEFERRED | merge order with Baron; drop and rebuild if it misses the freeze |
 | 2 | 3 | WARNING | release/whats-new-pool.json:6278 | BRANCH | line 2 omitted "without Kosmos+" and agents | FIXED | b69dd3cf6e, fc99a67434 |
+| 4 | 6 | WARNING | .claude/plans/wnlines-0870-pre-challenge.md:5 | BRANCH | proof predated the held-line commit | FIXED | rewritten |
 | 3 | 1 | NIT | release/whats-new-pool.json:6270 | BRANCH | "New Agent" spelling | FIXED | 1e75ddc175 |
 
 ### NITs (non-blocking, across all iterations)
