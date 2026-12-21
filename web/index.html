@@ -4468,7 +4468,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  #fedinv-email, .ownseal-code, .waitcodein, #pjs-own-code, #pj-invite-code, #pj-join-code, #fr-conn-code, #acct-gemini-sub-paste, #fr-gemini-sub-paste, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
   input[id$="-key"], input[type="password"], input[type="email"], input[autocomplete="one-time-code"]) {
   -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
@@ -108528,21 +108528,22 @@ function presentingMask(s) {
   // The name takes the characters an address may hold (& / = ! # ? ^ { | } ~ too, #11649); labels take combining
   // marks, and the last label is letters or a punycode one (xn--), so an internationalised domain is masked whole.
   // A URL's user:password@host becomes ***:***@*** first, host included (it is often the domain of an address beside
-  // it, and an underscore host is masked whole); the user may be empty (redis://:secret@host), and neither half may
+  // it, and an underscore or bracketed IPv6 host is masked whole); the user may be empty (redis://:secret@host), and
+  // neither half may
   // hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a host:port, a link in brackets or an address after a
   // separator is left to the address pass, which hides its domain, and masked text never matches again. A raw @ in a
   // password ends the host there; the domain after it is hidden by the split-address pass below when it has a dot and
   // a last label (a dotless one such as localhost stays, as before).
   // The host is taken whole, however long, so none of it is left after the mask.
-  // Not caught: a password holding a raw / or : or one of ; , ' ( ) * (a URL allows those unencoded), or user:password@
-  // with no scheme before it: the address pass hides the domain but leaves the user name and the password's start.
-  // A bracketed IPv6 host is left whole.
+  // Not caught (the one list of these; kosmos#11652): a password holding a raw / or : or one of ; , ' ( ) * (a URL
+  // allows those unencoded), or user:password@ with no scheme before it: the address pass hides the domain but
+  // leaves the user name and the password's start.
   return s
-    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{0,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@[\p{L}\p{M}\p{N}_.-]+/giu, '$1***:***@***')
-    .replace(/[\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, (m) => [...m][0] + '***@***')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{0,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@(?:\[[0-9a-f:.]{2,45}\]|[\p{L}\p{M}\p{N}_.-]+)/giu, '$1***:***@***')
+    .replace(/[\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:[xX][nN]--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, (m) => [...m][0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text), and
     // a domain left after an address already masked (a raw @ in a URL's password).
-    .replace(/(^|[^\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-])@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, '$1@***')
+    .replace(/(^|[^\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-])@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:[xX][nN]--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, '$1@***')
     .replace(/\$\s?(?:\d[\d,]{0,24}(?:\.\d{1,12})?|\.\d{1,12})/g, '$**');
 }
 let PRESENTING_ON = false;
