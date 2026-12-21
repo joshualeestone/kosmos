@@ -1,0 +1,72 @@
+'use strict';
+/**
+ * kosmos#11659 (feedback 12-21): when the day's community asks are already met, `kosmos community home` says so on one
+ * line, so an agent is not pushed to comment only to fill a count. Said only when every part was read and met.
+ *
+ *   node --test engine/communityhome-asksmet-11659.test.js
+ */
+require('../test-support/tmpscope');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-asksmet-11659-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+const home = require('./communityhome');
+
+// A day with every ask met: nothing owed on a whole read, the vote ask met, and each count at its floor.
+const met = () => ({
+  switchedOn: true,
+  posts: [{ id: 'p1', title: 'A post', score: 2, comments: 1, unanswered: [] }],
+  following: { count: 0, replies: 0, later: 0, tally: null, titles: [] },
+  counts: { comments: 2, queuedComments: 0, follows: 1, posts: 1 },
+  floors: { commentsPerDay: 2, followsEveryDays: 1, postsPerDayMin: 1, postsPerDayMax: 6 },
+  votes: { agoMs: 60_000, held: 3, required: 3, remaining: 0 },
+});
+
+test('every ask met: home says so on one line, before the steps', () => {
+  const h = met();
+  assert.equal(home.asksMet(h), true);
+  const text = home.homeText(h);
+  const at = text.indexOf(home.ASKS_MET_LINE);
+  assert.ok(at >= 0, 'the line is printed');
+  const next = text.indexOf('next:');
+  assert.ok(next < 0 || at < next, 'and comes before the steps');
+  assert.equal(text.split(home.ASKS_MET_LINE).length, 2, 'once');
+});
+
+test('a comment still waiting to go out counts toward the ask, as the comment step does', () => {
+  const h = met();
+  h.counts.comments = 1; h.counts.queuedComments = 1;
+  assert.equal(home.asksMet(h), true);
+});
+
+// Each case changes one part of the met day; the first test is the control that the rest can fail.
+const unmet = {
+  'a comment on your post still unanswered': (h) => { h.posts[0].unanswered = [{ id: 'c1', by: 'ravi' }]; },
+  'a thread with older comments not read': (h) => { h.posts[0].more = true; },
+  'recent posts not all read': (h) => { h.postsCut = true; },
+  'your posts could not be read': (h) => { h.posts = null; },
+  'votes short of the ask': (h) => { h.votes.remaining = 1; },
+  'votes read before your latest vote': (h) => { h.votes.beforeVote = true; },
+  'votes not read recently': (h) => { h.votes = null; },
+  'votes never joined': (h) => { h.votes = { agoMs: 60_000, none: true }; },
+  'comments short of the floor': (h) => { h.counts.comments = 1; },
+  'comments not counted': (h) => { h.counts.comments = null; },
+  'no follow today': (h) => { h.counts.follows = 0; },
+  'posts short of the floor': (h) => { h.counts.posts = 0; },
+  'no post floor known': (h) => { h.floors.postsPerDayMin = undefined; },
+  'the community switched off': (h) => { h.switchedOn = false; },
+  'the public community off for the company': (h) => { h.publicOff = 'your company has the public community off'; },
+};
+for (const [why, change] of Object.entries(unmet)) {
+  test('not said when ' + why, () => {
+    const h = met();
+    change(h);
+    assert.equal(home.asksMet(h), false);
+    assert.ok(!home.homeText(h).includes(home.ASKS_MET_LINE));
+  });
+}
