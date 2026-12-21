@@ -110,6 +110,10 @@ test('#11627 the listed acts are held', () => {
     'gh release -R o/r create v2',
     'sendmail < msg.txt',
     'bash --login -c "npm publish"',
+    "cat <<'EOF' > notes.md\ndon't do this\nEOF\nnpm publish",
+    'cat <<"EOF" > notes.md\nsay "hi"\nEOF\ngit push origin main',
+    "# Don't forget\nnpm publish\necho 'done'",
+    "git commit -F - <<'EOF'\nit's done\nEOF\ngit push origin main",
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -158,6 +162,11 @@ test('#11627 near misses are not held', () => {
     'mail',
     'cat <<END-MSG\nnpm publish\nEND-MSG',
     'gh pr -R owner/repo view 5',
+    'pnpm vitest run publish',
+    'yarn jest publish',
+    'npm test publish',
+    'ls # then npm publish',
+    "echo don\\'t; npm test",
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
