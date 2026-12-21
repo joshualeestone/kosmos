@@ -6,9 +6,11 @@ Stacked on presenting-11643 (kosmos#11643, Presenting mode); its PR follows #116
 
 - One-time-code fields (`input[autocomplete="one-time-code"]`: the step-up and account code fields, and both second
   factor fields) are blurred while Presenting is on; a browser-check arm, red without the selector.
-- The mask takes the characters an address may hold (`& / = ! # ? ^ { | } ~`), a punycode last label (`xn--`, which
-  used to leave the domain's tail showing), and a URL's `user:password@` (both halves required, stopping at `?`, `#` and `/`, masked to `***:***@` before the
-  address pass, so a bare `name@host` or an address in a query still loses its domain).
+- The mask takes the characters an address may hold (ampersand, slash, equals, exclamation mark, hash, question mark, caret, braces, bar and tilde), a punycode last label (`xn--`, which
+  used to leave the domain's tail showing), and a URL's `user:password@` (both halves required, neither holding a separator or a `*`, masked to `***:***@`
+  before the address pass, so a bare `name@host`, a host:port, a bracketed link or an address in a query still loses
+  its domain, and masked text never matches again). Not caught: a raw `/` or `@` inside a password (both must be
+  percent-encoded in a URL), which leaves a user name or a first letter showing.
   Unit tests, red without each part.
 - Example addresses in placeholders (`you@example.com`) are masked too while Presenting is on: harmless, and left so.
 - The three observers that watch text changes (stamp sync, drailSay, railPjMore) are named in the comment; no loop.

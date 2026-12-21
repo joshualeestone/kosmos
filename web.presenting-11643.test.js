@@ -77,14 +77,16 @@ test('#11649: characters an address may hold, a punycode domain and a URL user n
   assert.ok(!/user|pass/.test(url), url);
   assert.strictEqual(url, 'https://***:***@host.com/x');
   // An address inside a URL keeps its domain hidden (review 1 of #11649); a long query may take the URL before it too.
-  for (const s of ['see https://example.com?email=bob@corp.com', 'https://pat@corp.com', 'https://jo@corp.com:pw@host.com', 'https://a.io/#x=bob@corp.com']) {
+  for (const s of ['see https://example.com?email=bob@corp.com', 'https://pat@corp.com', 'https://jo@corp.com:pw@host.com', 'https://a.io/#x=bob@corp.com',
+    '[http://host:8080](mailto:bob@corp.com)', 'https://a.com:443;me@corp.com', 'http://h:1,bob@corp.com', 'see (https://x:y"bob@corp.com)']) {
     const m = mask(s);
     assert.ok(!m.includes('corp.com') && !m.includes('bob') && !m.includes('pat@'), s + ' -> ' + m);
   }
   // The link's own host is readable when its user:password@ is the only address in it.
   assert.ok(mask('https://user:pass@host.com/x').includes('host.com'));
   // twice changes nothing more
-  for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai']) assert.strictEqual(mask(mask(s)), mask(s));
+  for (const s of ['first&last@x.com', 'https://user:pass@host.com/x', 'a@b.xn--p1ai', 'https://user:pa/ss@host.com', 'https://u:p@ss@host.com/x',
+    '[http://host:8080](mailto:bob@corp.com)']) assert.strictEqual(mask(mask(s)), mask(s), s);
 });
 
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {

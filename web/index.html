@@ -108526,11 +108526,14 @@ function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
   // The name takes the characters an address may hold (& / = ! # ? ^ { | } ~ too, #11649); the last label is letters
-  // or a punycode one (xn--), so an internationalised domain is masked whole. A URL's user:password@ (both halves,
-  // inside the address part before any ?, # or /) becomes ***:***@ first, keeping the host the link goes to; a bare
-  // name@host or an address in a query is left to the address pass, which hides its domain.
+  // or a punycode one (xn--), so an internationalised domain is masked whole. A URL's user:password@ becomes ***:***@
+  // first; both halves are needed and neither may hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a
+  // host:port, a link in brackets or an address after a separator is left to the address pass, which hides its
+  // domain, and masked text never matches again. Not caught: a raw / or @ inside a password (both must be
+  // percent-encoded in a URL), which leaves the user name or a first letter showing. The host stays readable only
+  // when no later address takes it with it.
   return s
-    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:]{1,128}:[^\s\/?#@]{1,256}@/gi, '$1***:***@')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{1,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@/gi, '$1***:***@')
     .replace(/[\p{L}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{N}-]{1,59}|\p{L}{2,24})/gu, (m) => [...m][0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text).
     .replace(/(^|[^\p{L}\p{N}._%+'&\/=!#?^{|}~*-])@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{N}-]{1,59}|\p{L}{2,24})/gu, '$1@***')
