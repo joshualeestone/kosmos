@@ -16,8 +16,8 @@ const ROUTE = '/v1/mac/org/handover/pending';
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX = 50;
 
-/* The sentences this file says. approve() also passes on handoversign's own refusals, which are fixed sentences of its
-   own; the one that wraps the key helper's words (a cancelled Touch ID) is replaced by notSignedAsk here. */
+/* Every sentence this file answers with. What handoversign, the key helper or a send throws is never passed on: it is
+   mapped to one of these, so the screen shows whole sentences and nothing a helper or the coordinator wrote. */
 const SAY = Object.freeze({
   notRead: 'Kosmos+ could not be asked which hand-overs are waiting. Try again in a moment.',
   gone: 'That hand-over is no longer waiting for an admin, so nothing was signed.',
@@ -27,7 +27,11 @@ const SAY = Object.freeze({
   approved: 'The leaving person\'s computer packs those agents next.',
   notSent: 'Kosmos+ did not take the approval. Nothing moves until it does; try again in a moment.',
   notSignedAsk: 'It was not signed. Press Approve hand-over again to try once more.',
+  mismatch: 'Kosmos+ sent something to sign that does not match the hand-over shown, so nothing was signed.',
+  noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
 });
+// handoversign's one refusal worth telling apart: the helper is missing, so trying again cannot help.
+const NO_HELPER = /^this Kosmos cannot sign as an admin/;
 
 const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
 const str = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512;
@@ -72,8 +76,7 @@ function same(a, b) {
 
 /**
  * Approve `shown` ({ id, from, to, agents } as the screen showed it) in `org`. `signing` is adminkey.signingOpts(org);
- * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`: one of SAY's sentences, or one of
- * handoversign's own refusals.
+ * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
  */
 async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   if (!signing) return { ok: false, because: SAY.noKey };
@@ -85,13 +88,13 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   const hs = sign || require('./handoversign');
   let reviewed;
   try { reviewed = await hs.review({ org, id: live.id, from: live.from, to: live.to, agents: live.agents }, { send }); }
-  catch (err) { return { ok: false, because: err && err.message ? err.message : SAY.notSent }; }
+  catch { return { ok: false, because: SAY.mismatch }; }
   if (reviewed.signed === true) return { ok: true, because: SAY.already };
   let answer;
   try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
   catch (err) {
     if (err && err.askAgain) return { ok: false, because: SAY.notSignedAsk, askAgain: true };
-    return { ok: false, because: err && err.message ? err.message : SAY.notSent };
+    return { ok: false, because: err && NO_HELPER.test(String(err.message)) ? SAY.noHelper : SAY.notSent };
   }
   return answer && answer.signed === true ? { ok: true, because: SAY.approved } : { ok: false, because: SAY.notSent };
 }

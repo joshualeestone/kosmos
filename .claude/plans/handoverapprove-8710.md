@@ -14,7 +14,9 @@ signing code exists (engine/handoversign.js) and nothing on the board uses it. T
     names). A 404 (the hand-over switch is off there, or an older coordinator) is an empty list, not a failure.
   - `approve(shown, {org, signing, appDir})` reads the list again, refuses if the entry is gone or differs in any part
     (people, or agents in number or order), then calls handoversign.review and approveAndSend with this Mac's admin key
-    (adminkey.signingOpts). Every sentence it returns is fixed or one handoversign wrote.
+    (adminkey.signingOpts). It answers only with its own fixed sentences: a thrown error's words are never passed on
+    (a review refusal, a missing key helper and a cancelled Touch ID each have their own sentence; anything else is
+    "Kosmos+ did not take the approval").
 - `server.js` `/api/org/handovers`
   - GET: the screen only (isViaScreen). `{key:false, list:[]}` with nothing asked of Kosmos+ unless this computer holds
     this company's admin key.
