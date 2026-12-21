@@ -1,0 +1,130 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#11627 slice 1: a PreToolUse hook holds publishing, sending and paying commands for the person's yes, in the
+ * settings file Kosmos passes its Claude agents, only while the switch is on (off when never configured).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-hold11627-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
+test.after(() => fs.rmSync(SB, { recursive: true, force: true }));
+
+const ap = require('./agentpermission');
+const hold = require('./kosmos-irreversible-hold');
+const setting = require('./irreversiblehold-setting');
+
+const onBranch = (b) => ({ exec: () => b + '\n' });
+
+test('#11627 the listed acts are held', () => {
+  const d = onBranch('feature-x');
+  const held = [
+    'git push origin main',
+    'git push origin HEAD:main',
+    'git push -f origin +master',
+    'git push origin refs/heads/main',
+    'git -C /tmp/x push origin main',
+    'cd /tmp/x && git push origin main',
+    'FOO=1 git push origin main',
+    'sudo /usr/bin/git push origin main',
+    'gh pr merge 12 --squash',
+    'gh release create v2.0',
+    'npm publish',
+    'yarn publish --access public',
+    'pnpm publish',
+    'vercel deploy --prod',
+    'vercel --prod',
+    'echo hi | sendmail someone',
+    'mutt -s x someone < body.txt',
+    'stripe refunds create --charge ch_1',
+    'ls; npm publish',
+  ];
+  for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
+});
+
+test('#11627 near misses are not held', () => {
+  const d = onBranch('feature-x');
+  const free = [
+    'git push origin feature-x',
+    'git push -u origin feature-x',
+    'git push',
+    'git pull origin main',
+    'git log main',
+    'gh pr view 12',
+    'gh pr create --fill',
+    'gh issue comment 5 --body-file x.md',
+    'gh release view v2',
+    'npm test',
+    'npm run publish-docs-preview',
+    'vercel deploy',
+    'stripe customers list',
+    'echo "mail is not sent here"',
+    'grep -rn publish engine/',
+  ];
+  for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
+});
+
+test('#11627 a bare push is held only when the checkout is on main or master', () => {
+  assert.ok(hold.heldBecause('git push', '/tmp', onBranch('main')));
+  assert.ok(hold.heldBecause('git push origin', '/tmp', onBranch('master')));
+  assert.equal(hold.heldBecause('git push', '/tmp', onBranch('feature-x')), null, 'CONTROL: a feature branch was held');
+  assert.equal(hold.heldBecause('git push', '/tmp', { exec: () => { throw new Error('no git'); } }), null, 'an unreadable branch is not guessed');
+  let dir = null;
+  hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
+  assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
+});
+
+test('#11627 the answer: deny with the plain reason for a held Bash command, nothing otherwise', () => {
+  const a = hold.answer({ tool_name: 'Bash', tool_input: { command: 'gh pr merge 3' }, cwd: '/tmp' });
+  assert.deepEqual(a, { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: hold.REASON } });
+  assert.ok(/yes/.test(hold.REASON) && /plain words/.test(hold.REASON));
+  assert.equal(hold.answer({ tool_name: 'Bash', tool_input: { command: 'gh pr view 3' } }), null);
+  assert.equal(hold.answer({ tool_name: 'Write', tool_input: { command: 'gh pr merge 3' } }), null, 'another tool was judged');
+  assert.equal(hold.answer(null), null);
+  assert.equal(hold.answer({ tool_name: 'Bash', tool_input: {} }), null);
+});
+
+test('#11627 the real script, as Claude Code runs it: deny JSON for a held command, silent otherwise, always exit 0', () => {
+  const run = (stdin) => spawnSync(process.execPath, [path.join(__dirname, 'kosmos-irreversible-hold.js')], { input: stdin, encoding: 'utf8' });
+  const h = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm publish' }, cwd: SB }));
+  assert.equal(h.status, 0);
+  assert.equal(JSON.parse(h.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  const f = run(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: SB }));
+  assert.equal(f.status, 0);
+  assert.equal(f.stdout, '', 'CONTROL: a free command got an answer');
+  const g = run('not json');
+  assert.equal(g.status, 0);
+  assert.equal(g.stdout, '');
+});
+
+test('#11627 the settings file carries the hold only while it is on', () => {
+  const on = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: true }));
+  assert.equal(on.hooks.PreToolUse.length, 1);
+  assert.equal(on.hooks.PreToolUse[0].matcher, 'Bash');
+  assert.ok(on.hooks.PreToolUse[0].hooks[0].command.includes(ap.HOLD_SCRIPT), on.hooks.PreToolUse[0].hooks[0].command);
+  assert.equal(on.hooks.PermissionRequest.length, 1, 'the allow hook went missing');
+  const off = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: false }));
+  assert.equal(off.hooks.PreToolUse, undefined, 'CONTROL: the hold was there with the switch off');
+  const win = JSON.parse(ap.settingsText({ node: 'C:\\node.exe', platform: 'win32', hold: true }));
+  assert.deepEqual(win.hooks.PreToolUse[0].hooks[0].args, [ap.HOLD_SCRIPT]);
+});
+
+test('#11627 the switch: off when never set, read from its file, ON when the file cannot be read', () => {
+  assert.equal(setting.read().on, false, 'never configured should read off');
+  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse, undefined, 'the default carried the hold');
+  assert.deepEqual(setting.write({ on: true }), { ok: true });
+  assert.deepEqual(setting.read(), { on: true, ok: true });
+  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse[0].matcher, 'Bash', 'the switch did not reach the settings file');
+  fs.writeFileSync(setting.FILE, '{not json');
+  assert.deepEqual(setting.read(), { on: true, ok: false }, 'an unreadable switch lifted the hold');
+  fs.writeFileSync(setting.FILE, JSON.stringify({ on: 'yes' }));
+  assert.equal(setting.read().on, true);
+  assert.deepEqual(setting.write({ on: false }), { ok: true });
+  assert.equal(setting.read().on, false);
+  assert.equal(setting.write({}).ok, false);
+});
