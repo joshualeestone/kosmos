@@ -65,18 +65,17 @@ async function pending({ org, send } = {}) {
   // in it none of which can be read (a row for another company counts as unreadable), since Kosmos+ said something waits.
   if (!r.data || !Array.isArray(r.data.handovers)) return { ok: false, because: SAY.notRead };
   const raw = r.data.handovers;
-  const list = [];
-  const seen = new Set();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
+  const byId = new Map();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
   for (const x of raw) {
     const e = entryOf(x, org);
     if (!e) continue;
     // Two readable rows for one hand-over that differ: Kosmos+ contradicts itself, so nothing it listed is shown.
-    if (seen.has(e.id)) { if (!same(list.find((y) => y.id === e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
-    seen.add(e.id); list.push(e);
-    if (list.length === MAX) break;
+    // Every row is read for this, the ones past the MAX shown included.
+    if (byId.has(e.id)) { if (!same(byId.get(e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
+    byId.set(e.id, e);
   }
-  if (raw.length > 0 && list.length === 0) return { ok: false, because: SAY.notRead };
-  return { ok: true, list };
+  if (raw.length > 0 && byId.size === 0) return { ok: false, because: SAY.notRead };
+  return { ok: true, list: [...byId.values()].slice(0, MAX) };
 }
 
 /* Same hand-over, same people, same agents in the same order. */

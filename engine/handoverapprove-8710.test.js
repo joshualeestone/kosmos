@@ -107,6 +107,11 @@ test('pending (#11632): a hand-over listed twice the same way is shown once; lis
   assert.deepEqual(r.list.map((e) => e.id), ['h1', 'h2']);
   const odd = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, id: 'h2' }, { ...ROW, agents: ['other'] }]).send });
   assert.deepEqual(odd, { ok: false, because: ha.SAY.notRead });
+  // Past the 50 shown, too: a contradiction after the cap still means nothing is shown.
+  const many = Array.from({ length: 55 }, (_, i) => ({ ...ROW, id: 'h' + (i + 1) }));
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([...many, { ...ROW, agents: ['other'] }]).send }), { ok: false, because: ha.SAY.notRead });
+  // CONTROL: the same 55 with no contradiction show the first 50.
+  assert.equal((await ha.pending({ org: ORG, send: coordinator(many).send })).list.length, 50);
 });
 
 test('approve: signs exactly the entry shown, read again first, with this Mac\'s admin key', async () => {
