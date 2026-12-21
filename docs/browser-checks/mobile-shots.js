@@ -1314,7 +1314,7 @@ async function importsAskGo(page, data) {
 /* kosmos#11627 slice 2: a command Kosmos held for the person's yes (it publishes, sends or pays), shown in the needs-you
    box with Allow once. The thread is stubbed in the route's shape (asking, heldCommand); nothing is pressed. */
 async function heldAllowGo(page, data) {
-  const text = 'I want to publish the release notes to the website. Kosmos held the command for your yes: git push origin main';
+  const text = 'I would like to publish the release notes to the website. Kosmos is holding that for your yes.';
   const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
     asking: true, question: { text, reported: true }, questionBecause: null, codexHooks: null, answerNote: null, importsAsk: false,
     heldCommand: { command: 'git push origin main', at: Date.now() },
