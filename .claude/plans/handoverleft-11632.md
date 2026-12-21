@@ -1,0 +1,20 @@
+# handoverleft-11632: what slice 5b of #8710 left open
+
+Card: kosmos#11632. Stacked on handoverapprove-8710 (kosmos PR #11633) until that merges; then rebased onto main.
+The full design is in `.claude/plans/handoverapprove-8710.md` (round 6 and the Rejected section were folded in there
+on this branch). This file names only what this branch changes.
+
+## Pieces
+
+1. `engine/handoverapprove.js` `pending()`: an answer with no `handovers` array, or a non-empty list none of whose rows
+   can be read, is "Kosmos+ could not be asked", never "nothing waits". A repeated id is shown once (first wins).
+2. `server.js`: one approval at a time is a single id slot rather than a Set (only one can run anyway).
+3. `approve()` passes `appDir` to handoversign only when the caller gave one, so an `appDir` in the signing options is
+   never overwritten with undefined (review round 1 of this branch).
+
+## Rejected
+
+- Logging how many rows were unreadable: the engine's hand-over modules log nothing and leave the words to the screen;
+  a list where every row is unreadable already says "could not be asked".
+- A new test that the real tunnel carries `refusal.status` on a 404: `engine/remote-refusal-5744.test.js` already pins
+  that `remote.macRequest` returns the tunnel's refusal line as `refusal: { status, code, currentEpoch }`.
