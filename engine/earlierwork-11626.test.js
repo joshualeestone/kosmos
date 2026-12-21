@@ -135,3 +135,26 @@ test('#11626: maxMs stops the walk sooner than find\'s own limit, and says so', 
   assert.equal(full.partial.some((x) => x.includes('took too long')), false, 'CONTROL: without maxMs the same clock looks everywhere');
   assert.equal(full.total, 2);
 });
+
+test('#11626: a part is matched on its own words when they say enough, else on the task\'s too', async () => {
+  const seen = [];
+  const find = async (q) => { seen.push(q); return { ok: true, matches: [] }; };
+  const task = { number: 9, sentence: 'Quarterly finance review of every regional office budget and payroll', title: '' };
+  await ew.lookup(task, 'Collect the Denver vendor invoices', { projects: [] }, { find });
+  assert.ok(seen[0].includes('denver') && !seen[0].includes('payroll'), 'the part was searched on its parent\'s words: ' + seen[0]);
+  await ew.lookup(task, 'Denver', { projects: [] }, { find });
+  assert.ok(seen[1].startsWith('denver ') && seen[1].includes('payroll'), 'a part with one key word did not borrow the task\'s: ' + seen[1]);
+});
+
+test('#11626: maxDepth walks fewer folders deep than the default, never more', async () => {
+  const dir = inHome('Deep');
+  put(dir, 'a', 'b', 'c', 'd', 'e', 'f', 'deep report notes.md');
+  put(dir, 'shallow report notes.md');
+  const p = project('Deep', dir);
+  const keys = ['report', 'notes'];
+  const go2 = (o) => finder.find('report notes', { projects: [p], allProjects: [p], agents: [], known: [], score: ew.scorer(keys), ...o }, { searchFiles: () => null });
+  assert.deepEqual((await go2({})).matches.map((m) => m.name).sort(), ['deep report notes.md', 'shallow report notes.md'], 'CONTROL: the default depth reaches six folders down');
+  assert.deepEqual((await go2({ maxDepth: 2 })).matches.map((m) => m.name), ['shallow report notes.md']);
+  assert.equal((await go2({ maxDepth: 99 })).matches.length, 2, 'a larger depth than the default is clamped, not refused');
+  assert.equal(ew.LIMITS.maxDepth, 4);
+});
