@@ -590,13 +590,16 @@ function heardBy(projectId, t, who, sentence, roster, deliver = chat.deliver, no
    its key, as the route does for twins. A list of agents not read in full, or no roster, gives nothing. It does not
    spend the hourly paging allowance (heardBudgetAllows): it only ever follows a hand-out line that already went, so it
    is at most one more line per hand-out. */
-/* One look at a time, and at most EARLIER_WORK_QUEUE_MAX waiting: an Assigner pass or a task with many pieces queues
-   its looks instead of running them side by side. */
+/* One look at a time, and at most EARLIER_WORK_QUEUE_MAX in the queue, the running one included, for all agents
+   together: an Assigner pass or a task with many pieces queues its looks instead of running them side by side, and a
+   hand-out that finds the queue full goes without the line, whichever agent it is for. */
 const EARLIER_WORK_QUEUE_MAX = 4;
 let earlierWorkWaiting = 0;
 let earlierWorkChain = Promise.resolve();
 let earlierWorkTell = null;   // a test seam: (projectId, t, name, sentence, title, roster, deliver) => void, or false for off
 function setEarlierWorkForTests(fn) { earlierWorkTell = fn === undefined ? null : fn; }
+/** Test seam: resolves once every look queued so far has finished (its line typed or dropped). */
+function earlierWorkIdleForTests() { return earlierWorkChain; }
 function earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver) {
   if (earlierWorkTell === false) return;
   if (typeof earlierWorkTell === 'function') { try { earlierWorkTell(projectId, t, name, sentence, title, roster, deliver); } catch { /* nothing to tell */ } return; }
@@ -38215,7 +38218,7 @@ module.exports = { _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefa
     return () => { [taskMessageSends, taskMessageOnly] = was; };
   },
   setBuiltTellWaitForTests, // #6330: how long one built line may hold the answer (test seam)
-  setEarlierWorkForTests, // kosmos#11626: the earlier-work line after a hand-out (test seam)
+  setEarlierWorkForTests, earlierWorkIdleForTests, // kosmos#11626: the earlier-work line after a hand-out (test seams)
   get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve, every sender together (tests read the change)
   resetRetellForTests: () => { RETELL_RECENT.length = 0; }, // #3923: the agent-made retry bound, emptied between tests
   autoretellTick, // #3932: one pass of the re-tell-after-a-fix sweep
