@@ -35,6 +35,7 @@ permissions:
 # kosmos#6742 / #5519: this board must not count as an install. Only AGENT_WORKFORCE_CREATED_URL reaches a board systemd
 # runs (engine/linuxboard.js puts it in the unit; asserted below); the other two cover anything started from a step.
 env:
+  KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"   # kosmos#11627: a CI install is a throwaway board, so the hold starts off
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
   AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
   AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9

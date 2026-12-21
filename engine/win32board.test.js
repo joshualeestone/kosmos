@@ -226,6 +226,20 @@ test('kosmos#6760: the logon shim carries AGENT_WORKFORCE_CREATED_URL only when 
   }
 });
 
+test('kosmos#11627: the logon shim carries a CI install\'s hold default as the fixed word off, and nothing for any other value', () => {
+  const off = board.bootJsFor({ KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off' });
+  const lines = off.split('\n').filter((l) => l.includes('KOSMOS_IRREVERSIBLE_HOLD_DEFAULT'));
+  assert.equal(lines.length, 1, off);
+  assert.ok(lines[0].startsWith('process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = "off";'), lines[0]);
+  assert.equal(off.split('\n').filter((l) => !l.includes('KOSMOS_IRREVERSIBLE_HOLD_DEFAULT')).join('\n'), board.BOOT_JS, 'nothing else in the shim changes');
+  assert.ok(off.indexOf('KOSMOS_IRREVERSIBLE_HOLD_DEFAULT') > off.indexOf(JSON.stringify(board.MARKER_ENV)), 'set before the board loads');
+  const both = board.bootJsFor({ KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'OFF', AGENT_WORKFORCE_CREATED_URL: 'http://127.0.0.1:9/api/created' });
+  assert.ok(both.includes('KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = "off"') && both.includes('AGENT_WORKFORCE_CREATED_URL = '), 'both carried together');
+  for (const v of ['on', 'off"; require("child_process")', '']) {
+    assert.equal(board.bootJsFor({ KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: v }), board.BOOT_JS, 'CONTROL: carried ' + JSON.stringify(v));
+  }
+});
+
 test('kosmos#6760: install writes the shim for the INSTALLER\'s environment (the address set, then unset)', () => {
   const r = runner(NONE);
   board.setRunner(r);

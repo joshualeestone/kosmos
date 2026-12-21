@@ -5,7 +5,7 @@
  * kosmos#11627 slice 3: the hold's switch in Settings > AI policies. Through the page's own paintHoldSwitch and
  * holdSwitchClick, with a stubbed fetch, through settingsOpen and a real click:
  *   opening AI policies (settingsOpen) reads the switch: off or on paints that position; a setting the engine could
- *   not read (ok false) shows On with a sentence, and one click writes a clean value; CONTROL: a failed read shows no
+ *   not read (ok false) shows On with a sentence, and the first click saves on (it never lifts the hold); CONTROL: a failed read shows no
  *   switch and says so, so the painted arms can fail;
  *   a click PUTs the other position and paints what the answer says; a refusal leaves the position and says why;
  *   a click on a switch nobody read sends nothing;
@@ -86,9 +86,9 @@ const chk = (cond, name, detail) => { if (cond) { passes += 1; console.log('PASS
     let puts = r.sent.filter((s) => s.method === 'PUT');
     chk(puts.length === 1 && puts[0].url === '/api/irreversible-hold-setting' && JSON.parse(puts[0].body).on === true, `${t} a click PUTs the other position`, JSON.stringify(puts));
     chk(r.after.checked === 'true' && /^On\./.test(r.after.msg) && /next start/.test(r.after.msg), `${t} the answer is painted and said, with when it takes effect`, JSON.stringify(r.after));
-    r = await run({ status: 200, body: { on: true, ok: false } }, { status: 200, body: { on: false, ok: true } });
+    r = await run({ status: 200, body: { on: true, ok: false } }, { status: 200, body: { on: true, ok: true } });
     puts = r.sent.filter((s) => s.method === 'PUT');
-    chk(puts.length === 1 && JSON.parse(puts[0].body).on === false && r.after.checked === 'false', `${t} on a setting that could not be read, one click writes a clean value`, JSON.stringify(r.after));
+    chk(puts.length === 1 && JSON.parse(puts[0].body).on === true && r.after.checked === 'true', `${t} on a setting that could not be read, the first click saves on, never off`, JSON.stringify({ puts, after: r.after }));
     r = await run({ status: 200, body: { on: false, ok: true } }, { status: 403, body: { error: 'only you can change this, from Settings' } });
     chk(r.after.checked === 'false' && /only you can change this/.test(r.after.msg), `${t} a refusal keeps the position and says why`, JSON.stringify(r.after));
     r = await run('throw', { status: 200, body: { on: false, ok: true } });

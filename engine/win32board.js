@@ -277,12 +277,19 @@ const BOOT_JS = [
  */
 function bootJsFor(env) {
   const raw = env && env.AGENT_WORKFORCE_CREATED_URL;
-  if (typeof raw !== 'string' || !/^https?:\/\/[^\s"'\\%\x00-\x1f\x7f]+$/.test(raw)) return BOOT_JS;
+  let carried = '';
+  if (typeof raw === 'string' && /^https?:\/\/[^\s"'\\%\x00-\x1f\x7f]+$/.test(raw)) {
+    carried += 'process.env.AGENT_WORKFORCE_CREATED_URL = ' + JSON.stringify(raw) + ';   // kosmos#6760: this install\'s dead address\n';
+  }
+  /* kosmos#11627: a CI install's hold default, carried only as the fixed word off (never the raw value). */
+  if (env && String(env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT || '').toLowerCase() === 'off') {
+    carried += 'process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = "off";   // kosmos#11627: a throwaway install\n';
+  }
+  if (!carried) return BOOT_JS;
   const marker = 'process.env[' + JSON.stringify(MARKER_ENV) + '] = ' + JSON.stringify(TASK_NAME) + ';\n';
   const at = BOOT_JS.indexOf(marker);
   if (at < 0) return BOOT_JS;   // the shim's shape moved; carrying nothing is the safe side
-  const line = 'process.env.AGENT_WORKFORCE_CREATED_URL = ' + JSON.stringify(raw) + ';   // kosmos#6760: this install\'s dead address\n';
-  return BOOT_JS.slice(0, at + marker.length) + line + BOOT_JS.slice(at + marker.length);
+  return BOOT_JS.slice(0, at + marker.length) + carried + BOOT_JS.slice(at + marker.length);
 }
 
 /**
