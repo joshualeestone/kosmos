@@ -94946,7 +94946,7 @@ function hfPaint(left) {
   if (btn) btn.setAttribute('aria-pressed', hfOn() ? 'true' : 'false');   // one fixed label; the pressed state says on
   const bar = document.getElementById('d-hfbar');
   if (!bar) return;
-  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left) : (HF.note && viewKey() === HF.where ? HF.note : '');
+  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left) : (HF.note && viewKey() === HF.where ? HF.note : '');
   bar.hidden = !line;
   const t = document.getElementById('d-hfline');
   if (t) t.textContent = line;
@@ -94970,10 +94970,14 @@ function hfRows(root) {
     .filter((r) => !String(r.getAttribute('data-mid')).startsWith('pending:'))
     .map((r) => ({ mid: r.getAttribute('data-mid'), text: convOpening(speechTextOfRow(r), CONV_MAX) }));
 }
+/* Review 4: ANY live choice card of this agent's is answered by a click, a permission with no request id and a plain
+   multiple-choice question included: a spoken "yes" would otherwise be typed to the prompt on screen. */
 function hfAsk() {
   const c = typeof DM_CHOICES !== 'undefined' ? DM_CHOICES : null;
-  if (!c || !c.request || typeof CURRENT === 'undefined' || !CURRENT || c.session !== CURRENT.sessionName) return null;
-  return { id: c.request, text: hfPermissionLine(HF.agent, speechTidy(String(c.head || c.asked || ''))) };
+  if (!c || typeof CURRENT === 'undefined' || !CURRENT || c.session !== CURRENT.sessionName) return null;
+  const id = c.request || ('q:' + String(c.asked || '') + ':' + String(c.gen || ''));
+  const said = speechTidy(String(c.head || c.asked || ''));
+  return { id, text: c.request ? hfPermissionLine(HF.agent, said) : HF.agent + ' is asking.' + (said ? ' ' + said : '') + ' Answer with a click on the screen.' };
 }
 /* A send of this conversation's is still on its way (sendTalk's own flag). */
 function hfSending() {
@@ -95058,7 +95062,7 @@ function hfTick() {
   const val = (box && box.value) || '';
   /* The last send: over, and its words came back (in any phase: the person may have pressed Talk while it was on its
      way, review 3), or over and gone, which ends the watch. */
-  if (HF.lastSent && !hfSending() && HF.phase !== 'notsent' && HF.phase !== 'unsure') {
+  if (HF.lastSent && !hfSending() && HF.phase !== 'notsent' && HF.phase !== 'unsure' && HF.phase !== 'ask') {
     const back = hfCameBack(val);
     if (back) { if (VOICE.btn === hfMic()) voiceCancel(); hfStopVoice(); hfSet(back); return; }
     if (val.trim() !== HF.lastSent) HF.lastSent = '';
@@ -95074,7 +95078,7 @@ function hfTick() {
   const left = hfCountdownLeft(hfAdded(val, HF.startBox) ? val : '', HF.heardAt, Date.now());
   if (left === null) { if (HF.phase === 'counting') hfSet('listening'); return; }
   if (left === 0) { if (hfExtras()) { hfConfirm(); return; } hfGo(false); return; }
-  if (HF.phase !== 'counting' || HF.lastLeft !== left) { HF.lastLeft = left; hfSet('counting', left); }
+  if (HF.phase !== 'counting' || HF.lastLeft !== left) { HF.lastLeft = left; hfSet('counting', left); }   // hfPaint falls back to lastLeft (review 4)
 }
 /* The person typed (not a dictated word): their turn is by keyboard now. No countdown, no auto-send: they send it
    themselves, or press Talk to talk again (review 2). */
@@ -95118,6 +95122,7 @@ function hfGo(asked) {
 }
 function hfSend(asked) {
   clearTimeout(HF.stopWait); HF.stopWait = 0;
+  HF.sentStart = HF.startBox;   // review 4: Cancel after any Not sent puts back this turn's starting box
   /* 🛑 Re-checked at the moment of sending: the person may have opened another agent (whose draft now fills the one
      shared box) or another tab since the countdown ended. */
   if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
@@ -95126,7 +95131,7 @@ function hfSend(asked) {
   const send = document.getElementById('d-send');
   if (!asked && !hfAdded(text, HF.startBox)) { hfListen(false); return; }   // the last words came back empty: only the old draft is left
   if (!text || !send || send.disabled) { hfSet('notsent'); return; }
-  HF.lastSent = text; HF.sentStart = HF.startBox; HF.quietEnds = 0;
+  HF.lastSent = text; HF.quietEnds = 0;
   HF.phase = 'waiting';   // review 3: before the click, whose repaint runs hfFollow (a card read there must keep its phase)
   HF.selfSend = true;
   try { send.click(); } finally { HF.selfSend = false; }
@@ -95224,6 +95229,9 @@ function hfFinished(mine) {
       const was = HF.afterManual;
       if (was === 'waiting') { hfSet('waiting'); hfFollow(); return; }
       if (was === 'typing') { hfSet('typing'); return; }   // review 3: typed words never count down
+      HF.phase = 'listening';
+      hfFollow();   // review 4: a card that came during the reading is read before the mic opens
+      if (HF.phase !== 'listening') { hfPaint(); return; }
       hfListen(false);
       const box = hfBox();
       if (hfOn() && hfAdded(box && box.value, HF.startBox)) HF.heardAt = Date.now();
@@ -95316,7 +95324,10 @@ try {
 /* The person sent from the composer during Talk: Talk's own send, as if they pressed Send in its bar. Returns false
    (the page's own Send runs) in a phase with no turn of the person's to send. */
 function hfComposerSend() {
+  if (HF.phase === 'sending') return true;   // review 4: Talk's own send is already on its way; this press is a no-op
   if (!['listening', 'counting', 'typing', 'confirm', 'notsent'].includes(HF.phase)) return false;
+  const box = hfBox();
+  if (!((box && box.value) || '').trim()) return false;   // review 4: no words (a file alone, or nothing): the page's own Send decides
   hfGo(true);
   return true;
 }
