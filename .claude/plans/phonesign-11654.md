@@ -11,16 +11,17 @@ call on PR #11653: a sign on the phone that shows the state and cannot be presse
 ## Change
 
 - `web/index.html`
-  - A `<span class="presenting-sign" id="presenting-sign">` beside the mark in the header: the word "Presenting", with
-    `role="img"` and `aria-label="Presenting is on"`. A span, so it takes no focus and has no press action.
+  - A `<span class="presenting-sign" id="presenting-sign">` beside the mark in the header: the word "Presenting" and a
+    visually hidden " is on" (`.vh`), with no role and no aria-label, so it reads "Presenting is on" as text (Mona
+    Lisa's review). A span, so it takes no focus and has no press action.
   - CSS, rules of their own (not inside the `body.presenting` mask list, which Kitty's follow-ups also extend): hidden by
     default; shown while `body.presenting` by a rule inside the phone layout's media block, beside the rule that hides
     the mark there, so exactly one of the two shows. `html.kremote` alone is any Kosmos+ remote, a computer's browser
     included; the phone remote is kremote AND the phone width and touch of that block. The same red and shape as the mark.
   - The kremote comment that says the phone shows Presenting only in Settings is updated.
 - `docs/browser-checks/render-presenting-11643.js`: one arm at the END of the arm list (Kitty's follow-ups add arms
-  before it), on a 390 phone remote: the sign shows while on, has the name "Presenting is on", is not focusable and is
-  not a button or link, and the mark is hidden at the same moment; turning Presenting off hides it again. Controls: a
+  before it), on a 390 phone remote: the sign shows while on, reads "Presenting is on", is not focusable and is
+  not a button or link (no role, no aria-label), and the mark is hidden at the same moment; turning Presenting off hides it again. Controls: a
   Kosmos+ remote (kremote) at 1280, a narrow kremote window with no touch, and a local board at 1280 keep the mark and
   show no sign while on. A phone held sideways (844x390, touch; Chromium, which emulates a mobile viewport) shows the
   sign, as the media block's landscape half says.
