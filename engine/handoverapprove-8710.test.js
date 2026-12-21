@@ -120,7 +120,14 @@ test('approve: with no admin key here nothing is asked of Kosmos+ or the signer'
 test('approve: the signer\'s own refusal is said, a cancelled Touch ID asks again, and an approval already made is said as one', async () => {
   const send = coordinator([ROW]).send;
   const refused = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed') }) });
-  assert.deepEqual(refused, { ok: false, because: 'Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed' });
+  assert.deepEqual(refused, { ok: false, because: ha.SAY.mismatch });
+  // A missing helper is told apart; anything else thrown (here a TypeError's words) never reaches the screen.
+  const noHelper = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed') }) });
+  assert.deepEqual(noHelper, { ok: false, because: ha.SAY.noHelper });
+  const odd = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: new TypeError('/Users/someone/app/bin/kosmos-se: cannot read') }) });
+  assert.deepEqual(odd, { ok: false, because: ha.SAY.notSent });
+  const oddReview = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ reviewThrows: new TypeError('x is undefined') }) });
+  assert.deepEqual(oddReview, { ok: false, because: ha.SAY.mismatch });
 
   const cancelled = await ha.approve(SHOWN, { org: ORG, signing: SIGNING, send, sign: signer({ sendThrows: Object.assign(new Error('it was not signed; ask again to sign it'), { askAgain: true }) }) });
   // The helper's own words are wrapped into that error; they never reach the screen.
@@ -139,6 +146,6 @@ test('approve: an answer that does not say the record was kept is not called app
   }
 });
 
-test('the sentences carry no em dash', () => {
-  for (const s of Object.values(ha.SAY)) assert.ok(!s.includes('\u2014'), s);
+test('the sentences carry no em dash, and each is a whole sentence', () => {
+  for (const s of Object.values(ha.SAY)) { assert.ok(!s.includes('\u2014'), s); assert.match(s, /^[A-Z].*\.$/, s); }
 });

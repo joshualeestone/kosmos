@@ -64905,7 +64905,8 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
 // that writes nothing into whatever view is there by then. busy: the id being approved, so one approval runs at a time.
 // said: the last approval's answer, kept through the read that follows it and cleared by the next minute's read.
 // readErr: the last read's failure, replaced by every read.
-const PLUS_HO = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '' };
+// seq: a count of reads and approvals, so a read answers only if nothing newer started after it.
+const PLUS_HO = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '', readErr: '', seq: 0 };
 function plusHandoversWhen(secs) {
   if (!Number.isSafeInteger(secs)) return '';
   try { return 'Started ' + new Date(secs * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
@@ -64958,9 +64959,9 @@ function plusHandoversMaybe(company, force = false) {
   if (!company) { Object.assign(PLUS_HO, { list: [], key: false, at: 0, said: '', readErr: '' }); box.hidden = true; return Promise.resolve(); }
   if (PLUS_HO.busy || (!force && Date.now() - PLUS_HO.at < 60000)) { plusHandoversShow(); return Promise.resolve(); }
   PLUS_HO.at = Date.now();
-  const left = PLUS_HO.left;
+  const left = PLUS_HO.left, seq = ++PLUS_HO.seq;
   return fetch('/api/org/handovers', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
-    if (!j || left !== PLUS_HO.left || PLUS_HO.busy) return;
+    if (!j || left !== PLUS_HO.left || seq !== PLUS_HO.seq || PLUS_HO.busy) return;
     PLUS_HO.key = j.key === true;
     PLUS_HO.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && Array.isArray(e.agents)) : [];
     PLUS_HO.readErr = typeof j.error === 'string' ? j.error : '';
@@ -64972,6 +64973,7 @@ function plusHandoversMaybe(company, force = false) {
 async function plusHandoversApprove(e) {
   if (PLUS_HO.busy) return;
   PLUS_HO.busy = e.id;
+  PLUS_HO.seq += 1;   // a read already out says nothing about the list after this approval
   PLUS_HO.said = '';
   plusHandoversShow();
   const left = PLUS_HO.left;
@@ -64982,7 +64984,7 @@ async function plusHandoversApprove(e) {
     if (j && typeof j.because === 'string') { because = j.because; ok = j.ok === true; }
   } catch { /* because stays the generic line */ }
   PLUS_HO.busy = '';
-  if (left !== PLUS_HO.left) return;
+  if (left !== PLUS_HO.left) { plusHandoversShow(); return; }
   // The answer names the hand-over it is about, since an approved one leaves the list.
   const { from, to, what } = plusHandoversWho(e);
   PLUS_HO.said = `${ok ? 'Approved' : 'Not approved'}: ${from}'s ${what} to ${to}. ${because}`;
