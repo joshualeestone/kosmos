@@ -83,7 +83,8 @@ test('#11649: characters an address may hold, a punycode domain and a URL user n
     assert.ok(!m.includes('corp.com') && !m.includes('bob') && !m.includes('pat@'), s + ' -> ' + m);
   }
   // The host after user:password@ is hidden too: it is often the domain of an address beside it (review 3 of #11649).
-  for (const s of ['https://jo:pw@corp.com,bob@corp.com', 'https://user:pass@corp.com bob@corp.com', 'postgres://admin:hunter2@db.corp.com/x']) {
+  for (const s of ['https://jo:pw@corp.com,bob@corp.com', 'https://user:pass@corp.com bob@corp.com', 'postgres://admin:hunter2@db.corp.com/x',
+    'https://u:p@ss@corp.com/x', 'ftp://a:b@c.io@corp.com', 'https://u:p@host.io/a/b@corp.com']) {
     const m = mask(s);
     assert.ok(!m.includes('corp.com') && !m.includes('hunter') && !m.includes('admin'), s + ' -> ' + m);
     assert.strictEqual(mask(m), m, s);
