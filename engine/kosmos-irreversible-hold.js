@@ -15,7 +15,8 @@
 const { execFileSync } = require('node:child_process');
 
 const REASON = 'Kosmos holds this for your person\'s yes: it publishes, sends or pays, and cannot be taken back. '
-  + 'Ask them in plain words what you want to do and why, and wait for their answer. Do not try another way to do it.';
+  + 'Ask them in plain words what you want to do and why, with kosmos report needs_you, and quote the exact command. '
+  + 'They can allow it once in Kosmos; then run exactly the same command again. Do not try another way to do it.';
 
 const MAIL = new Set(['sendmail', 'mail', 'mailx', 'mutt', 'msmtp']);
 // With no argument, or -f <mailbox>, these open a mailbox to read; sendmail and msmtp with none still send.
@@ -297,10 +298,31 @@ function answer(input, deps) {
   if (typeof command !== 'string' || !command) return null;
   const what = heldBecause(command, typeof input.cwd === 'string' ? input.cwd : null, deps);
   if (!what) return null;
+  // kosmos#11627 slice 2: a grant the person made in Kosmos for exactly this command lets it through, once.
+  if (deps && typeof deps.allowOnce === 'function' && deps.allowOnce(command)) return null;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: REASON } };
 }
 
-module.exports = { heldBecause, answer, REASON, SHELL_TOOLS };
+/* The agent this hook runs for, from the token Kosmos launched it with (engine/sendertoken.js), or null when that
+   cannot be said for sure (no token, no match, or a key two agents share). Loaded only when a command is held. */
+function ownAgent(env) {
+  try {
+    const r = require('./sendertoken').resolveName(env && env.KOSMOS_AGENT_TOKEN);
+    return r && r.ok && !r.twins && typeof r.name === 'string' && r.name ? r.name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Use up the person's grant for this agent and exactly this command (engine/irreversiblehold-grants.js). */
+function allowOnceFor(env) {
+  return (command) => {
+    const agent = ownAgent(env);
+    return agent ? require('./irreversiblehold-grants').take(agent, command) : false;
+  };
+}
+
+module.exports = { heldBecause, answer, allowOnceFor, REASON, SHELL_TOOLS };
 
 if (require.main === module) {
   let s = '';
@@ -309,7 +331,7 @@ if (require.main === module) {
   process.stdin.on('error', () => { process.exitCode = 0; });
   process.stdin.on('end', () => {
     try {
-      const a = answer(JSON.parse(s));
+      const a = answer(JSON.parse(s), { allowOnce: allowOnceFor(process.env) });
       if (a) process.stdout.write(JSON.stringify(a));
     } catch { /* unreadable input: no answer */ }
     process.exitCode = 0;
