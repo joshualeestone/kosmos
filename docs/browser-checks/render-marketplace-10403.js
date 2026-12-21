@@ -603,9 +603,11 @@ const screen = (page) => page.evaluate(() => {
     await page.evaluate(() => { settingsGo('you'); settingsGo('plus'); });
     const again = await fromLine();
     chk(again && !again.shown && again.text === '', `${name}: coming back to Kosmos+ later shows no stale team line (control)`, JSON.stringify(again));
-    await page.click('#mk-add');
-    await page.waitForTimeout(250);
-    chk((await fromLine()).text === 'Marketing comes with Kosmos+.', `${name}: Add again shows the line again`);
+    // Settings is on screen now and the marketplace is hidden, so the second arrival is plusLead itself, as Add calls it.
+    await page.evaluate(() => { window.plusLead('Marketing'); });
+    await page.waitForTimeout(150);
+    const second = await fromLine();
+    chk(second && second.shown && second.text === 'Marketing comes with Kosmos+.', `${name}: a second arrival shows the line again`, JSON.stringify(second));
     await page.evaluate(() => { showTab('agents'); showTab('settings'); });
     const tabBack = await fromLine();
     chk(tabBack && tabBack.text === '', `${name}: leaving Settings and coming back shows no stale team line`, JSON.stringify(tabBack));
