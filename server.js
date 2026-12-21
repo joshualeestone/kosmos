@@ -17147,7 +17147,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
         if (!isViaScreen(req, body) || isSiblingRead(req)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
         const a = body && body.approve;
-        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || !ha.ID.test(a.id) || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents) || !a.agents.every((x) => typeof x === 'string')) {
           sendJson(res, 400, { ok: false, because: 'Say which hand-over to approve.' }); return;
         }
         let h;

@@ -111,6 +111,12 @@ test('pending (#11632): a hand-over listed twice the same way is shown once; lis
   for (const other of [{ from_email: 'z@x.test' }, { to_email: 'z@x.test' }, { created_at: 1800000001 }]) {
     assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, ...other }]).send }), { ok: false, because: ha.SAY.notRead }, JSON.stringify(other));
   }
+  // kosmos#11638: an unreadable row naming a listed hand-over is a disagreement too. CONTROL: an unreadable row with an
+  // id that names nothing listed leaves the good row shown.
+  for (const twin of [{ ...ROW, org: 'other' }, { ...ROW, agents: ['a', 'a'] }, { ...ROW, from: ROW.to }]) {
+    assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, twin]).send }), { ok: false, because: ha.SAY.notRead }, JSON.stringify(twin));
+  }
+  assert.deepEqual((await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, id: 'h9', org: 'other' }]).send })).list.map((e) => e.id), ['h1']);
   // Past the 50 shown, too: a contradiction after the cap still means nothing is shown.
   const many = Array.from({ length: 55 }, (_, i) => ({ ...ROW, id: 'h' + (i + 1) }));
   assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([...many, { ...ROW, agents: ['other'] }]).send }), { ok: false, because: ha.SAY.notRead });
