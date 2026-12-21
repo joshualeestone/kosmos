@@ -116,6 +116,22 @@ for (const [label, run] of CLIS) {
     assert.match(r.text, /Give the message on stdin OR as arguments, not both/, r.text);
     assert.equal(said(n).length, 0);
   });
+  /* kosmos#11665: --no-reply beside --file is an FYI with its file; right after --file it is the missing path, not the flag. */
+  test(`${label}: kosmos#11665, --no-reply beside --file sends an FYI with the file, and right after --file it is the path`, async () => {
+    const n = make(label + ' fyi');
+    const pic = put(label + '-fyi.png');
+    const r = await run(['task', 'message', projectId, String(n), '--file', pic, '--no-reply', 'the photo, nothing needed'], token('mara'));
+    assert.equal(r.code, 0, r.text);
+    const row = said(n).at(-1);
+    assert.equal(row.text, 'the photo, nothing needed');
+    assert.equal(row.reply_expected, false, 'not sent as an FYI: ' + JSON.stringify(row));
+    assert.deepEqual((row.attachments || []).map((f) => f.name), [label + '-fyi.png']);
+    const m = make(label + ' fyipath');
+    const r2 = await run(['task', 'message', projectId, String(m), '--file', '--no-reply', 'hello'], token('mara'));
+    assert.equal(r2.code, 2, r2.text);
+    assert.match(r2.text, /--file needs the path of the file to attach, so nothing was sent/, r2.text);
+    assert.equal(said(m).length, 0);
+  });
   test(`${label}: review 4, --stdin right after --file is the missing path, not the flag, so the next word is not attached`, async () => {
     const n = make(label + ' pathless');
     put('hello');

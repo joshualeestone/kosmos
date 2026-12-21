@@ -10755,10 +10755,8 @@ KOSMOS_PIECES
       # notification to the agents assigned to that task. Fold every arg after the
       # number into the text, so an unquoted multi-word message is not word-split away
       # (the same treatment `add` gives its detail).
-      # kosmos#11665: the check above (before the health check) ran in this same call and its shift already took a
-      # leading --no-reply out of "$@", setting KOSMOS_NO_REPLY; so it is kept here, never reset. This line takes one
-      # only if the check did not run first.
-      if [ "${1:-}" = --no-reply ]; then KOSMOS_NO_REPLY=1; shift; fi
+      # kosmos#11665: a leading --no-reply was taken by this verb's check above (before the health check), in this same
+      # call: its shift already removed it from "$@" and set KOSMOS_NO_REPLY, which is kept here, never reset.
       local project num; project="${1:-}"; num="${2:-}"
       shift 2 2>/dev/null || true
       _take_to "Usage: kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] [--file <path> ...] [--stdin] \"<what to say>\"   (up to 2000 characters; with --file the words are optional; --stdin: read it from stdin, so backticks and \$ arrive as written)" "$@"   # kosmos#7408

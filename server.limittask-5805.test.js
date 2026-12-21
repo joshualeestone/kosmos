@@ -47,7 +47,7 @@ const LIMIT_SCREEN = '❯ hello\n'
   + `  ⎿  You've hit your weekly limit · resets ${chicagoDay(Date.now() + 3 * 24 * 3600e3)} at 3pm (America/Chicago)\n`
   + '✻ Sautéed for 0s · done 10:35 PM\n' + RULE + '❯ \n' + RULE + '  casey · Opus 4.8 · 7d 100%\n';
 
-async function sendTask(caseyState, headers, said = 'ship it') {
+async function sendTask(caseyState, headers, said = 'ship it', extra = {}) {
   const board = fleet.install([
     fleet.agent('mara', { state: 'idle' }),
     fleet.agent('casey', caseyState === 'rate_limited' ? { state: 'rate_limited', runner: 'claude', command: 'claude', screen: LIMIT_SCREEN }
@@ -68,7 +68,7 @@ async function sendTask(caseyState, headers, said = 'ship it') {
   tasks.whoOf = () => ['mara', 'casey'];
   try {
     const res = await fetch(base + '/api/project/p5805/task/7/message', {
-      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ text: said }),
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ text: said, ...extra }),
     });
     const text = await res.text();
     const pasted = calls.filter((a) => a[0] === 'set-buffer').map((a) => a[a.length - 1]).join('');
@@ -93,6 +93,20 @@ test('#5805: from the screen, an assignee out of usage is kept and not typed; th
   assert.equal(r.kept.length, 1, 'not kept for casey');
   assert.deepEqual([r.kept[0].kind, r.kept[0].from, r.kept[0].about], ['task', '', 'task 7 in Launch']);
   assert.match(r.kept[0].envelope, /^\[Kosmos task 7 - Launch\] The person said: "ship it"/);
+});
+
+/* kosmos#11665: a --no-reply message kept for an assignee out of usage is kept with the FYI ending, so the line typed after
+   the reset asks for nothing either; the control is the plain message's kept line, which carries the reply command. */
+test('kosmos#11665: a kept line for an FYI ends "FYI, no reply requested"; a plain one keeps the reply command', async () => {
+  const fyi = await sendTask('rate_limited', { 'sec-fetch-site': 'same-origin' }, 'ship it', { reply_expected: false });
+  assert.equal(fyi.code, 200, JSON.stringify(fyi.json));
+  assert.equal(fyi.kept.length, 1, 'not kept for casey');
+  assert.match(fyi.kept[0].envelope, /said: "ship it" - FYI, no reply requested/, fyi.kept[0].envelope);
+  assert.doesNotMatch(fyi.kept[0].envelope, /reply in the task/, fyi.kept[0].envelope);
+  limitqueue.resetForTests(); fs.rmSync(limitqueue.dir(), { recursive: true, force: true });
+  const plain = await sendTask('rate_limited', { 'sec-fetch-site': 'same-origin' });
+  assert.equal(plain.kept.length, 1, 'control: not kept for casey');
+  assert.match(plain.kept[0].envelope, /said: "ship it" - reply in the task: kosmos task message p5805 7/, plain.kept[0].envelope);
 });
 
 test('#5805 CONTROL: an idle assignee is typed into as before, nothing kept', async () => {
