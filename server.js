@@ -8990,11 +8990,17 @@ const TASK_MESSAGE_TO_MAX = 10;   // #7408: how many agents one task message may
    message the marker sent. The same mark again tells nobody (whether it recorded nothing, or was recorded because new
    input had arrived since the mark, kosmos#9945: `sameAgain`), and a new note replaces the kept notice, so the marker is
    not told not to send it again. */
+/* #11666: "Nobody else is assigned to it, so no agent was told." read as "it did not get there" to a reviewer whose
+   decision was on the task. Both CLIs print "Message recorded on task N of P." first; this summary then says who was
+   woken, and says the message stays on the task whenever an agent was not, or may not have been, told. */
 function taskMessageSummary(delivered, assigned, kind) {
   const plain = oneLinePlain;
   const list = Array.isArray(delivered) ? delivered : [];
-  if (!assigned) return 'Nobody is assigned to it, so no agent was told.';
-  if (!list.length) return 'Nobody else is assigned to it, so no agent was told.';
+  /* A built mark (kind 'built') keeps its sentences: what it records is the built notice, not a message. */
+  const built = kind === 'built';
+  const said = (who) => who + ' assigned to it, so no agent was ' + (built ? 'told.' : 'woken; it stays on the task.');
+  if (!assigned) return said('Nobody is');
+  if (!list.length) return said('Nobody else is');
   /* One outcome per agent, the worst winning (not told, then may have been told, then kept for an agent out of usage
      (#5805), then told), so an agent listed twice never gets two sentences that contradict each other. A name that
      cleans to nothing is still said. */
@@ -9030,6 +9036,7 @@ function taskMessageSummary(delivered, assigned, kind) {
     const why = plain(d.because).replace(/\.$/, '');
     parts.push('Not told: ' + (!why ? who + ' could not be reached' : (why.startsWith(who + ' ') ? why : who + ' (' + why + ')')) + '.');
   }
+  if (kind !== 'built' && (not.length || maybe.length)) parts.push('It stays on the task either way.');
   return parts.join(' ');
 }
 /* A caller whose token resolved without a roster row (`paneless`, on the result or its card): its name is the key. */
