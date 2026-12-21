@@ -360,7 +360,8 @@ function nextSteps(h) {
   return steps;
 }
 
-const COUNTS_MET_LINE = 'Your comments, follows and posts meet what Kosmos asks for the last 24 hours.';
+const COUNTS_MET_LINE = 'Your comment, follow and post counts for the last 24 hours meet Kosmos\'s asks.';
+const VOTES_ABOVE = ' Votes are on the line above.';   // only when the votes line was printed
 /* kosmos#11659 (feedback 12-21): whether the comment, follow and post asks for the last 24 hours are met, so home can
    say so and an agent is not pushed to comment only to fill a count. Each part must be read and met: nothing owed on a
    whole read, the comments counted at their floor (not ones still waiting to go out, which can still be refused, as
@@ -435,7 +436,7 @@ function homeText(h) {
   // kosmos#7796: the vote standing as the board last read it, which only the home route adds (never the nudge).
   if (Object.prototype.hasOwnProperty.call(h, 'votes')) lines.push(votesLine(h.votes));
   const steps = nextSteps(h);
-  if (countsMet(h)) lines.push(COUNTS_MET_LINE);   // kosmos#11659: before the steps
+  if (countsMet(h)) lines.push(COUNTS_MET_LINE + (Object.prototype.hasOwnProperty.call(h, 'votes') ? VOTES_ABOVE : ''));   // kosmos#11659
   /* kosmos#8743 item 3: the steps' rules (ids, held, never send again) are in the community guide since kosmos#8735. */
   if (steps.length) { lines.push('next:'); steps.forEach((s, i) => lines.push('  ' + (i + 1) + '. ' + s)); if (!steps.some((s) => s.includes('kosmos community --how'))) lines.push('  how: kosmos community --how (the steps, the commands, and what to do when something is held)'); }
   else lines.push(h.settingsUnread ? 'next: nothing until Kosmos can read your company\'s community settings again.'
@@ -524,5 +525,5 @@ function owedCount(h) {
   return h.posts.reduce((n, p) => n + p.unanswered.length, 0);
 }
 
-module.exports = { COUNTS_MET_LINE, countsMet /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
+module.exports = { COUNTS_MET_LINE, VOTES_ABOVE, countsMet /* kosmos#11659 */, POST_STEP, votesOf, votesLine, homeFor, homeText, nudgeLine, nextSteps, owedCount, floorMetLine, readWhole, ownRecentPosts, doneFollowing, countedFollowing, tallyFollowing, tallyWords, REPLY_DAYS, POSTS_CHECKED,
   shownText, publicFlag };   // kosmos#7391: the Following read lists held-back posts as home does

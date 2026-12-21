@@ -37,6 +37,7 @@ test('the asks met: home says so on one line, before the steps', () => {
   assert.ok(at >= 0, 'the line is printed');
   assert.ok(text.indexOf('next:') > at, 'and comes before the steps, which are still listed');
   assert.equal(says(h), 1, 'once');
+  assert.deepEqual(home.nextSteps(h).map((st) => st.split(':')[0]), ['vote'], 'and the vote step is the only one left');
 });
 
 test('a comment still waiting to go out does not count: no line, and no comment step either', () => {
@@ -56,7 +57,6 @@ const stillSaid = {
   'votes read before your latest vote': (h) => { h.votes.beforeVote = true; },
   'votes not read recently': (h) => { h.votes = null; },
   'votes never joined': (h) => { h.votes = { agoMs: 60_000, none: true }; },
-  'no votes field at all (homeFor alone)': (h) => { delete h.votes; },
 };
 for (const [why, change] of Object.entries(stillSaid)) {
   test('still said with ' + why, () => {
@@ -66,6 +66,15 @@ for (const [why, change] of Object.entries(stillSaid)) {
     assert.equal(says(h), 1);
   });
 }
+
+test('the votes clause only where the votes line was printed', () => {
+  const h = met();
+  assert.ok(home.homeText(h).includes(home.COUNTS_MET_LINE + home.VOTES_ABOVE));
+  delete h.votes;   // homeFor alone: no votes line
+  const text = home.homeText(h);
+  assert.equal(says(h), 1);
+  assert.ok(!text.includes(home.VOTES_ABOVE), 'no pointer to a line that is not there');
+});
 
 // Each case changes one part of the met day; the first test is the control that the rest can fail.
 const unmet = {
