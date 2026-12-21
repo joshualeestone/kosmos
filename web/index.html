@@ -4467,13 +4467,12 @@ body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, 
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
   #fedinv-email, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
-  input[id$="-key"], input[type="password"]) {
+  input[id$="-key"], input[type="password"], input[type="email"]) {
   -webkit-text-security: disc; filter: blur(6px); }
 .presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
-  background: #b4441f; color: #fff; margin-right: 8px; align-self: center; }
+  background: #b4441f; color: #fff; margin-right: 8px; align-self: center; position: relative; }
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* A finger's 44px: the mark is 27px tall, so its press area reaches past it (the #5206 way). */
-.presenting-mark { position: relative; }
 .presenting-mark::after { content: ''; position: absolute; inset: -9px -2px; }
 /* 🛑 A SWITCH HAS THREE STATES AND ONLY TWO OF THEM ARE POSITIONS. On, off,
    and NOT YET READ -- and every switch on this screen was born in the OFF
@@ -107914,16 +107913,18 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
      kept and put back when it goes off. Places a person types into are never rewritten.
    - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
      pattern knows, drawn as dots and blurred.
-   - reads give the real text: while it is on, textContent, innerHTML, outerHTML, cloneNode and getAttribute return the real text
-     (built from the kept originals, never by writing to the page). The board's "redraw only if it changed" guards
+   - reads give the real text: while it is on, textContent, innerHTML, outerHTML, cloneNode, getAttribute and the
+     title, placeholder and ariaLabel properties return the real text
+     (built from the kept originals, never by writing to the page; a copy runs no constructor here, as the board defines
+   no custom elements). The board's "redraw only if it changed" guards
      compare against what they wrote; a masked read would redraw them every poll (a select would lose its choice, a
      list its focus), and a copy or a build on masked text would stay masked after Presenting went off.
    What it does NOT catch, said by the help line ("It may not catch everything"): a key or a code outside the CSS list
    (an agent printing one in a chat has no shape to find); an email or a dollar figure split across elements (the
    name in <b>pat</b>@example.com stays, only its @example.com goes; a "$" in its own element leaves the digits); other
    currencies (12 EUR, a pound sign); an email in an input's value outside the CSS list; the window title. Selecting
-   text on screen and copying it copies what is shown, masked; the .title and .placeholder properties read masked (the
-   page reads attributes with getAttribute). Code in a chat can lose words too: "@app.route" shows as "@***", "$1" as
+   text on screen and copying it copies what is shown, masked; a mailto: link's address in the browser's status line on
+   hover (the Mac app has none). Code in a chat can lose words too: "@app.route" shows as "@***", "$1" as
    "$**" (on screen only). A future observer that rewrites a masked attribute from its own data would fight the mask:
    none on the page does today (their attribute filters are hidden, class, style, disabled and data-theme).
    Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off (the Mac app makes a fresh web view each
@@ -107936,7 +107937,7 @@ function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
   return s
-    .replace(/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, (m) => m[0] + '***@***')
+    .replace(/[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, (m) => m[0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text).
     .replace(/(^|[^A-Za-z0-9._%+*-])@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}/g, '$1@***')
     .replace(/\$\s?\d[\d,]{0,24}(?:\.\d{1,12})?/g, '$**');
@@ -108026,7 +108027,20 @@ function presentingWrap(on) {
     const html = Object.getOwnPropertyDescriptor(E, 'innerHTML'), outer = Object.getOwnPropertyDescriptor(E, 'outerHTML');
     const text = Object.getOwnPropertyDescriptor(N, 'textContent'), clone = N.cloneNode, getAttr = E.getAttribute;
     if (!html || !html.get || !outer || !outer.get || !text || !text.get || typeof clone !== 'function' || typeof getAttr !== 'function') return;   // masked reads, as before
-    PRESENTING_NATIVE = { html, outer, text, clone, getAttr };
+    // The reflected properties a writer may save and write back (restTitle = el.title; roomSearch.placeholder).
+    const props = [];
+    for (const [proto, prop, attr] of [[HTMLElement.prototype, 'title', 'title'], [HTMLInputElement.prototype, 'placeholder', 'placeholder'],
+      [HTMLTextAreaElement.prototype, 'placeholder', 'placeholder'], [Element.prototype, 'ariaLabel', 'aria-label']]) {
+      const d = Object.getOwnPropertyDescriptor(proto, prop);
+      if (!d || !d.get || !d.configurable) continue;
+      props.push([proto, prop, d]);
+      Object.defineProperty(proto, prop, { ...d, get() {
+        const v = d.get.call(this);
+        const rec = PRESENTING_ATTR.get(this);
+        return rec && rec[attr] && v === rec[attr][1] ? rec[attr][0] : v;
+      } });
+    }
+    PRESENTING_NATIVE = { html, outer, text, clone, getAttr, props };
     Object.defineProperty(E, 'innerHTML', { ...html, get() { return presentingHas(this) ? html.get.call(presentingRealCopy(this, true)) : html.get.call(this); } });
     Object.defineProperty(E, 'outerHTML', { ...outer, get() { return presentingHas(this) ? outer.get.call(presentingRealCopy(this, true)) : outer.get.call(this); } });
     Object.defineProperty(N, 'textContent', { ...text, get() {
@@ -108052,6 +108066,7 @@ function presentingWrap(on) {
     Object.defineProperty(N, 'textContent', PRESENTING_NATIVE.text);
     N.cloneNode = PRESENTING_NATIVE.clone;
     E.getAttribute = PRESENTING_NATIVE.getAttr;
+    for (const [proto, prop, d] of PRESENTING_NATIVE.props) Object.defineProperty(proto, prop, d);
     PRESENTING_NATIVE = null;
   }
 }
@@ -108075,11 +108090,13 @@ function presentingSet(on) {
   try { if (PRESENTING_ON) sessionStorage.setItem(PRESENTING_KEY, '1'); else sessionStorage.removeItem(PRESENTING_KEY); } catch { /* no storage: on until reload */ }
   if (PRESENTING_ON && !PRESENTING_WATCH && typeof MutationObserver === 'function') {
     PRESENTING_WATCH = new MutationObserver((recs) => {
+      let removed = false;
       for (const r of recs) {
         if (r.type === 'characterData') presentingText(r.target);
         else if (r.type === 'attributes') presentingAttr(r.target, r.attributeName);
-        else for (const n of r.addedNodes) presentingWalk(n);
+        else { for (const n of r.addedNodes) presentingWalk(n); if (r.removedNodes.length) removed = true; }
       }
+      if (!removed) return;
       /* A node gone from the page gets its real text back and is forgotten: if the board keeps it and puts it back
          later, it comes back real and is masked again then, and nothing stays masked after Presenting goes off. */
       for (const [n, pair] of PRESENTING_TEXT) if (!n.isConnected) { presentingRestoreText(n, pair); PRESENTING_TEXT.delete(n); }

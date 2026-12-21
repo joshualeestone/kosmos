@@ -49,7 +49,8 @@ function addProbe() {
     + '<div data-pz="edit" contenteditable="true">write to lee@example.net</div>'
     + '<input class="tk-inp" type="text" readonly id="pjs-hook-url" value="https://hook.example.com/s3cr3t">'
     + '<div data-pz="guarded"><button type="button" data-pz="gbtn">Move to pat@example.com</button></div>'
-    + '<input data-pz="ph" placeholder="like jo@example.com">';
+    + '<input data-pz="ph" placeholder="like jo@example.com">'
+    + '<input data-pz="mail" type="email" value="ops@example.com">';
   document.body.appendChild(box);
 }
 function read() {
@@ -65,6 +66,7 @@ function read() {
     blur: getComputedStyle(q('key')).filter,
     hook: getComputedStyle(document.getElementById('pjs-hook-url')).filter,
     dots: getComputedStyle(q('key')).webkitTextSecurity,
+    mail: getComputedStyle(q('mail')).filter,
     ph: q('ph').attributes.placeholder.value,
     mark: !document.getElementById('presenting-mark').hidden,
     on: document.body.classList.contains('presenting'),
@@ -95,6 +97,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(on.money === 'about $** at API prices' && on.aria === 'about $** at API prices', tag + ' a dollar figure leaves the text and the aria-label', JSON.stringify(on));
     say(/blur/.test(on.blur) && /blur/.test(on.hook) && on.dots === 'disc', tag + ' a key place and a secret link are drawn as dots and blurred', on.blur + ' ' + on.hook + ' ' + on.dots);
     say(on.ph === 'like j***@***', tag + ' a placeholder is masked', on.ph);
+    say(/blur/.test(on.mail), tag + ' an email field is blurred', on.mail);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));
@@ -142,6 +145,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const copy = t0.cloneNode(true);
       // A label saved while it is on, to be written back later (the board's armLabel and dlAria do this).
       const savedTitle = t0.getAttribute('title');
+      const props = [t0.title, document.querySelector('[data-pz="ph"]').placeholder, document.querySelector('[data-pz="money"]').ariaLabel];
       const outer = t0.outerHTML;
       // Taken off the page and put back.
       const kept = box.querySelector('[data-pz="money"]');
@@ -168,14 +172,18 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       const sample = rows[7].firstChild.data;
       many.remove();
       await new Promise((r) => setTimeout(r, 0));
-      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle };
+      return { calls, copy: copy.firstChild.data, outer, away, back, ms: Math.round(ms), sample, msHtml: Math.round(msHtml), realHtml, savedTitle, props };
     });
     say(more.calls === 0, tag + ' reading the real text writes nothing to the page (another observer sees no change)', String(more.calls));
     say(more.copy === 'Runs on Home (sam@example.com)' && /sam@example\.com/.test(more.outer), tag + ' cloneNode and outerHTML give the real text', JSON.stringify([more.copy, more.outer]));
     say(more.away === 'about $12.40 at API prices today' && more.back === 'about $** at API prices today', tag + ' a masked node taken off the page is real again, and masked when put back', JSON.stringify([more.away, more.back]));
-    say(more.sample === 'row 7 paid $** by u***@***' && more.ms < 2000, tag + ' 3000 masked rows, 5000 reads stay quick', more.ms + 'ms ' + more.sample);
-    say(more.realHtml && more.msHtml < 8000, tag + ' 200 innerHTML reads of the 3000-row list give the real text and stay quick', more.msHtml + 'ms');
+    say(more.sample === 'row 7 paid $** by u***@***' && more.ms < 500, tag + ' 3000 masked rows, 5000 reads stay quick', more.ms + 'ms ' + more.sample);
+    console.log('      ' + tag + ' timings: 5000 textContent ' + more.ms + 'ms, 200 innerHTML of 3000 rows ' + more.msHtml + 'ms');
+    say(more.realHtml && more.msHtml < 3000, tag + ' 200 innerHTML reads of the 3000-row list give the real text and stay quick', more.msHtml + 'ms');
     say(more.savedTitle === 'signed in as pat@example.com', tag + ' getAttribute gives the real label', more.savedTitle);
+    say(more.props[0] === 'signed in as pat@example.com' && more.props[1] === 'like jo@example.com'
+      && (more.props[2] === undefined || more.props[2] === 'about $12.40 at API prices'),
+      tag + ' the title, placeholder and ariaLabel properties give the real value', JSON.stringify(more.props));
     const body = await page.evaluate(() => document.body.innerText);
     say(!/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}/.test(body.replace('write to lee@example.net', '')) && !/\$\s?\d/.test(body),
       tag + ' no email or dollar figure left in the page text (innerText), outside the field being typed in');
@@ -198,7 +206,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const off = await page.evaluate(read);
     say(!off.on && !off.mark && off.email === 'Runs on Work (pat@example.com)' && off.title === 'signed in as pat@example.com'
       && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none'
-      && off.ph === 'like jo@example.com',
+      && off.ph === 'like jo@example.com' && off.mail === 'none',
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));
