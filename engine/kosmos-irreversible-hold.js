@@ -28,8 +28,9 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
    - a backslash at the end of a line joins it to the next (a long `vercel deploy \` on two lines is one command);
    - heredoc bodies (from the line after <<WORD to the closing WORD, each in turn) are taken out: they are a file's or
      a message's text. A here-string (<<<), and << inside quotes, a comment or ((...)), is not a heredoc;
-   - a script given to sh/bash/zsh -c, and the bodies of $(...), `...`, <(...) and >(...) outside single quotes, are
-     added as commands of their own, since the shell runs them;
+   - a heredoc fed to a shell (bash <<'EOF') keeps its body, which is a script;
+   - a script given to sh/bash/zsh -c or eval, and the bodies of $(...), `...`, <(...) and >(...) outside single quotes,
+     are added as commands of their own, read the same way, up to MAX_DEPTH levels deep;
    - inside quoted text ('...' and "...") the quote marks and every separator go, so the quoted words stay in the piece
      they belong to (a commit message that mentions a listed command is part of the git commit, not a command);
    - redirects (2>&1, >&2, &>file, > file, < file) are taken out, so `git push 2>&1` is still a bare push.
@@ -43,18 +44,27 @@ function heredocWords(line) {
   return [...visible.matchAll(/(?<!<)<<(?!<)-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/g)].map((m) => m[1]);
 }
 
-/* A shell given a script with -c (sh -c, bash -lc, zsh -ec): the script's own text, separators and all, so it is split
-   into commands as the shell will split it. */
-const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
+/* A shell given a script with -c (sh -c, bash -lc, zsh -ec), or eval given a quoted string: the script's own text,
+   separators and all, so it is split into commands as the shell will split it. */
+const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:(?:sh|bash|zsh|dash)\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c[A-Za-z]*|eval)\s+('([^']*)'|"((?:[^"\\]|\\.)*)")/g;
+// A line that feeds a heredoc to a shell (bash <<'EOF', sh -s <<EOF): its body is a script, not text.
+const SHELL_HEREDOC = /(?:^|[\s;&|(])(?:\S*\/)?(?:sh|bash|zsh|dash)(?:\s+-[A-Za-z]+)*\s*<<(?!<)/;
+const MAX_DEPTH = 4;   // scripts inside scripts are read this many levels deep
 
-function commandText(command) {
+function commandText(command, depth = 0) {
   const lines = String(command).replace(/\\\r?\n/g, ' ').split(/\r?\n/);
   const kept = [];
   const until = [];
+  let script = false;
   for (const line of lines) {
-    if (until.length) { if (line.trim() === until[0]) until.shift(); continue; }
+    if (until.length) {
+      if (line.trim() === until[0]) { until.shift(); if (!until.length) script = false; continue; }
+      if (script) kept.push(line);
+      continue;
+    }
     kept.push(line);
-    until.push(...heredocWords(line));
+    const words = heredocWords(line);
+    if (words.length) { until.push(...words); script = SHELL_HEREDOC.test(line); }
   }
   let text = kept.join('\n');
   const inner = [];
@@ -64,10 +74,11 @@ function commandText(command) {
   for (const re of [/\$\(([^()]*)\)/g, /`([^`]*)`/g, /[<>]\(([^()]*)\)/g]) {
     for (const m of unquoted.matchAll(re)) inner.push(m[1]);
   }
-  text = text + (inner.length ? '\n' + inner.join('\n') : '');
-  return text
+  const own = text
     .replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.slice(1, -1).replace(/[;&|<>\n()`$]/g, ' '))
     .replace(/(?:(?<![^\s])\d+)?(?:>&\d+|&>>?\s*[^\s;&|<>()]+|>>?(?!\()\s*[^\s;&|<>()]+|<(?![(<])\s*[^\s;&|<>()]+)/g, ' ');
+  const nested = depth < MAX_DEPTH ? inner.map((s) => commandText(s, depth + 1)) : [];
+  return [own, ...nested].join('\n');
 }
 
 /* The commands in one shell line: split on && || ; | & and newlines, after commandText. */
@@ -108,6 +119,8 @@ function words(piece) {
       while (w.length && w[0].startsWith('-')) { const o = w.shift(); if (o === '-p' || o === '--package') w.shift(); }
       continue;
     }
+    if (w[0] === 'command' && (w[1] === '-v' || w[1] === '-V')) return [];   // a lookup, not a run
+    if (w[0] === 'eval') { w.shift(); continue; }
     const wrap = WRAPPERS[w[0].replace(/^.*\//, '')];
     if (wrap) {
       w.shift();
@@ -117,7 +130,7 @@ function words(piece) {
     }
     break;
   }
-  if (w.length) w[0] = w[0].replace(/^.*\//, '');
+  if (w.length) w[0] = w[0].replace(/^.*\//, '').replace(/^\\/, '');   // \git skips an alias and is still git
   return w;
 }
 
@@ -165,18 +178,25 @@ function pushIsHeld(rest, dir, d) {
 }
 
 const VERCEL_VALUE_OPTS = ['--token', '-t', '--scope', '-S', '--cwd', '-A', '--local-config', '-Q', '--global-config', '--team', '-T'];
+// vercel verbs that take --prod and publish nothing (build prepares output locally; the deploy after it is held).
+const VERCEL_LOCAL = new Set(['build', 'ls', 'list', 'inspect', 'logs', 'env', 'pull', 'dev']);
 function vercelHeld(args) {
+  if (VERCEL_LOCAL.has(positional(args, VERCEL_VALUE_OPTS)[0])) return false;
   if (args.some((a, i) => a === '--prod' || a === '--prod=true' || a === '--target=production' || (a === '--target' && args[i + 1] === 'production'))) return true;
   const pos = positional(args, VERCEL_VALUE_OPTS);
   return pos[0] === 'promote' || pos[0] === 'rollback' || (pos[0] === 'alias' && pos[1] === 'set');
 }
 
 const PUBLISH_VERBS = new Set(['publish', 'unpublish']);
+// npm, yarn and pnpm verbs that only name a word (a script, a help page, a field) and publish nothing.
+const READ_VERBS = new Set(['run', 'run-script', 'help', 'view', 'info', 'show', 'docs', 'search', 'why']);
+/* Held when publish or unpublish is a plain word anywhere: a global option's value before it (--registry <url>,
+   --otp <code>) cannot hide the verb. Not held for --dry-run, or under a verb that only names the word. */
 function packageHeld(p, args) {
   if (args.includes('--dry-run')) return false;
   const pos = positional(args, ['-w', '--workspace', '--filter', '-F', '-C', '--dir', '--prefix']);
-  if (p === 'yarn' && pos[0] === 'npm') return PUBLISH_VERBS.has(pos[1]);   // yarn 2+: yarn npm publish
-  return PUBLISH_VERBS.has(pos[0]);
+  if (READ_VERBS.has(pos[0])) return false;
+  return pos.some((a) => PUBLISH_VERBS.has(a));
 }
 
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
@@ -198,7 +218,8 @@ function heldBecause(command, cwd, deps = {}) {
         else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, require('node:os').homedir()));
       } else if (p === 'git') {
         const g = gitVerb(w);
-        const dir = g.dir ? (g.dir.startsWith('/') ? g.dir : (here === null ? null : path.resolve(here, g.dir))) : here;
+        const gdir = g.dir ? g.dir.replace(/^~(?=$|\/)/, require('node:os').homedir()) : null;
+        const dir = gdir ? (gdir.startsWith('/') ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir))) : here;
         if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
         if (w[1] === 'pr' && w[2] === 'merge') return 'merging a pull request';

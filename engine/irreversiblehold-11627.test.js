@@ -90,6 +90,16 @@ test('#11627 the listed acts are held', () => {
     'pnpm --filter @scope/pkg publish',
     'npm -w pkg publish',
     'cat <<A <<B\nx\nA\ny\nB\nnpm publish',
+    '\\git push origin main',
+    '\\npm publish',
+    "bash <<'EOF'\ncd pkg\nnpm publish\nEOF",
+    'sh -s <<EOF\ngit push origin main\nEOF',
+    "bash -c 'x=$(npm publish)'",
+    `bash -c "bash -c 'npm publish'"`,
+    'eval "git push origin main"',
+    'eval npm publish',
+    'npm --registry https://r.example publish',
+    'npm --otp 123456 publish',
   ];
   for (const c of held) assert.ok(hold.heldBecause(c, '/tmp', d), 'not held: ' + c);
 });
@@ -128,6 +138,11 @@ test('#11627 near misses are not held', () => {
     "echo '$(git push origin main)'",
     'cat <<A <<B\nnpm publish\nA\ngit push origin main\nB',
     "sh -c 'npm test; npm run build'",
+    'command -v mail',
+    'command -V sendmail',
+    'vercel build --prod',
+    'vercel ls --prod',
+    "cat <<'EOF' > notes.md\nnpm publish\nEOF",
   ];
   for (const c of free) assert.equal(hold.heldBecause(c, '/tmp', d), null, 'held: ' + c);
 });
@@ -149,6 +164,8 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   seen = 'untouched';
   assert.equal(hold.heldBecause('cd $REPO && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } }), null, 'a folder named by a variable was guessed at');
   assert.equal(seen, 'untouched', 'git was asked about an unknown folder');
+  hold.heldBecause('git -C ~/site push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  assert.equal(seen, path.join(os.homedir(), 'site'), 'git -C ~ was not expanded');
   let dir = null;
   hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
