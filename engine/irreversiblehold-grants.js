@@ -68,7 +68,9 @@ function prune(dir, now) {
     const p = path.join(dir, n);
     if (/\.taken-/.test(n)) { try { if (fs.statSync(p).mtimeMs < now - TTL_MS) fs.unlinkSync(p); } catch { /* gone */ } continue; }
     if (!/^[0-9a-f]{64}\.json$/.test(n)) continue;
-    try { const v = JSON.parse(fs.readFileSync(p, 'utf8')); if (!(v && v.until > now)) fs.unlinkSync(p); } catch { /* left */ }
+    let v = null;
+    try { v = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { v = null; }   // unreadable counts as run out
+    if (!(v && v.until > now)) { try { fs.unlinkSync(p); } catch { /* gone */ } }
   }
 }
 
@@ -115,13 +117,13 @@ function noteHeld(agent, command, opts = {}) {
   if (typeof agent !== 'string' || !keyOf(agent) || typeof command !== 'string' || !sameForm(command) || command.length > MAX_COMMAND) return;
   try {
     const older = heldFiles(dir, agent);
-    /* The same command held again (an agent retrying before the person answers) keeps its first time, so the box
-       stays beside the question that came from it. */
+    /* The same command held again (an agent retrying before the person answers) keeps its first time and records the
+       latest, so a question asked after either one gets the box. */
     const same = older[0] && readHeldFile(older[0].file);
-    if (same && same.command === sameForm(command) && same.at > now - HELD_TTL_MS) return;
+    const first = same && same.command === sameForm(command) && same.at > now - HELD_TTL_MS ? same.at : now;
     fs.mkdirSync(dir, { recursive: true });
     const name = keyOf(agent) + '-' + Math.max(0, Math.floor(now)) + '-' + crypto.randomBytes(6).toString('hex') + '.json';
-    store.saveFlushed(path.join(dir, name), JSON.stringify({ command: sameForm(command), at: now }) + '\n');
+    store.saveFlushed(path.join(dir, name), JSON.stringify({ command: sameForm(command), at: first, last: now }) + '\n');
     older.forEach((o) => drop(o.file));   // only the files read before this one was written
   } catch { /* the board just shows no Allow once */ }
 }
@@ -144,7 +146,7 @@ function heldFor(agent, opts = {}) {
   const files = heldFiles(dir, agent);
   for (const o of files.slice(1)) drop(o.file);   // older holds a crashed write left behind
   const h = files[0] && readHeldFile(files[0].file);
-  if (h && h.at > now - HELD_TTL_MS) return { command: h.command, at: h.at };
+  if (h && h.at > now - HELD_TTL_MS) return { command: h.command, at: h.at, last: Number.isFinite(h.last) ? h.last : h.at };
   if (files[0]) drop(files[0].file);
   return null;
 }
@@ -152,12 +154,13 @@ function heldFor(agent, opts = {}) {
 const BESIDE_BEFORE_MS = 10 * 60 * 1000;
 const BESIDE_AFTER_MS = 60 * 1000;
 /** The held command for `agent` only when `askedAt` (when the question it is asking began) is at most
-    BESIDE_BEFORE_MS after the hold, or a minute before it for clock skew; no `askedAt`, no command. */
+    BESIDE_BEFORE_MS after the latest hold of it, and not before the first (a minute's skew allowed); no `askedAt`,
+    no command. */
 function heldBeside(agent, askedAt, opts = {}) {
   const asked = typeof askedAt === 'string' ? Date.parse(askedAt) : NaN;
   if (!Number.isFinite(asked)) return null;
   const h = heldFor(agent, opts);
-  return h && asked >= h.at - BESIDE_AFTER_MS && asked <= h.at + BESIDE_BEFORE_MS ? h : null;
+  return h && asked >= h.at - BESIDE_AFTER_MS && asked <= h.last + BESIDE_BEFORE_MS ? { command: h.command, at: h.at } : null;
 }
 
 module.exports = { grant, take, noteHeld, heldFor, heldBeside, clearHeld, sameForm, DIR, HELD_DIR, TTL_MS, HELD_TTL_MS };

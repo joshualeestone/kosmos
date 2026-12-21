@@ -80,3 +80,10 @@ by accident; it is not a lock against one setting out to get round the hold.
   the exact text), so Allow once is not offered there.
 - **For a minute after an answer, the receipt ("You answered X.") is shown** even if the agent asks something new in
   that minute; a new hold replaces it at once.
+- **Telling the agent is a second request from the page.** If the page closes between the answer and that message,
+  the grant (or the refusal) stands and the agent is not told; while the page is open the line says so. Nothing on
+  the server records a refusal: an agent that runs the command again is simply held again.
+- **The route does not check that the agent is still asking**, only that the command is the one held now (30 minutes
+  at most). The box itself shows only while it asks; a grant minted from a stale tab is still exact, one use and 10
+  minutes.
+

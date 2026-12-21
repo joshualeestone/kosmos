@@ -92,7 +92,7 @@ test('#11627 a held command is remembered for that agent for half an hour, newes
   const heldDir = file();
   grants.noteHeld('Leo', 'npm publish', { heldDir, now: 0 });
   grants.noteHeld('Leo', PUSH, { heldDir, now: 1000 });
-  assert.deepEqual(grants.heldFor('Leo', { heldDir, now: 2000 }), { command: PUSH, at: 1000 });
+  assert.deepEqual(grants.heldFor('Leo', { heldDir, now: 2000 }), { command: PUSH, at: 1000, last: 1000 });
   assert.equal(grants.heldFor('Mona', { heldDir, now: 2000 }), null);
   assert.equal(grants.heldFor('Leo', { heldDir, now: 1000 + grants.HELD_TTL_MS + 1 }), null, 'an old hold still showed');
   assert.equal(grants.heldFor('__proto__', { heldDir, now: 2000 }), null);
@@ -181,6 +181,16 @@ test('#11627 the same command held again keeps its first time', () => {
   grants.noteHeld('Leo', PUSH, { heldDir, now: 1000 });
   grants.noteHeld('Leo', PUSH, { heldDir, now: 90000 });
   assert.equal(grants.heldFor('Leo', { heldDir, now: 100000 }).at, 1000, 'a retry moved the hold time');
+  assert.equal(grants.heldBeside('Leo', new Date(90000 + 5 * 60 * 1000).toISOString(), { heldDir, now: 100000 }).command, PUSH, 'a question after the retry got no box');
   grants.noteHeld('Leo', 'npm publish', { heldDir, now: 95000 });
   assert.equal(grants.heldFor('Leo', { heldDir, now: 100000 }).at, 95000, 'CONTROL: another command is a new hold');
+});
+
+test('#11627 an unreadable grant file is removed, not kept forever', () => {
+  const f = file();
+  fs.mkdirSync(f, { recursive: true });
+  fs.writeFileSync(path.join(f, 'a'.repeat(64) + '.json'), 'not json');
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  assert.ok(!fs.readdirSync(f).includes('a'.repeat(64) + '.json'), 'the unreadable grant file stayed');
+  assert.equal(fs.readdirSync(f).length, 1, 'CONTROL: the new grant is there');
 });
