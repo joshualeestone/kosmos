@@ -57,11 +57,12 @@ const ENV_SCRIPT = 'KOSMOS_PERMISSION_ALLOW_SCRIPT';
 /* kosmos#11627 slice 1: is the hold on? opts.hold (a boolean) for tests; otherwise the switch's file. */
 function holdOn(o) {
   if (typeof o.hold === 'boolean') return o.hold;
-  try { return require('./irreversiblehold-setting').read().on === true; } catch { return true; }
+  // A switch module that cannot load is a broken install: no hold, as a broken hook must never block more than none.
+  try { return require('./irreversiblehold-setting').read().on === true; } catch { return false; }
 }
 
 /** The file's text: one PermissionRequest hook and the two env names above, plus (kosmos#11627) one PreToolUse hook on
- * Bash while the hold is on. No permission rules, no other settings. */
+ * the shell tools while the hold is on. No permission rules, no other settings. */
 function settingsText(opts) {
   const entry = hookEntry(opts);
   if (!entry) return null;
@@ -70,7 +71,7 @@ function settingsText(opts) {
   const hooks = { PermissionRequest: [entry] };
   if (holdOn(o)) {
     const hold = hookEntry({ ...o, script: o.holdScript || HOLD_SCRIPT });
-    if (hold) hooks.PreToolUse = [{ ...hold, matcher: 'Bash' }];
+    if (hold) hooks.PreToolUse = [{ ...hold, matcher: '^(Bash|PowerShell)$' }];
   }
   return JSON.stringify({ env, hooks }, null, 2) + '\n';
 }

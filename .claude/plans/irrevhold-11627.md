@@ -22,13 +22,18 @@ and check the settings file carries the hook only when the switch is on.
   silently lift). A missing file reads off (never configured).
 - settingsText reads the switch, so both writers (ensureSettings and agentchat.launchFor) carry the hook with no change
   of their own. Agents pick up a change at their next start, as with every key in that file.
-- The list, by the command's first words after splitting on && || ; | and newlines, skipping leading NAME=value and
-  sudo: git push naming main/master (or bare, when the checkout is on main/master); gh pr merge; gh release create;
-  npm/yarn/pnpm publish; vercel with --prod; sendmail, mail, mailx, mutt, msmtp; stripe with a writing verb.
+- The list, by the command's first words after taking out heredoc bodies and redirects and neutralizing separators inside quotes and splitting on
+  && || ; | & and newlines, skipping subshell marks, NAME=value and wrappers (sudo, env, time, nice, nohup and their
+  options): git push reaching main/master (a refspec naming it; bare, HEAD or @ on a main/master checkout, following an
+  earlier cd in the same line; --all, --mirror); gh pr merge; gh release create;
+  npm/yarn/pnpm publish; vercel with --prod or --target production, or vercel promote; sendmail, mail, mailx, mutt, msmtp; stripe with a writing verb.
 - The hook always exits 0 and answers nothing for anything it cannot read: a broken hook must not block more than none.
 
 ## Residuals, stated
 - A list stands in for a class: a script that pushes (bash publish.sh) passes. Slice 1 catches the direct command.
-- Text matching: a command spelled to hide its verb (a variable, an alias) passes.
+- Text matching: a command spelled to hide its verb (a variable, an alias) passes, and so does one run inside quotes
+  (sh -c "npm publish"), because separators inside quotes are neutralized so a message that mentions a listed command
+  stays part of the command it belongs to and is not held.
+- Matched on the Bash and PowerShell tools by the same POSIX-shaped words.
 - Claude agents only; other providers until their hooks are wired.
 - No UI in this slice: the switch is a file. Slice 2 adds the switch, Allow once, and the default.
