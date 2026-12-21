@@ -229,8 +229,9 @@ const USAGE = {
     '  kosmos agent teams [<word>]                     list the ready-made teams and modules this Kosmos offers, or those matching <word>',
     '  kosmos agent --how                              how to write a role of your own, when none on the list fits',
     '  kosmos agent role-draft [--to <file>]           the default text to write a new role from (into <file>)',
-    '  kosmos agent instructions-add "<name>" --from <file>',
+    '  kosmos agent instructions-add "<name>" --from <file> [--rule] [--more]',
     '                                                  propose an addition to an agent\'s instructions; the person applies it',
+    '                                                  (--rule: rules it always keeps, even if asked not to; --more: add to your own waiting one)',
     '  kosmos agent move "<name>" "<account>" [--yes]  move an agent to another Claude account, after a confirm',
     '                                                  (<account>: its name as kosmos accounts shows it, or main;',
     '                                                  with --yes, a move that would lose skills or hooks also needs --accept-loss;',
@@ -4377,21 +4378,27 @@ async function agentTeams(ctx, args) {
 /* kosmos#5293, as install/kosmos: only PROPOSES an addition to <name>'s instructions. The board holds it, named by
    this agent's token (never a name typed here), and the person applies or dismisses it on <name>'s page. */
 async function agentInstructionsAdd(ctx, args) {
-  const usage = 'Usage: kosmos agent instructions-add "<name>" --from <file>   (the text to add, in a file)';
+  const usage = 'Usage: kosmos agent instructions-add "<name>" --from <file> [--rule] [--more]   (the text to add, in a file)';
   const name = args[0];
   if (!name || args[1] !== '--from' || !args[2]) { ctx.err(usage); return 2; }
-  if (tooManyWords(ctx, 'agent instructions-add', 3, usage, args)) return 2;
+  /* kosmos#11645: --rule and --more, after the file, as install/kosmos. */
+  const rest = args.slice(3);
+  const rule = rest.includes('--rule');
+  const more = rest.includes('--more');
+  const words = args.slice(0, 3).concat(rest.filter((w) => w !== '--rule' && w !== '--more'));
+  if (tooManyWords(ctx, 'agent instructions-add', 3, usage, words)) return 2;
   let text;
   try { text = ctx.readFile(args[2]); } catch (_) { ctx.err('We could not read ' + args[2] + '. Write the addition to a file first.'); return 2; }
-  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '' });
+  const r = await ctx.call('POST', '/api/agent/' + encodeURIComponent(name) + '/instruction-add', { text, from_pane: '', rule, more });
   if (!r.reached) return ctx.unreachable('hold that addition');
   const j = r.json || {};
+  if (j.ok === true && j.joined === true) { ctx.out('Added to the addition already waiting for ' + name + '. The person applies it all at once on ' + name + '\'s page; nothing changes until they do.'); return 0; }
   if (j.ok === true) { ctx.out('Held. The person applies it on ' + name + '\'s page in Kosmos; nothing changes until they do. Tell them it is waiting there.'); return 0; }
   if (j.code === 'pending') {
     const p = j.pending || {};
     const d = p.askedAt ? new Date(p.askedAt) : null;
     const when = d && !isNaN(d) ? ' on ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first.');
+    ctx.err('Not sent: ' + name + ' already has an addition waiting, asked by ' + (p.askedBy || 'another agent') + when + '. The person can apply or dismiss it on ' + name + '\'s page first; if you asked for it, --more adds to it.');
     return 1;
   }
   const why = clause(j.because || j.error || '') || 'it did not say why';

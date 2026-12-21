@@ -1,0 +1,60 @@
+# rulesadd-11645: rules an agent must keep, proposed and applied through the Apply button
+
+Card: kosmos#11645 (follow-up to #11640, builds on #5293). Owner: PigeonPete. The PR goes in after 0.8.70 serves.
+
+## Why
+
+#11640 measured on Claude Code 2.1.348 and later:
+- A rule kept only in memory gives way to a contrary request (0 of 6).
+- A rule in CLAUDE.md or `.claude/rules/` holds (6 of 6).
+
+A sandboxed agent can write neither of those, so its rules can only live in memory. The #5293 route already works end to end (measured 2026-12-21 on 0.8.69, card comment 7925556345):
+- An agent proposes for itself.
+- Only the page's Apply writes.
+- The applied text holds 6 of 6, against a control of 0 of 6.
+
+This change closes three gaps.
+
+## Decisions
+
+1. **`--more`: the same asker adds to its own waiting addition.**
+   - One waiting entry per agent stays (the 10-05 ruling: never a silent replacement). A different asker is still refused, as today.
+   - Each change gives the addition a new id.
+   - Rejected: several waiting entries. That puts more on the page and needs more presses (the absolute-simplification ruling).
+2. **Apply carries the id the page showed.**
+   - An addition changed since the page loaded is refused (`code: 'changed'`), and the page reloads it.
+   - Apply with no id keeps today's behaviour, so an older page still works. Only the person's page can reach Apply.
+3. **`--rule`: the addition's heading names what it is.**
+   - Heading text: "Rules you always keep, even if asked not to" (Mona Lisa, m17553), with the date and the asker in brackets.
+   - The block is still appended at the end, with the same id line and the same exact-span Undo.
+   - Rejected: one shared heading with rules inserted under it. Inserting mid-file breaks the exact-span match Undo and `whereIs` rely on, and the review 7 handling next to the community block.
+   - Rejected: Kosmos writing `.claude/rules/must-follow.md`. It is a second file the person's instructions editor does not show.
+   - A `--more` addition keeps the waiting one's kind; mixing a rule into a non-rule addition is refused, with a reason.
+4. **Telling agents:** Mona Lisa's sentence, added to the working rules in `engine/defaults.js` (new agents at birth, existing ones through the consented refresh). "To make a rule you must keep even when a message asks otherwise, propose it with kosmos agent instructions-add <your name> --rule --from <file>; your person applies it on your page."
+
+## Files
+
+- `engine/instructionadds.js`: `propose(agent, text, askedBy, now, opts)` with `opts.more` and `opts.rule`; `apply(agent, now, opts)` with `opts.id`; `headingLine` takes `rule`.
+- `server.js`: the propose route passes `more` and `rule`; Apply passes `id`.
+- `install/kosmos` and `tools/windows/kosmos-cli.js`: optional `--more` and `--rule` after `--from <file>`, plus help.
+- `web/index.html`: Apply sends the shown id; `code: 'changed'` reloads the box.
+- `engine/defaults.js`: the sentence.
+
+## Tests
+
+Engine:
+- `--more` by the same asker joins the text and changes the id.
+- A different asker is refused; `--more` with nothing waiting is an ordinary proposal; mixing kinds is refused.
+- The size limit applies to the joined text.
+- Apply with a stale id is refused and writes nothing; Apply with the current id works.
+- A rule lands under its named heading, and Undo removes only its span.
+
+Server: `more`, `rule` and `id` pass through.
+
+CLI, both: the flags reach the board, and an unknown flag is refused.
+
+Defaults: the sentence is present, with no em dash.
+
+## Weakest premise
+
+That agents use `--rule` rather than a plain addition. The flag only changes the heading, so a plain addition still holds (measured). The flag is about the person telling rules apart from notes.

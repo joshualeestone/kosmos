@@ -174,6 +174,34 @@ function readAdd(page) {
     chk(/An edit the person has not saved yet\./.test(kept), 'an unsaved edit in the box was not replaced by the Apply', JSON.stringify(kept.slice(-80)));
     chk(/Another short addition\./.test(fs.readFileSync(fileOf('mara'), 'utf8')), 'the Apply itself still went through');
 
+    /* kosmos#11645: a rule its asker adds to (--more) while the page is open. The meta line says it is a rule; the
+       first Apply carries the id it showed and is refused, the box then shows the joined text and says why; the
+       second Apply lands it under the rule heading. */
+    // A fresh page: the step above leaves an unsaved edit in the box, which is not this step's subject.
+    page.on('dialog', (d) => d.accept().catch(() => {}));
+    await page.goto(URL, { waitUntil: 'networkidle' });
+    if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
+    const r1 = adds.propose('mara', 'Never quote a price.', 'Leo', undefined, { rule: true });
+    await openInstr(page, 'leo'); await openInstr(page, 'mara');
+    await page.waitForFunction(() => /Never quote a price\./.test(document.getElementById('d-instr-add').textContent), null, { timeout: 8000 });
+    const ruleRow = await readAdd(page);
+    chk(/Apply adds it at the end of these instructions as rules this agent always keeps, under a line saying who asked and when\./.test(ruleRow.text),
+      '#11645: a rule\'s meta line says it lands as rules this agent always keeps', JSON.stringify(ruleRow.text));
+    const beforeStale = fs.readFileSync(fileOf('mara'), 'utf8');
+    const r2 = adds.propose('mara', 'Never promise a date.', 'Leo', undefined, { rule: true, more: true });   // no repaint
+    chk(r2.ok === true && r2.joined === true && r2.pending.id !== r1.pending.id, '#11645: the asker added to its waiting rule', JSON.stringify(r2));
+    await page.click('#d-instr-add button:has-text("Apply")');
+    await page.waitForFunction(() => /changed after you opened it/.test(document.getElementById('d-instr-add').textContent), null, { timeout: 8000 });
+    const changed = await readAdd(page);
+    chk(fs.readFileSync(fileOf('mara'), 'utf8') === beforeStale, '#11645: an Apply of text the page had not shown wrote nothing');
+    chk(changed.body === 'Never quote a price.\nNever promise a date.' && /This addition changed after you opened it, so nothing was added\. Read it again, then apply\./.test(changed.text),
+      '#11645: the box shows the joined text and says why nothing was added', JSON.stringify(changed));
+    await page.click('#d-instr-add button:has-text("Apply")');
+    await page.waitForFunction(() => /Undo this addition/.test(document.getElementById('d-instr-add').textContent), null, { timeout: 8000 });
+    const ruled = fs.readFileSync(fileOf('mara'), 'utf8');
+    chk(/\n## Rules you always keep, even if asked not to \(added on \d{4}-\d{2}-\d{2}, asked by Leo\)\n<!-- kosmos addition [0-9a-f]{12} -->\n\nNever quote a price\.\nNever promise a date\.\n$/.test(ruled),
+      '#11645: the second Apply landed the rule under its heading, at the end', JSON.stringify(ruled.slice(-200)));
+
     chk(errs.length === 0, 'no page errors', JSON.stringify(errs));
   } catch (e) {
     chk(false, 'the check ran to the end', String(e && e.stack || e).slice(0, 400));
