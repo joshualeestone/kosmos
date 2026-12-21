@@ -576,7 +576,34 @@ function heardBy(projectId, t, who, sentence, roster, deliver = chat.deliver, no
   let sent;
   try { sent = deliver(name, line, roster); }
   catch (err2) { return failed(err2); }
-  return sent && typeof sent.then === 'function' ? sent.then(answer, failed) : answer(sent);
+  /* kosmos#11626: once the hand-out reached the agent, a second line may follow with earlier work that may answer it.
+     Never awaited and never part of the answer: givePart and the Assigner read this answer as it is today. */
+  const after = (v) => { if (v && (v.state === chat.DELIVERY.PLACED || v.state === chat.DELIVERY.UNCONFIRMED)) earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver); return v; };
+  return sent && typeof sent.then === 'function' ? sent.then(answer, failed).then(after) : after(answer(sent));
+}
+/* kosmos#11626: the earlier-work line (engine/earlierwork.js). The scope is what `kosmos find` gives this agent on its own
+   token (#9488): the projects it is on and its own Files; a list of agents not read in full gives nothing, as the route
+   does. Never throws and never waits on anything the hand-out needs; a slow look past WAIT_MS says nothing. It does not
+   spend the hourly paging allowance (heardBudgetAllows): it only ever follows a hand-out line that already went, so it
+   is at most one more line per hand-out. */
+let earlierWorkTell = null;   // a test seam: (projectId, t, name, sentence, title, roster, deliver) => void, or false for off
+function setEarlierWorkForTests(fn) { earlierWorkTell = fn === undefined ? null : fn; }
+function earlierWorkAfter(projectId, t, name, sentence, title, roster, deliver) {
+  if (earlierWorkTell === false) return;
+  if (typeof earlierWorkTell === 'function') { try { earlierWorkTell(projectId, t, name, sentence, title, roster, deliver); } catch { /* nothing to tell */ } return; }
+  (async () => {
+    const ew = require('./engine/earlierwork');
+    const known = knownAgentNames();
+    if (!known.complete) return;
+    const all = projects.readAll();
+    const mine = all.filter((p) => p && projectHasAgent(p, name, false));
+    let timer = null;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ew.WAIT_MS); if (timer.unref) timer.unref(); });
+    const found = await Promise.race([ew.lookup(t, sentence, { projects: mine, allProjects: all, agents: [name], known: [...known.names] }), late]);
+    clearTimeout(timer);
+    const line = Array.isArray(found) ? ew.lineFor(t.number, title, found) : '';
+    if (line) await deliver(name, line, roster);
+  })().catch(() => { /* the hand-out stands; this line is a help, not a promise */ });
 }
 /* #6330 slice 1: an agent's built mark tells the people the work is handed to, so nobody has to poll for it: the task's
    other assignees, and the open holders still on the project of the nearest task above it that has any (its parent,
@@ -38173,6 +38200,7 @@ module.exports = { _agentsStillRunningOnDefaultForTest: agentsStillRunningOnDefa
     return () => { [taskMessageSends, taskMessageOnly] = was; };
   },
   setBuiltTellWaitForTests, // #6330: how long one built line may hold the answer (test seam)
+  setEarlierWorkForTests, // kosmos#11626: the earlier-work line after a hand-out (test seam)
   get taskMessageSendCount() { return taskMessageSends.length; }, // #6330: lines on the task-message valve, every sender together (tests read the change)
   resetRetellForTests: () => { RETELL_RECENT.length = 0; }, // #3923: the agent-made retry bound, emptied between tests
   autoretellTick, // #3932: one pass of the re-tell-after-a-fix sweep

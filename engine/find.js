@@ -41,7 +41,7 @@ function below(id, chain) {
  * `projects`: the records to look through; `allProjects`: every record, for nesting; `agents`: the names whose Files to
  * look through; `known`: every agent name here, for what Kosmos keeps. Deps are seams for a test.
  */
-async function find(query, { projects, allProjects, agents, known = [] }, deps = {}) {
+async function find(query, { projects, allProjects, agents, known = [], score = null }, deps = {}) {
   const words = wordsOf(query);
   if (!words.length) return { ok: false, because: 'say what to look for, like: kosmos find "job search resume"' };
   const d = {
@@ -52,6 +52,10 @@ async function find(query, { projects, allProjects, agents, known = [] }, deps =
     turn: () => new Promise((r) => setImmediate(r)),
     ...deps,
   };
+  /* kosmos#11626: a caller may rank instead of matching every word: score(name, subfolder) above 0 keeps a file, and the
+     answer is then most-scored first, then newest. The place (a project's name) is not scored, since every file in that
+     project would share it. Without score, nothing here changes. */
+  const rank = typeof score === 'function' ? score : null;
   const partial = [];
   const skipped = { unread: [], refused: 0, left: 0, deep: [] };
   const until = d.now() + MAX_MS;
@@ -83,7 +87,10 @@ async function find(query, { projects, allProjects, agents, known = [] }, deps =
       const cut = f.name.lastIndexOf('/');
       const name = f.name.slice(cut + 1);
       const sub = cut < 0 ? '' : f.name.slice(0, cut);
-      if (matches(words, f.name, where.place)) found.push({ name, folder: sub, kind: where.kind, place: where.place, modified: f.modified, archived: !!where.archived });
+      if (rank) {
+        const n = Number(rank(name, sub)) || 0;
+        if (n > 0) found.push({ name, folder: sub, kind: where.kind, place: where.place, modified: f.modified, archived: !!where.archived, _score: n });
+      } else if (matches(words, f.name, where.place)) found.push({ name, folder: sub, kind: where.kind, place: where.place, modified: f.modified, archived: !!where.archived });
     }
   };
   const looked = new Set();
@@ -110,7 +117,8 @@ async function find(query, { projects, allProjects, agents, known = [] }, deps =
     looked.add(files);
     await look(files, { maxDepth: 0 }, { kind: 'agent', place: name }, name + '’s Files');
   }
-  found.sort((x, y) => (x.modified < y.modified ? 1 : x.modified > y.modified ? -1 : 0));
+  found.sort((x, y) => (rank && x._score !== y._score ? y._score - x._score : x.modified < y.modified ? 1 : x.modified > y.modified ? -1 : 0));
+  for (const f of found) delete f._score;   // the row keys stay the ones #9488 answers
   if (skipped.unread.length) partial.push('could not be read just now: ' + skipped.unread.join(', ') + '.');
   if (skipped.deep.length) partial.push('some folders were too deep or could not be opened in ' + skipped.deep.join(', ') + '.');
   if (skipped.refused) partial.push(skipped.refused + (skipped.refused === 1 ? ' project folder was' : ' project folders were') + ' not looked in: too wide, kept by Kosmos, or on another computer.');
