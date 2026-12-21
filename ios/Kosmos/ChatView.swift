@@ -2246,22 +2246,25 @@ struct ChatView: View {
 
     // kosmos#7346 review: with no arrow to grey out, a Send that cannot go says why (the note line announces itself
     // to VoiceOver) until the box changes.
-    // kosmos#11644: Talk mode's rows, and its start and end. A permission still asking is answered by a tap only.
+    // kosmos#11644: Talk mode's rows, and its start and end. A permission still asking is answered by a tap only, so it
+    // is read from the row itself (the Mac's permission reading, or a permission row, not yet reported, and the newest
+    // question or permission), never from the agent's state, which can arrive after the row (review 1). `buttons`: the
+    // chat draws its answer buttons for it (Board.liveChoices), so the spoken line says tap; otherwise the computer.
     private var talkRows: [Talk.Row] {
         let rows = thread?.rows ?? []
+        let newestAsk = rows.last(where: { $0.wayThrough == .question || $0.wayThrough == .permission })?.id
+        let buttons = thread.map { Board.liveChoices($0) != nil } ?? false
         return rows.map { row in
-            var asking = false
-            if let way = row.wayThrough, way == .question || way == .permission,
-               Board.askedWay(way, approval: shown.awaitingApproval) == .permission {
-                asking = Board.askingNow(row, in: rows, waiting: Board.waitsOnAnswer(shown), approval: shown.awaitingApproval)
-            }
-            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking)
+            let permission = row.wayThrough == .permission || (row.wayThrough == .question && (row.permission != nil || shown.awaitingApproval))
+            let asking = permission && !row.reported && row.id == newestAsk
+            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking, buttons: asking && buttons)
         }
     }
     private func toggleTalk() {
         if talk.on { talk.end(); return }
         talk.start(dictation: dictation, agent: shown.name, rows: talkRows, box: { draftText }, setBox: { draftText = $0 }) {
-            // The chat's own send, with every guard a typed message meets; the dictation stops first so its last words go.
+            // The chat's own send, with every guard a typed message meets. The dictation stops first (Send refuses while it
+            // listens); the countdown has run 3.5 s of quiet by then, so its last words are already in the box.
             dictation.stop()
             sendOrSayWhy()
             return draftText.isEmpty

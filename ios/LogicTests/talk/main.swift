@@ -26,21 +26,36 @@ let you = Talk.Row(id: "1", fromAgent: false, text: "how is it going")
 let old = Talk.Row(id: "0", fromAgent: true, text: "Earlier answer.")
 let a1 = Talk.Row(id: "2", fromAgent: true, text: "Looking now.")
 let a2 = Talk.Row(id: "3", fromAgent: true, text: "Done: **two** files changed.")
-check(Talk.next(rows: [old, you], before: ["0"], agent: "Ana") == .none, "nothing new from the agent: nothing read")
-check(Talk.next(rows: [old, you, a1], before: ["0", "1"], agent: "Ana") == .read(id: "2", text: "Looking now."), "the new agent row is read")
-check(Talk.next(rows: [old, you, a1, a2], before: ["0", "1"], agent: "Ana") == .read(id: "3", text: "Done: two files changed."),
-      "two new rows: only the newest, its marks gone")
-check(Talk.next(rows: [old, you, a1], before: ["0", "1", "2"], agent: "Ana") == .none, "a row already read is not read again")
-check(Talk.next(rows: [you], before: [], agent: "Ana") == .none, "the person's own row is never read")
-let ask = Talk.Row(id: "4", fromAgent: true, text: "Run `rm build`?", asking: true)
-check(Talk.next(rows: [you, ask], before: ["1"], agent: "Ana") == .askTap(id: "4", text: "Ana is asking permission. Run rm build? Answer with a tap on the screen."),
-      "a permission question: read, and it asks for a tap")
+func nx(_ rows: [Talk.Row], read: Set<String>, asked: Set<String> = []) -> Talk.Next { Talk.next(rows: rows, read: read, asked: asked, agent: "Ana") }
+check(nx([old, you], read: ["0"]) == .none, "nothing new from the agent: nothing read")
+check(nx([old, you, a1], read: ["0", "1"]) == .read(id: "2", text: "Looking now."), "the new agent row is read")
+check(nx([old, you, a1, a2], read: ["0", "1"]) == .read(id: "3", text: "Done: two files changed."), "two new rows: only the newest, its marks gone")
+check(nx([old, you, a1], read: ["0", "1", "2"]) == .none, "a row already read is not read again")
+check(nx([you], read: []) == .none, "the person's own row is never read")
+let ask = Talk.Row(id: "4", fromAgent: true, text: "Run `rm build`?", asking: true, buttons: true)
+check(nx([you, ask], read: ["1"]) == .askTap(id: "4", text: "Ana is asking permission. Run rm build? Answer with a tap on the screen."),
+      "a permission question with buttons here: read, and it asks for a tap")
+var noButtons = ask; noButtons.buttons = false
+check(nx([you, noButtons], read: ["1"]) == .askTap(id: "4", text: "Ana is asking permission. Run rm build? Answer it on your computer."),
+      "review 1: no buttons on the phone: it says the computer, never a tap that is not there")
 var answeredAsk = ask; answeredAsk.asking = false
-check(Talk.next(rows: [you, answeredAsk], before: ["1"], agent: "Ana") == .read(id: "4", text: "Run rm build?"),
-      "control: the same row no longer asking is read as words")
+check(nx([you, answeredAsk], read: ["1"]) == .read(id: "4", text: "Run rm build?"), "control: the same row no longer asking is read as words")
+check(nx([you, ask], read: ["1", "4"]) == .askTap(id: "4", text: "Ana is asking permission. Run rm build? Answer with a tap on the screen."),
+      "review 1: a row read as words that becomes a permission is asked aloud (a spoken yes must not answer it)")
+check(nx([you, ask], read: ["1", "4"], asked: ["4"]) == .none, "a permission already asked aloud is not asked again")
+check(nx([ask, a1], read: ["4"]) == .askTap(id: "4", text: "Ana is asking permission. Run rm build? Answer with a tap on the screen."),
+      "a permission comes before a newer reply")
+check(nx([you, ask, a1], read: ["1"], asked: ["4"]) == .read(id: "2", text: "Looking now."), "once asked, the newer reply is read")
 check(!Talk.answered("4", rows: [you, ask]) && Talk.answered("4", rows: [you, answeredAsk]) && Talk.answered("4", rows: [you]),
       "answered once it stops asking, or is gone")
-check(Talk.next(rows: [Talk.Row(id: "5", fromAgent: true, text: "  ")], before: [], agent: "Ana") == .none, "an empty reply reads nothing")
+check(nx([Talk.Row(id: "5", fromAgent: true, text: "  ")], read: []) == .none, "an empty reply reads nothing")
+
+section("only words said since the microphone opened count (review 1)")
+check(!Talk.added(box: "an old draft", start: "an old draft"), "a draft already in the box is not heard words")
+check(!Talk.added(box: "an old draft ", start: "an old draft"), "a trailing space is not words")
+check(Talk.added(box: "an old draft and more", start: "an old draft"), "words added after it are")
+check(Talk.added(box: "hello", start: ""), "an empty box, then words")
+check(!Talk.added(box: "  ", start: ""), "spaces only are not words")
 
 section("what is said aloud")
 check(Talk.spoken("Here:\n```swift\nlet x = 1\n```\nThat is all.") == "Here: (code on screen) That is all.", "a code block is announced, not spelled")
@@ -54,13 +69,15 @@ check(cut.count <= Talk.readMax + 30 && cut.hasSuffix("ends here. The rest is on
 let runOn = String(repeating: "word ", count: 200)
 check(Talk.spoken(runOn).hasSuffix("word. The rest is on screen.") && Talk.spoken(runOn).count <= Talk.readMax + 30, "no sentence end: cut at a word")
 check(Talk.spoken("Short.") == "Short.", "a short reply is read whole")
+check(Talk.spoken("set snake_case and _italic_ here") == "set snake_case and italic here", "review 1: an underscore inside a word stays")
 
 section("the bar's words")
 check(Talk.barLine(.counting(2), agent: "Ana") == "Sending in 2", "the countdown")
 check(Talk.barLine(.waiting, agent: "Ana") == "Sent. Waiting for Ana.", "waiting names the agent")
-check(Talk.barLine(.tapToAnswer, agent: "Ana").contains("Answer with a tap"), "a permission says tap")
+check(Talk.barLine(.tapToAnswer, agent: "Ana").contains("Answer it above"), "a permission points at its row")
+check(Talk.barLine(.notSent, agent: "Ana") == "Not sent. The reason is under the box.", "review 1: a refused send says so")
 check(Talk.barLine(.off, agent: "Ana").isEmpty, "off: no bar")
-let every: [Talk.Phase] = [.off, .listening, .counting(1), .waiting, .reading, .tapToAnswer]
+let every: [Talk.Phase] = [.off, .listening, .counting(1), .waiting, .reading, .tapToAnswer, .notSent]
 check(every.allSatisfy { !Talk.barLine($0, agent: "Ana").contains("\u{2014}") }, "no em dash in any line")
 
 section("on-device only")

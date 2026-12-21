@@ -22,6 +22,14 @@ enum Talk {
         case waiting                // sent; the agent has not answered yet
         case reading                // the agent's reply is being read aloud
         case tapToAnswer            // a permission question was read; it waits for a tap on its buttons
+        case notSent                // the chat refused the send (its reason is under the box); no countdown until asked
+    }
+
+    // Whether the person has said anything since the microphone opened: the box differs from what was in it then (a
+    // draft already in the box is never sent as if spoken).
+    static func added(box: String, start: String) -> Bool {
+        let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !now.isEmpty && now != start.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // The countdown at `now`: nil while still listening (nothing heard, or not quiet long enough yet), 0 when it is time
@@ -34,13 +42,14 @@ enum Talk {
         return left > 0 ? Int(left.rounded(.up)) : 0
     }
 
-    // One chat row, as much of it as Talk needs. `asking` is a permission question still waiting for its answer (the
-    // chat's own Board.askingNow decides it).
+    // One chat row, as much of it as Talk needs. `asking`: a permission prompt not answered yet (read from the row
+    // itself, never from the agent's state, which can arrive later). `buttons`: the phone draws its answer buttons.
     struct Row: Equatable {
         let id: String
         let fromAgent: Bool
         let text: String
         var asking: Bool = false
+        var buttons: Bool = false
     }
 
     enum Next: Equatable {
@@ -49,13 +58,16 @@ enum Talk {
         case askTap(id: String, text: String)
     }
 
-    // What to do with the rows now: the newest agent row that was not there when the words went (`before`), and was not
-    // acted on already (also in `before`). Only the newest is read, as the board's Conversation mode does: an older one
-    // the agent posted meanwhile is on screen.
-    static func next(rows: [Row], before: Set<String>, agent: String) -> Next {
-        guard let row = rows.last(where: { $0.fromAgent && !before.contains($0.id) }) else { return .none }
+    // What to do with the rows now. A permission still asking that was not asked aloud yet comes first, even one already
+    // read as words (it became a permission later) or on screen when Talk started. Otherwise the newest agent row not
+    // read yet (`read` holds the rows on screen at the start and every row read since); only the newest, as the board's
+    // Conversation mode does: an older one the agent posted meanwhile is on screen.
+    static func next(rows: [Row], read: Set<String>, asked: Set<String>, agent: String) -> Next {
+        if let ask = rows.last(where: { $0.fromAgent && $0.asking && !asked.contains($0.id) }) {
+            return .askTap(id: ask.id, text: permissionLine(agent: agent, said: spoken(ask.text), buttons: ask.buttons))
+        }
+        guard let row = rows.last(where: { $0.fromAgent && !$0.asking && !read.contains($0.id) }) else { return .none }
         let said = spoken(row.text)
-        if row.asking { return .askTap(id: row.id, text: permissionLine(agent: agent, said: said)) }
         return said.isEmpty ? .none : .read(id: row.id, text: said)
     }
 
@@ -64,12 +76,14 @@ enum Talk {
         !(rows.first(where: { $0.id == id })?.asking ?? false)
     }
 
-    static func permissionLine(agent: String, said: String) -> String {
+    // Where to answer, as the chat says it (Board.askedLine): a tap where the phone has the buttons, else the computer.
+    static func permissionLine(agent: String, said: String, buttons: Bool) -> String {
         let what = said.isEmpty ? "" : " \(said)"
-        return "\(agent) is asking permission.\(what) Answer with a tap on the screen."
+        return "\(agent) is asking permission.\(what) " + (buttons ? "Answer with a tap on the screen." : "Answer it on your computer.")
     }
 
-    // The words read aloud for a message: code is announced, never spelled out; a link is "a link"; markdown marks go;
+    // The words read aloud for a message: a code block is announced, never spelled out (inline code keeps its words); a
+    // link is "a link"; markdown marks go (an underscore inside a word stays);
     // long text is cut at a sentence end within readMax, and says the rest is on screen.
     static func spoken(_ text: String) -> String {
         var s = text
@@ -78,7 +92,7 @@ enum Talk {
         s = replacing(s, #"\[([^\]\n]+)\]\((https?://[^)\s]+)\)"#, with: "$1")
         s = replacing(s, #"https?://\S+"#, with: "a link")
         s = replacing(s, #"(?m)^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+)"#, with: "")
-        s = replacing(s, #"[*_~]{1,3}"#, with: "")
+        s = replacing(s, #"[*~]{1,3}|(?<!\w)_{1,3}|_{1,3}(?!\w)"#, with: "")
         s = replacing(s, #"\s+"#, with: " ").trimmingCharacters(in: .whitespaces)
         guard s.count > readMax else { return s }
         let head = String(s.prefix(readMax))
@@ -98,7 +112,8 @@ enum Talk {
         case .counting(let n): return "Sending in \(n)"
         case .waiting: return "Sent. Waiting for \(agent)."
         case .reading: return "Reading \(agent)\u{2019}s reply"
-        case .tapToAnswer: return "\(agent) is asking permission. Answer with a tap."
+        case .tapToAnswer: return "\(agent) is asking permission. Answer it above."
+        case .notSent: return "Not sent. The reason is under the box."
         }
     }
 
