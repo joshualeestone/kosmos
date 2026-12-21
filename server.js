@@ -7274,7 +7274,7 @@ function remoteSessionFresh(headers, nowSecs, maxAgeSecs) {
 /* kosmos#7404 plan screen: the plans read shared by every caller (see the plans route). */
 let PB_PLANS_READ = { at: 0, p: null };
 /* kosmos#8710 slice 5b: the hand-over being approved on this computer now (POST /api/org/handovers), at most one. */
-const HANDOVER_APPROVING = new Set();
+let handoverApproving = '';
 const REMOTE_STEP_UP_EXACT = new Set([
   // kosmos#10088: "Download my Kosmos" carries away everything an export holds, so a remote session must have signed in
   // recently (REMOTE_RECENT_READS). The page's ?check=1 look is the same route, so it meets the same answer first.
@@ -17121,11 +17121,12 @@ const server = http.createServer(async (req, res) => {
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
         // One approval at a time on this computer, whichever window or session asks, so Touch ID never asks twice.
-        if (HANDOVER_APPROVING.size) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
-        HANDOVER_APPROVING.add(a.id);
+        if (handoverApproving) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
+        handoverApproving = a.id;
         let r;
+        // No appDir: the key helper is this app's own bin/kosmos-se (enrolsign.helperPath's default).
         try { r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents }, { org: h.org, signing: h.signing }); }
-        finally { HANDOVER_APPROVING.delete(a.id); }
+        finally { handoverApproving = ''; }
         sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}), ...(r.kosmosSays ? { kosmosSays: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
