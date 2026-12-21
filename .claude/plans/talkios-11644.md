@@ -23,8 +23,27 @@ input box (Josh 10-09); 1.5 s of quiet then a 2 s countdown; a permission questi
 
 ## Tests
 
-- run-talk.sh: 35/35.
+- run-talk.sh: 47/47. Mutants: `added` without the draft comparison fails 3; `next` without the late permission fails 3.
 - xcodebuild for iphoneos27.0: BUILD SUCCEEDED, no warnings in the new files.
+
+## Placement
+
+The decision on #11642 said "beside search"; search is now an item in the header's "..." menu (#10800, Josh 12-11), so
+Talk is an item in that same menu, still in the header and not the input box.
+
+## Review
+
+- Round 1 (Opus): 4 MAJOR, 4 MINOR, NITs, all taken:
+  - a draft already in the box was sent as if spoken: only words added since the microphone opened count (`Talk.added`);
+  - a refused send repeated every 3.5 s: a `.notSent` phase, no countdown until Try again or Cancel;
+  - the countdown was announced into the open microphone (VoiceOver): shown, never announced;
+  - a permission whose agent state arrived late was read as words and never re-checked: `asking` comes from the row
+    itself, and a row read as words that becomes a permission is asked aloud (`Talk.next`, permission first);
+  - the spoken line said tap where the phone has no buttons: it says the computer then (Board.liveChoices);
+  - `.waiting` had no way out: a refilled box means not sent; a Talk button speaks again while waiting;
+  - replies during a reading or a countdown were skipped: rows are looked at again after each;
+  - on-device checked once: checked before every opening of the microphone;
+  - NITs: the send comment, inline code and underscores, the ticker runs while scrolling.
 
 ## Weakest premise
 
