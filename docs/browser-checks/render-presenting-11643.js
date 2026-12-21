@@ -312,8 +312,10 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   // kosmos#11654: the phone remote's sign, in both engines. The control is the same page at a computer's width.
   for (const engine of ['chromium', 'webkit']) {
     const browser = await pw[engine].launch({ headless: process.env.HEADED === '0' });
-    const read = async (kremote, width) => {
-      const page = await browser.newPage(width === 390 ? { viewport: { width, height: 844 }, hasTouch: true, isMobile: engine === 'chromium' } : { viewport: { width, height: 800 } });
+    // touch: a phone (touch, and a mobile viewport where the engine has one); the media block needs touch AND narrow, or
+    // touch AND sideways within its bounds.
+    const read = async (kremote, width, height, touch) => {
+      const page = await browser.newPage(touch ? { viewport: { width, height }, hasTouch: true, isMobile: engine === 'chromium' } : { viewport: { width, height } });
       await page.addInitScript(standIn);
       await page.goto('file://' + PAGE);
       const r = await page.evaluate(async (kr) => {
@@ -339,13 +341,21 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
       await page.close();
       return r;
     };
-    const phone = await read(true, 390);
+    const phone = await read(true, 390, 844, true);
     say(!phone.before && phone.on && phone.whileOn && !phone.markOn, `[${engine} phone remote] kosmos#11654 the sign shows while Presenting is on, not before, and the mark does not`, JSON.stringify(phone));
     say(phone.name === 'Presenting is on' && phone.kind === 'SPAN/img' && !phone.focusable, `[${engine} phone remote] kosmos#11654 the sign is named "Presenting is on" and cannot be focused or pressed`, JSON.stringify(phone));
     say(phone.off && !phone.afterOff, `[${engine} phone remote] kosmos#11654 the sign goes once Presenting is off`, JSON.stringify(phone));
-    const remoteDesk = await read(true, 1280);
+    if (engine === 'chromium') {
+      // Sideways phone: the media block's landscape half (touch, held sideways, within 56rem by 30rem).
+      const side = await read(true, 844, 390, true);
+      say(side.on && side.whileOn && !side.markOn, `[chromium phone remote sideways 844x390] kosmos#11654 the sign shows and the mark does not`, JSON.stringify(side));
+    }
+    // A narrow Kosmos+ remote window with no touch is not a phone: it keeps the mark.
+    const narrowMouse = await read(true, 390, 844, false);
+    say(narrowMouse.on && !narrowMouse.whileOn && narrowMouse.markOn, `[${engine} Kosmos+ remote 390 no touch] kosmos#11654 control: a narrow window with no touch keeps the mark and shows no sign`, JSON.stringify(narrowMouse));
+    const remoteDesk = await read(true, 1280, 800, false);
     say(remoteDesk.on && !remoteDesk.whileOn && remoteDesk.markOn, `[${engine} Kosmos+ remote 1280] kosmos#11654 control: a remote at a computer's width keeps the mark and shows no sign`, JSON.stringify(remoteDesk));
-    const desk = await read(false, 1280);
+    const desk = await read(false, 1280, 800, false);
     say(desk.on && !desk.whileOn && desk.markOn, `[${engine} 1280] kosmos#11654 control: a local board keeps the mark and shows no sign`, JSON.stringify(desk));
     await browser.close();
   }
