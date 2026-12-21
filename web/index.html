@@ -535,8 +535,8 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
   @media (hover: none) { .askcard button { min-height: 44px; } }
   /* #3829 addendum: the same thumb-size buttons where the cards now live on Kosmos Plus (above the panel). */
   @media (hover: none) { .plus-asks button { min-height: 44px; } }
-  @media (hover: none) { #d-qask-imports-no { min-height: 44px; } }
-  @media (hover: none) { #d-qask-held-allow { min-height: 44px; } }   /* kosmos#11627: a phone tap target (design shots: 34 px) */   /* kosmos#8039: a phone tap target (design shots: 34 px) */
+  @media (hover: none) { #d-qask-imports-no { min-height: 44px; } }   /* kosmos#8039: a phone tap target (design shots: 34 px) */
+  @media (hover: none) { #d-qask-held-allow, #d-qask-held-no, #d-qask-held-details > summary { min-height: 44px; } }   /* kosmos#11627: phone tap targets */
   .plus-asks .plus-paused { margin: 4px 0 0; max-width: 64ch; color: var(--k-ink-2); }   /* kosmos#6666 */
   .askcard p { margin: 0; max-width: 64ch; }
   .askcard p b { color: var(--k-ink); font-weight: 600; }
@@ -15029,9 +15029,12 @@ window.kosmosMeasureScrollbarWidth();
              render unhides it only when the thread route sends body.heldCommand, while the agent asks. Allow once lets
              exactly that command through, one time, within ten minutes; leaving it allows nothing. Self-contained. -->
         <div id="d-qask-held" hidden>
-          <p class="fhint" style="margin:4px 0 8px;">The command: <code id="d-qask-held-command" style="overflow-wrap:anywhere;min-width:0;"></code></p>
+          <details id="d-qask-held-details" style="margin:4px 0 8px;"><summary class="fhint">Details</summary>
+            <p class="fhint" style="margin:6px 0 0;">What it would run, once, in the next 10 minutes: <code id="d-qask-held-command" style="overflow-wrap:anywhere;white-space:pre-wrap;min-width:0;"></code></p>
+          </details>
           <div class="frow" style="gap:8px;flex-wrap:wrap;">
             <button class="btn" id="d-qask-held-allow" type="button">Allow once</button>
+            <button class="btn btn-quiet" id="d-qask-held-no" type="button">Don&rsquo;t allow</button>
           </div>
           <p class="fmsg" id="d-qask-held-msg" role="status" aria-live="polite"></p>
         </div>
@@ -51415,6 +51418,8 @@ async function paintTalk(sessionName, agentName) {
   if (window.__heldShown && (window.__heldShown.forAgent !== sessionName || window.__heldShown.command !== heldNow)) {
     const m = document.getElementById('d-qask-held-msg'); if (m) m.textContent = '';
     const b = document.getElementById('d-qask-held-allow'); if (b) b.disabled = false;
+    const n = document.getElementById('d-qask-held-no'); if (n) n.disabled = false;
+    const d = document.getElementById('d-qask-held-details'); if (d) d.open = false;
   }
   window.__heldShown = heldNow ? { forAgent: sessionName, command: heldNow } : null;
   /* A line left from an earlier answer goes with the question it answered (review round 1). */
@@ -51438,9 +51443,10 @@ async function paintTalk(sessionName, agentName) {
     if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }
   } else if (heldNow && qHeld) {
     /* kosmos#11627 slice 2: the agent asked about a command Kosmos held for the person's yes. */
-    qlab.textContent = name + ' wants to run a command that publishes, sends or pays, and cannot be taken back, so Kosmos held it for your yes. Allow once lets this exact command run one time in the next 10 minutes.';
-    document.getElementById('d-qask-held-command').textContent = heldNow.slice(0, 600);
+    qlab.textContent = name + ' wants to do something that can\u2019t be undone. It waits for your yes.';
+    document.getElementById('d-qask-held-command').textContent = heldNow;   // all of it: the grant is for exactly these words
     qHeld.hidden = false;
+    if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }   // a question for the person, not an error
   } else if (body.asking && body.codexHooks && qCodex) {
     /* #4607: only what the screen says. The count from the menu, the events from the table, the source from one
        hook's page; a missing fact is left out, never guessed. */
@@ -53610,6 +53616,8 @@ function openDetail(sessionName, section, fromProject) {
   { const b = document.getElementById('d-qask-imports-no'); if (b) b.disabled = false; }
   { const m = document.getElementById('d-qask-held-msg'); if (m) m.textContent = ''; }   // kosmos#11627
   { const b = document.getElementById('d-qask-held-allow'); if (b) b.disabled = false; }
+  { const b = document.getElementById('d-qask-held-no'); if (b) b.disabled = false; }
+  { const d = document.getElementById('d-qask-held-details'); if (d) d.open = false; }
   /* #2808: the dismiss receipt line, same reason as its trust-restart twin. */
   /* The buttons are shared across agents, so an in-flight POST for the agent we are leaving
      left them disabled; re-enable for the agent we are opening. The leaving agent's own
@@ -62029,33 +62037,53 @@ document.getElementById('d-qask-imports-no').addEventListener('click', async () 
   }
 });
 
-/* kosmos#11627 slice 2: Allow once. Sends the command exactly as shown, for the agent it was shown for; the server
-   takes this only from the page itself (never with an agent token). Self-contained, with the same capture-and-recheck
-   as the buttons above, so a receipt cannot land under a different agent. */
-document.getElementById('d-qask-held-allow').addEventListener('click', async () => {
+/* kosmos#11627 slice 2: Allow once and Don't allow. Each sends the command exactly as shown, for the agent it was
+   shown for; the server takes this only from the page itself (never with an agent token). Then the agent is told the
+   answer in its conversation, and the line says whether that message went.
+   Self-contained, with the same capture-and-recheck as the buttons above, so a receipt cannot land under another agent. */
+async function answerHeldFromBox(yes) {
   const shown = window.__heldShown;
   if (!CURRENT || !shown || shown.forAgent !== CURRENT.sessionName) return;
   const forAgent = shown.forAgent;
-  const btn = document.getElementById('d-qask-held-allow');
+  const forName = CURRENT.name || forAgent;
+  const btns = ['d-qask-held-allow', 'd-qask-held-no'].map((id) => document.getElementById(id));
   const note = document.getElementById('d-qask-held-msg');
-  btn.disabled = true;
-  note.textContent = 'Allowing it…';
+  btns.forEach((b) => { b.disabled = true; });
+  note.textContent = yes ? 'Allowing it\u2026' : 'Saying no\u2026';
   let ok = false;
   try {
     const res = await fetch('/api/irreversible-allow', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ agent: forAgent, command: shown.command }) });
+      body: JSON.stringify(yes ? { agent: forAgent, command: shown.command } : { agent: forAgent, command: shown.command, answer: 'no' }) });
     const r = await res.json().catch(() => ({}));
     ok = res.ok;
     if (CURRENT && CURRENT.sessionName === forAgent) {
-      note.textContent = ok ? 'Allowed once, for the next 10 minutes. Tell ' + forAgent + ' it can go ahead.' : (r.error || 'We could not allow it.');
+      note.textContent = ok ? (yes ? 'Allowed once.' : 'Not allowed.') : (r.error || (yes ? 'We could not allow it.' : 'We could not record that.'));
+    }
+    if (ok) {
+      /* The agent is told in its conversation. Said on the line when it did not go, so the person can tell it. */
+      let told = false;
+      try {
+        const tr = await fetch('/api/agent/' + encodeURIComponent(forAgent) + '/thread', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: yes
+            ? 'Yes, go ahead. Run exactly the same command again; Kosmos lets it through once in the next 10 minutes.'
+            : 'No, don\u2019t do that, and don\u2019t try another way to do it. Tell me what you will do instead.' }) });
+        const tb = await tr.json().catch(() => ({}));
+        const d = (tb && tb.delivery) || {};
+        told = tr.ok && (d.state === 'placed' || (tb.recorded === true && d.state !== 'could_not'));
+      } catch { told = false; }
+      if (CURRENT && CURRENT.sessionName === forAgent) {
+        note.textContent = (yes ? 'Allowed once. ' : 'Not allowed. ') + (told ? forName + ' was told.' : 'We could not tell ' + forName + ': send it a message.');
+      }
     }
   } catch {
-    if (CURRENT && CURRENT.sessionName === forAgent) note.textContent = 'We could not reach Kosmos to allow it.';
+    if (CURRENT && CURRENT.sessionName === forAgent) note.textContent = 'We could not reach Kosmos.';
   } finally {
-    /* After a success the button stays off for this command: a second press would only add a second grant. */
-    if (CURRENT && CURRENT.sessionName === forAgent && !ok) btn.disabled = false;
+    /* After an answer the buttons stay off for this command: a second press would only answer it twice. */
+    if (CURRENT && CURRENT.sessionName === forAgent && !ok) btns.forEach((b) => { b.disabled = false; });
   }
-});
+}
+document.getElementById('d-qask-held-allow').addEventListener('click', () => answerHeldFromBox(true));
+document.getElementById('d-qask-held-no').addEventListener('click', () => answerHeldFromBox(false));
 
 /* #4607: the person answers Codex's "Hooks need review" with a button. POST /api/agent/<name>/codex-hooks, owner-only
    on the server, which reads the screen again before every key. Self-contained, with the same capture-and-recheck as

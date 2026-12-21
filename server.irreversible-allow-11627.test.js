@@ -46,6 +46,7 @@ async function allow(headers, body) {
 }
 
 test('#11627 the board page allows one command once, and the grant is there for that agent', async () => {
+  grants.noteHeld('Leo', PUSH);
   const r = await allow(PAGE, { agent: 'Leo', command: PUSH });
   assert.equal(r.status, 200);
   assert.ok(Number.isFinite(r.body.until) && r.body.until > Date.now());
@@ -54,10 +55,29 @@ test('#11627 the board page allows one command once, and the grant is there for 
 });
 
 test('#11627 an agent\'s request, or one not from the page, writes no grant', async () => {
+  grants.noteHeld('Leo', PUSH);
   assert.equal((await allow({ ...PAGE, 'x-kosmos-agent-token': 'abc' }, { agent: 'Leo', command: PUSH })).status, 403);
   assert.equal((await allow({}, { agent: 'Leo', command: PUSH })).status, 403);
   assert.equal((await allow({ 'sec-fetch-site': 'cross-site' }, { agent: 'Leo', command: PUSH })).status, 403);
   assert.equal(grants.take('Leo', PUSH), false, 'a refused request left a grant behind');
+});
+
+test('#11627 Don\'t allow grants nothing and forgets the held command', async () => {
+  grants.noteHeld('Mo', PUSH);
+  const r = await allow(PAGE, { agent: 'Mo', command: PUSH, answer: 'no' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.declined, true);
+  assert.equal(grants.heldFor('Mo'), null, 'the held command is still shown');
+  assert.equal(grants.take('Mo', PUSH), false, 'saying no granted it');
+  assert.equal((await allow({}, { agent: 'Mo', command: PUSH, answer: 'no' })).status, 403, 'CONTROL: no from outside the page is refused too');
+});
+
+test('#11627 only the command held for that agent now can be allowed', async () => {
+  grants.noteHeld('Ivy', PUSH);
+  assert.equal((await allow(PAGE, { agent: 'Ivy', command: 'npm publish' })).status, 409, 'another command was allowed');
+  assert.equal((await allow(PAGE, { agent: 'Nobody', command: PUSH })).status, 409, 'an agent with nothing held was allowed');
+  assert.equal(grants.take('Ivy', 'npm publish'), false);
+  assert.equal((await allow(PAGE, { agent: 'Ivy', command: '  git push   origin main ' })).status, 200, 'CONTROL: the held command, spaced differently');
 });
 
 test('#11627 a malformed request is refused', async () => {

@@ -26,28 +26,27 @@ const file = () => path.join(SANDBOX, 'g-' + Math.random().toString(36).slice(2)
 
 test('#11627 a grant lets exactly that command through for that agent, once', () => {
   const f = file();
-  assert.equal(grants.grant('Leo', PUSH, { file: f, now: 1000 }).ok, true);
-  assert.equal(grants.take('Mona', PUSH, { file: f, now: 2000 }), false, 'another agent used the grant');
-  assert.equal(grants.take('Leo', 'git push origin master', { file: f, now: 2000 }), false, 'another command used the grant');
-  assert.equal(grants.take('Leo', '  git   push origin \\\nmain ', { file: f, now: 2000 }), true, 'the same command, spaced differently, did not match');
-  assert.equal(grants.take('Leo', PUSH, { file: f, now: 3000 }), false, 'the grant was used twice');
+  assert.equal(grants.grant('Leo', PUSH, { dir: f, now: 1000 }).ok, true);
+  assert.equal(grants.take('Mona', PUSH, { dir: f, now: 2000 }), false, 'another agent used the grant');
+  assert.equal(grants.take('Leo', 'git push origin master', { dir: f, now: 2000 }), false, 'another command used the grant');
+  assert.equal(grants.take('Leo', '  git   push origin \\\nmain ', { dir: f, now: 2000 }), true, 'the same command, spaced differently, did not match');
+  assert.equal(grants.take('Leo', PUSH, { dir: f, now: 3000 }), false, 'the grant was used twice');
 });
 
 test('#11627 a grant runs out after ten minutes', () => {
   const f = file();
-  grants.grant('Leo', PUSH, { file: f, now: 0 });
-  assert.equal(grants.take('Leo', PUSH, { file: f, now: grants.TTL_MS + 1 }), false);
-  grants.grant('Leo', PUSH, { file: f, now: 0 });
-  assert.equal(grants.take('Leo', PUSH, { file: f, now: grants.TTL_MS - 1 }), true, 'CONTROL: a grant inside its time works');
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  assert.equal(grants.take('Leo', PUSH, { dir: f, now: grants.TTL_MS + 1 }), false);
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  assert.equal(grants.take('Leo', PUSH, { dir: f, now: grants.TTL_MS - 1 }), true, 'CONTROL: a grant inside its time works');
 });
 
-test('#11627 a bad grant is refused, and an unreadable file grants nothing', () => {
+test('#11627 a bad grant is refused, and no grant grants nothing', () => {
   const f = file();
-  assert.equal(grants.grant('', PUSH, { file: f }).ok, false);
-  assert.equal(grants.grant('Leo', '   ', { file: f }).ok, false);
-  assert.equal(grants.grant('Leo', 'x'.repeat(9000), { file: f }).ok, false);
-  fs.writeFileSync(f, 'not json');
-  assert.equal(grants.take('Leo', PUSH, { file: f }), false);
+  assert.equal(grants.grant('', PUSH, { dir: f }).ok, false);
+  assert.equal(grants.grant('Leo', '   ', { dir: f }).ok, false);
+  assert.equal(grants.grant('Leo', 'x'.repeat(9000), { dir: f }).ok, false);
+  assert.equal(grants.take('Leo', PUSH, { dir: f }), false, 'no grant at all');
 });
 
 test('#11627 the hook asks for the grant only for a held command, and lets it through only when one is used up', () => {
@@ -114,4 +113,27 @@ test('#11627 the real hook records what it held for its own agent', () => {
   assert.ok(kit.ok);
   assert.match(runHook('npm publish', { KOSMOS_AGENT_TOKEN: kit.token }), /"deny"/);
   assert.equal(grants.heldFor('Kit').command, 'npm publish');
+});
+
+test('#11627 an answer forgets the held command, but only that command', () => {
+  const heldFile = file(); const f = file();
+  grants.noteHeld('Leo', PUSH, { heldFile });
+  grants.clearHeld('Leo', 'npm publish', { heldFile });
+  assert.equal(grants.heldFor('Leo', { heldFile }).command, PUSH, 'another command cleared it');
+  grants.grant('Leo', PUSH, { dir: f, heldFile });
+  assert.equal(grants.heldFor('Leo', { heldFile }), null, 'a grant left the box up');
+});
+
+test('#11627 a newline still separates two commands', () => {
+  const f = file();
+  grants.grant('Leo', 'echo a\nnpm publish', { dir: f, now: 0 });
+  assert.equal(grants.take('Leo', 'echo a npm publish', { dir: f, now: 1 }), false, 'two commands matched one');
+  assert.equal(grants.take('Leo', 'echo   a \n npm publish', { dir: f, now: 1 }), true, 'CONTROL: the same two lines, spaced differently');
+});
+
+test('#11627 two hooks racing for one grant: only one gets it', () => {
+  const f = file();
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  const got = [grants.take('Leo', PUSH, { dir: f, now: 1 }), grants.take('Leo', PUSH, { dir: f, now: 1 })];
+  assert.deepEqual(got, [true, false]);
 });
