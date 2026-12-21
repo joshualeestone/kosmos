@@ -185,7 +185,10 @@ import UIKit
     // waits for its tap.
     func stopReading() {
         guard speaking else { return }
-        if phase == .reading { voice.stopSpeaking(at: .immediate) } else { stopVoice() }
+        if phase == .reading {
+            // Review 4: a voice that never started (or stuck after an interruption) sends no cancel: move on here.
+            if voice.isSpeaking { voice.stopSpeaking(at: .immediate) } else { finishedSpeaking() }
+        } else { stopVoice() }
     }
     // While waiting for the agent: talk again now (another message goes; the agent sees both).
     func talkNow() { if phase == .waiting { phase = .listening; listen() } }
