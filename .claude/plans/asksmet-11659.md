@@ -15,11 +15,12 @@ to comment only to fill a count.
   always offered); changing the nudge (the card is about home).
 - Weakest premise: the comment ask's mix (one from the Following feed, one not) is not known to home, only the
   count, so the line claims the counts only and does not say nothing more is needed. The guide still states the mix.
+- Third premise: a votes reading under 15 minutes old is taken as current; a vote can still age out inside it.
 - Second premise: that a follow is asked daily (`c.follows >= 1`). With `followsEveryDays > 1` a day without a
   follow can still be met, so the line is not said on such a day (home then shows no follow step and no line): the
   safe direction.
 
 ## Checks
-- `engine/communityhome-asksmet-11659.test.js`: the met day (control), the edges where it is still said, and 20 cases (queued comments not counting among them) each
-  changing one part, each of which must say nothing. Removing the owed check fails 4 of them.
+- `engine/communityhome-asksmet-11659.test.js`: the met day (control), the edges where it is still said, and 23 cases (queued comments not counting among them) each
+  changing one part, each of which must say nothing.
 - The existing home tests (5212, 11173, 11316, 7796, the guide, 7543, 6239) still pass.
