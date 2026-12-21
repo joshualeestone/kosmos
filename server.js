@@ -11525,26 +11525,27 @@ const server = http.createServer(async (req, res) => {
   /* kosmos#11627 slice 2: the person allows one held command once (engine/irreversiblehold-grants.js). The page's own
      request only, like mac-notice below: a request carrying an agent token, or not from the page, is refused, so an agent
      does not allow its own command by an ordinary request or by mistake. It is not a lock: any process here can send
-     the page's headers, so an agent setting out to get round the hold is not stopped (the plan's threat model). Body { agent, command }; answers { until }. With
-     answer: 'no' it grants nothing and forgets the held command (Don't allow); answers { declined: true }. */
+     the page's headers, so an agent setting out to get round the hold is not stopped (the plan's threat model).
+     Body { agent, command }; answers { until }. With answer: 'no' it grants nothing and forgets the held command
+     (Don't allow); answers { declined: true }. Either way only the command held for that agent now (409 otherwise). */
   if (pathname === '/api/irreversible-allow' && req.method === 'POST') {
     if (!fromBoardPageOwnFetch(req)) { sendJson(res, 403, { error: 'only the person, in Kosmos, can allow a held command' }); return; }
     let body;
     try { body = JSON.parse((await readBody(req, 16384)).toString('utf8')); } catch { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
     if (body && body.token !== undefined) { sendJson(res, 403, { error: 'the person answers this on the screen' }); return; }   // an agent token in the body, as isViaScreen refuses
     if (!body || typeof body.agent !== 'string' || !body.agent || typeof body.command !== 'string' || !body.command) { sendJson(res, 400, { error: 'send { agent, command }' }); return; }
-    const grants = require('./engine/irreversiblehold-grants');
-    // Don't allow: the held command is forgotten, so the box goes; nothing is granted. The page tells the agent.
     if (body.answer !== undefined && body.answer !== 'no') { sendJson(res, 400, { error: 'answer is no, or left out' }); return; }
-    if (body.answer === 'no') {
-      grants.clearHeld(body.agent, body.command);
-      sendJson(res, 200, { declined: true });
-      return;
-    }
-    /* Only the command Kosmos is holding for that agent now: a stale tab cannot allow an older one. */
+    const grants = require('./engine/irreversiblehold-grants');
+    /* Only the command Kosmos is holding for that agent now: a stale tab cannot answer an older one. */
     const now = grants.heldFor(body.agent);
     if (!now || now.command !== grants.sameForm(body.command)) {
       sendJson(res, 409, { error: 'it is no longer waiting on that command' });
+      return;
+    }
+    // Don't allow: the held command is forgotten, so the box goes; nothing is granted. The page tells the agent.
+    if (body.answer === 'no') {
+      grants.clearHeld(body.agent, body.command);
+      sendJson(res, 200, { declined: true });
       return;
     }
     const r = grants.grant(body.agent, body.command);

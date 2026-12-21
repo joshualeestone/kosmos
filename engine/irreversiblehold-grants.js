@@ -86,17 +86,27 @@ function take(agent, command, opts = {}) {
   return good;
 }
 
-function heldPath(dir, agent) {
-  return path.join(dir, keyOf(agent) + '.json');
+/* One file per hold, named <key>-<time>-<random>.json, so a delete only ever removes the file it read: a hook writing
+   a newer hold at the same moment is never lost to it. The newest file for a key is the held command. */
+function heldFiles(dir, agent) {
+  const key = keyOf(agent);
+  if (!key) return [];
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return []; }
+  const pre = key + '-';
+  return names.filter((n) => n.startsWith(pre) && /^\d+-[0-9a-f]{12}\.json$/.test(n.slice(pre.length)))
+    .map((n) => ({ file: path.join(dir, n), at: Number(n.slice(pre.length).split('-')[0]) }))
+    .sort((x, y) => y.at - x.at);
 }
-function readHeldOf(dir, agent) {
+function readHeldFile(file) {
   try {
-    const v = JSON.parse(fs.readFileSync(heldPath(dir, agent), 'utf8'));
+    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
     return v && typeof v.command === 'string' && Number.isFinite(v.at) ? v : null;
   } catch {
     return null;
   }
 }
+const drop = (file) => { try { fs.unlinkSync(file); } catch { /* already gone */ } };
 
 /** Remember that `command` was just held for `agent` (the hook calls this). Never throws. */
 function noteHeld(agent, command, opts = {}) {
@@ -104,8 +114,11 @@ function noteHeld(agent, command, opts = {}) {
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
   if (typeof agent !== 'string' || !keyOf(agent) || typeof command !== 'string' || !sameForm(command) || command.length > MAX_COMMAND) return;
   try {
+    const older = heldFiles(dir, agent);
     fs.mkdirSync(dir, { recursive: true });
-    store.saveFlushed(heldPath(dir, agent), JSON.stringify({ agent, command: sameForm(command), at: now }) + '\n');
+    const name = keyOf(agent) + '-' + Math.max(0, Math.floor(now)) + '-' + crypto.randomBytes(6).toString('hex') + '.json';
+    store.saveFlushed(path.join(dir, name), JSON.stringify({ command: sameForm(command), at: now }) + '\n');
+    older.forEach((o) => drop(o.file));   // only the files read before this one was written
   } catch { /* the board just shows no Allow once */ }
 }
 
@@ -113,20 +126,22 @@ function noteHeld(agent, command, opts = {}) {
 function clearHeld(agent, command, opts = {}) {
   const dir = opts.heldDir || HELD_DIR;
   if (typeof agent !== 'string' || !keyOf(agent) || typeof command !== 'string') return;
-  const h = readHeldOf(dir, agent);
-  if (!h || h.command !== sameForm(command)) return;
-  try { fs.unlinkSync(heldPath(dir, agent)); } catch { /* the box goes when the agent stops asking anyway */ }
+  const newest = heldFiles(dir, agent)[0];
+  const h = newest && readHeldFile(newest.file);
+  if (h && h.command === sameForm(command)) drop(newest.file);
 }
 
-/** The command last held for `agent` in the past HELD_TTL_MS, or null. */
+/** The command last held for `agent` in the past HELD_TTL_MS, or null. A held command past its time is removed from
+    disk (it can carry a credential); only the file read is removed. */
 function heldFor(agent, opts = {}) {
   const dir = opts.heldDir || HELD_DIR;
   const now = Number.isFinite(opts.now) ? opts.now : Date.now();
   if (typeof agent !== 'string' || !keyOf(agent)) return null;
-  const h = readHeldOf(dir, agent);
+  const files = heldFiles(dir, agent);
+  for (const o of files.slice(1)) drop(o.file);   // older holds a crashed write left behind
+  const h = files[0] && readHeldFile(files[0].file);
   if (h && h.at > now - HELD_TTL_MS) return { command: h.command, at: h.at };
-  /* Past its time it is removed: a held command can carry a credential, so it is not left on disk. */
-  if (h) { try { fs.unlinkSync(heldPath(dir, agent)); } catch { /* removed next read */ } }
+  if (files[0]) drop(files[0].file);
   return null;
 }
 
