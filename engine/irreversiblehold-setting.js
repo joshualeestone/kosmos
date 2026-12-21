@@ -75,7 +75,10 @@ function retryDefault(on, opts = {}) {
     try { done = fs.existsSync(file) || write({ on }, file).ok; } catch { done = false; }
     if (done) { if (opts.onDone) opts.onDone(); return; }
     if (left > 0) setTimeout(tick, every).unref();
-    else console.warn('kosmos#11627: the hold\'s default still could not be saved; it reads off until set in Settings');
+    else {
+      console.warn('kosmos#11627: the hold\'s default still could not be saved; it reads off until set in Settings');
+      if (opts.onGiveUp) opts.onGiveUp();
+    }
   };
   setTimeout(tick, every).unref();
 }
