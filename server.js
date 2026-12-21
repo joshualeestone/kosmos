@@ -17118,7 +17118,8 @@ const server = http.createServer(async (req, res) => {
      (adminkey.signingOpts): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
      GET: { key: true, list: [{ id, from, to, fromEmail, toEmail, agents, createdAt }] }, or { key: true, error } when
      Kosmos+ could not be asked. POST { approve: { id, from, to, agents } } signs exactly that hand-over, read again first,
-     with Touch ID or this computer's password: { ok, because, askAgain? }. */
+     with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not
+     (400 for a malformed body, 403 off this computer's own screen, 500 when the company cannot be read). */
   if (pathname === '/api/org/handovers' && (req.method === 'GET' || req.method === 'POST')) {
     const ha = require('./engine/handoverapprove');
     const here = () => {

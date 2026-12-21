@@ -93,14 +93,20 @@ test('pending (#11632): an answer with no list, or only unreadable rows, says Ko
     assert.deepEqual(r, { ok: false, because: ha.SAY.notRead }, JSON.stringify(data));
   }
   assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([{ ...ROW, id: 'h/2' }, null]).send }), { ok: false, because: ha.SAY.notRead });
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([{ ...ROW, org: 'other' }]).send }), { ok: false, because: ha.SAY.notRead }, 'a list of only another company\'s rows was read as nothing waiting');
+  // Two readable rows for one id that differ: a contradiction, not a choice. CONTROL: an exact repeat is shown once.
+  assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, agents: ['notes'] }]).send }), { ok: false, because: ha.SAY.notRead });
+  assert.equal((await ha.pending({ org: ORG, send: coordinator([ROW, ROW]).send })).list.length, 1);
   // CONTROL: an empty list is the ordinary "nothing waits", and one good row beside a bad one is shown.
   assert.deepEqual(await ha.pending({ org: ORG, send: coordinator([]).send }), { ok: true, list: [] });
   assert.deepEqual((await ha.pending({ org: ORG, send: coordinator([null, ROW]).send })).list.map((e) => e.id), ['h1']);
 });
 
-test('pending (#11632): a hand-over listed twice is shown once, the first time it comes', async () => {
-  const r = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, agents: ['other'] }, { ...ROW, id: 'h2' }]).send });
-  assert.deepEqual(r.list.map((e) => [e.id, e.agents.join()]), [['h1', ROW.agents.join()], ['h2', ROW.agents.join()]]);
+test('pending (#11632): a hand-over listed twice the same way is shown once; listed twice differently, nothing is shown', async () => {
+  const r = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW }, { ...ROW, id: 'h2' }]).send });
+  assert.deepEqual(r.list.map((e) => e.id), ['h1', 'h2']);
+  const odd = await ha.pending({ org: ORG, send: coordinator([ROW, { ...ROW, id: 'h2' }, { ...ROW, agents: ['other'] }]).send });
+  assert.deepEqual(odd, { ok: false, because: ha.SAY.notRead });
 });
 
 test('approve: signs exactly the entry shown, read again first, with this Mac\'s admin key', async () => {

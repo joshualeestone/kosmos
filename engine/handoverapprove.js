@@ -66,10 +66,12 @@ async function pending({ org, send } = {}) {
   if (!r.data || !Array.isArray(r.data.handovers)) return { ok: false, because: SAY.notRead };
   const raw = r.data.handovers;
   const list = [];
-  const seen = new Set();   // one row per id, the first readable one: the screen marks, and approve() finds, a hand-over by its id
+  const seen = new Set();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
   for (const x of raw) {
     const e = entryOf(x, org);
-    if (!e || seen.has(e.id)) continue;
+    if (!e) continue;
+    // Two readable rows for one hand-over that differ: Kosmos+ contradicts itself, so nothing it listed is shown.
+    if (seen.has(e.id)) { if (!same(list.find((y) => y.id === e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
     seen.add(e.id); list.push(e);
     if (list.length === MAX) break;
   }
@@ -86,7 +88,7 @@ function same(a, b) {
 
 /**
  * Approve `shown` ({ id, from, to, agents } as the screen showed it) in `org`. `signing` is adminkey.signingOpts(org);
- * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
+ * `appDir`, when given, is whose bin/kosmos-se signs; when not, signing's own appDir (if any) is used. Answers `{ ok, because, askAgain? }`, `because` always one of SAY's sentences.
  */
 async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   if (!signing) return { ok: false, because: SAY.noKey };
