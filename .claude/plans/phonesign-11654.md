@@ -1,0 +1,31 @@
+# phonesign-11654: the phone remote shows that Presenting is on
+
+Card: kosmos#11654. Stacks on PR #11653 (presenting-11643, head 23a9985d40); rebased onto main once that merges.
+
+## Why
+
+The board's red Presenting mark sits beside the account menu and opens it. The phone remote (html.kremote) hides the
+account menu, so #11643 hides the mark there too, and the phone shows the state only in Settings. Mona Lisa's design
+call on PR #11653: a sign on the phone that shows the state and cannot be pressed.
+
+## Change
+
+- `web/index.html`
+  - A `<span class="presenting-sign" id="presenting-sign">` beside the mark in the header: the word "Presenting", with
+    `role="img"` and `aria-label="Presenting is on"`. A span, so it takes no focus and has no press action.
+  - CSS, a rule of its own (not inside the `body.presenting` mask list, which Kitty's follow-ups also extend): hidden by
+    default; shown only on `html.kremote` while `body.presenting`. The same red and shape as the mark.
+  - The kremote comment that says the phone shows Presenting only in Settings is updated.
+- `docs/browser-checks/render-presenting-11643.js`: one arm at the END of the arm list (Kitty's follow-ups add arms
+  before it), on a 390 phone remote: the sign shows while on, has the name "Presenting is on", is not focusable and is
+  not a button or link; turning Presenting off hides it again; and at a computer's width (no kremote) it stays hidden
+  while on (the control).
+
+## Not in this card
+
+Any change to the mark, the masking, or Settings.
+
+## Checks
+
+The Presenting browser check (Chromium and WebKit), screenshots of the phone header on and off in light and dark, the
+web page tests that read index.html, and the full validation.

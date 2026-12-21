@@ -1849,11 +1849,11 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   /* kosmos#6721: the phone header row is meant to be empty under the Kosmos+ bar; Reconnecting would add a line there. The
      phone still gets the rule that matters: the full card only after two unanswered polls. */
   html.kremote .apphead .hdr-reconnect { display: none; }
-  /* kosmos#11643: the Presenting mark opens the account menu, which this layout hides, and the row is meant to be empty;
-     the phone remote shows Presenting by its switch in Settings. */
+  /* kosmos#11643: the Presenting mark opens the account menu, which this layout hides, so it goes too; kosmos#11654: the
+     phone shows the sign beside it instead, which only says Presenting is on (rule under .presenting-mark). */
   html.kremote .apphead .presenting-mark { display: none; }
-  /* With those gone the header row holds only notices, which are empty on a quiet board: no gap, no padding, no rule,
-     so the Kosmos+ bar (on the page's own ground, kosmos#9608) is the whole header. */
+  /* With those gone the header row holds only notices and, while Presenting is on, its sign; on a quiet board it is
+     empty: no gap, no padding, no rule, so the Kosmos+ bar (on the page's own ground, kosmos#9608) is the whole header. */
   html.kremote .apphead { border-bottom: 0; }
   html.kremote .apphead header { padding: 0; gap: 0; }
   html.kremote .apphead header .headleft { gap: 8px; }
@@ -4476,6 +4476,11 @@ body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, 
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* A finger's 44px: the mark is 27px tall, so its press area reaches past it (the #5206 way). */
 .presenting-mark::after { content: ''; position: absolute; inset: -9px -2px; }
+/* kosmos#11654: the phone remote hides the mark (its menu is hidden there), so it shows this sign instead: the mark's red
+   and shape, nothing to press, and only while Presenting is on. */
+.presenting-sign { display: none; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px;
+  background: #b4441f; color: #fff; align-self: center; margin: 6px 8px 6px 0; }
+html.kremote body.presenting .apphead .presenting-sign { display: inline-block; }
 /* 🛑 A SWITCH HAS THREE STATES AND ONLY TWO OF THEM ARE POSITIONS. On, off,
    and NOT YET READ -- and every switch on this screen was born in the OFF
    position and corrected once its fetch answered. On a first paint where that
@@ -14551,6 +14556,8 @@ window.kosmosMeasureScrollbarWidth();
     <!-- kosmos#11643: says Presenting is on, so nobody forgets it. Pressing it opens the account menu with the switch in
          view (Mona's review): one stray click mid-demo must never unmask the screen. -->
     <button class="presenting-mark" id="presenting-mark" type="button" aria-label="Presenting is on. Open the menu to turn it off." hidden>Presenting</button>
+    <!-- kosmos#11654: the phone remote's own sign (the mark above is hidden there): it says so and cannot be pressed. -->
+    <span class="presenting-sign" id="presenting-sign" role="img" aria-label="Presenting is on">Presenting</span>
     <div class="userpop" id="userpop">
       <!-- #3051: NO aria-label. The accessible name derives from the visible name
            (#userpop-name; the avatar and chevron are aria-hidden), so it satisfies
