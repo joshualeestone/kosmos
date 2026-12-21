@@ -3133,8 +3133,8 @@ function setParent(projectId, n, parent) {
    Anything else is not stored. */
 const SAID_SEND_ID_RE = /^[0-9a-f]{32}$/;
 /* kosmos#11297: `files`, the stored files the message carries (attachments.rowFields(recs).attachments, attached by the
-   route from the sender's own folders before this is called), kept on the row for the page and the phone to draw. */
-/* kosmos#11665: replyExpected false (`kosmos task message --no-reply`) is kept on the row as reply_expected:false, so the
+   route from the sender's own folders before this is called), kept on the row for the page and the phone to draw.
+   kosmos#11665: replyExpected false (`kosmos task message --no-reply`) is kept on the row as reply_expected:false, so the
    conversation says the message asked for no answer. Anything else stores nothing, so a plain message's row is unchanged. */
 function say(projectId, n, text, { by = null, person = false, sendId = null, files = null, replyExpected } = {}) {
   const t = (typeof text === 'string' ? text : '').trim();
