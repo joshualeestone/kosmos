@@ -51,7 +51,9 @@ function entryOf(x, org) {
 /**
  * The hand-overs waiting for an admin in `org`, as `{ ok: true, list }` (at most MAX), or `{ ok: false, because }` when
  * Kosmos+ could not be asked or its answer cannot be trusted: no list in it, rows none of which can be read (a row for
- * another company counts as unreadable), or two rows for one hand-over that differ in anything shown. A 404 (the hand-over switch is off there) is an empty list, not a failure: nothing waits.
+ * another company counts as unreadable), or two rows for one hand-over that differ in anything shown, an unreadable
+ * row with a well-formed id counting as differing. A 404 (the hand-over switch is off there) is an empty list, not a
+ * failure: nothing waits.
  * The 404 is read from the refusal the tunnel prints (kosmos#5744); the tunnel ships in the same app as this board, so
  * it always prints one. A tunnel that printed none would make every read here a failure, said once a minute.
  */
@@ -67,15 +69,17 @@ async function pending({ org, send } = {}) {
   if (!r.data || !Array.isArray(r.data.handovers)) return { ok: false, because: SAY.notRead };
   const raw = r.data.handovers;
   const byId = new Map();   // one row per id: the screen marks, and approve() finds, a hand-over by its id
+  const unreadable = new Set();   // ids of rows that could not be read but name a hand-over (kosmos#11638)
   for (const x of raw) {
     const e = entryOf(x, org);
-    if (!e) continue;
+    if (!e) { if (x && typeof x.id === 'string' && ID.test(x.id)) unreadable.add(x.id); continue; }
     // Two readable rows for one hand-over that differ: Kosmos+ contradicts itself, so nothing it listed is shown.
     // Every row is read for this, the ones past the MAX shown included.
     if (byId.has(e.id)) { if (!sameRow(byId.get(e.id), e)) return { ok: false, because: SAY.notRead }; continue; }
     byId.set(e.id, e);
   }
   if (raw.length > 0 && byId.size === 0) return { ok: false, because: SAY.notRead };
+  for (const id of unreadable) if (byId.has(id)) return { ok: false, because: SAY.notRead };
   return { ok: true, list: [...byId.values()].slice(0, MAX) };
 }
 
@@ -120,4 +124,4 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   return answer && answer.signed === true ? { ok: true, because: SAY.approved } : { ok: false, because: SAY.notSent };
 }
 
-module.exports = { ROUTE, SAY, pending, approve, entryOf, same };
+module.exports = { ROUTE, SAY, ID, pending, approve, entryOf, same };

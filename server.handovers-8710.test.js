@@ -90,20 +90,19 @@ test('#8710 5b: an approval names a hand-over with string agents, in a company',
   assert.match(none.json.because, /not in a company/);
 });
 
-test('#11632: an approval with an empty id still holds the one slot', async (t) => {
-  let release, calls = 0;
-  ha.approve = async () => { calls += 1; if (calls === 1) await new Promise((r) => { release = r; }); return { ok: false, because: ha.SAY.gone }; };
+test('#11638: an id the list could never hold is refused before anything is signed', async (t) => {
+  let calls = 0;
+  ha.approve = async () => { calls += 1; return { ok: true, because: ha.SAY.approved }; };
   t.after(() => { ha.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
   enroll();
-  const first = call('POST', '/api/org/handovers', SCREEN, { approve: { ...ROW, id: '' } });
-  while (calls === 0) await new Promise((r) => setTimeout(r, 10));
-  const second = await call('POST', '/api/org/handovers', SCREEN, { approve: ROW });
-  assert.match(second.json.because || '', /already under way/);
-  assert.equal(calls, 1, 'a second approval started while one with an empty id was out');
-  release();
-  const done = await first;
-  assert.equal(done.status, 409);
-  assert.equal(done.json.because, ha.SAY.gone);
+  for (const id of ['', 'h/2', 'x'.repeat(129)]) {
+    const r = await call('POST', '/api/org/handovers', SCREEN, { approve: { ...ROW, id } });
+    assert.equal(r.status, 400, JSON.stringify(id));
+  }
+  assert.equal(calls, 0, 'an ill-formed id reached the signer');
+  // CONTROL: a well-formed id gets through to it.
+  assert.equal((await call('POST', '/api/org/handovers', SCREEN, { approve: ROW })).status, 200);
+  assert.equal(calls, 1);
 });
 
 test('#8710 5b: one approval at a time on this computer, so Touch ID never asks twice', async (t) => {
@@ -113,7 +112,10 @@ test('#8710 5b: one approval at a time on this computer, so Touch ID never asks 
   t.after(() => { ha.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
   enroll();
   const first = call('POST', '/api/org/handovers', SCREEN, { approve: ROW });
-  while (calls === 0) await new Promise((r) => setTimeout(r, 10));
+  // kosmos#11638: if the first is answered without reaching approve(), fail at once rather than poll until the timeout.
+  let early = null;
+  first.then((r) => { if (calls === 0) early = r.status; });
+  while (calls === 0) { assert.equal(early, null, 'the first approval was answered before it reached approve()'); await new Promise((r) => setTimeout(r, 10)); }
   const second = await call('POST', '/api/org/handovers', SCREEN, { approve: { ...ROW, id: 'ho-2' } });
   assert.equal(second.status, 409);
   assert.match(second.json.because, /already under way/);
