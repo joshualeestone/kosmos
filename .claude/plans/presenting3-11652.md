@@ -10,7 +10,8 @@ No PR until both merge; then rebase onto main.
   `body.presenting :is(...)` list. The browser check reads both real fields (they are in the page's static HTML):
   blurred when on, `none` when off.
 - **A bracketed IPv6 host** is taken by the user:password@host pass (`\[[0-9a-f:.]{2,45}\]` as a host), so
-  `https://u:p@[::1]:80/` no longer shows its user name and password. The class is looser than IPv6: a bracket of
+  `https://u:p@[::1]:80/` no longer shows its user name and password; text run straight on after the bracket goes
+  with it. The class is looser than IPv6: a bracket of
   hex letters alone (`[deadbeef]`) is masked too, which only hides more.
 - **An upper-case punycode last label** (`XN--P1AI`) is matched in either case, in both address passes.
 - **The whole invitation** (`#fedinv-whole`), the read-only text shown when copying an invitation is refused,
@@ -21,6 +22,11 @@ No PR until both merge; then rebase onto main.
   scheme cases added.
 
 ## Decided, not built
+
+- Free-text fields a person types configuration into (`#acct-qwen-url`, `#pol-url`, `#import-text`,
+  `#d-skill-body`) are not blurred. A credential can be typed there, but blurring them hides what the person is
+  working with while they work; Presenting is for what the board shows, and these hold only what the presenter
+  types. Revisit if one is ever filled by the board itself.
 
 - File names such as `src/img/logo@2x.png` mask from the start of the path. That hides more and shows nothing
   new; accepted.

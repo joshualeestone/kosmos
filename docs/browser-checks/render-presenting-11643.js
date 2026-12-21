@@ -114,7 +114,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(/blur/.test(on.join), tag + ' the project join code field is blurred (kosmos#11649), as the invite code it receives is', on.join);
     say(/blur/.test(on.conn), tag + ' the Claude sign-in code field is blurred (kosmos#11649)', on.conn);
     say(/^blur\S* blur/.test(on.gem), tag + ' both Gemini sign-in code paste fields are blurred (kosmos#11652)', on.gem);
-    say(/blur/.test(on.whole), tag + ' the whole invitation shown when copying is refused is blurred, as its code is (kosmos#11652)', on.whole);
+    say(/blur/.test(on.whole), tag + ' the whole invitation (shown only when copying is refused) has the blur rule, as its code does (kosmos#11652)', on.whole);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));

@@ -90,6 +90,13 @@ test('#11649, #11652: a URL user name, password and host (an IPv6 one too) leave
   // kosmos#11652: a bracketed IPv6 host, which used to leave user name and password showing.
   assert.strictEqual(mask('https://u:p@[::1]:80/'), 'https://***:***@***:80/');
   assert.strictEqual(mask('https://admin:hunter2@[fe80::1]/x'), 'https://***:***@***/x');
+  assert.strictEqual(mask('https://u:p@[FE80::1]/x'), 'https://***:***@***/x');
+  assert.strictEqual(mask('https://u:p@[deadbeef]/x'), 'https://***:***@***/x');
+  // Text run straight on after the bracket is part of the host and goes with it.
+  assert.strictEqual(mask('see https://u:p@[::1]evil.corp.com/x'), 'see https://***:***@***/x');
+  // The shapes the comment names as not caught stay as they were (a zone id, a one-character bracket).
+  assert.strictEqual(mask('https://u:p@[fe80::1%25en0]/x'), 'https://u:p@[fe80::1%25en0]/x');
+  assert.strictEqual(mask('https://u:p@[a]/x'), 'https://u:p@[a]/x');
 });
 
 test('#11649: a raw @ in a password hides user, password and the domain after it', () => {
