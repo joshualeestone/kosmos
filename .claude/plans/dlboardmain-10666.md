@@ -47,7 +47,10 @@ Added in review on this branch (none of it run on a device; the 12-10 device che
 
 Accepted, as for a chat file: the download runs in the board host's own scope, so recreating the activity (a rotation
 or a theme change; the manifest declares no configChanges) ends it with no line, and the person taps the link again.
-A chat file's open (ChatFileOpen.run) behaves the same on cancel. Rejected: a process-wide scope, which would need its
+A chat file's open (ChatFileOpen.run) behaves the same on cancel. Likewise a session change mid-download (a Kosmos+
+page signing in as another account) drops the file with no line: the person has just changed accounts.
+- Round 6: the on-screen answer the line is chosen by is the one ChatFileOpen.run acted on, read once before the
+  hand-over, not read again after it. Rejected: a process-wide scope, which would need its
 own session and lifecycle checks to stay safe.
 
 Unchanged from #10671 and worth knowing: one download at a time ("Still downloading the last file."), and the size and
