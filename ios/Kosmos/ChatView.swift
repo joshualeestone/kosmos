@@ -230,6 +230,7 @@ struct ChatView: View {
     @State private var trayModel = PhotoTrayModel()
     @State private var emojiInsert: ComposerExtras.Pick?
     @StateObject private var dictation = Dictation()
+    @StateObject private var talk = TalkMode()   // kosmos#11644: hands-free turns, driving the dictation above
     @State private var reactNote: String?
     @State private var deleteNote: String?   // kosmos#7614 review 2: the delete's own line, cleared by a delete that works
     // kosmos#11129: the conversation's current decision (the board's DM_PIN, kosmos#11115), from the newest read that may
@@ -455,6 +456,10 @@ struct ChatView: View {
                             Label(client.starring.contains(agent.session) ? "Saving\u{2026}" : (starred ? "Unstar" : "Star"),
                                   systemImage: starred ? "star.slash" : "star.fill")   // the Agents row's own
                         }
+                    }
+                    // kosmos#11644 (#11642): Talk mode lives in the header, never the input box (Josh 10-09 on Conversation mode).
+                    Button { toggleTalk() } label: {
+                        Label(talk.on ? "End Talk" : "Talk", systemImage: talk.on ? "waveform.slash" : "waveform")
                     }
                     Button {
                         // With the row already open it only puts the cursor back in the field.
@@ -1932,6 +1937,7 @@ struct ChatView: View {
             if let replying { replyStrip(replying).background(Palette.chatGround.padding(.horizontal, -12)) }
             if !attachedHere.isEmpty || uploadingHere > 0 { chips.background(Palette.chatGround.padding(.horizontal, -12)) }
             // kosmos#7346: one floating box, + then the text then emoji and mic; no send arrow (the keyboard's Send sends).
+            if talk.on || talk.note != nil { TalkBar(talk: talk, agent: shown.name) }
             // Radius 24, at least 48 pt, the card colour with a soft shadow and a hairline edge (Mona Lisa's spec).
             HStack(alignment: .bottom, spacing: 0) {
                 addButton
@@ -1977,7 +1983,9 @@ struct ChatView: View {
         #endif
         // Leaving the conversation lets go of the microphone and closes the panel (the board's: the panel belongs to the
         // composer being left).
-        .onDisappear { dictation.reset(); emojiOpen = false }
+        .onDisappear { talk.end(); dictation.reset(); emojiOpen = false }   // kosmos#11644: Talk first, it drives the dictation
+        .onChange(of: dictation.busy) { busy in talk.dictationChanged(busy: busy, refusal: ComposerExtras.micLine(dictation.state)) }
+        .onChange(of: thread?.rows) { _ in if talk.on { talk.rowsChanged(talkRows) } }
         .onDisappear { trayOpen = false }
         .onChange(of: draftText) { [was = draftText] now in
             phoneWarned = nil
@@ -1990,6 +1998,7 @@ struct ChatView: View {
             // Kept for the whole window, so a keyboard that puts it back twice is cleared twice (review).
             if Board.refilledWithSent(now, was: was, sent: lastSent?.text, sentAt: lastSent?.at, now: Date()) { draftText = ""; return }
             dictation.boxChanged(to: now)
+            talk.boxChanged(to: now)
         }
         // Each picker on a host of its own: two presentations on one view can leave one that never opens (iOS 16).
         .background(Color.clear.photosPicker(isPresented: $showPhotos, selection: $photoPicks,
@@ -2237,6 +2246,28 @@ struct ChatView: View {
 
     // kosmos#7346 review: with no arrow to grey out, a Send that cannot go says why (the note line announces itself
     // to VoiceOver) until the box changes.
+    // kosmos#11644: Talk mode's rows, and its start and end. A permission still asking is answered by a tap only.
+    private var talkRows: [Talk.Row] {
+        let rows = thread?.rows ?? []
+        return rows.map { row in
+            var asking = false
+            if let way = row.wayThrough, way == .question || way == .permission,
+               Board.askedWay(way, approval: shown.awaitingApproval) == .permission {
+                asking = Board.askingNow(row, in: rows, waiting: Board.waitsOnAnswer(shown), approval: shown.awaitingApproval)
+            }
+            return Talk.Row(id: row.id, fromAgent: row.who == .agent, text: row.text, asking: asking)
+        }
+    }
+    private func toggleTalk() {
+        if talk.on { talk.end(); return }
+        talk.start(dictation: dictation, agent: shown.name, rows: talkRows, box: { draftText }, setBox: { draftText = $0 }) {
+            // The chat's own send, with every guard a typed message meets; the dictation stops first so its last words go.
+            dictation.stop()
+            sendOrSayWhy()
+            return draftText.isEmpty
+        }
+    }
+
     private func sendOrSayWhy() {
         if canSend { send(); return }
         if let why = sendBlocked {
