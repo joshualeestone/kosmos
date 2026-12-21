@@ -52,6 +52,8 @@ function addProbe() {
     + '<input data-pz="ph" placeholder="like jo@example.com">'
     + '<input data-pz="mail" type="email" value="ops@example.com">'
     + '<input data-pz="otp" type="text" autocomplete="one-time-code" value="482913">'
+    // #fr-conn-code is built only when the Claude sign-in panel opens, so the check adds one with the page's own id.
+    + '<input id="fr-conn-code" type="text" autocomplete="off" value="ab12-cd34-ef56">'
     + '<div data-pz="media"><img alt="photo of pat@example.com" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span>pat@example.com</span>'
     + '<video preload="auto" src="https://media.pz.invalid/clip.mp4"></video></div>';
   document.body.appendChild(box);
@@ -68,7 +70,8 @@ function read() {
     edit: q('edit').firstChild.data,
     blur: getComputedStyle(q('key')).filter,
     hook: getComputedStyle(document.getElementById('pjs-hook-url')).filter,
-    join: getComputedStyle(document.getElementById('pj-join-code')).filter,
+    join: (document.getElementById('pj-join-code') ? getComputedStyle(document.getElementById('pj-join-code')).filter : 'absent'),
+    conn: (document.getElementById('fr-conn-code') ? getComputedStyle(document.getElementById('fr-conn-code')).filter : 'absent'),
     dots: getComputedStyle(q('key')).webkitTextSecurity,
     mail: getComputedStyle(q('mail')).filter,
     otp: getComputedStyle(q('otp')).filter,
@@ -107,6 +110,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     say(/blur/.test(on.mail), tag + ' an email field is blurred', on.mail);
     say(/blur/.test(on.otp), tag + ' a one-time-code field is blurred (kosmos#11649: the step-up and account code fields)', on.otp);
     say(/blur/.test(on.join), tag + ' the project join code field is blurred (kosmos#11649), as the invite code it receives is', on.join);
+    say(/blur/.test(on.conn), tag + ' the Claude sign-in code field is blurred (kosmos#11649)', on.conn);
     say(on.typing === 'dana@example.org' && on.edit === 'write to lee@example.net', tag + ' a field being typed in keeps its words', JSON.stringify(on));
     const sw = await page.evaluate(() => [document.getElementById('presenting-toggle').getAttribute('aria-checked'), document.getElementById('userpop-presenting-toggle').getAttribute('aria-checked')]);
     say(sw[0] === 'true' && sw[1] === 'true', tag + ' both switches read on', JSON.stringify(sw));
@@ -268,7 +272,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     const off = await page.evaluate(read);
     say(!off.on && !off.mark && off.email === 'Runs on Work (pat@example.com)' && off.title === 'signed in as pat@example.com'
       && off.money === 'about $12.40 at API prices today' && off.aria === 'about $12.40 at API prices' && off.blur === 'none' && off.hook === 'none'
-      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none' && off.join === 'none',
+      && off.ph === 'like jo@example.com' && off.mail === 'none' && off.otp === 'none' && off.join === 'none' && off.conn === 'none',
       tag + ' the menu switch turns it off and puts back exactly what was there, text built while on included', JSON.stringify(off));
     say(await page.evaluate(() => sessionStorage.getItem('kosmos-presenting')) === null, tag + ' off is remembered for the session');
     say(errs.length === 0, tag + ' the page threw nothing', errs.join(' | '));
