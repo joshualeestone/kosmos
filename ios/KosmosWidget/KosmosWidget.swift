@@ -24,7 +24,14 @@ struct TeamProvider: TimelineProvider {
     // backstop, so the widget catches up with a keychain the app wrote while the widget could not be reloaded.
     func getTimeline(in context: Context, completion: @escaping (Timeline<TeamEntry>) -> Void) {
         let now = Date()
-        completion(Timeline(entries: [TeamEntry(date: now, shown: TeamWidget.shown(Self.kept()))], policy: .after(now.addingTimeInterval(30 * 60))))
+        let shown = TeamWidget.shown(Self.kept())
+        var entries = [TeamEntry(date: now, shown: shown)]
+        // A second entry at the moment the team turns old, so the widget says so then rather than at the next read.
+        if case .team(let team) = shown {
+            let old = Date(timeIntervalSince1970: team.at + TeamWidget.oldAfter + 1)
+            if old > now { entries.append(TeamEntry(date: old, shown: shown)) }
+        }
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(30 * 60))))
     }
 
     // The team the app kept, from the keychain group the two share. Nil when the group is not this team's (an unsigned
@@ -87,15 +94,26 @@ struct Face: View {
 
 struct Count: View {
     let waiting: Int
+    var old = false   // an old count is grey, not gold: it may no longer be true (TeamWidget.isOld)
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if waiting > 0 {
-                Text("\(waiting)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundColor(TeamColours.gold)
+                Text("\(waiting)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundColor(old ? TeamColours.secondary : TeamColours.gold)
             }
             Text(TeamWidget.countWords(waiting)).font(.footnote.weight(.medium)).foregroundColor(TeamColours.primary)
                 .lineLimit(2).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// When the app last read the board. A time today; a date before that, so a team from another day never reads as today's.
+struct AsOf: View {
+    let at: Double
+    var body: some View {
+        let when = Date(timeIntervalSince1970: at)
+        (Text("As of ") + (Calendar.current.isDateInToday(when) ? Text(when, style: .time) : Text(when, style: .date)))
+            .font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 
@@ -127,7 +145,8 @@ struct TeamWidgetView: View {
 
     private func small(_ team: TeamWidget.Team) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Count(waiting: team.waiting)
+            Count(waiting: team.waiting, old: TeamWidget.isOld(team, now: entry.date))
+            if TeamWidget.isOld(team, now: entry.date) { AsOf(at: team.at).padding(.top, 2) }
             Spacer(minLength: 6)
             HStack(spacing: -6) {
                 ForEach(Array(team.agents.prefix(TeamWidget.shownInSmall).enumerated()), id: \.offset) { _, row in Face(row: row, size: 30) }
@@ -139,10 +158,9 @@ struct TeamWidgetView: View {
     private func medium(_ team: TeamWidget.Team) -> some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
-                Count(waiting: team.waiting)
+                Count(waiting: team.waiting, old: TeamWidget.isOld(team, now: entry.date))
                 Spacer(minLength: 4)
-                (Text("As of ") + Text(Date(timeIntervalSince1970: team.at), style: .time))
-                    .font(.caption2).foregroundColor(TeamColours.secondary)
+                AsOf(at: team.at)
             }
             .frame(width: 92, alignment: .leading)
             VStack(alignment: .leading, spacing: 6) {

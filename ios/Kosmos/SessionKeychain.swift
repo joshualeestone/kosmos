@@ -7,9 +7,10 @@ import Security
 // another device through a backup, and it is readable after the first unlock so a
 // launch in the background can still use it.
 //
-// Four items: `live` is the signed-in session, `pendingUnregister` a signed-out one
+// Five items: `live` is the signed-in session, `pendingUnregister` a signed-out one
 // that still owes the coordinator an unregister (see PushRegistrar), `macSession`
-// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient), and
+// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient),
+// `widgetTeam` the Home Screen widget's team (kosmos#11095, WidgetSnapshot), and
 // `phoneMark` this phone's mark (NewPhone, kosmos#11662).
 struct SessionKeychain: SessionStore {
     static let live = SessionKeychain(account: "session")
@@ -140,7 +141,7 @@ struct SessionKeychain: SessionStore {
 }
 
 /// kosmos#9471 (Josh 2026-11-30): iOS keeps an app's keychain items after the app is deleted, so a reinstalled app opened
-/// already signed in. On the first launch after an install, the two items a Sign out forgets are deleted
+/// already signed in. On the first launch after an install, the items a Sign out forgets are deleted
 /// (PushNotificationManager.take). Not deleted: a signed-out session that still owes an unregister, and the sign-in device
 /// key, as for a Sign out.
 ///
