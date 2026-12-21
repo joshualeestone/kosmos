@@ -30,7 +30,8 @@ test('#11627 a grant lets exactly that command through for that agent, once', ()
   assert.equal(grants.take('Mona', PUSH, { dir: f, now: 2000 }), false, 'another agent used the grant');
   assert.equal(grants.take('Leo', 'git push origin master', { dir: f, now: 2000 }), false, 'another command used the grant');
   assert.equal(grants.take('Leo', 'git push  origin main', { dir: f, now: 2000 }), false, 'a different spacing matched (spaces can be inside quotes)');
-  assert.equal(grants.take('Leo', '  git push origin \\\nmain ', { dir: f, now: 2000 }), true, 'the same command, continued on a second line and padded, did not match');
+  assert.equal(grants.take('Leo', 'git push origin \\\nmain', { dir: f, now: 2000 }), false, 'a backslash-newline was joined (inside quotes it is literal)');
+  assert.equal(grants.take('Leo', '  git push origin main\r\n', { dir: f, now: 2000 }), true, 'CONTROL: the same command, padded, matches');
   assert.equal(grants.take('Leo', PUSH, { dir: f, now: 3000 }), false, 'the grant was used twice');
 });
 
@@ -203,4 +204,14 @@ test('#11627 a throw in the grant or the note still ends in the refusal', () => 
   const r2 = hold.answer(input, { allowOnce: () => false, onHeld: boom });
   assert.equal(r2 && r2.hookSpecificOutput.permissionDecision, 'deny', 'a throwing note let the held command run');
   assert.equal(hold.answer(input, { allowOnce: () => true, onHeld: boom }), null, 'CONTROL: a real grant still lets it through');
+});
+
+test('#11627 Don\'t allow takes back a grant already given for the command', () => {
+  const f = file();
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  grants.revoke('Leo', PUSH, { dir: f });
+  assert.equal(grants.take('Leo', PUSH, { dir: f, now: 1 }), false, 'the grant outlived a no');
+  grants.grant('Leo', PUSH, { dir: f, now: 0 });
+  grants.revoke('Mona', PUSH, { dir: f });
+  assert.equal(grants.take('Leo', PUSH, { dir: f, now: 1 }), true, 'CONTROL: another agent\'s no did not take Leo\'s grant');
 });
