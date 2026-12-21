@@ -1311,6 +1311,22 @@ async function importsAskGo(page, data) {
   await page.evaluate(() => document.getElementById('d-qask').scrollIntoView({ block: 'center' }));
 }
 
+/* kosmos#11627 slice 2: a command Kosmos held for the person's yes (it publishes, sends or pays), shown in the needs-you
+   box with Allow once. The thread is stubbed in the route's shape (asking, heldCommand); nothing is pressed. */
+async function heldAllowGo(page, data) {
+  const text = 'I want to publish the release notes to the website. Kosmos held the command for your yes: git push origin main';
+  const body = { olderCount: 0, historyBecause: null, historyUnfilable: false, owes: null, presence: 'on', presenceBecause: null,
+    asking: true, question: { text, reported: true }, questionBecause: null, codexHooks: null, answerNote: null, importsAsk: false,
+    heldCommand: { command: 'git push origin main', at: Date.now() },
+    messages: [{ id: 'needs-you-question:' + data.chatAgent, at: null, text, from: data.chatAgent, delivery: null, kind: 'question', reported: true }] };
+  await page.route('**/api/agent/*/thread*', (r) => r.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify(r.request().method() === 'GET' ? body : { delivery: { state: 'placed' }, recorded: true }) }));
+  await at(page, '?agent=' + data.chatAgent);
+  await page.locator('#d-nav button[data-go="talk"]').first().click({ timeout: 5000 });
+  await page.waitForSelector('#d-qask-held-allow', { state: 'visible', timeout: 8000 });
+  await page.evaluate(() => document.getElementById('d-qask').scrollIntoView({ block: 'center' }));
+}
+
 /* kosmos#8664: the task page's edit link (openForm false) or its open form (openForm true). */
 function taskEdit8664(openForm) {
   return { go: async (page, data) => {
@@ -2518,6 +2534,7 @@ const SCREENS = [
   { name: 'agent-perm-card', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, null) },
   { name: 'agent-perm-card-allowed', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Allow') },
   { name: 'agent-imports-ask-8039', owner: 'Baron Draxum', noServiceWorker: true, go: (page, data) => importsAskGo(page, data) },
+  { name: 'agent-held-allow-11627', owner: 'Angel', noServiceWorker: true, go: (page, data) => heldAllowGo(page, data) },
   { name: 'agent-perm-card-denied', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => permCardGo(page, data, 'Deny') },
   { name: 'agent-first-line-9398', owner: 'Mona Lisa', noServiceWorker: true, go: (page, data) => firstLineGo(page, data) },
   // #5481: the Mac app's refused mic, which becomes [X   Turn on in Settings] in the mic's place. A stand-in bridge
