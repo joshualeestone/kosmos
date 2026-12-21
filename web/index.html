@@ -13494,6 +13494,11 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus .plus-remove-link { color: #f0877a; }
 #s-sec-plus .plus-remove-link:hover { color: #ff9f93; text-decoration: underline; text-underline-offset: 3px; }
 #s-sec-plus .plus-lost-link { color: var(--k-ink-2); font-weight: 500; }
+/* kosmos#8710 slice 5b: hand-overs waiting for an admin. */
+#s-sec-plus .plus-ho-list { list-style: none; margin: 6px 0; padding: 0; }
+#s-sec-plus .plus-ho-list li { border-top: 1px solid var(--k-line, rgba(127,127,127,.25)); padding: 10px 0; overflow-wrap: anywhere; }
+#s-sec-plus .plus-ho-list li:first-child { border-top: 0; }
+#s-sec-plus .plus-ho-list .plus-ho-when { color: var(--k-ink-2); }
 /* #5791: Join Corporate Account (kosmos#6380: Join Company or Family Account), an outlined button with a tiny building icon; X Cancel at the top right of the entry
    pane; Lost your phone? under the devices list. */
 #s-sec-plus .plus-org-open { display: inline-flex; align-items: center; gap: 6px; }
@@ -22409,6 +22414,14 @@ window.kosmosMeasureScrollbarWidth();
             <!-- kosmos#7892 slice 2: only where the key cannot be used here; it is moved aside on this computer, not deleted. -->
             <div class="frow" id="plus-org-adminkey-asiderow" hidden><button class="btn" type="button" id="plus-org-adminkey-aside">Set this key aside</button></div>
             <p class="fhint" id="plus-org-adminkey-msg" role="status"></p>
+          </div>
+          <!-- kosmos#8710 slice 5b: hand-overs waiting for an admin (/api/org/handovers, plusHandoversMaybe). Shown only on a
+               computer holding this company's admin key, and only while one waits or a line is being said. -->
+          <div id="plus-org-handovers" role="group" aria-labelledby="plus-org-handovers-head" hidden>
+            <p class="fhint" id="plus-org-handovers-head"><strong>Hand-overs waiting for an admin</strong></p>
+            <p class="fhint">When someone leaves, their agents move to whoever takes over, once an admin approves it here. Approving asks for Touch ID or this computer's password. The email addresses are what Kosmos+ says; what you approve names these exact agents and these two people's accounts.</p>
+            <ul id="plus-org-handovers-list" class="plus-ho-list" role="list"></ul>
+            <p class="fhint" id="plus-org-handovers-msg" role="status" tabindex="-1"></p>
           </div>
           <!-- kosmos#6239: a family's words not accepted on this computer wait for a parent; this opens them (plusOrgFamilyReview). -->
           <div class="frow" id="plus-org-words-row" hidden><button class="btn uprime" type="button" id="plus-org-words">Read the family's words</button></div>
@@ -64883,6 +64896,91 @@ document.getElementById('plus-org-adminkey-copy').addEventListener('click', asyn
   msg.textContent = selectForCopy(el, btn) ? 'Kosmos could not copy it. Select the entry and press ' + copyKeysWord() + '.'
     : 'Kosmos could not copy it. Click the entry, press ' + selectAllKeysWord() + ', then ' + copyKeysWord() + '.';
 });
+/* kosmos#8710 slice 5b: hand-overs waiting for an admin, on a computer holding this company's admin key. Read from
+   /api/org/handovers at most once a minute while the view shows a company, and again after an approval. Everything shown
+   is set as text. An approval sends back exactly the entry shown; the board reads the list again and signs only if it is
+   unchanged. */
+// company: whether the view is a company now. left: a count of the times it stopped being one, so an answer from before
+// that writes nothing into whatever view is there by then. busy: the id being approved, so one approval runs at a time.
+const PLUS_HO = { at: 0, list: [], key: false, company: false, left: 0, busy: '', said: '' };
+function plusHandoversWhen(secs) {
+  if (!Number.isSafeInteger(secs)) return '';
+  try { return 'Started ' + new Date(secs * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
+}
+function plusHandoversShow() {
+  const box = document.getElementById('plus-org-handovers');
+  if (!box) return;
+  const list = PLUS_HO.company && PLUS_HO.key ? PLUS_HO.list : [];
+  box.hidden = !(PLUS_HO.company && PLUS_HO.key && (list.length > 0 || PLUS_HO.said));
+  const ul = document.getElementById('plus-org-handovers-list');
+  ul.replaceChildren();
+  for (const e of list) {
+    const li = document.createElement('li');
+    const who = document.createElement('p');
+    who.className = 'fhint';
+    const from = e.fromEmail || 'A member', to = e.toEmail || 'another member';
+    who.textContent = `${from} is leaving. ${e.agents.length === 1 ? 'Their agent' : 'Their ' + e.agents.length + ' agents'} move to ${to}:`;
+    const names = document.createElement('p');
+    names.className = 'fhint';
+    const code = document.createElement('code');
+    code.textContent = e.agents.join(', ');
+    names.append(code);
+    const when = document.createElement('p');
+    when.className = 'fhint plus-ho-when';
+    when.textContent = plusHandoversWhen(e.createdAt);
+    const row = document.createElement('div');
+    row.className = 'frow';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn uprime';
+    btn.textContent = PLUS_HO.busy === e.id ? 'Approving...' : 'Approve';
+    btn.disabled = !!PLUS_HO.busy;
+    btn.setAttribute('aria-label', `Approve moving ${e.agents.length === 1 ? 'one agent' : e.agents.length + ' agents'} from ${from} to ${to}`);
+    btn.addEventListener('click', () => plusHandoversApprove(e));
+    row.append(btn);
+    li.append(who, names, ...(when.textContent ? [when] : []), row);
+    ul.append(li);
+  }
+  document.getElementById('plus-org-handovers-msg').textContent = PLUS_HO.said;
+}
+function plusHandoversMaybe(company, force = false) {
+  const box = document.getElementById('plus-org-handovers');
+  if (!box) return Promise.resolve();
+  if (PLUS_HO.company && !company) PLUS_HO.left += 1;
+  PLUS_HO.company = !!company;
+  if (!company) { Object.assign(PLUS_HO, { list: [], key: false, at: 0, said: '' }); box.hidden = true; return Promise.resolve(); }
+  if (PLUS_HO.busy || (!force && Date.now() - PLUS_HO.at < 60000)) { plusHandoversShow(); return Promise.resolve(); }
+  PLUS_HO.at = Date.now();
+  const left = PLUS_HO.left;
+  return fetch('/api/org/handovers', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || left !== PLUS_HO.left || PLUS_HO.busy) return;
+    PLUS_HO.key = j.key === true;
+    PLUS_HO.list = Array.isArray(j.list) ? j.list.filter((e) => e && typeof e.id === 'string' && Array.isArray(e.agents)) : [];
+    // A read's failure is said only while nothing else is: an approval's line stays until the next approval.
+    if (typeof j.error === 'string' && !PLUS_HO.said) PLUS_HO.said = j.error;
+    plusHandoversShow();
+  }).catch(() => { /* the next minute tries again */ });
+}
+async function plusHandoversApprove(e) {
+  if (PLUS_HO.busy) return;
+  PLUS_HO.busy = e.id;
+  PLUS_HO.said = '';
+  plusHandoversShow();
+  const left = PLUS_HO.left;
+  let said = 'The approval could not be finished, so check the list again before trying.';
+  try {
+    const r = await fetch('/api/org/handovers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve: { id: e.id, from: e.from, to: e.to, agents: e.agents } }) });
+    const j = await r.json().catch(() => null);
+    if (j && typeof j.because === 'string') said = j.because;
+  } catch { /* said stays the generic line */ }
+  PLUS_HO.busy = '';
+  if (left !== PLUS_HO.left) return;
+  PLUS_HO.said = said;
+  await plusHandoversMaybe(PLUS_HO.company, true);
+  plusHandoversShow();
+  const msg = document.getElementById('plus-org-handovers-msg');
+  if (msg && !document.getElementById('plus-org-handovers').hidden) msg.focus();
+}
 /* kosmos#11288 slice 2: this computer's code for receiving a company's restore. Read from /api/org/restorekey at most once
    a minute while this view is painted, and at once after a press. Everything shown is set as text. */
 // where: the company this view is for ('' for none). presses: a count that moves with every press and every change of
@@ -65228,6 +65326,7 @@ function plusOrgPaint() {
   document.getElementById('plus-org-out').hidden = !full || !!here;
   if (!here) plusOrgLeaveArm(false);   // a Leave confirmation never stays open under a view that is gone (review 31)
   plusAdminKeyMaybe(!!here && st.org.kind !== 'family');   // kosmos#7892
+  plusHandoversMaybe(!!here && st.org.kind !== 'family');   // kosmos#8710 slice 5b
   if (PLUS_ORG.state) plusRestoreMaybe(here && st.org.kind !== 'family' ? String(st.org.slug || st.org.name || 'company') : '');   // kosmos#11288
   // A record whose company's words are not on record here sends nothing until the board re-accepts them on its own
   // (#5791), and the joined view says so (review 34).

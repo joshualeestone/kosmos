@@ -7231,6 +7231,8 @@ const REMOTE_STEP_UP_EXACT = new Set([
   'POST /api/remote/devices/allow',
   // kosmos#7892: making this Mac's admin key, which later signs for the company and is kept one per computer.
   'POST /api/org/adminkey',
+  // kosmos#8710 slice 5b: approving a hand-over, which signs with that key and lets a member's agents move to another person.
+  'POST /api/org/handovers',
   // kosmos#11288: making (or removing) the key a company's restore of a member's backup is opened with on this computer.
   'POST /api/org/restorekey',
   // and reading that backup's list, or starting or stopping its restore (slice 6).
@@ -17034,6 +17036,49 @@ const server = http.createServer(async (req, res) => {
      leave or have taken the join, and the key must still be there then. Once this computer is in no company, a key
      left from one is offered for removal. Off unless KOSMOS_ORG_RESTORE=1 in the board's environment: Settings, Kosmos+ (plusRestoreMaybe) calls this. Any member's computer may make one:
      it opens nothing until a company admin registers its code and two of them sign a restore to it. */
+  /* kosmos#8710 slice 5b: the hand-overs in this computer's company that wait for an admin to approve them
+     (engine/handoverapprove.js). The screen only, and only on a computer holding this company's admin key
+     (adminkey.signingOpts): elsewhere the GET answers { key: false, list: [] } and asks Kosmos+ nothing.
+     GET: { key: true, list: [{ id, from, to, fromEmail, toEmail, agents, createdAt }] }, or { key: true, error } when
+     Kosmos+ could not be asked. POST { approve: { id, from, to, agents } } signs exactly that hand-over, read again first,
+     with Touch ID or this computer's password: { ok, because, askAgain? }, 200 when approved and 409 when not. */
+  if (pathname === '/api/org/handovers' && (req.method === 'GET' || req.method === 'POST')) {
+    const ha = require('./engine/handoverapprove');
+    const here = () => {
+      const oe = require('./engine/orgenroll');
+      const rec = oe.isEnrolledHere() ? oe.readEnrollment() : null;
+      const org = rec && rec.org && rec.org.kind !== 'family' && typeof rec.org.id === 'string' ? rec.org.id : null;
+      return { org, signing: org ? require('./engine/adminkey').signingOpts(org) : null };
+    };
+    const shown = (e) => ({ id: e.id, from: e.from, to: e.to, fromEmail: e.fromEmail, toEmail: e.toEmail, agents: e.agents, createdAt: e.createdAt });
+    if (req.method === 'GET') {
+      if (!isViaScreen(req, {})) { sendJson(res, 403, { error: 'only you can see the hand-overs waiting for an admin, from Settings' }); return; }
+      let h;
+      try { h = here(); } catch { sendJson(res, 200, { key: false, list: [] }); return; }
+      if (!h.signing) { sendJson(res, 200, { key: false, list: [] }); return; }
+      ha.pending({ org: h.org })
+        .then((r) => sendJson(res, 200, r.ok ? { key: true, list: r.list.map(shown) } : { key: true, list: [], error: r.because }))
+        .catch(() => sendJson(res, 200, { key: true, list: [], error: ha.SAY.notRead }));
+      return;
+    }
+    readBody(req, 16384)
+      .then(async (buf) => {
+        let body = {};
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { body = {}; }
+        if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can approve a hand-over, from Settings' }); return; }
+        const a = body && body.approve;
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.from !== 'string' || typeof a.to !== 'string' || !Array.isArray(a.agents)) {
+          sendJson(res, 400, { ok: false, because: 'Say which hand-over to approve.' }); return;
+        }
+        let h;
+        try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
+        if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
+        const r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents.map(String) }, { org: h.org, signing: h.signing });
+        sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
+      })
+      .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
+    return;
+  }
   if (pathname === '/api/org/restorekey' && (req.method === 'GET' || req.method === 'POST')) {
     const rk = require('./engine/restorekey');
     const arriving = require('./engine/companyrestoreboard');
