@@ -77,3 +77,7 @@ That agents use `--rule` rather than a plain addition. The flag only changes the
 - A join onto an entry held before askerKey existed records the key, so later joins compare session names.
 - Decided, version skew: kept the CLI wording. Both CLIs ship in the same bundle as the board (bin/kosmos in the tarball, the CLI in the Windows zip), so the board that answers knows --more and --rule. Said so in a comment at each site.
 - Kept: a dropped reload leaving INSTR_ADD_CHANGED set only matters on the next paint of the same agent, which is the paint it was meant for.
+
+## Review round 4 (Sonnet)
+- The taught command quotes the name (`"<your name>"`), as the doctrine's other commands do: unquoted, an agent with a two-word name got a usage error. Repinned v69 and regenerated doctrine-past; pm is 42,394. The CLI test now reads the command as a shell would and runs it with a two-word name on both CLIs.
+- Header comment rewrapped. Kept: the legacy display-name match for an entry held before askerKey (bounded, and a join records the key).
