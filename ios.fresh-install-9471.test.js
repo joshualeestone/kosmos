@@ -23,12 +23,14 @@ test('#9471: the app init asks FreshInstall before it writes the mark, and only 
   assert.ok(code.startsWith(first), `the init does not start with the fresh-install statement: ${code.slice(0, 400)}`);
 });
 
-test('#9471: both items a Sign out forgets are checked, and a sign-in marks the install', () => {
+test('#9471: the items a Sign out forgets are checked, and a sign-in marks the install', () => {
   const run = read('SessionKeychain.swift').split('static func run() -> Bool')[1];
-  assert.match(run, /items: \[SessionKeychain\.live, SessionKeychain\.macSession\]\.map/);
+  // kosmos#11095: the Home Screen widget's team is the third, forgotten by a Sign out (WidgetSnapshot.forget) as well.
+  assert.match(run, /items: \[SessionKeychain\.live, SessionKeychain\.macSession, SessionKeychain\.widgetTeam\]\.map/);
   const take = read('PushNotificationManager.swift').split('private func take(')[1];
   assert.match(take, /if case \.signedIn = message \{ FreshInstall\.signedIn\(\) \}/);
   assert.match(take, /SessionKeychain\.macSession\.delete\(\)/, 'the Sign out it mirrors still forgets the Mac session');
+  assert.match(take, /WidgetSnapshot\.forget\(\)/, 'the Sign out it mirrors forgets the widget\'s team');
 });
 
 test('#11662: the sign-in screen reads the new-phone note at start, on issue and when it starts over', () => {

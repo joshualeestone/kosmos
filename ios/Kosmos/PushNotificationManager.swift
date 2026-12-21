@@ -242,6 +242,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         if case .signedIn = message { FreshInstall.signedIn() }   // kosmos#9471
         if changed {
             SessionKeychain.macSession.delete()
+            WidgetSnapshot.forget()   // kosmos#11095: the Home Screen widget's team is the old account's too
             UserDefaults.standard.removeObject(forKey: Board.rememberedMacKey)
             // A sign-out of a session the app held: one that arrives with nothing held (the page clearing a session
             // the app had already dropped) brings nothing back (review round 7).

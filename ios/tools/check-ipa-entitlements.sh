@@ -20,6 +20,9 @@
 # named it without the team). When the extension asks for message-style notices (KosmosMessageStyle),
 # the app must hold Communication Notifications.
 #
+# And (kosmos#11095) the same for the Home Screen widget (KosmosWidget.appex, <bundle>.widget), which reads the team the
+# app keeps for it from that same keychain group.
+#
 # Usage: ios/tools/check-ipa-entitlements.sh <Kosmos.ipa | Kosmos.app> [TEAM_ID] [BUNDLE_ID]
 # Ends with one VERDICT line; no verdict line means the check did not finish.
 set -u
@@ -86,6 +89,8 @@ fi
 # kosmos#6487: the notification extension (KosmosNotice) rides inside the app and is signed on its own: the same team,
 # its own identifier (<bundle>.notice), never a development signature, and the keychain group it shares with the app.
 # Without it the phone shows every notice plainly, so a store build missing it is refused too.
+# The group the app, the extension and the widget must all hold (SessionKeychain's shared group).
+want_group="${appid%%.*}.$bundle.shared"
 appex="$app/PlugIns/KosmosNotice.appex"
 xents="$work/notice-entitlements.plist"
 if [ ! -d "$appex" ]; then
@@ -104,7 +109,6 @@ else
     echo "WRONG    extension get-task-allow: true (a development signature)"; fail=1
   else echo "ok       extension get-task-allow: not true"; fi
   # The group both must hold for the extension to read the app's kept session (SessionKeychain.macSession).
-  want_group="${appid%%.*}.$bundle.shared"
   if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$xents" 2>/dev/null | grep -qxF "    $want_group" \
     && /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$ents" 2>/dev/null | grep -qxF "    $want_group"; then
     echo "ok       keychain group shared by the app and the extension: $want_group"
@@ -128,6 +132,37 @@ else
   else
     echo "ok       attachment-style notices (KosmosMessageStyle is not true)"
   fi
+fi
+
+# kosmos#11095: the Home Screen widget (KosmosWidget) rides inside the app as well, signed on its own: the same team, its
+# own identifier (<bundle>.widget), never a development signature, and the keychain group it reads the app's kept team
+# from (SessionKeychain.widgetTeam), named in its Info.plist with the team, where TeamProvider.kept reads it. Without the
+# group the widget always says to open Kosmos, so a store build missing it is refused.
+wappex="$app/PlugIns/KosmosWidget.appex"
+wents="$work/widget-entitlements.plist"
+if [ ! -d "$wappex" ]; then
+  echo "WRONG    no widget (PlugIns/KosmosWidget.appex)"; fail=1
+elif ! codesign -d --entitlements - --xml "$wappex" > "$wents" 2>/dev/null || [ ! -s "$wents" ]; then
+  echo "WRONG    the widget carries no readable entitlements"; fail=1
+else
+  wid=$(plutil -extract application-identifier raw -o - "$wents" 2>/dev/null)
+  case "$wid" in
+    *."$bundle.widget")
+      if [ -n "$team" ] && [ "$wid" != "$team.$bundle.widget" ]; then echo "WRONG    widget application-identifier: $wid (must be $team.$bundle.widget)"; fail=1
+      else echo "ok       widget application-identifier: $wid"; fi ;;
+    *) echo "WRONG    widget application-identifier: ${wid:-<absent>} (must end in .$bundle.widget)"; fail=1 ;;
+  esac
+  if [ "$(plutil -extract get-task-allow raw -o - "$wents" 2>/dev/null)" = "true" ]; then
+    echo "WRONG    widget get-task-allow: true (a development signature)"; fail=1
+  else echo "ok       widget get-task-allow: not true"; fi
+  if /usr/libexec/PlistBuddy -c 'Print :keychain-access-groups' "$wents" 2>/dev/null | grep -qxF "    $want_group"; then
+    echo "ok       the widget holds the keychain group $want_group"
+  else
+    echo "WRONG    the widget does not hold the keychain group $want_group"; fail=1
+  fi
+  named=$(plutil -extract KosmosSharedKeychainGroup raw -o - "$wappex/Info.plist" 2>/dev/null)
+  if [ "$named" = "$want_group" ]; then echo "ok       KosmosWidget.appex's Info.plist names that group"
+  else echo "WRONG    KosmosWidget.appex's Info.plist names the keychain group ${named:-<absent>} (must be $want_group)"; fail=1; fi
 fi
 
 shots="$("$(dirname "$0")/check-no-shots-flag.sh" "$app")"

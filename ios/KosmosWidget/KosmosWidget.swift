@@ -1,0 +1,185 @@
+import Foundation
+import Security
+import SwiftUI
+import UIKit
+import WidgetKit
+
+// kosmos#11095: the Team widget, small and medium, as drawn on 12-14 (the mock-ups in the card). It reads only the team the
+// app kept for it (TeamWidgetLogic); it asks nothing of the computer and answers nothing. A tap opens Kosmos.
+
+struct TeamEntry: TimelineEntry {
+    let date: Date
+    let shown: TeamWidget.Shown
+}
+
+struct TeamProvider: TimelineProvider {
+    func placeholder(in context: Context) -> TeamEntry { TeamEntry(date: Date(), shown: .team(TeamWidget.sample)) }
+
+    func getSnapshot(in context: Context, completion: @escaping (TeamEntry) -> Void) {
+        // The widget gallery shows the made-up team; the Home Screen shows the person's own.
+        completion(context.isPreview ? placeholder(in: context) : TeamEntry(date: Date(), shown: TeamWidget.shown(Self.kept())))
+    }
+
+    // The app reloads this timeline when the team changes (WidgetSnapshot.publish). The half-hourly read is only a
+    // backstop, so the widget catches up with a keychain the app wrote while the widget could not be reloaded.
+    func getTimeline(in context: Context, completion: @escaping (Timeline<TeamEntry>) -> Void) {
+        let now = Date()
+        completion(Timeline(entries: [TeamEntry(date: now, shown: TeamWidget.shown(Self.kept()))], policy: .after(now.addingTimeInterval(30 * 60))))
+    }
+
+    // The team the app kept, from the keychain group the two share. Nil when the group is not this team's (an unsigned
+    // build) or nothing is kept.
+    static func kept() -> String? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: TeamWidget.sharedGroupKey) as? String,
+              TeamWidget.hasTeamPrefix(group) else { return nil }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: TeamWidget.keychainService,
+            kSecAttrAccount as String: TeamWidget.keychainAccount,
+            kSecAttrAccessGroup as String: group,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+// The app's colours (Palette in Kosmos/AgentsView.swift), copied: a widget cannot reach the app's code.
+enum TeamColours {
+    static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) })
+    }
+    private static func rgb(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
+    }
+    static let ground = pair(0xfaf9f7, 0x0c0d0f)
+    static let primary = pair(0x14161a, 0xf5f5f4)
+    static let secondary = pair(0x4a4f57, 0xa9adb3)
+    static let face = pair(0xececee, 0x2c2c2e)
+    static let gold = pair(0xb07f12, 0xe3b341)   // the count: the app's gold, darkened in light so it clears 4.5:1 on the ground
+    static func dot(_ s: TeamWidget.Status) -> Color {
+        switch s {
+        case .you: return pair(0xd6a62e, 0xe3b341)
+        case .working: return pair(0x1f7a4d, 0x4ade80)
+        case .quiet: return pair(0xa9adb3, 0x6e7278)
+        }
+    }
+}
+
+struct Face: View {
+    let row: TeamWidget.Row
+    let size: CGFloat
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Circle().fill(TeamColours.face)
+                .overlay(Text(TeamWidget.initials(row.n)).font(.system(size: size * 0.38, weight: .semibold)).foregroundColor(TeamColours.secondary))
+                .frame(width: size, height: size)
+            Circle().fill(TeamColours.dot(TeamWidget.status(row.s)))
+                .frame(width: size * 0.3, height: size * 0.3)
+                .overlay(Circle().stroke(TeamColours.ground, lineWidth: 2))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TeamWidget.spoken(row))
+    }
+}
+
+struct Count: View {
+    let waiting: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if waiting > 0 {
+                Text("\(waiting)").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundColor(TeamColours.gold)
+            }
+            Text(TeamWidget.countWords(waiting)).font(.footnote.weight(.medium)).foregroundColor(TeamColours.primary)
+                .lineLimit(2).minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct Note: View {
+    let words: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Kosmos").font(.caption.weight(.semibold)).foregroundColor(TeamColours.secondary)
+            Text(words).font(.footnote).foregroundColor(TeamColours.primary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+struct TeamWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: TeamEntry
+
+    var body: some View {
+        Group {
+            switch entry.shown {
+            case .signedOut: Note(words: "Open Kosmos to see your team here.")
+            case .noAgents: Note(words: "No agents yet. Open Kosmos to make one.")
+            case .team(let team): family == .systemMedium ? AnyView(medium(team)) : AnyView(small(team))
+            }
+        }
+        .widgetGround(TeamColours.ground)
+    }
+
+    private func small(_ team: TeamWidget.Team) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Count(waiting: team.waiting)
+            Spacer(minLength: 6)
+            HStack(spacing: -6) {
+                ForEach(Array(team.agents.prefix(TeamWidget.shownInSmall).enumerated()), id: \.offset) { _, row in Face(row: row, size: 30) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func medium(_ team: TeamWidget.Team) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                Count(waiting: team.waiting)
+                Spacer(minLength: 4)
+                (Text("As of ") + Text(Date(timeIntervalSince1970: team.at), style: .time))
+                    .font(.caption2).foregroundColor(TeamColours.secondary)
+            }
+            .frame(width: 92, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(team.agents.prefix(TeamWidget.shownInMedium).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        Face(row: row, size: 24)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(row.n).font(.caption.weight(.semibold)).foregroundColor(TeamColours.primary).lineLimit(1)
+                            Text(row.l).font(.caption2).foregroundColor(TeamColours.secondary).lineLimit(1).privacySensitive()
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(TeamWidget.spoken(row))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+extension View {
+    // iOS 17 draws a widget's ground itself (and says "Please adopt containerBackground" without this); iOS 16 does not.
+    @ViewBuilder func widgetGround(_ colour: Color) -> some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            containerBackground(colour, for: .widget)
+        } else {
+            padding().background(colour)
+        }
+    }
+}
+
+@main
+struct KosmosTeamWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: TeamWidget.kind, provider: TeamProvider()) { TeamWidgetView(entry: $0) }
+            .configurationDisplayName("Your team")
+            .description("Who is working, and what is waiting for you.")
+            .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
