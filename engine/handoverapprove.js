@@ -1,0 +1,94 @@
+'use strict';
+
+/**
+ * kosmos#8710 slice 5b: the hand-overs in this computer's company that wait for an admin to approve them, and the
+ * approval itself. The list comes from the coordinator's POST /v1/mac/org/handover/pending (kosmos-relay
+ * handoverpending-8710): `{handovers: [{id, org, from, to, from_email, to_email, agents, created_at}]}`, empty for a
+ * computer that is not an admin's and on a coordinator that cannot sign. `from` and `to` are account ids, the ones the
+ * start's signed bytes name; the emails are the coordinator's word, shown as such.
+ *
+ * Approving signs exactly what the screen showed: the entry is read again here and must match it (id, people and agents
+ * in the same order), then engine/handoversign.js checks the bytes it is asked to sign against the same thing and signs
+ * with this Mac's admin key (adminkey.signingOpts), which asks for Touch ID or the computer's password.
+ */
+
+const ROUTE = '/v1/mac/org/handover/pending';
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const MAX = 50;
+
+/* Fixed sentences only, so nothing the coordinator or a helper says reaches the screen. */
+const SAY = Object.freeze({
+  notRead: 'Kosmos+ could not be asked which hand-overs are waiting. Try again in a moment.',
+  gone: 'That hand-over is no longer waiting for an admin, so nothing was signed.',
+  changed: 'That hand-over is not the one shown any more, so nothing was signed. Look at it again before approving.',
+  noKey: 'This computer has no admin key for this company, so it cannot approve a hand-over.',
+  already: 'An admin has already approved that hand-over.',
+  approved: 'Approved. The leaving person\'s computer packs those agents next.',
+  notSent: 'Kosmos+ did not take the approval. Nothing moves until it does; try again in a moment.',
+});
+
+const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
+const str = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512;
+
+/* One entry as the coordinator sent it, or null when any part is not what the route promises. */
+function entryOf(x, org) {
+  if (!x || typeof x !== 'object') return null;
+  if (!str(x.id) || !ID.test(x.id) || x.org !== org || !str(x.from) || !str(x.to) || x.from === x.to) return null;
+  if (!Array.isArray(x.agents) || x.agents.length < 1 || x.agents.length > MAX || !x.agents.every(str)) return null;
+  if (new Set(x.agents).size !== x.agents.length) return null;
+  const email = (e) => (typeof e === 'string' && e.length <= 320 ? e : null);
+  return {
+    id: x.id, org, from: x.from, to: x.to, agents: x.agents.slice(),
+    fromEmail: email(x.from_email), toEmail: email(x.to_email),
+    createdAt: Number.isSafeInteger(x.created_at) ? x.created_at : null,
+  };
+}
+
+/**
+ * The hand-overs waiting for an admin in `org`, as `{ ok: true, list }`, or `{ ok: false, because }` when Kosmos+ could
+ * not be asked. A 404 (the hand-over switch is off there) is an empty list, not a failure: nothing waits.
+ */
+async function pending({ org, send } = {}) {
+  if (typeof org !== 'string' || !org) return { ok: true, list: [] };
+  const r = await sendOf(send)('POST', ROUTE, {});
+  if (!r || r.ok !== true) {
+    if (r && r.refusal && r.refusal.status === 404) return { ok: true, list: [] };
+    return { ok: false, because: SAY.notRead };
+  }
+  const raw = r.data && Array.isArray(r.data.handovers) ? r.data.handovers : [];
+  const list = [];
+  for (const x of raw.slice(0, MAX)) { const e = entryOf(x, org); if (e) list.push(e); }
+  return { ok: true, list };
+}
+
+/* Same hand-over, same people, same agents in the same order. */
+function same(a, b) {
+  return !!a && !!b && a.id === b.id && a.from === b.from && a.to === b.to
+    && Array.isArray(a.agents) && Array.isArray(b.agents)
+    && a.agents.length === b.agents.length && a.agents.every((x, i) => x === b.agents[i]);
+}
+
+/**
+ * Approve `shown` ({ id, from, to, agents } as the screen showed it) in `org`. `signing` is adminkey.signingOpts(org);
+ * `appDir` is whose bin/kosmos-se signs. Answers `{ ok, because, askAgain? }`, always one of SAY's sentences or a
+ * sentence handoversign wrote itself (those are fixed too).
+ */
+async function approve(shown, { org, signing, appDir, send, sign } = {}) {
+  if (!signing) return { ok: false, because: SAY.noKey };
+  const now = await pending({ org, send });
+  if (!now.ok) return { ok: false, because: now.because };
+  const live = now.list.find((e) => e.id === (shown && shown.id));
+  if (!live) return { ok: false, because: SAY.gone };
+  if (!same(live, shown)) return { ok: false, because: SAY.changed };
+  const hs = sign || require('./handoversign');
+  let reviewed;
+  try { reviewed = await hs.review({ org, id: live.id, from: live.from, to: live.to, agents: live.agents }, { send }); }
+  catch (err) { return { ok: false, because: err && err.message ? err.message : SAY.notSent }; }
+  if (reviewed.signed === true) return { ok: true, because: SAY.already };
+  let answer;
+  try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
+  catch (err) { return { ok: false, because: err && err.message ? err.message : SAY.notSent, ...(err && err.askAgain ? { askAgain: true } : {}) }; }
+  return answer && answer.signed === true ? { ok: true, because: SAY.approved } : { ok: false, because: SAY.notSent };
+}
+
+module.exports = { ROUTE, SAY, pending, approve, entryOf, same };
