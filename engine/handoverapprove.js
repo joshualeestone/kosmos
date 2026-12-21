@@ -23,17 +23,13 @@ const SAY = Object.freeze({
   gone: 'That hand-over is no longer waiting for an admin, so nothing was signed.',
   changed: 'That hand-over is not the one shown any more, so nothing was signed. Look at it again before approving.',
   noKey: 'This computer has no admin key for this company, so it cannot approve a hand-over.',
-  already: 'An admin had already approved it.',
+  already: 'Kosmos+ says an admin already approved it. Nothing was signed here.',
   approved: 'The leaving person\'s computer packs those agents next.',
   notSent: 'Kosmos+ did not take the approval. Nothing moves until it does; try again in a moment.',
   notSignedAsk: 'It was not signed. Press Approve hand-over again to try once more.',
   mismatch: 'Kosmos+ sent something to sign that does not match the hand-over shown, so nothing was signed.',
   noHelper: 'This Kosmos cannot sign as an admin, because its admin key helper is not installed.',
 });
-// handoversign's refusals worth telling apart, by their fixed words: the helper is missing (trying again cannot help),
-// and what Kosmos+ sent is not the hand-over shown. Anything else, a failed request included, is "not taken, try again".
-const NO_HELPER = /^this Kosmos cannot sign as an admin/;
-const MISMATCH = /different hand-over|do not agree|not a hand-over|we cannot read/;
 
 const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
 const str = (v) => typeof v === 'string' && v.length > 0 && v.length <= 512;
@@ -65,7 +61,7 @@ async function pending({ org, send } = {}) {
   }
   const raw = r.data && Array.isArray(r.data.handovers) ? r.data.handovers : [];
   const list = [];
-  for (const x of raw.slice(0, MAX)) { const e = entryOf(x, org); if (e) list.push(e); }
+  for (const x of raw) { const e = entryOf(x, org); if (e) list.push(e); if (list.length === MAX) break; }
   return { ok: true, list };
 }
 
@@ -90,13 +86,16 @@ async function approve(shown, { org, signing, appDir, send, sign } = {}) {
   const hs = sign || require('./handoversign');
   let reviewed;
   try { reviewed = await hs.review({ org, id: live.id, from: live.from, to: live.to, agents: live.agents }, { send }); }
-  catch (err) { return { ok: false, because: err && MISMATCH.test(String(err.message)) ? SAY.mismatch : SAY.notSent }; }
-  if (reviewed.signed === true) return { ok: true, because: SAY.already };
+  // handoversign marks the refusals worth telling apart with a code; anything else, a failed request included, is
+  // "not taken, try again".
+  catch (err) { return { ok: false, because: err && err.code === 'mismatch' ? SAY.mismatch : SAY.notSent }; }
+  // Kosmos+'s word only (handoversign review 1): said as its claim, never as approved here, and the entry stays listed.
+  if (reviewed.signed === true) return { ok: false, because: SAY.already, kosmosSays: true };
   let answer;
   try { answer = await hs.approveAndSend(reviewed, { ...signing, appDir, send }); }
   catch (err) {
     if (err && err.askAgain) return { ok: false, because: SAY.notSignedAsk, askAgain: true };
-    return { ok: false, because: err && NO_HELPER.test(String(err.message)) ? SAY.noHelper : SAY.notSent };
+    return { ok: false, because: err && err.code === 'noHelper' ? SAY.noHelper : SAY.notSent };
   }
   return answer && answer.signed === true ? { ok: true, because: SAY.approved } : { ok: false, because: SAY.notSent };
 }

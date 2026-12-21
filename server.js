@@ -17069,12 +17069,12 @@ const server = http.createServer(async (req, res) => {
         try { h = here(); } catch { sendJson(res, 500, { ok: false, because: 'This computer\'s company could not be read, so nothing was signed.' }); return; }
         if (!h.org) { sendJson(res, 409, { ok: false, because: 'This computer is not in a company, so it cannot approve a hand-over.' }); return; }
         // One approval at a time on this computer, whichever window or session asks, so Touch ID never asks twice.
-        if (HANDOVER_APPROVING.size) { sendJson(res, 409, { ok: false, because: 'An approval is already waiting for Touch ID or this computer\'s password on this computer.' }); return; }
+        if (HANDOVER_APPROVING.size) { sendJson(res, 409, { ok: false, because: 'An approval is already under way on this computer.' }); return; }
         HANDOVER_APPROVING.add(a.id);
         let r;
         try { r = await ha.approve({ id: a.id, from: a.from, to: a.to, agents: a.agents }, { org: h.org, signing: h.signing }); }
         finally { HANDOVER_APPROVING.delete(a.id); }
-        sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}) });
+        sendJson(res, r.ok ? 200 : 409, { ok: r.ok, because: r.because, ...(r.askAgain ? { askAgain: true } : {}), ...(r.kosmosSays ? { kosmosSays: true } : {}) });
       })
       .catch(() => sendJson(res, 500, { ok: false, because: 'The approval could not be finished, so check the list again before trying.' }));
     return;

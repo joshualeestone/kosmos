@@ -27,10 +27,13 @@ const REVIEWED = new WeakSet();
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const sendOf = (send) => send || ((...a) => require('./remote').macRequest(...a));
 const b64 = (b) => Buffer.from(b).toString('base64url');
+// kosmos#8710 slice 5b: a refusal's kind, for a screen to say in its own words: 'mismatch' when what Kosmos+ sent is not
+// the hand-over shown (or cannot be read), 'noHelper' when this app cannot sign at all.
+const refusal = (message, code) => Object.assign(new Error(message), { code });
 function unb64(t, what) {
-  if (typeof t !== 'string' || !/^[A-Za-z0-9_-]+$/.test(t)) throw new Error('the coordinator sent ' + what + ' we cannot read');
+  if (typeof t !== 'string' || !/^[A-Za-z0-9_-]+$/.test(t)) throw refusal('the coordinator sent ' + what + ' we cannot read', 'mismatch');
   const b = Buffer.from(t, 'base64url');
-  if (b.toString('base64url') !== t) throw new Error('the coordinator sent ' + what + ' we cannot read');
+  if (b.toString('base64url') !== t) throw refusal('the coordinator sent ' + what + ' we cannot read', 'mismatch');
   return b;
 }
 /* A person sees only fixed sentences: a route's own `because` can carry a tunnel's line or a spawn error. */
@@ -65,15 +68,15 @@ async function review(expect, { send } = {}) {
   const nonceText = data && data.nonce;
   const nonce = unb64(nonceText, 'a nonce');
   let prepared;
-  try { prepared = se.prepare('handoverStart', bytes); } catch { throw new Error('Kosmos+ sent something to sign that is not a hand-over'); }
+  try { prepared = se.prepare('handoverStart', bytes); } catch { throw refusal('Kosmos+ sent something to sign that is not a hand-over', 'mismatch'); }
   const d = prepared.decoded;
   // Every field the admin approved, the agents in the order shown; and the nonce the bytes hold is the one answered.
   const same = d.org === want.org && d.id === want.id && d.from === want.from && d.to === want.to
     && d.agents.length === want.agents.length && d.agents.every((a, i) => a === want.agents[i]);
-  if (!same) throw new Error('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed');
-  if (!d.nonce.equals(nonce)) throw new Error('Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed');
+  if (!same) throw refusal('Kosmos+ asked you to sign a different hand-over from the one shown, so nothing was signed', 'mismatch');
+  if (!d.nonce.equals(nonce)) throw refusal('Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed', 'mismatch');
   // Review 1: the route always answers the generation; an answer without it is refused, not trusted by default.
-  if (data.generation === undefined || String(data.generation) !== String(d.generation)) throw new Error('Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed');
+  if (data.generation === undefined || String(data.generation) !== String(d.generation)) throw refusal('Kosmos+ sent a hand-over whose parts do not agree, so nothing was signed', 'mismatch');
   const reviewed = Object.freeze({ signed: false, prepared, nonce: nonceText, expiresAt: Number.isFinite(data.expiresAt) ? data.expiresAt : null });
   REVIEWED.add(reviewed);
   return reviewed;
@@ -90,7 +93,7 @@ async function approveAndSend(reviewed, opts = {}) {
   // review (review 2, April): the error says so, and the screen asks again (a new review takes a fresh nonce).
   REVIEWED.delete(reviewed);
   const helper = require('./enrolsign').helperPath(opts.appDir);
-  if (!helper) throw new Error('this Kosmos cannot sign as an admin: its admin key helper is not installed');
+  if (!helper) throw refusal('this Kosmos cannot sign as an admin: its admin key helper is not installed', 'noHelper');
   let signed;
   try {
     signed = await se.sign(reviewed.prepared, { helper, keyFile: opts.keyFile, expectedKey: opts.expectedKey, adminId: opts.adminId });

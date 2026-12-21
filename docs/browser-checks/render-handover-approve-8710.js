@@ -12,6 +12,7 @@
  *  - an approval's answer names the hand-over, keeps the focus, and the list is read again (the approved one goes);
  *    with nothing left waiting the heading goes and the answer stands alone; the next minute's read clears it;
  *  - a refusal is said and the hand-over stays, Approve on again; a failed read is said, and the next good read clears it;
+ *  - Kosmos+ saying an admin already approved one is said as its claim, and the hand-over stays listed;
  *  - a phone has no sideways scroll, and the page throws nothing.
  *
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-handover-approve-8710.js
@@ -117,6 +118,14 @@ const ROW2 = { id: 'ho-2', from: 'acct-c', to: 'acct-d', fromEmail: 'd.cho@merid
     say(await page.locator('#plus-org-handovers-list li').count() === 1, `${tag} a refused hand-over stays`);
     say(!(await page.locator('#plus-org-handovers-list button').first().isDisabled()), `${tag} Approve is on again after a refusal`);
     await pic('refused');
+
+    // Kosmos+ saying an admin already approved it is its claim: neither "Approved" nor "Not approved", and it stays listed.
+    await page.evaluate(() => { window.__b.answer = { ok: false, kosmosSays: true, because: 'Kosmos+ says an admin already approved it. Nothing was signed here.' }; });
+    await page.locator('#plus-org-handovers-list button').first().click();
+    await page.waitForFunction(() => !PLUS_HO.busy && /Kosmos\+ says/.test(document.getElementById('plus-org-handovers-msg').textContent));
+    const claim = await page.locator('#plus-org-handovers-msg').innerText();
+    say(/^d\.cho@\S+'s one agent to new\.hire@\S+\. Kosmos\+ says an admin already approved it\./.test(claim), `${tag} Kosmos+'s claim is said as its own, not as approved here`, JSON.stringify(claim));
+    say(await page.locator('#plus-org-handovers-list li').count() === 1, `${tag} a hand-over Kosmos+ calls approved stays listed`);
 
     // The next minute's read clears an approval's answer.
     await board({});
