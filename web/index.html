@@ -4462,9 +4462,10 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 body.presenting :is(#plus-si-code-to, #plus-si-secret, #plus-si-keychanged-key, #plus-si-company-code, #plus-si-code-in,
   #plus-si-enrol-code, #plus-si-second-in, #plus-org-adminkey-code, #plus-org-adminkey-entry, #plus-org-code,
   #pb-code-text, #pb-restore-code, .askcodebig, .askcodein, .devcode, .oa-devcode, .devcode-copytext, #fedinv-code,
-  #fedinv-email, #pjs-own-code, #pj-invite-code, .acct-keytail, #plus-signin-email, input[id$="-key"], input[type="password"]) {
+  #fedinv-email, #pjs-own-code, #pj-invite-code, #pjs-hook-url, #pjs-hook-public, .acct-keytail, #plus-signin-email,
+  input[id$="-key"], input[type="password"]) {
   filter: blur(6px); }
-.presenting-mark { font: 600 12px/1 inherit; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
+.presenting-mark { font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 100px; border: 0; cursor: pointer;
   background: #b4441f; color: #fff; margin-right: 8px; align-self: center; }
 .presenting-mark:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* A finger's 44px: the mark is 27px tall, so its press area reaches past it (the #5206 way). */
@@ -14525,8 +14526,9 @@ window.kosmosMeasureScrollbarWidth();
          "Stop showing tips" and the Settings switch are the controls. -->
     <!-- kosmos#6721: one unanswered status poll says this, small, instead of the full "not answering" card. -->
     <span class="hdr-reconnect" id="hdr-reconnect" role="status" aria-live="polite"></span>
-    <!-- kosmos#11643: says Presenting is on, so nobody forgets it; pressing it turns Presenting off. -->
-    <button class="presenting-mark" id="presenting-mark" type="button" hidden>Presenting<span class="vh">, on. Press to turn it off</span></button>
+    <!-- kosmos#11643: says Presenting is on, so nobody forgets it. Pressing it opens the account menu with the switch in
+         view (Mona's review): one stray click mid-demo must never unmask the screen. -->
+    <button class="presenting-mark" id="presenting-mark" type="button" aria-label="Presenting is on. Open the menu to turn it off." hidden>Presenting</button>
     <div class="userpop" id="userpop">
       <!-- #3051: NO aria-label. The accessible name derives from the visible name
            (#userpop-name; the avatar and chevron are aria-hidden), so it satisfies
@@ -14612,7 +14614,7 @@ window.kosmosMeasureScrollbarWidth();
         <!-- kosmos#11643: Presenting. Hides emails, keys, codes and money on this screen while it is shared (presentingSet). -->
         <div class="userpop-row userpop-row-presenting">
           <span class="userpop-lbl" id="userpop-presenting-lbl"><svg class="userpop-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>Presenting</span>
-          <button class="toggle" type="button" id="userpop-presenting-toggle" role="switch" aria-checked="false" aria-labelledby="userpop-presenting-lbl"><i></i></button>
+          <button class="toggle" type="button" id="userpop-presenting-toggle" role="switch" aria-checked="false" aria-labelledby="userpop-presenting-lbl" title="Hides email addresses, keys, codes and money while you share your screen. Turns off when Kosmos quits. It may not catch everything."><i></i></button>
         </div>
         <div class="userpop-row userpop-status">
           <div class="checked stamp" id="checked"></div>
@@ -21118,7 +21120,7 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Sharing your screen</h3>
       <div class="setrow" id="presenting-row">
         <div><b id="presenting-lbl">Presenting</b>
-          <p class="dhint" style="margin:2px 0 0;">Hides email addresses, keys, codes and money on this screen while you share it, until Kosmos quits. It may not catch everything.</p></div>
+          <p class="dhint" style="margin:2px 0 0;">Hides email addresses, keys, codes and money while you share your screen. Turns off when Kosmos quits. It may not catch everything.</p></div>
         <button class="toggle" type="button" id="presenting-toggle" role="switch" aria-checked="false" aria-labelledby="presenting-lbl"><i></i></button>
       </div>
     </section>
@@ -107901,26 +107903,36 @@ document.getElementById('tips-toggle')?.addEventListener('click', async (e) => {
 });
 
 /* ---- kosmos#11643: Presenting -------------------------------------------------------------------------------------
-   One switch (account menu and Settings) that hides email addresses, keys, codes and money on this screen while it is
-   shared. Two parts, both here:
-   - presentingMask(): the pattern mask, run on what the page shows (text, and the title, aria-label,
+   One switch (account menu and Settings) that hides email addresses, keys, codes and money on the board while a
+   screen is shared. Two parts, both here:
+   - presentingMask(): the pattern mask, run on what the page shows (text nodes, and the title, aria-label,
      aria-description and alt attributes) by one MutationObserver while Presenting is on. The original is kept and put
      back when it goes off. Places a person types into are never rewritten.
-   - the CSS list under body.presenting (beside .toggle): places that hold a code or a key, which no pattern knows,
-     shown blurred.
-   Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off. It may not catch everything (a key an
-   agent prints in a chat has no shape to find), and the help line says so. */
+   - the CSS list under body.presenting (beside .toggle): places that hold a code, a key or a secret link, which no
+     pattern knows, shown blurred.
+   While it is on, READING innerHTML or textContent gives the real text (presentingReal): the board's "redraw only if
+   it changed" guards compare against what they wrote, and a masked read would redraw them every poll (a select would
+   lose its choice, a list its focus) or build new text out of masked text.
+   What it does NOT catch, said by the help line ("It may not catch everything"): a key or a code outside the CSS list
+   (an agent printing one in a chat has no shape to find); an email or a dollar figure split across elements (the
+   name in <b>pat</b>@example.com stays, only its @example.com goes; a "$" in its own element leaves the digits); an
+   email in an input's value outside the CSS list.
+   Kept in sessionStorage: a reload keeps it on, quitting Kosmos turns it off. */
 const PRESENTING_KEY = 'kosmos-presenting';
 const PRESENTING_ATTRS = ['title', 'aria-label', 'aria-description', 'alt'];
+const PRESENTING_ATTR_SEL = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',');
 function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   return s
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, (m) => m[0] + '***@***')
+    // An address split across elements: the half that starts at its @ (nothing usable before it in this text).
+    .replace(/(^|[^A-Za-z0-9._%+*-])@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '$1@***')
     .replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, '$**');
 }
 let PRESENTING_ON = false;
 let PRESENTING_WATCH = null;
-const PRESENTING_TEXT = new Map();   // text node -> [original, masked]
+let PRESENTING_REAL = null;          // the native innerHTML and textContent getters, while they are wrapped
+const PRESENTING_TEXT = new Map();   // text node -> [original, masked]; pruned of nodes gone from the page
 const PRESENTING_ATTR = new Map();   // element -> { attr: [original, masked] }
 function presentingSkip(el) {
   for (let a = el; a && a !== document.body; a = a.parentElement) {
@@ -107950,14 +107962,43 @@ function presentingAttr(el, a) {
   el.setAttribute(a, masked);
 }
 function presentingWalk(root) {
-  if (!root) return;
+  if (!root || !root.isConnected) return;
   if (root.nodeType === 3) { presentingText(root); return; }
   if (root.nodeType !== 1) return;
   for (const a of PRESENTING_ATTRS) if (root.hasAttribute(a)) presentingAttr(root, a);
-  const sel = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',');
-  for (const el of root.querySelectorAll(sel)) for (const a of PRESENTING_ATTRS) if (el.hasAttribute(a)) presentingAttr(el, a);
+  for (const el of root.querySelectorAll(PRESENTING_ATTR_SEL)) for (const a of PRESENTING_ATTRS) if (el.hasAttribute(a)) presentingAttr(el, a);
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = tw.nextNode(); n; n = tw.nextNode()) presentingText(n);
+}
+/* Runs read() with the real text and attributes back under `node`, then masks them again. Nothing paints in between:
+   it is one synchronous step, and the observer ignores the writes (each ends equal to what it recorded). */
+function presentingReal(node, read) {
+  const back = [];
+  for (const [n, pair] of PRESENTING_TEXT) if (n.data === pair[1] && (n === node || node.contains(n))) { back.push(n); n.data = pair[0]; }
+  const backA = [];
+  for (const [el, rec] of PRESENTING_ATTR) if (el === node || node.contains(el)) {
+    for (const a of Object.keys(rec)) if (el.getAttribute(a) === rec[a][1]) { backA.push([el, a]); el.setAttribute(a, rec[a][0]); }
+  }
+  try { return read(); }
+  finally {
+    for (const n of back) n.data = PRESENTING_TEXT.get(n)[1];
+    for (const [el, a] of backA) el.setAttribute(a, PRESENTING_ATTR.get(el)[a][1]);
+  }
+}
+function presentingWrapGetters(on) {
+  const E = Element.prototype, N = Node.prototype;
+  if (on && !PRESENTING_REAL) {
+    const html = Object.getOwnPropertyDescriptor(E, 'innerHTML');
+    const text = Object.getOwnPropertyDescriptor(N, 'textContent');
+    if (!html || !html.get || !text || !text.get) return;   // an engine without them: masked reads, as before
+    PRESENTING_REAL = { html, text };
+    Object.defineProperty(E, 'innerHTML', { ...html, get() { return PRESENTING_TEXT.size || PRESENTING_ATTR.size ? presentingReal(this, () => html.get.call(this)) : html.get.call(this); } });
+    Object.defineProperty(N, 'textContent', { ...text, get() { return PRESENTING_TEXT.size ? presentingReal(this, () => text.get.call(this)) : text.get.call(this); } });
+  } else if (!on && PRESENTING_REAL) {
+    Object.defineProperty(E, 'innerHTML', PRESENTING_REAL.html);
+    Object.defineProperty(N, 'textContent', PRESENTING_REAL.text);
+    PRESENTING_REAL = null;
+  }
 }
 function presentingRestore() {
   for (const [n, [orig, masked]] of PRESENTING_TEXT) if (n.data === masked) n.data = orig;
@@ -107982,22 +108023,33 @@ function presentingSet(on) {
         else if (r.type === 'attributes') presentingAttr(r.target, r.attributeName);
         else for (const n of r.addedNodes) presentingWalk(n);
       }
-      // Nodes gone from the page are dropped, so a long demo does not hold every row it ever drew.
-      if (PRESENTING_TEXT.size > 4000) for (const n of PRESENTING_TEXT.keys()) if (!n.isConnected) PRESENTING_TEXT.delete(n);
-      if (PRESENTING_ATTR.size > 4000) for (const el of PRESENTING_ATTR.keys()) if (!el.isConnected) PRESENTING_ATTR.delete(el);
+      // Nodes gone from the page are dropped, so a long demo does not hold every row (and its real text) it ever drew.
+      for (const n of PRESENTING_TEXT.keys()) if (!n.isConnected) PRESENTING_TEXT.delete(n);
+      for (const el of PRESENTING_ATTR.keys()) if (!el.isConnected) PRESENTING_ATTR.delete(el);
     });
     PRESENTING_WATCH.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: PRESENTING_ATTRS });
     presentingWalk(document.body);
+    presentingWrapGetters(true);
   } else if (!PRESENTING_ON && PRESENTING_WATCH) {
     PRESENTING_WATCH.disconnect();
     PRESENTING_WATCH = null;
+    presentingWrapGetters(false);
     presentingRestore();
   }
   presentingPaint();
 }
-for (const id of ['presenting-toggle', 'userpop-presenting-toggle', 'presenting-mark']) {
-  document.getElementById(id)?.addEventListener('click', () => presentingSet(id === 'presenting-mark' ? false : !PRESENTING_ON));
+for (const id of ['presenting-toggle', 'userpop-presenting-toggle']) {
+  document.getElementById(id)?.addEventListener('click', () => presentingSet(!PRESENTING_ON));
 }
+/* The mark opens the account menu with the switch in view and focused: turning Presenting off takes a second,
+   deliberate press (Mona's review). Its own click stops here, or the menu's outside-click would close it again. */
+document.getElementById('presenting-mark')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = document.getElementById('userpop-menu');
+  if (menu && menu.hidden) document.getElementById('userpop-btn')?.click();
+  const sw = document.getElementById('userpop-presenting-toggle');
+  if (sw) { sw.scrollIntoView({ block: 'nearest' }); sw.focus(); }
+});
 try { presentingSet(sessionStorage.getItem(PRESENTING_KEY) === '1'); } catch { presentingSet(false); }
 
 /* ---- #3034: the setup assistant (the Mac UI; the guide itself is Renet's, #3666) -------------
