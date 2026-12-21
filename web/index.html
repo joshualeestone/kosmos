@@ -536,7 +536,9 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
   /* #3829 addendum: the same thumb-size buttons where the cards now live on Kosmos Plus (above the panel). */
   @media (hover: none) { .plus-asks button { min-height: 44px; } }
   @media (hover: none) { #d-qask-imports-no { min-height: 44px; } }   /* kosmos#8039: a phone tap target (design shots: 34 px) */
-  @media (hover: none) { #d-qask-held-allow, #d-qask-held-no, #d-qask-held-details > summary { min-height: 44px; } }   /* kosmos#11627: phone tap targets */
+  @media (hover: none) { #d-qask-held-allow, #d-qask-held-no { min-height: 44px; } }   /* kosmos#11627: phone tap targets */
+  @media (hover: none) { #d-qask-held-details { margin: 0 !important; } #d-qask-held-details > summary { min-height: 44px; line-height: 44px; } }   /* the tap row centred on its word, not a band under it */
+  #d-qask-held-msg:empty { min-height: 0; margin: 0; }   /* kosmos#11627: no reserved band before there is an answer */
   .plus-asks .plus-paused { margin: 4px 0 0; max-width: 64ch; color: var(--k-ink-2); }   /* kosmos#6666 */
   .askcard p { margin: 0; max-width: 64ch; }
   .askcard p b { color: var(--k-ink); font-weight: 600; }
