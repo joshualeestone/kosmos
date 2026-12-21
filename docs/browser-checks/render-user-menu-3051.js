@@ -145,9 +145,9 @@ function ok(name, cond, detail) { if (cond) pass += 1; else problems.push(name +
     ok(t + ' the menu holds the light/dark control', open.theme === true, JSON.stringify(open));
     ok(t + ' the menu holds the view toggle', open.view === true, JSON.stringify(open));
     ok(t + ' the view toggle row is renamed "View" (not "Board view")', open.viewRenamed === true, JSON.stringify(open));
-    // Exactly 8 .userpop-ico: Kosmos+ promo + member line + 4 settings deep-links + the
-    // Appearance and View toggle rows. An exact count catches a dropped icon; a loose floor would not.
-    ok(t + ' every menu line carries a leading icon (exactly 8)', open.icons === 8, JSON.stringify(open.icons));
+    // Exactly 9 .userpop-ico: Kosmos+ promo + member line + 4 settings deep-links + the
+    // Appearance, View and Presenting (#11643) rows. An exact count catches a dropped icon; a loose floor would not.
+    ok(t + ' every menu line carries a leading icon (exactly 9)', open.icons === 9, JSON.stringify(open.icons));
     ok(t + ' the menu holds the agent-status line (#checked)', open.status === true, JSON.stringify(open));
 
     // The structure block left the menu OPEN. Close it so each re-open below toggles a CLOSED
