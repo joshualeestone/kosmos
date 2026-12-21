@@ -58,6 +58,10 @@ const store = require('./engine/store');
 const settingsFile = () => require('./engine/agentpermission').settingsPath();
 const hasHold = () => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')).hooks.PreToolUse !== undefined; } catch { return null; } };
 
+test('#11627 slice 3: a dry-run board settles it off at start (written, not just absent)', () => {
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(store.ROOT, 'irreversible-hold.json'), 'utf8')), { on: false });
+});
+
 test('#11627 slice 3: off when never set; only a screen changes it, to true or false; the settings file follows', async () => {
   let r = await call('GET', '/api/irreversible-hold-setting');
   assert.deepEqual([r.status, r.json], [200, { on: false, ok: true }]);
@@ -67,7 +71,7 @@ test('#11627 slice 3: off when never set; only a screen changes it, to true or f
   assert.equal(r.status, 400, 'a non-boolean was taken');
   r = await call('PUT', '/api/irreversible-hold-setting', { on: true, token: 'x' }, screen());
   assert.equal(r.status, 403, 'a request carrying an agent token changed it');
-  assert.ok(!fs.existsSync(path.join(store.ROOT, 'irreversible-hold.json')), 'a refused PUT wrote the switch file');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(store.ROOT, 'irreversible-hold.json'), 'utf8')), { on: false }, 'a refused PUT changed the switch file');
   assert.notEqual(hasHold(), true, 'a refused PUT put the hold in the agents\' settings');
   r = await call('PUT', '/api/irreversible-hold-setting', { on: true }, screen());
   assert.deepEqual([r.status, r.json], [200, { on: true, ok: true }]);

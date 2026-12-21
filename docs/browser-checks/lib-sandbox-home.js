@@ -63,6 +63,9 @@ if (!cur || same(cur, os.homedir()) || same(cur, process.env.KOSMOS_BC_RUN_HOME)
    set may be shared (it was, under the runner, until #4909), and trust.js writes onboarding keys
    into this file, so a shared one would carry one check's writes into the next. */
 if (!process.env.AGENT_WORKFORCE_CLAUDE_CONFIG) process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(freshHome(), '.claude.json');
+/* kosmos#11627: a check's board is a throwaway board, so the hold's default starts off (engine/irreversiblehold-setting.js
+   settleDefault). Spawned boards inherit it. */
+if (process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT === undefined) process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = 'off';
 /* #3801: the global skills folder is read from AGENT_WORKFORCE_SKILLS_DIR || the REAL
    ~/.claude/skills (os.homedir(), not the home above), and the board can add to it and
    delete from it. Measured on Mortals: a fixture listed 73 real skills in Settings. A

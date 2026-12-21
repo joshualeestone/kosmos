@@ -123,6 +123,7 @@ esac
       // Writes reach only the sandbox tmux above. Dry-run would refuse before
       // the real send path, so it would profile a failure the live board does not take.
       AGENT_WORKFORCE_DRY_RUN: '',
+      KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: 'off',   // kosmos#11627: a throwaway board, so the hold starts off
       AGENT_WORKFORCE_CREATED_URL: 'http://127.0.0.1:9/api/created',
       // Review 1 (homepage counts): run outside node --test, so the report and the community go nowhere real either.
       AGENT_WORKFORCE_FEEDBACK_URL: 'http://127.0.0.1:9/api/feedback',

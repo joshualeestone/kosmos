@@ -15072,6 +15072,7 @@ window.kosmosMeasureScrollbarWidth();
             <button class="btn" id="d-qask-held-no" type="button">Don&rsquo;t allow</button>
           </div>
           <p class="fmsg" id="d-qask-held-msg" role="status" aria-live="polite"></p>
+          <p class="fhint" id="d-qask-held-where" style="margin:6px 0 0;" hidden>You can turn these questions off in Settings, under AI policies.</p>
         </div>
       </div>
     </div>
@@ -51473,6 +51474,7 @@ async function paintTalk(sessionName, agentName) {
   /* kosmos#11627 slice 2: the held command's Allow once, reset each paint and shown below. */
   const qHeld = document.getElementById('d-qask-held');
   if (qHeld) qHeld.hidden = true;
+  { const w = document.getElementById('d-qask-held-where'); if (w) w.hidden = true; }
   const heldNow = body.asking && body.heldCommand && typeof body.heldCommand.command === 'string' ? body.heldCommand.command : '';
   const heldAt = heldNow ? body.heldCommand.at : null;
   /* A new hold (another command, or the same one held again, which has a new time) gets live buttons and no old line;
@@ -51511,6 +51513,14 @@ async function paintTalk(sessionName, agentName) {
     qlab.textContent = name + ' wants to do something that can\u2019t be undone. It waits for your yes.';
     document.getElementById('d-qask-held-command').textContent = heldNow;   // all of it: the grant is for exactly these words
     document.getElementById('d-qask-held-buttons').hidden = false;
+    /* Splinter's second condition (kosmos#11627 slice 3): the first hold this browser shows names the switch and where it
+       is, in one line. The first hold is remembered (agent, command, time) so the line stays through repaints of that
+       hold and is not shown again for a later one. Storage that cannot be used shows it, which only repeats a hint. */
+    { const w = document.getElementById('d-qask-held-where');
+      const me = JSON.stringify([sessionName, heldNow, heldAt]);
+      let first = null;
+      try { first = localStorage.getItem('kosmos.heldWhereFirst'); if (first === null) { localStorage.setItem('kosmos.heldWhereFirst', me); first = me; } } catch { first = me; }
+      if (w) w.hidden = first !== me; }
     qHeld.hidden = false;
     if (qGlyph) { qGlyph.className = 'ask'; qGlyph.textContent = '?'; }   // a question for the person, not an error
   } else if (heldAnswer && qHeld && !(body.asking && (body.answerNote || body.codexHooks))) {

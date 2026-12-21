@@ -1,4 +1,4 @@
-// Browser-check-surface: d-qask d-qask-lab d-qask-held d-qask-held-command d-qask-held-allow d-qask-held-no d-qask-held-details d-qask-held-msg heldCommand
+// Browser-check-surface: d-qask d-qask-lab d-qask-held d-qask-held-command d-qask-held-allow d-qask-held-no d-qask-held-details d-qask-held-msg d-qask-held-where heldCommand
 'use strict';
 
 /**
@@ -57,7 +57,7 @@ const CMD = 'git push origin main';
       await paintTalk('sam doe', 'Sam');
       const vis = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && e.getClientRects().length > 0; };
       return {
-        box: vis('d-qask'), held: vis('d-qask-held'), button: vis('d-qask-held-allow'), no: vis('d-qask-held-no'), imports: vis('d-qask-imports'),
+        box: vis('d-qask'), held: vis('d-qask-held'), where: vis('d-qask-held-where'), whereText: (document.getElementById('d-qask-held-where') || {}).textContent || '', button: vis('d-qask-held-allow'), no: vis('d-qask-held-no'), imports: vis('d-qask-imports'),
         commandShown: !!(document.getElementById('d-qask-held-details') || {}).open, glyph: ((document.querySelector('#d-qask > .haz, #d-qask > .ask') || {}).className || ''),
         label: (document.getElementById('d-qask-lab') || {}).textContent || '',
         command: (document.getElementById('d-qask-held-command') || {}).textContent || '',
@@ -99,6 +99,15 @@ const CMD = 'git push origin main';
     chk(a.label === 'Sam wants to do something that can\u2019t be undone. It waits for your yes.', `${t} the label is the plain sentence`, a.label);
     chk(a.glyph === 'ask', `${t} the calm question glyph, not the red hazard`, a.glyph);
     chk(a.imports === false, `${t} the imports button stays hidden here`, JSON.stringify(a));
+    /* kosmos#11627 slice 3 (Splinter's condition): the first hold names the switch and where it is, in one line. */
+    chk(a.where && /Settings, under AI policies/.test(a.whereText), `${t} the first hold names where to turn these questions off`, JSON.stringify({ where: a.where, text: a.whereText }));
+    const a2 = await paint({ ...base, heldCommand: { command: CMD, at: 1 } });
+    chk(a2.where, `${t} the line stays through a repaint of that same hold`);
+    const a3 = await paint({ ...base, heldCommand: { command: CMD, at: 2 } });
+    chk(a3.held && !a3.where, `${t} a later hold does not repeat it`, JSON.stringify({ held: a3.held, where: a3.where }));
+    await page.evaluate(() => localStorage.removeItem('kosmos.heldWhereFirst'));
+    const a4 = await paint({ ...base, heldCommand: { command: CMD, at: 3 } });
+    chk(a4.where, `${t} CONTROL: with no first hold remembered, it shows again`);
 
     const c = await paint({ ...base });
     chk(c.held === false && c.box === false, `${t} CONTROL: the same thread without heldCommand shows none of it`, JSON.stringify(c));

@@ -229,6 +229,23 @@ test('the nightly service carries what the board unit carries, so setup.sh rewri
   }
 });
 
+test('kosmos#11627: a CI install\'s hold default (off) reaches both units, and nothing else is carried for it', { skip: SKIP_SYSTEMD_UNIT }, () => {
+  const was = process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT;
+  try {
+    process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = 'off';
+    const { service } = linuxboard.cloudUpdateUnitsFor('/home/user/k', 17000);
+    const board = linuxboard.boardUnitFor('/home/user/k', 17000);
+    assert.match(board, /^Environment="KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off"$/m);
+    assert.match(service, /^Environment="KOSMOS_IRREVERSIBLE_HOLD_DEFAULT=off"$/m);
+    for (const v of ['on', 'off; rm -rf /', '']) {
+      process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = v;
+      assert.doesNotMatch(linuxboard.boardUnitFor('/home/user/k', 17000), /KOSMOS_IRREVERSIBLE_HOLD_DEFAULT/, 'CONTROL: ' + JSON.stringify(v) + ' was carried');
+    }
+  } finally {
+    if (was === undefined) delete process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT; else process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was;
+  }
+});
+
 test('installBoard on a box that is no longer a Cloud box removes an earlier install\'s nightly units', { skip: SKIP_SYSTEMD_UNIT }, () => {
   const calls = [];
   linuxboard.setRunnerForTests(record(calls));
