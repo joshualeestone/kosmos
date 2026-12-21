@@ -1,0 +1,20 @@
+# plusline-11618: Add on a Kosmos+ team without Kosmos+ says why, in one line
+
+Card: kosmos#11618. #10414 asked: "Add, for someone without it, says that in one line and opens Settings at the
+Kosmos+ section." The second half shipped; the one line never showed, because the shipped page always has plusLead
+and the mk-team-msg line is only for a page without it.
+
+## Change
+- web/index.html: a `<p id="plus-from" role="status" hidden>` at the top of the Kosmos+ section (before the device
+  requests). plusLead(name) lands as before, then writes "<Name> comes with Kosmos+." (or "This team comes with
+  Kosmos+." with no name) and shows it. settingsGo clears and hides it on every arrival, so it belongs to that one
+  arrival only, and returning to Kosmos+ later shows no stale line.
+- Both callers pass the name: the marketplace Add (marketName(t)) and guided setup's Kosmos+ refusal (marketEntry).
+- Free teams are unchanged: the Kosmos+ gate in the Add handler comes before plusLead.
+
+## Decided
+- One line, no Back link and no explainer box (absolute simplification, Josh 12-17; the card's smallest fix).
+- Inherits the section's own text colour, so it reads on both the navy skin and the in-app board ground.
+
+## Tests
+- web.plusfrom-11618.test.js (new), web.pluslead-10414.test.js (document stub added).

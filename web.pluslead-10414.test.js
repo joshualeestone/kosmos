@@ -16,8 +16,9 @@ const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.
 
 test('#10414: plusLead opens Settings at its Kosmos+ section', () => {
   const calls = [];
-  const run = new Function('showTab', 'settingsGo', page.lift(SCRIPT, 'plusLead') + '\nreturn plusLead;')(
-    (t) => calls.push(['showTab', t]), (s) => calls.push(['settingsGo', s]));
+  // kosmos#11618: plusLead also writes one line in the section; a page without it still lands (the getElementById null).
+  const run = new Function('showTab', 'settingsGo', 'document', page.lift(SCRIPT, 'plusLead') + '\nreturn plusLead;')(
+    (t) => calls.push(['showTab', t]), (s) => calls.push(['settingsGo', s]), { getElementById: () => null });
   run();
   assert.deepEqual(calls, [['showTab', 'settings'], ['settingsGo', 'plus']]);
 });
