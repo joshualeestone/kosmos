@@ -125,6 +125,9 @@ function propose(agent, text, askedBy, now, opts) {
      addition (one waiting entry per agent stays, the 10-05 ruling: a different asker is still refused, never replaced). */
   const rule = !!(opts && opts.rule === true);
   const more = !!(opts && opts.more === true);
+  /* The asking agent's session name, when the route knows it: what --more compares, since two agents can share a
+     display name (askedBy). Kept on the waiting addition; an entry from before it compares askedBy. */
+  const askerKey = opts && typeof opts.askerKey === 'string' && opts.askerKey.trim() ? opts.askerKey.trim() : null;
   const k = keyFor(agent);
   if (!k) return { ok: false, code: 'bad', because: 'that is not a name we can look up' };
   /* Review 11: well-formed, so the bytes written and the span recorded are the same text (see askerWords). */
@@ -166,7 +169,8 @@ function propose(agent, text, askedBy, now, opts) {
   if (rec.pending && !more) return { ok: false, code: 'pending', pending: rec.pending, because: 'an addition is already waiting' };
   if (rec.pending) {
     const p = rec.pending;
-    if (String(p.askedBy || '').trim() !== who) {
+    const sameAsker = p.askerKey ? p.askerKey === askerKey : String(p.askedBy || '').trim() === who;
+    if (!sameAsker) {
       return { ok: false, code: 'pending', pending: p, because: 'an addition another agent asked for is already waiting, and only its asker can add to it' };
     }
     if ((p.rule === true) !== rule) {
@@ -190,13 +194,14 @@ function propose(agent, text, askedBy, now, opts) {
     }
     /* A new id: the page's Apply carries the id it showed, so text added after the person read it is never applied
        unseen (apply refuses a stale id). The heading's date stays the first ask's. */
-    rec.pending = Object.assign({}, p, { text: joined, id: newId(), changedAt: new Date(Number.isFinite(now) ? now : Date.now()).toISOString() });
+    rec.pending = Object.assign({}, p, { text: joined, id: newId() });
     all.agents[k] = rec;
     writeAll(all);
     return { ok: true, pending: rec.pending, joined: true };
   }
   rec.pending = { text: body, askedBy: who, askedAt: new Date(Number.isFinite(now) ? now : Date.now()).toISOString(), id: newId() };
   if (rule) rec.pending.rule = true;
+  if (askerKey) rec.pending.askerKey = askerKey;
   all.agents[k] = rec;
   writeAll(all);
   return { ok: true, pending: rec.pending };

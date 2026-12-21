@@ -914,3 +914,16 @@ test('#11645 a stale-id Dismiss is refused and keeps the addition; the current i
   adds.propose('sally', 'Again.', 'Ops lead');
   assert.equal(adds.dismiss('sally').ok, true, 'a Dismiss with no id (an older page) was refused');
 });
+test('#11645 review 2: --more compares the asking agent\'s session name, so a shared display name cannot join', () => {
+  makeAgent('sally'); fresh();
+  adds.propose('sally', 'Rule one.', 'Leo', undefined, { rule: true, askerKey: 'leo' });
+  const other = adds.propose('sally', 'Rule two.', 'Leo', undefined, { rule: true, more: true, askerKey: 'leo-2' });
+  assert.equal(other.ok, false); assert.equal(other.code, 'pending');
+  const same = adds.propose('sally', 'Rule two.', 'Leo', undefined, { rule: true, more: true, askerKey: 'leo' });
+  assert.equal(same.joined, true, JSON.stringify(same));
+  assert.equal(adds.pending('sally').askerKey, 'leo', 'the join dropped the asker key');
+  // An entry held before the key existed compares the asker's name, as before.
+  fresh();
+  adds.propose('sally', 'Old.', 'Leo');
+  assert.equal(adds.propose('sally', 'More.', 'Leo', undefined, { more: true, askerKey: 'leo' }).joined, true);
+});

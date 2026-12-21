@@ -65,3 +65,8 @@ That agents use `--rule` rather than a plain addition. The flag only changes the
 - Dismiss carries the id the page showed, like Apply; a stale one is refused with code 'changed'.
 - A --more refused because another agent asked says "only its asker can add to it".
 - Kept: an Apply or Dismiss with NO id (an older open page, or any caller sending {}) acts on whatever is waiting, as before #11645. That is the residual of the protection, accepted so a page opened before the update still works.
+
+## Review round 2 (Sonnet)
+- --more compares the asking agent's session name (askerKey, from the token's card), not its display name, which two agents can share. An entry held before the key existed compares the name, as before.
+- Dropped changedAt on a join: nothing read it.
+- Kept: a join adds one newline, not a blank line. Rules are one line each, so a blank line would only space them out.
