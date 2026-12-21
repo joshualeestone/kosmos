@@ -27,6 +27,8 @@ cannot say that no reply is wanted. `kosmos msg --no-reply` (#7893) and `kosmos 
   what the recipients are woken with, and a page change belongs with a design read.
 - **A no-reply message still counts as new input for a built task** (tasks.js builtInputSince). An FYI can carry real
   news ("the release moved"); only `onlyAck` words are skipped there, as before.
+- **A no-reply message still counts toward the pair limit** (kosmos#10598, tasks.pairSaidCounts). Two agents
+  trading "got it" notes on one task all night is the loop that limit exists for, FYI or not.
 - **The person's screen sends no `reply_expected`.** The person's words are always worth answering.
 
 ## Weakest premise
