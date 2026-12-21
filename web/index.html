@@ -64987,6 +64987,8 @@ async function plusHandoversApprove(e) {
   if (left !== PLUS_HO.left) { plusHandoversShow(); return; }
   // The answer names the hand-over it is about, since an approved one leaves the list.
   const { from, to, what } = plusHandoversWho(e);
+  // An approved one leaves the list now, even if the read that follows fails.
+  if (ok) PLUS_HO.list = PLUS_HO.list.filter((x) => x.id !== e.id);
   PLUS_HO.said = `${ok ? 'Approved' : 'Not approved'}: ${from}'s ${what} to ${to}. ${because}`;
   await plusHandoversMaybe(PLUS_HO.company, true);
   plusHandoversShow();
