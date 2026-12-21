@@ -2,22 +2,24 @@
 pre_challenge: true
 method: challenge-loop
 branch: privbox-11619
-diff_hash: 3b40e8062bfb1c139cafacc2e5c310f0a8fd46b3cfe6c9f0c6867dec1a022192
+diff_hash: 6b3c6f305e6270c59156c2035a53bc5b9f5ebd6e0702af59ff3856667f08c24f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T15:45:26Z
-iterations: 4
+timestamp: 2026-12-21T16:37:27Z
+iterations: 5
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 4
+**Iterations:** 5
 **Converged:** Yes
-**Total findings:** 4 (0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 10 NITs)
+**Total findings:** 4 (0 BLOCKERs, 4 WARNINGs, 0 CONVENTIONs, 13 NITs)
 **Fixed:** 4 | **Deferred:** 0 | **Asked (awaiting user):** 0
 
 Initial validation (6.0) passed before iteration 1. Final validation (6j) passed on 0c9c7c5d72, and the two changed browser checks (render-cloud-signin-4903, render-voice-4409) passed on the same commit.
+
+Re-run after the follow-up commit 8b97e0ec74 (the speech line comes out now the privacy policy names the speech service): iteration 5 reviewed the whole branch, the two browser checks passed on 8b97e0ec74, and the final validation (6j) passed on it (VAL_RC=0).
 
 ### Per-Iteration Breakdown
 
@@ -56,6 +58,15 @@ Initial validation (6.0) passed before iteration 1. Final validation (6j) passed
 - [NIT] .claude/plans/privbox-11619.md - the plan does not name the privacy-page card number
 **Converged** - no new actionable findings.
 
+#### Iteration 5 (after follow-up commit 8b97e0ec74)
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [NIT] web.cloudwords-4903.test.js:107 - the li arm of shown() is dead (duplicate of iteration 3)
+- [NIT] web.cloudwords-4903.test.js:104 - the box slice depends on the closing div sequence (duplicate of iteration 2)
+- [NIT] .claude/plans/privbox-11619.md - the plan's opening paragraph still says the speech line stays; the follow-up section below it says why it now goes
+**Converged** - no new actionable findings. A mutation putting a speech span back into the box fails web.cloudwords-4903.test.js (14 pass, 1 fail); restored, 15 pass.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -72,6 +83,7 @@ Initial validation (6.0) passed before iteration 1. Final validation (6j) passed
 - [NIT] .claude/plans/privacyline.md - historical plan describes the removed list (iteration 2)
 - [NIT] web.cloudwords-4903.test.js:107 - dead li arm in shown() (iteration 3)
 - [NIT] .claude/plans/privbox-11619.md - privacy-page card number not named (iteration 4)
+- [NIT] .claude/plans/privbox-11619.md - opening paragraph predates the follow-up (iteration 5)
 
 ### Strengths (across all iterations)
 - Whole-repo sweep finds no other reader of the removed class or sentences; mobile-shots.js keys only on .plus-privacy (iterations 1, 3, 4)
