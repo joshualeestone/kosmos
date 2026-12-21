@@ -591,7 +591,7 @@ _take_files() {
 # so a long or quoted message has a shell-safe way in. Taken out of KOSMOS_TO_REST before `--`, wherever it sits among the
 # options (beside --to); past `--` it is a word. Sets KOSMOS_FROM_STDIN (1 or 0) and leaves the other words in KOSMOS_TO_REST.
 KOSMOS_FROM_STDIN=0
-TASK_MSG_STDIN_HOW="kosmos task message [--no-reply] <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
+TASK_MSG_STDIN_HOW="kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
 # kosmos#11665: `--no-reply` before `--`, wherever it sits among a task message's options (the leading form, before the
 # project, is taken by the verb itself), marks it an FYI (reply_expected:false), as msg and post do (#7893, #2908); past
 # `--` it is a word, and the word after --file is its path. Given twice is once. Sets KOSMOS_NO_REPLY to 1 when found.
