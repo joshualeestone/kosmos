@@ -28267,11 +28267,11 @@ const server = http.createServer(async (req, res) => {
           const who = resolveAgentSender(req, body, roster);
           if (!who || !who.ok) { sendJson(res, 200, { ok: false, because: (who && who.because) || 'we could not tell which agent is asking' }); return; }
           const askedBy = (who.card && (who.card.name || who.card.sessionName)) || '';
-          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy));
+          sendJson(res, 200, instructionadds.propose(name, body.text, askedBy, undefined, { more: body.more === true, rule: body.rule === true }));   // kosmos#11645
           return;
         }
         if (!isViaScreen(req, body)) { sendJson(res, 403, { error: 'only you can do this, from the agent’s page' }); return; }
-        const out = act === 'apply' ? instructionadds.apply(name) : act === 'dismiss' ? instructionadds.dismiss(name) : instructionadds.undo(name);
+        const out = act === 'apply' ? instructionadds.apply(name, undefined, { id: typeof body.id === 'string' ? body.id : null }) : act === 'dismiss' ? instructionadds.dismiss(name) : instructionadds.undo(name);
         sendJson(res, out.ok ? 200 : 409, out);
       })
       .catch(() => { if (!res.headersSent) sendJson(res, 500, { error: 'that could not be done' }); });

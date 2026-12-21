@@ -63,7 +63,9 @@ test('#5293 instructions-add sends the file verbatim with the pane and token, to
   assert.equal(seen[0].body.text, ADD, 'the text was not sent verbatim (newlines, quotes)');
   assert.equal(seen[0].body.from_pane, '%7');
   assert.equal(seen[0].token, 'abc123');
-  assert.equal(Object.keys(seen[0].body).sort().join(','), 'from_pane,text', 'the CLI sent an asker of its own; the board must decide who asked');
+  /* kosmos#11645: rule and more are the two flags, false when not given; still no asker of its own. */
+  assert.equal(Object.keys(seen[0].body).sort().join(','), 'from_pane,more,rule,text', 'the CLI sent an asker of its own; the board must decide who asked');
+  assert.equal(seen[0].body.rule, false); assert.equal(seen[0].body.more, false);
   assert.match(r.out, /Held\. The person applies it on Sally Sales's page in Kosmos; nothing changes until they do\./);
 }));
 
@@ -72,7 +74,7 @@ test('#5293 one already waiting: refused, naming who asked and when, and how the
   async (port) => {
     const r = await cli(port, ['agent', 'instructions-add', 'sally', '--from', addFile()], { TMUX_PANE: '%7' });
     assert.equal(r.code, 1);
-    assert.match(r.out, /Not sent: sally already has an addition waiting, asked by Ops lead on Oct \d+\. The person can apply or dismiss it on sally's page first\./);
+    assert.match(r.out, /Not sent: sally already has an addition waiting, asked by Ops lead on Oct \d+\. The person can apply or dismiss it on sally's page first; if you asked for it, --more adds to it\./);
   }));
 
 test('#5293 a board refusal is said with its reason', { skip: SKIP_POSIX_SHELL }, () => withStub(() => ({ ok: false, because: 'we could not tell which agent is asking.' }), async (port) => {
@@ -113,7 +115,8 @@ test('#5293 Windows: instructions-add sends the text with the agent token to tha
   assert.equal(r.seen.url, '/api/agent/Sally%20Sales/instruction-add');
   assert.equal(r.seen.body.text, ADD);
   assert.equal(r.seen.headers['x-kosmos-agent-token'], 'abc123');
-  assert.equal(Object.keys(r.seen.body).sort().join(','), 'from_pane,text', 'the CLI sent an asker of its own');
+  assert.equal(Object.keys(r.seen.body).sort().join(','), 'from_pane,more,rule,text', 'the CLI sent an asker of its own');
+  assert.equal(r.seen.body.rule, false); assert.equal(r.seen.body.more, false);   // kosmos#11645
   assert.match(r.out, /Held\. The person applies it on Sally Sales's page in Kosmos; nothing changes until they do\./);
 });
 
@@ -121,7 +124,7 @@ test('#5293 Windows: one already waiting is refused with who asked, the same sen
   const r = await winRun(['agent', 'instructions-add', 'sally', '--from', 'add.md'],
     () => ({ ok: false, code: 'pending', pending: { askedBy: 'Ops lead', askedAt: '2026-10-05T14:14:00.000Z' } }), { KOSMOS_AGENT_TOKEN: 'abc123' });
   assert.equal(r.code, 1);
-  assert.match(r.err, /Not sent: sally already has an addition waiting, asked by Ops lead on Oct \d+\. The person can apply or dismiss it on sally's page first\./);
+  assert.match(r.err, /Not sent: sally already has an addition waiting, asked by Ops lead on Oct \d+\. The person can apply or dismiss it on sally's page first; if you asked for it, --more adds to it\./);
 });
 
 test('#5293 Windows: usage errors are refused before anything is sent', async () => {
@@ -129,4 +132,32 @@ test('#5293 Windows: usage errors are refused before anything is sent', async ()
     const r = await winRun(argv, HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
     assert.equal(r.code, 2, argv.join(' ')); assert.equal(r.seen, null, 'a refused usage reached the board');
   }
+});
+
+/* kosmos#11645: --rule and --more, after the file, on both CLIs; the same sentence when the board joined the text. */
+const JOINED = () => ({ ok: true, joined: true, pending: { text: ADD, askedBy: 'Leo', askedAt: '2026-10-05T14:14:00.000Z' } });
+test('#11645 --rule and --more reach the board as true, in either order, and a joined addition is said so', { skip: SKIP_POSIX_SHELL }, () => withStub(JOINED, async (port, seen) => {
+  const r = await cli(port, ['agent', 'instructions-add', 'sally', '--from', addFile(), '--more', '--rule'], { TMUX_PANE: '%7' });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].body.rule, true); assert.equal(seen[0].body.more, true);
+  assert.equal(seen[0].body.text, ADD, 'a flag was read as part of the text');
+  assert.match(r.out, /Added to the addition already waiting for sally\. The person applies it all at once on sally's page; nothing changes until they do\./);
+  const r2 = await cli(port, ['agent', 'instructions-add', 'sally', '--from', addFile(), '--rule'], { TMUX_PANE: '%7' });
+  assert.equal(r2.code, 0, r2.out);
+  assert.equal(seen[1].body.rule, true); assert.equal(seen[1].body.more, false);
+}));
+test('#11645 an unknown flag after the file is refused before anything is sent', { skip: SKIP_POSIX_SHELL }, () => withStub(HELD, async (port, seen) => {
+  const r = await cli(port, ['agent', 'instructions-add', 'sally', '--from', addFile(), '--rules']);
+  assert.equal(r.code, 2, r.out);
+  assert.equal(seen.length, 0, 'a refused flag still reached the board');
+}));
+test('#11645 Windows: --rule and --more reach the board as true, and a joined addition is said as on the Mac', async () => {
+  const r = await winRun(['agent', 'instructions-add', 'sally', '--from', 'add.md', '--more', '--rule'], JOINED, { KOSMOS_AGENT_TOKEN: 'abc123' });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.seen.body.rule, true); assert.equal(r.seen.body.more, true);
+  assert.equal(r.seen.body.text, ADD);
+  assert.match(r.out, /Added to the addition already waiting for sally\. The person applies it all at once on sally's page; nothing changes until they do\./);
+  const bad = await winRun(['agent', 'instructions-add', 'sally', '--from', 'add.md', '--rules'], HELD, { KOSMOS_AGENT_TOKEN: 'abc123' });
+  assert.equal(bad.code, 2); assert.equal(bad.seen, null, 'a refused flag reached the board');
 });

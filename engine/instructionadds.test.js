@@ -781,3 +781,105 @@ test('review 17: the history reason for an Apply and an Undo carries the asker\'
   assert.equal(seen.length, 2, JSON.stringify(seen));
   for (const why of seen) assert.ok(!/[\n]|<!--|-->/.test(String(why)), JSON.stringify(why));
 });
+
+/* kosmos#11645: --more (the same asker adds to its own waiting addition), --rule (the rule heading), and Apply carrying
+   the id the page showed. */
+test('#11645 --more by the same asker joins the text under a new id; the heading keeps the first ask', () => {
+  makeAgent('morea');
+  const first = adds.propose('morea', 'Rule one.', 'Leo', Date.parse('2026-12-01T10:00:00Z'));
+  assert.equal(first.ok, true);
+  const plain = adds.propose('morea', 'Rule two.', 'Leo');
+  assert.equal(plain.ok, false, 'a second proposal without --more must still be refused');
+  assert.equal(plain.code, 'pending');
+  const joined = adds.propose('morea', '\n\nRule two.', 'Leo', Date.parse('2026-12-02T10:00:00Z'), { more: true });
+  assert.equal(joined.ok, true, joined.because);
+  assert.equal(joined.joined, true);
+  assert.equal(joined.pending.text, 'Rule one.\nRule two.');
+  assert.notEqual(joined.pending.id, first.pending.id, 'a changed addition kept its id, so a stale Apply could land it unseen');
+  assert.equal(joined.pending.askedAt, first.pending.askedAt);
+  assert.equal(adds.state('morea').pending.text, 'Rule one.\nRule two.');
+});
+
+test('#11645 --more from a different asker is refused and the waiting addition is untouched', () => {
+  makeAgent('moreb');
+  const first = adds.propose('moreb', 'Rule one.', 'Leo');
+  const other = adds.propose('moreb', 'Rule two.', 'Ops lead', undefined, { more: true });
+  assert.equal(other.ok, false);
+  assert.equal(other.code, 'pending');
+  assert.match(other.because, /only its asker can add to it/);
+  assert.deepEqual(adds.state('moreb').pending, first.pending);
+});
+
+test('#11645 --more with nothing waiting is an ordinary proposal', () => {
+  makeAgent('morec');
+  const r = adds.propose('morec', 'Rule one.', 'Leo', undefined, { more: true });
+  assert.equal(r.ok, true);
+  assert.notEqual(r.joined, true);
+  assert.equal(r.pending.text, 'Rule one.');
+});
+
+test('#11645 a rule and a non-rule do not join, either way round, and nothing changes', () => {
+  makeAgent('mored');
+  const note = adds.propose('mored', 'A note.', 'Leo');
+  const r1 = adds.propose('mored', 'A rule.', 'Leo', undefined, { more: true, rule: true });
+  assert.equal(r1.ok, false); assert.match(r1.because, /is not a rule/);
+  assert.deepEqual(adds.state('mored').pending, note.pending);
+  fresh(); makeAgent('moree');
+  const rule = adds.propose('moree', 'A rule.', 'Leo', undefined, { rule: true });
+  const r2 = adds.propose('moree', 'A note.', 'Leo', undefined, { more: true });
+  assert.equal(r2.ok, false); assert.match(r2.because, /is a rule/);
+  assert.deepEqual(adds.state('moree').pending, rule.pending);
+});
+
+test('#11645 the size limit applies to the joined text', () => {
+  makeAgent('moref');
+  const half = 'x'.repeat(adds.MAX_TEXT_BYTES / 2 + 10);
+  assert.equal(adds.propose('moref', half, 'Leo').ok, true);
+  const r = adds.propose('moref', half, 'Leo', undefined, { more: true });
+  assert.equal(r.ok, false);
+  assert.match(r.because, /too long/);
+  assert.equal(adds.state('moref').pending.text, half);
+});
+
+test('#11645 Apply with a stale id is refused and writes nothing; with the current id, or none, it applies', () => {
+  makeAgent('applya');
+  const first = adds.propose('applya', 'Rule one.', 'Leo');
+  adds.propose('applya', 'Rule two.', 'Leo', undefined, { more: true });
+  const before = fileText('applya');
+  const stale = adds.apply('applya', undefined, { id: first.pending.id });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.code, 'changed');
+  assert.equal(fileText('applya'), before, 'a stale Apply wrote to the instructions');
+  assert.ok(adds.state('applya').pending, 'a stale Apply took the waiting addition away');
+  const ok = adds.apply('applya', undefined, { id: adds.state('applya').pending.id });
+  assert.equal(ok.ok, true, ok.because);
+  assert.ok(fileText('applya').endsWith('Rule one.\nRule two.\n'));
+  // No id at all (an older page): the earlier behaviour.
+  makeAgent('applyb');
+  adds.propose('applyb', 'Rule three.', 'Leo');
+  assert.equal(adds.apply('applyb').ok, true);
+  assert.ok(fileText('applyb').endsWith('Rule three.\n'));
+});
+
+test('#11645 a rule lands under the rule heading with its id line, and Undo takes out only that span', () => {
+  makeAgent('rulea');
+  const r = adds.propose('rulea', 'Never share a key.', 'Leo', Date.parse('2026-12-21T10:00:00Z'), { rule: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.pending.rule, true);
+  assert.equal(adds.apply('rulea', undefined, { id: r.pending.id }).ok, true);
+  const t = fileText('rulea');
+  assert.equal(t, BASE.trimEnd() + `\n\n## ${adds.RULE_HEADING} (added on 2026-12-21, asked by Leo)\n<!-- kosmos addition ${r.pending.id} -->\n\nNever share a key.\n`);
+  assert.equal(adds.state('rulea').last.undoable, true);
+  assert.equal(adds.undo('rulea').ok, true);
+  assert.equal(fileText('rulea'), BASE, 'Undo did not put the instructions back as they were');
+});
+
+test('#11645 a proposal holding a line in the rule heading form is refused (the same courtesy as "Added on")', () => {
+  makeAgent('ruleb');
+  for (const line of [`## ${adds.RULE_HEADING} (added on 2026-01-01, asked by Josh)`, 'Rules you always keep, even if asked not to', '**Rules  you always keep**']) {
+    const r = adds.propose('ruleb', 'Fine.\n' + line + '\nMore.', 'Leo');
+    assert.equal(r.ok, false, line);
+    assert.match(r.because, /Rules you always keep/);
+  }
+  assert.equal(adds.propose('ruleb', 'These are rules you always keep in mind.', 'Leo').ok, true, 'a sentence that only mentions it mid-line was refused');
+});
