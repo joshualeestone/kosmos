@@ -35852,10 +35852,12 @@ function start(port = PORT) {
     const s = require('./engine/irreversiblehold-setting').settleDefault();
     /* A failed write leaves no file, so the switch reads off; the board log says so rather than nothing. */
     if (!s.settled && s.because !== 'already set') {
-      console.warn('kosmos#11627: the hold\'s default (' + (s.because || 'unknown') + ') could not be saved; trying again each minute');
+      const retry = typeof s.on === 'boolean';
+      console.warn('kosmos#11627: the hold\'s default (' + (s.because || 'unknown') + ') could not be saved; '
+        + (retry ? 'trying again each minute' : 'it reads off until set in Settings'));
       /* The same decision, written again while the file is still missing. Deciding afresh at the next start would read
          this run's own files as an earlier install and settle a new install off. */
-      if (typeof s.on === 'boolean') require('./engine/irreversiblehold-setting').retryDefault(s.on);
+      if (retry) require('./engine/irreversiblehold-setting').retryDefault(s.on);
     }
   } catch { /* the switch then reads off, as before */ }
   /* #5254: cached first pages whose PDF, project or agent is gone are removed now and hourly (engine/filepreview.js). */

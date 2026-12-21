@@ -90,7 +90,11 @@ test('#11627 the throwaway-board helpers set the hold default off', () => {
     delete require.cache[lib];
     require(lib);
     assert.equal(process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT, 'off', 'lib-sandbox-home did not set it');
-  } finally { process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was; }
+  } finally {
+    if (was === undefined) delete process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT; else process.env.KOSMOS_IRREVERSIBLE_HOLD_DEFAULT = was;
+    /* Requiring lib-sandbox-home also points AGENT_WORKFORCE_HOME and its siblings at a sandbox for the rest of this
+       file: harmless here, since nothing below reads them. */
+  }
   const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test-linux-setup-4920.yml'), 'utf8');
   assert.match(ci, /^\s+KOSMOS_IRREVERSIBLE_HOLD_DEFAULT: "off"$/m, 'the Linux install workflow does not set it');
   /* Every workflow that installs or starts a real board (round 3 named them) sets it at the workflow level. */

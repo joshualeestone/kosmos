@@ -6742,6 +6742,13 @@ case "${AGENT_WORKFORCE_CREATED_URL:-}" in
          _extra_env_kv="${_extra_env_kv%X}" ;;
     esac ;;
 esac
+# kosmos#11627: a CI or test install's hold default, carried into the launchd job as the fixed word off (never the raw
+# value), for a board launchd starts before this script's own first start has settled it. Unset: nothing is added.
+case "${KOSMOS_IRREVERSIBLE_HOLD_DEFAULT:-}" in
+  [oO][fF][fF])
+    _extra_env_kv="${_extra_env_kv}$(_env_kv KOSMOS_IRREVERSIBLE_HOLD_DEFAULT off; printf X)"
+    _extra_env_kv="${_extra_env_kv%X}" ;;
+esac
 _board_ok=no
 # 🛑 THIS HEREDOC IS UNQUOTED, so every $(...) and every backtick in its body
 # RUNS while the plist is written. That is REQUIRED for the $(_xmlq ...) escaping

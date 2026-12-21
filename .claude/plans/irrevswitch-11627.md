@@ -3,8 +3,9 @@
 ## Finished looks like
 
 In Settings > AI policies, a switch "Ask me before agents publish, send or pay", which reads the hold's own file
-(engine/irreversiblehold-setting.js) and writes it. Off reads Off, on reads On, a file that cannot be read shows no
-switch and says so (the engine treats it as on). Its words say what is asked and that only Claude agents are covered;
+(engine/irreversiblehold-setting.js) and writes it. Off reads Off, on reads On, a stored file that cannot be read shows
+On with a sentence (the engine treats it as on) and the first press saves on; a read that fails shows no switch and says
+so. Its words say what is asked and that only Claude agents are covered;
 the exact list, and that anything else is not asked about, sits behind "Which actions?" (the card's point 4, in Baron's
 wording from his design review).
 
@@ -45,7 +46,8 @@ wording from his design review).
   install settled off. Intended: a world is its own install.
 - An agent can call the switch's PUT itself (isViaScreen accepts a loopback Origin or Sec-Fetch-Site, the same shape as
   the other Settings switches) and turn the hold off for agents started afterwards, unseen. Not closed here: an agent
-  can edit agent-permission-settings.json directly anyway, so the route is not the weakest point. A follow-up could
+  can write irreversible-hold.json in the data root directly anyway (every agent launch rewrites its settings from that
+  file), so the route is not the weakest point. A follow-up could
   make turning it off something the person sees.
 - If the PUT-time rewrite of agent-permission-settings.json fails, the answer still says "from its next start": that
   stays true because each agent's launch writes the file again (agentchat.launchFor calls ensureSettings).
