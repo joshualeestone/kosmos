@@ -42,7 +42,7 @@ test('#11618: with no name it still says why', () => {
   assert.equal(line.textContent, 'This team comes with Kosmos+.');
 });
 
-test('#11618: the line is at the top of the Kosmos+ section, empty, and never hidden (so it is announced when filled)', () => {
+test('#11618: the line is at the top of the Kosmos+ section and empty, with no hidden attribute', () => {
   const sec = HTML.slice(HTML.indexOf('id="s-sec-plus"'));
   const at = sec.indexOf('id="plus-from"');
   assert.ok(at > 0 && at < sec.indexOf('id="plus-asks"'), 'at the top of the section, before the requests');
@@ -70,4 +70,13 @@ test('#11618 CONTROL: a free team never reaches plusLead from Add (the Kosmos+ c
   const handler = SCRIPT.slice(at, SCRIPT.indexOf('\n});', at));
   const gate = handler.indexOf('MARKET_PLUS && MARKET_PLUS.have === false');
   assert.ok(gate > 0 && gate < handler.indexOf('plusLead('), 'plusLead only inside the Kosmos+ gate');
+});
+
+test('#11618: entering sign-in clears the line, and an empty line is out of the flex flow but not display:none', () => {
+  const si = page.lift(SCRIPT, 'plusSiEnter');
+  assert.match(si, /plusFromClear\(\)/, 'plusSiEnter clears the team line');
+  const rule = /#s-sec-plus > #plus-from:empty \{([^}]*)\}/.exec(HTML);
+  assert.ok(rule, 'the empty-line rule exists');
+  assert.match(rule[1], /position:\s*absolute/);
+  assert.doesNotMatch(rule[1], /display:\s*none/);
 });
