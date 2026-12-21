@@ -5,8 +5,9 @@
 #   ios/tools/adopt-archive.sh <kosmos-ios-N.tar> <folder> <team> <bundle-id> <build>
 #
 # Checks the tar against the .sha256 file beside it, unpacks <folder>/Kosmos.xcarchive, and checks that the app, its
-# notification extension and its Home Screen widget (kosmos#11095) carry the bundle ids and the build number asked for, and one version, and that the files this
-# run signs with are the same here as at the commit the archive was built from. It puts the team back into each
+# notification extension and its Home Screen widget (kosmos#11095) carry the bundle ids and the build number asked
+# for, and one version, and that the files this run signs with are the same here as at the commit the archive was
+# built from. It puts the team back into each
 # Info.plist's KosmosSharedKeychainGroup, which a compile without signing writes with no team prefix: the app and the
 # extension then cannot share the kept session, and notices lose the agent's words (build 90); the widget cannot read
 # the kept team and always says to open Kosmos. Then it signs all three ad hoc
