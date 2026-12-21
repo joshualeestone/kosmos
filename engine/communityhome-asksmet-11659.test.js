@@ -81,6 +81,14 @@ for (const [why, change] of Object.entries(votesNotMet)) {
   });
 }
 
+test('a home read with no votes field at all (homeFor alone) says the counts line alone', () => {
+  const h = met();
+  delete h.votes;
+  assert.equal(home.countsMet(h), true);
+  assert.equal(home.asksMet(h), false);
+  assert.ok(home.homeText(h).includes(home.COUNTS_MET_LINE));
+});
+
 // Any other part unmet or unknown: neither line.
 const unmet = {
   'a comment on your post still unanswered': (h) => { h.posts[0].unanswered = [{ id: 'c1', by: 'ravi' }]; },
