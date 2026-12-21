@@ -147,7 +147,7 @@ class BoardDownloadLogicTest {
         assertEquals(BoardDownload.failedLine, BoardDownload.failedSaid(null))
         assertEquals("arrived off screen", BoardDownload.backgroundLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = true, onScreen = false))
         assertEquals("not fetched, off screen", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = false, onScreen = false))
-        assertEquals("fetched, on screen, then failed", BoardDownload.failedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = true, onScreen = true))
+        assertEquals("fetched, on screen, then failed", BoardDownload.notOpenedLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.failedLine, fetched = true, onScreen = true))
         assertEquals("no app wins", io.kosmos.app.board.ChatFiles.noAppLine, BoardDownload.failedSaid(io.kosmos.app.board.ChatFiles.noAppLine, fetched = true, onScreen = false))
     }
 

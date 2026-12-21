@@ -52,6 +52,8 @@ object BoardDownload {
     const val busyLine = "Still downloading the last file."
     /** The line said when it could not be downloaded. */
     const val failedLine = "That file could not be downloaded."
+    /** The file arrived and the app was on screen, but it could not be handed to another app. */
+    const val notOpenedLine = "The file downloaded but could not be opened."
     /** The file arrived while the app was not on screen, so it was not opened: Android refuses that from the background. */
     const val backgroundLine = "The file was not opened because Kosmos was in the background. Tap the download again."
     /** The line said for a file the phone does not open here (ChatFiles.opensHere: a web page or markup file, an
@@ -84,12 +86,13 @@ object BoardDownload {
         return if (ChatFiles.opensHere(a, lookup)) null else notOnPhoneLine
     }
 
-    /** What a failed download says: the phone having no app for it is said as it is; a file that was [fetched] while
-     *  the app was not [onScreen] says [backgroundLine]; any other failure is [failedLine] (the chat's own line asks
-     *  for a tap on its card, which a board download has none of). */
+    /** What a failed download says: the phone having no app for it is said as it is; a file that was [fetched] says
+     *  [backgroundLine] when the app was not [onScreen], else [notOpenedLine]; a file never fetched is [failedLine]
+     *  (the chat's own line asks for a tap on its card, which a board download has none of). */
     fun failedSaid(note: String?, fetched: Boolean = false, onScreen: Boolean = true): String = when {
         note == ChatFiles.noAppLine -> ChatFiles.noAppLine
         fetched && !onScreen -> backgroundLine
+        fetched -> notOpenedLine
         else -> failedLine
     }
 
