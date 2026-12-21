@@ -70,6 +70,7 @@ test('kosmos#9286: the ALSO lines that are the only thing selecting their file s
     'engine/undo.ino-9435.test.js',   // kosmos#9753
     'engine/kosmos-report-hook.exit-8014.test.js',   // kosmos#9976
     'engine/kosmos-report-hook.backon-10422.test.js',   // kosmos#10422
+    'engine/communityread-answered-11610.test.js', 'engine/community-11170.test.js',   // kosmos#11658
     // kosmos#8378: the last four
     'engine/autobalance-scoped-8862.test.js', 'engine/automove-default-8846.test.js', 'engine/backupstate-7746.test.js', 'tools.browser-checks-home-3675.test.js'];
   const selected = new Set(w.selectTree(ROOT));
