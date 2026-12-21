@@ -84,7 +84,8 @@ test('#8710 5b: an approval names a hand-over with string agents, in a company',
 
 test('#8710 5b: one approval at a time on this computer, so Touch ID never asks twice', async (t) => {
   let release, calls = 0;
-  ha.approve = async () => { calls += 1; await new Promise((r) => { release = r; }); return { ok: true, because: ha.SAY.approved }; };
+  // Only the first call waits (for Touch ID, as it were); any other answers at once, so a missing guard fails, not hangs.
+  ha.approve = async () => { calls += 1; if (calls === 1) await new Promise((r) => { release = r; }); return { ok: true, because: ha.SAY.approved }; };
   t.after(() => { ha.approve = realApprove; fs.rmSync(enrollmentFile(), { force: true }); });
   enroll();
   const first = call('POST', '/api/org/handovers', SCREEN, { approve: ROW });
