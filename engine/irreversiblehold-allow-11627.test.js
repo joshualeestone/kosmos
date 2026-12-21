@@ -175,3 +175,12 @@ test('#11627 an answer to an older hold never removes a newer one', () => {
   assert.equal(grants.heldFor('Leo', { heldDir, now: 3000 }).command, 'npm publish', 'a no to the old command removed the new one');
   assert.equal(fs.readdirSync(heldDir).length, 1, 'CONTROL: the older hold was replaced, not kept beside it');
 });
+
+test('#11627 the same command held again keeps its first time', () => {
+  const heldDir = file();
+  grants.noteHeld('Leo', PUSH, { heldDir, now: 1000 });
+  grants.noteHeld('Leo', PUSH, { heldDir, now: 90000 });
+  assert.equal(grants.heldFor('Leo', { heldDir, now: 100000 }).at, 1000, 'a retry moved the hold time');
+  grants.noteHeld('Leo', 'npm publish', { heldDir, now: 95000 });
+  assert.equal(grants.heldFor('Leo', { heldDir, now: 100000 }).at, 95000, 'CONTROL: another command is a new hold');
+});

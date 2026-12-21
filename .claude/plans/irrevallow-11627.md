@@ -72,6 +72,11 @@ by accident; it is not a lock against one setting out to get round the hold.
   minutes, from another checkout by the same agent.
 - **Two roster names with one store key share one held file on the board side.** The hook refuses such twins, so a
   grant filed under the shared key is never used; the board could still show one twin's command on the other's page.
-- **The box shows only beside the question that came from the hold**: the agent's reported wait must start within
-  10 minutes after the hold. A question read off the screen (not reported) gets no box; the hold's refusal tells the
-  agent to report, which is the path this follows.
+- **The box shows only beside the question that came from the hold**: the question the board serves must be the one
+  the agent itself reported (`kosmos report needs_you`, which the hold's refusal tells it to do), begun within 10
+  minutes after the hold. A question read off the screen (a permission menu) never gets the box, even though such a
+  wait has a start time of its own (#11534); a retry of the same held command keeps the first hold time.
+- **No box in the setup guide's thread.** Its words are masked (#3769) and a held command cannot be (the grant is for
+  the exact text), so Allow once is not offered there.
+- **For a minute after an answer, the receipt ("You answered X.") is shown** even if the agent asks something new in
+  that minute; a new hold replaces it at once.

@@ -26307,6 +26307,7 @@ const server = http.createServer(async (req, res) => {
        time instead of under every later message, and the person may clear it from the bubble (clear-selfreport, the
        same route as the Engineering-mode control). A question only read off the screen has neither. */
     let questionRow = question;
+    let reportedAskedAt = null;   // kosmos#11627: when the agent's own reported question began, for the held command's box
     /* Review 1: only when the question SERVED is the reported one. A question read off the screen (a permission
        menu, a later prompt) wins over the report and is answered on that screen: it stays undated, last, and has no
        clear button, even while some report stands. */
@@ -26319,6 +26320,7 @@ const server = http.createServer(async (req, res) => {
         permissionWait = Boolean(rep && rep.found && selfreport.isAutoPermissionWait(rep));   // answered on the screen (review 2)
       } catch { askedAt = null; }
       if (!permissionWait) questionRow = { ...question, clearable: true, ...(askedAt ? { at: askedAt } : {}) };
+      if (!permissionWait) reportedAskedAt = askedAt;
     }
     /* kosmos#6717: text Kosmos moved out of the agent's input box, as Kosmos lines at their time (never sent). */
     let stuckDrafts = [];
@@ -26406,10 +26408,10 @@ const server = http.createServer(async (req, res) => {
       question: guideThread && question && typeof question.text === 'string' ? { ...question, text: guideMasked(guideName, question.text) } : question,
       questionBecause,
       codexHooks, // #4607
-      /* kosmos#11627 slice 2: the command Kosmos last held for this agent, while it asks, so the page can offer Allow
-         once beside its question. Null when it is not asking or nothing was held in the past half hour. */
-      // kosmos#11627: only beside the question that came from the hold (asked within minutes after it), never an unrelated one.
-      heldCommand: asking ? require('./engine/irreversiblehold-grants').heldBeside((card && card.sessionName) || name, card && card.waitingSince) : null,
+      /* kosmos#11627 slice 2: the command Kosmos held for this agent, so the page can offer Allow once, only beside the
+         question the agent itself reported within minutes after the hold (never one read off its screen, which is
+         answered there), and never in the setup guide's thread, whose words are masked (#3769) and this is not. */
+      heldCommand: asking && !guideThread ? require('./engine/irreversiblehold-grants').heldBeside((card && card.sessionName) || name, reportedAskedAt) : null,
       /* kosmos#8039: Claude Code's external imports question, so the page offers "Continue without them". From the same
          fresh capture as the question. */
       importsAsk: importsAskNow,
