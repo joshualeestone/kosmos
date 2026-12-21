@@ -108525,21 +108525,22 @@ const PRESENTING_ATTR_SEL = PRESENTING_ATTRS.map((a) => '[' + a + ']').join(',')
 function presentingMask(s) {
   if (typeof s !== 'string' || (s.indexOf('@') < 0 && s.indexOf('$') < 0)) return s;
   // Bounded to email's own limits (64 before the @, labels of 63), so a long run of text cannot make the match slow.
-  // The name takes the characters an address may hold (& / = ! # ? ^ { | } ~ too, #11649); the last label is letters
-  // or a punycode one (xn--), so an internationalised domain is masked whole. A URL's user:password@host becomes
-  // ***:***@*** first, host included (it is often the domain of an address beside it); both halves are needed and
-  // neither may hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a host:port, a link in brackets or an
-  // address after a separator is left to the address pass, which hides its domain, and masked text never matches
-  // again. Not caught: a password holding one of those characters (a raw / or @, or ; , ' ( ) * which a URL allows
-  // unencoded) falls to the address pass, which hides the domain but leaves the user name and the password's start.
-  // A raw @ in the password makes the host end at it; the user and password are still hidden, and the domain left
-  // after it is hidden by the split-address pass below.
+  // The name takes the characters an address may hold (& / = ! # ? ^ { | } ~ too, #11649); labels take combining
+  // marks, and the last label is letters or a punycode one (xn--), so an internationalised domain is masked whole.
+  // A URL's user:password@host becomes ***:***@*** first, host included (it is often the domain of an address beside
+  // it, and an underscore host is masked whole); the user may be empty (redis://:secret@host), and neither half may
+  // hold a separator (: ; , quotes, brackets, / ? # @) or a *, so a host:port, a link in brackets or an address after a
+  // separator is left to the address pass, which hides its domain, and masked text never matches again. A raw @ in a
+  // password ends the host there; the domain after it is hidden by the split-address pass below.
+  // Not caught: a password holding a raw / or one of ; , ' ( ) * (a URL allows those unencoded), or user:password@
+  // with no scheme before it: the address pass hides the domain but leaves the user name and the password's start.
+  // A bracketed IPv6 host is left whole.
   return s
-    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{1,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@[\p{L}\p{N}.-]{1,253}/giu, '$1***:***@***')
-    .replace(/[\p{L}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{N}-]{1,59}|\p{L}{2,24})/gu, (m) => [...m][0] + '***@***')
+    .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{0,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@[\p{L}\p{M}\p{N}_.-]{1,253}/giu, '$1***:***@***')
+    .replace(/[\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, (m) => [...m][0] + '***@***')
     // An address split across elements: the half that starts at its @ (nothing usable before it in this text), and
     // a domain left after an address already masked (a raw @ in a URL's password).
-    .replace(/(^|[^\p{L}\p{N}._%+'&\/=!#?^{|}~-])@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{N}-]{1,59}|\p{L}{2,24})/gu, '$1@***')
+    .replace(/(^|[^\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-])@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:xn--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, '$1@***')
     .replace(/\$\s?(?:\d[\d,]{0,24}(?:\.\d{1,12})?|\.\d{1,12})/g, '$**');
 }
 let PRESENTING_ON = false;
