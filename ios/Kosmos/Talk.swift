@@ -24,6 +24,8 @@ import UIKit
     private var read: Set<String> = []         // rows on screen at the start, and every row read since
     private var asked: Set<String> = []        // permission rows asked aloud
     private var waitingOn: String?             // the permission row waiting for a tap
+    private var beforeAsk: Talk.Phase = .listening   // review 2: where Talk was when a permission interrupted it
+    private var lastSent = ""                  // review 2: the words that went, to tell a failed send from new typing
     private var rows: [Talk.Row] = []
     private var ticker: Timer?
     private var quietEnds = 0                  // the microphone ended by itself with nothing heard, in a row
@@ -100,10 +102,16 @@ import UIKit
         switch phase {
         case .listening, .counting:
             heardAt = Talk.added(box: text, start: startBox) ? Date() : nil
-            if isCounting { phase = .listening }   // talking again cancels the countdown
+            if isCounting {
+                phase = .listening   // talking again cancels the countdown
+                // Review 2: the recognizer may have ended during the countdown; then listening means opening it again.
+                if dictation?.busy == false { listen(rebase: false) }
+            }
         case .waiting:
-            // Review 1: a send that failed after it left puts the words back in the box: say so, no countdown.
-            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { phase = .notSent }
+            // Review 1 and 2: a send that failed after it left puts its words back in the box: say so, no countdown. New
+            // typing while waiting is left alone.
+            let now = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !now.isEmpty && now == lastSent { phase = .notSent }
         default: break
         }
     }
@@ -127,7 +135,18 @@ import UIKit
         rows = fresh
         guard phase != .off else { return }
         if phase == .tapToAnswer, let id = waitingOn {
-            if Talk.answered(id, rows: fresh) { waitingOn = nil; phase = .waiting } else { return }   // the agent goes on: wait for it
+            guard Talk.answered(id, rows: fresh) else { return }
+            waitingOn = nil
+            // Review 2: back to where the permission found Talk. Words the person had said still count and still go.
+            if beforeAsk == .waiting || beforeAsk == .reading {
+                phase = .waiting   // the agent goes on: wait for its reply
+            } else if beforeAsk == .notSent {
+                phase = .notSent
+            } else {
+                phase = .listening
+                listen(rebase: false)
+                if Talk.added(box: box(), start: startBox) { heardAt = Date() }
+            }
         }
         let next = Talk.next(rows: fresh, read: read, asked: asked, agent: agent)
         // A permission is asked whatever Talk is doing but reading (a spoken "yes" must never answer one, review 1); a
@@ -137,6 +156,7 @@ import UIKit
         case .askTap(let id, let text):
             guard phase != .reading else { return }
             asked.insert(id); read.insert(id); waitingOn = id
+            beforeAsk = isCounting ? .listening : phase
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -150,7 +170,7 @@ import UIKit
     func cancelSend() {
         guard isCounting || phase == .notSent else { return }
         dictation?.stop()
-        setBox("")
+        setBox(startBox)   // review 2: the spoken words go; a draft typed before the microphone opened stays
         heardAt = nil
         phase = .listening
         listen()
@@ -177,7 +197,9 @@ import UIKit
 
     private func go() {
         heardAt = nil
+        let words = box().trimmingCharacters(in: .whitespacesAndNewlines)
         if send() {
+            lastSent = words
             quietEnds = 0
             phase = .waiting
             rowsChanged(rows)   // a reply that came while the person talked is read now
@@ -187,12 +209,13 @@ import UIKit
         }
     }
 
-    private func listen() {
+    // `rebase`: words now in the box count as said before (a fresh turn). Not after a permission or a countdown that
+    // lost its recognizer, where the person's words must still go (review 2).
+    private func listen(rebase: Bool = true) {
         guard let dictation, ticker != nil else { return }
         if let why = Self.refusalNow() { end(saying: why); return }   // review 1: on-device, checked every time
         if phase != .listening { phase = .listening }
-        startBox = box()
-        heardAt = nil
+        if rebase { startBox = box(); heardAt = nil }
         if !dictation.busy {
             dictation.toggle(base: box(), current: { [weak self] in self?.box() ?? "" }) { [weak self] in self?.setBox($0) }
         }
@@ -210,7 +233,7 @@ import UIKit
             try session.setActive(true)
             speakingActivated = true
         } catch {
-            finishedSpeaking()   // nothing can be heard: the words are on screen; go on as if read
+            finishedSpeaking()   // nothing can be heard: the words are on screen; a reply goes on, a permission waits
             return
         }
         let u = AVSpeechUtterance(string: text)
@@ -227,8 +250,15 @@ import UIKit
 
     private func finishedSpeaking() {
         releaseSpeaking()
-        if phase == .reading { listen() }   // the person's turn; a permission waits for its tap instead
-        rowsChanged(rows)                   // review 1: anything that arrived during the reading
+        if phase == .reading {
+            // Review 1 and 2: anything that arrived during the reading first; only with nothing to say, the person's turn
+            // (so the microphone is not opened and closed again at once).
+            phase = .waiting
+            rowsChanged(rows)
+            if phase == .waiting { listen() }
+        } else {
+            rowsChanged(rows)
+        }
     }
 
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {

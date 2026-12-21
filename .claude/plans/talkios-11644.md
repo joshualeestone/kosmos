@@ -23,7 +23,8 @@ input box (Josh 10-09); 1.5 s of quiet then a 2 s countdown; a permission questi
 
 ## Tests
 
-- run-talk.sh: 47/47. Mutants: `added` without the draft comparison fails 3; `next` without the late permission fails 3.
+- run-talk.sh: 53/53. Mutants: `added` without the draft comparison fails 3; `next` without the late permission fails 3;
+  `asking` without the live check (round 1's rule) fails 2.
 - xcodebuild for iphoneos27.0: BUILD SUCCEEDED, no warnings in the new files.
 
 ## Placement
@@ -44,6 +45,18 @@ Talk is an item in that same menu, still in the header and not the input box.
   - replies during a reading or a countdown were skipped: rows are looked at again after each;
   - on-device checked once: checked before every opening of the microphone;
   - NITs: the send comment, inline code and underscores, the ticker runs while scrolling.
+
+- Round 2 (Sonnet): 1 BLOCKER, 2 MAJOR, 4 MINOR, 1 NIT, all taken:
+  - BLOCKER: round 1's row-only rule kept an answered permission asking forever: `Talk.asking` is the chat's own rule
+    (newest ask row, live buttons or the agent waiting), tested, and an answered one turns false;
+  - the agent's state arriving after the row was never looked at: ChatView watches the computed rows (state included);
+  - words stranded when a permission interrupted, the bar saying "Sent": Talk goes back to where it was, words still go;
+  - Cancel cleared a typed draft: it puts back the box as it was when the microphone opened;
+  - the microphone opened and closed at the end of a reading: rows first, then listen;
+  - typing while waiting read as "Not sent": only the sent words coming back do;
+  - a countdown whose recognizer ended left no microphone after an edit: it opens again;
+  - NIT: a comment on the failed audio session.
+- Not tested on a Mac: TalkMode's own transitions (UIKit and audio); its rules are in TalkLogic, which is.
 
 ## Weakest premise
 

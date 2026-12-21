@@ -50,6 +50,14 @@ check(!Talk.answered("4", rows: [you, ask]) && Talk.answered("4", rows: [you, an
       "answered once it stops asking, or is gone")
 check(nx([Talk.Row(id: "5", fromAgent: true, text: "  ")], read: []) == .none, "an empty reply reads nothing")
 
+section("whether a permission is still waiting (review 2: the chat's own rule)")
+check(Talk.asking(permission: true, newestAsk: true, liveButtons: true, agentWaiting: true), "the newest permission, buttons live, agent waiting: asking")
+check(Talk.asking(permission: true, newestAsk: true, liveButtons: false, agentWaiting: true), "no buttons on the phone but the agent waits: asking")
+check(Talk.asking(permission: true, newestAsk: true, liveButtons: true, agentWaiting: false), "buttons live before the agent's state arrives: asking")
+check(!Talk.asking(permission: true, newestAsk: true, liveButtons: false, agentWaiting: false), "answered (buttons gone, agent no longer waiting): not asking, so Talk moves on")
+check(!Talk.asking(permission: true, newestAsk: false, liveButtons: true, agentWaiting: true), "an older permission in the history: not asking")
+check(!Talk.asking(permission: false, newestAsk: true, liveButtons: true, agentWaiting: true), "a plain question: not a permission")
+
 section("only words said since the microphone opened count (review 1)")
 check(!Talk.added(box: "an old draft", start: "an old draft"), "a draft already in the box is not heard words")
 check(!Talk.added(box: "an old draft ", start: "an old draft"), "a trailing space is not words")
