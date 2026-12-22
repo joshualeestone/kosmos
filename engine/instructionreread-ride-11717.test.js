@@ -1,0 +1,349 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#11717: an owed "your instructions file has changed" notice rides in front of the next line Kosmos types into the
+ * agent (instructionreread.rideNote / rideTold, chat.setRereadTell), so it costs no turn of its own; the re-read pass
+ * types it by itself only once a debt is older than rideMs. With chat.test.js's sandbox and scripted tmux, so every
+ * "typed" below is measured on the argv handed to tmux, never on a real pane. Cards come from test-support/fleet.
+ *
+ *   node --test engine/instructionreread-ride-11717.test.js
+ */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-ride-11717-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');   // never this computer's real launch jobs
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const chat = require('./chat');
+const ir = require('./instructionreread');
+const fleet = require('../test-support/fleet');
+const status = require('./status');
+const nudgeable = require('./agentnudge').nudgeableCard;
+
+test.beforeEach(() => { chat.resetForTests(); });
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const D = chat.DELIVERY;
+const T = Date.parse('2026-12-22T15:00:00Z');
+const HOUR = 60 * 60 * 1000;
+const NOTICE = 'Kosmos here: your instructions file has changed since you started.';
+const CARDS = (() => {
+  const board = fleet.install([fleet.agent('ida', { state: 'idle' })]);
+  try { return status.snapshot().agents.map((c) => ({ ...c })); } finally { board.restore(); }
+})();
+const debt = (sections = ['rules'], at = T) => ({ at, last: at, n: 1, sections });
+
+/* The readers the board hands both the pass and a ride, over an in-memory debt file, recording what they were asked. */
+function readers(owed, over = {}) {
+  let file = owed;
+  const calls = { marked: [], forgot: [], restored: [], dropped: [], remembered: [], recordSent: [] };
+  const o = {
+    now: T + 1000, history: () => [], DELIVERY: D,
+    read: () => file, write: (x) => { file = x; return true; },
+    prepareChanges: () => ({ path: '/w/ida/.kosmos-changes.md', notice: 1, text: 'the file as told', previous: null, wrote: 'entry' }),
+    restoreChanges: (s, prev, wrote) => { calls.restored.push([s, wrote]); },
+    dropChanges: (s) => { calls.dropped.push(s); },
+    remember: (s, text) => { calls.remembered.push([s, text]); },
+    markRead: (s, secs, text) => { calls.marked.push([s, secs, text]); return true; },
+    forgetMarks: (s, secs) => { calls.forgot.push([s, secs]); },
+    recordSent: (s) => { calls.recordSent.push(s); },
+    ...over,
+  };
+  return { o, calls, file: () => file };
+}
+function passWith(r, over = {}) {
+  const sent = [];
+  const o = {
+    ...r.o, roster: () => CARDS, isIdle: nudgeable, seenIdle: new Set(['ida']), allowed: () => true,
+    deliver: async (s, line) => { sent.push([s, line]); return { state: D.PLACED }; },
+    ...over,
+  };
+  return { o, sent };
+}
+
+test('fixture: ida is a real idle card of ours', () => {
+  const c = CARDS.find((x) => x.sessionName === 'ida');
+  assert.equal(c && c.isNamedOurs, true);
+  assert.equal(nudgeable(c), true);
+});
+
+/* ---- the pass ---- */
+
+test('the pass leaves a debt younger than rideMs to ride, and types one older than it; CONTROL: with no rideMs it types at once', async () => {
+  const young = readers({ ida: debt(['rules'], T) });
+  const p1 = passWith(young, { rideMs: 6 * HOUR, now: T + HOUR });
+  const r1 = await ir.passOnce(p1.o);
+  assert.deepEqual(p1.sent, [], 'a young debt was typed by itself');
+  assert.deepEqual(r1.map((x) => [x.session, x.act]), [['ida', 'riding']]);
+  assert.ok(young.file().ida, 'the debt was lost while it waited to ride');
+  assert.deepEqual(young.calls.dropped, [], 'a debt left to ride wrote or dropped a changes file');
+
+  const old = readers({ ida: debt(['rules'], T) });
+  const p2 = passWith(old, { rideMs: 6 * HOUR, now: T + 6 * HOUR + 1 });
+  await ir.passOnce(p2.o);
+  assert.equal(p2.sent.length, 1, 'a debt no line carried for rideMs was never typed');
+  assert.ok(p2.sent[0][1].startsWith(NOTICE));
+  assert.equal(old.file().ida, undefined);
+
+  const today = readers({ ida: debt(['rules'], T) });
+  const p3 = passWith(today, { now: T + HOUR });
+  await ir.passOnce(p3.o);
+  assert.equal(p3.sent.length, 1, 'CONTROL: without rideMs the pass did not type as before');
+});
+
+test('the wait counts from the first owe: a section owed again later does not put the notice off again', async () => {
+  const r = readers({ ida: { at: T, last: T + 5 * HOUR, n: 4, sections: ['rules', 'projects'] } });
+  const p = passWith(r, { rideMs: 6 * HOUR, now: T + 6 * HOUR + 1 });
+  await ir.passOnce(p.o);
+  assert.equal(p.sent.length, 1, 'a debt owed again within the wait was never typed');
+});
+
+test('inside the wait, a debt the agent already read at a restart, or whose sections did not change, still ends', async () => {
+  const r = readers({ ida: debt(['rules'], T) }, { history: () => [{ state: 'started', at: T + 10 }] });
+  const out = await ir.passOnce(passWith(r, { rideMs: 6 * HOUR, now: T + HOUR }).o);
+  assert.deepEqual(out.map((x) => x.act), ['restarted']);
+  assert.deepEqual(r.file(), {});
+  const u = readers({ ida: debt(['rules'], T) }, { trueSections: () => [] });
+  const out2 = await ir.passOnce(passWith(u, { rideMs: 6 * HOUR, now: T + HOUR }).o);
+  assert.deepEqual(out2.map((x) => x.act), ['unchanged']);
+});
+
+/* ---- rideNote and rideTold ---- */
+
+test('rideNote gives the owed notice, bracketed, naming the changes file; nothing owed gives null', () => {
+  const r = readers({ ida: debt(['rules']) });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(got && got.note.startsWith('[' + NOTICE) && got.note.endsWith(']'), JSON.stringify(got && got.note));
+  assert.ok(got.note.includes('/w/ida/.kosmos-changes.md'), 'the ride lost the changes file the pass names');
+  assert.equal(ir.rideTold(r.o, got.ride, null), false);
+  assert.equal(ir.rideNote(readers({}).o, 'ida', T + 1000), null);
+  assert.equal(ir.rideNote(readers({ bob: debt() }).o, 'ida', T + 1000), null, 'another agent\'s debt rode on ida\'s line');
+});
+
+test('rideNote passes the pass\'s own checks: stood down, a section switched off, or past GIVE_UP_MS gives null', () => {
+  assert.equal(ir.rideNote(readers({ ida: debt() }, { stoodDown: () => true }).o, 'ida', T + 1000), null);
+  assert.equal(ir.rideNote(readers({ ida: debt(['community']) }, { sectionOn: (s) => s !== 'community' }).o, 'ida', T + 1000), null);
+  assert.equal(ir.rideNote(readers({ ida: debt() }).o, 'ida', T + ir.GIVE_UP_MS + 1), null);
+  // CONTROL: the same debt with nothing in the way rides.
+  const r = readers({ ida: debt() });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(got, 'CONTROL: an owed debt gave no note');
+  ir.rideTold(r.o, got.ride, null);
+});
+
+test('a ride that landed (PLACED) ends the debt and moves the marks, and records no turn of Kosmos\'s own', () => {
+  const r = readers({ ida: debt(['rules']) });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.equal(ir.rideTold(r.o, got.ride, { state: D.PLACED }), true);
+  assert.deepEqual(r.file(), {});
+  assert.deepEqual(r.calls.marked, [['ida', ['rules'], 'the file as told']]);
+  assert.deepEqual(r.calls.remembered, [['ida', 'the file as told']]);
+  assert.deepEqual(r.calls.recordSent, [], 'a ride labelled the carrying line\'s turn as Kosmos\'s own');
+});
+
+test('an UNCONFIRMED ride ends the debt but drops the marks (what the agent read is unknown), as the pass does', () => {
+  const r = readers({ ida: debt(['rules']) });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.equal(ir.rideTold(r.o, got.ride, { state: D.UNCONFIRMED }), true);
+  assert.deepEqual(r.file(), {});
+  assert.deepEqual(r.calls.marked, []);
+  assert.deepEqual(r.calls.forgot, [['ida', ['rules']]]);
+});
+
+test('a ride that did not land (refused, held, busy, or never typed) keeps the debt and takes back its changes entry', () => {
+  for (const v of [{ state: D.COULD_NOT }, { state: D.COULD_NOT, held: true }, { state: D.PLACED, busy: true }, null]) {
+    const r = readers({ ida: debt(['rules']) });
+    const got = ir.rideNote(r.o, 'ida', T + 1000);
+    assert.equal(ir.rideTold(r.o, got.ride, v), false, JSON.stringify(v));
+    assert.ok(r.file().ida, 'a debt ended by a line that did not land: ' + JSON.stringify(v));
+    assert.deepEqual(r.calls.restored, [['ida', 'entry']], JSON.stringify(v));
+    // And the agent is free to be told again.
+    const again = ir.rideNote(r.o, 'ida', T + 1000);
+    assert.ok(again, 'after a ride that did not land, the agent stayed marked as being told: ' + JSON.stringify(v));
+    ir.rideTold(r.o, again.ride, null);
+  }
+});
+
+test('a section held off stays owed after a ride names the others; a debt owed again while it was typed survives', () => {
+  const r = readers({ ida: debt(['rules', 'community']) }, { sectionOn: (s) => s !== 'community' });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(!got.note.includes('Kosmos+ community'), 'the ride named a section held off');
+  ir.rideTold(r.o, got.ride, { state: D.PLACED });
+  assert.deepEqual(r.file().ida.sections, ['community']);
+
+  const q = readers({ ida: debt(['rules']) });
+  const g2 = ir.rideNote(q.o, 'ida', T + 1000);
+  q.o.write({ ida: { ...q.file().ida, n: 2, sections: ['rules', 'projects'] } });   // owed again mid-line
+  ir.rideTold(q.o, g2.ride, { state: D.PLACED });
+  assert.deepEqual(q.file().ida && q.file().ida.sections, ['rules', 'projects'], 'a ride cleared a debt owed again while it was typed');
+  assert.deepEqual(q.calls.remembered, [], 'the copy moved past a change the line did not name');
+});
+
+test('one agent is told once at a time: a second ride, or the pass, waits while a ride is out; CONTROL: free again after it', async () => {
+  const r = readers({ ida: debt(['rules']) });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.equal(ir.rideNote(r.o, 'ida', T + 1000), null, 'two lines carried the same notice at once');
+  const p = passWith(r);
+  const out = await ir.passOnce(p.o);
+  assert.deepEqual(p.sent, [], 'the pass typed a notice already riding on a line');
+  assert.deepEqual(out.map((x) => x.act), ['riding']);
+  ir.rideTold(r.o, got.ride, { state: D.COULD_NOT });
+  const p2 = passWith(r);
+  await ir.passOnce(p2.o);
+  assert.equal(p2.sent.length, 1, 'CONTROL: once the ride gave the debt back, the pass did not type it');
+});
+
+test('the pass\'s own line carries no second copy: while it is typed, rideNote gives null', async () => {
+  const r = readers({ ida: debt(['rules']) });
+  let during = 'not called';
+  const p = passWith(r, { deliver: async () => { during = ir.rideNote(r.o, 'ida', T + 1000); return { state: D.PLACED }; } });
+  await ir.passOnce(p.o);
+  assert.equal(during, null, 'a ride was offered on the pass\'s own notice');
+  // CONTROL: after the pass, a new debt rides again.
+  r.o.write({ ida: debt(['projects']) });
+  const got = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(got, 'the pass left the agent marked as being told');
+  ir.rideTold(r.o, got.ride, null);
+});
+
+/* ---- chat: the note in front of the line ---- */
+
+function okProbe() { return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' }; }
+function ok() { return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; }
+function refused() { return { ran: true, spawnFailed: false, status: 1, out: '', err: 'no' }; }
+function arm(answers) {
+  const calls = [];
+  const fn = (args) => { calls.push(args); if (args[0] === 'display-message') return okProbe(); return answers.length ? answers.shift() : ok(); };
+  fn.pastedText = () => calls.filter((a) => a[0] === 'set-buffer').map((a) => a[a.length - 1]).join('');
+  chat.setRunner(fn);
+  chat.setDryRun(false);
+  return fn;
+}
+function withFleet(specs, fn) {
+  const board = fleet.install(specs);
+  try { return fn(board); } finally { board.restore(); }
+}
+/* The hook as server.js wires it, over the real rideNote and rideTold and an in-memory debt. */
+function wire(owed, over = {}) {
+  const r = readers(owed, over);
+  const told = [];
+  chat.setRereadTell({
+    owed: (s) => ir.rideNote(r.o, s, T + 1000),
+    told: (ride, v) => { told.push((v && v.state) || null); ir.rideTold(r.o, ride, v); },
+  });
+  return { r, told };
+}
+
+test('an owed agent\'s next line carries the notice IN FRONT of the message, and the debt ends once it lands', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({ ida: debt(['rules']) });
+    const tmux = arm([ok(), ok()]);
+    const v = chat.deliver('ida', 'Please look at the open task.', board.agents);
+    assert.equal(v.state, D.PLACED);
+    const typed = tmux.pastedText();
+    assert.ok(typed.indexOf(NOTICE) !== -1 && typed.indexOf(NOTICE) < typed.indexOf('Please look at the open task.'), JSON.stringify(typed));
+    assert.deepEqual(w.told, [D.PLACED]);
+    assert.deepEqual(w.r.file(), {});
+  });
+});
+
+test('CONTROL: an agent owed nothing gets exactly its message', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({});
+    const tmux = arm([ok(), ok()]);
+    chat.deliver('ida', 'Hello there.', board.agents);
+    assert.equal(tmux.pastedText(), 'Hello there.');
+    assert.deepEqual(w.told, []);
+  });
+});
+
+test('a slash command, a menu key, or a restart\'s last line carries no notice, and the debt stays', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({ ida: debt(['rules']) });
+    for (const [raw, opts] of [['/clear', undefined], ['2', undefined], ['Write your handoff now, then stop.', { movedNote: false }]]) {
+      const tmux = arm([ok(), ok()]);
+      chat.deliver('ida', raw, board.agents, undefined, undefined, opts);
+      assert.ok(!tmux.pastedText().includes(NOTICE), 'the notice rode on ' + JSON.stringify(raw));
+    }
+    assert.deepEqual(w.told, []);
+    assert.ok(w.r.file().ida);
+  });
+});
+
+test('a line that did not land keeps the debt, and the next line carries it', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({ ida: debt(['rules']) });
+    arm([refused(), refused(), refused(), refused()]);
+    const v = chat.deliver('ida', 'Hello there.', board.agents);
+    assert.equal(v.state, D.COULD_NOT, 'fixture: the paste was not refused: ' + JSON.stringify(v));
+    assert.ok(w.r.file().ida, 'a line that did not land ended the debt');
+    const tmux = arm([ok(), ok()]);
+    chat.deliver('ida', 'Hello again.', board.agents);
+    assert.ok(tmux.pastedText().includes(NOTICE), 'the next line did not carry the notice the first one failed to');
+    assert.deepEqual(w.r.file(), {});
+  });
+});
+
+test('a message the notice would push over the limit goes as it was; the notice is handed back for the next line', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({ ida: debt(['rules']) });
+    const tmux = arm([ok(), ok()]);
+    const long = 'x'.repeat(chat.MAX_TEXT - 5);
+    const v = chat.deliver('ida', long, board.agents);
+    assert.equal(v.state, D.PLACED);
+    assert.equal(tmux.pastedText(), long);
+    assert.deepEqual(w.told, [null], 'the unused notice was not handed back');
+    assert.ok(w.r.file().ida);
+    const again = ir.rideNote(w.r.o, 'ida', T + 1000);
+    assert.ok(again, 'the agent stayed marked as being told after the notice was handed back');
+    ir.rideTold(w.r.o, again.ride, null);
+  });
+});
+
+test('two lines queued for one agent: only the first carries the notice', async () => {
+  const board = fleet.install([fleet.agent('ida', { state: 'idle' })]);
+  try {
+    const w = wire({ ida: debt(['rules']) });
+    const tmux = arm([]);
+    const [a, b] = await Promise.all([chat.deliverAsync('ida', 'First line here.', board.agents), chat.deliverAsync('ida', 'Second line here.', board.agents)]);
+    assert.equal(a.state, D.PLACED); assert.equal(b.state, D.PLACED);
+    assert.equal(tmux.pastedText().split(NOTICE).length - 1, 1, 'the notice went out twice: ' + JSON.stringify(tmux.pastedText()));
+    assert.deepEqual(w.told, [D.PLACED]);
+  } finally { board.restore(); }
+});
+
+test('a throw while typing counts as maybe reached (as the pass counts it), and frees the agent', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const w = wire({ ida: debt(['rules']) });
+    chat.setRunner((args) => { if (args[0] === 'display-message') return okProbe(); throw new Error('tmux went away'); });
+    chat.setDryRun(false);
+    let threw = false;
+    try { chat.deliver('ida', 'Hello there.', board.agents); } catch { threw = true; }
+    if (threw) assert.deepEqual(w.told, [D.UNCONFIRMED]);
+    else assert.equal(w.told.length, 1, 'a verdict came back but the ride was never settled');
+    w.r.o.write({ ida: debt(['projects']) });
+    const again = ir.rideNote(w.r.o, 'ida', T + 1000);
+    assert.ok(again, 'the agent stayed marked as being told after a throw');
+    ir.rideTold(w.r.o, again.ride, null);
+  });
+});
+
+test('the moved-part note and the notice ride together, both in front of the message', () => {
+  withFleet([fleet.agent('ida', { state: 'idle' })], (board) => {
+    const ITEM = { projectId: 'p1', n: 3, partId: 1, who: 'zed', done: false, phrase: 'task 3 in "Launch" (now zed\'s)' };
+    chat.setMovedTell({ owed: () => [ITEM], note: (items) => require('./failovertell').noteFor(items), told: () => {} });
+    wire({ ida: debt(['rules']) });
+    const tmux = arm([ok(), ok()]);
+    chat.deliver('ida', 'Your limit has reset; carry on.', board.agents);
+    const typed = tmux.pastedText();
+    const msg = typed.indexOf('Your limit has reset');
+    assert.ok(typed.indexOf(NOTICE) !== -1 && typed.indexOf(NOTICE) < msg, JSON.stringify(typed));
+    assert.ok(typed.indexOf(ITEM.phrase) !== -1 && typed.indexOf(ITEM.phrase) < msg, JSON.stringify(typed));
+  });
+});

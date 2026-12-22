@@ -1056,6 +1056,133 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
     + 'Apart from that reading, this notice is not itself a task: follow the new text from here wherever it applies.';
 }
 
+/* kosmos#11717: the sessions whose notice is being typed right now, by the pass or riding on another line. One board
+   process does both, so a Set here keeps the two from telling one agent twice at once. */
+const sending = new Set();
+/* kosmos#11717: how long a debt waits for a line to ride on before the pass types it by itself (server.js passes it as
+   rideMs). The worst case is then one notice of its own per agent per wait, naming every section owed since. */
+const RIDE_WAIT_MS = 6 * 60 * 60 * 1000;
+
+/* The checks a debt passes before any notice, shared by the pass and a ride (kosmos#11717). { end } ends the debt with
+   no line, { hold } keeps it for later, { on, off } is what a notice names now (off stays owed). Never throws. */
+function gateDebt(o, session, debt) {
+  let rows = null;
+  try { rows = o.history(session); } catch { rows = null; }
+  // A start after the LATEST owe read every section owed; one between owes read only the older ones.
+  if (startedSince(rows, lastOf(debt)) === true) return { end: 'restarted' };
+  let down = false;
+  if (typeof o.stoodDown === 'function') { try { down = o.stoodDown(session) === true; } catch { down = false; } }
+  if (down) return { hold: 'stood-down' };
+  /* kosmos#8416: only the sections that are in the file and changed are named; none left ends the debt without a line
+     (the agent's copy is unchanged, so the next notice still diffs against what it read). */
+  let real = debt.sections;
+  if (typeof o.trueSections === 'function') {
+    let got = null;
+    try { got = o.trueSections(session, debt.sections); } catch { got = null; }
+    if (Array.isArray(got)) real = debt.sections.filter((sec) => got.includes(sec));
+  }
+  if (!real.length) return { end: 'unchanged' };
+  const on = typeof o.sectionOn === 'function' ? real.filter((sec) => { try { return o.sectionOn(sec) === true; } catch { return false; } }) : real;
+  if (!on.length) return { hold: 'section-off' };
+  return { on, off: real.filter((sec) => !on.includes(sec)) };   // off stays owed after a line for the others lands
+}
+
+/* The notice's words for the sections `on`, with its changes file written (kosmos#7149), after every check that can
+   skip it (review 1): nothing is written for a line never typed. Returns { line, prepared, toldText, toldAt }. */
+function composeNotice(o, session, on, off) {
+  let stoppedNow = false;
+  if (typeof o.communityStopped === 'function') { try { stoppedNow = o.communityStopped() === true; } catch { stoppedNow = false; } }
+  /* Not while a section is held (off): the copy would move past a change the agent is not told about yet. */
+  let prepared = null;
+  if (!off.length && typeof o.prepareChanges === 'function') { try { prepared = o.prepareChanges(session); } catch { prepared = null; } }
+  // Review 3: a line that names no changes file leaves none behind (a held section, or prepareChanges not reached).
+  if (!(prepared && prepared.path) && typeof o.dropChanges === 'function') { try { o.dropChanges(session); } catch { /* the next start removes it */ } }
+  const line = lineFor(on, { communityStopped: stoppedNow, changesAt: prepared && prepared.path, notice: prepared && prepared.path ? prepared.notice : null, carried: !!(prepared && prepared.path && prepared.carried) });
+  /* kosmos#8416: the text the line is about, read before it is typed, so a block rewritten while it is sent keeps
+     its old mark and is named when it is owed. */
+  let toldText = prepared && typeof prepared.text === 'string' ? prepared.text : null;
+  const toldAt = Date.now();   // a session start after this marked everything from a newer file
+  if (toldText === null && typeof o.readText === 'function') { try { const t = o.readText(session); toldText = typeof t === 'string' ? t : null; } catch { toldText = null; } }
+  return { line, prepared, toldText, toldAt };
+}
+
+/* A notice that did not land: its changes file goes, so the next one writes a fresh one (review 6). kosmos#8912 slice 2:
+   only this notice's entry goes; the earlier ones were named by lines that landed. A caller with no restoreChanges drops
+   the whole file, as before. */
+function noticeKept(o, session, c) {
+  const prepared = c && c.prepared;
+  if (prepared && prepared.path && typeof o.restoreChanges === 'function') { try { o.restoreChanges(session, prepared.previous, prepared.wrote); } catch { /* the next start removes it */ } }
+  else if (prepared && prepared.path && typeof o.dropChanges === 'function') { try { o.dropChanges(session); } catch { /* the next start removes it */ } }
+}
+
+/* A notice that landed (PLACED or UNCONFIRMED), before its debt is written away. kosmos#8416: only the sections it named
+   move their marks. A line known to be typed (PLACED) moves them; one that may or may not have reached the agent
+   (UNCONFIRMED), or a PLACED one whose text is not known, drops them: what the agent read is unknown, so the next notice
+   names them whatever their words. */
+function noticeLanded(o, session, debt, on, c, v) {
+  const placed = v && o.DELIVERY && v.state === o.DELIVERY.PLACED;
+  let marked = false;
+  // A session start recorded while the line was sent marked every section from a newer file: leave those marks.
+  let restartedSince = false;
+  try { restartedSince = startedSince(o.history(session), c.toldAt) === true; } catch { restartedSince = false; }
+  if (restartedSince) marked = true;
+  else if (placed && c.toldText !== null && typeof o.markRead === 'function') { try { marked = o.markRead(session, on, c.toldText) === true; } catch { marked = false; } }
+  // A mark that could not be saved is dropped too, never left old.
+  if (!marked && typeof o.forgetMarks === 'function') { try { o.forgetMarks(session, on); } catch { /* the next notice names them again */ } }
+  /* kosmos#7149: the agent reads the file now, so this is what it last read (the next diff starts here). kosmos#8416:
+     not when a section was owed again while the line was typed (its n moved): the text read above may already hold
+     that change, which the line did not name, and the next changes file would then leave it out. The next diff is then
+     wider, never narrower. */
+  let owedAgain = true;
+  try { const latest = typeof o.read === 'function' ? o.read() : readOwedStrict(); owedAgain = !latest || !!(latest[session] && latest[session].n !== debt.n); } catch { owedAgain = true; }
+  if (!owedAgain && c.prepared && typeof c.prepared.text === 'string' && typeof o.remember === 'function') { try { o.remember(session, c.prepared.text); } catch { /* the next diff is wider */ } }
+}
+
+/* kosmos#11717: the notice an agent is owed, to ride at the front of a line Kosmos is about to type into it, so it costs
+   the agent no turn of its own (engine/chat.js, setRereadTell). `o` holds the pass's own readers (history, stoodDown,
+   trueSections, sectionOn, communityStopped, prepareChanges, ...), so a ride passes every check a notice of its own
+   would. null when nothing is owed, or the debt is for the pass to end or hold, or another copy is being typed now.
+   Otherwise { note, ride }: the caller types `note` in front of its line and then MUST call rideTold with `ride` and the
+   verdict (null when it did not type it after all), or the agent stays marked as being told. Never throws. */
+function rideNote(o, session, now = Date.now()) {
+  const s = String(session || '');
+  if (!s || sending.has(s)) return null;
+  try {
+    const debt = (typeof o.read === 'function' ? o.read() : readOwed())[s];
+    if (!debt || now - lastOf(debt) > GIVE_UP_MS) return null;
+    const g = gateDebt(o, s, debt);
+    if (!g.on) return null;   // ended or held: the pass deals with it as before
+    const c = composeNotice(o, s, g.on, g.off);
+    if (!c.line) { noticeKept(o, s, c); return null; }
+    sending.add(s);
+    return { note: '[' + c.line + ']', ride: { session: s, debt, on: g.on, off: g.off, ...c } };
+  } catch { return null; }
+}
+
+/* kosmos#11717: after the line carrying rideNote's note was typed (or not), with its delivery verdict. A landed one ends
+   the debt it named, as a notice of its own would, except that it records no turn of Kosmos's own (recordSent): the
+   turn belongs to the line it rode on. Anything else keeps the debt for the next line or the pass. Returns whether it
+   landed. Never throws. */
+function rideTold(o, ride, v) {
+  if (!ride || typeof ride.session !== 'string' || !ride.session) return false;
+  const s = ride.session;
+  try {
+    // settle's reading of a landed verdict, without its give-up clause: a line that failed never ends an old debt.
+    const D = o.DELIVERY;
+    const landed = Boolean(D) && v != null && (v.state === D.PLACED || v.state === D.UNCONFIRMED) && v.held !== true && v.busy !== true;
+    if (!landed) { noticeKept(o, s, ride); return false; }
+    noticeLanded(o, s, ride.debt, ride.on, ride, v);
+    const cur = typeof o.read === 'function' ? o.read() : readOwedStrict();
+    if (cur !== null) {
+      const next = mergeCleared(cur, { [s]: ride.debt.n });
+      // A debt owed again while the line was typed already names every section, so a held one is kept only when there is none.
+      if (ride.off.length && !next[s]) next[s] = { at: ride.debt.at, last: ride.debt.last, n: 1, sections: ride.off };
+      (typeof o.write === 'function' ? o.write : writeOwed)(next);
+    }
+    return true;
+  } catch { return false; } finally { sending.delete(s); }
+}
+
 /*
  * One delivery pass. Never throws. Everything it reads or sends is injected, so it is tested without a board:
  *   roster()      the board's cards (safeRoster); null or empty leaves every debt for a later pass
@@ -1113,31 +1240,17 @@ async function passOnce(o) {
         else out.push({ session, act: 'missing' });
         continue;
       }
-      let rows = null;
-      try { rows = o.history(session); } catch { rows = null; }
-      // A start after the LATEST owe read every section owed; one between owes read only the older ones.
-      if (startedSince(rows, lastOf(debt)) === true) { end(session, 'restarted'); continue; }
-      let down = false;
-      if (typeof o.stoodDown === 'function') { try { down = o.stoodDown(session) === true; } catch { down = false; } }
-      if (down) { out.push({ session, act: 'stood-down' }); continue; }
-      /* kosmos#8416: only the sections that are in the file and changed are named; none left ends the debt without a line
-         (the agent's copy is unchanged, so the next notice still diffs against what it read). */
-      let real = debt.sections;
-      if (typeof o.trueSections === 'function') {
-        let got = null;
-        try { got = o.trueSections(session, debt.sections); } catch { got = null; }
-        if (Array.isArray(got)) real = debt.sections.filter((sec) => got.includes(sec));
-      }
-      if (!real.length) { end(session, 'unchanged'); continue; }
-      const on = typeof o.sectionOn === 'function' ? real.filter((sec) => { try { return o.sectionOn(sec) === true; } catch { return false; } }) : real;
-      if (!on.length) { out.push({ session, act: 'section-off' }); continue; }
-      const off = real.filter((sec) => !on.includes(sec));   // stay owed after a line for the others lands
+      const g = gateDebt(o, session, debt);
+      if (g.end) { end(session, g.end); continue; }
+      if (g.hold) { out.push({ session, act: g.hold }); continue; }
+      const { on, off } = g;
+      /* kosmos#11717: a debt younger than rideMs is left to ride on the next line Kosmos types into the agent (rideNote),
+         so the notice costs the agent no turn of its own; only one no line has carried by then is typed by itself. */
+      if (Number.isFinite(o.rideMs) && now - debt.at < o.rideMs) { out.push({ session, act: 'riding' }); continue; }
       if (!idleNow.has(session) || !seen.has(session)) { out.push({ session, act: 'not-idle' }); continue; }
       let ok = false;
       try { ok = o.allowed() === true; } catch { ok = false; }
       if (!ok) break;
-      let stoppedNow = false;
-      if (typeof o.communityStopped === 'function') { try { stoppedNow = o.communityStopped() === true; } catch { stoppedNow = false; } }
       /* The pass awaits each send, so the reading above can be seconds old: read the roster again and check THIS card
          is still idle just before typing (and hand chat that fresh roster). */
       if (tried >= (Number.isInteger(o.max) ? o.max : MAX_PER_PASS)) break;
@@ -1145,23 +1258,15 @@ async function passOnce(o) {
       try { fresh = o.roster(); } catch { fresh = null; }
       const card = Array.isArray(fresh) ? fresh.find((c) => c && String(c.sessionName) === session) : null;
       if (!card || !isIdle(card)) { out.push({ session, act: 'not-idle' }); continue; }
-      /* kosmos#7149, after every check that can skip the line (review 1): nothing is written for a line never typed. Not
-         while a section is held (off): the copy would move past a change the agent is not told about yet. */
-      let prepared = null;
-      if (!off.length && typeof o.prepareChanges === 'function') { try { prepared = o.prepareChanges(session); } catch { prepared = null; } }
-      // Review 3: a line that names no changes file leaves none behind (a held section, or prepareChanges not reached).
-      if (!(prepared && prepared.path) && typeof o.dropChanges === 'function') { try { o.dropChanges(session); } catch { /* the next start removes it */ } }
-      const line = lineFor(on, { communityStopped: stoppedNow, changesAt: prepared && prepared.path, notice: prepared && prepared.path ? prepared.notice : null, carried: !!(prepared && prepared.path && prepared.carried) });
-      /* kosmos#8416: the text the line is about, read before it is typed, so a block rewritten while it is sent keeps
-         its old mark and is named when it is owed. */
-      let toldText = prepared && typeof prepared.text === 'string' ? prepared.text : null;
-      const toldAt = Date.now();   // a session start after this marked everything from a newer file
-      if (toldText === null && typeof o.readText === 'function') { try { const t = o.readText(session); toldText = typeof t === 'string' ? t : null; } catch { toldText = null; } }
+      // kosmos#11717: a notice already riding on a line being typed into this agent is not typed a second time.
+      if (sending.has(session)) { out.push({ session, act: 'riding' }); continue; }
+      const c = composeNotice(o, session, on, off);
       tried += 1;
       const sentAt = Date.now();   // before the send: the agent's own report of the turn can land before deliver returns
       let v = null;
+      sending.add(session);   // kosmos#11717: so the line this pass types carries no second copy of itself (rideNote)
       // A throw may come after the paste, so it counts as UNCONFIRMED (reached), as communityturn and replynudge read chat.
-      try { v = await o.deliver(session, line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; }
+      try { v = await o.deliver(session, c.line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; } finally { sending.delete(session); }
       /* #4588 ask 3 (rebase review): a line the Gemini cap or the quota held typed nothing, so it does not spend one of the
          pass's tries; otherwise held idle Gemini agents at the top of the debts take every try each pass and nobody below
          them is ever told (the community turn's review-15 defect). Its debt stays owed (settle keeps a held verdict). */
@@ -1169,36 +1274,13 @@ async function passOnce(o) {
       const after = settle(owed, session, v, o.DELIVERY, now);
       if (after[session]) {
         out.push({ session, act: 'kept', state: (v && v.state) || null });
-        // Review 6: a line that did not land leaves no changes file behind; the next pass writes a fresh one.
-        /* kosmos#8912 slice 2: only this notice's entry goes; the earlier ones were named by lines that landed. A caller
-           with no restoreChanges drops the whole file, as before. */
-        if (prepared && prepared.path && typeof o.restoreChanges === 'function') { try { o.restoreChanges(session, prepared.previous, prepared.wrote); } catch { /* the next start removes it */ } }
-        else if (prepared && prepared.path && typeof o.dropChanges === 'function') { try { o.dropChanges(session); } catch { /* the next start removes it */ } }
+        noticeKept(o, session, c);
       }
       else {
         end(session, 'sent');
         if (off.length) keep[session] = { at: debt.at, last: debt.last, n: 1, sections: off };
         if (typeof o.recordSent === 'function') { try { o.recordSent(session, sentAt); } catch { /* only the turn's label is lost */ } }
-        // kosmos#8416: only the sections this line named move their marks.
-        /* A line known to be typed (PLACED) moves the named sections' marks. One that may or may not have reached the
-           agent (UNCONFIRMED), or a PLACED one whose text is not known, drops them: what the agent read is unknown, so
-           the next notice names them whatever their words. */
-        const placed = v && o.DELIVERY && v.state === o.DELIVERY.PLACED;
-        let marked = false;
-        // A session start recorded while the line was sent marked every section from a newer file: leave those marks.
-        let restartedSince = false;
-        try { restartedSince = startedSince(o.history(session), toldAt) === true; } catch { restartedSince = false; }
-        if (restartedSince) marked = true;
-        else if (placed && toldText !== null && typeof o.markRead === 'function') { try { marked = o.markRead(session, on, toldText) === true; } catch { marked = false; } }
-        // A mark that could not be saved is dropped too, never left old.
-        if (!marked && typeof o.forgetMarks === 'function') { try { o.forgetMarks(session, on); } catch { /* the next notice names them again */ } }
-        /* kosmos#7149: the agent reads the file now, so this is what it last read (the next diff starts here). kosmos#8416:
-           not when a section was owed again while this pass ran (its n moved): the text read above may already
-           hold that change, which the line did not name, and the next changes file would then leave it out. The
-           next diff is then wider, never narrower. */
-        let owedAgain = true;
-        try { const latest = typeof o.read === 'function' ? read() : readOwedStrict(); owedAgain = !latest || !!(latest[session] && latest[session].n !== debt.n); } catch { owedAgain = true; }
-        if (!owedAgain && prepared && typeof prepared.text === 'string' && typeof o.remember === 'function') { try { o.remember(session, prepared.text); } catch { /* the next diff is wider */ } }
+        noticeLanded(o, session, debt, on, c, v);
       }
     }
     if (o.seenMissing instanceof Set) {
@@ -1217,4 +1299,4 @@ async function passOnce(o) {
   return out;
 }
 
-module.exports = { startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };
+module.exports = { RIDE_WAIT_MS, rideNote, rideTold, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };

@@ -1925,6 +1925,32 @@ const doctrine = require('./engine/doctrine');
 let instructionRereadRunning = false;
 const INSTRUCTION_REREAD_IDLE_SEEN = new Set();
 const INSTRUCTION_REREAD_MISSING_SEEN = new Set();
+/* kosmos#11717: the readers a notice is checked and written with, shared by the pass and by a notice riding on another
+   line (chat.setRereadTell, below), so a ride passes every check a notice of its own would. */
+function instructionRereadReaders() {
+  const ir = require('./engine/instructionreread');
+  return {
+    history: (session) => selfreport.history(session),
+    // The community line also needs Community and the Prompter (as the community turn); a working-rules line is the
+    // person's own accepted refresh, so only live execution and the brake gate it.
+    // kosmos#6239: under the policy the section says the agent does not take part, which is owed to it as much.
+    sectionOn: (section) => section !== 'community' || ((communityswitch.participating() === true || require('./engine/communityblock').policyStopped()) && heartbeatSetting.read().on === true),
+    communityStopped: () => require('./engine/communityblock').policyStopped(),
+    stoodDown: (session) => require('./engine/replynudge').stoodDown(session, projects.readAll()),   // the person's pause, as the other lines
+    DELIVERY: chat.DELIVERY,
+    // kosmos#7149: the changed lines since the agent last read its file, named in the line; the copy moves on when it lands.
+    prepareChanges: (session) => ir.prepareChanges(session),
+    remember: (session, text) => ir.remember(session, text),
+    dropChanges: (session) => ir.dropChanges(session),
+    // kosmos#8912 slice 2: a line that did not land takes back only its own entry.
+    restoreChanges: (session, previous, wrote) => ir.restoreChanges(session, previous, wrote),
+    // kosmos#8416: never name a section that is not in the file, or one whose text is as the agent last read it.
+    trueSections: (session, sections) => ir.trueSectionsFor(session, sections),
+    markRead: (session, sections, text) => ir.markRead(session, sections, text),
+    forgetMarks: (session, sections) => ir.forgetMarks(session, sections),
+    readText: (session) => { const g = require('./engine/instructions').read(session); return g && g.exists === true ? g.text : null; },
+  };
+}
 async function instructionRereadPass() {
   if (instructionRereadRunning) return;
   instructionRereadRunning = true;
@@ -1932,31 +1958,15 @@ async function instructionRereadPass() {
     const ir = require('./engine/instructionreread');
     if (!Object.keys(ir.readOwed()).length) { INSTRUCTION_REREAD_IDLE_SEEN.clear(); INSTRUCTION_REREAD_MISSING_SEEN.clear(); return; }
     const done = await ir.passOnce({
+      ...instructionRereadReaders(),
       roster: () => safeRoster(),
       isIdle: (c) => require('./engine/agentnudge').nudgeableCard(c),
       seenIdle: INSTRUCTION_REREAD_IDLE_SEEN, seenMissing: INSTRUCTION_REREAD_MISSING_SEEN,
-      history: (session) => selfreport.history(session),
       allowed: () => require('./engine/agentnudge').nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env),
-      // The community line also needs Community and the Prompter (as the community turn); a working-rules line is the
-      // person's own accepted refresh, so only live execution and the brake gate it.
-      // kosmos#6239: under the policy the section says the agent does not take part, which is owed to it as much.
-      sectionOn: (section) => section !== 'community' || ((communityswitch.participating() === true || require('./engine/communityblock').policyStopped()) && heartbeatSetting.read().on === true),
-      communityStopped: () => require('./engine/communityblock').policyStopped(),
       recordSent: (session, at) => ir.recordSent(session, at),
-      stoodDown: (session) => require('./engine/replynudge').stoodDown(session, projects.readAll()),   // the person's pause, as the other lines
       deliver: (session, line, r) => chat.deliverAutomaticAsync(session, line, r, undefined, undefined),
-      DELIVERY: chat.DELIVERY,
-      // kosmos#7149: the changed lines since the agent last read its file, named in the line; the copy moves on when it lands.
-      prepareChanges: (session) => ir.prepareChanges(session),
-      remember: (session, text) => ir.remember(session, text),
-      dropChanges: (session) => ir.dropChanges(session),
-      // kosmos#8912 slice 2: a line that did not land takes back only its own entry.
-      restoreChanges: (session, previous, wrote) => ir.restoreChanges(session, previous, wrote),
-      // kosmos#8416: never name a section that is not in the file, or one whose text is as the agent last read it.
-      trueSections: (session, sections) => ir.trueSectionsFor(session, sections),
-      markRead: (session, sections, text) => ir.markRead(session, sections, text),
-      forgetMarks: (session, sections) => ir.forgetMarks(session, sections),
-      readText: (session) => { const g = require('./engine/instructions').read(session); return g && g.exists === true ? g.text : null; },
+      // kosmos#11717: a notice waits this long to ride on another line before the pass types it by itself.
+      rideMs: ir.RIDE_WAIT_MS,
     });
     for (const d of done) if (['sent', 'restarted', 'gone', 'expired', 'unchanged'].includes(d.act)) process.stdout.write(`instruction-reread: ${d.session} ${d.act}${d.state ? ' (' + d.state + ')' : ''}\n`);
   } catch { /* the next pass tries again */ } finally { instructionRereadRunning = false; }
@@ -36921,6 +36931,20 @@ function start(port = PORT) {
         },
         note: (items) => require('./engine/failovertell').noteFor(items),
         told: (session, items) => { movedRecs.recs = null; require('./engine/failovertell').markAll(session, items, tasks.markMoveTold); },
+      });
+      /* kosmos#11717: an owed "your instructions file has changed" notice rides in front of the next line Kosmos types
+         into the agent, so it costs no turn of its own; the re-read pass types it by itself only after RIDE_WAIT_MS. */
+      chat.setRereadTell({
+        owed: (session) => {
+          const ir = require('./engine/instructionreread');
+          if (!Object.keys(ir.readOwed()).length) return null;   // the usual case: one small read, nothing owed
+          return ir.rideNote(instructionRereadReaders(), session);
+        },
+        told: (ride, v) => {
+          const ir = require('./engine/instructionreread');
+          const landed = ir.rideTold(instructionRereadReaders(), ride, v);
+          if (landed) process.stdout.write(`instruction-reread: ${ride.session} rode a line (${(v && v.state) || 'unknown'})\n`);
+        },
       });
       let assignerSaved = null;
       const assignerSweep = setInterval(async () => {
