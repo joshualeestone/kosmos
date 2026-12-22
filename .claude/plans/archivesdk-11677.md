@@ -26,4 +26,6 @@ app with it on that image and the app read `iphonesimulator27.2`; the device SDK
 ios-archive run is the first thing to watch after merge, and the workflow's own check refuses an older SDK if not.
 
 The fleet Mac's Xcode 27.0 exports and signs the 27.2 archive (ios/tools/archive.sh --from-archive). If it refuses,
-signing moves to a Mac with 27.2; that is the release owner's call, not a reason to stay on 27.0.
+signing moves to a Mac with 27.2; that is the release owner's call, not a reason to stay on 27.0. Nothing in this
+branch can measure it (the test's stand-in xcodebuild never exports), so the first check after merge is one
+`archive.sh --from-archive` (without --upload) on the first real ios-archive tar, with the result written on the card.

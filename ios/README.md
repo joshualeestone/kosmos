@@ -190,7 +190,7 @@ simulator running iOS 26.5 (the app targets iOS 16), loads the live Kosmos+ sign
 The hosted Mac compiles with Xcode 27.2 (kosmos#11677): the iPhone Duo gives its whole inner display, and the side
 column where its tab bar stands, only to an app built against the iOS 27.1 SDK or later. The workflow and
 `archive.sh` both refuse an older one (`ios/tools/archive-sdk-ok.sh`): `archive.sh` will not start a compile with an
-older Xcode, and checks the archive it signs again before the export. Builds 89 to 93 were compiled with 27.0.
+older Xcode, and checks the archive it signs again before the export.
 
 Build 90 was the first made this way. A hosted Mac compiles, and this Mac only signs and uploads:
 
@@ -204,8 +204,8 @@ Build 90 was the first made this way. A hosted Mac compiles, and this Mac only s
 4. From a checkout of that same commit, with both profile settings above:
    `ios/tools/archive.sh --build <N> --from-archive <the .tar>` signs and checks it (the tar names its commit, and
    signing files that differ from it are refused). Add `--upload` to send it too. If the export here refuses the
-   archive because this Mac's Xcode is older than the one that built it, install Xcode 27.1 or later here and sign
-   again; compiling the build here with the older Xcode is refused before it starts.
+   archive because this Mac's Xcode is older than the one that built it, install Xcode 27.2 here (the
+   version the workflow builds with) and sign again; compiling the build here with the older Xcode is refused before it starts.
 
 An unsigned compile fills in `$(AppIdentifierPrefix)` with nothing. Outside the entitlements it is used for one value,
 `KosmosSharedKeychainGroup` in both Info.plists; `adopt-archive.sh` sets it and `check-ipa-entitlements.sh` refuses a
