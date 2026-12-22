@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.71",
+  "lastProd": "0.8.72",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -6301,10 +6301,14 @@
       "icon": "chat",
       "rank": 1,
       "since": "0.8.72",
-      "status": "pending",
+      "status": "shown",
       "platforms": [
         "mac"
-      ]
+      ],
+      "shownIn": "0.8.72",
+      "shipped": {
+        "mac": "0.8.72"
+      }
     },
     {
       "title": "Presenting hides what you would not share",
@@ -6312,7 +6316,12 @@
       "icon": "spark",
       "rank": 2,
       "since": "0.8.72",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.72",
+      "shipped": {
+        "mac": "0.8.72",
+        "windows": "0.8.72"
+      }
     },
     {
       "title": "Agents can ask before they publish or pay",
@@ -6320,10 +6329,15 @@
       "icon": "shield",
       "rank": 3,
       "since": "0.8.72",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.72",
+      "shipped": {
+        "mac": "0.8.72",
+        "windows": "0.8.72"
+      }
     }
   ],
-  "lastProdWin": "0.8.71",
+  "lastProdWin": "0.8.72",
   "stampsFloor": {
     "mac": "0.8.42",
     "windows": "0.8.44"
