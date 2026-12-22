@@ -1102,6 +1102,15 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     c.rec.manifest = Object.assign({}, c.rec.manifest, { sha256: sha256b(v.body), size: v.body.length });
   };
   // Another hand-over's prefix of the same length ('z' is no hex digit, so never this id), so the rest is a plain name.
+  // The object the restore fetches LAST: the last chunk of the last file. A key outside the hand-over reaches a read
+  // request only inside a batch built for another chunk (the read links refuse it alone), so a good chunk must come
+  // first for that check to be able to fail.
+  const lastObject = (m) => {
+    assert.ok(Object.keys(m.objects).length >= 2, 'the pack holds at least two objects');
+    const f = m.files.filter((x) => x && Array.isArray(x.chunks) && x.chunks.length).pop();
+    assert.ok(f, 'the pack holds a chunked file');
+    return f.chunks[f.chunks.length - 1];
+  };
   const other = (c) => c.prefix.replace(c.rec.id, 'h' + 'z'.repeat(c.rec.id.length - 1)) + 'c1';
   const cases = [
     ['a file names a chunk the pack does not hold', (m) => {
@@ -1109,16 +1118,16 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
       assert.ok(f, 'the pack holds a chunked file to spoil');
       f.chunks = f.chunks.concat('c-not-held');
     }, /names parts it does not hold/, null],
-    // Review 1: one variant per half of the rule, each passing the other halves. Under another hand-over: only startsWith
-    // catches it.
-    ['an object under another hand-over', (m, c) => { const n = Object.keys(m.objects)[0]; m.objects[n] = other(c); },
+    // One variant per half of the rule, each passing the other halves. Under another hand-over: only startsWith catches
+    // it.
+    ['an object under another hand-over', (m, c) => { const n = lastObject(m); m.objects[n] = other(c); },
       /names files outside this hand-over/, other],
     // This hand-over's prefix, then a path out of it: only the plain-name test catches it.
-    ['an object below this hand-over\'s folder', (m, c) => { const n = Object.keys(m.objects)[0]; m.objects[n] = c.prefix + 'sub/c1'; },
+    ['an object below this hand-over\'s folder', (m, c) => { const n = lastObject(m); m.objects[n] = c.prefix + 'sub/c1'; },
       /names files outside this hand-over/, (c) => c.prefix + 'sub/c1'],
     // Not text at all: the type test makes it a refusal (without it, the next test would throw on it: a crash, not this
     // refusal).
-    ['an object that is not a name', (m) => { const n = Object.keys(m.objects)[0]; m.objects[n] = 7; },
+    ['an object that is not a name', (m) => { const n = lastObject(m); m.objects[n] = 7; },
       /names files outside this hand-over/, null],
     // CONTROL: the same re-seal with nothing changed is received, so a refusal above is the content's, not the re-seal's.
     ['control: re-sealed unchanged', () => {}, null, null],
@@ -1134,13 +1143,18 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     reseal(c, root, edit);
     const gets = b.gets.length;
     const r = await hr.tick(st, deps);
-    if (!why) { assert.equal(r.ok, true, `${label}: ${r.because}`); continue; }
+    if (!why) {
+      assert.equal(r.ok, true, `${label}: ${r.because}`);
+      assert.equal(c.calls.filter(([x, body]) => x === hr.DONE_ROUTE && body.ok === true).length, 1, label + ': done {ok:true}');
+      assert.equal(worlds.readRegistry(base).worlds.some((x) => /^Handed over/.test(x.name) && !x.hiddenAt), true, label + ': the Kosmos is listed');
+      continue;
+    }
     assert.equal(r.ok, false, label);
     assert.match(r.because || '', why, label);
     // Only the manifest was read: the refusal comes before any chunk is fetched.
     assert.deepEqual(b.gets.slice(gets), [c.rec.manifest.key], label + ': nothing but the manifest fetched');
-    // Review 2: the store would never serve it anyway (the read links refuse such a key before any GET), so the check is
-    // on what this computer asks Kosmos+ to sign: no read request names it.
+    // The store would never serve it anyway (the read links refuse such a key before any GET), so the check is on what
+    // this computer asks Kosmos+ to sign: no read request names it.
     if (outside) assert.equal(c.calls.some(([x, body]) => x === hr.READ_ROUTE && body && Array.isArray(body.keys) && body.keys.includes(outside(c))), false, label + ': the outside object is never asked for');
     assert.equal(c.calls.filter(([x, body]) => x === hr.DONE_ROUTE && body.ok === false).length, 1, label + ': ended as failed');
     assert.equal(worlds.readRegistry(base).worlds.some((x) => /^Handed over/.test(x.name) && !x.hiddenAt), false, label + ': no Kosmos on the list');
