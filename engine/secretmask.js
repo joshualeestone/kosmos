@@ -1324,7 +1324,7 @@ function isPlainPath(run) {
    with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
    those of the first date and the commit id (review: Renet's attack on kosmos#10787). Residual: a secret cut into
    pronounceable lowercase pieces with - or / between them, and (slice 3) one acronym and one number with a unit beside
-   two words and a YYYY-MM-DD date. */
+   two words and a first date of exactly 8 digits. */
 
 function plainShape(run) {
   const longWord = (w) => {

@@ -43,7 +43,7 @@ test('#10787 slice 3: random marks beside two words and a full date are still re
     '7xq-3mz-Big-Opportunities-2026-06-29',                     // letters after a number that are not a unit
     'QXZKP-WMRTV-Big-Opportunities-2026-06-29',                 // two acronyms
     'QXZKP-4821qzx-Big-Opportunities-2026-06-29',               // an acronym and a number with no unit
-    '500mi-640km-Big-Opportunities-2026-06-29',                 // two units
+    '50mi-64km-Big-Opportunities-2026-06-29',                   // two units (short ones: no heavy mark)
     // The equal case takes nothing else free or counted:
     'QXZKP-4821mi-9306-Big-Opportunities-2026-06-29',            // another number
     'QXZKP-4821mi-Big-Opportunities-20380119T031407Z',           // a timestamp, not a bare date

@@ -48,8 +48,10 @@ Named key rules run first; callers without plain are unchanged.
 - Only the FIRST date decides: `2026-PCH-500mi-Big-Opportunities-2026-06-29` stays refused (a year comes first).
 - A date with a time (`2026-06-29T1025`) is not merged, and a compact timestamp is not a bare date, so neither lets
   marks equal words.
-- Two units (`500mi-640km`) or two acronyms beside two words stay refused, even when ordinary.
+- Two units (`50mi-64km`) or two acronyms beside two words stay refused, even when ordinary.
 - Merging a dash date leaves fewer pieces, so a slug of two words and a dash date alone falls under the 4-piece floor.
+- An 8-digit commit id that reads as a date (`commit/20231205`) is now a date, not the free commit id: rare, and it
+  errs toward refusing.
 - The date check is isDate's: month 01 to 12, day 01 to 31, so 2026-02-31 is accepted as a date.
 
 ## Tests
@@ -64,5 +66,5 @@ engine/secretmask-plaindate-10787.test.js:
 - a merged date is not taken as the commit id (CONTROL: the non-plain rule fires);
 - smoke: long random keys with a dash date still fire.
 Mutants, each fails at least one test: no mark-shape limit, no one-acronym-one-unit limit, any letters as a unit, no
-date merge (2), no full-date condition, a date taken as the commit id, and in the equal case: a site id, a commit
+date merge (2), no full-date condition, a date taken as the commit id, and in the equal case: two units, a site id, a commit
 id, extra digits, a timestamp as the date.
