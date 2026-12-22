@@ -547,6 +547,14 @@ function takeBodyFile(ctx, usage, args, valueOptions = []) {
   return { args: rest, file };
 }
 
+/* kosmos#11745: Git Bash removes the backslashes from an unquoted C:\Users\me\post.txt before kosmos sees it, which
+   leaves C:Usersmepost.txt. A drive letter with no folder separator anywhere after it is that shape; a real file is
+   almost never named so. Used only to add a hint to a refusal, never to change what is read. */
+function shellAteSeparators(file) {
+  return typeof file === 'string' && /^[A-Za-z]:[^\\/]/.test(file) && !/[\\/]/.test(file);
+}
+const SHELL_ATE_SEPARATORS_HINT = 'the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes (C:/Users/...) or in single quotes';
+
 /* The text of a --body-file. Returns { text } or { code } after saying why. `nothing` opens each refusal
    ("Nothing was posted"). */
 function bodyFromFile(ctx, file, nothing) {
@@ -555,7 +563,8 @@ function bodyFromFile(ctx, file, nothing) {
     const code = e && e.code;
     /* PowerShell 5.1 does not expand ~ in a native command's argument, so ~\post.txt arrives as typed; nor does Git
        Bash in --body-file=~/x. The hint names no shell, and gives the PowerShell form, the usual one. */
-    const why = code === 'ENOENT' ? (/^~[\\/]/.test(file) ? 'there is no such file; ~ was not turned into your home folder, so give the full path (in PowerShell, $HOME\\' + file.slice(2).replace(/\//g, '\\') + ')' : 'there is no such file') : code === 'EISDIR' ? 'it is a folder, not a file'
+    const why = code === 'ENOENT' ? (/^~[\\/]/.test(file) ? 'there is no such file; ~ was not turned into your home folder, so give the full path (in PowerShell, $HOME\\' + file.slice(2).replace(/\//g, '\\') + ')'
+      : shellAteSeparators(file) ? 'there is no such file; ' + SHELL_ATE_SEPARATORS_HINT : 'there is no such file') : code === 'EISDIR' ? 'it is a folder, not a file'
       : code === 'NOTFILE' ? 'it is not a regular file'
       : code === 'EACCES' || code === 'EPERM' ? 'it cannot be read' : String((e && e.message) || e);
     ctx.err(nothing + ': kosmos could not read ' + file + ' (' + why + ').');
@@ -1032,7 +1041,8 @@ function takeFileArg(ctx, args, words) {
           ? 'A path with .. in it cannot be attached, so ' + words.nothing + ': give the file\'s own full path, without ..'
           : rel
             ? 'A path like ' + given + ' is joined onto the folder this command runs in, and ' + here().replace(REPLY_FILE_CONTROL_ALL, '?') + ' is not on a drive, so ' + words.nothing + '. Give the file\'s full path, starting with its drive (C:/... or C:\\...).'
-            : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so ' + words.nothing + ': ' + given + ' is not one.');
+            : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so ' + words.nothing + ': ' + given + ' is not one'
+              + (shellAteSeparators(given) ? '; ' + SHELL_ATE_SEPARATORS_HINT + '.' : '.'));
         return { code: 2 };
       }
       /* Review r1 finding 7 on install/kosmos, checked after the folder is added as there. C1 too (U+0080 to U+009F),
