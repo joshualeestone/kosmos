@@ -1,0 +1,35 @@
+# sessionwhole-8738: a hand-over keeps a Claude session whole (kosmos#8738)
+
+One item from #8738's list of what the #8710 slice 3 and 4 review loops left open: "`trimSessions` trims file by
+file, so a session's subagent files can be kept without the session's own `.jsonl`, or the other way round."
+
+Un-parked under Splinter's parked-card pass (12-22): the card waited on Josh's choice of AWS account for the
+hand-over store, which gates switching hand-over on, not this code. Hand-over stays off behind KOSMOS_ORG_HANDOVER.
+
+## Built
+
+- `engine/handoversend.js` `trimSessions`: within one root, a file under `<session>/` goes in one group with
+  `<session>.jsonl` when that transcript is in the root's `only` list (the Claude layout, backupsessions
+  `claudeOwned`). A group is kept or dropped whole, ordered by its newest file. Memory notes still come first.
+  Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a folder with no
+  listed transcript) stands alone, as before. The first unit is still kept even alone over the cap.
+- Test `kosmos#8738: a Claude session is kept or dropped whole` in `engine/handoversend-8710.test.js`: a session
+  whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
+  are not grouped; a folder whose transcript is not listed stands alone; the first session over the cap is kept
+  whole. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
+
+## Decided, not built
+
+- "The final-versus-retry decision reads the refusal code out of the uploader's sentence": the uploader already
+  puts `code` on its result (askSigned `out.code`, from the tunnel's typed suffix), and the sender reads `r.code`
+  first. Recorded on the card.
+
+## Weakest premise
+
+That a session's subagent files are only useful beside their parent transcript. Would change it: someone
+opening a subagent transcript on its own after a hand-over.
+
+## Checks
+
+`node --test engine/handoversend-8710.test.js engine/handoverrecv-8710.test.js engine/handoverseal-8764.test.js
+server.orgenroll-5531.test.js web.joined-handover-8710.test.js`: 115 of 115.
