@@ -11,8 +11,14 @@ Only `release/whats-new-pool.json`, exactly as `node tools/whats-new-pool.js bui
 - `lastProd` 0.8.70 -> 0.8.71 and `lastProdWin` 0.8.70 -> 0.8.71;
 - 0.8.71's one highlight ("Kosmos+ teams say why", since 0.8.71) from pending to shown, shownIn 0.8.71,
   shipped mac 0.8.71 and windows 0.8.71.
-`web/whats-new.json` is not changed: the build refused to write a 0.8.72 What's New because the pool has no
-0.8.72 highlights yet. That refusal is expected and is not this card's to fix; highlights arrive with 0.8.72's PRs.
+Then 0.8.72's three highlights, in Mona Lisa's words (checked by her against the words on screen at main),
+added to the pool as pending, since 0.8.72, and `web/whats-new.json` rebuilt by the tool from the pool:
+1. "Talk with an agent, hands free" (rank 1, chat, Mac only): #11679 Talk mode in the Mac app.
+2. "Presenting hides what you would not share" (rank 2, spark, all): #11653.
+3. "Agents can ask before they publish or pay" (rank 3, shield, all): #11646. It says "Turn on" because
+   #11646 starts every existing install OFF; anyone reading What's New after an update is on one.
+whats-new-check 0.8.72: 3 highlights (mac 3, windows 2). The first build (pool record only) refused to write
+web/whats-new.json because the pool then had no 0.8.72 highlights.
 
 ## Checks
 - `node tools/whats-new-pool.js prod-check` before: "prod serves 0.8.71 but the pool records 0.8.70" (red).
