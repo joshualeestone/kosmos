@@ -57,6 +57,10 @@ once those merge.
   entry but those seen gone (404), so unconfirmed ones are checked again next try. Only another length makes the try
   pack whole and removes the file. A file over MAX_INDEX_BYTES is not read. Perturbations, each red: the confirmed
   subset discarded, the file rewritten from the checked subset, a gone entry left in the file.
+- Review 4: a 200 with no Content-Length (a proxy that drops it) is unclear, not another length; entries carried from
+  the file are kept only when this try's grants name the same bucket; the index is checked and read through one open
+  file that follows no link; an index over MAX_INDEX_BYTES is never written. Perturbations, each red: a missing length
+  read as another length, entries carried across buckets, the write cap too small, the mode check removed.
 
 ## Weakest premise
 
