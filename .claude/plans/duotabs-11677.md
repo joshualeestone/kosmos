@@ -59,7 +59,7 @@ other's files, and moving the bar changes the bottom inset under the chat, so An
 
 - The SDK finding rests on secondary write-ups of Apple's guidance; Apple's own pages did not render for the research
   pass. The Duo simulator run in step 2 is what settles it, before any merge.
-- The fleet Mac's Xcode 27.0 must export and sign an archive built by 27.2 (step 5). If it refuses, signing has to move
+- The fleet Mac's Xcode 27.0 must export and sign an archive built by 27.2 (step 6; the archive itself is #11695). If it refuses, signing has to move
   to a Mac with 27.2, which is a question for the release owner, not a reason to stay on 27.0.
 
 ## Outcome, 2026-12-22 (what the runs showed, and what this branch now carries)
