@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: tasknoreply-11665
-diff_hash: 8a3916f27211c662452b1b06a5a330b7abf29eb7374b9b9ffbdbd6b34e1d484d
+diff_hash: dd3ee1b9764af0b2a5c01ff47f9a71e82d358421a24a91e1ebfcacc6ea8f87f8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T00:13:37Z
+timestamp: 2026-12-22T02:07:19Z
 iterations: 3
 converged: true
 ---
@@ -16,6 +16,8 @@ converged: true
 **Converged:** Yes
 **Total findings:** 12 (0 BLOCKERs, 3 WARNINGs, 0 CONVENTIONs, 9 NITs)
 **Fixed:** 2 WARNINGs plus 2 NITs | **Deferred:** 1 WARNING (not an issue: the test it asks for exists) | **Asked (awaiting user):** 0
+
+**After the review (refreshed 2026-12-22):** one commit, 75c5326b68, changed only engine/limits-10148.test.js. That test pins each text verb's usage line to its engine limit; it read `kosmos task message <project-id>` and went red on CI once the usage gained `[--no-reply]` (pre-pr had left it to CI). Its pattern now allows `[--no-reply] ` before the project. No product code changed, so the review above still describes the code. Validation re-run on 75c5326b68: VALIDATE_RC=0, AUDIT_RC=0; 2741 tests, 2728 pass, 0 fail, 13 skipped, with engine/limits-10148.test.js in the run.
 
 Validation on 22372216e4: VALIDATE_RC=0, AUDIT_RC=0; pre-pr ran 2727 tests, 2714 pass, 0 fail, 13 skipped. The six test files this branch adds or changes were all in the run. The tests that name engine/projects.js (351) and engine/tasks.js (140) are left to CI by pre-pr's limit.
 
