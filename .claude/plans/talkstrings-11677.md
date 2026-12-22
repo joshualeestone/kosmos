@@ -18,7 +18,12 @@ Nothing is submitted, and nothing changes on the App Store Connect version.
 ## The change
 - `ios/Kosmos.xcodeproj/project.pbxproj`: both build configurations' microphone and speech reasons.
 - `ios/LogicTests/composer/main.swift`: three checks pin the new wording and the removal of the old promise.
-- `ios/store/privacy-label.md`: Talk mode, dictation and GIF search words under "Not collected"; UNSURE 6 for Josh.
+- `ios/store/privacy-label.md`: Talk mode, dictation and GIF search words under "Not collected" (with the GIF path:
+  phone to the person's computer to our coordinator to GIPHY, and the picture fetched by the computer); the camera and
+  microphone line now names dictation and Talk; the "linked: yes" line points at the proposed exception; UNSURE 7
+  (Search History for the GIF words, recommend declare, not linked, with its weakest point) and UNSURE 8 (Kosmos
+  Cloud people, older than 1.1) for Josh. Numbered 7 and 8 because main already has an "UNSURE 6, for Josh" in the
+  telemetry section.
 
 ## Rejected
 - Changing the privacy manifest now: it must match the public label, which Josh has not decided.
