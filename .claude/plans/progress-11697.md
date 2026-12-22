@@ -1,0 +1,24 @@
+# progress-11697: "How is it going?" sentence (Talk mode slice 2, step 1)
+
+Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/issues/11642#issuecomment-7938210250
+
+## What
+- `engine/progress.js`: `sentenceFor(card, { now })`, one plain sentence from the board's own card (state, `because`,
+  `stateEvidence` timer, `oneStep`, `backgroundShells`, `stateBackgroundWait`, `lastWorked`, `neverTurned`). Rule-based,
+  no model call. A Windows card (`reachedByChannel`) says its state only. `cardFor(agents, name, gone)` picks our own
+  agent's card by board name (exact, then case ignored), never a stranger's session and never a removed agent.
+- `GET /api/agent/:name/progress` in server.js: cross-site refused (403), unreadable name 400, unknown 404, else
+  `{ ok, name, state, sentence }`. Reads `snapshotUnheld()` (does not hold the board's thread). Sends nothing to the agent.
+
+## Not in this card
+- The "How is it going?" button in the Talk bar (Mac after #11679, iPhone, Android): step 2.
+- Agent tokens: the route is not in AGENT_TOKEN_ROUTES; it is the person's read.
+
+## Decisions
+- The spinner verb is never spoken (Claude Code picks it at random); only its timer is used.
+- Only a REPORTED working state's `because` names a tool; a scraped one says nothing about tools.
+- The board's own `snapshotUnheld` card is the single source, so the sentence never says more than the board shows.
+
+## Tests
+- `engine.progress-11697.test.js` (real fleet cards), `server.progress-route-11697.test.js` (real server, asserts no send).
+- Focused validation per Splinter 11-30: the meta sweep (every test that reads the tree) plus the new files.
