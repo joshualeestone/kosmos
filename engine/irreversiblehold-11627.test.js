@@ -191,32 +191,33 @@ test('#11627 near misses are not held', () => {
 });
 
 test('#11627 a bare push is held only when the checkout is on main or master', () => {
-  assert.ok(hold.heldBecause('git push', '/tmp', onBranch('main')));
-  assert.ok(hold.heldBecause('git push origin', '/tmp', onBranch('master')));
-  assert.ok(hold.heldBecause('git push -o ci.skip origin', '/tmp', onBranch('main')), 'a push option value was read as a refspec');
-  assert.equal(hold.heldBecause('git push', '/tmp', onBranch('feature-x')), null, 'CONTROL: a feature branch was held');
-  assert.equal(hold.heldBecause('git push', '/tmp', { exec: () => { throw new Error('no git'); } }), null, 'an unreadable branch is not guessed');
+  // How a Mac or Linux shell names folders, on every machine this suite runs on (the nightly run is Windows); the
+  // Windows readings are in irreversiblehold-gitbash-11627.test.js.
+  const held = (c, cwd, d) => hold.heldBecause(c, cwd, { platform: 'darwin', homedir: () => '/home/u', ...d });
+  assert.ok(held('git push', '/tmp', onBranch('main')));
+  assert.ok(held('git push origin', '/tmp', onBranch('master')));
+  assert.ok(held('git push -o ci.skip origin', '/tmp', onBranch('main')), 'a push option value was read as a refspec');
+  assert.equal(held('git push', '/tmp', onBranch('feature-x')), null, 'CONTROL: a feature branch was held');
+  assert.equal(held('git push', '/tmp', { exec: () => { throw new Error('no git'); } }), null, 'an unreadable branch is not guessed');
   for (const c of ['git push origin HEAD', 'git push -u origin @', 'git push 2>&1', 'git push > log.txt']) {
-    assert.ok(hold.heldBecause(c, '/tmp', onBranch('main')), 'not held on main: ' + c);
+    assert.ok(held(c, '/tmp', onBranch('main')), 'not held on main: ' + c);
   }
-  // kosmos#11708: heldBecause resolves a `cd` folder with path.resolve, so the expected folder is resolved the same way
-  // (on a Mac it is exactly '/work/other').
-  const OTHER = path.resolve('/work/other');
+  const OTHER = '/work/other';
   let seen = null;
-  hold.heldBecause('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
+  held('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
   assert.equal(seen, OTHER, 'a bare push after cd asked about the wrong folder');
-  hold.heldBecause('cd ~/work/site && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
-  assert.equal(seen, path.join(os.homedir(), 'work/site'), 'cd ~ was not expanded');
-  assert.ok(hold.heldBecause('cd ~/work/site && git push', '/tmp', onBranch('main')));
+  held('cd ~/work/site && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  assert.equal(seen, '/home/u/work/site', 'cd ~ was not expanded');
+  assert.ok(held('cd ~/work/site && git push', '/tmp', onBranch('main')));
   seen = 'untouched';
-  assert.equal(hold.heldBecause('cd $REPO && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } }), null, 'a folder named by a variable was guessed at');
+  assert.equal(held('cd $REPO && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } }), null, 'a folder named by a variable was guessed at');
   assert.equal(seen, 'untouched', 'git was asked about an unknown folder');
-  hold.heldBecause('git -C ~/site push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
-  assert.equal(seen, path.join(os.homedir(), 'site'), 'git -C ~ was not expanded');
-  hold.heldBecause('cd -P /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  held('git -C ~/site push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
+  assert.equal(seen, '/home/u/site', 'git -C ~ was not expanded');
+  held('cd -P /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
   assert.equal(seen, OTHER, 'cd -P read the option as the folder');
   let dir = null;
-  hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
+  held('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
 });
 
