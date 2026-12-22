@@ -250,7 +250,8 @@ classes="$classes AgentActionsUITests:1"
 #   the request switched off (1). Its own line, as above; in the lazy arm's 1/2 half (lazyfirst), the lighter half, as AgentActionsUITests. Plain arm only: the strip is the same on both lists.
 classes="$classes DmPinFocusUITests:2"
 # kosmos#11662: NewPhoneUITests, the sign-in screen of a copy restored onto another phone saying why it is signed out,
-#   with the plain sign-in screen as its control (1 check). Its own line, as above; in 2/2. Plain arm only.
+#   with the plain sign-in screen as its control (1 check, two short launches). In 1/2 (named in lazyfirst), the lighter
+#   half, as AgentActionsUITests and DmPinFocusUITests. Plain arm only.
 classes="$classes NewPhoneUITests:1"
 skip=""
 arm="plain"
@@ -341,7 +342,7 @@ lazyopener="AIPoliciesUITests"
 # kosmos#10582: then 1/2 jobs ran 37 to 66 minutes and 2/2 jobs 45 to 53 (five main runs, 12-08 and 12-09). By the
 # median of each class's test time over those five (every attempt counted), 1/2 held about 46 minutes and 2/2 about
 # 39. KeyboardSlideUITests (median about 5.6 min) moved back to 2/2: about 41 and 45.
-lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
+lazyfirst=" AgentActionsUITests AttachMenuUITests BlankRingUITests BoardGroundUITests DmPinFocusUITests FailureScreensUITests NewPhoneUITests FirstAgentUITests GlobalSkillsUITests LaunchHandoverUITests RoomAlsoAnswersUITests RoomCorrectsUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests TextSizeUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
