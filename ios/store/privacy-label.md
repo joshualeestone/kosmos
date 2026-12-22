@@ -50,7 +50,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 - **Messages, photos, videos, files, audio.** The camera and microphone
   permissions are there so a photo or video taken in the app can be sent to an
   agent, and the microphone also for dictation and Talk mode (below); what is
-  sent goes to the person's own Mac, end to end encrypted (see above). Two
+  sent goes to the person's own Mac, end to end encrypted (see above; for Kosmos Cloud people, see UNSURE 8). Two
   Photos permissions: one lets the app save an image the person chooses into
   their own Photos (`NSPhotoLibraryAddUsageDescription`). The other shows their
   recent photos when they tap + (`NSPhotoLibraryUsageDescription`, kosmos#8045);
@@ -78,7 +78,8 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
   where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
   audio to us.
-- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): not collected by us; GIPHY receives them (UNSURE 7).**
+- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): waiting on Josh (UNSURE 7), because GIPHY receives them.**
+  We keep none of them.
   The phone sends the words to the person's computer (their own Mac, or the Kosmos Cloud computer we host for them),
   which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G
   (kosmos-relay `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so, and
@@ -140,9 +141,11 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    packet already answers this: In-app search history, collected and shared with GIPHY, processed ephemerally
    (`docs/play-listing.md`, the In-app search history row). Recommended: declare Search History, **not linked** (GIPHY
    gets no id for the person), App Functionality, so the two stores say the same thing. Josh's call, because the label
-   is public. If he declares it, four places change together: "The short answer", "Data types to declare" (as the one
-   row that is not linked, so the "linked: yes" line above that table needs an exception), this item, and
-   `PrivacyInfo.xcprivacy` (the manifest test compares it with the table).
+   is public. If he declares it, these change together: a row in "Data types to declare"; the GIF bullet and the
+   "search history" line under "Not collected" (they move to that table); this item; `PrivacyInfo.xcprivacy`; and,
+   if the row is not linked, the "linked: yes" line above the table and `ios.privacy-manifest-7352.test.js`, which
+   today requires every manifest entry to be linked and refuses a table row that mentions linking. ("The short
+   answer" stays as it is.)
    Weakest point of "not linked": right after the search, the person's computer fetches the chosen picture from
    GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time
    to the search. "Not linked" assumes GIPHY does not match the two, which our code cannot show. If Josh wants the

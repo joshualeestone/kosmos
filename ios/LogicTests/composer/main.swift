@@ -146,7 +146,7 @@ check(pbx.components(separatedBy: "you dictate a message or record a video").cou
 // and the speech reason no longer promises that nothing is ever sent until the person sends it.
 check(pbx.components(separatedBy: "and in Talk mode, when you talk with an agent hands-free").count - 1 == 2, "the microphone's reason names Talk mode, in both builds")
 check(pbx.components(separatedBy: "In Talk mode, your words are sent when you pause").count - 1 == 2, "the speech reason says Talk mode sends after a pause, in both builds")
-check(!pbx.contains("Your message is not sent until you send it."), "the speech reason no longer says a message is never sent until you send it")
+check(pbx.components(separatedBy: "not sent until you send it").count - 1 == 2 && pbx.components(separatedBy: "When you press the microphone, your message is not sent until you send it.").count - 1 == 2, "the speech reason promises not-sent-until-you-send only for the microphone, in both builds")
 
 print("")
 section("the send button's wiring (kosmos#7687 review 1)")
