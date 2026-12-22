@@ -183,9 +183,11 @@ enum Talk {
     // Review 2: the bar's line. While the answer is read: the failure line, or "Reading how X is doing". A held failure
     // line only while it is the person's turn with nothing under way (listening or waiting): a countdown, a send, Not sent
     // and a card always say their own words.
-    static func barText(_ phase: Phase, agent: String, progressReading: Bool, note: String?) -> String {
+    // Review 4: a wait Talk chose itself (VoiceOver on, no audio) is never "Sent": it says to tap Talk.
+    static func barText(_ phase: Phase, agent: String, progressReading: Bool, note: String?, choseWait: Bool = false) -> String {
         if progressReading { return note ?? barLine(phase, agent: agent, progress: true) }
         if let note, phase == .listening || phase == .waiting { return note }
+        if choseWait, phase == .waiting { return "Tap Talk when you are ready." }
         return barLine(phase, agent: agent)
     }
 

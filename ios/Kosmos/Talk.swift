@@ -79,7 +79,7 @@ import UIKit
         self.rows = rows
         read = Set(rows.map(\.id))
         asked = []
-        progressSeq += 1; clearProgressNote()
+        progressSeq += 1; clearProgressNote(); choseWait = false
         waitingOn = nil
         quietEnds = 0
         UIApplication.shared.isIdleTimerDisabled = true   // the screen stays awake while Talk is on (kosmos#11642)
@@ -98,6 +98,7 @@ import UIKit
         ticker?.invalidate(); ticker = nil
         phase = .off
         progressSeq += 1   // kosmos#11730: an answer on its way is not read
+        choseWait = false
         stopVoice()
         dictation?.stop()
         dictation = nil
@@ -170,6 +171,7 @@ import UIKit
             asked.insert(id); read.insert(id); waitingOn = id
             // kosmos#11730: never back to the ask itself; review 2: a send that failed during the ask comes back Not sent.
             beforeAsk = Talk.beforeAsk(phase, afterProgress: Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent))
+            if phase == .askingProgress { startBox = box(); heardAt = nil }   // review 4: typing during the ask is not a turn
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -200,11 +202,11 @@ import UIKit
         } else { stopVoice() }
     }
     // While waiting for the agent: talk again now (another message goes; the agent sees both).
-    func talkNow() { if phase == .waiting { clearProgressNote(); phase = .listening; listen() } }
+    func talkNow() { if phase == .waiting { clearProgressNote(); choseWait = false; phase = .listening; listen() } }
 
     // kosmos#11730: whether the bar offers "How is it going?" now (`working`: the chat's own working state).
     func progressOffered(working: Bool) -> Bool {
-        Talk.progressShown(phase, working: working, speaking: speaking, said: Talk.added(box: box(), start: startBox))
+        !choseWait && Talk.progressShown(phase, working: working, speaking: speaking, said: Talk.added(box: box(), start: startBox))
     }
     // kosmos#11730: asks the Mac how the agent is doing and reads the sentence. `fetch` reads the route (nil: no answer).
     // The microphone closes first; a failure, or no answer in Talk.progressGiveUp, is read too. An answer that lands after
@@ -250,7 +252,7 @@ import UIKit
     }
 
     private func go() {
-        clearProgressNote()
+        clearProgressNote(); choseWait = false
         heardAt = nil
         let words = box().trimmingCharacters(in: .whitespacesAndNewlines)
         if send() {
@@ -281,18 +283,19 @@ import UIKit
     // kosmos#11730: a line the bar keeps for Talk.progressNoteFor after its reading (a failure, or an answer that could not
     // be heard), unless something newer is said first.
     private var noteSeq = 0
-    private var noteSticky = false
-    private func showProgressNote(_ line: String) { progressNote = line; noteSeq += 1; noteSticky = false }
+    // Review 4: Talk chose to wait (VoiceOver on, no audio): no automatic microphone and no new ask until Talk is pressed.
+    @Published private(set) var choseWait = false
+    private func showProgressNote(_ line: String) { progressNote = line; noteSeq += 1 }
     // Once the reading is over: the line goes after Talk.progressNoteFor, unless a newer one replaced it.
     private func holdProgressNote() {
-        guard progressNote != nil, !noteSticky else { return }
+        guard progressNote != nil, !choseWait else { return }
         let mine = noteSeq
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Talk.progressNoteFor * 1_000_000_000))
             if let self, self.noteSeq == mine { self.progressNote = nil }
         }
     }
-    private func clearProgressNote() { progressNote = nil; noteSeq += 1; noteSticky = false }
+    private func clearProgressNote() { progressNote = nil; noteSeq += 1 }
 
     private func speak(_ text: String, then next: Talk.Phase, progress: Bool = false) {
         dictation?.stop()
@@ -313,7 +316,7 @@ import UIKit
                 showProgressNote(text); progressReading = false
                 if UIAccessibility.isVoiceOverRunning {
                     // Review 3: a wait Talk chose, not a send: the answer stays in the bar until Talk is pressed, never "Sent".
-                    if afterProgress == .listening { afterProgress = .waiting; noteSticky = true }
+                    afterProgress = .waiting; choseWait = true   // review 4: from waiting too, so a second ask is never "Sent"
                     UIAccessibility.post(notification: .announcement, argument: text)
                 }
             }
@@ -354,6 +357,9 @@ import UIKit
             progressReading = false
             holdProgressNote()
             phase = Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent)
+            // Review 4: nothing had been said when it was asked (the button needs that), so a fresh turn loses nothing,
+            // and words typed during the ask or its reading wait for the person instead of counting down.
+            startBox = box(); heardAt = nil
             rowsChanged(rows)
             if phase == .listening { listen(rebase: false); if Talk.added(box: box(), start: startBox) { heardAt = Date() } }
             return
@@ -363,7 +369,7 @@ import UIKit
             // (so the microphone is not opened and closed again at once).
             phase = .waiting
             rowsChanged(rows)
-            if phase == .waiting { listen() }
+            if phase == .waiting && !choseWait { listen() }   // review 4: never over a VoiceOver announcement
         } else {
             rowsChanged(rows)
         }
@@ -387,7 +393,7 @@ struct TalkBar: View {
     var askProgress: () -> Void = {}
     // kosmos#11730: while the answer is read, the bar says so (or the failure line); a failure line stays a while after.
     private var line: String {
-        talk.on ? Talk.barText(talk.phase, agent: agent, progressReading: talk.progressReading, note: talk.progressNote) : (talk.note ?? "")
+        talk.on ? Talk.barText(talk.phase, agent: agent, progressReading: talk.progressReading, note: talk.progressNote, choseWait: talk.choseWait) : (talk.note ?? "")
     }
     @Environment(\.dynamicTypeSize) private var typeSize
     private var words: some View {
