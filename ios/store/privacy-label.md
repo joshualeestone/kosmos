@@ -77,17 +77,17 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
   to the person's own Mac, end to end encrypted, like any other. No audio leaves the phone for us.
-- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478).** The phone sends the words to the person's own
-  computer, which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
-  `coordinator/src/gifs.rs`). The coordinator logs and stores no search words (its header says so, and its access log
-  keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, not from the person, with
-  no id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
-  (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so GIPHY sees the computer's address, never the
-  phone's. See UNSURE 6.
+- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): not collected by us; GIPHY receives them (UNSURE 6).**
+  The phone sends the words to the person's computer (their own Mac, or the Kosmos Cloud computer we host for them),
+  which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G
+  (kosmos-relay `coordinator/src/gifs.rs`). The coordinator logs and stores no search words (its header says so, and
+  its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with no
+  id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
+  (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
 - **Contacts, health, fitness, financial info, browsing history, search history,
-  sensitive info.** None found, except the GIF search words above (UNSURE 6).
+  sensitive info.** None found by us; GIF search words reach GIPHY (above, and UNSURE 6).
 - **Purchases made in the app.** None: nothing can be bought in the app
   (`CAN_BUY_HERE` is false, kosmos-relay `signin.html:930-969`), and Stripe is
   used on the website only. The website subscription's record is declared above
@@ -132,13 +132,14 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    disk-space calls (`CACurrentMediaTime`, which the chat list uses, is not one of Apple's), and its one
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
-6. **GIF search words as Search History (1.1, kosmos#11677).** Not collected by us (never logged or kept). GIPHY, a
-   partner, receives them from our server with no id for the person; whether GIPHY keeps them is GIPHY's policy, not
-   something our code can show. Two honest answers: leave Search History undeclared (nothing of ours keeps it, and what
-   GIPHY gets is not linked to anyone), or declare Search History, **not linked**, App Functionality, to cover GIPHY.
-   Recommended: declare it, not linked, the same cautious reading as the push token in UNSURE 1. Josh's call, because
-   the label is public. If he declares it, four places change together: "The short answer", "Data types to declare" (as the one row
-   that is not linked, so the "linked: yes" line above that table needs an exception), this item, and
+6. **GIF search words as Search History (1.1, kosmos#11677).** We keep none of them; GIPHY, a partner, receives them,
+   and whether GIPHY keeps them is GIPHY's policy, which our code cannot show. Apple counts data a partner collects, so
+   "nothing of ours keeps it" is the only case for leaving the row off, and it does not cover GIPHY. The Google Play
+   packet already answers this: In-app search history, collected and shared with GIPHY, processed ephemerally
+   (`docs/play-listing.md`, the In-app search history row). Recommended: declare Search History, **not linked** (GIPHY
+   gets no id for the person), App Functionality, so the two stores say the same thing. Josh's call, because the label
+   is public. If he declares it, four places change together: "The short answer", "Data types to declare" (as the one
+   row that is not linked, so the "linked: yes" line above that table needs an exception), this item, and
    `PrivacyInfo.xcprivacy` (the manifest test compares it with the table).
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
