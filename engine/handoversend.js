@@ -106,10 +106,12 @@ function writeSend(id, root, rec) {
 }
 function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true }); } catch { /* left */ } dropResend(id, root); dropIndex(id, root); }
 /* kosmos#8738: the chunks earlier tries of a part stored before they failed, for the next try to name instead of
-   uploading again (the coordinator counts every granted byte against the pack's cap): send-<id>.index.json, owner-only,
+   uploading again (the coordinator counts every granted byte against the pack's cap): send-<id>.index.json, owner-only
+   (mode 0600; on Windows the folder's own access rules, as for every other secret this board keeps),
    { key, org, memberKeyId, born, namingKey, bucket, entries: [[name, object key, sealed size], ...] } (key: the part,
-   as tick() builds it; born: when the first try wrote it, unchanged by later tries). The naming key is kept because a chunk's name is that key's HMAC of its content: only the same key names the
-   same content the same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId, size } of the part's
+   as tick() builds it; born: when the first try that stored chunks ended, unchanged by later tries, so the day's bound
+   starts up to one try late). The naming key is kept because a chunk's name is that key's HMAC of its content: only
+   the same key names the same content the same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId, size } of the part's
    seal_pub (a hand-over chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one,
    and stillStored checks the store still holds it before a try uses the index. */
 const MAX_INDEX = 200000;
@@ -195,12 +197,15 @@ function keepIndex(id, root, key, org, p, r, now) {
 /* kosmos#8738: which of an index's objects the store still holds, before a try names them instead of uploading.
    The coordinator signs one HEAD per object (HAVE_ROUTE: this hand-over's own keys, while it packs, the sending side
    only); each is a whole HEAD request, read by its status and Content-Length, never a range request (a range answers
-   206 for a name that does not exist). 200 with the sealed size: kept. 404: gone, so dropped from the index and
+   206 for a name that does not exist). 200 with the sealed size: kept (an object of that size is under that key; keys
+   are random per grant and written once, so it is that chunk). 404: gone, so dropped from the index and
    uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload, never a pack the successor
    cannot open: another length says the index is wrong ({ drop: true }: it is removed, the try packs whole); no route
    on an older Kosmos+, a refusal, a 403, a 5xx, no answer, or the check past HAVE_TOTAL_MS (checked before each request,
    so a slow coordinator call can run past it by its own timeout) stops the check ({ kept, partial }): the try uses only
-   what was confirmed, the file stays, and the next try checks again. The links' hosts are the coordinator's to name, as every grant's
+   what was confirmed, the file stays, and the next try checks again. What it could not confirm is uploaded again under
+   a new key while its old object may still be stored, so those bytes count against the pack's cap a second time:
+   a check that keeps failing can still end a large pack as too big. The links' hosts are the coordinator's to name, as every grant's
    are: the pack's own uploads already go where it says. */
 const HAVE_ROUTE = '/v1/mac/org/handover/have';
 const HAVE_BATCH = 100;
@@ -209,7 +214,7 @@ const HAVE_TOTAL_MS = 2 * 60 * 1000;
 function headUrlOk(u) {
   let url;
   try { url = new URL(u); } catch { return false; }
-  return url.protocol === 'https:';
+  return url.protocol === 'https:' && !url.username && !url.password;
 }
 async function stillStored(id, index, mac, fetchFn, clock) {
   const t = clock || Date.now;
@@ -656,6 +661,8 @@ async function tick(state, deps) {
       let r = p;
       if (p.ok) {
         const take = d.takeSnapshot || require('./backupsnapshot').takeSnapshot;
+        // A snapshot that throws keeps no index of what it stored (keepIndex runs only on an answer): those chunks are
+        // uploaded again by the next try, never named wrongly.
         // kosmos#8738: an index is used only for objects the store is seen to hold; one it cannot check is not used.
         if (p.input.index instanceof Map) {
           const seen = await stillStored(part.id, p.input.index, mac, d.fetch || fetch, d.haveClock);

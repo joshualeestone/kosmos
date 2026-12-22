@@ -371,6 +371,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['plain http links: never fetched, no index this try', { http: true }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['links carrying credentials: never fetched, no index this try', { creds: true }, (i) => assert.equal(i.index, undefined), 'kept'],
   ];
   for (const [why, store, check, dropped] of cases) {
     const w = world();
@@ -390,6 +391,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
         if (route === hs.HAVE_ROUTE && store.noRoute) return { ok: false, because: 'refused (HTTP 404 on ' + route + ')' };
         const r = await haveOr([one], asked)(m, route, body);
         if (route === hs.HAVE_ROUTE && store.http) r.data.heads = r.data.heads.map((h) => Object.assign(h, { url: h.url.replace('https:', 'http:') }));
+        if (route === hs.HAVE_ROUTE && store.creds) r.data.heads = r.data.heads.map((h) => Object.assign(h, { url: h.url.replace('https://', 'https://u:p@') }));
         return r;
       };
       let fetched = 0;
@@ -403,7 +405,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       await hs.tick(st, d);
       assert.deepEqual(asked.flat().sort(), store.noRoute ? [] : ['handover/org1/hhead/oa', 'handover/org1/hhead/ob'], why);
       check(inputs[1], inputs[0]);
-      if (store.http) assert.equal(fetched, 0, why);
+      if (store.http || store.creds) assert.equal(fetched, 0, why);
       // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
       if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
       // The file keeps every entry but those seen gone (a 404), including any not yet confirmed.
