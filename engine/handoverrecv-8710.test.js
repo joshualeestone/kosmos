@@ -827,7 +827,7 @@ test('end to end through BOTH halves: the real packer (handoversend.packInput) p
   await hr.tick(stateNew(), deps);   // the successor's key
   const dir = agentFolder(t);
   // kosmos#8733: the sender's REAL tie check, on the signature this computer's REAL key step made.
-  const p = hs.packInput({ id: 'hboth', seal_pub: c.rec.seal_pub, agents: ['Ledger'], seal_sig: c.rec.seal_sig, seal_signer: seal.keyHex(SUCC.publicKey),
+  const p = await hs.packInput({ id: 'hboth', seal_pub: c.rec.seal_pub, agents: ['Ledger'], seal_sig: c.rec.seal_sig, seal_signer: seal.keyHex(SUCC.publicKey),
     seal_member: 'm-succ', seal_history: signedHistory(ORG, 'm-succ', SUCC.publicKey),
     // kosmos#8764: escrowd's record (an admin approved m-leave -> m-succ for Ledger) and the leaving member's own history.
     record: (() => {

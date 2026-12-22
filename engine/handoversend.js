@@ -245,9 +245,12 @@ function trimSessions(roots, cap, deps) {
 }
 
 function real(p) { try { return fs.realpathSync.native(p); } catch { return null; } }
-/* Bytes of the files under a folder (links not followed), or null past MAX_WALK entries. */
+/* Bytes of the files under a folder (links not followed), or null past MAX_WALK entries. It gives the event loop a
+   turn every WALK_YIELD entries (kosmos#8738), so counting a large folder does not hold up the board. every: tests. */
 const MAX_WALK = 200000;
-function folderBytes(dir) {
+const WALK_YIELD = 2000;
+async function folderBytes(dir, every) {
+  const step = Number.isSafeInteger(every) && every > 0 ? every : WALK_YIELD;
   let n = 0, bytes = 0;
   const stack = [dir];
   while (stack.length) {
@@ -256,6 +259,7 @@ function folderBytes(dir) {
     try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
     for (const e of ents) {
       if (++n > MAX_WALK) return null;
+      if (n % step === 0) await new Promise((r) => setImmediate(r));
       const p = path.join(d, e.name);
       if (e.isDirectory()) stack.push(p);
       else if (e.isFile()) { try { bytes += fs.lstatSync(p).size; } catch { /* gone */ } }
@@ -270,7 +274,7 @@ function inside(child, parent) {
 
 /* The roots of one pack, or a sentence (`final` when the agent itself decides it). names: resolveNames' [{ name, label }].
    inputs: backuptick.inputsHere() (sessions, protect, protectIncomplete). deps (tests): workerDir(name), stat. */
-function rootsFor(names, inputs, deps) {
+async function rootsFor(names, inputs, deps) {
   const d = deps || {};
   const bt = require('./backuptick');
   if (inputs.protectIncomplete) return { ok: false, because: 'a folder that must never be handed over could not be checked' };
@@ -302,7 +306,7 @@ function rootsFor(names, inputs, deps) {
     if (roots0.some((q) => inside(q, rd)) || others.some((q) => inside(q, rd) || inside(rd, q))) {
       return { ok: false, final: true, because: `the folder of ${label} holds other work (the workers or projects folder, or another agent's), so it is not handed over` };
     }
-    const size = folderBytes(rd);
+    const size = await folderBytes(rd);
     if (size === null) return { ok: false, final: true, because: `the folder of ${label} holds more files than one hand-over can carry` };
     total += size;
     roots.push({ name: `workers/${seg}`, path: rd });
@@ -321,7 +325,7 @@ function rootsFor(names, inputs, deps) {
 }
 
 /* The snapshot input for one part, or a sentence. part: a /mine row. org: the enrolled company's id. */
-function packInput(part, org, deps) {
+async function packInput(part, org, deps) {
   const d = deps || {};
   const pk = typeof part.seal_pub === 'string' ? Buffer.from(part.seal_pub, 'base64') : null;
   const sealable = (k) => { try { require('./hpke').hpkeSeal(k, Buffer.alloc(0), Buffer.alloc(0), Buffer.alloc(0)); return true; } catch { return false; } };
@@ -345,17 +349,17 @@ function packInput(part, org, deps) {
   if (!rec.ok) return rec.wait ? { ok: false, retryLater: true, tieWait: true, because: rec.because } : { ok: false, final: true, because: rec.because };
   const tie = hs.checkSeal({ org, member: rec.to, id: part.id, sealPub: part.seal_pub, sig: part.seal_sig, signer: part.seal_signer, history: part.seal_history, now: nowSec });
   if (!tie.ok) return tie.wait ? { ok: false, retryLater: true, tieWait: true, because: tie.because } : { ok: false, final: true, because: tie.because };
-  return Object.assign(packAfterTie(part, org, d, pk), { tieOk: true });
+  return Object.assign(await packAfterTie(part, org, d, pk), { tieOk: true });
 }
 /* packInput past the key check: the agents, their folders and the device key. */
-function packAfterTie(part, org, d, pk) {
+async function packAfterTie(part, org, d, pk) {
   let rows;
   try { const sv = (d.survey || (() => require('./register').survey()))(); if (!sv || !sv.ok) return { ok: false, retryLater: true, because: (sv && sv.because) || 'the agents on this computer could not be read' }; rows = sv.agents; } catch { return { ok: false, retryLater: true, because: 'the agents on this computer could not be read' }; }
   const names = resolveNames(part.agents, rows);
   if (!names.ok) return names;
   let inputs;
   try { inputs = (d.inputsHere || (() => require('./backuptick').inputsHere()))(); } catch { return { ok: false, retryLater: true, because: 'this computer could not list what to pack' }; }
-  const roots = rootsFor(names.names, inputs, d);
+  const roots = await rootsFor(names.names, inputs, d);
   if (!roots.ok) return roots;
   const dk = (d.deviceKey || (() => require('./backupdevicekey').deviceKey()))();
   if (!dk || !dk.ok) return { ok: false, retryLater: !!(dk && dk.retry), because: (dk && dk.because) || 'the device key could not be read' };
@@ -488,7 +492,7 @@ async function tick(state, deps) {
       if (f) { state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); state.spent.delete(part.id); dropSend(part.id, d.root); }
       if (state.packed.has(part.id)) continue;   // packed in this run; the record moves on its own
       if ((state.retryAt.get(part.id) || 0) > now) continue;
-      const p = packInput(part, org, d);
+      const p = await packInput(part, org, d);
       // The key checked out (checkSeal), so the run of its waits (an enrolment, escrowd) is over, whatever the steps
       // after it then say. Those waits have their own count (tieSoft, kept on disk): the network or quota run (soft) is
       // never reset by them, nor they by it.
@@ -600,4 +604,4 @@ function notice(state) {
   return failed ? { agents, stopped: failed.because } : { agents };
 }
 
-module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, rootsFor, packInput, sendable, tick, startTick, enabled, startHere, notice };
+module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, folderBytes, rootsFor, packInput, sendable, tick, startTick, enabled, startHere, notice };
