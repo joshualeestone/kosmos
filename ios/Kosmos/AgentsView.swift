@@ -142,8 +142,8 @@ struct AgentsView: View {
             .toolbar {
                 KosmosBarLeading(switcher: MacSwitcher(client: client))
                 KosmosBarHeading(title: "Agents", inStrip: tabStrip) {
-                    agentSortMenu
-                    Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
+                    agentSortMenu.kosmosBarTarget()
+                    Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
                         .accessibilityLabel("Add agent")
                 }
             }
@@ -1131,13 +1131,17 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
             // everywhere else (run 51130510875 showed them bare).
             ToolbarItem(placement: .principal) {
                 // The heading stays for VoiceOver (kosmos#7343): the strip's tab is a button, not the screen's heading.
+                // One item holds both buttons, so each takes its own 44-point target (kosmosBarTarget), which the bar gives
+                // each trailing item elsewhere (kosmos#7266).
                 if #available(iOS 26.0, *) {
-                    HStack(spacing: 20) { actions() }.padding(.horizontal, 14).frame(minHeight: 44)
+                    HStack(spacing: 4) { actions() }.padding(.horizontal, 4).frame(minHeight: 44)
+                        .environment(\.kosmosBarInStrip, true)
                         .glassEffect(.regular, in: .capsule)
-                        .background(ScreenHeading(title: title))
+                        .background(ScreenHeading(title: title).accessibilitySortPriority(1))
                         .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
                 } else {
-                    HStack(spacing: 20) { actions() }.background(ScreenHeading(title: title))
+                    HStack(spacing: 4) { actions() }.environment(\.kosmosBarInStrip, true)
+                        .background(ScreenHeading(title: title).accessibilitySortPriority(1))
                         .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
                 }
             }
@@ -1146,6 +1150,26 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
             ToolbarItemGroup(placement: .navigationBarTrailing) { actions() }
         }
     }
+}
+
+private struct KosmosBarInStripKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var kosmosBarInStrip: Bool {
+        get { self[KosmosBarInStripKey.self] }
+        set { self[KosmosBarInStripKey.self] = newValue }
+    }
+}
+
+// A bar action's tap target: 44 points each inside KosmosBarHeading's one item; elsewhere the bar sizes it, unchanged.
+private struct KosmosBarTarget: ViewModifier {
+    @Environment(\.kosmosBarInStrip) private var inStrip
+    func body(content: Content) -> some View {
+        if inStrip { content.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) } else { content }
+    }
+}
+
+extension View {
+    func kosmosBarTarget() -> some View { modifier(KosmosBarTarget()) }
 }
 
 // Whether the tabs stand in the strip beside this page: the page is narrower than its own window, in a compact width and

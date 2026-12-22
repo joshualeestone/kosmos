@@ -204,10 +204,10 @@ struct TasksView: View {
             .toolbar {
                 KosmosBarLeading(switcher: switcher)
                 KosmosBarHeading(title: "Tasks", inStrip: tabStrip) {
-                    if let read, !read.tasks.isEmpty { picker }
+                    if let read, !read.tasks.isEmpty { picker.kosmosBarTarget() }
                     // Not gated on the Tasks read: the sheet reads its own projects, so a failed list does not stop a new task.
                     if let newTask {
-                        Button { newTask(project) } label: { Image(systemName: "plus").font(.body.weight(.semibold)) }
+                        Button { newTask(project) } label: { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
                             .accessibilityLabel("New task")
                     }
                 }
