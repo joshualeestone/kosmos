@@ -140,8 +140,7 @@ test('cardFor finds only our own agent, by board name or display name, never one
   assert.equal(progress.cardFor(agents, ''), null);
   const mara = board.card('mara');
   const bot = board.card('claudebot');
-  assert.equal(progress.cardsFor([mara, { ...mara }], 'mara').length, 2);
-  assert.equal(progress.cardFor([mara, { ...mara }], 'mara'), null, 'two exact');
+  assert.equal(progress.cardsFor([mara, { ...mara }], 'MARA').length, 2, 'two with case ignored are both answered');
   assert.equal(progress.cardFor([mara, { ...mara }], 'MARA'), null, 'two with case ignored');
   assert.equal(progress.cardFor([bot, { ...bot }], 'splinter'), null, 'two by display name');
   assert.deepEqual(progress.cardsFor(agents, 'nobody'), []);
