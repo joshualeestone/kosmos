@@ -84,7 +84,7 @@ jobs:
           TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="xcode$XCODE" \
             xcodebuild test-without-building -xctestrun "$run" -destination "id=$udid" \
             -only-testing:KosmosUITests/DuoTabsUITests -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?
-          grep -E 'UI-NOTE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/duo.log" || true
+          grep -E 'UI-NOTE|UI-TREE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/duo.log" || true
           # Three tests must have run (a skip or a filter that matched nothing would also exit 0).
           n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"
           echo "passed: $n of 3"
