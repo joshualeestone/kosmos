@@ -55,7 +55,8 @@ class ActivityConfigTest {
 
     /**
      * Each of those fixtures sets the bars again on a change, as MainActivity does (the call it is checked against), so
-     * a light/dark switch in a fixture shows what it shows in the app.
+     * a light/dark switch in a fixture shows what it shows in the app. A check of the source text, not a run: the
+     * fixtures are debug screens, and NightBarsTest runs the call through MainActivity.
      */
     @Test fun theFixturesSetTheBarsAgainAsTheAppDoes() {
         val call = "NightBars.follow(this, newConfig)"
