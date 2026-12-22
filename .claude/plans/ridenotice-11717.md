@@ -48,6 +48,11 @@ tick, its own timer) can act on old instructions for up to 6 hours. Today it is 
 once idle, so this is a longer wait, not a new kind of one. One constant to shorten if a stale section is ever measured
 doing harm.
 
+A second, smaller one: a ride ends its debt only on PLACED, so an agent whose lines keep reading UNCONFIRMED is told
+again on each line until one reads PLACED (a repeat, never a loss). Each repeat rides a line that was a turn anyway, so
+it costs words, not turns. And a line that never settles at all holds the agent's mark for at most 15 minutes
+(SENDING_STALE_MS), after which a ride or the pass tells it again.
+
 ## Done when (from the card)
 
 Measured on a board running the fix: notices typed by themselves (instruction-reread-sent.json) before and after. Before,
