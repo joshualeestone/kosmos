@@ -438,6 +438,7 @@ function resetForTests() {
   unsentRetryScheduler = null;
   rosterSource = null;
   MOVED_TELL = null;   // #5400
+  REREAD_TELL = null;   // kosmos#11717
 }
 
 /**
@@ -3790,27 +3791,32 @@ let MOVED_TELL = null;
 function setMovedTell(h) {
   MOVED_TELL = h && typeof h.owed === 'function' && typeof h.note === 'function' && typeof h.told === 'function' ? h : null;
 }
-function movedNoteFor(sessionName, raw, opts, card) {
-  if (!MOVED_TELL || typeof raw !== 'string' || !raw.trim()) return null;
+/* Whether a Kosmos note may ride in front of this line at all: the moved-part note (#5400) and the instructions notice
+   (kosmos#11717) share these rules. */
+function lineMayCarryNote(raw, opts, card) {
+  if (typeof raw !== 'string' || !raw.trim()) return false;
   /* Review 3: a caller whose line is the agent's LAST in this session (the restart-for-handoff request: write the
      handoff, stop, the session is restarted) passes { movedNote: false }; the note then rides the fresh session's
      pickup line, where the agent that acts next reads it. */
-  if (opts && opts.movedNote === false) return null;
+  if (opts && opts.movedNote === false) return false;
   /* Review 5: never while the card reads capped or needs-you. Claude Code's limit menu ("What do you want to do?")
      keeps the card capped (status.retireResetLimits), and a line typed there lands in the menu, reads PLACED, and
      would mark a note told that nobody read. Owed agents are exactly the ones just at their limit. Expected gap: a
      card reads capped for a minute past its reset (status RESET_GRACE_MS), so a line in that minute goes without the
      note, and the next line or the idle sweep carries it (review 9). */
-  if (card && (card.state === 'rate_limited' || card.state === 'needs_you')) return null;
+  if (card && (card.state === 'rate_limited' || card.state === 'needs_you')) return false;
   /* Review 1 BLOCKER: a slash command must start the line (/clear, /compact, a person's /status; a paused swarm's
      allowed commands match ^/), and a /clear would erase the note anyway. */
   /* Review 4: and "!", Claude Code's shell mode, which a note in front would turn into a prompt too. Trimmed, because
      cleanMessage trims what is typed, so " /clear" is a command as typed. */
-  if (/^[/!]/.test(raw.trim())) return null;
+  if (/^[/!]/.test(raw.trim())) return false;
   /* Review 2 BLOCKER: never on a menu answer. The pane takes a bare digit there (Claude Code's limit menu, the moment
      this agent is owed a note), the rule dmNoteMayRide keeps for the reaction note; widened here to any single short
      token (a digit, y, n, esc), which is a keystroke answer, not a turn. The note rides the next real line. */
-  if (!/\s/.test(raw.trim()) && raw.trim().length <= 12) return null;
+  return !(!/\s/.test(raw.trim()) && raw.trim().length <= 12);
+}
+function movedNoteFor(sessionName, raw, opts, card) {
+  if (!MOVED_TELL || !lineMayCarryNote(raw, opts, card)) return null;
   let items = [];
   /* Review 7: asked by the card's own session name, as the records hold it; the caller may have passed another casing
      (a URL), which resolveCard accepts and owedFor, an exact match, would not. */
@@ -3839,6 +3845,45 @@ function movedToldAfter(sessionName, m, v) {
   return v && typeof v.then === 'function' ? v.then(mark) : mark(v);
 }
 
+/* kosmos#11717: the "your instructions file has changed" notice rides on whatever Kosmos next types into an agent that
+   is owed one, as the moved-part note does, so it costs the agent no turn of its own (feedback: a notice that gives an
+   idle agent nothing to do still woke it for a turn). engine/instructionreread.js decides what is owed (rideNote) and
+   settles it (rideTold); server.js wires the two here. The pass still types a notice by itself once no line has carried
+   it for a while (instructionreread RIDE_WAIT_MS). In front of the message, under the same rules as the moved note
+   (lineMayCarryNote), and dropped, to wait for the next line, when it would push the message over the limit.
+   Weakest premise, the moved note's too: that the agent reads a bracketed Kosmos note above a person's message as
+   Kosmos's, not the person's. */
+let REREAD_TELL = null;
+function setRereadTell(h) {
+  REREAD_TELL = h && typeof h.owed === 'function' && typeof h.told === 'function' ? h : null;
+}
+function rereadNoteFor(sessionName, raw, opts, card) {
+  const hook = REREAD_TELL;
+  if (!hook || !lineMayCarryNote(raw, opts, card)) return null;
+  const key = (card && typeof card.sessionName === 'string' && card.sessionName) || sessionName;
+  let got = null;
+  try { got = hook.owed(key); } catch { got = null; }
+  if (!got) return null;
+  // Whatever is not typed is handed back (told with no verdict), or the agent would stay marked as being told.
+  const giveBack = () => { try { hook.told(got.ride, null); } catch { /* the pass tells it */ } return null; };
+  if (typeof got.note !== 'string' || !got.note) return giveBack();
+  const text = got.note + '\n\n' + raw;
+  if (messageProblem(text)) return giveBack();
+  return { text, ride: got.ride, hook };
+}
+/* After the line went (or threw: counted as maybe reached, as the pass counts it), with its verdict. */
+function rereadToldAfter(r, v) {
+  if (!r) return v;
+  const tell = (x) => { try { r.hook.told(r.ride, x); } catch { /* the next line or the pass tells again */ } return x; };
+  if (v && typeof v.then === 'function') return v.then(tell, (err) => { tell({ state: DELIVERY.UNCONFIRMED }); throw err; });
+  return tell(v);
+}
+function typedWithReread(r, send) {
+  let v;
+  try { v = send(r ? r.text : null); } catch (err) { rereadToldAfter(r, { state: DELIVERY.UNCONFIRMED }); throw err; }
+  return rereadToldAfter(r, v);
+}
+
 /* #7212 slice 2: a delivery is noted under the card's own sessionName (the key its card field reads), not the name the
    sender typed: resolveCard tolerates case, so `kosmos msg Casey` reaches casey's card and must count there. */
 function streakKey(sessionName, card) { return (card && typeof card.sessionName === 'string' && card.sessionName) || sessionName; }
@@ -3863,8 +3908,9 @@ function deliver(sessionName, raw, roster, envelope, trailer, opts) {
   const busy = paneBusyVerdict(sessionName, roster);
   if (busy) return busy;
   const m = movedNoteFor(sessionName, raw, opts, card);   // #5400 (a card that is not ours is refused before any typing)
+  const r = card && card.isNamedOurs === true ? rereadNoteFor(sessionName, m ? m.text : raw, opts, card) : null;   // kosmos#11717
   // #7212 slice 2: every verdict is noted, so an agent no line reaches for half an hour is said, whatever the cause.
-  return deliverystreak.noted(streakKey(sessionName, card), movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, false)));
+  return deliverystreak.noted(streakKey(sessionName, card), typedWithReread(r, (withNote) => movedToldAfter(sessionName, m, deliverWithGap(sessionName, withNote || (m ? m.text : raw), roster, envelope, trailer, false))));
 }
 
 /**
@@ -4089,7 +4135,8 @@ async function deliverAsync(sessionName, raw, roster, envelope, trailer, opts) {
       return deliverWithGap(sessionName, String(raw).trim(), roster, undefined, undefined, true, 'key');
     }
     const m = movedNoteFor(sessionName, raw, opts, card);
-    return movedToldAfter(sessionName, m, deliverWithGap(sessionName, m ? m.text : raw, roster, envelope, trailer, true, opts && opts.mayAnswer === true ? 'words' : undefined));
+    const r = rereadNoteFor(sessionName, m ? m.text : raw, opts, card);   // kosmos#11717
+    return typedWithReread(r, (withNote) => movedToldAfter(sessionName, m, deliverWithGap(sessionName, withNote || (m ? m.text : raw), roster, envelope, trailer, true, opts && opts.mayAnswer === true ? 'words' : undefined)));
   });
   deliveryQueues.set(target, delivery);
   try {
@@ -6787,6 +6834,7 @@ module.exports = {
   keptAgain,   // kosmos#10797
   updateDmDelivery,   // #5805 slice 2b
   setMovedTell,   // #5400
+  setRereadTell,   // kosmos#11717
   DELIVERY, DIRECT, dmOwes, noticeStands, MAX_TEXT, MAX_MESSAGES, VIEWPORT_LINES, STORE_GROWTH, storedWithin, storedProblem,
   cleanMessage, acknowledgementOnly, storeText, messageProblem, addressable, resolveCard, paneTarget,
   deleteDirectAsync, DELETE_WAIT, dmRowGone,   // kosmos#7614
