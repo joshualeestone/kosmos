@@ -68,15 +68,16 @@ const asBoth = (name) => ({ ...asBoard, 'x-kosmos-agent-token': tokens[name] });
 const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
 
 /* One project member-11664 is on and outsider-11664 is not, with a task in each group and one held and built at once;
-   a project nobody here is on; an archived one. Nobody here holds any task, so each agent reads the same groups. */
+   a project nobody here is on; an archived one. member-11664 holds only #1 (open) and #4 (finished), so no task's group
+   depends on who reads it, and each agent reads the same groups. */
 function withProjects(t) {
   const realAll = projectsEngine.readAll;
   projectsEngine.readAll = () => [
     { id: 'every11664', name: 'Every', agents: ['member-11664'], tasks: [
-      { number: 1, sentence: 'plain open', state: 'open', createdAt: ago(2) },
+      { number: 1, sentence: 'plain open', state: 'open', createdAt: ago(2), who: 'member-11664' },
       { number: 2, sentence: 'held and built', state: 'open', createdAt: ago(9), onHold: true, builtAt: ago(3), builtBy: 'someone-else' },
       { number: 3, sentence: 'only built', state: 'open', createdAt: ago(8), builtAt: ago(1), builtBy: 'someone-else' },
-      { number: 4, sentence: 'finished', state: 'closed', isClosed: true, createdAt: ago(20), closedAt: ago(10) },
+      { number: 4, sentence: 'finished', state: 'closed', isClosed: true, createdAt: ago(20), closedAt: ago(10), who: 'member-11664' },
       { number: 5, sentence: 'only held', state: 'open', createdAt: ago(5), onHold: true },
     ] },
     { id: 'other11664', name: 'Other', agents: ['someone-else'], tasks: [
@@ -144,7 +145,19 @@ test('board: a member and a non-member read the same rows for a project both can
   assert.ok(member.json.tasks.filter((x) => x.projectId === 'every11664').every((x) => x.notMember !== true));
 });
 
-test('engine: listLabels names every state a task is in, the group first', () => {
+test('board: one project with mine=1 and state=every lists every state of the caller\'s own tasks there', async (t) => {
+  withProjects(t);
+  const r = await call('/api/tasks?project=every11664&mine=1&order=state&state=every', asBoth('member-11664'));
+  assert.equal(r.code, 200, r.text.slice(0, 200));
+  assert.equal(r.json.listState, 'every');
+  assert.equal(r.json.mine, true);
+  assert.deepEqual(r.json.tasks.map((x) => [x.number, x.group]), [[1, 'open'], [4, 'done']]);
+  /* CONTROL: without mine=1 the same request is refused (every goes with the list across projects), so the answer above
+     came from the --mine form and not from a one-project list that ignored the word. */
+  assert.equal((await call('/api/tasks?project=every11664&order=state&state=every', asBoth('member-11664'))).code, 400);
+});
+
+test('engine: listLabels names every state a task is in, and always the group the row is listed under', () => {
   assert.deepEqual(tasks.listLabels({ number: 1 }), ['open']);
   assert.deepEqual(tasks.listLabels({ onHold: true, builtAt: '2026-12-20T00:00:00Z' }), ['held', 'built']);
   assert.deepEqual(tasks.listLabels({ builtAt: '2026-12-20T00:00:00Z' }), ['built']);
@@ -154,10 +167,13 @@ test('engine: listLabels names every state a task is in, the group first', () =>
   // Read for one agent, another holder's mark is not built for it while it holds an open part (as listGroup reads it).
   const shared = { builtAt: '2026-12-20T00:00:00Z', builtBy: 'ada', whoNames: ['ada', 'otto'] };
   assert.equal(tasks.listGroup(shared, 'otto') === 'built', tasks.listLabels(shared, 'otto').includes('built'));
-  // The first label is always the group the row is listed under.
-  for (const x of [{}, { onHold: true }, { builtAt: 'x' }, { onHold: true, builtAt: 'x' }, { isClosed: true }]) {
-    assert.equal(tasks.listLabels(x)[0], tasks.listGroup(x), JSON.stringify(x));
+  // The group the row is listed under is always among its labels. Not always first: a built task in a paused project is
+  // listed as built (listGroup reads built before the pause) and labelled held, built, so its row reads "built, held".
+  for (const x of [{}, { onHold: true }, { builtAt: 'x' }, { onHold: true, builtAt: 'x' }, { isClosed: true }, { projectPaused: true }, { projectPaused: true, builtAt: 'x' }]) {
+    assert.ok(tasks.listLabels(x).includes(tasks.listGroup(x)), JSON.stringify(x));
   }
+  assert.deepEqual(tasks.listLabels({ projectPaused: true, builtAt: 'x' }), ['held', 'built']);
+  assert.equal(tasks.listGroup({ projectPaused: true, builtAt: 'x' }), 'built');
 });
 
 test('engine: the every list names each row\'s group, its other labels, and counts each group', () => {
@@ -182,8 +198,36 @@ test('engine: the every list names each row\'s group, its other labels, and coun
   // An empty every list, for every project and for one agent's own.
   assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'every', count: 0, tasks: [] }, 'every', {}).lines, ['No tasks in any project.']);
   assert.deepEqual(tasklist.acrossLines({ mine: true, listState: 'every', count: 0, tasks: [] }, 'every', { project: 'web', mine: true }).lines, ['No tasks of yours in web.']);
+  /* A finished row never says its due date has passed, though a task finished by its parts carries no isClosed. */
+  const due = tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: 'done', labels: ['done'], dueDate: '2020-01-01', lastActivityAt: null })] }, 'every', {}).lines;
+  assert.doesNotMatch(due[0], /passed/, due[0]);
+  assert.match(tasklist.acrossLines({ all: true, listState: 'every', count: 1, tasks: [T({ group: 'open', labels: ['open'], dueDate: '2020-01-01', lastActivityAt: null })] }, 'every', {}).lines[0],
+    /due 2020-01-01, passed/, 'CONTROL: an open row with the same date says it passed');
   /* An older board answers state=every with a one-group list: refused, never printed as every state. */
   const older = tasklist.acrossLines({ all: true, listState: 'open', count: 1, tasks: [T({})] }, 'every', {});
   assert.equal(older.rc, 1);
   assert.match(older.lines[0], /older than --state every/);
+});
+
+test('engine: a list of every state prints at most 20 done rows, counts them all, and says where the rest are', () => {
+  const T = (o) => ({ projectId: 'web', sentence: 'Fix it', whoNames: [], ...o });
+  const many = [T({ number: 1, group: 'open', labels: ['open'] })];
+  for (let i = 0; i < 25; i++) many.push(T({ number: 100 + i, group: 'done', labels: ['done'] }));
+  many.push(T({ number: 2, group: 'held', labels: ['held'] }));   // a row after the done ones still prints
+  const lines = tasklist.acrossLines({ all: true, listState: 'every', count: many.length, tasks: many }, 'every', {}).lines;
+  const rows = lines.filter((l) => /^web  #/.test(l));
+  assert.equal(rows.filter((l) => / {2}done {2}/.test(l)).length, 20);
+  assert.ok(rows.some((l) => l.startsWith('web  #1  open')) && rows.some((l) => l.startsWith('web  #2  held')), 'a row of another state was dropped');
+  assert.ok(rows.some((l) => l.startsWith('web  #119  ')) && !rows.some((l) => l.startsWith('web  #120  ')), 'not the first 20 done rows');
+  assert.deepEqual(lines.slice(-2), ['27 tasks across 1 project: 1 open, 1 held, 25 done.',
+    'Showing the first 20 of 25 done tasks. All of one project\'s: kosmos task list <project-id> --state done']);
+  assert.ok(!lines.some((l) => /The board counted/.test(l)), 'the cap was read as rows the board did not send');
+  /* CONTROL: 20 done rows print whole, with no line about the rest. */
+  const twenty = many.filter((x) => x.group !== 'done' || x.number < 120);
+  const all20 = tasklist.acrossLines({ all: true, listState: 'every', count: twenty.length, tasks: twenty }, 'every', {}).lines;
+  assert.equal(all20.filter((l) => / {2}done {2}/.test(l)).length, 20);
+  assert.ok(!all20.some((l) => /^Showing/.test(l)));
+  /* One project's --mine list names that project. */
+  const one = tasklist.acrossLines({ mine: true, project: 'web', listState: 'every', count: many.length, tasks: many }, 'every', { project: 'web', mine: true }).lines;
+  assert.equal(one.at(-1), 'Showing the first 20 of 25 done tasks. All of one project\'s: kosmos task list web --state done');
 });

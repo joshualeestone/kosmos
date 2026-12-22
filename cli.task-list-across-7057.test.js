@@ -373,6 +373,47 @@ test('review 1 (nit 1): a Mac install whose engine predates --all says to update
   assert.equal((await mac(['task', 'list', '--all'])).code, 0);
 });
 
+/* kosmos#11664 review 1: --state every is refused, never printed as a one-state list, when the board or the installed
+   printer is older than it: an older board refuses the word with its 400, and an older printer has no EVERY_GROUPS. */
+test('kosmos#11664: an older board or printer refuses --state every on both CLIs, saying which is older', async () => {
+  const old = await stubBoard({ error: 'the state to list must be one of: open, built, held, done' }, 400);
+  const said = 'This board is older than --state every, so it did not list what was asked. Update Kosmos.';
+  try {
+    const port = old.address().port;
+    const w = await win(['task', 'list', '--all', '--state', 'every'], `http://127.0.0.1:${port}`);
+    assert.equal(w.code, 1, w.err);
+    assert.equal(w.err, said);
+    if (!SKIP_POSIX_SHELL) {
+      const m = await mac(['task', 'list', '--all', '--state', 'every'], port);
+      assert.equal(m.code, 1, m.out);
+      assert.equal(m.out.trim(), said);
+    }
+    /* CONTROL: the same refusal to a one-state list is said as the board said it, not as its age. */
+    const w2 = await win(['task', 'list', '--all', '--state', 'open'], `http://127.0.0.1:${port}`);
+    assert.equal(w2.err, 'Kosmos refused that: the state to list must be one of: open, built, held, done.');
+  } finally { old.close(); }
+  /* An older printer (Windows: the module the CLI loads, without EVERY_GROUPS). */
+  const groups = tasklist.EVERY_GROUPS;
+  delete tasklist.EVERY_GROUPS;
+  try {
+    const w = await win(['task', 'list', '--all', '--state', 'every']);
+    assert.equal(w.code, 1, w.err);
+    assert.equal(w.err, 'This install of Kosmos cannot list every state yet; update Kosmos.');
+    assert.deepEqual(w.out, []);
+  } finally { tasklist.EVERY_GROUPS = groups; }
+  assert.equal((await win(['task', 'list', '--all', '--state', 'every'])).code, 0, 'CONTROL: the real module lists');
+  if (!SKIP_POSIX_SHELL) {
+    const oldHome = path.join(SANDBOX, 'kosmos-home-oldmodule-11664');
+    fs.mkdirSync(path.join(oldHome, 'runtime', 'bin'), { recursive: true });
+    fs.symlinkSync(process.execPath, path.join(oldHome, 'runtime', 'bin', 'node'));
+    fs.mkdirSync(path.join(oldHome, 'app', 'engine'), { recursive: true });
+    fs.writeFileSync(path.join(oldHome, 'app', 'engine', 'tasklist.js'), "'use strict';\nmodule.exports = { COMPACT: {}, compactLines() {}, acrossLines() {} };\n");
+    const m = await mac(['task', 'list', '--all', '--state', 'every'], server.address().port, oldHome);
+    assert.equal(m.code, 1, m.out);
+    assert.equal(m.out.trim(), 'This install of Kosmos cannot list every state yet; update Kosmos.');
+  }
+});
+
 /* kosmos#8576: a hold whose reopening condition is already met says so on --all --blocked, from the real board's
    holdUntilMet. Its own project, made last, so the shared WANT lists above are untouched. */
 test('kosmos#8576: a hold until a task that has since closed says its condition is met, from the real board', async () => {

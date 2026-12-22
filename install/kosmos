@@ -9052,8 +9052,8 @@ cmd_task() {
       say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
       say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
       say "  kosmos task list --all --state open|built|held               the same lists, by the --state names a project's list takes"
-      say "  kosmos task list --all --state every                         every state in one read (open, built, held and finished), each row naming its own; with --every-project or --mine too"
-      say "      a project both a member and a non-member can read lists the same rows for each of them"
+      say "  kosmos task list --all --state every                         every state in one read (open, built, held and finished, shown as done), each row naming its own; with --every-project or --mine too"
+      say "  kosmos task list --every-project ...                         a project you are not on lists the same rows as for its members, each marked (not a member)"
       say "  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first"
       say "  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on"
       say "  kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]]  the same, in that one project"
@@ -9605,9 +9605,9 @@ cmd_task() {
       # Review 1 (warning 4): a board older than all=1 refuses an agent's own token with "say which project"; that is
       # the board's age, not a missing project, so say so as every other older-board case does.
       case "$_xproj:$_xwhy" in ':say which project'*) say "This board is older than --all, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
-      # kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's.
       # kosmos#11664: a board from before state=every refuses the word; that is its age, never a one-state list.
       case "$_xflag:$_xwhy" in 'every:the state to list must be one of'*) say "This board is older than --state every, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
+      # kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's.
       case "$_tmproj:$_xwhy" in ?*':mine goes with all'*) say "This board is older than --mine in one project, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
       say "Kosmos refused that: ${_xwhy:-it did not say why}."; exit 1 ;;
     esac

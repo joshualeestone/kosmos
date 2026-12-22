@@ -89,7 +89,7 @@ test('engine: an empty --mine open list names the built ones waiting; none built
   // Controls: none built, and an older board that sends no count, print the line as before.
   // The command names the project the board answered for, when it says one. Synthetic: a real board echoes the id it
   // was sent, so the two never differ; this pins the order (board first, as typed only from a board that sends none).
-  assert.deepEqual(one(body({ builtMine: 1, project: 'web-2' })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web-2 --mine --built', NOT_OPEN('web --mine --state every')]);
+  assert.deepEqual(one(body({ builtMine: 1, project: 'web-2' })), ['No open tasks of yours in web. 1 of yours is built and waiting: kosmos task list web-2 --mine --built', NOT_OPEN('web-2 --mine --state every')]);
   assert.deepEqual(one(body({ builtMine: 0 })), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
   assert.deepEqual(one(body({})), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
   assert.deepEqual(one(body({ builtMine: 'two' })), ['No open tasks of yours in web.', NOT_OPEN('web --mine --state every')]);
