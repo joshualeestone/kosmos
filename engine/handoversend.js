@@ -107,27 +107,40 @@ function writeSend(id, root, rec) {
 function dropSend(id, root) { try { fs.rmSync(sendFile(id, root), { force: true }); } catch { /* left */ } dropResend(id, root); dropIndex(id, root); }
 /* kosmos#8738: the chunks earlier tries of a part stored before they failed, for the next try to name instead of
    uploading again (the coordinator counts every granted byte against the pack's cap): send-<id>.index.json, owner-only,
-   { key, org, namingKey, bucket, entries: [[name, object key], ...] } (key: the part, as tick() builds it). The naming
-   key is kept because a chunk's name is that key's HMAC of its content: only the same key names the same content the
-   same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId } of the part's seal_pub (a hand-over
-   chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one. */
+   { key, org, memberKeyId, born, namingKey, bucket, entries: [[name, object key, sealed size], ...] } (key: the part,
+   as tick() builds it; born: when the first try wrote it, unchanged by later tries). The naming key is kept because a chunk's name is that key's HMAC of its content: only the same key names the
+   same content the same way. Each entry is read back as { key, lockedUntilMs: null, memberKeyId, size } of the part's
+   seal_pub (a hand-over chunk is unlocked and sealed to it); the snapshot checks every entry again before it names one,
+   and stillStored checks the store still holds it before a try uses the index. */
 const MAX_INDEX = 200000;
+/* An index is used for a day after its first try (born), then dropped: a store's lifecycle rule removes a hand-over's
+   objects after some days, and an object near that age could pass the HEAD check and be gone before the successor
+   reads it. Well under the shortest lifecycle in use (7 days, the drill bucket). */
+const INDEX_MAX_MS = 24 * 60 * 60 * 1000;
 function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.index.json'); }
-function readIndex(id, root, key, org, memberKeyId) {
-  try {
-    const j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8'));
-    if (!j || j.key !== key || j.org !== org || typeof j.bucket !== 'string' || !j.bucket || typeof j.namingKey !== 'string'
+/* The part's index, or null. One that is not this part's, this company's or this member key's, too old, or malformed
+   is removed as it is read: no later try can use it. */
+function readIndex(id, root, key, org, memberKeyId, now) {
+  let j;
+  try { j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8')); } catch (e) { if (!(e && e.code === 'ENOENT')) dropIndex(id, root); return null; }
+  const idx = (() => {
+    if (!j || j.key !== key || j.org !== org || j.memberKeyId !== memberKeyId || typeof j.bucket !== 'string' || !j.bucket
+      || typeof j.namingKey !== 'string' || !Number.isSafeInteger(j.born) || !(now - j.born >= 0 && now - j.born < INDEX_MAX_MS)
       || !Array.isArray(j.entries) || !j.entries.length || j.entries.length > MAX_INDEX) return null;
     const namingKey = Buffer.from(j.namingKey, 'base64');
     if (namingKey.length !== 32 || namingKey.toString('base64') !== j.namingKey) return null;
     const entries = new Map();
     for (const e of j.entries) {
-      if (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || typeof e[1] !== 'string') return null;
-      entries.set(e[0], { key: e[1], lockedUntilMs: null, memberKeyId });
+      if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'string' || typeof e[1] !== 'string' || !Number.isSafeInteger(e[2]) || e[2] < 1) return null;
+      entries.set(e[0], { key: e[1], lockedUntilMs: null, memberKeyId, size: e[2] });
     }
-    return { namingKey, bucket: j.bucket, entries };
-  } catch { return null; }
+    return { namingKey, bucket: j.bucket, born: j.born, entries };
+  })();
+  if (!idx) dropIndex(id, root);
+  return idx;
 }
+/* false when it could not be written: the index on disk is then the one before this try (a subset, under the same
+   naming key), which is still right to use. */
 function saveIndex(id, root, rec) {
   try {
     const f = indexFile(id, root);
@@ -141,15 +154,54 @@ function dropIndex(id, root) { try { fs.rmSync(indexFile(id, root), { force: tru
    them. Dropped when the snapshot could not use it (staleIndex), or when this try's manifest grant was answered (the
    record is `packed`: no later try can add to that pack, and the kept manifest is what is sent again). Kept as it was
    when nothing was packed (p failed before the snapshot). */
-function keepIndex(id, root, key, org, p, r) {
+function keepIndex(id, root, key, org, p, r, now) {
   if (!p || !p.ok || !p.input || !r) return;
   if (r.staleIndex || (r.resend && r.grantSpent === true)) { dropIndex(id, root); return; }
   const bucket = (typeof r.bucket === 'string' && r.bucket) || p.input.bucket;
   const entries = new Map(p.input.index instanceof Map ? p.input.index : []);
-  if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string') entries.set(name, e);
+  if (r.added instanceof Map) for (const [name, e] of r.added) if (e && typeof e.key === 'string' && Number.isSafeInteger(e.size) && e.size > 0) entries.set(name, e);
   if (!entries.size || typeof bucket !== 'string' || !bucket) return;
   if (entries.size > MAX_INDEX) { dropIndex(id, root); return; }
-  saveIndex(id, root, { key, org, namingKey: p.input.namingKey.toString('base64'), bucket, entries: [...entries].map(([n, e]) => [n, e.key]) });
+  const memberKeyId = require('./backupsnapshot').memberKeyIdOf(p.input.memberPk);
+  const born = Number.isSafeInteger(p.indexBorn) ? p.indexBorn : now;
+  saveIndex(id, root, { key, org, memberKeyId, born, namingKey: p.input.namingKey.toString('base64'), bucket, entries: [...entries].map(([n, e]) => [n, e.key, e.size]) });
+}
+/* kosmos#8738: which of an index's objects the store still holds, before a try names them instead of uploading.
+   The coordinator signs one HEAD per object (HAVE_ROUTE: this hand-over's own keys, while it packs, the sending side
+   only); each is a whole HEAD request, read by its status and Content-Length, never a range request (a range answers
+   206 for a name that does not exist). 200 with the sealed size: kept. 404: gone, so dropped from the index and
+   uploaded again. Anything else (no route on an older Kosmos+, a refusal, a 403, another length, no answer): null, and
+   the try packs whole, so a cleared store costs a re-upload, never a pack the successor cannot open. */
+const HAVE_ROUTE = '/v1/mac/org/handover/have';
+const HAVE_BATCH = 100;
+function headUrlOk(u) {
+  let url;
+  try { url = new URL(u); } catch { return false; }
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && url.hostname === '127.0.0.1' && !!process.env.NODE_TEST_CONTEXT;   // a test's local store only
+}
+async function stillStored(id, index, mac, fetchFn) {
+  const kept = new Map();
+  const all = [...index];
+  for (let i = 0; i < all.length; i += HAVE_BATCH) {
+    const batch = all.slice(i, i + HAVE_BATCH);
+    let r;
+    try { r = await mac('POST', HAVE_ROUTE, { id, keys: batch.map(([, e]) => e.key) }); } catch { return null; }
+    const heads = r && r.ok && r.data && Array.isArray(r.data.heads) ? r.data.heads : null;
+    if (!heads || heads.length !== batch.length) return null;
+    for (let j = 0; j < batch.length; j++) {
+      const [name, e] = batch[j];
+      const h = heads[j];
+      if (!h || h.key !== e.key || typeof h.url !== 'string' || !headUrlOk(h.url)) return null;
+      const headers = h.headers && typeof h.headers === 'object' && !Array.isArray(h.headers) ? h.headers : {};
+      let res;
+      try { res = await fetchFn(h.url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(30000) }); } catch { return null; }
+      if (res.status === 404) continue;   // gone: uploaded again
+      if (res.status !== 200 || Number(res.headers.get('content-length')) !== e.size) return null;
+      kept.set(name, e);
+    }
+  }
+  return kept;
 }
 /* kosmos#8738: a sealed manifest whose grant was answered (the record is `packed`) and whose upload did not land, kept to
    be sent again: its bytes in send-<id>.manifest, and { key, bucket, chunks, tries } in send-<id>.resend.json (key: the
@@ -373,7 +425,7 @@ async function rootsFor(names, inputs, deps) {
 }
 
 /* The snapshot input for one part, or a sentence. part: a /mine row. org: the enrolled company's id. */
-async function packInput(part, org, deps, key) {
+async function packInput(part, org, deps, key, useIndex) {
   const d = deps || {};
   const pk = typeof part.seal_pub === 'string' ? Buffer.from(part.seal_pub, 'base64') : null;
   const sealable = (k) => { try { require('./hpke').hpkeSeal(k, Buffer.alloc(0), Buffer.alloc(0), Buffer.alloc(0)); return true; } catch { return false; } };
@@ -397,7 +449,7 @@ async function packInput(part, org, deps, key) {
   if (!rec.ok) return rec.wait ? { ok: false, retryLater: true, tieWait: true, because: rec.because } : { ok: false, final: true, because: rec.because };
   const tie = hs.checkSeal({ org, member: rec.to, id: part.id, sealPub: part.seal_pub, sig: part.seal_sig, signer: part.seal_signer, history: part.seal_history, now: nowSec });
   if (!tie.ok) return tie.wait ? { ok: false, retryLater: true, tieWait: true, because: tie.because } : { ok: false, final: true, because: tie.because };
-  return Object.assign(await packAfterTie(part, org, d, pk, key), { tieOk: true });
+  return Object.assign(await packAfterTie(part, org, d, pk, useIndex === false ? null : key), { tieOk: true });
 }
 /* packInput past the key check: the agents, their folders and the device key. */
 async function packAfterTie(part, org, d, pk, key) {
@@ -414,9 +466,9 @@ async function packAfterTie(part, org, d, pk, key) {
   const keys = require('./backupkeys');
   const snap = require('./backupsnapshot');
   // kosmos#8738: an earlier try's index (same part, same company) gives its naming key, its bucket and what it stored.
-  const idx = typeof key === 'string' ? readIndex(part.id, d.root, key, org, snap.memberKeyIdOf(pk)) : null;
+  const idx = typeof key === 'string' ? readIndex(part.id, d.root, key, org, snap.memberKeyIdOf(pk), (d.now || Date.now)()) : null;
   const namingKey = idx ? idx.namingKey : keys.newNamingKey();
-  return { ok: true, names: names.names.map((n) => n.name), input: Object.assign({
+  return { ok: true, names: names.names.map((n) => n.name), indexBorn: idx ? idx.born : undefined, input: Object.assign({
     roots: roots.roots, memberPk: pk, namingKey, namingKeyId: keys.namingKeyId(namingKey), deviceKey: dk.privateKey,
     ctx: snap.handoverContext(org, part.id), handover: { id: part.id, prefix: `handover/${org}/${part.id}/` },
   }, idx ? { index: idx.entries, bucket: idx.bucket } : {}) };
@@ -539,10 +591,11 @@ async function tick(state, deps) {
         }
         continue;   // a changed part is tried again
       }
-      if (f) { state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); state.spent.delete(part.id); dropSend(part.id, d.root); }
+      if (f) { state.failed.delete(part.id); state.staleIndex.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); state.spent.delete(part.id); dropSend(part.id, d.root); }
       if (state.packed.has(part.id)) continue;   // packed in this run; the record moves on its own
       if ((state.retryAt.get(part.id) || 0) > now) continue;
-      const p = await packInput(part, org, d, key);
+      // An index the snapshot found stale is not offered again this run, even if its file could not be removed.
+      const p = await packInput(part, org, d, key, !state.staleIndex.has(part.id));
       // The key checked out (checkSeal), so the run of its waits (an enrolment, escrowd) is over, whatever the steps
       // after it then say. Those waits have their own count (tieSoft, kept on disk): the network or quota run (soft) is
       // never reset by them, nor they by it.
@@ -550,6 +603,12 @@ async function tick(state, deps) {
       let r = p;
       if (p.ok) {
         const take = d.takeSnapshot || require('./backupsnapshot').takeSnapshot;
+        // kosmos#8738: an index is used only for objects the store is seen to hold; one it cannot check is not used.
+        if (p.input.index instanceof Map) {
+          const kept = await stillStored(part.id, p.input.index, mac, d.fetch || fetch);
+          if (kept && kept.size) p.input.index = kept;
+          else { delete p.input.index; delete p.input.bucket; if (!kept) dropIndex(part.id, d.root); }
+        }
         // Noted before the upload: a board that quits part way leaves `inflight`, which the next run reads as a try that
         // counted and may have been granted bytes (it cannot know it was not).
         writeSend(part.id, d.root, { key, attempts: state.attempts.get(part.id) || 0, soft: state.soft.get(part.id) || 0, tieSoft: 0, spent: state.spent.has(part.id), inflight: true });
@@ -560,10 +619,11 @@ async function tick(state, deps) {
         if (!r || typeof r !== 'object') r = { ok: false, because: 'the pack failed unexpectedly' };
       }
       state.retryAt.delete(part.id);
-      if (r.ok) { state.packed.add(part.id); state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); dropSend(part.id, d.root); }
+      if (r.ok) { state.packed.add(part.id); state.staleIndex.delete(part.id); state.failed.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); dropSend(part.id, d.root); }
       else {
         const grantedNow = !!(r.added && r.added.size) || r.grantSpent === true;
-        keepIndex(part.id, d.root, key, org, p, r);
+        keepIndex(part.id, d.root, key, org, p, r, now);
+        if (r.staleIndex) state.staleIndex.add(part.id);
         // A network refusal or a quota (retryLater) is not the pack's: tried next tick, not counted.
         const tries = (state.attempts.get(part.id) || 0) + (r.retryLater ? 0 : 1);
         if (!r.retryLater) state.soft.delete(part.id);   // the retryLater run is IN A ROW: a counted failure ends it
@@ -624,7 +684,7 @@ async function tick(state, deps) {
   } finally { state.running = false; }
 }
 
-function newSendState() { return { running: false, failed: new Map(), retryAt: new Map(), attempts: new Map(), soft: new Map(), tieSoft: new Map(), spent: new Set(), packed: new Set(), loaded: new Set(), open: [] }; }
+function newSendState() { return { running: false, staleIndex: new Set(), failed: new Map(), retryAt: new Map(), attempts: new Map(), soft: new Map(), tieSoft: new Map(), spent: new Set(), packed: new Set(), loaded: new Set(), open: [] }; }
 
 /* The board's own timer. Never throws. */
 function startTick(deps) {
@@ -655,4 +715,4 @@ function notice(state) {
   return failed ? { agents, stopped: failed.because } : { agents };
 }
 
-module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, folderBytes, rootsFor, packInput, sendable, tick, startTick, enabled, startHere, notice };
+module.exports = { MAX_RESEND, KEPT_MAX_MS, sweepSends, newSendState, MAX_SOFT, MAX_TIE_SOFT, SOFT_RETRY_MS, MINE_ROUTE, SESSION_BYTES, RETRY_MS, MAX_ATTEMPTS, resolveNames, trimSessions, folderBytes, rootsFor, packInput, HAVE_ROUTE, sendable, tick, startTick, enabled, startHere, notice };

@@ -924,6 +924,9 @@ async function snapshotInner(input, deps, added, state, fail) {
     const r = await putChunks(deps, batch, ho ? { handover: ho } : { epoch: ctx.epoch });
     const stored = (r && r.keys instanceof Map) ? r.keys : new Map();
     const lockOf = (name) => (r && r.lockedUntil instanceof Map ? r.lockedUntil.get(name) : undefined);
+    // kosmos#8738: a hand-over entry also carries its sealed object's length, so a later try can check, by HEAD, that
+    // the object it reuses is still the one stored. A backup's entry is unchanged.
+    const entryOf = (name, key) => Object.assign({ key, lockedUntilMs: lockOf(name), memberKeyId: mkid }, ho ? { size: pending.get(name).length } : {});
     const spent = r && r.grantSpent !== undefined ? { grantSpent: r.grantSpent } : {};
     if (r && r.bucket && state.bucket && r.bucket !== state.bucket) {
       // Another bucket than the index's: the index cannot be used with these. `added` is reported under ONE bucket, so it
@@ -933,7 +936,7 @@ async function snapshotInner(input, deps, added, state, fail) {
       for (const [name, key] of stored) {
         if (pending.has(name) && !usedKeys.has(key) && !keyOf(key) && (!owner || ownerOf(key) === owner) && Buffer.byteLength(key) <= MAX_KEY_LEN
           && (ho ? lockOf(name) === null : Number.isSafeInteger(lockOf(name)) && lockOf(name) >= ctxManifestLock)) {
-          added.set(name, { key, lockedUntilMs: lockOf(name), memberKeyId: mkid }); usedKeys.add(key);
+          added.set(name, entryOf(name, key)); usedKeys.add(key);
         }
       }
       // staleIndex only when there was an index to drop; without one, the next run is a full snapshot anyway.
@@ -963,7 +966,7 @@ async function snapshotInner(input, deps, added, state, fail) {
         if (lockOf(name) < ctxManifestLock) { shortLock = true; continue; }
       }
       if (Buffer.byteLength(key) > MAX_KEY_LEN) { badKey = badKey || `longer than ${MAX_KEY_LEN} characters`; continue; }
-      added.set(name, { key, lockedUntilMs: lockOf(name), memberKeyId: mkid });
+      added.set(name, entryOf(name, key));
       usedKeys.add(key);
       owner = owner || ownerOf(key);
       objects[name] = key;
