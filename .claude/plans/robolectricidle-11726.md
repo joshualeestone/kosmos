@@ -24,10 +24,12 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 - `SignInNetwork.offForTests` (NativeSignInScreen.kt): when on, the email step does not ask for the review door. The
   app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made.
 - `SignInOfflineRule` (test): turns the switch on for a test and off after it.
-- `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert no review-door ask was made and
-  no thread is running app code that was not already running before the test; then a Compose test in the same class
-  goes idle.
-- `MainActivityTestsGoOfflineTest`: every test file that resumes MainActivity (setup, resume or start) uses the rule.
+- `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert no review-door ask was made
+  (the guard, which does not depend on the network) and no thread is running sign-in code; then a Compose test in the
+  same class goes idle (the card's symptom, which failed only some of the time before).
+- `MainActivityTestsGoOfflineTest`: every test file that names MainActivity and starts an activity (buildActivity,
+  setupActivity, ActivityScenario, launchActivity, createAndroidComposeRule) registers the rule with `@get:Rule`.
+  `OldHandoffNonceTest` (create only, never composes) registers it too, so the check needs no lifecycle rules.
 
 ## Rejected
 
@@ -40,7 +42,9 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 ## Weakest premise
 
 That the review door is the only app work a started MainActivity leaves behind. It is the only one measured (signed
-out, no push token). The guard test checks for any app code still running, not only this request, so a new one shows.
+out, no push token). The checks cover that request only: a new kind of leftover work would show as the intermittent
+AppNotIdleException in b_ or later tests, not as a reliable failure. An earlier version checked every thread for any
+app code; review showed it could flag another class's pooled threads, so it was narrowed to sign-in code.
 
 ## Measured
 
@@ -50,6 +54,10 @@ out, no push token). The guard test checks for any app code still running, not o
 - Iteration 1 version: both new classes pass. Control, rule's switch left off: the ask count fails (expected 0, was 1),
   which no longer depends on network timing. Control, rule removed from the guard file: the source check names
   MainActivityLeavesNoWorkTest.kt.
+
+Rerun: from `android/`, `./gradlew :app:testDebugUnitTest --rerun --tests 'io.kosmos.app.MainActivityLeavesNoWorkTest'
+--tests 'io.kosmos.app.MainActivityTestsGoOfflineTest'`; for a control, make `SignInOfflineRule.before()` set the switch
+false (the ask count fails). The whole suite: `./gradlew :app:testDebugUnitTest --rerun`.
 
 ## Follow-up
 

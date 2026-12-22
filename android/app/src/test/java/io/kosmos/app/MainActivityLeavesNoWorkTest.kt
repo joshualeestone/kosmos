@@ -35,14 +35,13 @@ class MainActivityLeavesNoWorkTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** Threads other than this one with app code anywhere on their stack, by name. */
-    private fun appWork(): Map<String, String> = Thread.getAllStackTraces().filterKeys { it !== Thread.currentThread() }
-        .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app") }?.let { t.name to it.toString() } }
-        .toMap()
+    /** Threads running sign-in code, which nothing may do while the rule is on. */
+    private fun signInWork(): List<String> = Thread.getAllStackTraces()
+        .mapNotNull { (t, st) -> st.firstOrNull { it.className.startsWith("io.kosmos.app.signin") }?.let { t.name + " in " + it } }
 
-    @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedAsksNothingAndLeavesNothingRunning() {
+    /** The guard: fails whenever the review door is asked, whatever the network does. */
+    @Test @Config(qualifiers = "notnight") fun a_theAppResumedSwitchedAndClosedAsksNoReviewDoor() {
         val asksBefore = SignInNetwork.reviewDoorAsks.get()
-        val before = appWork()   // another class's leftovers are not this test's
         val screen = Robolectric.buildActivity(MainActivity::class.java).setup()
         idle()
         val c = Configuration(screen.get().resources.configuration).apply {
@@ -53,9 +52,11 @@ class MainActivityLeavesNoWorkTest {
         screen.pause().stop().destroy()
         idle()
         assertEquals("review-door asks", asksBefore, SignInNetwork.reviewDoorAsks.get())
-        assertEquals("app code still running", emptyMap<String, String>(), appWork().filter { (name, at) -> before[name] != at })
+        assertEquals("sign-in code still running", emptyList<String>(), signInWork())
     }
 
+    /** The card's symptom. It failed only some of the time before the fix (network timing), so a pass here proves
+     *  little alone; a_ is the check that fails every time. */
     @Test fun b_aComposeScreenAfterwardsGoesIdle() {
         rule.setContent { Text("after the app") }
         rule.onNodeWithText("after the app").assertIsDisplayed()
