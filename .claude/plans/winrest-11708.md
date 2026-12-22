@@ -38,4 +38,5 @@ closes the card (tools/windows-rest-card.js).
 This branch changes no product code, so it says nothing about whether `heldBecause` picks the right folder on Windows.
 Review round 1 raised it: in Git Bash, `/work/other` lies under Git's install folder and `/c/Users/x/repo` is drive C,
 while `path.resolve` reads both on the current drive. If so, a bare push after such a `cd` asks git about a folder that
-does not exist, git fails, and the push is not held. That is filed as its own card, not fixed here.
+does not exist, git fails, and the push is not held. It is raised on #11627 for its owner (reasoned, not measured
+on Windows), not fixed here.
