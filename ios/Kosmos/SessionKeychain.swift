@@ -226,7 +226,7 @@ enum NewPhone {
     static func run() {
         let k = SessionKeychain.phoneMark
         let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) },
-                        signedIn: SessionKeychain.live.held() == .present)
+                        signedIn: SessionKeychain.live.held() != .absent)   // unclear counts as signed in: never a note on a doubt
         NSLog("[NewPhone] %@", String(describing: got))
     }
 
