@@ -990,10 +990,12 @@ struct MessageActions: ViewModifier {
             // Review 2: VoiceOver reaches the sheet (Copy text, More) as an action, since a long press is not one.
             .accessibilityAction(named: "Message actions") { show() }
             #if DEBUG
-            // Design shots only: KOSMOS_SAMPLE_SHEET=1 (or =more) opens the sheet on the first message that takes reactions.
+            // Design shots only: KOSMOS_SAMPLE_SHEET=1 (or =more) opens the sheet on the first message that takes reactions;
+            // =mine waits for one the person can delete (kosmos#11700: which row appears first is not fixed).
             .onAppear {
                 let t = target()
-                if let want = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SHEET"], var t = Optional(t), t.react != nil, !MessageActionsHost.sampleOpened {
+                if let want = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SHEET"], var t = Optional(t), t.react != nil,
+                   want != "mine" || t.delete != nil, !MessageActionsHost.sampleOpened {
                     MessageActionsHost.sampleOpened = true
                     // KOSMOS_SAMPLE_MINE=<emoji> (Mona Lisa's #7419 shot): that quick reaction shows as already the person's.
                     if let mine = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_MINE"], !mine.isEmpty {

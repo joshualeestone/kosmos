@@ -287,24 +287,21 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
-    // kosmos#11129: a room post's long-press sheet with Pin to the top (KOSMOS_SAMPLE_SHEET=1 opens it on the first post
-    // that takes reactions), and its last row can be tapped.
+    // kosmos#11129: a room post's long-press sheet with Pin to the top, and its last row can be tapped. KOSMOS_SAMPLE_SHEET=mine
+    // opens it on the person's own post (kosmos#11700: on the first post to appear, an agent's under the 27.2 SDK, it had no
+    // Delete and no Block).
     func testARoomPostSheetWithPin() throws {
         try gate()
         for dark in [false, true] {
             let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue",
-                              "KOSMOS_SAMPLE_SHEET": "1"], dark: dark, room: true)
+                              "KOSMOS_SAMPLE_SHEET": "mine"], dark: dark, room: true)
             let pin = app.buttons["Pin to the top"]
             XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
-            // kosmos#11700 probe: which rows the sheet offers, and the posts on screen, so a red names the post it opened on.
-            print("UI-NOTE sheet rows: " + app.buttons.allElementsBoundByIndex.map { $0.label }.filter { !$0.isEmpty }.joined(separator: " | "))
-            print("UI-NOTE sheet texts: " + app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.label }.joined(separator: " | "))
-            // The sheet's last row: Delete on the person's own post, Block on another's. Whichever this post has must be
-            // tappable, which it is not when the sheet's height leaves out a row (smallHeight).
+            // The sheet's last row on the person's own post is Delete, and it must be tappable, which it is not when the
+            // sheet's height leaves out a row (smallHeight).
             let delete = app.buttons["Delete message"]
-            let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Block ")).firstMatch
-            XCTAssertTrue(delete.waitForExistence(timeout: 5) || block.exists, "the sheet has neither Delete nor Block")
-            XCTAssertTrue(delete.exists ? delete.isHittable : block.isHittable, "the sheet's last row cannot be tapped")
+            XCTAssertTrue(delete.waitForExistence(timeout: 5), "the sheet on the person's own post has no Delete")
+            XCTAssertTrue(delete.isHittable, "the sheet's last row cannot be tapped")
             Thread.sleep(forTimeInterval: 1.0)   // the sheet has finished rising
             keep(app, "11129-room-sheet", dark: dark)
             app.terminate()
