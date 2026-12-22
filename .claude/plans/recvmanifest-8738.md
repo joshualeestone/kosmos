@@ -12,8 +12,10 @@ Test only; no product code changes. Hand-over stays off behind KOSMOS_ORG_HANDOV
   the stored manifest with the successor's one-time key (`hr.readKey`), edits it, re-seals it with the packing key
   (`backupformat.sealManifest`) and records the new hash and size as the coordinator would. So the signature, the
   recorded hash and the packing-key history all pass, and only the manifest's content can refuse it.
-- Two cases: a file naming a chunk the pack does not hold (`names parts it does not hold`), and an object outside
-  this hand-over (`names files outside this hand-over`). Each asserts the refusal, that only the manifest was read
+- Cases: a file naming a chunk the pack does not hold (`names parts it does not hold`), and three objects outside
+  this hand-over (`names files outside this hand-over`), one per half of that rule (review 1): another hand-over's
+  prefix of the same length (only `startsWith` catches it), this prefix then a path out of it (only the plain-name
+  test), and a value that is not text (only the type test). Each asserts the refusal, that only the manifest was read
   (no chunk fetched), that the outside object is never asked for, that the hand-over is ended as failed once, and
   that no "Handed over" Kosmos is listed.
 - A control case re-seals the manifest unchanged and is received, so a refusal is the content's, not the re-seal's.
@@ -21,7 +23,8 @@ Test only; no product code changes. Hand-over stays off behind KOSMOS_ORG_HANDOV
 ## Checks
 
 - Perturbations, each against the committed test with only `engine/handoverrecv.js` changed and then restored:
-  removing the coverage rule turns the uncovered case red; removing the outside-object rule turns the outside case red.
+  removing the coverage rule turns the uncovered case red; removing the outside-object rule's prefix test, its
+  plain-name test or its type test each turns its own variant red first.
 - `node --test engine/handoverrecv-8710.test.js engine/handoversend-8710.test.js engine/handoverseal-8764.test.js`.
 
 ## Weakest premise
