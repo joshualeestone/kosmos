@@ -45,7 +45,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
 
 (async () => {
   for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
-    let pinnedRuns = 0;   // kosmos#11485: the 440 and 500 px block ran (it sits behind the title-shown guard)
+    let pinnedRuns = 0, classicRuns = 0;   // kosmos#11485: the 440 and 500 px block ran (it sits behind the title-shown guard)
   const browser = await engine.launch(engineName === 'chromium' ? { headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] } : { headless: process.env.HEADED === '0' });
   try {
     for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
@@ -98,6 +98,18 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const md = await measure(MEDIUM);
           chk(md.why.sw > md.why.row * 0.6 && !md.cut && md.h < md.lh * 1.5, at + ': a medium name, wider than 60% of the row, fits whole (the search gives way first)', JSON.stringify(md.why));
         }
+        // kosmos#11485: the shrink rule is shared by both looks, so in the classic look a long name also takes the search down
+        // to the magnifier, and a real click on it must open the field there too.
+        if (look === 'classic' && width === 730) {
+          classicRuns++;
+          await measure(LONG);
+          const c0 = await page.evaluate(() => Math.round(document.getElementById('d-talk-search-wrap').getBoundingClientRect().width));
+          const cm = await page.evaluate(() => { const i = document.querySelector('#d-talk-search-wrap .tsearch-i').getBoundingClientRect(); return { x: i.left + i.width / 2, y: i.top + i.height / 2 }; });
+          await page.mouse.click(cm.x, cm.y);
+          const c1 = await page.evaluate(() => ({ w: Math.round(document.getElementById('d-talk-search-wrap').getBoundingClientRect().width), focused: document.activeElement && document.activeElement.id === 'd-talk-search' }));
+          await page.evaluate(() => document.activeElement && document.activeElement.blur());
+          chk(c0 <= 40 && c1.focused && c1.w >= 128, at + ': with a long name the search is the magnifier, and a click on it opens the field', JSON.stringify({ c0, c1 }));
+        }
         // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
         // the search): pin the row there and a short title must still fit whole, the long one still be cut.
         if (look === 'new' && width === 790) {
@@ -134,6 +146,14 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const kb = await ow();
           await page.evaluate(() => document.activeElement && document.activeElement.blur());
           chk(kb.focused && kb.w >= 128, at + ' (row pinned to 440 px): Tab reaches the field and opens the pill', JSON.stringify(kb));
+          // With the field open and empty, a real click on the mute bell reaches it: the pill must not close under the press
+          // and slide the bell away (a click counter, since the toggle itself needs a known agent).
+          p = await mag(); await page.mouse.click(p.x, p.y);
+          const bellAt = await page.evaluate(() => { const m = document.getElementById('d-mute'); window.__bellClicks = 0; m.addEventListener('click', () => { window.__bellClicks++; }, { once: true }); const r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, shown: r.width > 0 }; });
+          await page.mouse.click(bellAt.x, bellAt.y);
+          const bellHit = await page.evaluate(() => window.__bellClicks);
+          await page.evaluate(() => document.activeElement && document.activeElement.blur());
+          chk(bellAt.shown && bellHit === 1, at + ' (row pinned to 440 px): with the search open, a click on the mute bell reaches it', JSON.stringify({ bellAt, bellHit }));
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
           chk(!op4.focused && op4.w >= 128 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus, and clearing it closes the pill', JSON.stringify({ op4, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
@@ -165,6 +185,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
         await page.close();
       }
     }
+    chk(classicRuns === 2, engineName + ': the classic look\'s magnifier was checked in both themes', 'ran ' + classicRuns);
     chk(pinnedRuns === 2, engineName + ': the 440 and 500 px rows were checked in both themes (a skipped block is red, not silent)', 'ran ' + pinnedRuns);
   } finally {
     await browser.close();

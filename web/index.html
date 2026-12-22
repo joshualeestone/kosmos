@@ -95689,6 +95689,12 @@ document.getElementById('d-talk-search-wrap').addEventListener('click', talkSear
 document.getElementById('d-talk-search-wrap').addEventListener('mousedown', (e) => {
   if (e.button === 0 && e.target !== document.getElementById('d-talk-search') && talkSearchShrinks()) e.preventDefault();
 });
+// Nor does pressing a button in the row (the mute bell, read-aloud) while the field is open: losing focus would close the
+// pill under the press and slide the button out from under the pointer, so the click would land on nothing.
+document.querySelector('#d-talk-box .d-talk-caprow').addEventListener('mousedown', (e) => {
+  const input = document.getElementById('d-talk-search');
+  if (e.button === 0 && document.activeElement === input && e.target !== input && e.target.closest('button') && talkSearchShrinks()) e.preventDefault();
+});
 let PJ_SEARCH_WAS_EMPTY = false;
 /* #3745: the person moved on from a jumped-to post (focus went elsewhere, or they clicked anywhere,
    which can drop focus to the page without a focusin). */

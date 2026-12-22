@@ -4,7 +4,7 @@ Built on mutehead-11485 and folded into it (Baron m17725): the two ship as one P
 
 ## Finished looks like
 
-- render-titletrunc-9608 passes, including seven new assertions (Tab opening the field among them; and one per engine that the block ran): in the 440 px row (a wide window beside My Agents) and
+- render-titletrunc-9608 passes, including eight new assertions in each pinned run (Tab opening the field, and a click on the mute bell reaching it with the field open, among them), one in the classic look at 730 px (a long name leaves the magnifier, and a click opens it), plus one per engine for each of those two blocks that it ran: in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
   8 px for one reading), so a font or locale a little wider does not cut it with nothing red. The 8 px may come from
   slack or from the crumb lead shrinking toward its 3rem floor (the agreed order: search, then lead, then title), so a
@@ -32,6 +32,8 @@ That a magnifier alone is still found as the search. render-convmode-5624 keeps 
 bell; the hover cursor is the text cursor.
 
 ## Known limits
+
+- The desktop block also applies to the consolidated layout (body.consolidated); no check covers the pill there.
 
 - The click and mousedown handlers act only where the pill is a query container, which only the desktop shrink block
   makes it, so the phone's full-width pill keeps the browser's own taps. A desktop touch screen (a coarse pointer in the
