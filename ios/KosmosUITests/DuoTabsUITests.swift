@@ -76,6 +76,20 @@ final class DuoTabsUITests: XCTestCase {
             keep(app, "list-" + (dark ? "dark" : "light"))   // first, so a failing check still leaves the picture
             note(app, label)
             let found = tabs(app)
+            // Josh 2026-12-22 10:52: sort and + stay in the top bar on both arms, never in the strip under the clock. The
+            // 27.0 arm is the control (its bar keeps them already); on the 27.2 arm the old placement put them at y 180
+            // and 232, under a bar ending at y 82 (run 51118423528).
+            if expect == "side" || expect == "bottom" {
+                let bar = app.navigationBars.firstMatch.frame
+                for name in ["Add agent", "Sort: "] {
+                    let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+                    XCTAssertTrue(b.exists, "\(label): no \(name) button")
+                    if b.exists {
+                        print("UI-NOTE duo \(label): \(name) at \(b.frame), bar \(bar)")
+                        XCTAssertTrue(bar.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)), "\(label): \(name) is not in the top bar (\(b.frame), bar \(bar))")
+                    }
+                }
+            }
             if expect == "side" || expect == "bottom" {
                 for name in ["Agents", "Projects", "Settings"] {
                     XCTAssertTrue(found.contains { $0.0 == name }, "\(label): the \(name) tab was not found (\(found))")
