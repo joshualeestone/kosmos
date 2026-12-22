@@ -2,8 +2,8 @@
 require('../test-support/tmpscope');
 /* kosmos#10787 slice 3: a dated document title (PCH-500mi-Big-Opportunities-2026-06-29) was read as a key under
    { plain: true }: the dash date split into a year and two stray numbers, and two marks beside two words were refused.
-   A YYYY-MM-DD date is now one date, and beside a full first date marks may equal words when every mark is an
-   acronym (PCH) or a number with a lowercase unit (500mi). Made-up values only. */
+   A YYYY-MM-DD date is now one date, and beside a full first date marks may equal words as one acronym (PCH) and one
+   number with a listed unit (500mi). Made-up values only. */
 const test = require('node:test');
 const assert = require('node:assert');
 const { mask } = require('./secretmask');
@@ -35,19 +35,37 @@ test('#10787 slice 3: random marks beside two words and a full date are still re
   for (const t of [
     'eEjUkNTUVxWB-NGiAOOVLpYbs-Big-Opportunities-2026-06-29',   // mixed-case chunks that read as marks
     'Xq-PCH-Big-Opportunities-2026-06-29',                      // a two-letter mark is not an acronym or a unit
-    'PCH-500MI-Big-Opportunities-2026-06-29',                   // an uppercase unit is not the lowercase shape
+    'PCH-500MI-Big-Opportunities-2026-06-29',                   // an uppercase unit is not a listed unit
+    '7xq-3mz-Big-Opportunities-2026-06-29',                     // letters after a number that are not a unit
+    'QXZKP-WMRTV-Big-Opportunities-2026-06-29',                 // two acronyms
+    'QXZKP-4821qzx-Big-Opportunities-2026-06-29',               // an acronym and a number with no unit
+    '500mi-640km-Big-Opportunities-2026-06-29',                 // two units
   ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
-  // 3000 seeded pairs of random 12-letter mixed-case chunks: none passes (before the mark-shape limit, 138 did).
+  // Seeded random pairs in the shapes marks take: none passes. Before the shape limit, 138 of 3000 mixed-case pairs
+  // did; before the one-acronym, one-unit limit, every pair of 5 capitals did.
   let seed = 12345;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  const L = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  const chunk = () => Array.from({ length: 12 }, () => L[Math.floor(rnd() * L.length)]).join('');
-  const passed = [];
-  for (let i = 0; i < 3000; i += 1) {
-    const t = chunk() + '-' + chunk() + '-Big-Opportunities-2026-06-29';
-    if (!kinds(t, PLAIN).length) passed.push(t);
+  const pick = (set, n) => Array.from({ length: n }, () => set[Math.floor(rnd() * set.length)]).join('');
+  const LOWER = 'abcdefghijklmnopqrstuvwxyz'; const UPPER = LOWER.toUpperCase(); const DIG = '0123456789';
+  const shapes = {
+    mixed12: () => pick(LOWER + UPPER, 12),
+    caps5: () => pick(UPPER, 5),
+    numLetters: () => pick(DIG, 1 + Math.floor(rnd() * 4)) + pick(LOWER, 3),
+  };
+  // Only runs the non-plain rule flags are counted (random capitals with vowels read as words and are never flagged),
+  // and each shape must yield some, so the count below cannot be zero for want of candidates.
+  for (const [name, chunk] of Object.entries(shapes)) {
+    const passed = [];
+    let flagged = 0;
+    for (let i = 0; i < 1000; i += 1) {
+      const t = chunk() + '-' + chunk() + '-Big-Opportunities-2026-06-29';
+      if (!kinds(t).includes('long_token')) continue;
+      flagged += 1;
+      if (!kinds(t, PLAIN).length) passed.push(t);
+    }
+    assert.ok(flagged >= 100, name + ': only ' + flagged + ' candidates');
+    assert.deepEqual(passed, [], name);
   }
-  assert.deepEqual(passed, []);
 });
 
 test('#10787 slice 3: a dash date gives back only its own digits; the digit cap and the heavy-mark limit still hold', () => {
@@ -59,11 +77,17 @@ test('#10787 slice 3: a dash date gives back only its own digits; the digit cap 
   assert.deepEqual(kinds('Big-Opportunities-Now-Here-Wide-Open-ab12-cd34-ef56-Gate78-2026-06-29', PLAIN), []);
 });
 
-test('#10787 slice 3: a key is still a key with a dash date beside it', () => {
+test('#10787 slice 3: smoke: a long random key is still a key with a dash date beside it', () => {
   const RANDOM40 = 'wJalrXUtnF' + 'EMI/K7MDENG/bPxRfiCYzq3Lk8mPtW';
   for (const t of [
     RANDOM40 + '-2026-06-29',
     '2026-06-29-' + 'kFRoc6NAOXxNkXbpG8cRbd7Y0',
     'Big-Opportunities-2026-06-29-' + 'aZ9kQ2mX7pL4wR8tY1uI',
   ]) assert.ok(kinds(t, PLAIN).length > 0, t);
+});
+
+test('#10787 slice 3: a merged dash date is not taken as the one commit id, so the real commit id after it still is', () => {
+  const t = 'https://github.com/GardenTools/garden-tools/tree/2026-06-29/commit/109778c17c7020618ea4e035efb9f0f9b82d43ca/Garden-Tools';
+  assert.deepEqual(kinds(t, PLAIN), [], t);
+  assert.ok(kinds(t).includes('long_token'), 'CONTROL, non-plain rule: ' + t);
 });

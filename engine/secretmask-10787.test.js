@@ -78,7 +78,7 @@ test('#10787: each limit of the plain shapes holds on a run the old rule reads a
 test('#10787 attack: shapes that carry a key in pieces the plain rule allows still read as keys (CONTROL: the old rule reads each as one)', () => {
   const HEX = '9f3c2a7be41d08c6f5a3e2d17b90c4e8a6f2d153';
   for (const t of [
-    'Garden/Tools/QXZKP/WMRTV/BNHJK/LPQRS/7xq/3mz',                        // acronyms: at most 2, fewer than the words
+    'Garden/Tools/QXZKP/WMRTV/BNHJK/LPQRS/7xq/3mz',                        // acronyms: at most 2, fewer than the words (see slice 3's date rule)
     'Backup/Token/20261211T063712Z/19991231T235959Z/20380119T031407Z',     // one date is free, the rest count their digits
     'Garden/Tools/xq/7bk/zp/9mt/qv/4hx/wr/2ky/jn',                          // short pieces and units are marks
     `commit/${HEX}/commit/3e7a91c0d4b25f68e1a0c9d7b3f25e4a8c61d0b9`,       // one commit id per run
