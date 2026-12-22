@@ -48,7 +48,9 @@ final class SignInModel: ObservableObject {
     /// Bumped by a sign-out: an availability answer asked before it is dropped.
     private var passkeysGen = 0
     /// The session Kosmos+ issued, once: ContentView hands it to the app (the web bridge's own path).
-    @Published private(set) var issued: String?
+    @Published private(set) var issued: String? {
+        didSet { if issued != nil { newPhone = false } }   // kosmos#11662: a sign-in answers the note, whatever step follows
+    }
     /// kosmos#9111: the Mac the shown code came from, once its gate answered (an account can have more than one Mac).
     @Published private(set) var gateMac: String?
     /// kosmos#9731: this sign-in finished a texted second step, so the computer offers one tap (SignIn.oneTapAllow).

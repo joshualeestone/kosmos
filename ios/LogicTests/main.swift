@@ -7349,15 +7349,15 @@ do {
     // kosmos#11662: a copy restored onto another phone says why it is signed out; a first install, a reinstall, an update
     // on the same phone, a locked phone and a failed keychain write do not.
     do {
-        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map { "kosmos-logic-11662" + $0 }
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"].map { "kosmos-logic-11662" + $0 }
         func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
         final class Mark { var value: String?; var unknown = false; var refuse = false; var unreadable = false; var n = 0
             func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil && !unreadable ? .absent : .present) }
             func load() -> String? { unreadable ? nil : value }
             func save(_ v: String) -> Bool { if refuse { return false }; value = v; return true }
             func next() -> String { n += 1; return "mark-\(n)" } }
-        func run(_ d: UserDefaults, _ k: Mark, signedIn: Bool = false) -> NewPhone.Outcome {
-            NewPhone.check(d, held: k.held, load: k.load, save: k.save, signedIn: signedIn, newMark: k.next)
+        func run(_ d: UserDefaults, _ k: Mark, session: FreshInstall.Held = .absent) -> NewPhone.Outcome {
+            NewPhone.check(d, held: k.held, load: k.load, save: k.save, session: session, newMark: k.next)
         }
 
         let phone = suite(0), kc = Mark()
@@ -7393,15 +7393,22 @@ do {
         // A moved copy that is still signed in (a leftover sign-in on a phone that had Kosmos): no note, an old one cleared.
         let held = suite(6); held.set("mark-1", forKey: NewPhone.markKey); held.set(true, forKey: NewPhone.noteKey)
         let heldKC = Mark(); heldKC.value = "mark-8"; heldKC.n = 4
-        check(run(held, heldKC, signedIn: true) == .moved && !NewPhone.noteDue(held) && heldKC.value == "mark-5",
+        check(run(held, heldKC, session: .present) == .moved && !NewPhone.noteDue(held) && heldKC.value == "mark-5",
               "a moved copy with a sign-in held at launch is re-marked, and sets or keeps no note")
         let heldCtl = suite(7); heldCtl.set("mark-1", forKey: NewPhone.markKey)
         let heldCtlKC = Mark(); heldCtlKC.value = "mark-8"; heldCtlKC.n = 5
-        check(run(heldCtl, heldCtlKC, signedIn: false) == .moved && NewPhone.noteDue(heldCtl), "CONTROL: the same copy signed out gets the note")
+        check(run(heldCtl, heldCtlKC, session: .absent) == .moved && NewPhone.noteDue(heldCtl), "CONTROL: the same copy signed out gets the note")
         // The same phone, signed in, with a note left from before: the note goes.
         let sameHeld = suite(9); sameHeld.set("mark-1", forKey: NewPhone.markKey); sameHeld.set(true, forKey: NewPhone.noteKey)
         let shKC = Mark(); shKC.value = "mark-1"
-        check(run(sameHeld, shKC, signedIn: true) == .same && !NewPhone.noteDue(sameHeld), "the same phone with a sign-in held clears an old note")
+        check(run(sameHeld, shKC, session: .present) == .same && !NewPhone.noteDue(sameHeld), "the same phone with a sign-in held clears an old note")
+        let sameDoubt = suite(10); sameDoubt.set("mark-1", forKey: NewPhone.markKey); sameDoubt.set(true, forKey: NewPhone.noteKey)
+        check(run(sameDoubt, shKC, session: .unknown) == .same && NewPhone.noteDue(sameDoubt), "a sign-in read that is unclear keeps an old note (a doubt never erases it)")
+        let sameOut = suite(11); sameOut.set("mark-1", forKey: NewPhone.markKey); sameOut.set(true, forKey: NewPhone.noteKey)
+        check(run(sameOut, shKC) == .same && NewPhone.noteDue(sameOut), "CONTROL: the same phone signed out keeps its note")
+        let movedDoubt = suite(12); movedDoubt.set("mark-1", forKey: NewPhone.markKey)
+        let mdKC = Mark(); mdKC.n = 6
+        check(run(movedDoubt, mdKC, session: .unknown) == .moved && !NewPhone.noteDue(movedDoubt), "a moved copy with an unclear sign-in read sets no note")
         // A keychain that says it holds a mark but cannot read it decides nothing.
         let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
         let ur = Mark(); ur.unreadable = true

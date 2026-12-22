@@ -7,9 +7,10 @@ import Security
 // another device through a backup, and it is readable after the first unlock so a
 // launch in the background can still use it.
 //
-// Three items: `live` is the signed-in session, `pendingUnregister` a signed-out one
-// that still owes the coordinator an unregister (see PushRegistrar), and `macSession`
-// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient).
+// Four items: `live` is the signed-in session, `pendingUnregister` a signed-out one
+// that still owes the coordinator an unregister (see PushRegistrar), `macSession`
+// the Mac's session cookie for the native Agents tab (kosmos#6838, BoardClient), and
+// `phoneMark` this phone's mark (NewPhone, kosmos#11662).
 struct SessionKeychain: SessionStore {
     static let live = SessionKeychain(account: "session")
     static let pendingUnregister = SessionKeychain(account: "pending-unregister")
@@ -203,22 +204,22 @@ enum NewPhone {
 
     /// `held` and `load` read the keychain's mark, `save` writes it. Nothing is written while the keychain cannot answer,
     /// and a keychain write that fails leaves UserDefaults as it was, so the next launch decides again.
-    /// `signedIn`: a sign-in is already held at launch, so the sign-in screen is not showing and a note would only
-    /// surface at some later sign-out; none is set then, and an old one is cleared.
+    /// `session`: whether a sign-in is held at launch. Present: the sign-in screen is not showing, so no note is set and an
+    /// old one is cleared. Unknown: no note is set, and an old one is kept (a doubt never erases it).
     static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
-                      signedIn: Bool = false, newMark: () -> String = { UUID().uuidString }) -> Outcome {
+                      session: FreshInstall.Held = .absent, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
         if h == .unknown { return .locked }
         let current = h == .present ? load() : nil
         if h == .present, current == nil { return .locked }   // held but unreadable: decide at the next launch
-        if signedIn { d.removeObject(forKey: noteKey) }
+        if session == .present { d.removeObject(forKey: noteKey) }
         let saved = d.string(forKey: markKey)
         if let saved, current == saved { return .same }
         let mark = newMark()
         guard save(mark) else { return .unsaved }
         d.set(mark, forKey: markKey)
         if saved == nil { return .marked }
-        if !signedIn { d.set(true, forKey: noteKey) }
+        if session == .absent { d.set(true, forKey: noteKey) }
         return .moved
     }
 
@@ -226,7 +227,7 @@ enum NewPhone {
     static func run() {
         let k = SessionKeychain.phoneMark
         let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) },
-                        signedIn: SessionKeychain.live.held() != .absent)   // unclear counts as signed in: never a note on a doubt
+                        session: SessionKeychain.live.held())
         NSLog("[NewPhone] %@", String(describing: got))
     }
 
