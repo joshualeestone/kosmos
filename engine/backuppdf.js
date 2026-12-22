@@ -17,6 +17,8 @@
  */
 const zlib = require('node:zlib');
 const { mask, WITHHELD, UNCHECKED } = require('./secretmask');
+/* kosmos#10787: the plain-text option backupscan uses; readTight already skips the random-run rule, so it needs none. */
+const PLAIN = { plain: true };
 
 const MAX_FILE = 100 * 1024 * 1024;
 const MAX_OBJECTS = 200000;
@@ -477,7 +479,7 @@ function scan(buf, binaryClean, isCompressed, at) {
       return open + close;
     });
     if (t.includes('••••')) no(WHY.unchecked);       // secretmask trusts its own placeholder
-    const m = mask(t);
+    const m = mask(t, PLAIN);   // kosmos#10787: URL paths, slugs and commit ids of words are text, as in backupscan
     if (m.text === WITHHELD || m.text === UNCHECKED) no(WHY.unchecked);
     if (m.fired.length || /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/.test(t)) no(WHY.secret);
   };

@@ -438,3 +438,22 @@ test('#10780 attack 6: a key id split between a bookmark name and its text, or o
   const ok = docx(doc('<w:bookmarkStart w:id="0" w:name="_Ref184722391"/><w:r><w:t>Figure 3</w:t></w:r><w:bookmarkEnd w:id="0"/><w:bookmarkStart w:id="1" w:name="_GoBack"/><w:bookmarkEnd w:id="1"/>'));
   taken(scan('docx', ok), ok);
 });
+
+/* kosmos#10787: a document holding ordinary links is kept, as a text file is (the plain-text option). */
+const PLAIN_TEXT = [
+  'https://github.com/GardenTools/garden-tools-contracts/commit/109778c17c7020618ea4e035efb9f0f9b82d43ca',
+  'https://github.com/GardenTools/garden-tools-contracts/tree/f6fea85717b1a09300c7a783554696a0d6f3df12/contracts',
+  'how-to-plan-a-garden-for-small-spaces-and-tight-budgets-2026-06-29',
+];
+const RANDOM_RUN = 'https://github.com/someone/project/tree/' + 'aZ9kQ2mX7pL4wR8t' + 'Y1uI6oP3sD5fG0hJ';
+test('#10787 an office file with a commit link, a tree link or a long slug is taken (CONTROL: a random run in the same place is refused)', () => {
+  for (const text of PLAIN_TEXT) {
+    for (const [ext, buf] of [['docx', docx(docXml('See ' + text))], ['xlsx', xlsx([text])], ['pptx', pptx(text)], ['odt', odt(text)]]) {
+      taken(bs.scanFile('a/notes.' + ext, buf), buf);
+    }
+  }
+  for (const [ext, buf] of [['docx', docx(docXml('See ' + RANDOM_RUN))], ['xlsx', xlsx([RANDOM_RUN])], ['pptx', pptx(RANDOM_RUN)], ['odt', odt(RANDOM_RUN)]]) {
+    refused(bs.scanFile('a/notes.' + ext, buf), bo.WHY.secret);
+  }
+  refused(bs.scanFile('a/notes.docx', docx(docXml('See ' + PLAIN_TEXT[0] + ' ' + KEY))), bo.WHY.secret);   // a named key still refuses
+});
