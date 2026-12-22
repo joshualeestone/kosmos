@@ -1312,8 +1312,7 @@ function isPlainPath(run) {
        without u), or Capitalized words
        run together (GardenTools), or a word with a number of up to 3 digits after it (erc20);
      a mark, fewer than its words (or as many beside a full first date, as one acronym and one number with a unit
-       such as PCH and 500mi), and
-       at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
+       from UNIT_MARK, like PCH and 500mi), and at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
        letters (as, ai) or a capital with one (St, Dr), three lowercase letters standing alone between slashes (pmc), an acronym of 2 to 5 capitals (PDF), one or two letters with a number of up to 4 digits (r03,
        hb1234), capitals with a number (PMC1234567), or a number with a unit of up to 3 letters (500mi); a mark's digits
        count toward the cap, and a run holds at most one mark with 3 or more digits, none beside

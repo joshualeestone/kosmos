@@ -13,7 +13,7 @@ Without the date the run is not flagged at all (digits in one place only), so th
 1. Read the first YYYY-MM-DD between `-`, `_` or `/` (or at the run's ends) as one date, as the slash date already is.
    This gives back the 4 digits MM and DD used to count toward the 8-digit cap, for any run with such a date: a
    second, separate loosening, the same one the slash date and isPlainPath already make. Only the first dash date
-   merges; a second one still counts its digits. A merged date is never taken as the one commit id after
+   merges. A merged date is never taken as the one commit id after
    tree/commit/blob (it would use up that allowance and leave the real commit id after it refused).
 2. Beside a full first date (8 or more digits: year, month, day), marks may equal words only as ONE acronym of 2 to 5
    capitals (PCH) and ONE number with a unit from a fixed list (500mi; UNIT_MARK). Otherwise marks must stay fewer
@@ -29,8 +29,8 @@ Without the date the run is not flagged at all (digits in one place only), so th
   the backup.
 
 ## Weakest premise
-That a run laid out exactly as acronym, number with a unit, two words and a full date is not a key. Measured with one
-seed, 5000 runs of `<a>-<b>-Big-Opportunities-2026-06-29`, counting only runs the non-plain rule flags (passing on
+That a run laid out exactly as acronym, number with a unit, two words and a full date is not a key. Measured with an LCG
+seeded 777, 5000 runs of `<a>-<b>-Big-Opportunities-2026-06-29`, counting only runs the non-plain rule flags (passing on
 main / passing on this branch, of the flagged):
 - 12 mixed-case letters, twice: 5 / 5 of 5000
 - 5 capitals, twice: 0 / 0 of 2279
@@ -39,13 +39,15 @@ main / passing on this branch, of the flagged):
 - 4 letters-or-digits, twice: 174 / 175 of 4955
 - 3 letters-or-digits, twice: 310 / 314 of 4921
 - 5 capitals and a number with a listed unit: 0 / 5000 of 5000. This is the shape the change admits on purpose (the
-  title's own). At most about 40 bits (5 capitals, 4 digits, one of 29 units), and only in that exact layout.
+  title's own): at most about 40 bits (5 capitals, 4 digits, one of UNIT_MARK's units). Order and separator do not
+  matter, and a compact date or timestamp counts as the full date (tests pin three such cases).
 Named key rules run first; callers without plain are unchanged.
 
 ## Known limits
 - Only the FIRST date decides: `2026-PCH-500mi-Big-Opportunities-2026-06-29` stays refused (a year comes first).
 - A date with a time (`2026-06-29T1025`) is not merged, so such a title still fires.
 - Two units (`500mi-640km`) or two acronyms beside two words stay refused, even when ordinary.
+- Merging a dash date leaves fewer pieces, so a slug of two words and a dash date alone falls under the 4-piece floor.
 - The date check is isDate's: month 01 to 12, day 01 to 31, so 2026-02-31 is accepted as a date.
 
 ## Tests

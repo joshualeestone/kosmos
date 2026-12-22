@@ -17,6 +17,10 @@ test('#10787 slice 3: a dated title of two marks and two words is plain (CONTROL
     'PCH-500mi-Big-Opportunities-20260629',
     '2026-06-29-PCH-500mi-Big-Opportunities',
     'PCH_500mi_Big_Opportunities_2026-06-29',
+    'Garden/Tools/2026-06-29/PCH-500mi',                   // the dash date between slashes
+    // The admitted shape in any order, with / or a compact timestamp (the residual the plan states):
+    'Opportunities-QX-1m-Big-2026-06-29',
+    'Big/XKQZP/Opportunities/99mi/20260629T235959Z',
   ]) {
     assert.deepEqual(kinds(t, PLAIN), [], t);
     assert.ok(kinds(t).includes('long_token'), 'CONTROL, non-plain rule: ' + t);
