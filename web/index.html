@@ -15163,7 +15163,7 @@ window.kosmosMeasureScrollbarWidth();
     <div class="pj-replying" id="d-reply" hidden></div>
     <p class="vh" id="d-reply-say" role="status" aria-live="polite"></p>
     <!-- kosmos#11651: Talk mode's bar: what it is doing, and its buttons. No live region (the countdown must not be spoken into the microphone). -->
-    <div class="hfbar" id="d-hfbar" hidden><span class="hfline" id="d-hfline"></span><button class="linkish" id="d-hfcancel" type="button" hidden>Cancel</button><button class="linkish" id="d-hfsend" type="button" hidden>Send</button><button class="linkish" id="d-hfstop" type="button" hidden>Stop</button><button class="linkish" id="d-hftalk" type="button" hidden>Talk</button><button class="linkish" id="d-hfend" type="button" hidden>End</button></div>
+    <div class="hfbar" id="d-hfbar" hidden><span class="hfline" id="d-hfline"></span><button class="linkish" id="d-hfcancel" type="button" hidden>Cancel</button><button class="linkish" id="d-hfsend" type="button" hidden>Send</button><button class="linkish" id="d-hfstop" type="button" hidden>Stop</button><button class="linkish" id="d-hftalk" type="button" hidden>Talk</button><button class="linkish" id="d-hfprog" type="button" hidden>How is it going?</button><button class="linkish" id="d-hfend" type="button" hidden>End</button></div>
     <p class="vh" id="d-hfsay" role="status" aria-live="polite"></p>
     <div class="dmbar composerbox">
       <button class="attachbtn" id="d-attach" type="button" aria-label="Add a file to this conversation" title="Add a file"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -95005,7 +95005,7 @@ const HF_COUNT = 2;
 const HF_QUIET_RESTARTS = 6;
 const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
   beforeAsk: 'listening', lastSent: '', timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0,
-  micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, verdictAt: 0, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
+  micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, verdictAt: 0, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0, progNote: '', progNoteEnds: 0, progSeq: 0, progReading: false };
 /* PURE: words said since the microphone opened (a draft already in the box never starts a send by itself). */
 function hfAdded(box, start) {
   const now = String(box || '').trim();
@@ -95042,7 +95042,7 @@ function hfPermissionLine(agent, said) {
   return agent + ' is asking permission.' + (said ? ' ' + said : '') + ' Answer with a click on the screen.';
 }
 /* PURE: the bar's words. */
-function hfBarLine(phase, agent, left, kept) {
+function hfBarLine(phase, agent, left, kept, prog) {
   if (kept && phase === 'notsent') return 'Not sent. It is kept above with Try again. Press Cancel to talk again.';
   if (kept && phase === 'unsure') return 'This may not have reached ' + agent + '. It is kept above. Press Cancel to talk again.';
   switch (phase) {
@@ -95050,14 +95050,29 @@ function hfBarLine(phase, agent, left, kept) {
     case 'counting': return 'Sending in ' + left;
     case 'sending': return 'Sending…';
     case 'waiting': return 'Sent. Waiting for ' + agent + '.';
-    case 'reading': return 'Reading ' + agent + '’s reply';
+    case 'reading': return prog ? 'Reading how ' + agent + ' is doing' : 'Reading ' + agent + '’s reply';
     case 'ask': return agent + ' is asking permission. Answer it above.';
     case 'notsent': return 'Not sent. Check the words, then try again or cancel.';
     case 'unsure': return 'It may not have arrived. Check the conversation before sending it again.';
     case 'confirm': return 'Ready. Press Send: a file or a reply is attached, so this is not sent by itself.';
     case 'typing': return 'You are typing. Send it yourself, or press Talk to talk again.';
+    case 'progress': return 'Asking how ' + agent + ' is doing…';
     default: return '';
   }
+}
+/* kosmos#11727 (#11642 slice 2, step 2): "How is it going?" while the agent works. PURE: shown only while the agent is
+   working and it is the person's turn (listening, waiting, typing), never over a reading, a countdown or a card. */
+function hfProgressShown(phase, working, speaking) {
+  return !!working && !speaking && (phase === 'listening' || phase === 'waiting' || phase === 'typing');
+}
+/* PURE: the sentence to speak out of GET /api/agent/:name/progress's body, or '' when it gave none. */
+function hfProgressSentence(body) {
+  return body && body.ok === true && typeof body.sentence === 'string' ? body.sentence.trim() : '';
+}
+/* The board says this agent is working now (#d-busy, which paintBusy keeps). */
+function hfAgentWorking() {
+  const b = document.getElementById('d-busy');
+  return !!(b && !b.hidden && b.dataset && b.dataset.state === 'working');
 }
 function hfOn() { return HF.phase !== 'off'; }
 function hfMic() { return document.getElementById('d-mic'); }
@@ -95079,7 +95094,7 @@ function hfPaint(left) {
   const bar = document.getElementById('d-hfbar');
   if (!bar) return;
   if (!hfOn() && HF.note && viewKey() !== HF.where) HF.note = '';   // review 5: an end note belongs to its conversation, once
-  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left, HF.kept) : (HF.note && viewKey() === HF.where ? HF.note : '');
+  const line = hfOn() ? ((HF.progNote && HF.phase !== 'progress' && HF.phase !== 'reading') ? HF.progNote : hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left, HF.kept, HF.progReading)) : (HF.note && viewKey() === HF.where ? HF.note : '');
   bar.hidden = !line;
   const t = document.getElementById('d-hfline');
   if (t) t.textContent = line;
@@ -95093,6 +95108,7 @@ function hfPaint(left) {
   if (send) send.textContent = HF.phase === 'notsent' ? 'Try again' : 'Send';
   show('d-hfstop', HF.speaking);
   show('d-hftalk', (HF.phase === 'waiting' && !hfSending()) || HF.phase === 'typing');
+  show('d-hfprog', hfOn() && hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking));
   show('d-hfend', hfOn());
 }
 function hfSet(phase, left) { HF.phase = phase; hfPaint(left); }
@@ -95163,6 +95179,7 @@ function hfStart() {
   HF.read = new Set(hfRows().map((r) => r.mid));
   HF.asked = new Set();
   HF.waitingOn = ''; HF.quietEnds = 0; HF.seq += 1; HF.lastSent = ''; HF.manual = false; HF.micGoneAt = 0; HF.typed = false;
+  HF.progNote = ''; HF.progSeq += 1;   // #11727: an ask from an earlier Talk says nothing in this one
   hfAnnounce('');
   HF.phase = 'listening';
   HF.startBox = (hfBox() && hfBox().value) || '';
@@ -95211,6 +95228,9 @@ function hfListen(rebase) {
 }
 function hfTick() {
   if (!hfOn()) return;
+  if (HF.progNote && Date.now() > HF.progNoteEnds) { HF.progNote = ''; hfPaint(); }
+  const pb = document.getElementById('d-hfprog');   // #11727: the agent started or stopped working between draws
+  if (pb && pb.hidden === hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking)) hfPaint();
   if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
   const box = hfBox();
   const val = (box && box.value) || '';
@@ -95377,13 +95397,14 @@ function hfFollow(root) {
   } else next.skip.forEach((m) => HF.read.add(m));
 }
 /* Reads with an on-device voice; only the newest reading's end moves Talk on (a seq, as convSpeak keeps). */
-function hfSpeak(text, phase) {
+function hfSpeak(text, phase, prog) {
   if (VOICE.btn) voiceCancel();   // the microphone closes first, so the voice is never typed into the box
   hfStopVoice();
   if (SPEAK.btn) speakStop();
   try { window.speechSynthesis.cancel(); } catch { /* nothing playing */ }   // review 3: Conversation mode may have read it already
   const voice = speakVoice();
   HF.phase = phase;
+  HF.progReading = prog === true;   // #11727: the bar names what is read
   if (!voice || !text) { hfPaint(); hfFinished(HF.seq); return; }
   const mine = ++HF.seq;
   HF.speaking = true;
@@ -95500,7 +95521,7 @@ try {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && hfComposerSend()) { e.stopImmediatePropagation(); e.preventDefault(); }   // review 5: the page sends on any Enter without Shift
   }, true);
   document.addEventListener('click', (e) => {
-    const t = e.target && e.target.closest && e.target.closest('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfend');
+    const t = e.target && e.target.closest && e.target.closest('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfprog, #d-hfend');
     if (!t) return;
     e.preventDefault();
     if (t.id === 'd-hf') { if (hfOn()) hfEnd(); else hfStart(); }
@@ -95508,6 +95529,7 @@ try {
     else if (t.id === 'd-hfsend') { if (HF.phase === 'counting' || HF.phase === 'notsent' || HF.phase === 'confirm') hfGo(true); }
     else if (t.id === 'd-hfstop') hfStopReading();
     else if (t.id === 'd-hftalk') { if ((HF.phase === 'waiting' && !hfSending()) || HF.phase === 'typing') { HF.typed = false; hfListen(true); } }
+    else if (t.id === 'd-hfprog') hfProgress();
     else if (t.id === 'd-hfend') hfEnd();
     hfFocusBack(t);
   });
@@ -95532,6 +95554,39 @@ function hfComposerSend() {
   return true;
 }
 /* A bar button that hid itself on the press hands focus to End (or the Talk button), never to the page. */
+/* kosmos#11727: ask the Mac how the agent is doing and speak the one sentence. It only READS: nothing is sent to the
+   agent (the route refuses an agent's token and sends nothing). The microphone closes first, so the sentence is never
+   typed into the box; when the reading ends Talk goes back to the turn it was on, as a message read on request does. */
+function hfProgress() {
+  if (!hfOn() || !hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking) || !CURRENT) return;
+  const name = CURRENT.sessionName || CURRENT.name;
+  if (!name) return;
+  HF.afterManual = HF.phase === 'waiting' || HF.phase === 'typing' ? HF.phase : 'listening';
+  if (VOICE.btn === hfMic()) voiceCancel();
+  HF.heardAt = 0; HF.progNote = '';
+  const mine = ++HF.progSeq;
+  const where = HF.where;
+  hfSet('progress');
+  const back = (note) => {
+    if (note) { HF.progNote = note; HF.progNoteEnds = Date.now() + 6000; }
+    const was = HF.afterManual;
+    if (was === 'waiting' || was === 'typing') { hfSet(was); if (was === 'waiting') hfFollow(); return; }
+    HF.phase = 'listening'; hfFollow();
+    if (HF.phase === 'listening') hfResume(false);
+    hfPaint();
+  };
+  fetch('/api/agent/' + encodeURIComponent(name) + '/progress', { cache: 'no-store' })
+    .then((res) => res.json().catch(() => null))
+    .then((body) => {
+      /* Talk ended, another ask started, or the person left this conversation while it was on its way: say nothing. */
+      if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where) return;
+      const said = hfProgressSentence(body);
+      if (!said) { back('Could not find out how ' + HF.agent + ' is doing just now.'); return; }
+      HF.manual = true;
+      hfSpeak(said, 'reading', true);
+    })
+    .catch(() => { if (mine === HF.progSeq && HF.phase === 'progress' && HF.where === where) back('Could not find out how ' + HF.agent + ' is doing just now.'); });
+}
 function hfFocusBack(t) {
   if (!t || !t.hidden) return;
   const to = hfOn() ? document.getElementById('d-hfend') : document.getElementById('d-hf');
