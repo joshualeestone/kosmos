@@ -5,10 +5,10 @@
 - On the first launch of a copy restored onto another phone (or onto an erased phone from an unencrypted computer
   backup; an encrypted or iCloud backup onto the same phone brings its sign-ins back, so nothing shows), the sign-in screen's
   email step carries one line saying why the person is signed out and what to do: sign in again, then connect to their
-  computer again. It stays until a sign-in succeeds on this phone, then never shows again.
+  computer again. It stays until Kosmos+ issues a session on this phone, then never shows again.
 - A first install, a reinstall, and an ordinary update on the same phone never show it.
 - A locked phone at launch changes nothing and shows nothing.
-- The decision is covered by logic tests with controls (same phone, first time, reinstall, locked, a keychain write
+- The decision (NewPhone.check, NewPhone.shows) is covered by logic tests with controls (same phone, first time, reinstall, locked, a keychain write
   that fails), and a UI test shows the line on the sign-in screen through a DEBUG sample.
 
 ## How the app tells a moved copy
@@ -28,7 +28,8 @@ and the same value in UserDefaults. At launch, after FreshInstall.run():
 - a sign-in already held at launch (a moved copy onto a phone whose old sign-in survived) sets no note and clears an
   old one, so a sign-out weeks later does not show it.
 
-The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls, and the sign-in screen
+The note clears when a session is issued on the sign-in screen (NewPhone.sessionIssued) and in FreshInstall.signedIn(),
+and the sign-in screen
 reads it again when it starts over (a sign-out in the same run). Decided: a session issued by Kosmos+ on this phone
 answers the note, even if the computer then says no: the person has signed in here, and the next step's own words say
 what is wrong.

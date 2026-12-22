@@ -49,7 +49,10 @@ final class SignInModel: ObservableObject {
     private var passkeysGen = 0
     /// The session Kosmos+ issued, once: ContentView hands it to the app (the web bridge's own path).
     @Published private(set) var issued: String? {
-        didSet { newPhone = NewPhone.shows(issued: issued) }   // kosmos#11662
+        didSet {   // kosmos#11662
+            if issued != nil { NewPhone.sessionIssued() }
+            newPhone = NewPhone.shows(issued: issued)
+        }
     }
     /// kosmos#9111: the Mac the shown code came from, once its gate answered (an account can have more than one Mac).
     @Published private(set) var gateMac: String?

@@ -7349,7 +7349,7 @@ do {
     // kosmos#11662: a copy restored onto another phone says why it is signed out; a first install, a reinstall, an update
     // on the same phone, a locked phone and a failed keychain write do not.
     do {
-        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"].map { "kosmos-logic-11662" + $0 }
+        let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"].map { "kosmos-logic-11662" + $0 }
         func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
         final class Mark { var value: String?; var unknown = false; var refuse = false; var unreadable = false; var n = 0
             func held() -> FreshInstall.Held { unknown ? .unknown : (value == nil && !unreadable ? .absent : .present) }
@@ -7412,12 +7412,13 @@ do {
               "a moved copy with an unclear sign-in read writes nothing, so the next launch decides")
         check(run(movedDoubt, mdKC) == .moved && NewPhone.noteDue(movedDoubt), "CONTROL: the next launch, sign-in read clear, finds the move and sets the note")
         // What the sign-in screen shows.
-        // The order the app takes: signed out, the note shows; a session issued here signs in (FreshInstall.signedIn), and
-        // the note is gone, also once that session is dropped.
-        check(NewPhone.shows(issued: nil, movedDoubt), "a moved copy, signed out: the note shows")
-        FreshInstall.signedIn(movedDoubt)
-        check(!NewPhone.shows(issued: "s", movedDoubt) && !NewPhone.shows(issued: nil, movedDoubt), "after a session is issued here, the note is gone, dropped or not")
-        check(!NewPhone.shows(issued: nil, sameHeld), "CONTROL: no note due, nothing shows")
+        // The sign-in screen: the note shows while due; a session issued there answers it, dropped or not.
+        let screen = suite(13); screen.set(true, forKey: NewPhone.noteKey)
+        check(NewPhone.shows(issued: nil, screen), "a note due, signed out: it shows")
+        NewPhone.sessionIssued(screen)
+        check(!NewPhone.shows(issued: "s", screen) && !NewPhone.shows(issued: nil, screen), "after a session is issued, the note is gone, dropped or not")
+        let none = suite(14)
+        check(!NewPhone.shows(issued: nil, none), "CONTROL: no note due, nothing shows")
         // A keychain that says it holds a mark but cannot read it decides nothing.
         let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
         let ur = Mark(); ur.unreadable = true
