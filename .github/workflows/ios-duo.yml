@@ -10,7 +10,7 @@ name: ios-duo
 
 # Hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018), so like ios.yml's UI jobs (kosmos#9889)
 # this runs only on a pull request of this repo's own code that carries the label ui-ready, and putting the label on
-# starts it. The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere
+# starts it (when a person or an app puts it on: a label put on with the workflow token starts nothing). The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere
 # that breaks it is seen on the next ready pull request touching one of them.
 on:
   pull_request:
@@ -28,8 +28,10 @@ on:
 permissions:
   contents: read
 
+# Concurrency applies before the job's `if:`, so a run started by some other label (its job skipped) gets a group of its
+# own; sharing the pull request's group, it would cancel a real run in flight.
 concurrency:
-  group: ios-duo-${{ github.ref }}
+  group: ios-duo-${{ github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ui-ready') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
