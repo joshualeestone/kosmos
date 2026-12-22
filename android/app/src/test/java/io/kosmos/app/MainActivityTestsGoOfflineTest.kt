@@ -9,14 +9,14 @@ import java.io.File
 /**
  * kosmos#11726: every test file that starts MainActivity (it names `MainActivity::class` or `<MainActivity>` and calls
  * buildActivity, setupActivity, launchActivity, ActivityScenario or createAndroidComposeRule), or draws
- * NativeSignInScreen or BoardApp, registers SignInOfflineRule with @get:Rule or @Rule on a line that is not a comment. A file that only creates
- * the activity is asked for the rule too: a cheap rule beats a check that has to know which lifecycle steps compose. Runs
- * from the app module (Gradle's working directory for unit tests).
+ * NativeSignInScreen or BoardApp, registers SignInOfflineRule with `@get:Rule` or `@JvmField @Rule` on a line that is
+ * not a comment. A file that only creates the activity is asked for the rule too: a cheap rule beats a check that has
+ * to know which lifecycle steps compose. Runs from the app module (Gradle's working directory for unit tests).
  */
 class MainActivityTestsGoOfflineTest {
     private val names = Regex("""MainActivity::class|<\s*MainActivity\s*>""")
     private val launches = Regex("""\b(buildActivity|setupActivity|launchActivity)\b|\bActivityScenario\b|\bcreateAndroidComposeRule\b""")
-    private val registered = Regex("""@(get:)?Rule\s+val\s+\w+\s*=\s*SignInOfflineRule\(\)""")
+    private val registered = Regex("""(@get:Rule|@JvmField\s+@Rule)\s+val\s+\w+\s*=\s*SignInOfflineRule\(\)""")
 
     private fun code(text: String) = text.lines()
         .filterNot { it.trimStart().let { l -> l.startsWith("//") || l.startsWith("/*") || l.startsWith("*") } }.joinToString("\n")
@@ -31,6 +31,8 @@ class MainActivityTestsGoOfflineTest {
         assertFalse("a commented rule is not registered", registered.containsMatchIn(code("    // @get:Rule val x = SignInOfflineRule()")))
         assertFalse("a rule in a KDoc is not registered", registered.containsMatchIn(code("     * @get:Rule val x = SignInOfflineRule()")))
         assertTrue("a registered rule is", registered.containsMatchIn(code("    @get:Rule val offline = SignInOfflineRule()")))
+        assertTrue("so is a @JvmField one", registered.containsMatchIn(code("    @JvmField @Rule val offline = SignInOfflineRule()")))
+        assertFalse("a bare @Rule on a property never runs", registered.containsMatchIn(code("    @Rule val offline = SignInOfflineRule()")))
     }
 
     @Test fun everyTestThatStartsTheAppRegistersTheRule() {
