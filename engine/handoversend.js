@@ -117,6 +117,8 @@ const MAX_INDEX = 200000;
    objects after some days, and an object near that age could pass the HEAD check and be gone before the successor
    reads it. Well under the shortest lifecycle in use (7 days, the drill bucket). */
 const INDEX_MAX_MS = 24 * 60 * 60 * 1000;
+/* MAX_INDEX entries at well under 256 bytes each: a bigger file is not read (or parsed) at all. */
+const MAX_INDEX_BYTES = MAX_INDEX * 256;
 function indexFile(id, root) { return sendFile(id, root).replace(/\.json$/, '.index.json'); }
 /* The part's index, or null. One that is not this part's, this company's or this member key's, too old, or malformed
    is removed as it is read: no later try can use it. */
@@ -125,7 +127,7 @@ function readIndex(id, root, key, org, memberKeyId, now) {
   try {
     // Read only a plain file, and (off Windows) one nobody but its owner can read, as saveIndex writes it.
     const st = fs.lstatSync(indexFile(id, root));
-    if (!st.isFile() || (process.platform !== 'win32' && (st.mode & 0o077) !== 0)) { dropIndex(id, root); return null; }
+    if (!st.isFile() || st.size > MAX_INDEX_BYTES || (process.platform !== 'win32' && (st.mode & 0o077) !== 0)) { dropIndex(id, root); return null; }
     j = JSON.parse(fs.readFileSync(indexFile(id, root), 'utf8'));
   } catch (e) { if (!(e && e.code === 'ENOENT')) dropIndex(id, root); return null; }
   const idx = (() => {
@@ -156,9 +158,9 @@ function saveIndex(id, root, rec) {
 }
 function dropIndex(id, root) { try { fs.rmSync(indexFile(id, root), { force: true }); } catch { /* left for the sweeps */ } }
 /* After a failed try: the index for the next one, what it held plus what this try stored, under the bucket that holds
-   them. Dropped when the snapshot could not use it (staleIndex), or when this try's manifest grant was answered (the
-   record is `packed`: no later try can add to that pack, and the kept manifest is what is sent again). Kept as it was
-   when nothing was packed (p failed before the snapshot). */
+   them. Dropped when the snapshot could not use it (staleIndex), or when this try reached its manifest grant, answered
+   or not (the kept manifest is what is sent again, and no later try may add to a pack the coordinator may hold as
+   packed). Kept as it was when nothing was packed (p failed before the snapshot). */
 function keepIndex(id, root, key, org, p, r, now) {
   if (!p || !p.ok || !p.input || !r) return;
   // A try that reached the manifest (answered or not) is sent again from its kept manifest, never repacked: the index
@@ -178,9 +180,10 @@ function keepIndex(id, root, key, org, p, r, now) {
    only); each is a whole HEAD request, read by its status and Content-Length, never a range request (a range answers
    206 for a name that does not exist). 200 with the sealed size: kept. 404: gone, so dropped from the index and
    uploaded again. Anything else packs this try whole, so a cleared store costs a re-upload, never a pack the successor
-   cannot open: another length says the index is wrong ({ drop: true }: it is removed); no route on an older Kosmos+,
-   a refusal, a 403, a 5xx, no answer, or the whole check over HAVE_TOTAL_MS may pass at the next try ({ drop: false }:
-   the file stays, and the next try checks again). The links' hosts are the coordinator's to name, as every grant's
+   cannot open: another length says the index is wrong ({ drop: true }: it is removed, the try packs whole); no route
+   on an older Kosmos+, a refusal, a 403, a 5xx, no answer, or the check past HAVE_TOTAL_MS (checked before each request,
+   so a slow coordinator call can run past it by its own timeout) stops the check ({ kept, partial }): the try uses only
+   what was confirmed, the file stays, and the next try checks again. The links' hosts are the coordinator's to name, as every grant's
    are: the pack's own uploads already go where it says. */
 const HAVE_ROUTE = '/v1/mac/org/handover/have';
 const HAVE_BATCH = 100;
@@ -197,17 +200,19 @@ async function stillStored(id, index, mac, fetchFn, clock) {
   const until = t() + HAVE_TOTAL_MS;
   const kept = new Map();
   const all = [...index];
-  const unclear = { drop: false };
+  // Stopping early keeps what was already confirmed, object by object: the rest is uploaded again under the same
+  // naming key, so a pack too big to check in HAVE_TOTAL_MS still reuses what was seen.
+  const unclear = () => ({ kept, partial: true });
   for (let i = 0; i < all.length; i += HAVE_BATCH) {
-    if (t() >= until) return unclear;
+    if (t() >= until) return unclear();
     const batch = all.slice(i, i + HAVE_BATCH);
     let r;
-    try { r = await mac('POST', HAVE_ROUTE, { id, keys: batch.map(([, e]) => e.key) }); } catch { return unclear; }
+    try { r = await mac('POST', HAVE_ROUTE, { id, keys: batch.map(([, e]) => e.key) }); } catch { return unclear(); }
     const heads = r && r.ok && r.data && Array.isArray(r.data.heads) ? r.data.heads : null;
-    if (!heads || heads.length !== batch.length) return unclear;
+    if (!heads || heads.length !== batch.length) return unclear();
     for (let j = 0; j < batch.length; j++) {
       const h = heads[j];
-      if (!h || h.key !== batch[j][1].key || typeof h.url !== 'string' || !headUrlOk(h.url)) return unclear;
+      if (!h || h.key !== batch[j][1].key || typeof h.url !== 'string' || !headUrlOk(h.url)) return unclear();
     }
     // HAVE_AT_ONCE HEADs at a time; each answers 'kept', 'gone', 'drop' (another length) or 'unclear'.
     const one = async (j) => {
@@ -224,8 +229,8 @@ async function stillStored(id, index, mac, fetchFn, clock) {
     for (let j = 0; j < batch.length; j += HAVE_AT_ONCE) {
       const got = await Promise.all(batch.slice(j, j + HAVE_AT_ONCE).map((_, k) => one(j + k)));
       if (got.includes('drop')) return { drop: true };
-      if (got.includes('unclear')) return unclear;
       got.forEach((g, k) => { if (g === 'kept') kept.set(batch[j + k][0], batch[j + k][1]); });
+      if (got.includes('unclear')) return unclear();
     }
   }
   return { kept };
@@ -620,7 +625,8 @@ async function tick(state, deps) {
       if (f) { state.failed.delete(part.id); state.staleIndex.delete(part.id); state.attempts.delete(part.id); state.soft.delete(part.id); state.tieSoft.delete(part.id); state.spent.delete(part.id); dropSend(part.id, d.root); }
       if (state.packed.has(part.id)) continue;   // packed in this run; the record moves on its own
       if ((state.retryAt.get(part.id) || 0) > now) continue;
-      // An index the snapshot found stale is not offered again this run, even if its file could not be removed.
+      // After the snapshot found an index stale, none is offered to this part again in this run (even a newer one, or
+      // a file that could not be removed); a restart clears it. Only the saving is lost.
       const p = await packInput(part, org, d, key, !state.staleIndex.has(part.id));
       // The key checked out (checkSeal), so the run of its waits (an enrolment, escrowd) is over, whatever the steps
       // after it then say. Those waits have their own count (tieSoft, kept on disk): the network or quota run (soft) is

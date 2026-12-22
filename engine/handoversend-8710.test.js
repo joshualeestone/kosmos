@@ -365,7 +365,8 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['both present: both stay', {}, (i) => assert.equal(i.index.size, 2)],
     ['all gone: no index, the same naming key', { gone: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
     ['b has another length: no index at all, and the index is wrong', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), 'dropped'],
-    ['b answers 403 (a store that cannot say "missing"): no index this try', { forbid: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['b answers 403 (a store that cannot say "missing"): only a, which was confirmed, is reused', { forbid: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)]), 'kept'],
+    ['both answer 403: no index this try', { forbid: ['a', 'b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
     ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
   ];
   for (const [why, store, check, dropped] of cases) {
@@ -398,7 +399,7 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
   }
 });
 
-test('kosmos#8738: the HEAD check stops at its time limit and packs whole, keeping the index; a readable-by-others index is never used', async () => {
+test('kosmos#8738: the HEAD check stops at its time limit and reuses only what it confirmed, keeping the index; a readable-by-others index is never used', async () => {
   const snap = require('./backupsnapshot');
   const w = world();
   try {
@@ -420,7 +421,9 @@ test('kosmos#8738: the HEAD check stops at its time limit and packs whole, keepi
     clock += hs.RETRY_MS + 1;
     answer = () => ({ ok: false, because: 'HTTP 503' });
     await hs.tick(st, d);
-    assert.equal(inputs[1].index, undefined, 'over the limit: packed whole');
+    // Each HEAD moves the check's clock a minute as it starts: the first two start inside the two-minute limit and are
+    // confirmed; the third starts at it and the check stops. The other 18 are uploaded again.
+    assert.equal(inputs[1].index.size, 2, 'over the limit: only what was confirmed is reused');
     assert.ok(headsAsked <= 16, `stopped asking at the limit (${headsAsked} HEADs)`);
     assert.equal(fs.existsSync(file), true, 'the index stays for a later check');
     // CONTROL: a quick store answers every HEAD, and the index is used.
