@@ -687,6 +687,7 @@ function latestOf(rows, cut) {
   let runAt = null;
   let parsed = 0;
   let runFromFirst = false;   // the run began at the first line read: when the tail is cut, its start is unknown
+  let runLines = 0;   // kosmos#11722: lines read in the trailing run, so a refreshed block can say when it was last confirmed
   /* kosmos#9011: the wait the agent raised itself (needs_you or blocked, by:'agent'), and once a later line has ended
      it, what ended it, so the card can say so instead of the wait vanishing. The hook's automatic idle, working and
      needs_you are refused over such a wait (record()), so they never appear after it; an automatic `blocked` (a
@@ -745,7 +746,8 @@ function latestOf(rows, cut) {
       const key = row.state + '\u0000' + (typeof row.because === 'string' ? row.because : '') + '\u0000' + (project || '')
         + '\u0000' + (row.state === 'needs_you' && row.held === true ? 'held' : '')
         + '\u0000' + (row.state === 'blocked' && row.by !== 'auto' && typeof row.on === 'string' ? row.on : '');
-      if (key !== runKey) { runKey = key; runAt = typeof row.at === 'string' ? row.at : null; runFromFirst = parsed === 0; }
+      if (key !== runKey) { runKey = key; runAt = typeof row.at === 'string' ? row.at : null; runFromFirst = parsed === 0; runLines = 0; }
+      runLines += 1;
       parsed += 1;
     }
   }
@@ -770,6 +772,12 @@ function latestOf(rows, cut) {
     // Not known (null) rather than too recent: a run that begins at the first line of a CUT tail began earlier (Mona Lisa).
     askedAt: WAITING_ON_A_PERSON.includes(latest.state) && runAt && Number.isFinite(Date.parse(runAt))
       && !(cut && runFromFirst) ? runAt : null,
+    /* kosmos#11722: when the agent last re-reported the same block, as a task hold's "last confirmed": the latest line's
+       time once the run holds two lines or more (the agent's own `blocked` only; Kosmos's automatic block is not a
+       check anyone made). Null for a block reported once, so a wait nobody re-checked shows no confirmation. It never
+       moves askedAt: the over-a-day reminder still counts from the run's start (#11383). */
+    confirmedAt: latest.state === 'blocked' && latest.by === 'agent' && runLines >= 2 && typeof latest.at === 'string'
+      && Number.isFinite(Date.parse(latest.at)) ? latest.at : null,
     /* Null for a pane-derived report, which is most of them: the pane arm has
        no notion of a run. Null means "not known", never "only one run". */
     instance: latest.instance || null,

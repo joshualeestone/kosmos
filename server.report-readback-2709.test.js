@@ -204,3 +204,27 @@ test('#4612: an idle or working report\'s turn answer ({ text, startedAt }) goes
     } finally { sendertoken.revoke(WHO); }
   });
 });
+
+test('kosmos#11722: the same block reported again reads back "Last confirmed"; reported once it reads "Set"', async () => {
+  boardAuthState.on = false;
+  await withLeo(async () => {
+    const tok = sendertoken.mint(WHO).token;
+    const h = { 'x-kosmos-agent-token': tok };
+    const body = { state: 'blocked', on: 'the release gate' };
+    try {
+      assert.equal((await post('/api/report', { headers: h, body })).json.recorded, true);
+      const once = await get('/api/report?as=text', { headers: h });
+      assert.match(once.text, / Set /, 'a block reported once says when it was set: ' + once.text);
+      assert.doesNotMatch(once.text, /Last confirmed/, 'nothing was confirmed yet: ' + once.text);
+      assert.equal((await get('/api/report', { headers: h })).json.report.confirmedAt, null);
+
+      assert.equal((await post('/api/report', { headers: h, body })).json.recorded, true);
+      const jr = await get('/api/report', { headers: h });
+      assert.equal(typeof jr.json.report.confirmedAt, 'string', 'the JSON arm carries the confirmation: ' + jr.text);
+      assert.equal(jr.json.report.confirmedAt, jr.json.report.at, 'confirmed at the latest report');
+      const tr = await get('/api/report?as=text', { headers: h });
+      assert.match(tr.text, / Last confirmed /, 'the refresh is not said: ' + tr.text);
+      assert.doesNotMatch(tr.text, / Set /, 'one time, said once: ' + tr.text);
+    } finally { sendertoken.revoke(WHO); }
+  });
+});

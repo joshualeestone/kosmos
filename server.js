@@ -24266,7 +24266,10 @@ const server = http.createServer(async (req, res) => {
           if (rep.until) detail.push('until ' + rep.until);
           if (rep.held === true) detail.push('held until the person is back');   // #7915
           line = 'You are currently: ' + rep.state + (detail.length ? ' (' + detail.join(', ') + ')' : '') + '.';
-          if (rep.at) line += ' Set ' + (localstamp.stampWords(rep.at) || rep.at) + '.';
+          /* kosmos#11722: a block re-reported with the same words says it was confirmed then (as a task hold's "last
+             confirmed"), not merely set: the latest line is the agent's check, and the run's start stays its age. */
+          if (rep.confirmedAt) line += ' Last confirmed ' + (localstamp.stampWords(rep.confirmedAt) || rep.confirmedAt) + '.';
+          else if (rep.at) line += ' Set ' + (localstamp.stampWords(rep.at) || rep.at) + '.';
           if (stale) {
             // #5959: a waiting state standing over a day says so in the same sentence, not a second one.
             // When the question was first made before the latest line, say so, so "Set <time>" above and the age agree.
