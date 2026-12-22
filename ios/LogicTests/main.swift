@@ -7403,16 +7403,21 @@ do {
         let shKC = Mark(); shKC.value = "mark-1"
         check(run(sameHeld, shKC, session: .present) == .same && !NewPhone.noteDue(sameHeld), "the same phone with a sign-in held clears an old note")
         let sameDoubt = suite(10); sameDoubt.set("mark-1", forKey: NewPhone.markKey); sameDoubt.set(true, forKey: NewPhone.noteKey)
-        check(run(sameDoubt, shKC, session: .unknown) == .same && NewPhone.noteDue(sameDoubt), "a sign-in read that is unclear keeps an old note (a doubt never erases it)")
+        check(run(sameDoubt, shKC, session: .unknown) == .locked && NewPhone.noteDue(sameDoubt), "a sign-in read that is unclear decides nothing and keeps an old note")
         let sameOut = suite(11); sameOut.set("mark-1", forKey: NewPhone.markKey); sameOut.set(true, forKey: NewPhone.noteKey)
         check(run(sameOut, shKC) == .same && NewPhone.noteDue(sameOut), "CONTROL: the same phone signed out keeps its note")
         let movedDoubt = suite(12); movedDoubt.set("mark-1", forKey: NewPhone.markKey)
         let mdKC = Mark(); mdKC.n = 6
-        check(run(movedDoubt, mdKC, session: .unknown) == .moved && !NewPhone.noteDue(movedDoubt), "a moved copy with an unclear sign-in read sets no note")
+        check(run(movedDoubt, mdKC, session: .unknown) == .locked && !NewPhone.noteDue(movedDoubt) && mdKC.value == nil && movedDoubt.string(forKey: NewPhone.markKey) == "mark-1",
+              "a moved copy with an unclear sign-in read writes nothing, so the next launch decides")
+        check(run(movedDoubt, mdKC) == .moved && NewPhone.noteDue(movedDoubt), "CONTROL: the next launch, sign-in read clear, finds the move and sets the note")
+        // What the sign-in screen shows.
+        check(NewPhone.shows(issued: nil, movedDoubt) && !NewPhone.shows(issued: "s", movedDoubt), "the note shows signed out, and hides while a session is issued")
+        check(!NewPhone.shows(issued: nil, sameHeld), "CONTROL: no note due, nothing shows")
         // A keychain that says it holds a mark but cannot read it decides nothing.
         let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
         let ur = Mark(); ur.unreadable = true
-        check(run(unread, ur) == .locked && unread.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(unread),
+        check(run(unread, ur) == .unreadable && unread.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(unread),
               "a mark held but unreadable: nothing written, no note")
         // A sign-in answers the note.
         FreshInstall.signedIn(moved)

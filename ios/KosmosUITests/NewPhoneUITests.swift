@@ -2,13 +2,13 @@ import XCTest
 
 // kosmos#11662: a copy restored onto another phone opens signed out, and the sign-in screen's email step says why
 // (NewPhone.words). The sample sign-in (KOSMOS_SAMPLE_SIGNIN, a Debug build) shows the email step; "newphone" turns the
-// note on, "1" is the same screen without it, the control.
+// note on, "email" is the same screen without it, the control.
 final class NewPhoneUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     func testAMovedCopySaysWhyItIsSignedOut() {
         let plain = XCUIApplication()
-        plain.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = "1"
+        plain.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = "email"
         plain.launch()
         XCTAssertTrue(plain.textFields["Email address"].waitForExistence(timeout: 15), "the sign-in screen is not showing")
         XCTAssertFalse(plain.staticTexts["signin-new-phone"].waitForExistence(timeout: 2), "CONTROL: the plain sign-in screen shows the new-phone note")

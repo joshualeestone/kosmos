@@ -20,7 +20,7 @@ final class SignInModel: ObservableObject {
     }
     @Published var email = ""
     /// kosmos#11662: this copy came across onto another phone; the email step says why the person is signed out.
-    @Published var newPhone = NewPhone.noteDue()
+    @Published var newPhone = NewPhone.shows(issued: nil)
     /// kosmos#8791/#8795 (Mona Lisa, 11-19): a fresh sign-in for the account already signed in. Its address is shown and
     /// cannot be changed, so no "Use a different email": that would sign into another account mid-action.
     @Published var fixedEmail = false
@@ -49,7 +49,7 @@ final class SignInModel: ObservableObject {
     private var passkeysGen = 0
     /// The session Kosmos+ issued, once: ContentView hands it to the app (the web bridge's own path).
     @Published private(set) var issued: String? {
-        didSet { if issued != nil { newPhone = false } }   // kosmos#11662: a sign-in answers the note, whatever step follows
+        didSet { newPhone = NewPhone.shows(issued: issued) }   // kosmos#11662: hidden while a session is issued, back if it is dropped
     }
     /// kosmos#9111: the Mac the shown code came from, once its gate answered (an account can have more than one Mac).
     @Published private(set) var gateMac: String?
@@ -508,7 +508,7 @@ final class SignInModel: ObservableObject {
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
         endWait(); sentAgain = false
-        newPhone = NewPhone.noteDue()   // kosmos#11662: gone once a sign-in has answered it
+        newPhone = NewPhone.shows(issued: nil)   // kosmos#11662: gone once a sign-in has answered it
         client?.cancelPasskey()
     }
 
