@@ -164,7 +164,7 @@ function measure() {
       await browser.close();
     }
   }
-  const EXPECTED_PER_ENGINE = 83;   // 8 sideways runs x 8, 2 of them (640x360) +1 active search, 1 (640x360 light) +1 signed-out swarm, 2 wide-sideways runs x 5, 2 portrait x 2, 2 mouse (#5388: +1 per sideways and wide run)
+  const EXPECTED_PER_ENGINE = 93;   // 8 sideways runs x 9 (#11485: +1 the bell steps aside), 2 of them (640x360) +2 active search (+1 the bell comes back), 1 (640x360 light) +1 signed-out swarm, 2 wide-sideways runs x 5, 2 portrait x 2, 2 mouse (#5388: +1 per sideways and wide run)
   const want = EXPECTED_PER_ENGINE * (process.env.ENGINES || 'chromium').split(',').length;
   if (RAN !== want) { console.log(`FAIL  ran ${RAN} checks, expected ${want}`); fail.push('check count'); }
   console.log(fail.length ? `\n${fail.length} FAILED` : `\nALL PASS (${RAN} checks)`);
