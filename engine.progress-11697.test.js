@@ -1,7 +1,9 @@
 'use strict';
 /**
  * kosmos#11697 (Talk mode slice 2, step 1): engine/progress.js says, in one plain sentence, what an agent is doing now.
- * Every card here is a REAL card from test-support/fleet (snapshot()), with only fields snapshot() emits changed.
+ * Every card here starts as a REAL card from test-support/fleet (snapshot()). Where a test changes a field, it is a field
+ * snapshot() emits, set to a value it can carry; a reported working card is given no `stateEvidence`, as reconcileReport
+ * gives it none.
  *
  *   node --test engine.progress-11697.test.js
  */
@@ -45,12 +47,15 @@ test('the spinner timer becomes how long it has been on this task, and the spinn
   assert.doesNotMatch(s, /Reticulating/);
 });
 
-test('a reported tool is said in plain words, with the timer when there is one', (t) => {
+test('a reported tool is said as last seen, never as now, and a reported card has no timer', (t) => {
   const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
-  assert.equal(progress.sentenceFor({ ...card, stateReported: true, because: 'running Bash' }, { now: NOW }),
-    'mara is working, on a shell command right now, 12 minutes into this task.');
-  assert.equal(progress.sentenceFor({ ...card, stateReported: true, because: 'running mcp__kosmos__post', stateEvidence: null }, { now: NOW }),
-    'mara is working, on the post tool right now.');
+  const reported = { ...card, stateReported: true, stateEvidence: null };
+  assert.equal(progress.sentenceFor({ ...reported, because: 'running Bash' }, { now: NOW }),
+    'mara is working. It was last seen running a shell command.');
+  assert.equal(progress.sentenceFor({ ...reported, because: 'running mcp__kosmos__post' }, { now: NOW }),
+    'mara is working. It was last seen running the post tool.');
+  assert.equal(progress.sentenceFor({ ...reported, because: 'it says it is working' }, { now: NOW }), 'mara is working.',
+    'a report with no tool names none');
   // A scraped because that happens to start with "running" is not a report and names no tool.
   assert.equal(progress.sentenceFor({ ...card, stateReported: false, because: 'running Bash', stateEvidence: null }, { now: NOW }), 'mara is working.');
 });
@@ -86,7 +91,9 @@ test('a waiting agent and the other states each get their own sentence', (t) => 
   assert.equal(progress.sentenceFor(asking, { now: NOW }), 'mara is waiting for you.');
   const limited = cardOf(t, 'leo', { state: 'rate_limited' });
   assert.equal(progress.sentenceFor(limited, { now: NOW }), 'leo is out of usage and is waiting for its limit to reset.');
-  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked' }, { now: NOW }), 'mara is stuck and needs a hand.');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false }, { now: NOW }), 'mara is held up, waiting on something other than you.');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: true }, { now: NOW }),
+    'mara is out of usage and is waiting for its limit to reset.', 'Claude Code\u2019s own usage-limit report is a blocked card');
   assert.equal(progress.sentenceFor({ ...asking, state: 'unknown' }, { now: NOW }), 'Kosmos cannot tell what mara is doing right now.');
 });
 
@@ -113,6 +120,11 @@ test('cardFor finds only our own agent, by its board name or display name, and n
   assert.equal(progress.cardFor(agents, 'mara', new Set(['mara'])), null, 'a removed agent the board hides');
   assert.equal(progress.cardFor(agents, 'nobody', new Set()), null);
   assert.equal(progress.cardFor(agents, '', new Set()), null);
+  // Two of our cards answering one name: refused, never a guess at which one.
+  const mara = board.card('mara');
+  const twice = [mara, { ...mara }];
+  assert.equal(progress.cardFor(twice, 'mara', new Set()), null);
+  assert.equal(progress.cardFor([mara], 'mara', new Set()).sessionName, 'mara', 'the control');
 });
 
 test('never throws, whatever it is handed', () => {
