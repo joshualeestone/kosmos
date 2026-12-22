@@ -89,6 +89,10 @@ function blankedValues(s, name) {
   return out.join('\n');
 }
 const SHAPE_ONLY_NOISE = 'long_token';
+/* kosmos#10787: a document is left out whole on a false alarm, as a text file is, so its text is read with the plain-text
+   option backupscan uses (secretmask plainShape): URL paths, slugs and commit ids of words are text, and every named key
+   rule still applies. The blanked-value pass below already reads every rule but this one, so it needs no option. */
+const PLAIN = { plain: true };
 const withheld = (t) => t === WITHHELD || t === UNCHECKED;
 const KEY_OPEN = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY( BLOCK)?-----|PuTTY-User-Key-File-/;
 
@@ -118,7 +122,7 @@ function entityChar(m, e) {
 /* True when this text view is clean: nothing key-shaped fires and the search finished. */
 function textClean(s) {
   if (KEY_OPEN.test(s) || holdsPlaceholder(s)) return false;
-  const m = mask(s);
+  const m = mask(s, PLAIN);
   return !m.fired.length && !withheld(m.text);
 }
 
@@ -316,7 +320,7 @@ function officeScan(ext, buf, binaryClean, compressed, pathDecision) {
         // A run of bookmark names is also read on its own, closed by a line break, so a key split over two names is whole.
         const runs = kept.includes('bookmarkStart') ? [plainText(kept.replace(BOOKMARK_RUN, '$&<w:br/>'))] : [];
         for (const view of [written, written.replace(ENTITY, entityChar), plainText(kept), ...runs]) {
-          const m = mask(view);
+          const m = mask(view, PLAIN);
           if (withheld(m.text)) return refuse(WHY.unchecked);
           if (m.fired.length || KEY_OPEN.test(view)) return refuse(WHY.secret);
         }

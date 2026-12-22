@@ -747,3 +747,16 @@ test('#10780 review 10 (Renet): a saved change that writes a font, its map or a 
   const same = Buffer.from(head + '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding /ToUnicode 7 0 R >>\nendobj\n' + tail, 'latin1');
   taken(scan(same), same);
 });
+
+/* kosmos#10787: a PDF holding ordinary links is kept, as a text file is (the plain-text option). */
+test('#10787 a PDF with a commit link, a tree link or a long slug is taken (CONTROL: a random run in the same place is refused)', () => {
+  for (const text of [
+    'https://github.com/GardenTools/garden-tools-contracts/commit/109778c17c7020618ea4e035efb9f0f9b82d43ca',
+    'https://github.com/GardenTools/garden-tools-contracts/tree/f6fea85717b1a09300c7a783554696a0d6f3df12/contracts',
+    'how-to-plan-a-garden-for-small-spaces-and-tight-budgets-2026-06-29',
+  ]) {
+    const buf = page(words(text));
+    taken(scan(buf), buf);
+  }
+  refused(scan(page(words('https://github.com/someone/project/tree/' + 'aZ9kQ2mX7pL4wR8t' + 'Y1uI6oP3sD5fG0hJ'))));
+});
