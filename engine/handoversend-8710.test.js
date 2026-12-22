@@ -70,6 +70,34 @@ test('session files are trimmed newest first to the byte cap, across roots', () 
   assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['gone'] }], 4, { stat }), []);
 });
 
+test('kosmos#8738: a Claude session is kept or dropped whole, its transcript with the files under its folder', () => {
+  // s1: an old small transcript with a big, new subagent file; s2: a newer transcript alone. Codex date folders are not
+  // sessions: each rollout stands alone.
+  const st = {
+    'a/s1.jsonl': [5, 100], 'a/s1/subagents/agent-1.jsonl': [40, 900], 'a/s2.jsonl': [20, 500],
+    'a/memory/notes.md': [3, 1], 'a/stray/x.json': [2, 50],
+    'b/2026/12/01/rollout-1.jsonl': [10, 400], 'b/2026/12/02/rollout-2.jsonl': [10, 600],
+  };
+  const stat = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  const claude = { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 's1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl', 'stray/x.json'] };
+  const codex = { name: 'sessions/x/codex', path: '/r/b', only: ['2026/12/01/rollout-1.jsonl', '2026/12/02/rollout-2.jsonl'] };
+  // Cap 30: memory (3), then s1 by its newest file (900) is 45 together: over, skipped WHOLE (file by file, its 5-byte
+  // transcript would have been kept without the subagent file); rollout-2 (600) 13, s2 (500) 33: over; rollout-1 (400)
+  // 23; stray (50) 25.
+  assert.deepEqual(hs.trimSessions([claude, codex], 30, { stat }), [
+    { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 'stray/x.json'] },
+    { name: 'sessions/x/codex', path: '/r/b', only: ['2026/12/01/rollout-1.jsonl', '2026/12/02/rollout-2.jsonl'] },
+  ]);
+  // Room for s1: its transcript and subagent file come together, ahead of the newer-by-transcript s2.
+  assert.deepEqual(hs.trimSessions([claude], 50, { stat })[0].only, ['memory/notes.md', 's1.jsonl', 's1/subagents/agent-1.jsonl', 'stray/x.json']);
+  // A session folder whose transcript is not listed is not a session: its files stand alone.
+  const orphan = { name: 'sessions/x/claude', path: '/r/a', only: ['s1/subagents/agent-1.jsonl', 's2.jsonl'] };
+  assert.deepEqual(hs.trimSessions([orphan], 25, { stat })[0].only, ['s1/subagents/agent-1.jsonl'], 'the newest file alone, kept even over the cap');
+  // The first session is kept even alone over the cap, whole.
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl'] }], 10, { stat })[0].only,
+    ['s1.jsonl', 's1/subagents/agent-1.jsonl']);
+});
+
 test('only a send part in packing with a key is packed', () => {
   const k = sealPub();
   const got = hs.sendable({ handovers: [
