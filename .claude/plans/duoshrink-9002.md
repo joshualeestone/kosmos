@@ -32,7 +32,7 @@ line reports, so the two can be read together.
 
 - It reports; it does not fix. A fix is the next slice, once a report shows which part grew.
 - "above the list" is the list's top in the chat's column, so it includes the banner, the pinned strip and the search bar
-  together, not each one, and the diagnostic's own line once a report is showing.
+  together, not each one.
 - "left over" is expected near 0 on a normal layout (reasoned from the strip's inset ending the list above it, not measured):
   read a Duo report against one from a normal open before taking a number as the cause.
 - The list and above-the-list numbers come from the conversation's list; with no conversation open they are stale, but
