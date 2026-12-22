@@ -33,6 +33,11 @@ bell; the hover cursor is the text cursor.
 
 ## Known limits
 
+- With the field open, pressing a button in the row (the bell, read-aloud, Back) runs its click but leaves focus in
+  the search, so the pill stays open under the press. A keyboard press on a focused button is not affected.
+- The 8 px to spare is measured with a fine pointer (34 px pill). On a coarse pointer the pill's floor is 44 px and the
+  bell is 44 px too, so the row has less room there; that case is not measured.
+
 - The desktop block also applies to the consolidated layout (body.consolidated); no check covers the pill there.
 
 - The click and mousedown handlers act only where the pill is a query container, which only the desktop shrink block
