@@ -44,8 +44,8 @@ async function bucket() {
   return { ctl, stored, base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => { srv.closeAllConnections(); srv.close(r); }) };
 }
 
-function coordinator(b) {
-  let n = 0;
+function coordinator(b, from) {
+  let n = from || 0;   // a second coordinator on one bucket starts past the first's keys (the real one names them at random)
   const calls = [];
   const urlOf = (key, signedAt, signed) => `${b.base}/bucket/${key.split('/').map(encodeURIComponent).join('/')}?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIDTEST%2F20261119%2Fus-east-2%2Fs3%2Faws4_request&X-Amz-Date=${amzDate(signedAt)}&X-Amz-Expires=900&X-Amz-SignedHeaders=${encodeURIComponent(signed)}&X-Amz-Signature=00`;
   const macRequest = async (method, route, body) => {
@@ -121,6 +121,55 @@ test('a hand-over pack goes up unlocked under its prefix and opens on the succes
   } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
 });
 
+test('kosmos#8738: a later try given the earlier try\'s index asks no grant for the chunks it stored, and the pack still opens', async () => {
+  const b = await bucket();
+  const w = agentFolder();
+  try {
+    const k = keys();
+    const deps = (c) => ({ macRequest: c.macRequest, fetch, sleep: async () => {} });
+    // Try 1 stores every chunk, then its manifest upload is refused: it fails with what it stored in `added`.
+    b.ctl.manifestDown = true;
+    const c1 = coordinator(b);
+    const r1 = await snap.takeSnapshot(packInput(k, w.root), deps(c1));
+    assert.equal(r1.ok, false);
+    assert.ok(r1.added instanceof Map && r1.added.size >= 2, 'try 1 stored chunks');
+    for (const [, e] of r1.added) { assert.ok(e.key.startsWith(HO.prefix), e.key); assert.equal(e.lockedUntilMs, null); }
+    const grants1 = c1.calls.filter((x) => x === up.HANDOVER_GRANT_ROUTE).length;
+    assert.ok(grants1 >= 1);
+    b.ctl.manifestDown = false;
+    const storedAfter1 = b.stored.size;
+
+    // Try 2, the same naming key, given try 1's index and bucket: no chunk grant, only the manifest.
+    const c2 = coordinator(b);
+    const r2 = await snap.takeSnapshot(packInput(k, w.root, { index: r1.added, bucket: r1.bucket }), deps(c2));
+    assert.equal(r2.ok, true, r2.because);
+    assert.deepEqual(c2.calls, [up.HANDOVER_MANIFEST_ROUTE]);
+    assert.equal(b.stored.size, storedAfter1 + 1, 'only the manifest was stored');
+    const { opened, r: rr, sink } = await openAs(k.seal.sk, k.dev.publicKey, k.ctx, b, r2.manifestKey);
+    assert.ok(opened);
+    assert.equal(rr.failed.length, 0, JSON.stringify(rr.failed));
+    for (const [rel, bytes] of Object.entries(w.files)) assert.ok(sink.committed.get(rel) && sink.committed.get(rel).equals(bytes), rel);
+  } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: CONTROL: a later try with no index asks grants for every chunk again', async () => {
+  const b = await bucket();
+  const w = agentFolder();
+  try {
+    const k = keys();
+    const deps = (c) => ({ macRequest: c.macRequest, fetch, sleep: async () => {} });
+    b.ctl.manifestDown = true;
+    const r1 = await snap.takeSnapshot(packInput(k, w.root), deps(coordinator(b)));
+    assert.equal(r1.ok, false);
+    b.ctl.manifestDown = false;
+    const c2 = coordinator(b, 1000);
+    const r2 = await snap.takeSnapshot(packInput(k, w.root), deps(c2));
+    assert.equal(r2.ok, true, r2.because);
+    assert.ok(c2.calls.filter((x) => x === up.HANDOVER_GRANT_ROUTE).length >= 1, c2.calls.join());
+    assert.ok(b.stored.size >= 2 * r1.added.size + 1, 'every chunk stored twice');
+  } finally { await b.close(); fs.rmSync(w.root, { recursive: true, force: true }); }
+});
+
 test('a hand-over pack takes only its own context, and a backup takes no hand-over context', async () => {
   const w = agentFolder();
   try {
@@ -135,7 +184,10 @@ test('a hand-over pack takes only its own context, and a backup takes no hand-ov
       [packInput(k, w.root, { handover: { id: 'ho1', prefix: 'org1/acct1/1/2026-W47/' } }), /is not \{ id, prefix \}/],
       // The control: a hand-over's context without input.handover is a backup with no usable key epoch.
       [packInput(k, w.root, { handover: undefined }), /is not one a grant can name/],
-      [packInput(k, w.root, { index: new Map([['a'.repeat(64), { key: `${HO.prefix}c1`, lockedUntilMs: null, memberKeyId: 'x' }]]), bucket: 'b/' }), /taken whole, with no index/],
+      // kosmos#8738: a hand-over takes an index only of its own earlier chunks: under its prefix, unlocked, its member key.
+      [packInput(k, w.root, { index: new Map([['a'.repeat(64), { key: `${HO.prefix}c1`, lockedUntilMs: null, memberKeyId: 'x' }]]), bucket: 'b/' }), /sealed to another member key/],
+      [packInput(k, w.root, { index: new Map([['a'.repeat(64), { key: 'handover/org1/ho2/c1', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(k.seal.pk) }]]), bucket: 'b/' }), /not under this hand-over/],
+      [packInput(k, w.root, { index: new Map([['a'.repeat(64), { key: `${HO.prefix}c1`, lockedUntilMs: Date.now() + 864e5, memberKeyId: snap.memberKeyIdOf(k.seal.pk) }]]), bucket: 'b/' }), /locked, which no hand-over chunk is/],
     ];
     for (const [input, re] of cases) {
       const r = await snap.takeSnapshot(input, deps);
