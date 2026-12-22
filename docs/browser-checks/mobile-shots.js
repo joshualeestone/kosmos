@@ -598,6 +598,20 @@ async function talkGo11651(page, data, phase) {
   await page.waitForTimeout(200);
 }
 
+/* kosmos#11727: "How is it going?" in Talk's bar. Talk listening with the agent working (the page's own paintBusy draws
+   the working line the button follows), and the bar while the answer is read. Painted as talkGo11651 paints, with no
+   voice: `reading` sets only the flags the bar reads. */
+async function talkGo11727(page, data, phase) {
+  await talkGo11651(page, data, 'listening');
+  await page.evaluate((ph) => {
+    const s = CURRENT && CURRENT.sessionName;
+    paintBusy({ sessionName: s, name: CURRENT.name, state: 'working' }, CURRENT.name);
+    if (ph === 'reading') { HF.speaking = true; HF.progReading = true; HF.manual = true; }
+    hfSet(ph);
+  }, phase);
+  await page.waitForTimeout(200);
+}
+
 async function openTab(page, tab) {
   // kosmos#6846 (--app-tabs): the iPhone app opens a section from its native tab bar, through the board's own door.
   if (await page.evaluate(() => document.documentElement.classList.contains('kapptabs') && typeof window.kosmosAppTab === 'function')) {
@@ -2596,6 +2610,9 @@ const SCREENS = [
   { name: 'talk-button-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, '') },
   { name: 'talk-listening-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, 'listening') },
   { name: 'talk-counting-11651', owner: 'April', go: (page, data) => talkGo11651(page, data, 'counting') },
+  // kosmos#11727: "How is it going?" while the agent works, and the bar while its answer is read.
+  { name: 'talk-howgoing-11727', owner: 'April', go: (page, data) => talkGo11727(page, data, 'listening') },
+  { name: 'talk-howgoing-reading-11727', owner: 'April', go: (page, data) => talkGo11727(page, data, 'reading') },
   { name: 'agent-reply-files-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyFilesGo(page, data) },
   { name: 'agent-reply-options-10699', owner: 'Angel', noServiceWorker: true, go: (page, data) => replyOptionsGo(page, data) },
   // #10648: the same preview on Kosmos+'s navy surface (body.plus-active), where the dark-ground GIPHY mark shows in both themes.
