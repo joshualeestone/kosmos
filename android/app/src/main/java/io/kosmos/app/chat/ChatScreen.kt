@@ -96,6 +96,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -1659,6 +1662,7 @@ private fun MoreReactions(mine: Set<String>, p: ChatPalette, close: () -> Unit, 
         }
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = p.ground) {
+        SheetBarsFollowTheMode()
         // The sheet is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         AppTextSizeScope {
             // ModalBottomSheet keeps its content clear of the navigation bar itself.
@@ -1764,6 +1768,26 @@ private fun linksAction(links: List<String>, open: MutableState<List<String>?>?,
     if (links.isEmpty() || open == null) emptyList()
     else listOf(CustomAccessibilityAction(ChatMarkdown.linksAction) { before(); open.value = links; true })
 
+/**
+ * kosmos#11678: a sheet's window sets its bars' icons for the mode it was made in, and a light/dark switch is handled
+ * in place, so an open sheet sets them again here from the mode now. Seen on Android 14 and 15 without it: dark icons on
+ * the dark bar after a switch to dark, white on the light one after a switch to light.
+ */
+@Composable
+internal fun SheetBarsFollowTheMode() {
+    val view = LocalView.current
+    val dark = isSystemInDarkTheme()
+    SideEffect {
+        var at: android.view.ViewParent? = view.parent
+        while (at != null && at !is DialogWindowProvider) at = at.parent
+        val window = (at as? DialogWindowProvider)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
 /** tablelinks-8046: a table message's links, each its own TalkBack stop ("Open link 3 to x.example", a button), under a
  *  "Links" heading and Done, as More's sheet is laid out. A tap opens the link and closes the sheet; Done only closes. A
  *  sheet, not more actions on the bubble, so a table of any size has every link in reach. Internal for the fixture. */
@@ -1783,6 +1807,7 @@ internal fun TableLinks(urls: List<String>, p: ChatPalette, close: () -> Unit) {
         }
     }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet, containerColor = p.ground) {
+        SheetBarsFollowTheMode()
         // The sheet is a window of its own, so the app's text size reaches it only through AppTextSizeScope.
         AppTextSizeScope {
             Column(Modifier.fillMaxWidth()) {

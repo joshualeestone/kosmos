@@ -44,12 +44,30 @@ class ActivityConfigTest {
     }
 
     /** Every debug activity in the app's theme, read from the manifest, so a new fixture is held to it too. */
-    @Test fun theFixturesRotateAsTheAppDoes() {
+    @Test fun theFixturesTakeTheSameChangesInPlace() {
         val debug = File(app(), DEBUG)
         val themed = activities(debug).filter { it.getAttributeNS(ANDROID, "theme") == "@style/KosmosLauncherTheme" }
             .map { it.getAttributeNS(ANDROID, "name") }
         assertTrue("the known fixtures are among them: $themed", themed.containsAll(FIXTURES))
         for (fixture in themed) assertEquals(fixture, IN_PLACE, configChanges(debug, fixture))
+    }
+
+    /**
+     * Each of those fixtures sets the bars again on a change, as MainActivity does (the call it is checked against), so a
+     * light/dark switch in a fixture shows what it shows in the app.
+     */
+    @Test fun theFixturesSetTheBarsAgainAsTheAppDoes() {
+        val call = "NightBars.follow(this, newConfig)"
+        assertTrue("the control: MainActivity makes the call", File(app(), "src/main/java/io/kosmos/app/MainActivity.kt").readText().contains(call))
+        val debug = File(app(), DEBUG)
+        val themed = activities(debug).filter { it.getAttributeNS(ANDROID, "theme") == "@style/KosmosLauncherTheme" }
+            .map { it.getAttributeNS(ANDROID, "name") }
+        assertTrue("the known fixtures are among them: $themed", themed.containsAll(FIXTURES))
+        for (fixture in themed) {
+            val src = File(app(), "src/debug/java/" + fixture.replace('.', '/') + ".kt")
+            assertTrue("$fixture's source at ${src.path}", src.isFile)
+            assertTrue("$fixture calls $call", src.readText().contains(call))
+        }
     }
 
     /** Control: the reader sees a declaration that is there, and reports none for an activity that has none. */
