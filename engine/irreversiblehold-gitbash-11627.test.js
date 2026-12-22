@@ -6,6 +6,7 @@
  *
  *   node --test engine/irreversiblehold-gitbash-11627.test.js
  */
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { heldBecause, answer } = require('./kosmos-irreversible-hold');
