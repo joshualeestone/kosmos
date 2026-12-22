@@ -13,6 +13,8 @@
 #   ios/tools/archive.sh --check-config         only the signing-settings checks below, then stop
 #
 # It refuses io.kosmos.app under any team but Kosmos Agent Manager, Inc.'s (#6262, #4089).
+# It refuses an archive built against an iOS SDK older than 27.1 (kosmos#11677): it will not compile here with such an
+# Xcode, and it checks the archive's own SDK when a taken one is unpacked and again before the export.
 #
 # Run for real, it signs with -allowProvisioningUpdates: with an API key, that CREATES a distribution
 # certificate and provisioning profile in the team's account if none fits. With KOSMOS_IOS_PROFILE (below) the profile
