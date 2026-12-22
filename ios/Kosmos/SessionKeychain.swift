@@ -178,9 +178,9 @@ enum FreshInstall {
     }
 
     /// A sign-in on this install: whatever the first launch could not settle, this session is never taken for a leftover.
-    static func signedIn() {
-        UserDefaults.standard.set(true, forKey: key)
-        UserDefaults.standard.removeObject(forKey: NewPhone.noteKey)   // kosmos#11662: the note is answered by a sign-in
+    static func signedIn(_ d: UserDefaults = .standard) {
+        d.set(true, forKey: key)
+        d.removeObject(forKey: NewPhone.noteKey)   // kosmos#11662: the note is answered by a sign-in
     }
 
     /// The app's preferences file, whose existence can be read even while its contents cannot.
@@ -203,24 +203,30 @@ enum NewPhone {
 
     /// `held` and `load` read the keychain's mark, `save` writes it. Nothing is written while the keychain cannot answer,
     /// and a keychain write that fails leaves UserDefaults as it was, so the next launch decides again.
+    /// `signedIn`: a sign-in is already held at launch, so the sign-in screen is not showing and a note would only
+    /// surface at some later sign-out; none is set then, and an old one is cleared.
     static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
-                      newMark: () -> String = { UUID().uuidString }) -> Outcome {
+                      signedIn: Bool = false, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
         if h == .unknown { return .locked }
+        let current = h == .present ? load() : nil
+        if h == .present, current == nil { return .locked }   // held but unreadable: decide at the next launch
+        if signedIn { d.removeObject(forKey: noteKey) }
         let saved = d.string(forKey: markKey)
-        if let saved, h == .present, load() == saved { return .same }
+        if let saved, current == saved { return .same }
         let mark = newMark()
         guard save(mark) else { return .unsaved }
         d.set(mark, forKey: markKey)
         if saved == nil { return .marked }
-        d.set(true, forKey: noteKey)
+        if !signedIn { d.set(true, forKey: noteKey) }
         return .moved
     }
 
     /// The app's own check, after FreshInstall.run.
     static func run() {
         let k = SessionKeychain.phoneMark
-        let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) })
+        let got = check(.standard, held: { k.held() }, load: { k.load() }, save: { k.save($0) },
+                        signedIn: SessionKeychain.live.held() == .present)
         NSLog("[NewPhone] %@", String(describing: got))
     }
 

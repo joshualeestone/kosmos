@@ -66,7 +66,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=newhere|stepssent|stepswait|companytermsmoved|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|companyterms|companycannot|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=newphone|newhere|stepssent|stepswait|companytermsmoved|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|companyterms|companycannot|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -506,6 +506,7 @@ final class SignInModel: ObservableObject {
         passkeysAsked = false; passkeys = false; passkeysGen += 1   // asked again when the email step shows: it may have changed
         reviewAsked = false; reviewDoor = false; password = ""
         endWait(); sentAgain = false
+        newPhone = NewPhone.noteDue()   // kosmos#11662: gone once a sign-in has answered it
         client?.cancelPasskey()
     }
 
@@ -603,6 +604,7 @@ final class SignInModel: ObservableObject {
     #if DEBUG
     private func show(sample: String) {
         passkeysAsked = true; reviewAsked = true   // a sample screen never asks the live coordinator
+        newPhone = false   // kosmos#11662: only the newphone sample shows the note, whatever this phone's own state
         email = "ada@example.com"
         switch sample {
         case "code": step = .code(email: email)
@@ -621,8 +623,8 @@ final class SignInModel: ObservableObject {
         // kosmos#7357: the email step with the review door open, and the password step itself.
         case "review": reviewDoor = true
         case "password": reviewDoor = true; step = .password
-        // kosmos#7050 slice C: the email step with passkey sign-in offered, and a passkey that was not used.
         case "newphone": newPhone = true   // kosmos#11662
+        // kosmos#7050 slice C: the email step with passkey sign-in offered, and a passkey that was not used.
         case "passkey": passkeys = true
         case "passkeyerror": passkeys = true; error = SignIn.passkeyWords.notUsed
         case "error": step = .code(email: email); code = "48291"; error = "That code is not right or has expired."
