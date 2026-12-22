@@ -466,7 +466,7 @@ test('kosmos#8879: the refused-folder waits end by a clock, and one that runs ou
     && /guard listing && !listed else \{ return \}\n\s*listed = true\n\s*print\("download selftest wait detail \(kosmos#11713\): " \+ when \+ " \[" \+ holds\(dl\) \+ "\]"\)/.test(listNow),
     'the download folder is listed once, 5s after it is writable again, only when a wait ran out');
   assert.match(hatch, /var bad = 0, ran = 0\n\s*listNow\("when the rows began the download folder holds"\)/,
-    'a listing still waiting when the rows begin is printed then, so an early exit cannot lose it');
+    'a listing still waiting when the rows begin is printed then');
   assert.match(ranOut, /i >= n \? " \(not clicked yet\)" : heads\[p\] == nil \? " no" : " yes"/,
     'a refused file not clicked yet is not reported as a lost click');
   for (const p of ['"/denied.txt"', '"/denied2.txt"', '"/denied-att"']) assert.ok(ranOut.includes(p), 'the wait detail does not say whether ' + p + ' was asked for');
