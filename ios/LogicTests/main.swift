@@ -8659,6 +8659,12 @@ do {
     check(chatView.contains("@State private var chatHeight = HeightBox()") && chatView.contains(".onChange(of: g.size.height) { chatHeight.value = $0 }")
           && !chatView.contains("@State private var chatHeight: CGFloat"),
           "the strip's cap reads the chat's height from a reference, so measuring it never redraws the conversation")
+    // kosmos#9002: the column line is in the report, and each measurement reaches its own label.
+    check(chatView.contains("Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),\n                     diagColumnLine(),")
+          && chatView.contains("Board.columnLine(column: Double(chatHeight.value), columnSafe: (Double(diagColumnSafe.top.value), Double(diagColumnSafe.bottom.value)), window: (Double(size.width), Double(size.height)),")
+          && chatView.contains("safe: (Double(safe.top), Double(safe.bottom)), twoPanes: twoPanes,")
+          && chatView.contains("above: Double(diagAbove.value), list: Double(diagViewport.height), strip: Double(diagStrip.value))"),
+          "the report carries the column line, with the column, window, above, list and strip each in its own place")
     // Design ruling on PR #11160 (as #11137's room strip): 8 pt of plain chat background above the strip, after its own card
     // so in dark the gap is the chat's, only when the banner or the diagnostics line is directly above (not the search bar).
     let dmStripSrc = chatView.components(separatedBy: "@ViewBuilder private var pinStrip: some View {").last?.components(separatedBy: "private func pinLines(").first ?? ""

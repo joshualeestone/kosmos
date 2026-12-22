@@ -1109,12 +1109,12 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
 
-    // kosmos#9002: the column line, from the app's active scene (else its first) and that scene's key window (else its first
-    // shown window at the normal level, else its first).
+    // kosmos#9002: the column line, from the app's active scene (else its first) and that scene's key window at the normal
+    // level (else its first shown window at that level, else its first).
     private func diagColumnLine() -> String {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
             ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let win = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first { !$0.isHidden && $0.windowLevel == .normal } ?? scene?.windows.first
+        let win = scene?.windows.first { $0.isKeyWindow && $0.windowLevel == .normal } ?? scene?.windows.first { !$0.isHidden && $0.windowLevel == .normal } ?? scene?.windows.first
         let size = win?.bounds.size ?? .zero
         let safe = win?.safeAreaInsets ?? .zero
         return Board.columnLine(column: Double(chatHeight.value), columnSafe: (Double(diagColumnSafe.top.value), Double(diagColumnSafe.bottom.value)), window: (Double(size.width), Double(size.height)),
