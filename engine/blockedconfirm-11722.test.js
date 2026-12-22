@@ -76,3 +76,12 @@ test('#11722 only the agent\'s own block: Kosmos\'s automatic block and a repeat
   assert.equal(q.askedAt, DAY1, 'control: the question is one run');
   assert.equal(q.confirmedAt, null, 'a question asked again is not a confirmed block');
 });
+
+test('#11722 a block whose latest line is not the agent\'s own (a person\'s, or no writer recorded) carries none', () => {
+  writeReports('byop', [{ ...block, by: 'operator', at: DAY1 }, { ...block, by: 'operator', at: LATER }]);
+  assert.equal(selfreport.read('byop').askedAt, DAY1, 'control: one run');
+  assert.equal(selfreport.read('byop').confirmedAt, null);
+  const legacy = { ...block }; delete legacy.by;
+  writeReports('legacy', [{ ...legacy, at: DAY1 }, { ...legacy, at: LATER }]);
+  assert.equal(selfreport.read('legacy').confirmedAt, null);
+});

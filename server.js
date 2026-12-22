@@ -24272,7 +24272,7 @@ const server = http.createServer(async (req, res) => {
           else if (rep.at) line += ' Set ' + (localstamp.stampWords(rep.at) || rep.at) + '.';
           if (stale) {
             // #5959: a waiting state standing over a day says so in the same sentence, not a second one.
-            // When the question was first made before the latest line, say so, so "Set <time>" above and the age agree.
+            // When the question was first made before the latest line, say so, so the time above ("Set" or, kosmos#11722, "Last confirmed") and the age agree.
             const age = cardlabel.standingFor(ageMs) + (rep.askedAt && rep.askedAt !== rep.at ? ' (first made ' + (localstamp.stampWords(rep.askedAt) || rep.askedAt) + ')' : '');
             // blocked waits on something that is not the person (a deploy, another agent); needs_you waits on a person.
             const passed = rep.state === 'blocked' ? 'If it is no longer in your way' : 'If nobody needs to answer it any more';
