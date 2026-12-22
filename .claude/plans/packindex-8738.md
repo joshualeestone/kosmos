@@ -76,6 +76,10 @@ once those merge.
 - Review 8 (the cap): an index whose every entry was seen gone is removed; a try whose check confirmed nothing still
   rewrites the file under its own bucket; comments on when `born` is taken and on what a stale index costs. Not
   reviewed again (8 rounds, Splinter's cap): the proof says converged: false. Perturbation, red: the all-gone file kept.
+- Blind check of review 8's fixes (Splinter, 15:14): one fresh Opus reviewer on f2d264dda2..803f5bd430 only. One
+  warning: the file's-bucket fallback had no test. Added the case where a is gone and b answers 403 (nothing
+  confirmed; the file keeps b under b1 and loses a); red when the fallback is removed. Three comments now say what
+  the code does (when the file is removed, when it is rewritten, born across a bucket change).
 
 ## Weakest premise
 
