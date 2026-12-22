@@ -181,8 +181,9 @@ function keyProblem(key, ctx) {
    coordinator carrying it: unique per hand-over, so another hand-over's pack cannot pass as this one's. */
 /* kosmos#8738: a failed manifest grant whose answer may have been lost: no status (and not refused on this board) or a 5xx. */
 function lostAnswer(m) {
-  // The status comes only from askSigned's refusal (both upload paths carry its fields onto their result).
-  const status = Number.isInteger(m.status) ? m.status : null;
+  // askSigned's status (both upload paths carry its fields onto their result); the sentence only for a result without
+  // one (an uploader given in deps).
+  const status = Number.isInteger(m.status) ? m.status : require('./backupupload').refusalOf(m.because).status;
   return status === null ? m.retryLater === true : status >= 500;
 }
 /* kosmos#8738: the uploader's refusal code and HTTP status, carried onto a failed snapshot's result so a caller decides

@@ -252,6 +252,10 @@ test('kosmos#8738: a failed manifest grant carries its refusal code and status; 
     assert.equal(big.code, 'handover_too_big');
     assert.equal(big.status, 413);
     assert.equal(big.retryLater, undefined);
+    // An uploader given in deps that returns only a sentence: a gateway's 5xx is still read as a lost answer.
+    const dep = await snap.takeSnapshot(packInput(keys(), w.root), { macRequest: c.macRequest, fetch, sleep: async () => {},
+      uploadManifest: async () => ({ ok: false, because: 'Kosmos+ refused (HTTP 504 on /v1/mac/org/handover/manifest)' }) });
+    assert.ok(dep.resend, dep.because);
     // A lost answer (no refusal, no status): no code or status, and the manifest is kept.
     const lost = await via({ ok: false, because: 'Kosmos+ did not answer' });
     assert.equal(lost.code, undefined);

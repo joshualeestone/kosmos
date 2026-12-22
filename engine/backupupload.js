@@ -48,8 +48,8 @@
  *    backupformat.js's HMAC and AEAD.
  *
  * A refusal's status and code come from the tunnel's structured refusal when it prints one, else from its typed
- * text, "... (HTTP <status> on <path>, code <code>)" (refusalOfAnswer, refusalOf). Retry-After does not survive that text, so a quota refusal ends the run with
- * retryLater and the caller waits on its own clock.
+ * text, "... (HTTP <status> on <path>, code <code>)" (refusalOfAnswer, refusalOf). Retry-After does not survive that
+ * text, so a quota refusal ends the run with retryLater and the caller waits on its own clock.
  */
 const crypto = require('crypto');
 
@@ -181,7 +181,8 @@ function refusalOf(because) {
 
 /* kosmos#8738: the status and refusal code of a failed macRequest answer. Each field from the tunnel's structured
    refusal (remote.macRequest's `refusal`) when it has one, else from the sentence: an older tunnel prints no structured
-   refusal, and the tunnel leaves out a code that fails its own rule. */
+   refusal, and the tunnel leaves out a code that fails its own rule. So the pair can come from both: a structured
+   status beside the sentence's code (one answer prints both). */
 function refusalOfAnswer(r) {
   const said = refusalOf(r && r.because);
   const ref = r && r.refusal && typeof r.refusal === 'object' ? r.refusal : {};
