@@ -7381,7 +7381,7 @@ do {
         check(run(locked, lk) == .locked && lk.value == nil && locked.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(locked),
               "a keychain that cannot answer: nothing written, no note")
         let refused = suite(4); refused.set("mark-1", forKey: NewPhone.markKey)
-        let rk = Mark(); rk.refuse = true
+        let rk = Mark(); rk.refuse = true; rk.n = 7   // its new marks differ from the saved one
         check(run(refused, rk) == .unsaved && refused.string(forKey: NewPhone.markKey) == "mark-1" && !NewPhone.noteDue(refused),
               "a keychain write that fails changes nothing, so the next launch decides again")
         rk.refuse = false

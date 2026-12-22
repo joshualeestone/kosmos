@@ -66,6 +66,11 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
   decides nothing, and the note waits for the next launch, not for the unlock.
 - A mark the app can no longer read (never written by this app in practice) stops the check for good on that phone.
 - A moved copy whose leftover sign-in is then refused by Kosmos+ reaches the sign-in screen without the note.
+- The keychain mark is written before the settings' copy. If the app is stopped before the settings are saved, the next
+  launch sees two different marks and shows the note once on a phone that did not move; a sign-in clears it. Rare, and
+  the wrong way round only costs one line of text.
+- Reasoned, not measured here: an encrypted or iCloud backup restored onto the same phone brings its ThisDeviceOnly
+  sign-ins back (so nothing shows there).
 - Weakest premise: that UserDefaults comes across in a restore. Apple documents app data in backups; a transfer that
   carries no app data at all leaves no mark, reads as a first install, and shows no note (the plain first start, as
   today).

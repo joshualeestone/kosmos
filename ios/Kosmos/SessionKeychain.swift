@@ -203,15 +203,15 @@ enum NewPhone {
     enum Outcome: Equatable { case marked, same, moved, locked, unreadable, unsaved }
 
     /// `held` and `load` read the keychain's mark, `save` writes it.
-    /// `session`: whether a sign-in is held at launch. Present: the sign-in screen is not showing, so no note is set and an
-    /// old one is cleared. Unknown: nothing is decided or written, so the next launch decides again.
+    /// `session`: whether a sign-in is held at launch. Present: no note is set, and an old one is cleared. Unknown: nothing
+    /// is decided, so the next launch decides again.
     static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
                       session: FreshInstall.Held, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
         if h == .unknown || session == .unknown { return .locked }
         if session == .present { d.removeObject(forKey: noteKey) }
         let current = h == .present ? load() : nil
-        if h == .present, current == nil { return .unreadable }   // held but unreadable: decide at the next launch
+        if h == .present, current == nil { return .unreadable }   // held but unreadable: left alone (plan, Known limits)
         let saved = d.string(forKey: markKey)
         if let saved, current == saved { return .same }
         // No mark in UserDefaults but one in the keychain (a reinstall, or settings that read empty): keep the keychain's.
