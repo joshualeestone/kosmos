@@ -81,6 +81,7 @@ enum WidgetSnapshot {
     // The app's hook (BoardClient.teamShown, set at launch): nil agents is a sign-out or another account or computer, and
     // the widget forgets the team. Written, and the widget reloaded, only when what it shows changed.
     static func publish(agents: [Board.Agent]?, waiting: Int?) {
+        assert(Thread.isMainThread, "WidgetSnapshot.publish off the main thread")
         guard let agents else { forget(); return }
         let p = payload(agents: agents, waiting: waiting, at: Date())
         if let last = lastWritten, same(p, as: last) { return }
@@ -95,6 +96,7 @@ enum WidgetSnapshot {
     }
 
     static func forget() {
+        assert(Thread.isMainThread, "WidgetSnapshot.forget off the main thread")
         lastWritten = nil
         SessionKeychain.widgetTeam.delete()
         reload()

@@ -28,8 +28,8 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
 
 ## Before merge
 
-- **Do not merge until PigeonPete has registered `<team>.io.kosmos.app.widget` and installed the "Kosmos Widget
-  App Store" profile on the signing Mac.** From this commit, hand signing and `--from-archive` refuse without
+- **Done 2026-12-21 23:55 (PigeonPete):** `<team>.io.kosmos.app.widget` is registered and the "Kosmos Widget
+  App Store" profile is installed on the signing Mac (checked 12-22, in both profile folders). It was the merge condition: From this commit, hand signing and `--from-archive` refuse without
   `KOSMOS_IOS_WIDGET_PROFILE`, so merging first would stop the next TestFlight cut. An archive built from a commit
   before this one is still signed from a checkout of that commit (the README's rule), so it is unaffected.
 
@@ -46,6 +46,10 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   install's team on the same phone: names and count, no lines once it is an hour old. The widget has no way to
   tell; an App Group could, and that is a portal change this card avoids.
 - Names and the count show on a locked phone by choice; only the lines are private.
+- Accepted for v1: any keychain read error other than "locked" (a mis-signed build missing the shared group) reads as
+  nothing kept, so the widget asks the person to open Kosmos. The store build cannot reach that state, because
+  check-ipa-entitlements.sh refuses an app whose first keychain group is not the shared one; a TestFlight or ad hoc
+  build signed another way could.
 
 ## Checks
 
