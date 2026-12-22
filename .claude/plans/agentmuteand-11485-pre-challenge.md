@@ -2,15 +2,54 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentmuteand-11485
-diff_hash: 53238bf25a2a95a7409bda28d64a05f3f79b618cf8b7f996534e0002cb1d750b
+diff_hash: 7dd7ce22c3f5fe780ab621cbec1f248d202ab2f0c3ca914fa8b885e87f4d0883
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T22:24:14Z
-iterations: 6
+timestamp: 2026-12-22T00:05:19Z
+iterations: 8
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
+
+Post-main loop, 2026-12-21. The desktop half (#11492) merged at 17:28; this branch was rebased onto main
+(4af43260b9), clean, 18 commits. The loop ran again on the rebased branch.
+
+**Iterations:** 2 (this loop), plus the earlier loop below
+**Converged:** Yes
+**Total findings (this loop):** 2 WARNINGs, 1 CONVENTION-level plan fix, 6 NITs
+**Fixed:** 1 | **Deferred:** 2 | **Asked (awaiting user):** 0
+
+Validation: passed (stack typescript, hash 7dd7ce22c3f5), subdir audit passed. Hosted android job green at 5e9f7446b3.
+
+### Per-Iteration Breakdown (this loop)
+
+#### Iteration 1
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+- [WARNING] android ChatScreen the failure note outlives its cause --> DEFERRED: it records a save that did not happen; a tap clears it; plan Known limits names the follow-up
+- [NIT] plan line 3 stale after #11492 merged --> FIXED 5e9f744
+- [NIT] ChatMute stability; 44dp target (plan limit)
+
+#### Iteration 2
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+**Self-generated:** 0 of the above
+- [WARNING] scope cancel on leaving composition --> DEFERRED: both cancel paths are covered (the catch clears muting; the next read prunes holds by age)
+- [NIT] the 200-opposite branch words; the 500 cap (matches MAX_MUTED, iPhone the same); proof tracked
+**Converged** - no new actionable findings.
+
+### Final Ledger (this loop)
+
+| # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
+|---|------|----------|-----------|--------|-------------|--------|------------|
+| 1 | 1 | WARNING | ChatScreen failure note | BRANCH | outlives its cause | DEFERRED | plan Known limits |
+| 2 | 1 | NIT | .claude/plans plan line 3 | BRANCH | stale | FIXED | 5e9f744 |
+| 3 | 2 | WARNING | composition scope cancel | BRANCH | cancel on leave | DEFERRED | both paths covered |
+
+
+## [CHALLENGE-LOOP] Earlier loop (before the move to main), kept for the record
 
 Post-rebase loop, 2026-12-21. The branch was rebased onto main (about 900 commits, one hand-resolved conflict in
 ChatHost.kt beside the new GIF arguments), then onto the current desktop half (origin/agentmute-11485 58451ad).
