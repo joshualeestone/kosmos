@@ -11,7 +11,7 @@ final class NewPhoneUITests: XCTestCase {
         plain.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = "1"
         plain.launch()
         XCTAssertTrue(plain.textFields["Email address"].waitForExistence(timeout: 15), "the sign-in screen is not showing")
-        XCTAssertFalse(plain.staticTexts["signin-new-phone"].exists, "CONTROL: the plain sign-in screen shows the new-phone note")
+        XCTAssertFalse(plain.staticTexts["signin-new-phone"].waitForExistence(timeout: 2), "CONTROL: the plain sign-in screen shows the new-phone note")
         plain.terminate()
 
         let moved = XCUIApplication()

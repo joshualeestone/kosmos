@@ -26,10 +26,11 @@ and the same value in UserDefaults. At launch, after FreshInstall.run():
 - a keychain write that fails sets nothing, so the next launch decides again (`unsaved`).
 - a mark the keychain says it holds but cannot read is treated as locked.
 - a sign-in already held at launch (a moved copy onto a phone whose old sign-in survived) sets no note and clears an
-  old one, so a sign-out weeks later does not show it.
+  old one, so a sign-out weeks later does not show it. A sign-in read that is unclear sets no note and keeps an old one.
 
 The note clears in FreshInstall.signedIn(), which every sign-in on this install already calls, and the sign-in screen
-reads it again when it starts over (a sign-out in the same run).
+reads it again when it starts over (a sign-out in the same run); a session issued on the screen drops it at once,
+whatever step follows.
 
 ## Decisions (the card asked for them to be written here)
 
