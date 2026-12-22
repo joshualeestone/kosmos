@@ -33,7 +33,7 @@ The detail line separates them on the next miss without anyone rerunning anythin
   Listings show only file names starting `denied`. Paths and file names only: request heads are never printed.
   A refused file whose click has not happened yet reads `(not clicked yet)`, not `no` (review round 2). The later
   listing prints once; if it is still waiting when the rows begin, it prints then instead. An exit before the rows
-  (the 300 s timeout, a page that never loads) can still drop it; the asked line has printed by then.
+  can still drop it; the asked line has printed by then.
 - `native-app.download-5167.test.js`, the kosmos#8879 test: the detail line is printed inside `ranOut`, after the ran-out
   line, and contains none of the bundle build's case-arm tokens (read from the script, like the ran-out line), so it
   cannot take the build's verdict.
