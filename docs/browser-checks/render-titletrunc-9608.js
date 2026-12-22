@@ -8,8 +8,9 @@
  * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
  * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
  * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
- * the plan). kosmos#11485: at 440 and 500 px a short name keeps 8 px to spare beside the mute bell, the search going down
- * to the magnifier, which a click opens; red with the search's 5.5rem or a 3rem floor (titlebell-11485 plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
+ * the plan). kosmos#11485: at 440 and 500 px a short name keeps 8 px to spare beside the mute bell, the search
+ * going down to the magnifier, which a click opens; red with the search's 5.5rem or a 3rem floor (titlebell-11485
+ * plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
  * flex-shrink factors of 1e8 and 1e6 and each engine does that arithmetic itself (review 8).
  *
  * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
@@ -129,7 +130,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
           const cs2 = await measure('Ada');
           chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));
-          chk(cs2.why.spare8, at + ' (500 px, read-aloud on): the short name has 8 px to spare', JSON.stringify(cs2.why));
+          chk(cs2.why.spare8 && cs2.search <= 40, at + ' (500 px, read-aloud on): the short name has 8 px to spare, the search at its floor (so the 8 px is the row\'s, not the search\'s)', JSON.stringify(cs2.why));
           await page.evaluate(() => { document.documentElement.classList.remove('has-speak', 'conv-on'); document.querySelector('#d-talk-box .d-talk-caprow').style.width = '440px'; });
           // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
           await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });

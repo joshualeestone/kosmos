@@ -7,9 +7,10 @@ Stacked on mutehead-11485; goes in after it.
 - render-titletrunc-9608 passes, including two new checks: in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
   8 px for one reading), so a font or locale a little wider does not cut it with nothing red.
-- In those rows the search gives way first: below 5.5rem it is the magnifier alone (34 px), and a click anywhere on
-  its pill opens the field (at least 8rem while it has focus or holds a search, so typing and a filter in force stay
-  readable).
+- In those rows the search gives way first, down to a floor of the magnifier and the pill's padding (34 px; 44 px for
+  a coarse pointer). Narrower than 5.5rem its placeholder is hidden (a container query) rather than cut mid-word. A
+  click anywhere on the pill opens the field (at least 8rem while it has focus or holds a search, so typing and a
+  filter in force stay readable), and pressing the pad does not take focus from an open field.
 
 ## Decision (Baron, 12-21 20:04)
 
