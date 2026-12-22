@@ -199,9 +199,8 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   for (const c of ['git push origin HEAD', 'git push -u origin @', 'git push 2>&1', 'git push > log.txt']) {
     assert.ok(hold.heldBecause(c, '/tmp', onBranch('main')), 'not held on main: ' + c);
   }
-  // kosmos#11708: `cd` folders go through path.resolve, which on Windows puts an absolute POSIX folder on the current
-  // drive (D:\work\other on the runner). Git for Windows reads both spellings as the same folder, so the expected value
-  // is resolved the same way: on a Mac it is exactly '/work/other'.
+  // kosmos#11708: heldBecause resolves a `cd` folder with path.resolve, so the expected folder is resolved the same way
+  // (on a Mac it is exactly '/work/other').
   const OTHER = path.resolve('/work/other');
   let seen = null;
   hold.heldBecause('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
@@ -247,6 +246,7 @@ test('#11627 the real script, as Claude Code runs it: deny JSON for a held comma
 
 // kosmos#11708: the darwin calls give Mac-style script paths. Left to their defaults they are this machine's own paths,
 // and on the Windows runner those are D:\... paths, which the darwin command form refuses, so the text came back null.
+// The default hold script (no holdScript given) is still checked by the win32 arm below.
 const MAC = { node: '/usr/bin/node', platform: 'darwin', script: '/opt/kosmos/engine/kosmos-permission-allow.js', holdScript: '/opt/kosmos/engine/kosmos-irreversible-hold.js' };
 
 test('#11627 the settings file carries the hold only while it is on', () => {

@@ -17,9 +17,9 @@ The 2026-12-22 nightly windows-rest run (51030223185, main c708205cf7) had one r
 ## Why, per test (the card asks: a Windows bug, a test to fix, or a Mac-only arm)
 
 1. **A test to fix.** `heldBecause` resolves a `cd` folder with `path.resolve`, which on Windows puts an absolute POSIX
-   folder on the current drive. Git for Windows reads `/work/other` and `D:\work\other` as the same folder when the
-   drive is D:, so the folder asked about is right; only the test's literal is Mac-shaped. The expected value is now
-   `path.resolve('/work/other')`, which on a Mac is exactly `'/work/other'`, so the Mac assertion is unchanged.
+   folder on the current drive (`D:\work\other` on the runner); the test's literal was Mac-shaped. The expected value
+   is now `path.resolve('/work/other')`, which on a Mac is exactly `'/work/other'`, so the Mac assertion is unchanged.
+   Whether that folder is the one a Windows agent's shell is really in is a separate product question (see below).
 2. and 3. **A test to fix.** The tests ask for the darwin settings text but leave the hook script paths at their
    defaults, which are this machine's own paths. On the Windows runner those are `D:\...` paths, and the darwin
    command form refuses them (`reporthook.unsafeForCommand`), so `settingsText` returns null, as it is meant to for a
@@ -33,8 +33,9 @@ No product file changes.
 The windows-rest workflow, run on this branch, has no red file, and the next nightly run on main is green, which
 closes the card (tools/windows-rest-card.js).
 
-## Weakest premise
+## Weakest premise, and the product question it leaves
 
-That Git for Windows treats a drive-less absolute path as the current drive. That is Windows path behaviour, not
-something measured here; if a Windows agent's checkout were on a different drive from the folder named, the folder
-asked about could differ. That would be a separate card about the product, not this test.
+This branch changes no product code, so it says nothing about whether `heldBecause` picks the right folder on Windows.
+Review round 1 raised it: in Git Bash, `/work/other` lies under Git's install folder and `/c/Users/x/repo` is drive C,
+while `path.resolve` reads both on the current drive. If so, a bare push after such a `cd` asks git about a folder that
+does not exist, git fails, and the push is not held. That is filed as its own card, not fixed here.
