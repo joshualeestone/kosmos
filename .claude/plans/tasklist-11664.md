@@ -30,8 +30,9 @@ cannot be listed across projects at all, and a task both held and built shows on
      names the one-project `--state done` form (on `--mine`, that it lists everyone's). The printer keeps the same cap
      on what it is sent. A done list of its own is unchanged: every row, in the order it had.
 2. **The filtered across lists say what they leave out.** After the footer of `--all`, `--every-project`, `--mine`
-   (open, built, held), one line: "Built, held and finished tasks are not on this list: kosmos task list --all
-   --state every". `--stale` says it lists open tasks only, which its footer already names; it gets the same line.
+   (open, built, held), one line: "Tasks listed under built, held or done are not on this list: kosmos task list
+   --all --state every". It names groups (a row's first word), not labels: a held row can also read "built".
+   `--stale` adds ", and open ones active more recently," since it keeps only quiet open tasks.
 3. **Every label on a row.** The board adds `labels` to each across row: every state word that applies, in order
    (held, built; done for closed; open when nothing else). A row prints its group and then any other label it
    carries: "#4  held, built  ada  Fix it". Built follows the reader's own rule (builtForReader) as the group does.

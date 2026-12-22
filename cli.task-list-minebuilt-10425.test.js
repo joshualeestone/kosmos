@@ -77,8 +77,8 @@ test.after(() => {
 });
 
 // kosmos#11664: the line a one-state list ends with, naming the states it leaves out.
-const NOT_OPEN = (form) => 'Built, held and finished tasks are not on this list: kosmos task list ' + form;
-const NOT_BUILT = (form) => 'Open, held and finished tasks are not on this list: kosmos task list ' + form;
+const NOT_OPEN = (form) => 'Tasks listed under built, held or done are not on this list: kosmos task list ' + form;
+const NOT_BUILT = (form) => 'Tasks listed under open, held or done are not on this list: kosmos task list ' + form;
 
 // ── the renderer ────────────────────────────────────────────────────────────
 test('engine: an empty --mine open list names the built ones waiting; none built, an older board, or another group: as before', () => {
