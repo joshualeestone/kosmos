@@ -12701,10 +12701,12 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine) {
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
   /* kosmos#11485 (Baron 12-21, option a): the mute bell joined this row, so the search gives more before the title loses
-     a letter, down to the magnifier alone (34 px; 44 px for a finger). Narrower than 5.5rem its placeholder is hidden
-     rather than cut mid-word. A click on the pill opens the field (talkSearchOpen); while the field has focus or holds a
-     search it keeps 8rem, so what is typed and a filter in force stay readable. */
-  #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.125rem; cursor: text; overflow: hidden; container-type: inline-size; }
+     a letter: its floor is the magnifier and the pill's padding (34 px; 44 px for a finger). Narrower than 5.5rem its
+     placeholder is hidden rather than cut mid-word. A click on the pill opens the field (talkSearchOpen); while the field
+     has focus or holds a search it keeps 8rem, so what is typed and a filter in force stay readable. The containment
+     (for the placeholder query) and the clipping apply at every width this block reaches; the pill's basis is a length,
+     so its size does not come from its content. */
+  #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 34px; cursor: text; overflow: hidden; container-type: inline-size; }
   @media (pointer: coarse) { #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.75rem; } }
   #d-talk-box .d-talk-caprow #d-talk-search-wrap:is(:focus-within, :has(#d-talk-search:not(:placeholder-shown))) { min-width: 8rem; }
   @container (width < 4.25rem) { #d-talk-box .d-talk-caprow #d-talk-search::placeholder { color: transparent; } }
@@ -95662,6 +95664,15 @@ window.addEventListener('resize', pjFitRoomPhone);
    the box) so typing filters instantly between polls; the query resets
    on project switch (a reading posture, not project state -- carried
    across projects it would hide another room's posts silently). */
+document.getElementById('d-talk-search').addEventListener('input', () => {
+  TALK_QUERY = document.getElementById('d-talk-search').value;
+  const said = document.getElementById('d-say-msg');   // #4256: "hidden by your search" is stale once the search changes
+  if (said && (said.textContent === 'That message is hidden by your search.')) said.textContent = '';
+  const th = document.getElementById('d-dmthread');
+  // #5624 review 3: only the agent on screen's own thread (as talkPaintPending checks), never the last agent's.
+  if (!th.__lastBody || th.__lastSession !== (CURRENT && CURRENT.sessionName)) return;
+  paintTalkThread(th.__lastBody, th.__lastName);
+});
 // kosmos#11485: a click anywhere on the search's pill opens its field, so the magnifier alone (a narrow row) still opens it.
 function talkSearchOpen(e) {
   const input = document.getElementById('d-talk-search');
@@ -95671,15 +95682,6 @@ document.getElementById('d-talk-search-wrap').addEventListener('click', talkSear
 // Pressing the pad or the magnifier does not take focus from an open field, so the pill does not shrink under the pointer.
 document.getElementById('d-talk-search-wrap').addEventListener('mousedown', (e) => {
   if (e.target !== document.getElementById('d-talk-search')) e.preventDefault();
-});
-document.getElementById('d-talk-search').addEventListener('input', () => {
-  TALK_QUERY = document.getElementById('d-talk-search').value;
-  const said = document.getElementById('d-say-msg');   // #4256: "hidden by your search" is stale once the search changes
-  if (said && (said.textContent === 'That message is hidden by your search.')) said.textContent = '';
-  const th = document.getElementById('d-dmthread');
-  // #5624 review 3: only the agent on screen's own thread (as talkPaintPending checks), never the last agent's.
-  if (!th.__lastBody || th.__lastSession !== (CURRENT && CURRENT.sessionName)) return;
-  paintTalkThread(th.__lastBody, th.__lastName);
 });
 let PJ_SEARCH_WAS_EMPTY = false;
 /* #3745: the person moved on from a jumped-to post (focus went elsewhere, or they clicked anywhere,
