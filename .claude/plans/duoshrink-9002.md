@@ -17,8 +17,9 @@ The report Josh's phone already sends is the instrument; this slice makes it nam
 ## Decisions
 
 1. The line goes after the newest-rows line, before the recent events: the board reads only the heading.
-2. The new measurements (above the list, the strip, the column's safe area) are kept in HeightBox references, as chatHeight
-   already is, so they cause no redraws; the list's height is the report's existing diagViewport.
+2. The new measurements (above the list, the strip) are kept in HeightBox references, as chatHeight already is, so they
+   cause no redraws; the list's height is the report's existing diagViewport. The safe area is the window's insets, read
+   when the report is made (in two panes it can differ from the column's).
 3. The window is the app's active scene's key window, else its first shown window at the normal level (not the keyboard's),
    else its first: the app is iPhone-only, one scene.
 
@@ -32,7 +33,7 @@ line reports, so the two can be read together.
 
 - It reports; it does not fix. A fix is the next slice, once a report shows which part grew.
 - "above the list" is the list's top in the chat's column, so it includes the banner, the pinned strip and the search bar
-  together, not each one.
+  together, not each one (the search bar is never there: no report is made in search mode).
 - "left over" is expected near 0 on a normal layout (reasoned from the strip's inset ending the list above it, not measured):
   read a Duo report against one from a normal open before taking a number as the cause.
 - The list and above-the-list numbers come from the conversation's list; with no conversation open they are stale, but
