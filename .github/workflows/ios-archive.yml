@@ -21,7 +21,7 @@ env:
   BUILD: ${{ inputs.build }}
 jobs:
   archive:
-    runs-on: xcode-27   # a GitHub-hosted Mac carrying Xcode 27.0 to 27.2 (builds 89 to 93 were made with 27.0)
+    runs-on: xcode-27   # a GitHub-hosted Mac carrying Xcode 27.0 to 27.2; the step below selects 27.2
     timeout-minutes: 60
     steps:
       - name: The inputs are a commit and a number
