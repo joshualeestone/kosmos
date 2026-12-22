@@ -20,8 +20,7 @@ The report Josh's phone already sends is the instrument; this slice makes it nam
 2. The new measurements (above the list, the strip, the column's safe area) are kept in HeightBox references, as chatHeight
    already is, so they cause no redraws; the list's height is the report's existing diagViewport.
 3. The window is the app's active scene's key window, else its first shown window at the normal level (not the keyboard's),
-   else its first: the app is iPhone-only, one scene. The column's own safe area is read too, since in two panes the
-   pane's can differ from the window's.
+   else its first: the app is iPhone-only, one scene. The column's own safe area is read too, as SwiftUI gives it.
 
 ## Split with Renet (#11677)
 
@@ -34,6 +33,9 @@ line reports, so the two can be read together.
 - It reports; it does not fix. A fix is the next slice, once a report shows which part grew.
 - "above the list" is the list's top in the chat's column, so it includes the banner, the pinned strip and the search bar
   together, not each one, and the diagnostic's own line once a report is showing.
+- The column's safe area is not yet measured on any device, so read it against a report from a normal open, not alone.
+- The list and above-the-list numbers come from the conversation's list; with no conversation open they are stale, but
+  the no-message report needs messages, so it is made only with one open.
 - "box strip" is the composer stack; the band under the home indicator is the window's bottom safe area.
 - Weakest premise: that the shrink happens inside the chat's column. If the whole column is short (the window or a parent
   shrank), the line shows that too (column and window against the list), which is still the answer needed.
