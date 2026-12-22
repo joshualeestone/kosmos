@@ -126,25 +126,24 @@ test('a display name is what is said', (t) => {
   assert.match(progress.sentenceFor({ ...card, cardWord: cardlabel.labelOf(card) }, { now: NOW }), /^Splinter/);
 });
 
-test('cardFor finds only our own agent, by board name or display name, never a removed one, never one of two', (t) => {
+test('cardFor finds only our own agent, by board name or display name, never one of two', (t) => {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.stranger('zed', { state: 'idle' }),
     fleet.agent('claudebot', { state: 'idle', displayName: 'Splinter' })]);
   t.after(() => board.restore());
   const agents = board.agents;
-  assert.equal(progress.cardFor(agents, 'mara', new Set()).sessionName, 'mara');
-  assert.equal(progress.cardFor(agents, 'MARA', new Set()).sessionName, 'mara');
-  assert.equal(progress.cardFor(agents, 'splinter', new Set()).sessionName, 'claudebot', 'by display name');
-  assert.equal(progress.cardFor(agents, 'zed', new Set()), null, 'a stranger\u2019s session that shares a name is not the agent');
-  assert.equal(progress.cardFor(agents, 'mara', new Set(['mara'])), null, 'a removed agent the board hides');
-  assert.equal(progress.cardFor(agents, 'nobody', new Set()), null);
-  assert.equal(progress.cardFor(agents, '', new Set()), null);
+  assert.equal(progress.cardFor(agents, 'mara').sessionName, 'mara');
+  assert.equal(progress.cardFor(agents, 'MARA').sessionName, 'mara');
+  assert.equal(progress.cardFor(agents, 'splinter').sessionName, 'claudebot', 'by display name');
+  assert.equal(progress.cardFor(agents, 'zed'), null, 'a stranger\u2019s session that shares a name is not the agent');
+  assert.equal(progress.cardFor(agents, 'nobody'), null);
+  assert.equal(progress.cardFor(agents, ''), null);
   const mara = board.card('mara');
   const bot = board.card('claudebot');
-  assert.equal(progress.cardsFor([mara, { ...mara }], 'mara', new Set()).length, 2);
-  assert.equal(progress.cardFor([mara, { ...mara }], 'mara', new Set()), null, 'two exact');
-  assert.equal(progress.cardFor([mara, { ...mara }], 'MARA', new Set()), null, 'two with case ignored');
-  assert.equal(progress.cardFor([bot, { ...bot }], 'splinter', new Set()), null, 'two by display name');
-  assert.deepEqual(progress.cardsFor(agents, 'nobody', new Set()), []);
+  assert.equal(progress.cardsFor([mara, { ...mara }], 'mara').length, 2);
+  assert.equal(progress.cardFor([mara, { ...mara }], 'mara'), null, 'two exact');
+  assert.equal(progress.cardFor([mara, { ...mara }], 'MARA'), null, 'two with case ignored');
+  assert.equal(progress.cardFor([bot, { ...bot }], 'splinter'), null, 'two by display name');
+  assert.deepEqual(progress.cardsFor(agents, 'nobody'), []);
 });
 
 test('never throws, whatever it is handed', () => {
@@ -168,4 +167,5 @@ test('spoken durations and tool words', () => {
   assert.equal(progress.toolWords('TodoWrite'), 'a tool', 'an internal id is not said aloud');
   assert.equal(progress.toolWords('mcp__kosmos__post'), 'the post tool');
   assert.equal(progress.toolWords('mcp__'), 'a tool');
+  assert.equal(progress.toolWords('mcp__kosmos-browser__browser_take_screenshot'), 'the browser take screenshot tool', 'said aloud: no underscores');
 });

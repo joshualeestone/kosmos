@@ -36,11 +36,11 @@ const TOOL_WORDS = {
 };
 
 /* A tool as a noun phrase that reads after "running": a known tool by its plain meaning, a full MCP id
-   (mcp__<server>__<tool>) by its own last part, and any other name as "a tool". */
+   (mcp__<server>__<tool>) by its own last part with spaces for _ and -, and any other name as "a tool". */
 function toolWords(name) {
   if (typeof name !== 'string' || !name) return 'a tool';
   if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, name)) return TOOL_WORDS[name];
-  if (/^mcp__[^_].*__[^_]/.test(name)) return 'the ' + toolName(name) + ' tool';
+  if (/^mcp__[^_].*__[^_]/.test(name)) return 'the ' + toolName(name).replace(/[_-]+/g, ' ').trim() + ' tool';   // said aloud: no underscores
   return 'a tool';
 }
 
@@ -139,16 +139,14 @@ function sentenceFor(row, o = {}) {
 
 /**
  * The rows for a name from the URL: our own agents (isNamedOurs; a stranger's session that shares a name is not the
- * agent), matched by board name (sessionName) exactly, else by sessionName or display name with case ignored, and
- * never one in `gone` (removed agents the board hides). Answers every row the first matching step found, so a caller
+ * agent), matched by board name (sessionName) exactly, else by sessionName or display name with case ignored. Removed
+ * agents are not here to match: the status body leaves them out. Answers every row the first matching step found, so a caller
  * can tell none from two. Never throws.
  */
-function cardsFor(rows, name, gone) {
+function cardsFor(rows, name) {
   try {
     if (typeof name !== 'string' || !name) return [];
-    const hidden = gone instanceof Set ? gone : new Set();
-    const ours = (Array.isArray(rows) ? rows : []).filter((a) => a && a.isNamedOurs === true
-      && typeof a.sessionName === 'string' && !hidden.has(a.sessionName));
+    const ours = (Array.isArray(rows) ? rows : []).filter((a) => a && a.isNamedOurs === true && typeof a.sessionName === 'string');
     const exact = ours.filter((a) => a.sessionName === name);
     if (exact.length) return exact;
     const low = name.toLowerCase();
@@ -158,8 +156,8 @@ function cardsFor(rows, name, gone) {
   } catch { return []; }
 }
 /* The row only when exactly one matches: two is refused rather than describing the wrong agent. */
-function cardFor(rows, name, gone) {
-  const found = cardsFor(rows, name, gone);
+function cardFor(rows, name) {
+  const found = cardsFor(rows, name);
   return found.length === 1 ? found[0] : null;
 }
 
