@@ -592,6 +592,9 @@ _take_files() {
 # options (beside --to); past `--` it is a word. Sets KOSMOS_FROM_STDIN (1 or 0) and leaves the other words in KOSMOS_TO_REST.
 KOSMOS_FROM_STDIN=0
 TASK_MSG_STDIN_HOW="kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin < message.md"
+# kosmos#11689: what a message refused for its length is told, in the refusal, where the sender is looking. --stdin is not
+# named: it reads the same words under the same limit. tools/windows/kosmos-cli.js says the same line.
+TASK_MSG_TOO_LONG_HOW="To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message (with --file the words are optional)."
 # kosmos#11665: `--no-reply` before `--`, wherever it sits among a task message's options (the leading form, before the
 # project, is taken by the verb itself), marks it an FYI (reply_expected:false), as msg and post do (#7893, #2908); past
 # `--` it is a word, and the word after --file is its path. Given twice is once. Sets KOSMOS_NO_REPLY to 1 when found.
@@ -10851,7 +10854,9 @@ KOSMOS_PIECES
           fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p'); clause because
-          say "Kosmos refused that message: ${because:-it did not say why}."; _keep_piped; exit 1 ;;
+          say "Kosmos refused that message: ${because:-it did not say why}."
+          case "$because" in "keep the message to "*) say "$TASK_MSG_TOO_LONG_HOW" ;; esac   # kosmos#11689
+          _keep_piped; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when sending that message."; _keep_piped maybe; exit 1 ;;
       esac
       ;;
