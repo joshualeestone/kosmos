@@ -60,6 +60,9 @@ helper in another file, or with a class held in a variable, is not seen.
   which no longer depends on network timing. Control, rule removed from the guard file: the source check names
   MainActivityLeavesNoWorkTest.kt.
 
+- After review (the switch, both counters, the rule and the source check): full `:app:testDebugUnitTest --rerun`,
+  1182 tests, 0 failures, 104 result files, all written by that run.
+
 Rerun: from `android/`, `./gradlew :app:testDebugUnitTest --rerun --tests 'io.kosmos.app.MainActivityLeavesNoWorkTest'
 --tests 'io.kosmos.app.MainActivityTestsGoOfflineTest'`; for a control, make `SignInOfflineRule.before()` set the switch
 false (the ask count fails). The whole suite: `./gradlew :app:testDebugUnitTest --rerun`.
