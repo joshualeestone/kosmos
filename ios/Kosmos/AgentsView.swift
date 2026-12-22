@@ -150,6 +150,8 @@ struct AgentsView: View {
                 if PROBE_BAR == "lead" {
                     if #available(iOS 26.0, *) { ToolbarSpacer(.flexible, placement: .navigationBarLeading) }
                     ToolbarItemGroup(placement: .navigationBarLeading) { probeButtons }
+                } else if PROBE_BAR == "after" {
+                    ToolbarItemGroup(placement: .navigationBarLeading) { probeButtons }
                 } else if PROBE_BAR == "principal" {
                     ToolbarItem(placement: .principal) { HStack { Spacer(); probeButtons }.frame(maxWidth: .infinity) }
                 } else if PROBE_BAR == "topbar" {
@@ -161,6 +163,7 @@ struct AgentsView: View {
                     ToolbarItemGroup(placement: .navigationBarTrailing) { probeButtons }
                 }
             }
+            .overlay(alignment: .bottomLeading) { ProbeTraits() }
             .overlay(alignment: .topTrailing) {
                 if PROBE_BAR == "overlay" { HStack(spacing: 16) { probeButtons }.padding(.trailing, 16).padding(.top, -48) }
             }
@@ -1377,4 +1380,18 @@ private struct StarSparks: View {
 enum ChatTouch {
     static var last: Date?
     static var watching = false
+}
+
+
+// PROBE ONLY (never merged): the size classes and the window this page sees, for the UI test to read.
+private struct ProbeTraits: View {
+    @Environment(\.horizontalSizeClass) private var h
+    @Environment(\.verticalSizeClass) private var v
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.frame(width: 1, height: 1).accessibilityElement()
+                .accessibilityLabel("probe-traits h=\(String(describing: h)) v=\(String(describing: v)) page=\(Int(g.size.width))x\(Int(g.size.height)) idiom=\(UIDevice.current.userInterfaceIdiom.rawValue) screen=\(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))")
+                .accessibilityIdentifier("probe-traits")
+        }
+    }
 }

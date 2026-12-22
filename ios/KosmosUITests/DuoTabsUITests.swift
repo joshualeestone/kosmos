@@ -70,7 +70,7 @@ final class DuoTabsUITests: XCTestCase {
     // PROBE ONLY (never merged): where each toolbar placement puts sort and + on the unfolded Duo.
     func testProbeBar() throws {
         guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("probe") }
-        for v in ["", "lead", "principal", "topbar", "primary", "overlay"] {
+        for v in ["", "after", "principal"] {
             let app = XCUIApplication()
             app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_THEME": "light", "KOSMOS_DUO_BAR": v]
             app.launch()
@@ -78,7 +78,7 @@ final class DuoTabsUITests: XCTestCase {
             keep(app, "bar-" + (v.isEmpty ? "now" : v))
             let add = app.buttons["Add agent"].firstMatch
             let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sort'")).firstMatch
-            print("UI-NOTE probe \(v.isEmpty ? "now" : v): add \(where_(add)), sort \(where_(sort)), navbar \(where_(app.navigationBars.firstMatch)), tabs \(tabs(app)), window \(app.windows.firstMatch.frame)")
+            print("UI-NOTE probe \(v.isEmpty ? "now" : v): add \(where_(add)), sort \(where_(sort)), navbar \(where_(app.navigationBars.firstMatch)), tabs \(tabs(app)), window \(app.windows.firstMatch.frame), traits \(app.descendants(matching: .any)["probe-traits"].firstMatch.exists ? app.descendants(matching: .any)["probe-traits"].firstMatch.label : "absent")")
             app.terminate()
         }
     }
