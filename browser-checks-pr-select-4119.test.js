@@ -577,3 +577,16 @@ test('kosmos#11681: a multi-line tag restyled on its class line reads its row, a
   const text = ['@@ -3,3 +3,3 @@', '     <button', '     class="zz-new-11681" type="button">', '-      Old</button>', '+      Hi</button>'].join('\n');
   assert.deepEqual(parentOf11681(sel.select(text, [], page)), [], 'CONTROL: only its text changed');
 });
+
+test('kosmos#11681: a tag longer than the diff context is found on the page, and a script line naming id is not an attribute', () => {
+  const tag = ['    <button', '      type="button"', '      data-a="1"', '      data-b="2"', '      data-c="3"', '      class="zz-new-11681">'];
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', ...tag, '      Hi</button>', '  </div>', '</section>', ''].join('\n');
+  const restyle = ['@@ -6,3 +6,3 @@', '       data-b="2"', '       data-c="3"', '-      class="zz-old-11681">', '+      class="zz-new-11681">', '       Hi</button>'].join('\n');
+  assert.ok(parentOf11681(sel.select(restyle, [], page)).includes('render-titletrunc-9608'), 'its opening line is 5 lines up, outside the hunk');
+  const script = ['<div class="d-talk-caprow">', '  <b', '  x.id = "zz-s-11681";', ''].join('\n');
+  assert.deepEqual([...sel.parentNames(['@@ -2,1 +2,2 @@', '   <b', '+  x.id = "zz-s-11681";'].join('\n'), script.split('\n')).row], [], 'CONTROL: x.id = in script is not an attribute');
+});
+
+test('kosmos#11681: a class built at run time gives no name, not a stub', () => {
+  assert.deepEqual([...sel.attrNames('<b class="card-${t} zz-k-11681 a${b}c">')], ['zz-k-11681']);
+});

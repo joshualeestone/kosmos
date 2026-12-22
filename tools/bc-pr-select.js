@@ -67,8 +67,9 @@
  *              (querySelector('.row')); markup whose indentation does not follow its nesting; attributes after a
  *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`; an attribute in
  *              escaped quotes (class=\"a\" inside a JS string) or holding nested quotes (class="${on ? "a" : ""}"),
- *              and any classList.add argument after the first; and an element moved within one hunk, or a second
- *              copy of one, since one removed line with the same tag and names marks them all as changed. An
+ *              any classList.add argument after the first, and a className set in backticks; and an element
+ *              moved within one hunk, or a second copy of one, since one removed line with the same tag and names
+ *              marks them all as changed. An
  *              element whose parent cannot be found (more than 400 lines up, at column 0, or under a tag whose own
  *              continuation lines are indented less than its children) falls back to `parent (hunk)` too. A diff
  *              that gives the page an id or class no other line gives as an id or class, and no check's selectors
@@ -221,6 +222,8 @@ function pageHunks(diff) {
    When the line's parent is not markup (a template literal inside a function, as card() is) or the line builds an
    element in script (createElement), there is no row to read, and the names come from the whole hunk instead. */
 const ELEMENT_LINE = /^\s*<([A-Za-z][\w-]*)(?=[\s>/]|$)/;
+// A quoted id or class attribute, as markup writes it (not `x.id = 'a'` or `const id = 5` in script).
+const ATTR_LINE = /(?<![\w.$-])(?:id|class)\s*=\s*["']/;
 const PARENT_REACH = 400;   // lines searched above an element for its parent; past that it reads as script
 const ROW_REACH = 3000;     // lines read below the parent for its children; a row is never near this long
 const indentOf = (l) => l.length - l.trimStart().length;
@@ -229,7 +232,8 @@ const indentOf = (l) => l.length - l.trimStart().length;
 function attrNames(text) {
   const out = new Set();
   for (const m of text.matchAll(/(?<![\w-])(id|class)\s*=\s*(["'])((?:(?!\2).)*)\2/g)) {
-    const v = m[3].replace(/\$\{[^}]*\}/g, ' ');
+    // A word with a ${...} inside or against it is built at run time: no name, rather than a stub (`card-`).
+    const v = m[3].replace(/\$\{[^}]*\}/g, '\u0000');
     for (const w of (m[1] === 'id' ? [v.trim()] : v.split(/\s+/))) if (/^[A-Za-z][\w-]*$/.test(w)) out.add(w);
   }
   return out;
@@ -303,24 +307,30 @@ function parentNames(diff, lines) {
       if (l.kind !== '-') return;
       for (const g of [sig(minus, k), made(l.text) && `made ${made(l.text)}`]) if (g) gone.add(g);
     });
-    const read = new Set();   // added-side indexes of the tags already handled
-    for (const [k0, l0] of plus.entries()) {
-      if (l0.kind !== '+') continue;
-      let k = k0;
-      // An added attribute line inside a tag that opens on an earlier line (a multi-line tag restyled on its class
-      // line) is that tag changing: the opening line, up to 10 lines back with no `>` between, stands for it.
-      if (!ELEMENT_LINE.test(l0.text) && /(?<![\w-])(?:id|class)\s*=/.test(l0.text)) {
-        for (let j = k0 - 1; j >= 0 && j >= k0 - 10 && !/>/.test(plusText[j]); j -= 1) {
-          if (ELEMENT_LINE.test(plusText[j])) { k = j; break; }
+    // An attribute line that changed is matched by its names against the hunk's removed attribute lines.
+    const attrSig = (t) => `attr ${[...attrNames(t)].sort().join(' ')}`;
+    for (const l of h) {
+      if (l.kind === '-' && !ELEMENT_LINE.test(l.text) && ATTR_LINE.test(l.text)) gone.add(attrSig(l.text));
+    }
+    const read = new Set();   // head lines of the tags already handled
+    const readRow = (n) => {
+      if (read.has(n)) return;
+      read.add(n);
+      const r = n >= 1 && n <= lines.length ? rowNames(lines, n) : null;
+      if (r) for (const w of r) row.add(w); else fallback = true;
+    };
+    for (const [k, l] of plus.entries()) {
+      if (l.kind !== '+') continue;
+      if (ELEMENT_LINE.test(l.text)) {
+        if (!gone.has(sig(plusText, k))) readRow(l.n);
+      } else if (ATTR_LINE.test(l.text)) {
+        // A quoted id or class on a line inside a tag that opens above it (a multi-line tag restyled on its class
+        // line) is that tag changing. The opening line is found on the HEAD page, up to 10 lines up with no `>`
+        // between, so a tag longer than the diff's context is still found.
+        if (gone.has(attrSig(l.text))) continue;
+        for (let j = l.n - 2; j >= 0 && j >= l.n - 11 && !/>/.test(lines[j]); j -= 1) {
+          if (ELEMENT_LINE.test(lines[j])) { readRow(j + 1); break; }
         }
-      }
-      const l = plus[k];
-      if (k !== k0 || ELEMENT_LINE.test(l.text)) {
-        if (read.has(k)) continue;
-        read.add(k);
-        if (gone.has(sig(plusText, k))) continue;
-        const r = l.n >= 1 && l.n <= lines.length ? rowNames(lines, l.n) : null;
-        if (r) for (const w of r) row.add(w); else fallback = true;
       } else if (/(?<![\w$])createElement\s*\(/.test(l.text) && !gone.has(`made ${made(l.text)}`)) fallback = true;
     }
     if (fallback) for (const l of h) for (const w of [...attrNames(l.text), ...scriptNames(l.text)]) hunk.add(w);
