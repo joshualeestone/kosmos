@@ -364,9 +364,9 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
     ['b is gone (404): only a stays in the index', { gone: ['b'] }, (i) => assert.deepEqual([...i.index.keys()], ['a'.repeat(64)])],
     ['both present: both stay', {}, (i) => assert.equal(i.index.size, 2)],
     ['all gone: no index, the same naming key', { gone: ['a', 'b'] }, (i, i0) => { assert.equal(i.index, undefined); assert.ok(i.namingKey.equals(i0.namingKey)); }],
-    ['b has another length: no index at all', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), true],
-    ['b answers 403 (a store that cannot say "missing"): no index at all', { forbid: ['b'] }, (i) => assert.equal(i.index, undefined), true],
-    ['no HAVE route (an older Kosmos+): no index at all', { noRoute: true }, (i) => assert.equal(i.index, undefined), true],
+    ['b has another length: no index at all, and the index is wrong', { len: (k) => (k.endsWith('ob') ? 99 : 100) }, (i) => assert.equal(i.index, undefined), 'dropped'],
+    ['b answers 403 (a store that cannot say "missing"): no index this try', { forbid: ['b'] }, (i) => assert.equal(i.index, undefined), 'kept'],
+    ['no HAVE route (an older Kosmos+): no index this try', { noRoute: true }, (i) => assert.equal(i.index, undefined), 'kept'],
   ];
   for (const [why, store, check, dropped] of cases) {
     const w = world();
@@ -392,9 +392,50 @@ test('kosmos#8738: before a try uses its index, every reused object is HEADed: g
       await hs.tick(st, d);
       assert.deepEqual(asked.flat().sort(), store.noRoute ? [] : ['handover/org1/hhead/oa', 'handover/org1/hhead/ob'], why);
       check(inputs[1], inputs[0]);
-      if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), false, why + ': the unusable index is removed');
+      // A try that stores nothing (as here) leaves an index whose check may pass later; one shown wrong is removed.
+      if (dropped) assert.equal(fs.existsSync(path.join(d.root, 'handover', 'send-hhead.index.json')), dropped === 'kept', why);
     } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
   }
+});
+
+test('kosmos#8738: the HEAD check stops at its time limit and packs whole, keeping the index; a readable-by-others index is never used', async () => {
+  const snap = require('./backupsnapshot');
+  const w = world();
+  try {
+    const one = part({ id: 'hslow' }, 0);
+    let clock = 1000;
+    let haveNow = 0;
+    const inputs = [];
+    let answer = null;
+    let headsAsked = 0;
+    // Every HEAD takes a minute on the check's own clock; the limit is two.
+    const slow = async (url, o) => { headsAsked++; haveNow += 60 * 1000; return heads(new Set())(url, o); };
+    const d = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([one]), fetch: slow, haveClock: () => haveNow,
+      takeSnapshot: async (input) => { inputs.push(input); return answer(input); } });
+    const file = path.join(d.root, 'handover', 'send-hslow.index.json');
+    const st = hs.newSendState();
+    const many = (i) => new Map(Array.from({ length: 20 }, (_, n) => [String(n).padStart(64, 'a'), { key: `handover/org1/hslow/o${n}`, lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]));
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: many(i) });
+    await hs.tick(st, d);
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'HTTP 503' });
+    await hs.tick(st, d);
+    assert.equal(inputs[1].index, undefined, 'over the limit: packed whole');
+    assert.ok(headsAsked <= 16, `stopped asking at the limit (${headsAsked} HEADs)`);
+    assert.equal(fs.existsSync(file), true, 'the index stays for a later check');
+    // CONTROL: a quick store answers every HEAD, and the index is used.
+    d.fetch = heads(new Set());
+    clock += hs.RETRY_MS + 1;
+    await hs.tick(st, d);
+    assert.equal(inputs[2].index.size, 20);
+    if (process.platform !== 'win32') {
+      fs.chmodSync(file, 0o644);
+      clock += hs.RETRY_MS + 1;
+      await hs.tick(st, d);
+      assert.equal(inputs[3].index, undefined, 'an index others can read is not used');
+      assert.equal(fs.existsSync(file), false, 'and is removed');
+    }
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
 test('kosmos#8738: an index the snapshot found stale is not offered again in this run, even if its file could not be removed', async () => {
@@ -490,6 +531,20 @@ test('kosmos#8738: a final failure, or a manifest grant that was answered, drops
     answer = () => ({ ok: false, because: 'the manifest upload failed', grantSpent: true, resend: { bytes: Buffer.from('sealed'), bucket: 'b1', chunks: [{ key: 'handover/org1/hman/of', lockedUntilMs: null }] } });
     await hs.tick(s2, d2);
     assert.equal(fs.existsSync(file2), false, 'the record is packed: no later try adds to that pack');
+
+    // A manifest grant whose answer was lost (grantSpent unknown) is sent again from its kept manifest: dropped too.
+    const three = part({ id: 'hlost' }, 0);
+    const d3 = depsFor(w, { org: () => 'org1', now: () => clock, macRequest: haveOr([three]), fetch: heads(new Set()),
+      takeSnapshot: async (input) => answer(input) });
+    const file3 = path.join(d3.root, 'handover', 'send-hlost.index.json');
+    const s3 = hs.newSendState();
+    answer = (i) => ({ ok: false, because: 'HTTP 503', bucket: 'b1', added: new Map([['g'.repeat(64), { key: 'handover/org1/hlost/og', lockedUntilMs: null, memberKeyId: snap.memberKeyIdOf(i.memberPk), size: 100 }]]) });
+    await hs.tick(s3, d3);
+    assert.equal(fs.existsSync(file3), true);
+    clock += hs.RETRY_MS + 1;
+    answer = () => ({ ok: false, because: 'no answer to the manifest grant', resend: { bytes: Buffer.from('sealed'), bucket: 'b1', chunks: [{ key: 'handover/org1/hlost/og', lockedUntilMs: null }] } });
+    await hs.tick(s3, d3);
+    assert.equal(fs.existsSync(file3), false, 'a lost manifest answer drops it as well');
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
@@ -1167,11 +1222,18 @@ test('kosmos#8738: a kept manifest survives a restart, and the sweep removes it 
     await hs.tick(hs.newSendState(), d);   // a new state: the board restarted, so no wait is remembered
     assert.equal(sends, 1, 'a restart sends the kept manifest');
     const dir = path.join(w.base, 'data', 'handover');
-    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json', 'send-hy.manifest']) fs.writeFileSync(path.join(dir, n), 'x');
+    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json', 'send-hx.index.json', 'send-hy.manifest', 'send-hy.index.json']) fs.writeFileSync(path.join(dir, n), 'x');
     const old = new Date(Date.now() - 2 * 24 * 3600 * 1000);
-    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json']) fs.utimesSync(path.join(dir, n), old, old);
+    for (const n of ['send-hx.json', 'send-hx.manifest', 'send-hx.resend.json', 'send-hx.index.json', 'send-hy.index.json']) fs.utimesSync(path.join(dir, n), old, old);
     hs.sweepSends(new Set(['hy']), Date.now(), path.join(w.base, 'data'));
-    assert.deepEqual(fs.readdirSync(dir).filter((n) => /hx|hy/.test(n)).sort(), ['send-hy.manifest']);
+    // kosmos#8738: a pack index (it holds a naming key) goes with its hand-over; a still-open one's stays.
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /hx|hy/.test(n)).sort(), ['send-hy.index.json', 'send-hy.manifest']);
+    // And past KEPT_MAX_MS even an open one's index goes, while a younger one stays.
+    const week = new Date(Date.now() - hs.KEPT_MAX_MS - 1000);
+    fs.utimesSync(path.join(dir, 'send-hy.index.json'), week, week);
+    fs.writeFileSync(path.join(dir, 'send-hz.index.json'), 'x');
+    hs.sweepKept(Date.now(), path.join(w.base, 'data'));
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => /\.index\.json$/.test(n)).sort(), ['send-hz.index.json']);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });
 
