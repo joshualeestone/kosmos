@@ -1,0 +1,43 @@
+# signincancel-11731: a sign-in request ends when its caller is cancelled
+
+Card: kosmos#11731 (filed while working #11726). Unclaimed when taken; claimed by renettilley, night shift 12-22.
+
+## Problem
+
+`SignInHttp.request` (android/app/src/main/java/io/kosmos/app/signin/SignInHttp.kt) is a blocking
+`HttpURLConnection` call made inside `withContext(Dispatchers.IO)`. Cancelling the coroutine does not stop it: the
+connection runs until it is answered or times out (15 s to connect, then the read timeout), and only then does the
+coroutine see it was cancelled. The email step's review-door GET starts when the screen opens, so a person who leaves
+the screen at once still leaves a request running, holding a socket, and resuming onto a screen that has gone. In unit
+tests the same thing stranded Compose's main dispatcher (#11726, fixed on the test side).
+
+## Call made
+
+The card's suggestion: every `SignInHttp` call is a `suspend fun`, and `request` does its I/O on `Dispatchers.IO` with
+a watcher coroutine (started UNDISPATCHED, so it is in place before anything is sent) that disconnects the connection
+when the call is cancelled. The blocked connect, write or read then fails at once. `guarded` lets a
+`CancellationException` through, and checks `ensureActive()` before mapping an I/O error to an answer, so a cancelled
+call ends in the cancellation, never in "no answer" (-1) on a screen that has gone.
+
+Rejected:
+- `runInterruptible`: interrupting a thread does not unblock socket I/O on the JVM or on Android, so it alone would not
+  stop a blocked read; it would only add an interrupt.
+- A per-thread registry of open connections with a separate cancel helper at each call site: more moving parts than
+  making the calls suspend, and every call site would have to remember to use it.
+
+The screen's callers (`NativeSignInScreen`) are unchanged: they already call from a coroutine inside
+`withContext(Dispatchers.IO)`, which is now redundant but harmless.
+
+## Weakest premise
+
+That disconnecting a POST that is already sent is harmless. The request may already have reached Kosmos+ and been
+acted on (a code sent, a text sent); disconnecting only drops the answer, which the gone screen would have discarded
+anyway. A fixed-length body still cannot be replayed. Nothing a person can still see depends on the dropped answer.
+
+## Checks
+
+- `SignInHttpTest.aCancelledCallDisconnectsAtOnce`: a local server holds the request and never answers. The test cancels
+  the call and asserts it ends within 1 s, as cancelled, with no answer, and that the server sees the connection close.
+- Mutation: the same test with the watcher's disconnect removed must fail (it waits for the timeout). This computer has
+  no Java, so both run on CI's android workflow, on throwaway probe branches with a push trigger (never merged).
+- The existing SignInHttpTest cases run under runBlocking and must pass unchanged.
