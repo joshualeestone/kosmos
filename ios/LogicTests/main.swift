@@ -7356,7 +7356,7 @@ do {
             func load() -> String? { unreadable ? nil : value }
             func save(_ v: String) -> Bool { if refuse { return false }; value = v; return true }
             func next() -> String { n += 1; return "mark-\(n)" } }
-        func run(_ d: UserDefaults, _ k: Mark, session: FreshInstall.Held = .absent) -> NewPhone.Outcome {
+        func run(_ d: UserDefaults, _ k: Mark, session: FreshInstall.Held = .absent) -> NewPhone.Outcome {   // the test's own default
             NewPhone.check(d, held: k.held, load: k.load, save: k.save, session: session, newMark: k.next)
         }
 
@@ -7388,8 +7388,9 @@ do {
         check(run(refused, rk) == .moved && NewPhone.noteDue(refused), "CONTROL: the same phone once the write succeeds is a moved copy")
         // A reinstall: iOS deleted the settings with the app, but the keychain kept the old mark.
         let reinstall = suite(5), oldKC = Mark(); oldKC.value = "old"; oldKC.n = 3
-        check(run(reinstall, oldKC) == .marked && oldKC.value == "mark-4" && !NewPhone.noteDue(reinstall),
-              "a reinstall (no settings, an old keychain mark) only re-marks the phone, with no note")
+        check(run(reinstall, oldKC) == .marked && oldKC.value == "old" && reinstall.string(forKey: NewPhone.markKey) == "old" && !NewPhone.noteDue(reinstall) && oldKC.n == 3,
+              "a reinstall (no settings, an old keychain mark) keeps the keychain's mark, with no note")
+        check(run(reinstall, oldKC) == .same, "CONTROL: the next launch there is the same phone")
         // A moved copy that is still signed in (a leftover sign-in on a phone that had Kosmos): no note, an old one cleared.
         let held = suite(6); held.set("mark-1", forKey: NewPhone.markKey); held.set(true, forKey: NewPhone.noteKey)
         let heldKC = Mark(); heldKC.value = "mark-8"; heldKC.n = 4
@@ -7411,7 +7412,6 @@ do {
         check(run(movedDoubt, mdKC, session: .unknown) == .locked && !NewPhone.noteDue(movedDoubt) && mdKC.value == nil && movedDoubt.string(forKey: NewPhone.markKey) == "mark-1",
               "a moved copy with an unclear sign-in read writes nothing, so the next launch decides")
         check(run(movedDoubt, mdKC) == .moved && NewPhone.noteDue(movedDoubt), "CONTROL: the next launch, sign-in read clear, finds the move and sets the note")
-        // What the sign-in screen shows.
         // The sign-in screen: the note shows while due; a session issued there answers it, dropped or not.
         let screen = suite(13); screen.set(true, forKey: NewPhone.noteKey)
         check(NewPhone.shows(issued: nil, screen), "a note due, signed out: it shows")

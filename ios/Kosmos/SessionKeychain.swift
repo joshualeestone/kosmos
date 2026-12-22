@@ -202,12 +202,11 @@ enum NewPhone {
     static let words = "Kosmos came across from a backup, but sign-ins stay on the phone they were made on. Sign in again here, then connect to your computer again."
     enum Outcome: Equatable { case marked, same, moved, locked, unreadable, unsaved }
 
-    /// `held` and `load` read the keychain's mark, `save` writes it. Nothing is written while the keychain cannot answer,
-    /// and a keychain write that fails leaves UserDefaults as it was, so the next launch decides again.
+    /// `held` and `load` read the keychain's mark, `save` writes it.
     /// `session`: whether a sign-in is held at launch. Present: the sign-in screen is not showing, so no note is set and an
     /// old one is cleared. Unknown: nothing is decided or written, so the next launch decides again.
     static func check(_ d: UserDefaults, held: () -> FreshInstall.Held, load: () -> String?, save: (String) -> Bool,
-                      session: FreshInstall.Held = .absent, newMark: () -> String = { UUID().uuidString }) -> Outcome {
+                      session: FreshInstall.Held, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
         if h == .unknown || session == .unknown { return .locked }
         if session == .present { d.removeObject(forKey: noteKey) }
@@ -215,8 +214,9 @@ enum NewPhone {
         if h == .present, current == nil { return .unreadable }   // held but unreadable: decide at the next launch
         let saved = d.string(forKey: markKey)
         if let saved, current == saved { return .same }
-        let mark = newMark()
-        guard save(mark) else { return .unsaved }
+        // No mark in UserDefaults but one in the keychain (a reinstall, or settings that read empty): keep the keychain's.
+        let mark = (saved == nil ? current : nil) ?? newMark()
+        if mark != current { guard save(mark) else { return .unsaved } }
         if saved != nil, session != .present { d.set(true, forKey: noteKey) }   // before the mark, so a stop between keeps it
         d.set(mark, forKey: markKey)
         return saved == nil ? .marked : .moved
