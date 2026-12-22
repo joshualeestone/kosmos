@@ -1311,13 +1311,13 @@ function isPlainPath(run) {
      a word (3 to 20 letters, a sixth of them vowels, y counting as one inside a word, no 5 consonants in a row, no q
        without u), or Capitalized words
        run together (GardenTools), or a word with a number of up to 3 digits after it (erc20);
-     a mark, fewer than its words, and at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
+     a mark, fewer than its words (or as many, at most 2, when the first date is a full date), and at most 2 (or up to 4 when words outnumber them 3 to 2): one or two lowercase
        letters (as, ai) or a capital with one (St, Dr), three lowercase letters standing alone between slashes (pmc), an acronym of 2 to 5 capitals (PDF), one or two letters with a number of up to 4 digits (r03,
        hb1234), capitals with a number (PMC1234567), or a number with a unit of up to 3 letters (500mi); a mark's digits
        count toward the cap, and a run holds at most one mark with 3 or more digits, none beside
        a free site id;
-     a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one), /YYYY/MM/DD/ read
-       as one date; one whole segment of 5 to 9 digits (a site's id: questions/78123456), not counted;
+     a number of up to 8 digits; a year (19xx, 20xx), a date or a timestamp (as isPlainPath reads one), /YYYY/MM/DD/ and
+       YYYY-MM-DD read as one date; one whole segment of 5 to 9 digits (a site's id: questions/78123456), not counted;
      tree, commit, commits or blob (not counted as words), and one commit id (7 to 40 lowercase hex) right after any of
        them;
    with at least two words, at least four pieces in a slug with no /, and at most 8 digits, counting every digit but
@@ -1333,13 +1333,16 @@ function plainShape(run) {
   const word = (w) => longWord(w) || ((ps) => !!ps && ps.join('') === w && ps.length <= 4 && ps.every(longWord))(w.match(/[A-Z][a-z]+/g));
   const isDate = (p) => /^(?:19|20)[0-9]{2}(?:(?:0[1-9]|1[0-2])(?:(?:0[1-9]|[12][0-9]|3[01])(?:T(?:[01][0-9]|2[0-3])(?:[0-5][0-9]){0,2}Z?)?)?)?$/.test(p);
   const body = run.replace(/=+$/, '')
-    .replace(/(^|\/)((?:19|20)[0-9]{2})\/(0[1-9]|1[0-2])(?:\/(0[1-9]|[12][0-9]|3[01]))?(?=\/|$)/, (m, a, y, mo, d) => a + y + mo + (d || ''));
+    .replace(/(^|\/)((?:19|20)[0-9]{2})\/(0[1-9]|1[0-2])(?:\/(0[1-9]|[12][0-9]|3[01]))?(?=\/|$)/, (m, a, y, mo, d) => a + y + mo + (d || ''))
+    // kosmos#10787 slice 3: a dash date (2026-06-29) between - _ or / is one date, as the slash date above is; split at
+    // the dashes it read as a year and two stray numbers (4 counted digits) in a dated document title.
+    .replace(/(^|[/_-])((?:19|20)[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(?=[/_-]|$)/, (m, a, y, mo, d) => a + y + mo + d);
   const segs = body.split('/').filter(Boolean);
   if (!segs.length || segs.some((seg) => seg.length > 200)) return false;
   const GIT_WORD = /^(?:tree|commit|commits|blob)$/;
   const ABBR = /^(?:llm|llms|gpt|sql|ssh|http|https|html|npm|vpn|dns|tls|ssl|csv|tsv|jwt|sdk|crm|rss|cms|ssd|hdd|cpu|gpu|tpu|ram|url|urls|xml|json|yaml|toml|mvp|kpi|seo|ux|qa|cdn|dll|exe|vm|vms|nlp|cli|gui|ide|orm|smtp|imap|tcp|udp|ssr|spa|pwa|erp|b2b|b2c|k8s|i18n|a11y|l10n|p2p|mp3|mp4|hdr|nft|nfts|lgtm|tldr|wip|eta|ceo|cto|cfo|hr|pr|prs|ci|cd|vs|diy|faq|faqs|css|js|ts|grpc|gpg|gcc|llvm|zsh|bbc|cnn|nfl|nba)$/;
   const PATH_NAME = /^(?:src|pkg|cmd|img|imgs|css|scss|js|ts|tsx|jsx|bin|etc|tmp|dist|www|cdn|svg|png|jpg|pdf|md|wp|amp)$/;
-  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let idSeen = false; let heavy = 0;
+  let words = 0; let digits = 0; let pieces = 0; let marks = 0; let prev = ''; let commitSeen = false; let dateSeen = false; let fullDate = false; let idSeen = false; let heavy = 0;
   const digitsOf = (p) => (p.match(/[0-9]/g) || []).length;
   for (const seg of segs) {
     if (!commitSeen && /^[0-9a-f]{7,40}$/.test(seg) && GIT_WORD.test(prev)) { commitSeen = true; prev = seg; pieces++; continue; }
@@ -1362,7 +1365,7 @@ function plainShape(run) {
         marks++; digits += digitsOf(p);
         if (digitsOf(p) >= 3) heavy++;
       }
-      else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); dateSeen = true; }
+      else if (isDate(p)) { if (dateSeen) digits += digitsOf(p); else fullDate = p.length >= 8; dateSeen = true; }
       // a plain number of 6 or more digits holds as much as a heavy mark (round 5): it counts as one (a ZIP code does not)
       else if (/^[0-9]{1,8}$/.test(p)) { digits += p.length; if (p.length >= 6) heavy++; }
       else return false;
@@ -1372,7 +1375,10 @@ function plainShape(run) {
   // Round 4: a mark with 3 or more digits holds as much as a short key: one per run, and
   // none beside a free site id, so they cannot stack into one.
   if (heavy > 1 || (heavy && idSeen)) return false;
-  if (digits > 8 || marks >= words || (marks > 2 && (marks > 4 || marks * 3 > words * 2))) return false;
+  // kosmos#10787 slice 3: a full first date (year, month and day) lets marks equal words when there are at most 2 of
+  // each (PCH-500mi-Big-Opportunities-2026-06-29); without one, marks must stay fewer than words.
+  const marksOk = marks < words || (marks === words && marks <= 2 && fullDate);
+  if (digits > 8 || !marksOk || (marks > 2 && (marks > 4 || marks * 3 > words * 2))) return false;
   return words >= 2 && (segs.length >= 2 || pieces >= 4);
 }
 
