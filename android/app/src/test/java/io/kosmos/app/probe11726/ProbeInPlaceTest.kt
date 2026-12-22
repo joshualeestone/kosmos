@@ -58,6 +58,19 @@ class ProbeInPlaceTest {
                 " recomposers=" + androidx.compose.runtime.Recomposer.runningRecomposers.value.map { it.hasPendingWork })
             android.os.Looper.getMainLooper().dump({ line -> println("probe11726 fqueue " + line) }, "")
             try {
+                val gsm = Class.forName("androidx.compose.ui.platform.GlobalSnapshotManager")
+                fun flag(n: String) = gsm.getDeclaredField(n).apply { isAccessible = true }.get(null)
+                println("probe11726 fgsm started=" + flag("started") + " sent=" + flag("sent"))
+                val main = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher").getMethod("access\$getMain\$delegate\$cp").invoke(null) as Lazy<*>
+                val ctx = main.value as kotlin.coroutines.CoroutineContext
+                val d = ctx[kotlin.coroutines.ContinuationInterceptor]!!
+                fun f(n: String) = d.javaClass.getDeclaredField(n).apply { isAccessible = true }.get(d)
+                val ch = f("choreographer"); val h = f("handler") as android.os.Handler
+                println("probe11726 fui trampoline=" + f("scheduledTrampolineDispatch") + " frame=" + f("scheduledFrameDispatch") + " queued=" + (f("toRunTrampolined") as Collection<*>).size +
+                    " onFrame=" + (f("toRunOnFrame") as Collection<*>).size + " sameChoreographer=" + (ch === android.view.Choreographer.getInstance()) +
+                    " handlerLooperIsMain=" + (h.looper === android.os.Looper.getMainLooper()))
+            } catch (x: Throwable) { println("probe11726 fui reflect failed " + x) }
+            try {
                 var reg: Any? = null
                 var c: Class<*>? = rule.javaClass
                 while (c != null && reg == null) { for (f in c.declaredFields) if (f.type.simpleName == "ComposeRootRegistry") { f.isAccessible = true; reg = f.get(rule) }; c = c.superclass }
