@@ -631,7 +631,7 @@ struct ChatList: UIViewRepresentable {
             // kosmos#8221 slice 11: the first move of a scroll the person asked for without a finger opens its window, and
             // each later move keeps it open a little longer, so it closes only once the moves stop, however long they take.
             let fingerless = !(sv.isTracking || sv.isDragging || sv.isDecelerating)
-            let askWaiting = askWaiting()   // read once: the log and the open check below use the same answer
+            let waiting = askWaiting()   // read once: the log and the open check below use the same answer
             #if DEBUG
             // kosmos#9726 step 2: the list's own write, o:p pinning, o:a applying rows, o:l laying out (the first 4); then for
             // the first 6 moves that are not its own: f a finger's (tracking, dragging or decelerating), w a window already
@@ -641,11 +641,11 @@ struct ChatList: UIViewRepresentable {
                     if debugDragOwnMoves < 4 { debugDragOwnMoves += 1; debugDrag("mv:o:" + (pinning ? "p" : applying ? "a" : "l")) }
                 } else if debugDragMoves < 6 {
                     debugDragMoves += 1
-                    debugDrag("mv:" + (!fingerless ? "f" : fingerlessScrolling() ? "w" : askWaiting ? "a" : "n"))
+                    debugDrag("mv:" + (!fingerless ? "f" : fingerlessScrolling() ? "w" : waiting ? "a" : "n"))
                 }
             }
             #endif
-            if !own, fingerless, !fingerlessScrolling(), askWaiting { personScrollOpened() }
+            if !own, fingerless, !fingerlessScrolling(), waiting { personScrollOpened() }
             if !own, fingerlessScrolling() {
                 personUntil = max(personUntil, CACurrentMediaTime() + ChatList.personScrollQuiet)
                 movedAt = CACurrentMediaTime()   // so a lapse during a stalled frame does not hold the place and stop the scroll
@@ -693,7 +693,8 @@ struct ChatList: UIViewRepresentable {
         // longer than personScrollAsk (a busy phone, a slow CI Mac) still finds the ask waiting (CI run 50926025402: the first
         // move at 991 ms, read by the clock as no ask, and no window opened).
         // The cost, accepted: under such a stall an ask is kept past personScrollAsk, so a move nobody asked for that runs
-        // before the overdue timer (a display frame is not ordered with asyncAfter blocks) is taken for the person's. The
+        // before the overdue timer (a display frame is not ordered with asyncAfter blocks) is taken for the person's, and a
+        // fling's or drag's end reported then keeps its window (scrolled(), fingerlessAhead). The
         // clock read made the opposite mistake, also only under a stall, and missed the scroll that was asked for.
         func askWaiting() -> Bool {
             #if DEBUG
