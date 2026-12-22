@@ -108,6 +108,30 @@ final class DuoTabsUITests: XCTestCase {
         checkSideways(app, "sideways, dark")
     }
 
+    // Josh 12-22 04:57: on the unfolded Duo the tabs belong in the trailing strip in the single-pane view too. Upright on
+    // the agent list (no chat open, so the app does not hide the tab bar), every element named after a tab is noted with
+    // its kind and frame, wherever the system drew it, beside a picture.
+    func testUnfoldedUprightListTabs() throws {
+        guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_DUO=1 (the ios-duo workflow does)") }
+        for dark in [false, true] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_THEME": dark ? "dark" : "light"]
+            app.launch()
+            XCTAssertTrue(row(app).waitForExistence(timeout: 30), "the agent list never appeared")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(2)
+            keep(app, "list-upright-" + (dark ? "dark" : "light"))
+            for name in tabNames {
+                let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+                let seen = all.filter { $0.exists }.map { "\($0.elementType.rawValue) \($0.frame)" }
+                print("UI-NOTE duo list upright \(dark ? "dark" : "light"): \(name) -> \(seen.isEmpty ? "none" : seen.joined(separator: "; "))")
+            }
+            print("UI-NOTE duo list upright \(dark ? "dark" : "light"): window \(app.windows.firstMatch.frame), tab bars \(app.tabBars.count), tabs \(tabs(app))")
+            if !dark { for line in app.debugDescription.split(separator: "\n").prefix(250) { print("UI-TREE duo list upright: \(line)") } }
+            app.terminate()
+        }
+    }
+
     // Upright, Apple keeps a bar along the bottom; it must still leave the message box clear.
     func testUnfoldedUprightNothingCoversTheBox() throws {
         let app = try launch(dark: false)
