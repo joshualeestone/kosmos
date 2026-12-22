@@ -29,4 +29,16 @@ class ProbeLeftResumedTest {
         rule.setContent { Text("probe hello") }
         rule.onNodeWithText("probe hello").assertIsDisplayed()
     }
+
+    /** RoomBoxLineTest's own check, one of the 13 the card lists. */
+    @Test fun c_aRoomScreenAfterwardsGoesIdle() {
+        val box = androidx.compose.runtime.mutableStateOf(io.kosmos.app.board.RoomsPoller.Box())
+        rule.setContent {
+            io.kosmos.app.rooms.RoomScreen(project = io.kosmos.app.board.Rooms.parseProjects(mapOf("projects" to listOf(mapOf("id" to "spring", "name" to "Spring"))))!!.projects[0],
+                state = io.kosmos.app.board.Rooms.RoomState("spring"), onBack = {}, onLoadOlder = {}, draft = "", returned = null, onReturnedTaken = {}, onDraft = {},
+                box = box.value, onPost = {}, onOpenBoard = {})
+        }
+        box.value = io.kosmos.app.board.RoomsPoller.Box(line = "Not posted. No.")
+        rule.onNodeWithText("Not posted. No.").assertIsDisplayed()
+    }
 }
