@@ -55,7 +55,7 @@ class ProbeInPlaceTest {
         box.value = io.kosmos.app.board.RoomsPoller.Box(line = "Not posted. No.")
         try { rule.onNodeWithText("Not posted. No.").assertIsDisplayed() } catch (e: Throwable) {
             println("probe11726 FAILED " + e.javaClass.simpleName + " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges() +
-                " recomposers=" + androidx.compose.runtime.Recomposer.runningRecomposers.value.map { it.currentState.value.toString() + "/" + it.hasPendingWork })
+                " recomposers=" + androidx.compose.runtime.Recomposer.runningRecomposers.value.map { it.hasPendingWork })
             android.os.Looper.getMainLooper().dump({ line -> println("probe11726 fqueue " + line) }, "")
             try {
                 var reg: Any? = null
