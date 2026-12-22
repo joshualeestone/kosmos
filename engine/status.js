@@ -3215,7 +3215,10 @@ const TRUST_PROMPT_MARKER = /^[\s>│├└─*❯›]*Quick safety check:/;
  * row and carries no confirm/option pair, so an idle agent in bypass mode stays idle.
  * That negative case is a REQUIRED test, not a hope (see status.test.js #1919).
  */
-const CONSENT_PROMPT_CONFIRM = /^Enter to confirm/i;   // kosmos#10763: lower case in the newer layout
+/* kosmos#11698: and the footer Claude Code 2.1.354 draws under its cloud memory question, "enter to select · esc to close".
+   Only that exact pair: an "enter to select" footer that ends "esc to cancel" is one of Claude Code's own pickers, which
+   their own readers below take. */
+const CONSENT_PROMPT_CONFIRM = /^(?:Enter to confirm|enter to select\s*·\s*esc to close\s*$)/i;   // kosmos#10763: lower case in the newer layout
 const CONSENT_PROMPT_EXIT = /^No, exit$/;          // the destructive default, shared with trust
 const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, continue" / ...
 /* kosmos#9948: the highlighted row of a selection dialog: the selector glyph, a PLAIN space, then the option. Matched on
@@ -3230,6 +3233,8 @@ const CONSENT_PROMPT_SELECTED_REACH = 8;
 /* kosmos#9948: the label for Claude Code's one-time question about its new auto-compact default. Its title row, read
    from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
 const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted';
+/* kosmos#11698: the label for Claude Code's question about moving an account's memories into the account. */
+const CLOUD_MEMORY_BECAUSE = 'it is asking whether to move its memories into your Claude account';
 /* kosmos#8039: the label for Claude Code's external imports question (in the list below). */
 const IMPORTS_BECAUSE = 'it is asking whether its instructions may import files from outside its folder';
 /* Headings that LABEL a recognised dialog for evidence + `because`. NOT the detection
@@ -3260,6 +3265,10 @@ const CONSENT_PROMPT_HEADINGS = Object.freeze([
      the footer) is one of its own answers, so a leftover copy of the heading above any other live dialog labels
      nothing. Before the Bypass entry, whose words can be anywhere on screen. */
   { re: /^Autocompact now defaults to .{1,24} tokens$/, selected: /^(?:Use|Keep) \S/, because: AUTOCOMPACT_BECAUSE },
+  /* kosmos#11698: Claude Code 2.1.354's cloud memory question, captured on this Mac 2026-12-21 (an agent restarted onto it).
+     `selected` as the auto-compact entry: the label is this dialog's only while the live highlighted row is one of its two
+     answers. Kosmos never presses it: the answer is the person's. */
+  { re: /^Turn on cloud memory for local sessions\?$/, selected: /^(?:Yes, turn on|Not now)$/, because: CLOUD_MEMORY_BECAUSE },
   /* `family`: only for a dialog let in by its own answer rows (`No, exit` / `Yes, ...`), never by kosmos#9948's generic
      rule alone: its words match anywhere, and a `bypass permissions on` footer or an agent's own sentence above an
      unknown notice would otherwise label it with a default that exits. */
@@ -13004,7 +13013,7 @@ module.exports = { noteBoardListening /* kosmos#10627 */, identityOverride: (nam
   claudeAskCut /* kosmos#10763: engine/permgrow.js */, CLAUDE_SCROLL_HINT /* kosmos#8952 slice (d): chat.permissionAnswerable */, ASKING_GENERIC, APPROVAL_WAITING, SELF_EXPIRING_DECLINE /* kosmos#9001 */, claudeSelfExpiringPrompt /* kosmos#9001 */, selfExpiringCommand /* kosmos#9001 */, selfExpiringCutTail /* kosmos#9001 1b */, awaitingApprovalOf, askingQuestionOf /* kosmos#11183 */, safeguardsMenuAt, claudeWindowCols, claudeQuestionMenu, claudeAskMultiWhere /* kosmos#10769: chat.answerQuestionMenu */, claudeQuestionMenuUp, claudeJoinRows, claudePermissionPromptKind, claudePermissionPrompt, claudeAnswerableMenu, claudeSafeguardsMenuUp,
   trustPrompt,
   consentPrompt,
-  startupDialogIn, startupMenuIn, withoutUnsentText, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
+  startupDialogIn, startupMenuIn, withoutUnsentText, screenTail, stripEscapes, AUTOCOMPACT_BECAUSE, CLOUD_MEMORY_BECAUSE /* kosmos#11698 */, captureAnsi, panePid, setPanePidRead, captureAnsiAsync, panePidAsync /* kosmos#9984 */, drawsOptionMenu, CONSENT_PROMPT_GENERIC_BECAUSE,   // kosmos#9948
   isTrustDialogEvidence,
   importsDialogIn, IMPORTS_BECAUSE,
   TRUST_DIALOG_SENTENCE,
