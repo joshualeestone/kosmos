@@ -138,6 +138,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           p = await mag(); await page.mouse.click(p.x, p.y); await page.keyboard.type('zz');
           await page.evaluate(() => document.activeElement.blur());
           const op4 = await ow();
+          const op4title = await page.evaluate(() => document.getElementById('d-talk-label').clientWidth);
           await page.evaluate(() => { const i = document.getElementById('d-talk-search'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
           const op5 = await ow();
           // The keyboard reaches the field too: Tab from the control before it focuses the zero-width input and opens the pill.
@@ -155,7 +156,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => document.activeElement && document.activeElement.blur());
           chk(bellAt.shown && bellHit === 1, at + ' (row pinned to 440 px): with the search open, a click on the mute bell reaches it', JSON.stringify({ bellAt, bellHit }));
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
-          chk(!op4.focused && op4.w >= 128 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus, and clearing it closes the pill', JSON.stringify({ op4, op5 }));
+          chk(!op4.focused && op4.w >= 128 && op4title > 1 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus (the name still shown), and clearing it closes the pill', JSON.stringify({ op4, op4title, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
           chk(mag44.w === 44 && mag44.off <= 2, at + ' (row pinned to 440 px): at the touch floor (44 px) the magnifier sits centred in its pill', JSON.stringify(mag44));
           chk(clear(op0.ph) && !clear(op1.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder, and the open field shows it', JSON.stringify({ narrow: op0.ph, open: op1.ph }));
