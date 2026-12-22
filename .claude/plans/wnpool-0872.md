@@ -20,6 +20,14 @@ added to the pool as pending, since 0.8.72, and `web/whats-new.json` rebuilt by 
 whats-new-check 0.8.72: 3 highlights (mac 3, windows 2). The first build (pool record only) refused to write
 web/whats-new.json because the pool then had no 0.8.72 highlights.
 
+## The #5711 guard on the held conversation mode
+`tools.whats-new-pool-5711.test.js` refused the window because any chosen line with the word "aloud" failed
+"the held mode never resurfaces". Talk mode's line says the reply is read aloud, and Talk mode is NOT the held
+item: it is its own control (#11651, "Conversation mode stays held; Talk is its own control"), asked for by Josh
+on #11642 (12-21). So the guard now looks for the held item itself (found by its title, "read aloud"), and still
+for the words "conversation mode". Un-holding the item still reds the CONTROL line, and the first test (a held
+item at rank 0) still covers the held filter.
+
 ## Checks
 - `node tools/whats-new-pool.js prod-check` before: "prod serves 0.8.71 but the pool records 0.8.70" (red).
 - After: "the pool records prod 0.8.71; prod serves 0.8.71; the pool records Windows prod 0.8.71; Windows prod serves 0.8.71".

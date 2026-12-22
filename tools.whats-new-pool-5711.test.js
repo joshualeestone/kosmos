@@ -95,9 +95,12 @@ test('#5711: the real pool builds a window the cut accepts, without the held con
   assert.equal(chosen.length, Math.min(5, pool.items.filter((i) => i.status === 'pending' && i.notesOnly !== true).length));
   if (chosen.length) assert.deepEqual(whatsnew.problems({ version: '0.7.36', highlights: chosen }, '0.7.36'), []);
   // Live data only: the held item sits at rank 99, so this cannot catch a broken held FILTER (the first test, a held
-  // item at rank 0, does); it catches the pool itself un-holding conversation mode.
-  assert.ok(!chosen.some((h) => /aloud|conversation mode/i.test(h.title + h.line)), 'the held mode never resurfaces');
-  assert.ok(pool.items.some((i) => i.status === 'held' && /aloud/i.test(i.title)), 'CONTROL: the held item is in the pool');
+  // item at rank 0, does); it catches the pool itself un-holding conversation mode. It looks for THAT item by its title,
+  // not for the word "aloud": Talk mode (#11651, Josh 12-21 on #11642) is its own control, shown by default, and its
+  // line says the reply is read aloud. Un-holding the item makes the CONTROL red, so that is still caught.
+  const held = pool.items.find((i) => i.status === 'held' && /read aloud/i.test(i.title));
+  assert.ok(held, 'CONTROL: the held item is in the pool');
+  assert.ok(!chosen.some((h) => h.title === held.title || /conversation mode/i.test(h.title + h.line)), 'the held mode never resurfaces');
   // Review 5: every gate build has (platforms included) on the real pool, written only to a temp file.
   if (chosen.length) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wnpool-real-'));
