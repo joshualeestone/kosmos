@@ -59,7 +59,9 @@ jobs:
         run: |
           sdk="$(plutil -extract DTSDKName raw "$RUNNER_TEMP/out/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist")"
           echo "the app's SDK: $sdk"
-          ios/tools/archive-sdk-ok.sh "$sdk" || { echo "::error::built against $sdk: the iPhone Duo needs iphoneos27.1 or later (kosmos#11677)"; exit 1; }
+          rc=0; ios/tools/archive-sdk-ok.sh "$sdk" || rc=$?
+          [ "$rc" -ne 1 ] || { echo "::error::built against $sdk: the iPhone Duo needs iphoneos27.1 or later (kosmos#11677)"; exit 1; }
+          [ "$rc" -eq 0 ] || { echo "::error::the archived app names no iOS SDK this check can read ('$sdk'), so it is refused (kosmos#11677)"; exit 1; }
       - name: Pack it with its hash
         run: |
           cd "$RUNNER_TEMP/out"

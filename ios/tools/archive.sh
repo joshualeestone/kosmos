@@ -215,6 +215,11 @@ if [ -z "$from" ]; then
     CURRENT_PROJECT_VERSION="$build" ${manual[@]+"${manual[@]}"} "${auth[@]}" archive
 fi
 
+# kosmos#11677: the archive about to be signed, whichever route made it (compiled here, or taken from the hosted Mac),
+# must be built against the iOS 27.1 SDK or later, or the iPhone Duo keeps it in a narrower window.
+sdk=$(plutil -extract DTSDKName raw "$archive/Products/Applications/Kosmos.app/Info.plist" 2>/dev/null) || sdk=""
+"$here/archive-sdk-ok.sh" "$sdk" || { echo "archive.sh: refused, the archive was built against '${sdk:-an SDK it does not name}'; build it with the ios-archive workflow (Xcode 27.2), or with Xcode 27.1 or later here" >&2; exit 1; }
+
 echo "== export"
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
   -exportPath "$out/export" "${auth[@]}"
