@@ -25,8 +25,8 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above (ITER_COMMITS was empty)
-- [WARNING] tools/bc-pr-select.js introducedNames — an edited element's id was reported as new --> FIXED (a4067923d3, removed lines count as existing, with a control test)
-- [WARNING] .claude/plans/bcparent-11681.md — the plan claimed a replay measurement it did not contain --> FIXED (a4067923d3, the replay table added)
+- [WARNING] tools/bc-pr-select.js introducedNames: an edited element's id was reported as new --> FIXED (a4067923d3, removed lines count as existing, with a control test)
+- [WARNING] .claude/plans/bcparent-11681.md: the plan claimed a replay measurement it did not contain --> FIXED (a4067923d3, the replay table added)
 - [NIT] stderr line listed checks other routes had already picked --> FIXED (a4067923d3)
 - [NIT] script-set names were ignored --> FIXED (a4067923d3, scriptNames)
 - [NIT] the `>` inside a tag gap was undocumented --> FIXED (a4067923d3)
@@ -36,8 +36,8 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] browser-checks-pr-select-4119.test.js — replay arms depend on the real check files and the commit range --> FIXED in part (8b03cb3209, needCommit checks the base too); dependence on the real checks DEFERRED as the file's own convention
-- [WARNING] tools/bc-pr-select.js header — the sibling scan reads every line at the element's indentation, not strictly direct children --> FIXED (8b03cb3209, wording)
+- [WARNING] browser-checks-pr-select-4119.test.js: replay arms depend on the real check files and the commit range --> FIXED in part (8b03cb3209, needCommit checks the base too); dependence on the real checks DEFERRED as the file's own convention
+- [WARNING] tools/bc-pr-select.js header: the sibling scan reads every line at the element's indentation, not strictly direct children --> FIXED (8b03cb3209, wording)
 - [NIT] escaped quotes not listed --> FIXED (8b03cb3209)
 - [NIT] moved or copied elements not listed --> FIXED (8b03cb3209)
 - [NIT] duplicated parentOf helper --> FIXED (8b03cb3209)
@@ -46,7 +46,7 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 1 of the above (the stderr wording written in a4067923d3)
-- [WARNING] tools/bc-pr-select.js stderr line — "checks only the row they land in" implied the checks covered the names it reported --> FIXED (e4e2186209, reworded to the parent route's picks for the whole diff)
+- [WARNING] tools/bc-pr-select.js stderr line: "checks only the row they land in" implied the checks covered the names it reported --> FIXED (e4e2186209, reworded to the parent route's picks for the whole diff)
 - [NIT] header said "or" where the code takes both --> FIXED (e4e2186209)
 - [NIT] a row included the new element's own names --> FIXED (e4e2186209)
 - [NIT] surfaceTokens whitespace differed from the shell reader --> FIXED (e4e2186209)
@@ -56,7 +56,7 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
 **Self-generated:** 0 of the above
-- [WARNING] tools/bc-pr-select.js parentNames sig — two different multi-line tags in one hunk read as one element changed --> FIXED (d2f00bca5a, whole-tag signature, test fails on the old code)
+- [WARNING] tools/bc-pr-select.js parentNames sig: two different multi-line tags in one hunk read as one element changed --> FIXED (d2f00bca5a, whole-tag signature, test fails on the old code)
 - [NIT] comment named rowNames for parentNames' fallback --> FIXED (d2f00bca5a)
 - [NIT] repeated sibling scans per parent --> DEFERRED: a full pass over the page takes 64 ms
 - [NIT] `named` leaves out namesOf --> DEFERRED: stderr only, cannot change a selection
@@ -66,8 +66,8 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] tools/bc-pr-select.js — a multi-line tag restyled only on its attribute line never reached the parent route --> FIXED (c04970823d, walk back to the opening line, test fails with the walk switched off)
-- [WARNING] tools/bc-pr-select.js — silent fallbacks (400-line reach, column 0, under-indented continuation) undocumented --> FIXED (c04970823d, header)
+- [WARNING] tools/bc-pr-select.js: a multi-line tag restyled only on its attribute line never reached the parent route --> FIXED (c04970823d, walk back to the opening line, test fails with the walk switched off)
+- [WARNING] tools/bc-pr-select.js: silent fallbacks (400-line reach, column 0, under-indented continuation) undocumented --> FIXED (c04970823d, header)
 - [NIT] stderr claim "no other line has" overstated --> FIXED (c04970823d)
 - [NIT] nested quotes and later classList.add arguments not listed --> FIXED (c04970823d)
 - [NIT] `named` leaves out namesOf --> DEFERRED (as iteration 4)
@@ -76,8 +76,8 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 2 of the above (both in the walk-back written in c04970823d)
-- [WARNING] tools/bc-pr-select.js walk-back — searched only the hunk, so a tag longer than the diff context was missed --> FIXED (c7e9dbca33, walks the head page, test fails with it off)
-- [WARNING] tools/bc-pr-select.js walk-back trigger — matched script lines such as `x.id = 'a'` --> FIXED (c7e9dbca33, quoted attribute only, with a control)
+- [WARNING] tools/bc-pr-select.js walk-back: searched only the hunk, so a tag longer than the diff context was missed --> FIXED (c7e9dbca33, walks the head page, test fails with it off)
+- [WARNING] tools/bc-pr-select.js walk-back trigger: matched script lines such as `x.id = 'a'` --> FIXED (c7e9dbca33, quoted attribute only, with a control)
 - [NIT] `${...}` left stub names such as `card-` --> FIXED (c7e9dbca33, with a test)
 - [NIT] className in backticks not listed --> FIXED (c7e9dbca33)
 - [NIT] replay numbers not pinned by a test --> DEFERRED: a one-off measurement, recorded in the plan
@@ -86,8 +86,8 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 2 WARNINGs, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] tools/bc-pr-select.js rowNames — a child of a big container read its whole row (149 checks for #panel-detail) --> FIXED (d5b1046060, a row of more than 20 names keeps only the parent's own; 93 selected, 88 by `parent panel-detail`, numbers in the header and plan)
-- [WARNING] tools/bc-pr-select.js — a removed element reshapes its row and is not read --> FIXED as documentation (d5b1046060, NOT CAUGHT list): Baron's ruling names added and changed elements
+- [WARNING] tools/bc-pr-select.js rowNames: a child of a big container read its whole row (149 checks for #panel-detail) --> FIXED (d5b1046060, a row of more than 20 names keeps only the parent's own; 93 selected, 88 by `parent panel-detail`, numbers in the header and plan)
+- [WARNING] tools/bc-pr-select.js: a removed element reshapes its row and is not read --> FIXED as documentation (d5b1046060, NOT CAUGHT list): Baron's ruling names added and changed elements
 - [NIT] the 10-line walk-back limit not in the header --> FIXED (d5b1046060)
 - [NIT] fixture context line did not use its row class --> FIXED (d5b1046060)
 - [NIT] `named` counts tokens from checks that cannot run --> DEFERRED: stderr only
@@ -96,7 +96,7 @@ Final validation: the canonical helper passed on hash 169fa564d465 (node suite 5
 **Reviewer model:** sonnet
 **New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
 **Self-generated:** 0 of the above
-- [WARNING] tools/bc-pr-select.js parentNames — markup built mid-line in script set neither a row nor the fallback --> FIXED (ac7a676e7b, falls back to the hunk, comment lines excluded, test fails with it off). Not reviewed by a later round: the cap was reached.
+- [WARNING] tools/bc-pr-select.js parentNames: markup built mid-line in script set neither a row nor the fallback --> FIXED (ac7a676e7b, falls back to the hunk, comment lines excluded, test fails with it off). Not reviewed by a later round: the cap was reached.
 - [NIT] header gives one number for two 10-line limits --> DEFERRED: both read in the code at their sites
 - [NIT] other non-element parents also fall back --> DEFERRED: errs toward selecting more
 - [NIT] #11492 replay has no drift note --> DEFERRED: needCommit fails loudly
