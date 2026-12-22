@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: howgoing-11727
-diff_hash: d025baf3a3297e3ff870a6a8d7ae2b4c7327f63fc964d80674d96a45708e90d1
+diff_hash: 82d4d893e1df12d7c2c08f6cfc7c41be8dc55a798f829d3cc62434a95a8d17c2
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-22T21:59:47Z
@@ -21,6 +21,7 @@ converged: true
 - The rebase onto origin/main (after #11701 merged) left all 6 commits patch-identical (`git range-diff`: 6 `=`).
 - web.howgoing-11727.test.js and web.talkmac-11651.test.js: 15 pass, 0 fail.
 - Meta tests (browser-checks-reason-grep, fixture-discipline, one-derivation, test-support.skip-on-win32, test-support.tmpscope-first-9104, tools.all-node-tests-considered-1934): 41 tests, 41 pass after adding the new check's SITE_COUNTS line that main now requires.
+- tools.browser-checks-wired (#1387): CI found the new check unwired; added to gated.txt. 101 test files that read the browser-check lists: 1932 pass, 0 fail.
 - Browser checks with NODE_PATH set, through queued-heavy: render-howgoing-11727 15 pass; render-talkmode-11651 42 pass; render-signin-visible-3892 143; render-busy-anim-3421 7; render-assistant-bubble-3034 177; render-rename-4421 21; render-busy-line rc 0; no FAIL, no SKIPPED.
 - Mutants, each restored by cp and checked with cmp, each turned a browser case red: the round-1 guards removed (G8, G9 red); voiceCancel removed (G2 red).
 - Design: approved by Mona Lisa as shot at 702bb03e02 (m17979); the shots are in ~/work/design-shots/kosmos-11727/.
