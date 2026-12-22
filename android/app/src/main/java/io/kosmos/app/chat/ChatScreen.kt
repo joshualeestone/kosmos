@@ -276,9 +276,9 @@ fun ChatScreen(
     val p = chatPalette()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Taken again on a locale change. The 12/24-hour setting and the time zone are not configuration changes: they apply
-    // when the chat is next opened.
-    // Keyed on the languages alone: a rotation, handled in place since kosmos#11678, gives a new configuration too.
+    // Taken again on a language change, which makes the activity again. The 12/24-hour setting and the time zone are not
+    // configuration changes: they apply when the chat is next opened. Keyed on the languages, not the whole
+    // configuration, so a rotation (handled in place since kosmos#11678) does not take it again.
     val locales = LocalConfiguration.current.locales
     val timeFormat = remember(context, locales) { android.text.format.DateFormat.getTimeFormat(context) }
     // One function per format, so the rows taking it can skip recomposing while the person types.
@@ -905,11 +905,14 @@ private fun Conversation(
                 val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas) ||
                     (screenWas != 0 && screen != screenWas)
                 val endBefore = atEndWas
-                viewportWas = viewport; widthWas = width; screenWas = screen; atEndWas = end
+                viewportWas = viewport; widthWas = width; screenWas = screen
+                // A resize keeps the reading from before it: a rotation's sizes can come a frame apart, and the first frame
+                // (a taller list, the bubbles not yet rewrapped) can show a reader a few messages up as at the end.
+                atEndWas = if (resized) endBefore else end
                 // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next resize.
                 // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
                 // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
-                // the next reading decides).
+                // the next resize frame tries again, and the next reading that is not a resize decides).
                 // Aimed at the newest line, measured or not yet, so a row arriving in the same frame is not left below (the
                 // list clamps an index past its measured items).
                 val last = maxOf(list.layoutInfo.totalItemsCount, lineCount) - 1
