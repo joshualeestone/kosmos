@@ -269,6 +269,8 @@ struct ChatView: View {
     // chat. The strip reads it when it is drawn, so its cap can lag a height change (the keyboard rising) until the next redraw.
     final class HeightBox { var value: CGFloat = 0 }
     @State private var chatHeight = HeightBox()
+    @State private var diagAbove = HeightBox()   // kosmos#9002: the list's top in the chat's column, for the diagnostic
+    @State private var diagStrip = HeightBox()   // kosmos#9002: the box's strip below the list, for the diagnostic
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     // kosmos#11129: opening the strip goes to the pinned message when it is loaded (ChatList's goTo) and rings it for the
     // board's 1.8 s, as a room's reply jump does.
@@ -385,6 +387,9 @@ struct ChatView: View {
                     composer
                     photoTray
                 }
+                .background(GeometryReader { g in   // kosmos#9002: the strip's height, read by the diagnostic
+                    Color.clear.onAppear { diagStrip.value = g.size.height }.onChange(of: g.size.height) { diagStrip.value = $0 }
+                })
                 // kosmos#7346 (Josh 10-27 19:59): solid behind and below the box, down to the home indicator, as Discord: no
                 // message shows through or under it. The inset already ends the list above this strip.
                 .background(Palette.chatGround.ignoresSafeArea(edges: .bottom))
@@ -401,6 +406,7 @@ struct ChatView: View {
             }
         }
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
+        .coordinateSpace(name: "chatColumn")   // kosmos#9002: the diagnostic reads the list's top in this column
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
@@ -858,6 +864,9 @@ struct ChatView: View {
         .background(GeometryReader { g in
             Color.clear.onAppear { let before = squeezed; diagViewport = g.size; diagContentWidth = g.size.width; squeezeChanged(from: before) }
                 .onChange(of: g.size) { now in let before = squeezed; diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))"); squeezeChanged(from: before) }
+                // kosmos#9002: the list's top in the chat's column (what is above it), read by the diagnostic
+                .onAppear { diagAbove.value = g.frame(in: .named("chatColumn")).minY }
+                .onChange(of: g.frame(in: .named("chatColumn")).minY) { diagAbove.value = $0 }
         })
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
             // kosmos#9955: recorded whether or not this chat is on screen, so a keyboard that rose while it was kept alive off screen counts.
@@ -1072,6 +1081,18 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
 
+    // kosmos#9002: the column line, from this chat's window (its scene's key window, else the first).
+    private func diagColumnLine() -> String {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let win = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
+        let size = win?.bounds.size ?? .zero
+        let safe = win?.safeAreaInsets ?? .zero
+        return Board.columnLine(column: Double(chatHeight.value), window: (Double(size.width), Double(size.height)),
+                                safe: (Double(safe.top), Double(safe.bottom)), twoPanes: twoPanes,
+                                above: Double(diagAbove.value), list: Double(diagViewport.height), strip: Double(diagStrip.value))
+    }
+
     // kosmos#7420 (build 79): the report's lines up to its recent events, kept in the shape the board reads.
     // "list" names the list (one since kosmos#9864) and the anchor reads nil, so a capture reads as older ones did.
     private func diagLines(why: String, count: Int, newest: [String]) -> [String] {
@@ -1087,6 +1108,7 @@ struct ChatView: View {
                      // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
                      // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
                      Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
+                     diagColumnLine(),   // kosmos#9002
                      ]
     }
 

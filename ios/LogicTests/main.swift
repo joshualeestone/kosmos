@@ -7454,6 +7454,12 @@ do {
     check(Board.newestHeights([], heights: ["a": 1]) == "newest rows: none", "an empty chat claims no rows")
     check(Board.newestHeights(["a"], heights: ["a": 140], kept: false) == "newest rows: heights not recorded (keyboard hold off)", "nothing recording is never reported as a row with no height")
     check(Board.newestHeights(["a"], heights: ["a": .infinity]) == "newest rows, height as last recorded (oldest first): no height recorded", "a height that is not a number is not claimed")
+    // kosmos#9002: the column line says where a short list's room went.
+    check(Board.columnLine(column: 600.4, window: (1046, 700), safe: (24, 20.6), twoPanes: true, above: 40, list: 23, strip: 537)
+          == "column 600 in window 1046x700, safe area 24/21, two panes true: above the list 40, list 23, box strip 537", "each part, rounded")
+    check(Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 480, strip: 80)
+          != Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 537), "CONTROL: a squeezed list and a full one read differently")
+    check(Board.columnLine(column: .nan, window: (.infinity, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column ? in window ?x1"), "a number that is not finite is not claimed")
     let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "m1", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
                       Board.ChatItem(id: "d2", kind: .day("Now")), Board.ChatItem(id: "m2", kind: .row(Board.ChatRow(id: "m2", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true))]
     check(Board.newestRowIds(dayAndRows) == ["m1", "m2"], "the newest rows are message rows: a day line takes no place")
