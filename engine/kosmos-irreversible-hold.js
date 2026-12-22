@@ -256,12 +256,14 @@ function packageHeld(p, args) {
    git then finds no checkout, and a push to main there went through unheld (kosmos#11627; found by Mona Lisa's
    reviewer on #11708). Any other leading / under Git Bash may be one of its mounts (/tmp, /usr) and is not guessed at.
    Under PowerShell a leading / or \ is the root of the current drive. C: or C:repo is that drive's current folder:
-   known only when it is the drive we are on. A folder named by a variable, or ~user, is not guessed at. */
+   known only when it is the drive we are on. A network share (\\server\share or //server/share) is used as it is.
+   A folder named by a variable, or ~user, is not guessed at. */
 function windowsFolder(here, to, gitBash, home) {
   const path = require('node:path').win32;
   if (to.includes('$')) return null;
   let t = to.replace(/^~(?=$|[\\/])/, () => home());   // a function, so a $ in the home path is not a pattern
   if (t.startsWith('~')) return null;
+  if (/^[\\/]{2}[^\\/]/.test(t)) return path.resolve(t);   // a network share (\\server\share), in either shell
   if (gitBash && t.startsWith('/')) {
     const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(t);
     if (!m) return null;
@@ -296,7 +298,7 @@ function heldBecause(command, cwd, deps = {}) {
         // ~ is the home folder; a folder named by a variable, `cd -` or a bare cd (home) is unknown, and a bare push
         // from an unknown folder is not guessed at.
         const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
-        if (!to || to === '-' || to.includes('$')) here = to ? null : home();
+        if (!to || to === '-' || to.includes('$')) here = to ? null : (win ? windowsFolder(null, home(), gitBash, home) : home());
         else if (win) here = windowsFolder(here, to, gitBash, home);
         else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, home()));
       } else if (p === 'git') {
