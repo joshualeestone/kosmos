@@ -30,3 +30,15 @@ test('#9471: both items a Sign out forgets are checked, and a sign-in marks the 
   assert.match(take, /if case \.signedIn = message \{ FreshInstall\.signedIn\(\) \}/);
   assert.match(take, /SessionKeychain\.macSession\.delete\(\)/, 'the Sign out it mirrors still forgets the Mac session');
 });
+
+test('#11662: the sign-in screen reads the new-phone note at start, on issue and when it starts over', () => {
+  // The screen's wiring has no UI test of its own (the samples set the flag), so its three reads are pinned here.
+  const src = read('SignInView.swift');
+  assert.match(src, /@Published var newPhone = NewPhone\.shows\(issued: nil\)/, 'the first value');
+  const issued = src.split('var issued')[1].split('\n    }\n')[0];
+  assert.match(issued, /if issued != nil \{ NewPhone\.sessionIssued\(\) \}/, 'an issued session answers the note');
+  assert.match(issued, /newPhone = NewPhone\.shows\(issued: issued\)/, 'the flag follows the issued session');
+  const restart = src.split('func restart() {')[1].split('\n    }\n')[0];
+  assert.match(restart, /newPhone = NewPhone\.shows\(issued: nil\)/, 'starting over reads the note again');
+  assert.match(src, /if model\.newPhone \{ line\(NewPhone\.words\)\.accessibilityIdentifier\("signin-new-phone"\) \}/, 'the line is drawn');
+});
