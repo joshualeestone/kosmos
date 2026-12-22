@@ -2,13 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: presenting2-11649
-diff_hash: 0f57ecc56f487f8f3ca8a5e7625ec30720c9a167bb03761f35d817ae824eccd3
+diff_hash: 09b5e761fa7fb67b20228582fe033e1d73b2d39e49c372dc20bfa3a6a42ee95a
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-21T22:18:31Z
 iterations: 8
 converged: false
 ---
+
+## Rebase note
+
+2026-12-22T17:36:22Z: rebased onto main bb802ad194 after #11653 (presenting-11643) merged as a squash, replaying only this branch's 14 commits from 74e8e6d1cf, with no conflicts. The branch's own added and removed lines are identical before and after (sha 802f7332ca70 both sides), so this review covers the same change; diff_hash recomputed. On the new base the browser-check surface gate mapped the blur-list line to 8 more checks: each was run on this branch and passed, and an empty commit carries a per-check trailer. Validation (pre-pr) passed on that head.
 
 ## [CHALLENGE-LOOP] Summary
 
