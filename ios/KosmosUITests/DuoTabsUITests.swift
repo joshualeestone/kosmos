@@ -50,11 +50,20 @@ final class DuoTabsUITests: XCTestCase {
     // An element that is not on screen has no frame to read (reading it fails the test), so it is noted as absent.
     private func where_(_ e: XCUIElement) -> String { e.exists ? "\(e.frame)" : "absent" }
 
+    // The empty height between the message box and the bottom of the app's window, in points (a band Josh saw on the
+    // unfolded Duo sits there). "unknown" when either is not on screen.
+    private func gapBelowBox(_ app: XCUIApplication) -> String {
+        let w = app.windows.firstMatch, b = box(app)
+        guard w.exists, b.exists else { return "unknown" }
+        return "\(Int((w.frame.maxY - b.frame.maxY).rounded()))"
+    }
+
     private func note(_ app: XCUIApplication, _ what: String) {
         let screen = XCUIScreen.main.screenshot().image
         print("UI-NOTE duo \(what): window \(app.windows.firstMatch.exists ? "\(app.windows.firstMatch.frame)" : "absent"), "
               + "screen \(screen.size) at scale \(screen.scale), box \(where_(box(app))), first row \(where_(row(app))), "
-              + "cells \(app.cells.count), tabs \(tabs(app)), tab bars \(app.tabBars.count)")
+              + "cells \(app.cells.count), tabs \(tabs(app)), tab bars \(app.tabBars.count), "
+              + "below the box to the window's bottom \(gapBelowBox(app))")
         // What is on screen, element by element, so a missing element can be read off the log rather than guessed at.
         for line in app.debugDescription.split(separator: "\n").prefix(250) { print("UI-TREE duo \(what): \(line)") }
     }
