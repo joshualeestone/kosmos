@@ -16,7 +16,11 @@ object NightBars {
     fun isNight(config: Configuration): Boolean =
         (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    /** Dark icons on a light bar, light icons on a dark one, as windowLightStatusBar and windowLightNavigationBar say. */
+    /**
+     * Dark icons on a light bar, light icons on a dark one, as windowLightStatusBar and windowLightNavigationBar say.
+     * [config] is the activity's own, as onConfigurationChanged hands it over: the colours below are read from the
+     * activity's resources, which already follow it there.
+     */
     fun follow(activity: Activity, config: Configuration) {
         val window = activity.window
         val light = !isNight(config)

@@ -39,6 +39,17 @@ A switch made while the app was in the background (Home, switch, open again), on
 directions on Android 14 and 15: the app came back as the same activity (a hot start) and the bars were right (status
 bar 248 to 13 and back, its icons with it). No crash.
 
+## An open sheet's bars
+
+The chat's two sheets (More reactions, a table's links) are windows of their own, and material3 1.3.0 sets their bars'
+icons once, when the sheet's window is made (read from the library's ModalBottomSheetDialogWrapper constructor; its
+updateParameters does not touch them). Measured on af3d17c564, signed out, the chat fixture's More sheet open through a
+switch, Android 14 and 15: light to dark left dark icons on the near-black bar (clock 0 to 9 on 0 to 9), dark to light
+left white icons on the light scrim (clock 169 to 255 on 169). Fixed by SheetBarsFollowTheMode inside both sheets: it
+finds the sheet's own window (its layout is a DialogWindowProvider) and sets both bars' icons from the mode now, on
+every composition, so the sheet stays open and is not made again. Rejected: making the sheet again on a switch (keyed on
+the mode), which replays its slide in; closing it on a switch, which loses what the person was doing.
+
 ## The wiring test starts MainActivity created only
 
 The first form of the wiring test resumed MainActivity (`setup()`). On this branch's full suite that left 13 later
