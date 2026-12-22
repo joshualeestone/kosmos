@@ -37,6 +37,9 @@ ended "; this one was N".
   opening words are unchanged because the New task form (web/index.html) matches "done-when check has to be" to say
   the refusal in the field's own words; the number goes after the rule and before "; this one was N", which
   limits-10148 requires at the end.
+- Editing one check alone (`kosmos task done-when <p> <n> 3 "..."`, `setDoneWhenCheck`) validates it as a one-item
+  list, so `doneWhenProblem` takes the number of its first check (default 1) and that path passes the check's own
+  number; without it the refusal would name check 1 whichever was edited (review round 1).
 - A refused role says how long it was: "keep the role to 60 characters or fewer; this one was 61", counted by
   character as the limit is. server.js passes the refusal on by matching its start ("keep the role to"), which is
   unchanged.
@@ -48,7 +51,10 @@ ended "; this one was N".
   unknown word stays first; a repeated or unknown label is not printed. **Control measured:** against main's
   tasklist.js it fails the two order cases and passes the other two.
 - server.tasks-every-11664.test.js: the row it pinned as "held, built" now reads "built, held" (the intended change).
-- engine/limits-10148.test.js: the check's place in the length, empty and one-line refusals.
+- engine/limits-10148.test.js: the check's place in the length, empty and one-line refusals, and editing check 3 or 2
+  alone names that number. **Control measured:** with the edit path not passing its number, it fails on that case only.
+- The one-state case in tasklist.statewords-11743.test.js passes on main too: it pins what a one-state list already
+  printed, so it guards against a regression there, not the change itself.
 - server.project-role-5300.test.js: the role refusal's exact words with the length, and an emoji role counted by
   character.
 - Unchanged and passing: tasks.donewhen-5152, web.tasks-new-3703 (the form's match), cli.task-list-across-7057,

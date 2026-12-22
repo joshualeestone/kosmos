@@ -84,18 +84,20 @@ const DONE_WHEN_MAX = 3;
 const DONE_CHECK_MAX = 200;
 /* What makes a line not one line of plain text (see doneWhenProblem). Shared with a check report's words (#8668). */
 const NOT_ONE_LINE_RE = /(?!\u200c)[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/u;
-function doneWhenProblem(doneWhen) {
+/* `first`: the number the list's first check has (kosmos#11744): 1 for a whole list, the check's own number when
+   setDoneWhenCheck validates one check on its own. */
+function doneWhenProblem(doneWhen, first = 1) {
   if (doneWhen === undefined || doneWhen === null) return null; // none / clear
   /* The sentences carry no double quote: install/kosmos lifts a refusal out of the JSON with a sed that stops at the
      first one, so a quoted word would cut the sentence there (review round 1). */
   if (!Array.isArray(doneWhen)) return 'the done-when checks have to be a list';
   if (doneWhen.length > DONE_WHEN_MAX) return `a task holds up to ${DONE_WHEN_MAX} done-when checks`;
   /* kosmos#11744 (feedback: an agent refused at 205 and then 201 characters could not tell which check it was): each
-     refusal of one check names it by its place, counted from 1 as the checks were given, after the rule and before
-     wasLong. The rule's words stay as they were: the New task form (web/index.html) matches "done-when check has to be"
-     to say it in the field's own words. */
+     refusal of one check names its number (as kosmos task list shows it), after the rule and before wasLong. The
+     rule's words stay as they were: the New task form (web/index.html) matches "done-when check has to be" to say it
+     in the field's own words. */
   for (const [i, c] of doneWhen.entries()) {
-    const which = ' (check ' + (i + 1) + ')';
+    const which = ' (check ' + (Number.isInteger(first) && first >= 1 ? first + i : i + 1) + ')';
     if (typeof c !== 'string' || !c.trim()) return 'each done-when check has to say something' + which;
     /* One line, and nothing a terminal acts on or that makes it show other words than are stored: every control
        character, the Unicode line and paragraph breaks (review round 1), and the direction overrides and invisible
@@ -2542,7 +2544,7 @@ function checksListed(checks) {
 function setDoneWhenCheck(projectId, n, check, text, opts = {}) {
   const number = check;
   if (typeof number !== 'number' || !Number.isInteger(number) || number < 1) throw new Error('the check number has to be 1 or more, as kosmos task list shows them');
-  const problem = doneWhenProblem([text]);
+  const problem = doneWhenProblem([text], number);
   if (problem) throw new Error(problem);
   const wording = doneWhenValue([text])[0];
   let was = null;

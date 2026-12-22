@@ -336,7 +336,8 @@ function moreLabels(x, shown) {
    listed under and moreLabels' others, in one fixed order whatever the group, the order the help lists the states in
    (EVERY_GROUPS), so text filtered for "built, held" finds every row that carries both. A task on hold that is built is
    listed under held and a built task in a paused project under built; both now read "built, held". A word that is not
-   a state (--blocked's "blocked", or "?" for a group this printer does not know) stays first. `group`: the one the row is
+   a state (--blocked's "blocked", or "?" for a group this printer does not know) stays first. So on --state every a
+   row's first word is no longer always the group the footer counts it under: a held and built row reads "built, held". `group`: the one the row is
    listed under, which moreLabels leaves out as it did before (on --blocked, held). */
 function rowStateWords(x, shown, group) {
   const more = moreLabels(x, group);
