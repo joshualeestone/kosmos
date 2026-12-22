@@ -17,22 +17,31 @@ bare push to main from there went through. Not measured on a Windows machine; th
 
 ## Change
 
-- `engine/kosmos-irreversible-hold.js`: `shellFolder(p, win, gitBash)`: on win32 a drive-relative folder is null; under
-  Git Bash `/x/...` becomes `X:/...` and any other leading `/` is null. `heldBecause` uses `path.win32` on win32 and
-  applies it to the starting folder, each `cd` target and `git -C`; `answer` passes `shell: 'powershell'` for the
-  PowerShell tool, which skips the Git Bash reading. `deps.platform` and `deps.homedir` can be passed in for tests.
-- `engine/irreversiblehold-gitbash-11627.test.js` (new file, so it does not touch #11708's test file): Windows cases
-  with a fake git recording the folder it is asked about, and a Mac control.
+- `engine/kosmos-irreversible-hold.js`: on win32 every folder a command moves to (the starting folder, each `cd`, and
+  `git -C`) goes through `windowsFolder(here, to, gitBash, home)`, which uses `path.win32`. Under Git Bash `/x/...` is
+  drive X and any other leading `/` is null. Under PowerShell a leading `/` or `\` is the root of the current folder's
+  drive (null when that is unknown). `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
+  `~\` are the home folder; `~user` and a `$` variable are null. Elsewhere the code is main's, with `path.posix`
+  named explicitly and the home folder injectable. `answer` passes `shell: 'powershell'` for the PowerShell tool.
+- `engine/irreversiblehold-gitbash-11627.test.js` (new file, so it does not touch #11711's test file): Windows cases
+  for both shells with a fake git recording the folder it is asked about, and a Mac control.
 
 ## Known limits
 
-- Existing tests in `engine/irreversiblehold-11627.test.js` pass `/tmp` and `/work/other` with no platform, so on the
-  nightly Windows run they would go red under this rule. That file is being changed by #11711 (Mona Lisa, test-only,
-  merging first by agreement). This branch does not change that file yet: once #11711 merges, it is rebased onto it
-  and those arms are updated in this PR, before it goes to the pool, so main stays green.
+- Old arms in `engine/irreversiblehold-11627.test.js`, read on win32 at origin/main 49b9da8b61 (line numbers there):
+  - newly red under this rule: the bare pushes from the starting folder `/tmp` (194 to 196, 200) and `git -C
+    /work/site` (216), because under Git Bash those folders are now not guessed at;
+  - already red before it: `cd /work/other` (203, 204, 213, 214), which expected `/work/other` and got `D:\work\other`;
+  - unchanged: `git -C ~/site` (211, 212) resolves to the home folder as before.
+  #11711 (Mona Lisa, test-only) changes this file and merges first by agreement. This branch does not change it yet:
+  once #11711 merges, it is rebased onto it and these arms are updated in this PR (named platform, or the new rule's
+  answer), before it goes to the pool, so main stays green.
 - Older gaps this change does not touch: a quoted folder with a backslash or a space is split into words before it is
   read, so git is asked about the wrong folder; `--git-dir` and `--work-tree` are not used as the folder; only the
-  last of several `-C` is kept (git joins them). In each case a bare push is not held; a push naming main still is.
+  last of several `-C` is kept (git joins them). On Windows: `Set-Location`, `sl`, `chdir`, `pushd` do not move the
+  folder; `CD` and `Git` in capitals and `git.exe` are not matched; and in PowerShell a trailing `\` before `;` is read
+  as an escape. In each case a bare push is not held; a push naming main still is, except for the capitalised `Git`, the
+  `git.exe` and the `\;` spellings, which are not seen at all.
 - Under Git Bash a leading `/` other than a drive letter (`/tmp`, `/usr`) may be one of Git Bash's mounts; it is not
   guessed at, so a bare push from there is not held. A push naming main is still held whatever the folder.
 - Not run on a real Windows machine; the nightly Windows run will exercise the new test file on win32 itself.
