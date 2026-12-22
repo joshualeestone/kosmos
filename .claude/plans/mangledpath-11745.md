@@ -17,6 +17,9 @@ drive", also true and also silent about the cause.
   separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes
   (C:/Users/...) or in single quotes".
 - `takeFileArg`: the "starting with its drive ... is not one" refusal adds the same sentence for that shape.
+- `task built --file` ("cannot read that file") and `task review --file` ("cannot find that file", "cannot read that
+  file") end with the same words as a sentence of their own (`shellAteSeparatorsLine`): review 3 found them, the other
+  three places a typed Windows path is refused for this cause.
 - Nothing is read differently and nothing is sent differently: it is words on a refusal only.
 
 The Mac CLI (install/kosmos) is not changed: Git Bash is Windows only, and a Mac path has no drive letter.
@@ -28,6 +31,8 @@ The Mac CLI (install/kosmos) is not changed: Git Bash is Windows only, and a Mac
   words with no hint.
 - tools.windows-kosmos-cli-reply-file-6726.test.js: reply --file of a mangled path names the cause; three other
   no-drive refusals do not.
+- tools.windows-kosmos-cli-570.test.js: task built and task review --file of a mangled path get the sentence; a missing
+  temp path does not.
 - Perturbation: with `shellAteSeparators` returning false both new tests fail (run 12-22).
 
 ## Weakest premise

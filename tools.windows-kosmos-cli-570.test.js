@@ -1346,3 +1346,28 @@ test('kosmos#10592 Windows task review reads a relative --file from the CLI\'s f
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(other, { recursive: true, force: true });
 });
+
+test('#11745: task built --file and task review --file of a path Git Bash stripped of its backslashes say so; others do not', async () => {
+  const HINT = /The path has no folder separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes \(C:\/Users\/\.\.\.\) or in single quotes\./;
+  const mangled = 'C:Usersmenosuchfile11745.txt';
+  const built = await run(['task', 'built', 'proj/1', '4', 'merged', '--file', mangled]);
+  assert.equal(built.code, 2, built.err);
+  assert.match(built.err, /cannot read that file: C:Usersmenosuchfile11745\.txt\. Name the delivered file\. /);
+  assert.match(built.err, HINT);
+  assert.equal(built.calls.length, 0);
+  const review = await run(['task', 'review', 'p1', '3', 'approved', '--file', mangled], () => { throw new Error('nothing should be sent'); });
+  assert.equal(review.code, 2, review.err);
+  assert.match(review.err, /cannot find that file: C:Usersmenosuchfile11745\.txt\. Name the file you reviewed\. /);
+  assert.match(review.err, HINT);
+  assert.equal(review.calls.length, 0);
+  // Controls: a missing file that is not that shape keeps today's words, with no hint.
+  const missing = path.join(os.tmpdir(), 'no-such-11745');
+  const b2 = await run(['task', 'built', 'proj/1', '4', 'merged', '--file', missing]);
+  assert.equal(b2.code, 2, b2.err);
+  assert.match(b2.err, /cannot read that file/);
+  assert.doesNotMatch(b2.err, /no folder separators/);
+  const r2 = await run(['task', 'review', 'p1', '3', 'approved', '--file', missing], () => { throw new Error('nothing should be sent'); });
+  assert.equal(r2.code, 2, r2.err);
+  assert.match(r2.err, /cannot find that file/);
+  assert.doesNotMatch(r2.err, /no folder separators/);
+});

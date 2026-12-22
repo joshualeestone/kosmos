@@ -554,6 +554,8 @@ function shellAteSeparators(file) {
   return typeof file === 'string' && /^[A-Za-z]:[^\\/]/.test(file) && !/[\\/]/.test(file);
 }
 const SHELL_ATE_SEPARATORS_HINT = 'the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it, so write the path with forward slashes (C:/Users/...) or in single quotes';
+/* The same words as a sentence of their own, for a refusal that already ends in one (task built and task review --file). */
+const shellAteSeparatorsLine = (file) => shellAteSeparators(file) ? ' ' + SHELL_ATE_SEPARATORS_HINT.charAt(0).toUpperCase() + SHELL_ATE_SEPARATORS_HINT.slice(1) + '.' : '';
 
 /* The text of a --body-file. Returns { text } or { code } after saying why. `nothing` opens each refusal
    ("Nothing was posted"). */
@@ -3132,7 +3134,7 @@ async function taskBuilt(ctx, args) {
       let whole = null;
       try { whole = (ctx.pathRules || path).resolve(ctx.cwd(), gitBashPath(ctx, file)); } catch (_) { whole = null; }
       const got = fileprint.fingerprint(typeof whole === 'string' ? whole : file);
-      if (!fileprint.isPrint(got)) { ctx.err('Kosmos cannot read that file: ' + file + '. Name the delivered file.'); return { code: 2 }; }
+      if (!fileprint.isPrint(got)) { ctx.err('Kosmos cannot read that file: ' + file + '. Name the delivered file.' + shellAteSeparatorsLine(file)); return { code: 2 }; }
       fingerprint = got;
       filePath = typeof fileprint.keptPath === 'function' && fileprint.keptPath(whole) ? whole : null;   // the board's own rule
       /* kosmos#8227 item 1: and not on a drive mapped to a network share, which `task files` would refuse to open anyway (a
@@ -3574,11 +3576,11 @@ async function taskReview(ctx, args) {
     if (typeof whole !== 'string') whole = file;   // as taskBuilt: an unresolvable path is read as typed, and refused below
     let st = null;
     try { st = fs.statSync(whole); } catch { st = null; }
-    if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.'); return 2; }
+    if (!st || !st.isFile()) { ctx.err('Kosmos cannot find that file: ' + file + '. Name the file you reviewed.' + shellAteSeparatorsLine(file)); return 2; }
     let fileprint;
     try { fileprint = ctx.engine('fileprint'); } catch { ctx.err('Kosmos could not find its own fingerprint reader; this install looks incomplete.'); return 1; }
     const fp = fileprint.fingerprint(whole);
-    if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.'); return 1; }
+    if (!fileprint.isPrint(fp)) { ctx.err('Kosmos cannot read that file: ' + file + '. Nothing was recorded.' + shellAteSeparatorsLine(file)); return 1; }
     body.fingerprint = fp;
   }
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/review', body);
