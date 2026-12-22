@@ -1,6 +1,6 @@
 # titlebell-11485: the agent's name keeps room beside the mute bell (kosmos#11485 follow-up)
 
-Stacked on mutehead-11485; goes in after it.
+Built on mutehead-11485 and folded into it (Baron m17725): the two ship as one PR, #11680.
 
 ## Finished looks like
 
@@ -31,7 +31,7 @@ bell; the hover cursor is the text cursor.
 
 ## Known limits
 
-- Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is mutehead's.
+- Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is the mute-bell part's (mutehead-11485.md).
 - Wider than these two rows too: at any desktop width, a name too long for its row now takes the search down to the
   magnifier (before, it kept a 5.5rem "Search" pill). That follows #9608's order (the search gives way before the
   title). Baron, 12-21 20:41: keep it ("a Search pill beside a cut name is the worse trade"; scoping to short names
