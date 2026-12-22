@@ -260,7 +260,7 @@ function packageHeld(p, args) {
 function windowsFolder(here, to, gitBash, home) {
   const path = require('node:path').win32;
   if (to.includes('$')) return null;
-  let t = to.replace(/^~(?=$|[\\/])/, home());
+  let t = to.replace(/^~(?=$|[\\/])/, () => home());   // a function, so a $ in the home path is not a pattern
   if (t.startsWith('~')) return null;
   if (gitBash && t.startsWith('/')) {
     const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(t);

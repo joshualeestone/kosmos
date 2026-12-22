@@ -5,7 +5,7 @@
 On Windows, a `cd /c/Users/x/repo && git push` (or `git -C /c/...`, or a Git Bash starting folder) on main is held:
 the hold asks git about `C:\Users\x\repo`, not `D:\c\Users\x\repo`. Any other leading `/` (one of Git Bash's own
 mounts) is not guessed at. The PowerShell tool keeps Windows' own reading (a leading `/` is
-the current drive's root). A drive-relative `C:` or `C:repo` is not guessed at in either shell. Mac and Linux
+the current drive's root). A drive-relative `C:` or `C:repo` is known only when the current folder is on that drive. Mac and Linux
 behaviour is unchanged.
 
 ## Why
@@ -44,4 +44,7 @@ bare push to main from there went through. Not measured on a Windows machine; th
   `git.exe` and the `\;` spellings, which are not seen at all.
 - Under Git Bash a leading `/` other than a drive letter (`/tmp`, `/usr`) may be one of Git Bash's mounts; it is not
   guessed at, so a bare push from there is not held. A push naming main is still held whatever the folder.
+- Under Git Bash a leading backslash (`cd \tmp`) is read as the root of the current drive, though Bash would read
+  `\t` as an escape. git is then asked about a folder that likely does not exist, so a bare push stays unheld, as
+  before; a push naming main is still held.
 - Not run on a real Windows machine; the nightly Windows run will exercise the new test file on win32 itself.
