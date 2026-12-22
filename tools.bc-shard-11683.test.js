@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#11683: tools/bc-shard.js splits the browser-checks Linux list into shards for the workflow matrix.
 const test = require('node:test');
 const assert = require('node:assert');

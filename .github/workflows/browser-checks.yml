@@ -122,12 +122,13 @@
 # fixed to write the platform's job file and find tmux the way the driver does, and came off it (fixtureos-9889). So:
 #   - `select` (ubuntu) works out the names this PR runs (the fixed allowlist plus the checks its diff selects)
 #     and splits them with tools/bc-mac-only.js;
-#   - `browser-checks` (ubuntu) runs every name not on the list;
+#   - `browser-checks-shard` (ubuntu) runs every name not on the list, in shards of about 100 (kosmos#11683), and
+#     `browser-checks` is the one verdict over select and every shard;
 #   - `browser-checks-macos` (macos-latest) runs the listed names only. It is skipped ONLY when select succeeded
 #     and chose no Mac-only check; when select did not succeed it runs and goes red at its first step.
 #     As of 2026-12-04 it runs on every PR that runs this workflow: 4 checks in the fixed allowlist were on the
 #     list then (all linux-board), so it holds a Mac for those 4 plus any listed check the diff selects.
-#   - If `select` does not succeed, `browser-checks` still runs and goes red at its first step, so that name never
+#   - If `select` does not succeed, `browser-checks` still runs and goes red, so that name never
 #     shows a skip (which reads as a pass) for a broken selection.
 #   - 🛑 browser-checks-macos IS A GATE OF THE SAME WEIGHT, not an extra. The #2085 keystone pair this workflow exists
 #     for (render-gated-next, click-first-run) is on the Mac-only list (a Linux board drops those first-run panes,
@@ -368,7 +369,7 @@ jobs:
     runs-on: ubuntu-latest
     # #4119: 60, then 120 (2026-10-08, a page diff selecting 146 checks was cut at 60:27), then 150
     # (2026-12-01, #9548 selected 338 checks and run 46581951378 was cut at 120:22). A selection near the whole
-    # layer ran past 150 as one job, so since kosmos#11683 each shard (100 checks at most) has this limit.
+    # layer ran past 150 as one job, so since kosmos#11683 each shard (about 100 checks, more past 600) has this limit.
     timeout-minutes: 150
     steps:
       # An empty list is refused too: browser-checks.sh reads an empty KOSMOS_BC_CI_ALLOWLIST as "run every check".
@@ -488,12 +489,12 @@ jobs:
             echo "::error::browser-checks-select did not succeed ($SELECT_RESULT), so no check list exists for this PR"
             exit 1
           fi
-          if [ "$SHARDS_RESULT" != success ]; then
-            echo "::error::not every browser-checks shard passed ($SHARDS_RESULT); the red shard's log names the check"
-            exit 1
-          fi
           if [ "${SELECT_FAILED:-0}" = 1 ]; then
             echo "::error::the checks this diff touches were NOT selected (tools/bc-pr-select.js failed in the select job); only the allowlist ran"
+            exit 1
+          fi
+          if [ "$SHARDS_RESULT" != success ]; then
+            echo "::error::not every browser-checks shard passed ($SHARDS_RESULT); the red shard's log names the check"
             exit 1
           fi
           echo "every Linux shard passed"
