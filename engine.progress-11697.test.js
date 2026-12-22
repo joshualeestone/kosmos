@@ -89,16 +89,16 @@ test('an idle agent says when it last worked', (t) => {
 
 test('every other card is said in the board\u2019s own word', (t) => {
   const asking = cardOf(t, 'mara', { state: 'needs_you' });
-  assert.equal(progress.sentenceFor(asking, { now: NOW }), 'mara\u2019s card says ' + asking.cardWord + '.');
+  assert.equal(progress.sentenceFor(asking, { now: NOW }), 'mara\'s card says ' + asking.cardWord + '.');
   const limited = cardOf(t, 'leo', { state: 'rate_limited' });
-  assert.equal(progress.sentenceFor(limited, { now: NOW }), 'leo\u2019s card says Rate Limit.');
+  assert.equal(progress.sentenceFor(limited, { now: NOW }), 'leo\'s card says Rate Limit.');
   // Special cases the page words, through labelOf: a stall, a restart not back yet, a reconnect.
   const working = cardOf(t, 'kai', { state: 'working' });
   const stalled = { ...working, deliveryStall: { since: at(40), count: 3, lastWhy: null } };
-  assert.equal(progress.sentenceFor({ ...stalled, cardWord: cardlabel.labelOf(stalled) }, { now: NOW }), 'kai\u2019s card says Messages stuck.');
+  assert.equal(progress.sentenceFor({ ...stalled, cardWord: cardlabel.labelOf(stalled) }, { now: NOW }), 'kai\'s card says Messages stuck.');
   const overdue = { ...working, state: 'restarting', disruption: { cause: 'model', startedAt: at(10), timedOut: true }, modelName: 'Opus' };
-  assert.equal(progress.sentenceFor({ ...overdue, cardWord: cardlabel.labelOf(overdue) }, { now: NOW }), 'kai\u2019s card says Switching to Opus, not back yet.');
-  assert.equal(progress.sentenceFor({ ...working, cardWord: 'Reconnecting\u2026' }, { now: NOW }), 'kai\u2019s card says Reconnecting\u2026', 'no second stop after an ellipsis');
+  assert.equal(progress.sentenceFor({ ...overdue, cardWord: cardlabel.labelOf(overdue) }, { now: NOW }), 'kai\'s card says Switching to Opus, not back yet.');
+  assert.equal(progress.sentenceFor({ ...working, cardWord: 'Reconnecting\u2026' }, { now: NOW }), 'kai\'s card says Reconnecting\u2026', 'no second stop after an ellipsis');
 });
 
 test('no detail from a Windows row or a held reading', (t) => {
@@ -115,8 +115,8 @@ test('a row with no word gets one from labelOf, and a row with no name starts wi
   const bare = { ...card };
   delete bare.cardWord;
   assert.equal(progress.sentenceFor({ ...bare, lastWorked: null }, { now: NOW }), 'mara is not working on anything right now.');
-  assert.equal(progress.sentenceFor({ state: 'stopped' }), 'This agent\u2019s card says Not running.');
-  assert.equal(progress.sentenceFor({ state: 'unknown' }), 'This agent\u2019s card says Can\'t tell.');
+  assert.equal(progress.sentenceFor({ state: 'stopped' }), 'This agent\'s card says Not running.');
+  assert.equal(progress.sentenceFor({ state: 'unknown' }), 'This agent\'s card says Can\'t tell.');
 });
 
 test('a display name is what is said', (t) => {
@@ -159,6 +159,9 @@ test('spoken durations and tool words', () => {
   assert.equal(progress.spokenDuration(60000), '1 minute');
   assert.equal(progress.spokenDuration(3600000), '1 hour');
   assert.equal(progress.spokenDuration(2 * 3600000 + 60000), '2 hours 1 minute');
+  assert.equal(progress.spokenDuration(23 * 3600000 + 59 * 60000), '23 hours 59 minutes');
+  assert.equal(progress.spokenDuration(24 * 3600000), '1 day');
+  assert.equal(progress.spokenDuration(49 * 3600000 + 12 * 60000), '2 days');
   assert.equal(progress.turnMsOf('(1h 2m 3s · x'), 3723000);
   assert.equal(progress.turnMsOf('(45s)'), 45000);
   assert.equal(progress.turnMsOf('no timer'), null);

@@ -23,7 +23,7 @@ process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
-const { start, server } = require('./server');
+const { start, server, _resetProgressRowsForTest } = require('./server');
 const fleet = require('./test-support/fleet');
 const chatEngine = require('./engine/chat');
 const sendertoken = require('./engine/sendertoken');
@@ -38,6 +38,7 @@ test.after(() => {
 });
 
 async function ask(name, headers) {
+  _resetProgressRowsForTest();   // the route reuses a status body for 3 s; each ask here reads the board as it is now
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/${encodeURIComponent(name)}/progress`, { headers: headers || {} });
   return { status: res.status, json: await res.json() };
 }
@@ -68,7 +69,7 @@ test('a working agent: one sentence from its card, and nothing sent to it', asyn
   assert.equal(r.json.state, 'working');
   assert.equal(r.json.word, 'Working', 'the board\u2019s own word for the card');
   assert.equal(r.json.sentence, 'mara is working, 3 minutes into its current turn.');
-  assert.deepEqual(sends, [], 'asking how it is going reached the chat runner, which types into an agent\u2019s session');
+  assert.deepEqual(sends, [], 'asking how it is going reached the chat runner (the path that types into an agent\u2019s session)');
   // The control: the same runner DOES record a real message to mara, so the empty list above can fail.
   const msg = await fetch(`http://127.0.0.1:${server.address().port}/api/msg`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('leo').token },
@@ -144,7 +145,7 @@ test('one of our agents with no pane: its offline row, in the board\u2019s word,
   const r = await ask('nora');
   assert.equal(r.status, 200);
   assert.equal(r.json.word, 'Not running');
-  assert.equal(r.json.sentence, 'nora\u2019s card says Not running.');
+  assert.equal(r.json.sentence, 'nora\'s card says Not running.');
 });
 
 test('tmux not answering: 500, never a confident 404 about an agent that may well exist', async (t) => {
@@ -153,4 +154,21 @@ test('tmux not answering: 500, never a confident 404 about an agent that may wel
   const r = await ask('mara');
   assert.equal(r.status, 500);
   assert.equal(r.json.ok, false);
+});
+
+test('a status body read in the last 3 seconds is reused', async (t) => {
+  board(t);
+  _resetProgressRowsForTest();
+  const first = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/mara/progress`);
+  assert.equal(first.status, 200);
+  await first.json();
+  // The board changes under it: a removal recorded now is not seen until the reuse window ends.
+  const removedFile = path.join(store.ROOT, 'removed.json');
+  fs.mkdirSync(path.dirname(removedFile), { recursive: true });
+  fs.writeFileSync(removedFile, JSON.stringify([{ name: 'mara', shownAs: 'mara', stopped: true }]));
+  t.after(() => { try { fs.rmSync(removedFile, { force: true }); } catch { /* best effort */ } });
+  const again = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/mara/progress`);
+  assert.equal(again.status, 200, 'reused within the window');
+  await again.json();
+  assert.equal((await ask('mara')).status, 404, 'the control: a fresh read sees the removal');
 });

@@ -44,13 +44,15 @@ function toolWords(name) {
   return 'a tool';
 }
 
-/* A length of time as it is said aloud: "less than a minute", "1 minute", "12 minutes", "2 hours", "1 hour 5 minutes". */
+/* A length of time as it is said aloud: "less than a minute", "1 minute", "12 minutes", "2 hours", "1 hour 5 minutes",
+   and from a day on whole days ("1 day", "3 days"). */
 function spokenDuration(ms) {
   if (!Number.isFinite(ms) || ms < 60 * 1000) return 'less than a minute';
   const totalMin = Math.floor(ms / 60000);
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   const unit = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  if (h >= 24) return unit(Math.floor(h / 24), 'day');
   if (h === 0) return unit(m, 'minute');
   return m === 0 ? unit(h, 'hour') : unit(h, 'hour') + ' ' + unit(m, 'minute');
 }
@@ -130,7 +132,7 @@ function sentenceFor(row, o = {}) {
     let s;
     if (word === cardlabel.STATE_COPY.working) s = plain ? who + ' is working.' : workingSentence(who, row, now);
     else if (word === cardlabel.STATE_COPY.idle) s = plain ? who + ' is not working on anything right now.' : idleSentence(who, row, now);
-    else s = who + '\u2019s card says ' + word + (/[.…]$/.test(word) ? '' : '.');
+    else s = who + "'s card says " + word + (/[.…]$/.test(word) ? '' : '.');
     return s.startsWith('this agent') ? 'T' + s.slice(1) : s;   // only the fallback; a name keeps its own spelling
   } catch { return 'Kosmos cannot tell what this agent is doing right now.'; }
 }
