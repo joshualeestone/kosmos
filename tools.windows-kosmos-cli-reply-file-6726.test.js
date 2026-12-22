@@ -404,11 +404,14 @@ test('#11745: reply --file of a drive path Git Bash stripped of its backslashes 
   const win = { pathRules: path.win32 };
   const r = await run(['reply', '--file', 'C:UsersmeFilesx.txt', 'x'], kept, undefined, win);
   assert.equal(r.code, 2, r.err);
-  assert.match(r.err, /starting with its drive \(C:\/\.\.\. or C:\\\.\.\.\), so .*: C:UsersmeFilesx\.txt is not one; the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it/);
+  assert.match(r.err, /starting with its drive \(C:\/\.\.\.\), so .*: C:UsersmeFilesx\.txt is not one; the path has no folder separators: in Git Bash a backslash is removed before kosmos sees it/);
+  assert.doesNotMatch(r.err, /C:\\\.\.\./, 'the hint must not also offer the backslash form Git Bash strips');
   assert.equal(replies(r).length, 0);
-  for (const bad of ['\\\\host\\share\\x.txt', '/foo.txt', '\\foo.txt']) {
+  // C:foo/bar.txt and C:foo\bar.txt are drive-relative with a separator: refused, but not that shape.
+  for (const bad of ['\\\\host\\share\\x.txt', '/foo.txt', '\\foo.txt', 'C:foo/bar.txt', 'C:foo\\bar.txt']) {
     const c = await run(['reply', '--file', bad, 'x'], kept, undefined, win);
     assert.equal(c.code, 2, bad + ': ' + c.err);
+    assert.match(c.err, /starting with its drive \(C:\/\.\.\. or C:\\\.\.\.\)|on a drive|full path/, bad);
     assert.doesNotMatch(c.err, /no folder separators/, bad);
   }
 });

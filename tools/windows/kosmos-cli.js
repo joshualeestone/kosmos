@@ -1041,8 +1041,9 @@ function takeFileArg(ctx, args, words) {
           ? 'A path with .. in it cannot be attached, so ' + words.nothing + ': give the file\'s own full path, without ..'
           : rel
             ? 'A path like ' + given + ' is joined onto the folder this command runs in, and ' + here().replace(REPLY_FILE_CONTROL_ALL, '?') + ' is not on a drive, so ' + words.nothing + '. Give the file\'s full path, starting with its drive (C:/... or C:\\...).'
-            : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so ' + words.nothing + ': ' + given + ' is not one'
-              + (shellAteSeparators(given) ? '; ' + SHELL_ATE_SEPARATORS_HINT + '.' : '.'));
+            : shellAteSeparators(given)
+              ? 'Give the file\'s full path on this computer, starting with its drive (C:/...), so ' + words.nothing + ': ' + given + ' is not one; ' + SHELL_ATE_SEPARATORS_HINT + '.'
+              : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so ' + words.nothing + ': ' + given + ' is not one.');
         return { code: 2 };
       }
       /* Review r1 finding 7 on install/kosmos, checked after the folder is added as there. C1 too (U+0080 to U+009F),
