@@ -57,7 +57,7 @@ jobs:
           tail -3 "$RUNNER_TEMP/archive.log"
       - name: The app is built against the iOS 27.1 SDK or later
         run: |
-          sdk="$(plutil -extract DTSDKName raw "$RUNNER_TEMP/out/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist")"
+          sdk="$(plutil -extract DTSDKName raw "$RUNNER_TEMP/out/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist")" || sdk=""
           echo "the app's SDK: $sdk"
           rc=0; ios/tools/archive-sdk-ok.sh "$sdk" || rc=$?
           [ "$rc" -ne 1 ] || { echo "::error::built against $sdk: the iPhone Duo needs iphoneos27.1 or later (kosmos#11677)"; exit 1; }

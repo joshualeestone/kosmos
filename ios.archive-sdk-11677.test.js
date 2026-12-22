@@ -31,15 +31,17 @@ test('the archive workflow selects Xcode 27.1 or later and checks the archived a
   assert.match(code, /DTSDKName raw "\$RUNNER_TEMP\/out\/Kosmos\.xcarchive\/Products\/Applications\/Kosmos\.app\/Info\.plist"/);
 });
 
-test('archive.sh checks the archive it signs with archive-sdk-ok before the export, on both routes', () => {
+test('archive.sh checks the archive it signs with archive-sdk-ok: a taken one when unpacked, every one before the export', () => {
   const src = fs.readFileSync(path.join(__dirname, 'ios/tools/archive.sh'), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  const check = src.search(/"\$here\/archive-sdk-ok\.sh" "\$sdk" \|\| \{[^\n]*exit 1; \}/);
-  const read = src.indexOf('plutil -extract DTSDKName raw "$archive/Products/Applications/Kosmos.app/Info.plist"');
+  const def = src.search(/archive_sdk_or_stop\(\) \{\n\s*local sdk\n\s*sdk=\$\(plutil -extract DTSDKName raw "\$archive\/Products\/Applications\/Kosmos\.app\/Info\.plist"[^\n]*\n\s*"\$here\/archive-sdk-ok\.sh" "\$sdk" \|\| \{[^\n]*exit 1; \}/);
+  assert.ok(def > -1, 'archive.sh does not define a check that reads the archive\'s own SDK and stops');
+  const adopt = src.indexOf('version=$("$here/adopt-archive.sh"');
+  const afterAdopt = src.indexOf('archive_sdk_or_stop', adopt);
+  assert.ok(adopt > def && afterAdopt > adopt && afterAdopt < src.indexOf('else', adopt), 'a taken archive must be checked right after it is unpacked');
   const exp = src.indexOf('xcodebuild -exportArchive');
-  assert.ok(read > -1 && check > read, 'archive.sh does not read the archive\'s own SDK and check it');
-  assert.ok(exp > check, 'the SDK check must come before the export');
-  const fromIf = src.indexOf('if [ -z "$from" ]; then\n  echo "== archive');
-  assert.ok(fromIf > -1 && fromIf < check, 'the check must sit after the compile, outside the compile-here branch, so both routes reach it');
+  const compileEnd = src.indexOf('archive\nfi', src.indexOf('-archivePath "$archive"'));
+  const beforeExport = src.lastIndexOf('archive_sdk_or_stop', exp);
+  assert.ok(compileEnd > -1 && beforeExport > compileEnd && beforeExport < exp, 'every archive must be checked after the compile and before the export');
 });
 
 test('the workflow names an unreadable SDK as unreadable, not as too old', () => {

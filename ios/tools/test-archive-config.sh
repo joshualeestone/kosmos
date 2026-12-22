@@ -106,6 +106,18 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'for --check-config only'; th
 # stops after the export call, with no .ipa). Build 999999 under ios/build, removed by the trap.
 mkdir -p "$work/bin"
 printf '#!/bin/bash\n{ printf "%%s\\n" "$@"; echo ---; } >> "%s/xcodebuild.args"\n' "$work" > "$work/bin/xcodebuild"; chmod +x "$work/bin/xcodebuild"
+# kosmos#11677: the stand-in archive names the SDK it was "built" against (STANDIN_SDK, default iphoneos27.2), and a
+# stand-in xcrun reports this computer's SDK as STANDIN_HERE_SDK (default 27.2), so the wiring below does not depend on
+# which Xcode is selected here. Anything else xcrun is asked goes to the real one.
+cat >> "$work/bin/xcodebuild" <<'SHEOF'
+a=""; build=0; prev=""
+for x in "$@"; do [ "$prev" = -archivePath ] && a="$x"; [ "$x" = archive ] && build=1; prev="$x"; done
+if [ "$build" -eq 1 ] && [ -n "$a" ]; then
+  mkdir -p "$a/Products/Applications/Kosmos.app"
+  /usr/libexec/PlistBuddy -c "Add :DTSDKName string ${STANDIN_SDK:-iphoneos27.2}" "$a/Products/Applications/Kosmos.app/Info.plist" >/dev/null
+fi
+SHEOF
+printf '#!/bin/bash\nif [ "$*" = "--sdk iphoneos --show-sdk-version" ]; then echo "${STANDIN_HERE_SDK:-27.2}"; exit 0; fi\nexec /usr/bin/xcrun "$@"\n' > "$work/bin/xcrun"; chmod +x "$work/bin/xcrun"
 wired() {   # $1: profile or empty; prints the recorded arguments
   rm -f "$work/xcodebuild.args"
   ( unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE="$1" KOSMOS_IOS_NOTICE_PROFILE="$2" "$here/archive.sh" --build 999999 ) >/dev/null 2>&1
@@ -129,7 +141,7 @@ else echo "FAIL  archive.sh with a profile: $args"; fail=1; fi
 # a key already under that name is used where it is. A stand-in xcodebuild records the key path it was given, what that
 # path links to, and its folder's mode, while the run is going.
 mkdir -p "$work/kbin" "$work/secrets dir" "$work/k tmp" "$work/decoy/secrets dir"   # CDPATH's decoy matches the name
-printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -authenticationKeyPath ]; then k="$2"; { echo "path=$k"; echo "link=$(readlink "$k")"; echo "mode=$(stat -f %%Lp "$(dirname "$k")")"; echo "files=$(ls -A "$(dirname "$k")" | wc -l | tr -d " ")"; } > "%s/key.seen"; fi; shift; done\n' "$work" > "$work/kbin/xcodebuild"; chmod +x "$work/kbin/xcodebuild"
+printf '#!/bin/bash\nwhile [ $# -gt 0 ]; do if [ "$1" = -authenticationKeyPath ]; then k="$2"; { echo "path=$k"; echo "link=$(readlink "$k")"; echo "mode=$(stat -f %%Lp "$(dirname "$k")")"; echo "files=$(ls -A "$(dirname "$k")" | wc -l | tr -d " ")"; } > "%s/key.seen"; fi; shift; done\n' "$work" > "$work/kbin/xcodebuild"; chmod +x "$work/kbin/xcodebuild"; cp "$work/bin/xcrun" "$work/kbin/"
 printf 'not a real key\n' > "$work/secrets dir/app-store-connect-kosmos-AuthKey_TESTKEY123.p8"
 keyrun() {   # $1: key path (relative to $work when relative), $2: key id. Its temp folders go under "$work/k tmp".
   rm -f "$work/key.seen"
@@ -172,6 +184,7 @@ fakearchive() {   # <folder> <app version> <extension version> [commit]: prints 
     "$pb" -c "Add :CFBundleIdentifier string $id" -c 'Add :CFBundleVersion string 7' -c "Add :CFBundleShortVersionString string $v" \
       -c "Add :CFBundleExecutable string $exe" -c 'Add :KosmosSharedKeychainGroup string io.kosmos.app.shared' "$code/Info.plist" >/dev/null
   done
+  "$pb" -c "Add :DTSDKName string ${FAKE_SDK:-iphoneos27.2}" "$app/Info.plist" >/dev/null   # kosmos#11677
   "$pb" -c 'Add :ApplicationProperties:Team string ""' "$1/src/Kosmos.xcarchive/Info.plist" >/dev/null
   echo "${4:-$(git -C "$here" rev-parse HEAD)}" > "$1/src/commit"
   COPYFILE_DISABLE=1 tar -cf "$1/k.tar" -C "$1/src" commit Kosmos.xcarchive
@@ -225,12 +238,30 @@ out=$(PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE=A KOSMOS_IOS_NOTICE_PROFILE=B "$
 if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'move it out first' && [ -f "$here/../build/archive-999999/dl/k.tar" ]; then echo "PASS  --from-archive refuses a tar inside the folder it clears"
 else echo "FAIL  --from-archive with the tar in its own folder: rc=$rc [$out]"; fail=1; fi
 # --upload asks App Store Connect before xcodebuild runs: with a stand-in node that refuses, nothing is compiled.
-mkdir -p "$work/nbin"; cp "$work/bin/xcodebuild" "$work/nbin/"
+mkdir -p "$work/nbin"; cp "$work/bin/xcodebuild" "$work/bin/xcrun" "$work/nbin/"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/node.args"\nexit 1\n' "$work" > "$work/nbin/node"; chmod +x "$work/nbin/node"
 rm -f "$work/xcodebuild.args" "$work/node.args"
 ( unset KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/nbin:$PATH" ASC_KEY_PATH="$work/AuthKey_TESTKEY123.p8" ASC_KEY_ID=TESTKEY123 ASC_ISSUER_ID=issuer "$here/archive.sh" --build 999999 --upload ) >/dev/null 2>&1; rc=$?
 mv=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$pbx" | sort -u)
 if [ "$rc" -ne 0 ] && [ "$(tail -3 "$work/node.args" 2>/dev/null | tr '\n' ' ')" = "io.kosmos.app $mv 999999 " ] && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  --upload asks App Store Connect about $mv (999999) first, and a refusal stops it before the archive"
 else echo "FAIL  --upload did not stop on a refusal: rc=$rc node=[$(cat "$work/node.args" 2>/dev/null)] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
+# kosmos#11677: an archive built against an SDK older than iOS 27.1 is never exported, by either route, and compiling
+# here with such an Xcode is refused before xcodebuild runs.
+rm -f "$work/xcodebuild.args"
+out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH" STANDIN_HERE_SDK=27.0 "$here/archive.sh" --build 999999 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "refused before compiling.*iphoneos27.0" && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  compiling here with an Xcode older than the iOS 27.1 SDK is refused before xcodebuild runs"
+else echo "FAIL  compiling here with an older Xcode: rc=$rc [$out] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
+rm -f "$work/xcodebuild.args"
+out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID KOSMOS_IOS_PROFILE KOSMOS_IOS_NOTICE_PROFILE; PATH="$work/bin:$PATH" STANDIN_SDK=iphoneos27.0 "$here/archive.sh" --build 999999 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "built against 'iphoneos27.0'" && grep -qx archive "$work/xcodebuild.args" && ! grep -qx -- -exportArchive "$work/xcodebuild.args"; then echo "PASS  an archive compiled against the iOS 27.0 SDK is not exported"
+else echo "FAIL  an archive compiled against 27.0: rc=$rc [$out] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
+old=$(FAKE_SDK=iphoneos27.0 fakearchive "$work/old" 1.1 1.1)
+"$pb" -c "Set :CFBundleVersion 999999" "$work/old/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist"
+"$pb" -c "Set :CFBundleVersion 999999" "$work/old/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosNotice.appex/Info.plist"
+COPYFILE_DISABLE=1 tar -cf "$old" -C "$work/old/src" commit Kosmos.xcarchive; shasum -a 256 "$old" > "$old.sha256"
+rm -f "$work/xcodebuild.args"
+out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE='Kosmos App Store' KOSMOS_IOS_NOTICE_PROFILE='Kosmos Notice App Store' "$here/archive.sh" --build 999999 --from-archive "$old" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "built against 'iphoneos27.0'" && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  --from-archive refuses an archive built against the iOS 27.0 SDK before anything runs"
+else echo "FAIL  --from-archive with a 27.0 archive: rc=$rc [$out] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
 exit "$fail"
