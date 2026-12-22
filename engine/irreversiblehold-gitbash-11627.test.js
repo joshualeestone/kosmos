@@ -73,6 +73,14 @@ test('Windows Git Bash: more folder shapes', () => {
   assert.deepEqual(h.asked, ['C:\\', 'C:\\Repo', 'D:\\a\\sub', 'C:\\Users\\x/x']);
 });
 
+test('Windows: a known folder after an unknown one is used again', () => {
+  const h = on('win32');
+  assert.equal(h.run('cd /tmp && git push', 'C:\\work'), null);
+  assert.equal(h.run('cd /tmp && cd /c/x && git push', 'C:\\work'), PUSH);
+  assert.equal(h.run('cd /tmp && cd sub && git push', 'C:\\work'), null);   // relative to an unknown folder stays unknown
+  assert.deepEqual(h.asked, ['C:\\x']);
+});
+
 test('Windows: a drive-relative folder, or an unknowable starting folder, is not guessed at', () => {
   const h = on('win32');
   assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C: is that drive's own current folder
