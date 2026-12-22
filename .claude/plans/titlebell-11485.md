@@ -32,3 +32,8 @@ bell; the hover cursor is the text cursor.
 ## Known limits
 
 - Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is mutehead's.
+- Wider than these two rows too: at any desktop width, a name too long for its row now takes the search down to the
+  magnifier (before, it kept a 5.5rem "Search" pill). That follows #9608's order (the search gives way before the
+  title) and is put to Baron as part of option (a).
+- The placeholder query counts the pill's 20 px of padding and border at a 16 px root; at another root size the
+  placeholder hides a little above or below 5.5rem.

@@ -77,7 +77,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const row = el.parentElement, wOf = (s) => { const x = row && row.querySelector(s); return x && x.getClientRects().length ? Math.round(x.getBoundingClientRect().width) : 0; };
           // kosmos#11485: whether the row would still fit the title whole with 8 px more of it (a font or locale a little
           // wider): the title is padded by 8 px for one reading.
-          el.style.paddingRight = '8px'; const spare8 = el.scrollWidth <= el.clientWidth; el.style.paddingRight = '';
+          const pr0 = el.style.paddingRight; el.style.paddingRight = '8px'; const spare8 = el.scrollWidth <= el.clientWidth; el.style.paddingRight = pr0;
           const why = { spare8, sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), conv: wOf('#d-conv'), flex: cs.flex };
           return { why, conv: why.conv, back: why.back, lead: why.lead, search: why.search, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
             cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
@@ -117,7 +117,8 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => document.activeElement.blur());
           const op3 = await ow();
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
-          chk(/^rgba\(.*,\s*0\)$|transparent/.test(op0.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder', op0.ph);
+          const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
+          chk(clear(op0.ph) && !clear(op1.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder, and the open field shows it', JSON.stringify({ narrow: op0.ph, open: op1.ph }));
           const nl = await measure(LONG);
           chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
           // With read-aloud on, its button joins the row beside the mute bell. At 440 px the title is cut only after the search
@@ -130,7 +131,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
           const cs2 = await measure('Ada');
           chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));
-          chk(cs2.why.spare8 && cs2.search <= 40, at + ' (500 px, read-aloud on): the short name has 8 px to spare, the search at its floor (so the 8 px is the row\'s, not the search\'s)', JSON.stringify(cs2.why));
+          chk(cs2.why.spare8 && cs2.search <= 40, at + ' (500 px, read-aloud on): the short name has 8 px to spare, the search at its floor (so the 8 px is not the search\'s)', JSON.stringify(cs2.why));
           await page.evaluate(() => { document.documentElement.classList.remove('has-speak', 'conv-on'); document.querySelector('#d-talk-box .d-talk-caprow').style.width = '440px'; });
           // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
           await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });
