@@ -139,6 +139,10 @@ test('#11655: an address on a bracketed IP literal shows only its first letter, 
   assert.strictEqual(mask('jo@[::1]'), 'j***@***');
   assert.strictEqual(mask('jo@[IPv6:::1]'), 'j***@***');
   assert.strictEqual(mask('JO@[FE80::1]'), 'J***@***');
+  assert.strictEqual(mask('jo@[ipv6:::1]'), 'j***@***');
+  assert.strictEqual(mask('jo@[IPV6:::1]'), 'j***@***');
+  // Any short bracket of hex digits, colons and dots is taken, an IP or not: more is hidden, never less.
+  assert.strictEqual(mask('jo@[dead]'), 'j***@***');
   // A URL's user:password on a bracketed host is still the URL pass's, so the scheme stays and the user goes.
   assert.strictEqual(mask('https://jo:pw@[::1]/x'), 'https://***:***@***/x');
   assert.strictEqual(mask('https://u:p@[IPv6:::1]/x'), 'https://***:***@***/x');
