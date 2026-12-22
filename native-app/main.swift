@@ -9903,9 +9903,12 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
             listed = true
             print("download selftest wait detail (kosmos#11713): " + when + " [" + holds(dl) + "]")
         }
-        func listLater() {
+        func listLater(began: TimeInterval = now8879()) {
             let mode = (try? FileManager.default.attributesOfItem(atPath: dl.path)[.posixPermissions] as? Int) ?? 0o700
-            if mode & 0o200 == 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { listLater() }; return }
+            if mode & 0o200 == 0 {
+                if now8879() - began < 60 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { listLater(began: began) } }
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { listNow("5s after the download folder was writable again it holds") }
         }
         func ranOut(_ n: Int, _ began: TimeInterval) {

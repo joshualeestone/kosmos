@@ -457,14 +457,15 @@ test('kosmos#8879: the refused-folder waits end by a clock, and one that runs ou
      listed again 5s after it is writable, so the next miss tells a lost click from a late download. Neither line
      reaches the build's arms or prints a request head. */
   const ranOut = (hatch.match(/func ranOut\([^\n]*\{\n([\s\S]*?)\n        \}/) || [])[1] || '';
-  const later = (hatch.match(/func listLater\(\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
+  const later = (hatch.match(/func listLater\(began: TimeInterval = now8879\(\)\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
   const listNow = (hatch.match(/func listNow\(_ when: String\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
   const detailAt = ranOut.indexOf('print("download selftest wait detail (kosmos#11713): ');
   assert.ok(detailAt > ranOut.indexOf('print("download selftest WAIT RAN OUT'), 'the wait detail is printed inside ranOut, after the ran-out line');
-  assert.ok(/if !listing \{ listing = true; listLater\(\) \}/.test(ranOut) && /if mode & 0o200 == 0 \{ DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.1\) \{ listLater\(\) \}; return \}/.test(later)
+  assert.ok(/if !listing \{ listing = true; listLater\(\) \}/.test(ranOut) && /if now8879\(\) - began < 60 \{ DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.1\) \{ listLater\(began: began\) \} \}/.test(later)
+    && /\.filter\(\{ \$0\.hasPrefix\("denied"\) \}\)/.test(hatch.match(/func holds\([^\n]*/)[0])
     && /asyncAfter\(deadline: \.now\(\) \+ 5\.0\) \{ listNow\("5s after the download folder was writable again it holds"\) \}/.test(later)
     && /guard listing && !listed else \{ return \}\n\s*listed = true\n\s*print\("download selftest wait detail \(kosmos#11713\): " \+ when \+ " \[" \+ holds\(dl\) \+ "\]"\)/.test(listNow),
-    'the download folder is listed once, 5s after it is writable again, only when a wait ran out');
+    'the download folder is listed once (refused names only), 5s after it is writable again, only when a wait ran out, waiting at most 60s');
   assert.match(hatch, /var bad = 0, ran = 0\n\s*listNow\("when the rows began the download folder holds"\)/,
     'a listing still waiting when the rows begin is printed then');
   assert.match(ranOut, /i >= n \? " \(not clicked yet\)" : heads\[p\] == nil \? " no" : " yes"/,
