@@ -281,17 +281,18 @@ import UIKit
     // kosmos#11730: a line the bar keeps for Talk.progressNoteFor after its reading (a failure, or an answer that could not
     // be heard), unless something newer is said first.
     private var noteSeq = 0
-    private func showProgressNote(_ line: String) { progressNote = line; noteSeq += 1 }
+    private var noteSticky = false
+    private func showProgressNote(_ line: String) { progressNote = line; noteSeq += 1; noteSticky = false }
     // Once the reading is over: the line goes after Talk.progressNoteFor, unless a newer one replaced it.
     private func holdProgressNote() {
-        guard progressNote != nil else { return }
+        guard progressNote != nil, !noteSticky else { return }
         let mine = noteSeq
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Talk.progressNoteFor * 1_000_000_000))
             if let self, self.noteSeq == mine { self.progressNote = nil }
         }
     }
-    private func clearProgressNote() { progressNote = nil; noteSeq += 1 }
+    private func clearProgressNote() { progressNote = nil; noteSeq += 1; noteSticky = false }
 
     private func speak(_ text: String, then next: Talk.Phase, progress: Bool = false) {
         dictation?.stop()
@@ -311,7 +312,8 @@ import UIKit
                 // would type into the box: then Talk waits (the person taps Talk) instead of listening again.
                 showProgressNote(text); progressReading = false
                 if UIAccessibility.isVoiceOverRunning {
-                    if afterProgress == .listening { afterProgress = .waiting }
+                    // Review 3: a wait Talk chose, not a send: the answer stays in the bar until Talk is pressed, never "Sent".
+                    if afterProgress == .listening { afterProgress = .waiting; noteSticky = true }
                     UIAccessibility.post(notification: .announcement, argument: text)
                 }
             }
@@ -387,38 +389,55 @@ struct TalkBar: View {
     private var line: String {
         talk.on ? Talk.barText(talk.phase, agent: agent, progressReading: talk.progressReading, note: talk.progressNote) : (talk.note ?? "")
     }
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true)
-            Text(line)
-                .font(.footnote).foregroundColor(Palette.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("talk-line")
-            switch talk.phase {
-            case .counting:
-                Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
-                Button("Send") { talk.sendNow() }.accessibilityIdentifier("talk-send")
-            case .notSent:
-                Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
-                Button("Try again") { talk.sendNow() }.accessibilityIdentifier("talk-send")
-            case .waiting:
-                Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now").fixedSize().layoutPriority(1)
-            case .reading, .tapToAnswer:
-                if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
-            default: EmptyView()
-            }
-            if progress {
-                // Review 1: End and Talk keep their room; at a large text size the button becomes an icon with the same name.
-                ViewThatFits(in: .horizontal) {
-                    Button("How is it going?") { askProgress() }.lineLimit(1).fixedSize()
-                    Button { askProgress() } label: {
-                        Image(systemName: "questionmark.bubble").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())   // review 2: the whole 44 pt takes the tap
-                    }
-                    .accessibilityLabel("How is it going?")
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var words: some View {
+        Text(line)
+            .font(.footnote).foregroundColor(Palette.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("talk-line")
+    }
+    @ViewBuilder private var buttons: some View {
+        switch talk.phase {
+        case .counting:
+            Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
+            Button("Send") { talk.sendNow() }.accessibilityIdentifier("talk-send")
+        case .notSent:
+            Button("Cancel") { talk.cancelSend() }.accessibilityIdentifier("talk-cancel")
+            Button("Try again") { talk.sendNow() }.accessibilityIdentifier("talk-send")
+        case .waiting:
+            Button("Talk") { talk.talkNow() }.accessibilityIdentifier("talk-now").fixedSize().layoutPriority(1)
+        case .reading, .tapToAnswer:
+            if talk.speaking { Button("Stop") { talk.stopReading() }.accessibilityIdentifier("talk-stop") }
+        default: EmptyView()
+        }
+        if progress {
+            // Review 1: End and Talk keep their room; when the full label does not fit it becomes an icon with the same name.
+            ViewThatFits(in: .horizontal) {
+                Button("How is it going?") { askProgress() }.lineLimit(1).fixedSize()
+                Button { askProgress() } label: {
+                    Image(systemName: "questionmark.bubble").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())   // review 2: the whole 44 pt takes the tap
                 }
-                .accessibilityIdentifier("talk-progress")
+                .accessibilityLabel("How is it going?")
             }
-            if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end").fixedSize().layoutPriority(1) }
+            .accessibilityIdentifier("talk-progress")
+        }
+        if talk.on { Button("End") { talk.end() }.accessibilityIdentifier("talk-end").fixedSize().layoutPriority(1) }
+    }
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Review 3: at the accessibility sizes the words get their own row, so the buttons cannot squeeze them.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) { Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true); words }
+                    HStack(spacing: 8) { Spacer(minLength: 0); buttons }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform").foregroundColor(Palette.primary).accessibilityHidden(true)
+                    words
+                    buttons
+                }
+            }
         }
         .font(.footnote)
         .frame(minHeight: 44)
