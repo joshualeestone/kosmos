@@ -907,7 +907,7 @@ enum Board {
     }
     // kosmos#9002 (Josh's Duo, 12-21 18:02): where the chat's column went when its list is short. The column's height, the
     // window and its safe area, whether two panes show, and the column split into what is above the list, the list and
-    // the box's strip below it. A record, which decides nothing; a number that is not finite reads "?".
+    // the composer stack below it (not the band under the home indicator). A record, which decides nothing; a number that is not finite reads "?".
     static func columnLine(column: Double, window: (w: Double, h: Double), safe: (top: Double, bottom: Double), twoPanes: Bool,
                            above: Double, list: Double, strip: Double) -> String {
         func n(_ v: Double) -> String { v.isFinite ? String(Int(max(-1e15, min(1e15, v)).rounded())) : "?" }

@@ -18,7 +18,7 @@ The report Josh's phone already sends is the instrument; this slice makes it nam
 
 1. The line goes after the newest-rows line, before the recent events: the board reads only the heading.
 2. Measured without redraws (HeightBox, as chatHeight already is): the line is read only when a report is made.
-3. The window is the scene's key window, else its first: a report is made on screen, so that is this chat's window.
+3. The window is the app's active scene's key window (else the first of each): the app is iPhone-only, one scene.
 
 ## Split with Renet (#11677)
 
@@ -30,6 +30,7 @@ line reports, so the two can be read together.
 
 - It reports; it does not fix. A fix is the next slice, once a report shows which part grew.
 - "above the list" is the list's top in the chat's column, so it includes the banner, the pinned strip and the search bar
-  together, not each one.
+  together, not each one, and the diagnostic's own line once a report is showing.
+- "box strip" is the composer stack; the band under the home indicator is the window's bottom safe area.
 - Weakest premise: that the shrink happens inside the chat's column. If the whole column is short (the window or a parent
   shrank), the line shows that too (column and window against the list), which is still the answer needed.

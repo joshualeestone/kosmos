@@ -7458,7 +7458,7 @@ do {
     check(Board.columnLine(column: 600.4, window: (1046, 700), safe: (24, 20.6), twoPanes: true, above: 40, list: 23, strip: 537)
           == "column 600 in window 1046x700, safe area 24/21, two panes true: above the list 40, list 23, box strip 537", "each part, rounded")
     check(Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 480, strip: 80)
-          != Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 537), "CONTROL: a squeezed list and a full one read differently")
+          != Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 80), "CONTROL: a squeezed list and a full one read differently")
     check(Board.columnLine(column: .nan, window: (.infinity, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column ? in window ?x1"), "a number that is not finite is not claimed")
     let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "m1", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
                       Board.ChatItem(id: "d2", kind: .day("Now")), Board.ChatItem(id: "m2", kind: .row(Board.ChatRow(id: "m2", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true))]
