@@ -174,10 +174,16 @@ enum Talk {
 
     // Review 1: the turn to go back to once the answer has been read. A send that failed while it was asked or read put its
     // words back in the box: that is Not sent, never "Sent. Waiting".
+    // Review 7 and 8: the box CHANGED to the last sent words during the ask or its reading, so the send failed: Not sent,
+    // from listening too. Only a change counts: a draft that already matched an earlier send is not a failure.
+    static func failedSendCameBack(_ afterProgress: Phase, box: String, lastSent: String) -> Bool {
+        let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (afterProgress == .waiting || afterProgress == .listening) && !now.isEmpty && now == lastSent
+    }
+
     static func progressReturn(_ afterProgress: Phase, box: String, lastSent: String) -> Phase {
         let now = box.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Review 7: from listening too (Talk pressed after a send, then the ask): the failed words are never left as old text.
-        if afterProgress == .waiting || afterProgress == .listening, !now.isEmpty, now == lastSent { return .notSent }
+        if afterProgress == .waiting, !now.isEmpty, now == lastSent { return .notSent }
         return afterProgress
     }
 

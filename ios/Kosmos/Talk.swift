@@ -80,6 +80,7 @@ import UIKit
         read = Set(rows.map(\.id))
         asked = []
         progressSeq += 1; clearProgressNote(); choseWait = false
+        lastSent = ""   // review 8: an earlier Talk's send is never this one's
         waitingOn = nil
         quietEnds = 0
         UIApplication.shared.isIdleTimerDisabled = true   // the screen stays awake while Talk is on (kosmos#11642)
@@ -127,7 +128,7 @@ import UIKit
         case .askingProgress, .reading:
             // Review 6: the same failure during the ask or its reading is remembered now, so a later edit cannot hide it.
             guard phase == .askingProgress || progressReading || progressNote != nil else { break }
-            if Talk.progressReturn(afterProgress, box: text, lastSent: lastSent) == .notSent { afterProgress = .notSent }
+            if Talk.failedSendCameBack(afterProgress, box: text, lastSent: lastSent) { afterProgress = .notSent }
         case .tapToAnswer:
             // Review 7: a send that fails while a card is up comes back Not sent once the card is answered.
             if beforeAsk == .waiting, Talk.progressReturn(.waiting, box: text, lastSent: lastSent) == .notSent { beforeAsk = .notSent }
