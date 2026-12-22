@@ -2745,7 +2745,7 @@ const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A t
 /* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
 const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
 // kosmos#11689, as install/kosmos's TASK_MSG_TOO_LONG_HOW (the same words; a test reads both).
-const TASK_MSG_TOO_LONG_HOW = 'To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message (with --file the words are optional).';
+const TASK_MSG_TOO_LONG_HOW = 'To send it anyway, save the full text in a file directly in your Files folder (or in the folder of a project you are on) and attach it with --file <path>, with a short summary as the message (with --file the words are optional).';
 /* kosmos#11665, as install/kosmos _take_no_reply_flag: `--no-reply` before `--`, wherever it sits among a task message's
    options (the leading form, before the project, is taken by taskMessage itself), marks it an FYI (reply_expected:false),
    as msg and post do (#7893, #2908); past `--` it is a word, and the word after --file is its path. Twice is once.

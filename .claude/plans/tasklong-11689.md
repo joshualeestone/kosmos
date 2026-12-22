@@ -6,7 +6,7 @@ Card: kosmos#11689 (from the feedback of 2026-12-21). Claimed by renettilley.
 
 When the board refuses a task message for its length, the CLI adds one line under the refusal:
 
-> To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message (with --file the words are optional).
+> To send it anyway, save the full text in a file directly in your Files folder (or in the folder of a project you are on) and attach it with --file <path>, with a short summary as the message (with --file the words are optional).
 
 - **Where:** in both CLIs (install/kosmos for Mac and Linux, tools/windows/kosmos-cli.js for Windows), matched on the board's refusal starting "keep the message to". Two board paths give that refusal: engine/tasks.js say() for words alone, and server.js's own check before files are copied. Both start with those words.
 - **Rejected: changing the board's refusal.** The board's words can reach the screen and the phone, where a CLI flag means nothing.
