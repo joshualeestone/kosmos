@@ -18,7 +18,7 @@ class MainActivityTestsGoOfflineTest {
     @Test fun everyTestThatStartsTheAppRegistersTheRule() {
         val root = File("src/test/java")
         assertTrue("run from the app module: ${root.absolutePath}", root.isDirectory)
-        val starting = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
+        val starting = root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "MainActivityTestsGoOfflineTest.kt" }
             .filter { f -> f.readText().let { it.contains("MainActivity::class") && launches.containsMatchIn(it) } }.toList()
         assertTrue("finds both known files, so the match still works: ${starting.map { it.name }}",
             starting.map { it.name }.containsAll(listOf("MainActivityLeavesNoWorkTest.kt", "OldHandoffNonceTest.kt")))
