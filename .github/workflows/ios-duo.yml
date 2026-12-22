@@ -62,8 +62,10 @@ jobs:
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
-          dtype="$(xcrun simctl list devicetypes | sed -n 's/^iPhone Duo (\(com\.apple\.CoreSimulator\.SimDeviceType\.[^)]*\))$/\1/p' | head -1)"
-          runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-2[0-9-]*\).*/\1/p' | tail -1)"
+          # From simctl's JSON, not its text: a pattern over the text took a stray hyphen into the runtime's name.
+          dtype="$(xcrun simctl list -j devicetypes | python3 -c 'import json,sys; print(next((d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d.get("name") == "iPhone Duo"), ""))')"
+          runtime="$(xcrun simctl list -j runtimes | python3 -c 'import json,sys; r=[x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x.get("platform") == "iOS" and x.get("version", "").split(".")[:2] == ["27", "2"]]; print(r[-1] if r else "")')"
+          echo "device type: $dtype; runtime: $runtime"
           [ -n "$dtype" ] && [ -n "$runtime" ] || { xcrun simctl list devicetypes; xcrun simctl list runtimes; echo "::error::no iPhone Duo type or iOS 27.2 runtime"; exit 1; }
           udid="$(xcrun simctl create kosmos-duo "$dtype" "$runtime")"
           xcrun simctl boot "$udid"
@@ -92,6 +94,34 @@ jobs:
         continue-on-error: true
         with:
           name: design-shots-duo-xcode${{ matrix.xcode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/design-shots
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The standard iPhone under the newer SDK. ios.yml's UI halves build against the 27.0 SDK, the same as the archive did,
+  # so this runs the UIKit list's first half (the one with DesignShotsUITests) with Xcode 27.2, for its verdict and its
+  # design shots, to set beside the same half's shots from ios.yml (27.0). What the SDK move changes on an ordinary
+  # iPhone shows here before the archive moves.
+  standard:
+    name: Standard iPhone, UIKit list half 1/2 (Xcode 27.2)
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: UI tests and design shots with Xcode 27.2
+        run: |
+          set -o pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" ios/tools/ui-sample.sh --uikit --shard 1/2 | tee "$RUNNER_TEMP/ui-sample.log"
+          grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: design-shots-standard-xcode27.2-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/design-shots
           if-no-files-found: ignore
           retention-days: 14
