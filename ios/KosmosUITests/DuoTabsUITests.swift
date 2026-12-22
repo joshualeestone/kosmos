@@ -38,11 +38,13 @@ final class DuoTabsUITests: XCTestCase {
     private func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
 
     // The tab buttons on screen, wherever the system drew them: in a tab bar along the bottom, or (built with the 27.2 SDK)
-    // as plain buttons in the trailing strip. Tasks is earned, so it may be absent.
+    // as plain buttons in the trailing strip. A navigation bar's button with the same label (the chat's back button reads
+    // "Agents") is not a tab. Tasks is earned, so it may be absent.
     private func tabs(_ app: XCUIApplication) -> [(String, CGRect)] {
-        tabNames.compactMap { name in
+        let navFrames = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists }.map(\.frame)
+        return tabNames.compactMap { name in
             let b = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
-                .first { $0.exists && $0.frame.width > 0 }
+                .first { $0.exists && $0.frame.width > 0 && !navFrames.contains($0.frame) }
             return b.map { (name, $0.frame) }
         }
     }
@@ -73,10 +75,13 @@ final class DuoTabsUITests: XCTestCase {
             note(app, label)
             if asserting {
                 let found = tabs(app)
-                XCTAssertTrue(found.contains { $0.0 == "Agents" } && found.contains { $0.0 == "Settings" },
-                              "\(label): the Agents and Settings tabs were not found (\(found))")
+                for name in ["Agents", "Projects", "Settings"] {
+                    XCTAssertTrue(found.contains { $0.0 == name }, "\(label): the \(name) tab was not found (\(found))")
+                }
                 XCTAssertEqual(app.tabBars.count, 0, "\(label): a tab bar is drawn along the bottom")
+                let window = app.windows.firstMatch.frame
                 let cells = app.cells.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }.map(\.frame)
+                    .filter { $0.intersects(window) }
                 XCTAssertFalse(cells.isEmpty, "\(label): the agent list has no rows on screen")
                 if let edge = cells.map(\.maxX).max() {
                     print("UI-NOTE duo \(label): the list's rows end at x \(edge)")
