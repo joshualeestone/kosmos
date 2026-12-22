@@ -23,6 +23,12 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
 - A blocked card says it waits on something other than the person (what BLOCKED means), or out of usage when it is
   Claude Code's own limit report (`limitReported`).
 - Two cards answering one name: 404, never a guess.
+- A reported tool is said only when it is a tool name Kosmos knows or an MCP tool; an agent's own report words
+  ("running tests") name no tool.
+- A limit or sign-in read off the screen (stateConfidence scraped) is said as "it looks like", as the page says it.
+- Background jobs are said on an idle card too; messages stuck for half an hour (deliveryStall) are said after the state.
+- Not said: crashLoop ("Keeps stopping"), which GET /api/status adds and the snapshot card does not carry. Step 2 can
+  read it from the status body if the button needs it.
 - Only a REPORTED working state's `because` names a tool; a scraped one says nothing about tools.
 - The board's own `snapshotUnheld` card is the single source, so the sentence never says more than the board shows.
 

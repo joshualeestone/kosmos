@@ -11,8 +11,11 @@
  *   - `stateEvidence` (a SCRAPED working state carries the spinner line, whose timer is how long this turn has run;
  *     a reported card has none, so most Claude cards get no timer);
  *   - `oneStep` ({ tool, since }: one tool call running 5 minutes or more, engine/onestep.js);
- *   - `backgroundShells`, `stateBackgroundWait`, `lastWorked`, `neverTurned`, `limitReported` (a blocked card that is
- *     Claude Code's own usage-limit report).
+ *   - `backgroundShells` (on a working or an idle card), `stateBackgroundWait`, `lastWorked`, `neverTurned`;
+ *   - on a blocked card, `limitReported`, `conversationRefused`, and the automatic sign-in block's `because`;
+ *   - `stateConfidence`: a screen reading (scraped) of a limit or a sign-in is said as "looks like", as the page says it;
+ *   - `deliveryStall`: messages that have not reached it for half an hour are said after the state.
+ * Not said: `crashLoop` ("Keeps stopping"), which GET /api/status adds and the snapshot card does not carry.
  * The spinner line's verb is never spoken: Claude Code picks it at random ("Reticulating"), so it says nothing true.
  * A Windows card (`reachedByChannel`) says its state only: its working evidence is read another way and was not
  * checked for this sentence.
@@ -40,7 +43,8 @@ const TOOL_WORDS = {
 function toolWords(name) {
   if (typeof name !== 'string' || !name) return 'a tool';
   if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, name)) return TOOL_WORDS[name];
-  return 'the ' + toolName(name) + ' tool';
+  const own = toolName(name);
+  return own === 'a tool' ? own : 'the ' + own + ' tool';
 }
 
 /* A length of time as it is said aloud: "less than a minute", "1 minute", "12 minutes", "2 hours", "1 hour 5 minutes". */
@@ -63,10 +67,14 @@ function turnMsOf(line) {
   return ((Number(m[1] || 0) * 60 + Number(m[2] || 0)) * 60 + Number(m[3])) * 1000;
 }
 
-/* The tool a reported working state names ("running Bash"), else null. */
+/* The tool a reported working state names ("running Bash"), else null. Only a tool this file knows or an MCP tool
+   (mcp__<server>__<tool>): an agent can report its own words ("running tests"), which name no tool. */
 function reportedTool(because) {
   const m = typeof because === 'string' ? /^running (\S+)$/.exec(because.trim()) : null;
-  return m ? m[1] : null;
+  if (!m) return null;
+  const t = m[1];
+  if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, t)) return t;
+  return /^mcp__[^_].*__[^_]/.test(t) ? t : null;
 }
 
 function cleanName(card) {
@@ -76,7 +84,7 @@ function cleanName(card) {
 }
 
 function workingSentence(who, card, now) {
-  if (card.stateBackgroundWait === true) return who + ' is waiting on a helper agent it started.';
+  if (card.stateBackgroundWait === true) return who + ' is waiting on background work it started.';
   const step = card.oneStep && typeof card.oneStep === 'object' ? card.oneStep : null;
   const since = step ? Date.parse(step.since) : NaN;
   let s;
@@ -86,20 +94,58 @@ function workingSentence(who, card, now) {
     const tool = card.stateReported === true ? reportedTool(card.because) : null;
     const turn = turnMsOf(card.stateEvidence);
     if (tool) s = who + ' is working. It was last seen running ' + toolWords(tool) + '.';
-    else if (turn !== null) s = who + ' is working, ' + spokenDuration(turn) + ' into this task.';
+    else if (turn !== null) s = who + ' is working, ' + spokenDuration(turn) + ' into its current turn.';
     else s = who + ' is working.';
   }
+  return s + jobsSentence(card);
+}
+
+function jobsSentence(card) {
   const jobs = Number.isInteger(card.backgroundShells) ? card.backgroundShells : 0;
-  if (jobs === 1) s += ' One job is running in the background.';
-  else if (jobs > 1) s += ' ' + jobs + ' jobs are running in the background.';
-  return s;
+  if (jobs === 1) return ' One job is running in the background.';
+  if (jobs > 1) return ' ' + jobs + ' jobs are running in the background.';
+  return '';
 }
 
 function idleSentence(who, card, now) {
   if (card.neverTurned === true) return who + ' has not started anything yet.';
   const at = card.lastWorked && typeof card.lastWorked.at === 'string' ? Date.parse(card.lastWorked.at) : NaN;
-  if (Number.isFinite(at) && now >= at) return who + ' is not working on anything right now. It last worked ' + spokenDuration(now - at) + ' ago.';
-  return who + ' is not working on anything right now.';
+  const s = Number.isFinite(at) && now >= at ? who + ' is not working on anything right now. It last worked ' + spokenDuration(now - at) + ' ago.'
+    : who + ' is not working on anything right now.';
+  return s + jobsSentence(card);
+}
+
+/* A blocked card: Claude Code's own limit or sign-in report, a refused conversation, or what BLOCKED means. */
+function blockedSentence(who, card) {
+  if (card.limitReported === true) return who + ' is out of usage and is waiting for its limit to reset.';
+  if (card.conversationRefused === true) return who + ' cannot carry on this conversation; its page can start a new one.';
+  if (/^it is waiting on provider api \(authentication_failed\)(?:,|$)/.test(String(card.because || ''))) return who + '\u2019s sign-in is not working, so it cannot carry on.';
+  return who + ' is held up, waiting on something other than you.';
+}
+
+/* What the state says, before any note. */
+function stateSentence(who, card, now) {
+  const state = card.state;
+  const looks = card.stateConfidence === 'scraped';   // a screen reading, said as the page says it
+  if (card.reachedByChannel === true) {
+    if (state === 'working') return who + ' is working.';
+    if (state === 'idle') return who + ' is not working on anything right now.';
+  } else {
+    if (state === 'working') return workingSentence(who, card, now);
+    if (state === 'idle') return idleSentence(who, card, now);
+  }
+  switch (state) {
+    case 'needs_you': return who + ' is waiting for you.';
+    case 'blocked': return blockedSentence(who, card);
+    case 'rate_limited': return looks ? 'It looks like ' + who + ' is out of usage until its limit resets.'
+      : who + ' is out of usage and is waiting for its limit to reset.';
+    case 'auth_failed': return looks ? 'It looks like ' + who + '\u2019s sign-in is not working.'
+      : who + '\u2019s sign-in is not working, so it cannot carry on.';
+    case 'connection_lost': return who + ' has lost its connection.';
+    case 'stopped': return who + ' is stopped.';
+    case 'restarting': return who + ' is restarting.';
+    default: return 'Kosmos cannot tell what ' + who + ' is doing right now.';
+  }
 }
 
 /**
@@ -110,26 +156,9 @@ function sentenceFor(card, o = {}) {
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     if (!card || typeof card !== 'object') return 'Kosmos cannot see that agent right now.';
     const who = cleanName(card);
-    const state = card.state;
-    if (card.reachedByChannel === true) {
-      if (state === 'working') return who + ' is working.';
-      if (state === 'idle') return who + ' is not working on anything right now.';
-    } else {
-      if (state === 'working') return workingSentence(who, card, now);
-      if (state === 'idle') return idleSentence(who, card, now);
-    }
-    switch (state) {
-      case 'needs_you': return who + ' is waiting for you.';
-      case 'blocked': return card.limitReported === true
-        ? who + ' is out of usage and is waiting for its limit to reset.'
-        : who + ' is held up, waiting on something other than you.';
-      case 'rate_limited': return who + ' is out of usage and is waiting for its limit to reset.';
-      case 'auth_failed': return who + '\u2019s sign-in is not working, so it cannot carry on.';
-      case 'connection_lost': return who + ' has lost its connection.';
-      case 'stopped': return who + ' is stopped.';
-      case 'restarting': return who + ' is restarting.';
-      default: return 'Kosmos cannot tell what ' + who + ' is doing right now.';
-    }
+    const stalled = card.deliveryStall && typeof card.deliveryStall === 'object'
+      ? ' Messages to it have not been getting through for a while.' : '';
+    return stateSentence(who, card, now) + stalled;
   } catch { return 'Kosmos cannot tell what this agent is doing right now.'; }
 }
 
