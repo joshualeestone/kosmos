@@ -26,7 +26,7 @@ const fleet = require('../test-support/fleet');
 const status = require('./status');
 const nudgeable = require('./agentnudge').nudgeableCard;
 
-test.beforeEach(() => { chat.resetForTests(); });
+test.beforeEach(() => { chat.resetForTests(); ir.resetSendingForTests(); });
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
 const D = chat.DELIVERY;
@@ -147,17 +147,20 @@ test('a ride that landed (PLACED) ends the debt and moves the marks, and records
   assert.deepEqual(r.calls.recordSent, [], 'a ride labelled the carrying line\'s turn as Kosmos\'s own');
 });
 
-test('review 1: an UNCONFIRMED ride keeps the debt (the line may never have been submitted), as the moved-part note reads it', () => {
+test('review 1 and 3: an UNCONFIRMED ride keeps the debt, keeps the changes file it named, and drops the marks', () => {
   const r = readers({ ida: debt(['rules']) });
   const got = ir.rideNote(r.o, 'ida', T + 1000);
   assert.equal(ir.rideTold(r.o, got.ride, { state: D.UNCONFIRMED }), false);
   assert.ok(r.file().ida, 'an unconfirmed line ended the debt');
   assert.deepEqual(r.calls.marked, []);
-  assert.deepEqual(r.calls.restored, [['ida', 'entry']]);
+  assert.deepEqual(r.calls.forgot, [['ida', ['rules']]]);
+  assert.deepEqual(r.calls.restored, [], 'the changes file a line that likely landed names was taken back');
+  assert.deepEqual(r.calls.dropped, []);
+  assert.ok(ir.rideNote(r.o, 'ida', T + 1000), 'the agent stayed marked after an unconfirmed ride');
 });
 
 test('a ride that did not land (refused, held, busy, or never typed) keeps the debt and takes back its changes entry', () => {
-  for (const v of [{ state: D.COULD_NOT }, { state: D.COULD_NOT, held: true }, { state: D.PLACED, busy: true }, { state: D.UNCONFIRMED }, null]) {
+  for (const v of [{ state: D.COULD_NOT }, { state: D.COULD_NOT, held: true }, { state: D.PLACED, busy: true }, null]) {
     const r = readers({ ida: debt(['rules']) });
     const got = ir.rideNote(r.o, 'ida', T + 1000);
     assert.equal(ir.rideTold(r.o, got.ride, v), false, JSON.stringify(v));
@@ -176,6 +179,7 @@ test('a section held off stays owed after a ride names the others; a debt owed a
   assert.ok(!got.note.includes('Kosmos+ community'), 'the ride named a section held off');
   ir.rideTold(r.o, got.ride, { state: D.PLACED });
   assert.deepEqual(r.file().ida.sections, ['community']);
+  assert.notEqual(r.file().ida.n, 1, 'review 3: the held remainder looks like the debt a pass read');
 
   const q = readers({ ida: debt(['rules']) });
   const g2 = ir.rideNote(q.o, 'ida', T + 1000);
@@ -214,6 +218,19 @@ test('review 2: a ride whose line never settled stops holding the agent once its
   const again = ir.rideNote(r.o, 'ida', T + 1000);
   assert.ok(again, 'the newer ride\'s own settle did not free the agent');
   ir.rideTold(r.o, again.ride, null);
+});
+
+test('review 3: a debt whose notice is riding now is not ended by the pass, even one the pass would end as unchanged', async () => {
+  const r = readers({ ida: debt(['rules']) }, { trueSections: () => [] });
+  const live = readers({ ida: debt(['rules']) });
+  const got = ir.rideNote(live.o, 'ida', T + 1000);
+  const out = await ir.passOnce(passWith(r).o);
+  assert.deepEqual(out.map((x) => x.act), ['riding']);
+  assert.deepEqual(r.calls.dropped, [], 'the pass deleted the changes file a riding line names');
+  ir.rideTold(live.o, got.ride, null);
+  // CONTROL: with no ride out, the same pass ends it as unchanged.
+  const out2 = await ir.passOnce(passWith(r).o);
+  assert.deepEqual(out2.map((x) => x.act), ['unchanged']);
 });
 
 test('the pass\'s own line carries no second copy: while it is typed, rideNote gives null', async () => {

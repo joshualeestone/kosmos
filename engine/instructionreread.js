@@ -1059,7 +1059,7 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
 }
 
 /* kosmos#11717: the sessions whose notice is being typed right now, by the pass or riding on another line. One board
-   process does both, so a Set here keeps the two from telling one agent twice at once. */
+   process does both, so this one map keeps the two from telling one agent twice at once. */
 const sending = new Map();   // session -> the mark ({ at }) of the notice being typed now
 /* A mark older than this is taken as a line that never settled (a delivery that hung), so one stuck line cannot stop
    the agent being told for the life of the board. Far longer than a line waits in its pane's queue. */
@@ -1187,13 +1187,21 @@ function rideTold(o, ride, v) {
        pane seen idle twice. A notice said twice is harmless where one lost is not. */
     const D = o.DELIVERY;
     const landed = Boolean(D) && v != null && v.state === D.PLACED && v.held !== true && v.busy !== true;
+    /* Review 3: an UNCONFIRMED line most likely did reach the agent, which may now open the changes file it names, so
+       that file stays (the next notice adds its own entry after it); only what the agent read is unknown, so the
+       sections' marks go, as after a notice of the pass's own. */
+    if (!landed && D && v != null && v.state === D.UNCONFIRMED && v.held !== true && v.busy !== true) {
+      if (typeof o.forgetMarks === 'function') { try { o.forgetMarks(s, ride.on); } catch { /* the next notice names them again */ } }
+      return false;
+    }
     if (!landed) { noticeKept(o, s, ride); return false; }
     noticeLanded(o, s, ride.debt, ride.on, ride, v);
     const cur = typeof o.read === 'function' ? o.read() : readOwedStrict();
     if (cur !== null) {
       const next = mergeCleared(cur, { [s]: { n: ride.debt.n, at: ride.debt.at } });
       // A debt owed again while the line was typed already names every section, so a held one is kept only when there is none.
-      if (ride.off.length && !next[s]) next[s] = { at: ride.debt.at, last: ride.debt.last, n: 1, sections: ride.off };
+      // Review 3: its n differs from the debt a pass may hold, so that pass reads it as moved, not as the debt it read.
+      if (ride.off.length && !next[s]) next[s] = { at: ride.debt.at, last: ride.debt.last, n: ride.debt.n + 1, sections: ride.off };
       (typeof o.write === 'function' ? o.write : writeOwed)(next);
     }
     return true;
@@ -1256,6 +1264,8 @@ async function passOnce(o) {
       let live = null;
       try { live = (typeof o.read === 'function' ? read() : readOwed())[session] || null; } catch { live = null; }
       if (!live || live.n !== debt.n || live.at !== debt.at) { out.push({ session, act: 'moved' }); continue; }
+      // Review 3: nor is one whose notice is riding on a line now; ending it would delete the changes file that line names.
+      if (beingSent(o, session)) { out.push({ session, act: 'riding' }); continue; }
       if (now - lastOf(debt) > GIVE_UP_MS) { end(session, 'expired'); continue; }
       if (!ours.has(session)) {
         /* Gone only when it was missing at the previous pass too (a caller without the set: at once), so one partial
@@ -1323,4 +1333,7 @@ async function passOnce(o) {
   return out;
 }
 
-module.exports = { RIDE_WAIT_MS, rideNote, rideTold, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };
+// Tests only: forget every mark, so one failed test cannot leave an agent marked for the next.
+function resetSendingForTests() { sending.clear(); }
+
+module.exports = { RIDE_WAIT_MS, rideNote, rideTold, resetSendingForTests, startedUnrecorded, forgetBody, CHANGES_LINES_MAX, CHANGES_BYTES_MAX, trueSections, trueSectionsFor, sectionBody, markRead, readMarks, forgetMarks, printOf, changedLines, prepareChanges, restoreChanges, entriesOf, remember, rememberRead, forget, dropChanges, readSeen, GIVE_UP_MS, MAX_PER_PASS, SECTIONS, file, readOwed, readOwedStrict, writeOwed, owe, oweNow, settle, startedSince, mergeCleared, oweChanged, oweEach, lineFor, passOnce, recordSent, sentTimes, sentFile };

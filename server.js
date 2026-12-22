@@ -36876,15 +36876,25 @@ function start(port = PORT) {
       });
       /* kosmos#11717: an owed "your instructions file has changed" notice rides in front of the next line Kosmos types
          into the agent, so it costs no turn of its own; the re-read pass types it by itself only after RIDE_WAIT_MS. */
+      /* Review 3: a room post can reach every owed agent at once (a board-start sweep owes them all), so the project
+         records the pause check reads are read once per 5 seconds here, as the moved-part hook reads them. */
+      const rideRecs = { recs: null, at: 0 };
+      const rideReaders = () => ({
+        ...instructionRereadReaders(),
+        stoodDown: (session) => {
+          if (!rideRecs.recs || Date.now() - rideRecs.at > 5000) { rideRecs.recs = projects.readAll(); rideRecs.at = Date.now(); }
+          return require('./engine/replynudge').stoodDown(session, rideRecs.recs);
+        },
+      });
       chat.setRereadTell({
         owed: (session) => {
           const ir = require('./engine/instructionreread');
           if (!Object.keys(ir.readOwed()).length) return null;   // the usual case: one small read, nothing owed
-          return ir.rideNote(instructionRereadReaders(), session);
+          return ir.rideNote(rideReaders(), session);
         },
         told: (ride, v) => {
           const ir = require('./engine/instructionreread');
-          const landed = ir.rideTold(instructionRereadReaders(), ride, v);
+          const landed = ir.rideTold(rideReaders(), ride, v);
           if (landed) process.stdout.write(`instruction-reread: ${ride.session} rode a line (${(v && v.state) || 'unknown'})\n`);
         },
       });

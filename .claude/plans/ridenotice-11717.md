@@ -26,7 +26,7 @@ is not a task; a per-section list of what counts would drift. Option 3 alone sti
 1. instructionreread.js: split passOnce's per-agent block into `gateDebt` (restarted, stood down, unchanged, section
    off), `composeNotice` (changes file and words), `noticeKept` and `noticeLanded`, with no change in behaviour (the 151
    existing tests pass unchanged). passOnce takes `rideMs` and reports a younger debt as `riding`.
-2. `rideNote(o, session)` / `rideTold(o, ride, verdict)`: the same pieces for a ride. A `sending` Set keeps the pass
+2. `rideNote(o, session)` / `rideTold(o, ride, verdict)`: the same pieces for a ride. A `sending` map (a mark per agent, stale after 15 minutes) keeps the pass
    and a ride from telling one agent at once, and keeps the pass's own line from carrying a second copy. A ride records
    no turn of Kosmos's own (recordSent): the turn is the carrying line's.
 3. chat.js: `setRereadTell` beside `setMovedTell`; the gates the two notes share become `lineMayCarryNote` (no slash or
@@ -40,6 +40,9 @@ is not a task; a per-section list of what counts would drift. Option 3 alone sti
 6. Review 1: the pass re-reads each debt before acting (a ride may have ended or replaced it during an await), and an
    ended debt is matched by `n` and `at`, since one owed afresh restarts at n 1. A ride ends its debt only on PLACED, as
    the moved-part note does.
+7. Review 3: an UNCONFIRMED ride keeps the changes file it named (the line likely reached the agent) and drops the
+   marks; the pass leaves alone a debt whose notice is riding now; the ride's board readers cache the project records
+   for 5 seconds, as the moved-part hook does, since a room post can reach every owed agent at once.
 
 ## Weakest premise
 
