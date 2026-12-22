@@ -33,13 +33,13 @@ test('Windows: cd /c/... is drive C, so a bare push to main there is held', () =
 test('Windows: git -C /c/... asks git about drive C', () => {
   const h = on('win32');
   assert.equal(h.run('git -C /c/Users/x/repo push', 'D:\\work'), PUSH);
-  assert.deepEqual(h.asked, ['C:/Users/x/repo']);
+  assert.deepEqual(h.asked, ['C:\\Users\\x\\repo']);
 });
 
 test('Windows: a Git Bash folder given as the starting folder is drive C too', () => {
   const h = on('win32');
   assert.equal(h.run('git push', '/c/work/repo'), PUSH);
-  assert.deepEqual(h.asked, ['C:/work/repo']);
+  assert.deepEqual(h.asked, ['C:\\work\\repo']);
 });
 
 test('Windows: a relative cd after a drive folder stays on that drive', () => {
@@ -55,7 +55,7 @@ test('Windows: a written drive folder and ~ resolve as Windows paths', () => {
   assert.deepEqual(h.asked, ['C:\\Users\\x\\repo', 'C:\\Users\\x\\repo']);
 });
 
-test('Windows: any other leading / is inside Git\'s own folder and is not guessed at', () => {
+test('Windows: any other leading / may be a Git Bash mount and is not guessed at', () => {
   const h = on('win32');
   assert.equal(h.run('cd /tmp/repo && git push', 'C:\\work'), null);
   assert.equal(h.run('git -C /usr/src push', 'C:\\work'), null);
@@ -70,7 +70,7 @@ test('Windows Git Bash: more folder shapes', () => {
   assert.equal(h.run('cd /C/Repo && git push', 'D:\\work'), PUSH);                  // an upper-case drive letter
   assert.equal(h.run('cd /d/a && git -C sub push', 'C:\\x'), PUSH);                 // git -C relative to a drive folder
   assert.equal(h.run('git -C ~/x push', 'D:\\work'), PUSH);                         // git -C under the home folder
-  assert.deepEqual(h.asked, ['C:\\', 'C:\\Repo', 'D:\\a\\sub', 'C:\\Users\\x/x']);
+  assert.deepEqual(h.asked, ['C:\\', 'C:\\Repo', 'D:\\a\\sub', 'C:\\Users\\x\\x']);
 });
 
 test('Windows: a known folder after an unknown one is used again', () => {
@@ -81,12 +81,16 @@ test('Windows: a known folder after an unknown one is used again', () => {
   assert.deepEqual(h.asked, ['C:\\x']);
 });
 
-test('Windows: a drive-relative folder, or an unknowable starting folder, is not guessed at', () => {
+test('Windows: a drive-relative folder is known only on the drive we are on', () => {
   const h = on('win32');
-  assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C: is that drive's own current folder
+  assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C:'s own current folder, which only the shell knows
   assert.equal(h.run('cd C:repo && git push', 'D:\\work'), null);
+  assert.equal(h.run('cd C:repo && git push', null), null);
   assert.equal(h.run('git push', '/tmp'), null);                     // a Git Bash mount as the starting folder
+  assert.equal(h.run('cd ~other && git push', 'C:\\work'), null);   // another user's home is not guessed at
   assert.deepEqual(h.asked, []);
+  assert.equal(h.run('cd c:repo && git push', 'C:\\work'), PUSH);  // the drive we are on (drive letters ignore case)
+  assert.deepEqual(h.asked, ['c:\\work\\repo']);
 });
 
 test('Windows PowerShell: a leading / is the root of the current drive, as Windows reads it', () => {
@@ -94,10 +98,11 @@ test('Windows PowerShell: a leading / is the root of the current drive, as Windo
   const deps = { platform: 'win32', homedir: () => 'C:\\Users\\x', exec: (cmd, args) => { asked.push(args[1]); return 'main\n'; } };
   const ask = (tool, command) => answer({ tool_name: tool, tool_input: { command }, cwd: 'C:\\work' }, deps);
   assert.ok(ask('PowerShell', 'cd /Users/x/repo; git push'), 'PowerShell: held');
-  assert.ok(ask('PowerShell', 'git -C /c/repo push'), 'PowerShell: /c/repo is \\c\\repo on the current drive, used as written');
+  assert.ok(ask('PowerShell', 'git -C /c/repo push'), 'PowerShell: /c/repo is \\c\\repo on the current drive');
+  assert.ok(ask('PowerShell', 'cd ~\\repo; git push'), 'PowerShell: ~\\repo is under the home folder');
   assert.ok(ask('Bash', 'cd /c/Users/x/repo && git push'), 'Bash through the same entry point: drive C');
   assert.equal(ask('Bash', 'cd /Users/x/repo && git push'), null, 'Bash: /Users is a Git Bash mount, not guessed at');
-  assert.deepEqual(asked, ['C:\\Users\\x\\repo', '/c/repo', 'C:\\Users\\x\\repo']);
+  assert.deepEqual(asked, ['C:\\Users\\x\\repo', 'C:\\c\\repo', 'C:\\Users\\x\\repo', 'C:\\Users\\x\\repo']);
 });
 
 test('control: on a Mac the same folders are used as written', () => {

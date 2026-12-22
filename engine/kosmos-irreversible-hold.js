@@ -251,19 +251,30 @@ function packageHeld(p, args) {
   return PUBLISH_VERBS.has(pos[0]);
 }
 
-/* A folder as the agent's shell writes it, made into one this process can hand to git, or null when it cannot be known.
-   Only Windows needs this. There a drive-relative folder (C: or C:repo) means that drive's current folder, which only
-   the shell knows, so it is not guessed at. And under Git Bash (the Bash tool on Windows) /c/Users/x is drive C, while
-   Node would read it onto its own current drive (D:\c\Users\x); git then finds no checkout and a push to main there
-   would go through unheld (kosmos#11627; found by Mona Lisa's reviewer on #11708). So under Git Bash /x/... is drive X,
-   and any other leading / may be one of Git Bash's own mounts and is not guessed at. PowerShell reads a leading / as
-   the root of the current drive, which Node's Windows reading already does. */
-function shellFolder(p, win, gitBash) {
-  if (!win) return p;
-  if (/^[A-Za-z]:(?![\\/])/.test(p)) return null;
-  if (!gitBash || !p.startsWith('/')) return p;
-  const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(p);
-  return m ? m[1].toUpperCase() + ':' + (m[2] || '/') : null;
+/* On Windows, where a command moves to (a cd folder, git -C, or the starting folder), or null when it cannot be known.
+   Under Git Bash (the Bash tool on Windows) /c/Users/x is drive C; Node reads it as \c\Users\x on some other drive,
+   git then finds no checkout, and a push to main there went through unheld (kosmos#11627; found by Mona Lisa's
+   reviewer on #11708). Any other leading / under Git Bash may be one of its mounts (/tmp, /usr) and is not guessed at.
+   Under PowerShell a leading / or \ is the root of the current drive. C: or C:repo is that drive's current folder:
+   known only when it is the drive we are on. A folder named by a variable, or ~user, is not guessed at. */
+function windowsFolder(here, to, gitBash, home) {
+  const path = require('node:path').win32;
+  if (to.includes('$')) return null;
+  let t = to.replace(/^~(?=$|[\\/])/, home());
+  if (t.startsWith('~')) return null;
+  if (gitBash && t.startsWith('/')) {
+    const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(t);
+    if (!m) return null;
+    t = m[1].toUpperCase() + ':' + (m[2] || '/');
+  }
+  const drive = /^([A-Za-z]):/.exec(t);
+  const hereDrive = here ? /^([A-Za-z]):/.exec(here) : null;
+  if (drive && !/^[A-Za-z]:[\\/]/.test(t)) {
+    return hereDrive && hereDrive[1].toUpperCase() === drive[1].toUpperCase() ? path.resolve(here, t) : null;
+  }
+  if (drive) return path.resolve(t);
+  if (path.isAbsolute(t)) return hereDrive ? path.resolve(here, t) : null;
+  return here === null ? null : path.resolve(here, t);
 }
 
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
@@ -273,10 +284,10 @@ function heldBecause(command, cwd, deps = {}) {
   const d = { exec: deps.exec || execFileSync };
   const win = (deps.platform || process.platform) === 'win32';
   const gitBash = win && deps.shell !== 'powershell';
-  const path = win ? require('node:path').win32 : require('node:path');
+  const path = require('node:path').posix;
   const home = deps.homedir || require('node:os').homedir;
   try {
-    let here = cwd ? shellFolder(cwd, win, gitBash) : null;   // no folder given: a bare push is not judged
+    let here = !cwd ? null : win ? windowsFolder(null, cwd, gitBash, home) : cwd;   // no folder given: a bare push is not judged
     for (const piece of pieces(command)) {
       const w = words(piece);
       if (!w.length) continue;
@@ -286,19 +297,15 @@ function heldBecause(command, cwd, deps = {}) {
         // from an unknown folder is not guessed at.
         const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
         if (!to || to === '-' || to.includes('$')) here = to ? null : home();
-        else {
-          const t = shellFolder(to.replace(/^~(?=$|\/)/, home()), win, gitBash);
-          if (t === null) here = null;
-          else if (here !== null || path.isAbsolute(t) || t.startsWith('~')) here = path.resolve(here || '/', t);
-        }
+        else if (win) here = windowsFolder(here, to, gitBash, home);
+        else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, home()));
       } else if (p === 'git') {
         const g = gitVerb(w);
         let dir = here;
-        if (g.dir) {
-          const gdir = shellFolder(g.dir.replace(/^~(?=$|\/)/, home()), win, gitBash);
-          if (gdir === null) dir = null;
-          else if (path.isAbsolute(gdir)) dir = gdir;
-          else dir = here === null || gdir.includes('$') ? null : path.resolve(here, gdir);
+        if (g.dir && win) dir = windowsFolder(here, g.dir, gitBash, home);
+        else if (g.dir) {
+          const gdir = g.dir.replace(/^~(?=$|\/)/, home());
+          dir = gdir.startsWith('/') ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir));
         }
         if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
