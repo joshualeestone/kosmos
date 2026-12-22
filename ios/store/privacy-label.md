@@ -71,10 +71,21 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   the room, the member and counts (kosmos-relay `crates/relay/src/federation.rs`
   and `crates/relay/src/serve.rs`, read at 37809e72b8). Kept no longer than it takes to deliver, it is not
   collected by Apple's test; the sentence changes, not the ticks.
+- **Talk mode and dictation (1.1, kosmos#11644, re-checked 12-22 for kosmos#11677).** Talk mode works only where the
+  phone can turn speech into words on the phone itself (`Talk.swift` refuses to start otherwise). Plain dictation
+  uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
+  Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
+  to the person's own Mac, end to end encrypted, like any other. No audio leaves the phone for us.
+- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478).** The words go from the person's computer to our
+  coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
+  `coordinator/src/gifs.rs`). The coordinator logs and stores no search words (its header says so, and its access log
+  keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, not from the person, with
+  no id for the person. The phone then loads the chosen picture straight from GIPHY's media host, so GIPHY sees the
+  phone's address, as any web image would. See UNSURE 6.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
 - **Contacts, health, fitness, financial info, browsing history, search history,
-  sensitive info.** None found.
+  sensitive info.** None found, except the GIF search words above (UNSURE 6).
 - **Purchases made in the app.** None: nothing can be bought in the app
   (`CAN_BUY_HERE` is false, kosmos-relay `signin.html:930-969`), and Stripe is
   used on the website only. The website subscription's record is declared above
@@ -119,6 +130,12 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    disk-space calls (`CACurrentMediaTime`, which the chat list uses, is not one of Apple's), and its one
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
+6. **GIF search words as Search History (1.1, kosmos#11677).** Not collected by us (never logged or kept). GIPHY, a
+   partner, receives them from our server with no id for the person; whether GIPHY keeps them is GIPHY's policy, not
+   something our code can show. Two honest answers: leave Search History undeclared (nothing of ours keeps it, and what
+   GIPHY gets is not linked to anyone), or declare Search History, **not linked**, App Functionality, to cover GIPHY.
+   Recommended: declare it, not linked, the same cautious reading as the push token in UNSURE 1. Josh's call, because
+   the label is public. If he declares it, `PrivacyInfo.xcprivacy` gets the same row (the manifest test compares the two).
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
