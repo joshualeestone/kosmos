@@ -9052,6 +9052,8 @@ cmd_task() {
       say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
       say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
       say "  kosmos task list --all --state open|built|held               the same lists, by the --state names a project's list takes"
+      say "  kosmos task list --all --state every                         every state in one read (open, built, held and finished), each row naming its own; with --every-project or --mine too"
+      say "      a project both a member and a non-member can read lists the same rows for each of them"
       say "  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first"
       say "  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on"
       say "  kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]]  the same, in that one project"
@@ -9130,7 +9132,7 @@ cmd_task() {
         _tmine=1; _tmproj="${1:-}"; _tform="<project-id> --mine"; shift 2; set -- --all "$@"; fi
       # kosmos#8867: --mine anywhere else is refused, never ignored.
       local _tw; for _tw in "$@"; do
-        [ "$_tw" != "--every-project" ] || { say "--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|--stale [<days>]]"; exit 2; }
+        [ "$_tw" != "--every-project" ] || { say "--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|every|--stale [<days>]]"; exit 2; }
         [ "$_tw" != "--mine" ] || { say "Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine"; exit 2; }
       done
       if [ -n "$_tmine" ]; then
@@ -9144,19 +9146,20 @@ cmd_task() {
         # if, not case: a case here reads to the verb-parity guard as a list of task subcommands.
         local _tg=""
         if [ "${3:-}" = open ]; then _tg=--open; elif [ "${3:-}" = built ]; then _tg=--built; elif [ "${3:-}" = held ]; then _tg=--blocked
-        elif [ "${3:-}" = done ]; then say "${_tform} lists the work still to be closed, so it has no done group. A project's done tasks: kosmos task list <project-id> --state done"; exit 2
-        else say "--state after ${_tform} takes one of: open, built, held."; exit 2; fi
+        elif [ "${3:-}" = every ]; then _tg=--every-state   # kosmos#11664: every group in one read
+        elif [ "${3:-}" = done ]; then say "${_tform} has no done group of its own. Every state, finished tasks too: kosmos task list ${_tform} --state every. A project's done tasks: kosmos task list <project-id> --state done"; exit 2
+        else say "--state after ${_tform} takes one of: open, built, held, every."; exit 2; fi
         [ "$#" -le 3 ] || { say "--state ${3} takes nothing after it: kosmos task list ${_tform} --state ${3}"; exit 2; }
         shift 3; set -- --all "$_tg" "$@"
       fi
       # kosmos#7057: --all (every project) and --stale [<days>]; the days are checked here, so only a number reaches the URL.
       if [ "${1:-}" = "--all" ]; then
         # Review 1 (nit 4), as the Windows CLI: an empty word after --all is not "nothing after it".
-        [ "$#" -lt 2 ] || [ -n "${2}" ] || { say "After ${_tform}: nothing (open tasks), --blocked, --built, --state open|built|held, or --stale [<days>]."; exit 2; }
+        [ "$#" -lt 2 ] || [ -n "${2}" ] || { say "After ${_tform}: nothing (open tasks), --blocked, --built, --state open|built|held|every, or --stale [<days>]."; exit 2; }
         case "${2:-}" in
-          ''|--open|--blocked|--built) [ "$#" -le 2 ] || { say "${2} takes nothing after it: kosmos task list ${_tform} ${2}"; exit 2; } ;;
+          ''|--open|--blocked|--built|--every-state) [ "$#" -le 2 ] || { say "${2} takes nothing after it: kosmos task list ${_tform} ${2}"; exit 2; } ;;
           --stale) _task_stale_days "${3:-}"; [ "$#" -le 3 ] || { say "--stale takes one number of days at most: kosmos task list ${_tform} --stale [<days>]"; exit 2; } ;;
-          *) say "After ${_tform}: nothing (open tasks), --blocked, --built, --state open|built|held, or --stale [<days>]."; exit 2 ;;
+          *) say "After ${_tform}: nothing (open tasks), --blocked, --built, --state open|built|held|every, or --stale [<days>]."; exit 2 ;;
         esac
       elif [ "${2:-}" = "--stale" ]; then
         _task_stale_days "${3:-}"; [ "$#" -le 3 ] || { say "--stale takes one number of days at most: kosmos task list <project-id> --stale [<days>]"; exit 2; }
@@ -9584,13 +9587,13 @@ cmd_task() {
   if [ "$sub" = "list" ] && { [ "${1:-}" = "--all" ] || [ "${2:-}" = "--stale" ]; }; then
     local _xproj="" _xflag=open _xdays="" _xq _xtok="" _xbody _xrc=0 _xnode _xmod
     if [ "${1:-}" = "--all" ]; then
-      case "${2:-}" in --blocked) _xflag=blocked ;; --built) _xflag=built ;; --stale) _xflag=stale; _xdays="${3:-7}" ;; esac
+      case "${2:-}" in --blocked) _xflag=blocked ;; --built) _xflag=built ;; --every-state) _xflag=every ;; --stale) _xflag=stale; _xdays="${3:-7}" ;; esac
       [ -z "$_tmproj" ] || { require_valid_project_id "$_tmproj"; _xproj="$_tmproj"; }   # kosmos#8867
     else
       require_valid_project_id "${1:-}"; _xproj="${1:-}"; _xflag=stale; _xdays="${3:-7}"
     fi
     _xdays=$(printf '%s' "$_xdays" | sed 's/^0*//')   # validated above; leading zeros off, as the Windows CLI reads it
-    case "$_xflag" in open) _xq="state=open" ;; blocked) _xq="state=held" ;; built) _xq="state=built" ;; stale) _xq="state=open&quietDays=$_xdays" ;; esac
+    case "$_xflag" in open) _xq="state=open" ;; blocked) _xq="state=held" ;; built) _xq="state=built" ;; every) _xq="state=every" ;; stale) _xq="state=open&quietDays=$_xdays" ;; esac
     if [ -n "$_xproj" ]; then _xq="project=$_xproj&order=state&$_xq"; else _xq="all=1&order=state&$_xq"; fi
     [ -z "$_tmine" ] || _xq="$_xq&mine=1"   # kosmos#7992
     [ -z "$_tevery" ] || _xq="$_xq&every=1"   # kosmos#9477
@@ -9603,6 +9606,8 @@ cmd_task() {
       # the board's age, not a missing project, so say so as every other older-board case does.
       case "$_xproj:$_xwhy" in ':say which project'*) say "This board is older than --all, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
       # kosmos#8867: a board from before it refuses mine with one project; that is its age, never a reason to list everyone's.
+      # kosmos#11664: a board from before state=every refuses the word; that is its age, never a one-state list.
+      case "$_xflag:$_xwhy" in 'every:the state to list must be one of'*) say "This board is older than --state every, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
       case "$_tmproj:$_xwhy" in ?*':mine goes with all'*) say "This board is older than --mine in one project, so it did not list what was asked. Update Kosmos."; exit 1 ;; esac
       say "Kosmos refused that: ${_xwhy:-it did not say why}."; exit 1 ;;
     esac
@@ -9614,6 +9619,7 @@ cmd_task() {
     # yours, so --mine needs one that knows it.
     [ -z "$_tmine" ] || grep -q "older('--mine')" "$_xmod" || { say "This install of Kosmos cannot list your own tasks yet; update Kosmos." >&2; exit 1; }
     [ -z "$_tevery" ] || grep -q "older('--every-project')" "$_xmod" || { say "This install of Kosmos cannot list every project yet; update Kosmos." >&2; exit 1; }   # kosmos#9477
+    [ "$_xflag" != every ] || grep -q 'EVERY_GROUPS' "$_xmod" || { say "This install of Kosmos cannot list every state yet; update Kosmos." >&2; exit 1; }   # kosmos#11664
     # kosmos#8867: and one that prints one project's own tasks (a printer from before it refuses that form).
     [ -z "$_tmproj" ] || grep -q 'kosmos#8867' "$_xmod" || { say "This install of Kosmos cannot list your own tasks in one project yet; update Kosmos." >&2; exit 1; }
     printf '%s' "$_xbody" | "$_xnode" "$_xmod" across "$_xflag" "$_xproj" "$_xdays" ${_tmine:+mine} ${_tevery:+every}

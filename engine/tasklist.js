@@ -316,9 +316,20 @@ function dueWords(x, now = Date.now()) {
 }
 /* kosmos#7151: ", left under closed task #N" for a task the board offers for retiring. */
 const leftWords = (x) => (Number.isSafeInteger(x.leftUnder) ? ', left under closed task #' + x.leftUnder : '');
+/* kosmos#11664: the order and words of the groups a list of every state counts, as the board sorts them. */
+const EVERY_GROUPS = ['open', 'built', 'held', 'done'];
+/* kosmos#11664 (feedback: a row showed held when the task was held and built): the state words a row carries beside the
+   one it is listed under (the board's labels, tasks.listLabels), as ", built"; '' when there are none or the board is
+   older and sent none. Only the four words: anything else the board sent is left out. */
+function moreLabels(x, shown) {
+  const labels = x && Array.isArray(x.labels) ? x.labels : [];
+  const more = labels.filter((w, i) => EVERY_GROUPS.includes(w) && w !== shown && labels.indexOf(w) === i);
+  return more.length ? ', ' + more.join(', ') : '';
+}
 function acrossLines(body, flag, opts = {}) {
   const stale = flag === 'stale';
-  const group = stale ? 'open' : COMPACT[flag];
+  const everyState = flag === 'every';   // kosmos#11664: `--state every`, every group in one read
+  const group = stale ? 'open' : everyState ? 'every' : COMPACT[flag];
   if (!group) throw new Error('not a list flag: ' + flag);
   const every = !opts.project;
   /* kosmos#8867: one project prints here for --stale, and for --mine (that project's tasks the caller holds). Keep the
@@ -337,30 +348,46 @@ function acrossLines(body, flag, opts = {}) {
   /* kosmos#9477: --every-project marks the projects the caller is not on; a board from before it sent them unmarked. */
   if (opts.every === true && body.every !== true) return older('--every-project');
   if (stale && body.quietDays !== days) return older('--stale');
-  if (body.listState !== group) return older('--' + flag);
+  if (body.listState !== group) return older(everyState ? '--state every' : '--' + flag);
   const label = stale ? 'open' : flag;
-  const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + label
+  // kosmos#11664: on a list of every state each row names its own group, which its marks below follow.
+  const groupOf = (x) => (everyState ? (EVERY_GROUPS.includes(x.group) ? x.group : '?') : group);
+  const wordOf = (x) => (everyState ? groupOf(x) : label);
+  const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + wordOf(x) + moreLabels(x, groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : '') + (group === 'built' || group === 'held' ? inputWords(x, group) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
-  const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
+  const named = everyState ? '' : label + ' ';   // "9 tasks", not "9 every tasks"
+  // kosmos#11664: and the footer counts each group, so it can be checked against the rows.
+  const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
+  const what = n + ' ' + named + 'task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
     const p = new Set(tasks.map((x) => x.projectId)).size;
     // An empty list of an agent's own projects is not "nothing open anywhere": it says how to look wider.
     const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
     const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
-    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
-      : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.' + builtMineWords(body, label, ''))
-        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + label + ' tasks in any project' + on + '.' + elsewhere));
+    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + tally + '.'
+      : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + named + 'tasks of yours in any project.' + (everyState ? '' : builtMineWords(body, label, '')))
+        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + named + 'tasks in any project' + on + '.' + elsewhere));
     // Review 2: on an agent's own token alone the board reads no further, so the list never passes for every project.
     if (opts.every === true && body.member === true) lines.push('The projects you are not on are not listed: your token reads only your own.');
   } else {
-    lines.push(n ? what + ' in ' + one(opts.project) + '.'
+    lines.push(n ? what + ' in ' + one(opts.project) + tally + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
-        : 'No ' + label + ' tasks of yours in ' + one(opts.project) + '.'
+        : 'No ' + named + 'tasks of yours in ' + one(opts.project) + '.'
           // The command names the project the board answered for (as typed, the Windows CLI may have narrowed it).
-          + builtMineWords(body, label, typeof body.project === 'string' && body.project ? body.project : opts.project))   // kosmos#8867
+          + (everyState ? '' : builtMineWords(body, label, typeof body.project === 'string' && body.project ? body.project : opts.project)))   // kosmos#8867
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
+  }
+  /* kosmos#11664 (feedback: a one-state footer was read as a total): a list of one state says which states it leaves
+     out, and the form that reads them all, so its count is never taken for every task. */
+  if (!everyState) {
+    const kept = stale ? 'open' : group;
+    const out = EVERY_GROUPS.filter((g) => g !== kept).map((g) => (g === 'done' ? 'finished' : g));
+    // One project's own list (not --mine) already reads every state with --all; the across forms take --state every.
+    const form = every ? (opts.every === true ? '--every-project' : mine ? '--mine' : '--all') + ' --state every'
+      : one(opts.project) + (mine ? ' --mine --state every' : ' --all');
+    lines.push(out[0][0].toUpperCase() + out[0].slice(1) + ', ' + out[1] + ' and ' + out[2] + ' tasks are not on this list: kosmos task list ' + form);
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */
   const left = stale ? tasks.filter((x) => Number.isSafeInteger(x.leftUnder)).length : 0;
@@ -1070,7 +1097,7 @@ function filesLines(body, opts = {}) {
    [mine]` (kosmos#7992: a last word `mine` for --mine; kosmos#9477: `every` for --every-project), the board's JSON on stdin (install/kosmos). */
 if (require.main === module) {
   const [verb, state, project, daysArg, mineArg] = process.argv.slice(2);
-  if (verb === 'across' && (COMPACT[state] || state === 'stale')) {
+  if (verb === 'across' && (COMPACT[state] || state === 'stale' || state === 'every')) {   // every: kosmos#11664
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
     const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine', every: mineArg === 'every' });
@@ -1104,4 +1131,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, EVERY_GROUPS, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };

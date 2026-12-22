@@ -28921,6 +28921,15 @@ const server = http.createServer(async (req, res) => {
        and since kosmos#8576 the all=1&order=state list reads one per row that is not closed (see there). Since kosmos#9945 the one-project
        built and held lists read one per marked row (inputOf, below). */
     if (!forTasksView) {
+      /* kosmos#11664 (feedback: an across list read as a total was one state's): state=every keeps every group, said
+         back as listState 'every' so a CLI can tell it from an older board, which refuses the word. Only on the across
+         lists (all=1, or one project with mine=1, as listing below), in list order, and never with quietDays (open only). */
+      const everyState = listOnly === 'every';
+      if (everyState) {
+        if (!listOrder || !(allProjects || (projectScope && mineCaller))) { sendJson(res, 400, { error: 'every state goes with the task list across projects (all=1 and order=state)' }); return; }
+        if (quietRaw !== null) { sendJson(res, 400, { error: 'only open tasks are listed by how quiet they are' }); return; }
+        listOnly = null;
+      }
       if (listOnly !== null && !tasks.LIST_GROUPS.includes(listOnly)) {
         sendJson(res, 400, { error: 'the state to list must be one of: ' + tasks.LIST_GROUPS.join(', ') });
         return;
@@ -28959,7 +28968,7 @@ const server = http.createServer(async (req, res) => {
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)
           .sort((a, b) => (Number.isFinite(a.ms) ? a.ms : -Infinity) - (Number.isFinite(b.ms) ? b.ms : -Infinity))
-          .map((x) => Object.assign({}, memberMark(readerMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }, x.said ? { lastSaid: x.said } : {}));
+          .map((x) => Object.assign({}, memberMark(readerMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null, group: 'open', labels: tasks.listLabels(x.t, readerWho) }, x.said ? { lastSaid: x.said } : {}));   // kosmos#11664: labels
         /* kosmos#7151 (feedback): a quiet task an agent left under work that has since finished is OFFERED for retiring
            (`leftUnder`, the closed parent's number); nothing is retired here. The rule is tasks.retireOffers'. The
            roster (a board snapshot) and each candidate's transcript are read only when some row would be offered. */
@@ -28994,6 +29003,8 @@ const server = http.createServer(async (req, res) => {
          order=state) prints none of it, so it pays nothing. On a held row too, whether its reopening condition is met
          (tasks.holdUntilState: the task it waits on is closed or gone, or its time has passed). */
       const listing = (allProjects || (projectScope && mineCaller)) && listOrder;   // kosmos#8867: one project's own list reads as --mine's
+      // kosmos#11664: on those lists, every state word a row carries (tasks.listLabels), beside the one group it is sorted into.
+      const labelsOf = listing ? (t) => (t ? Object.assign({}, t, { group: tasks.listGroup(t, readerWho), labels: tasks.listLabels(t, readerWho) }) : t) : (t) => t;
       const projectOf = listing ? new Map((everyProject || []).filter((x) => x && x.id).map((x) => [x.id, x])) : null;
       /* kosmos#8577 item 1: a registry that stores one id twice keeps only the last record in projectOf, while the rows
          come from every record, so a held row from the earlier one could be checked against the wrong record. Such an id
@@ -29062,7 +29073,7 @@ const server = http.createServer(async (req, res) => {
          before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
       const deliveredRows = closedFilesAsked && listOnly === 'built' ? (({ rows: d, more }) => ({ closedDelivered: d, ...(more ? { closedDeliveredMore: more } : {}) }))(tasks.deliveredRows(scoped)) : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(holdShownOf).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(holdShownOf).map(labelsOf).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(everyState ? { listState: 'every' } : listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives

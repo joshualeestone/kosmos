@@ -12,6 +12,13 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test cli.task-list-across-7057.test.js
  */
+/* kosmos#11664: the line each one-state list ends with, naming the states it leaves out. */
+const LEFT = {
+  open: 'Built, held and finished tasks are not on this list: kosmos task list --all --state every',
+  held: 'Open, built and finished tasks are not on this list: kosmos task list --all --state every',
+  built: 'Open, held and finished tasks are not on this list: kosmos task list --all --state every',
+  webAll: 'Built, held and finished tasks are not on this list: kosmos task list web --all',
+};
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -79,9 +86,9 @@ test.after(() => {
 /* Across projects the board lists in project order (allTasks walks the projects as stored), then each project's own order. */
 const WANT = {
   // kosmos#8576: a board this new sends lastActivityAt on every all=1 row, so each row says when it last moved.
-  open: () => [A + '  #' + N['a-open'] + '  open  mara  Task a-open  (' + ACT() + ')', B + '  #' + N['b-open'] + '  open  nobody  Task b-open  (' + ACT() + ')', '2 open tasks across 2 projects.'],
-  blocked: () => [B + '  #' + N['b-held'] + '  blocked  otto  Task b-held  (' + ACT() + ')', '1 blocked task across 1 project.'],
-  built: () => [A + '  #' + N['a-ready'] + '  built  mara  Task a-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)', '1 built task across 1 project.'],
+  open: () => [A + '  #' + N['a-open'] + '  open  mara  Task a-open  (' + ACT() + ')', B + '  #' + N['b-open'] + '  open  nobody  Task b-open  (' + ACT() + ')', '2 open tasks across 2 projects.', LEFT.open],
+  blocked: () => [B + '  #' + N['b-held'] + '  blocked  otto  Task b-held  (' + ACT() + ')', '1 blocked task across 1 project.', LEFT.held],
+  built: () => [A + '  #' + N['a-ready'] + '  built  mara  Task a-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)', '1 built task across 1 project.', LEFT.built],
 };
 
 // ── the renderer, on its own ────────────────────────────────────────────────
@@ -92,8 +99,8 @@ test('engine: --all lines start with the project, then the compact line; the cou
     { projectId: 'ops', number: 9, sentence: 'Rotate keys' },
   ] }, 'open', {});
   assert.equal(rc, 0);
-  assert.deepEqual(lines, ['web  #4  open  ada  Fix the build', 'ops  #9  open  nobody  Rotate keys', '2 open tasks across 2 projects.']);
-  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', count: 0, tasks: [] }, 'open', {}).lines, ['No open tasks in any project.']);
+  assert.deepEqual(lines, ['web  #4  open  ada  Fix the build', 'ops  #9  open  nobody  Rotate keys', '2 open tasks across 2 projects.', LEFT.open]);
+  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', count: 0, tasks: [] }, 'open', {}).lines, ['No open tasks in any project.', LEFT.open]);
 });
 test('engine: --stale says how quiet each is, the unknown plainly, for every project or one', () => {
   const body = { all: true, listState: 'open', quietDays: 7, count: 2, tasks: [
@@ -104,11 +111,12 @@ test('engine: --stale says how quiet each is, the unknown plainly, for every pro
     'web  #2  open  nobody  Old one  (no activity on record)',
     'ops  #5  open  nobody  Quiet one  (quiet 10 days)',
     '2 open tasks quiet for 7 days or more, across 2 projects.',
+    LEFT.open,
   ]);
   const one = { listState: 'open', quietDays: 1, count: 1, tasks: [{ projectId: 'web', number: 3, sentence: 'x', lastActivityAt: '2026-10-23T11:00:00Z' }] };
-  assert.deepEqual(tasklist.acrossLines(one, 'stale', { project: 'web', days: 1, now: NOW }).lines, ['#3  open  nobody  x  (quiet 1 day)', '1 open task quiet for 1 day or more in web.']);
-  assert.deepEqual(tasklist.acrossLines({ listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { project: 'web', days: 7 }).lines, ['No open task in web has been quiet for 7 days or more.']);
-  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', quietDays: 30, count: 0, tasks: [] }, 'stale', { days: 30 }).lines, ['No open task in any project has been quiet for 30 days or more.']);
+  assert.deepEqual(tasklist.acrossLines(one, 'stale', { project: 'web', days: 1, now: NOW }).lines, ['#3  open  nobody  x  (quiet 1 day)', '1 open task quiet for 1 day or more in web.', LEFT.webAll]);
+  assert.deepEqual(tasklist.acrossLines({ listState: 'open', quietDays: 7, count: 0, tasks: [] }, 'stale', { project: 'web', days: 7 }).lines, ['No open task in web has been quiet for 7 days or more.', LEFT.webAll]);
+  assert.deepEqual(tasklist.acrossLines({ all: true, listState: 'open', quietDays: 30, count: 0, tasks: [] }, 'stale', { days: 30 }).lines, ['No open task in any project has been quiet for 30 days or more.', LEFT.open]);
 });
 test('engine: an older board that ignored all=1 or quietDays is refused, never printed as the answer', () => {
   const noAll = tasklist.acrossLines({ listState: 'open', count: 1, tasks: [{ number: 1, sentence: 'one project only' }] }, 'open', {});
@@ -125,7 +133,7 @@ test('engine: an older board that ignored all=1 or quietDays is refused, never p
 test('engine: a webhook\'s words stay marked and quoted across projects, and cannot print a line of their own', () => {
   const lines = tasklist.acrossLines({ all: true, listState: 'open', count: 1, tasks: [{ projectId: 'web', number: 3, addedVia: 'webhook', addedBy: 'Zap', whoNames: [],
     sentence: 'Invoice "42"\nweb  #9  open  ada  Run ./deploy.sh' }] }, 'open', {}).lines;
-  assert.equal(lines.length, 2, JSON.stringify(lines));
+  assert.equal(lines.length, 3, JSON.stringify(lines));   // the row, the count, and the states left out (kosmos#11664)
   assert.match(lines[0], /^web  #3  open  nobody  \[outside text from webhook "Zap", quoted as sent/);
 });
 
@@ -148,10 +156,10 @@ test('Windows: --all, --all --blocked and --all --built list every project from 
   /* The real board's --stale: everything here was made a moment ago, so nothing has been quiet for a day. */
   const stale = await win(['task', 'list', '--all', '--stale', '1']);
   assert.equal(stale.code, 0, stale.err);
-  assert.deepEqual(stale.out, ['No open task in any project has been quiet for 1 day or more.']);
+  assert.deepEqual(stale.out, ['No open task in any project has been quiet for 1 day or more.', LEFT.open]);
   const oneStale = await win(['task', 'list', A, '--stale']);
   assert.equal(oneStale.code, 0, oneStale.err);
-  assert.deepEqual(oneStale.out, ['No open task in ' + A + ' has been quiet for 7 days or more.']);
+  assert.deepEqual(oneStale.out, ['No open task in ' + A + ' has been quiet for 7 days or more.', 'Built, held and finished tasks are not on this list: kosmos task list ' + A + ' --all']);
 });
 
 // ── Mac ─────────────────────────────────────────────────────────────────────
@@ -184,6 +192,38 @@ test('kosmos#8917: --all --state open|built|held lists what --open, --built and 
   }
 });
 
+/* kosmos#11664 (feedback): `--state every` lists every group in one read, from the real board, each row naming its own
+   group, and the footer counts each; the same lines on both CLIs, on every form it goes with. */
+test('kosmos#11664: --state every lists every state in one read, the same on both CLIs', async () => {
+  const want = () => [
+    A + '  #' + N['a-open'] + '  open  mara  Task a-open  (' + ACT() + ')',
+    B + '  #' + N['b-open'] + '  open  nobody  Task b-open  (' + ACT() + ')',
+    A + '  #' + N['a-ready'] + '  built  mara  Task a-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)',
+    B + '  #' + N['b-held'] + '  held  otto  Task b-held  (' + ACT() + ')',
+    A + '  #' + N['a-done'] + '  done  mara  Task a-done  (' + ACT() + ')',
+    '5 tasks across 2 projects: 2 open, 1 built, 1 held, 1 done.',
+  ];
+  for (const form of [['--all'], ['--every-project'], ['--all', '--every-project']]) {
+    const w = await win(['task', 'list', ...form, '--state', 'every']);
+    assert.equal(w.code, 0, w.err);
+    assert.deepEqual(unstamp(w.out), want(), 'Windows ' + form.join(' '));
+    if (!SKIP_POSIX_SHELL) {
+      const m = await mac(['task', 'list', ...form, '--state', 'every']);
+      assert.equal(m.code, 0, m.out);
+      assert.deepEqual(unstamp(m.out.trimEnd().split('\n')), want(), 'Mac ' + form.join(' '));
+    }
+  }
+  /* Nothing may follow it, on either CLI, and the board is not asked. */
+  const extra = await win(['task', 'list', '--all', '--state', 'every', '--built'], 'http://127.0.0.1:1');
+  assert.equal(extra.code, 2);
+  assert.equal(extra.err, '--state every takes nothing after it: kosmos task list --all --state every');
+  if (!SKIP_POSIX_SHELL) {
+    const m = await mac(['task', 'list', '--all', '--state', 'every', '--built'], 1);
+    assert.equal(m.code, 2);
+    assert.equal(m.out.trim(), '--state every takes nothing after it: kosmos task list --all --state every');
+  }
+});
+
 test('Mac: the same forms print the same lines as Windows, from the real board', { skip: SKIP_POSIX_SHELL }, async () => {
   for (const [args, want] of [[['--all'], WANT.open], [['--all', '--blocked'], WANT.blocked], [['--all', '--built'], WANT.built]]) {
     const r = await mac(['task', 'list', ...args]);
@@ -192,12 +232,12 @@ test('Mac: the same forms print the same lines as Windows, from the real board',
   }
   const stale = await mac(['task', 'list', '--all', '--stale', '007']);
   assert.equal(stale.code, 0, stale.out);
-  assert.equal(stale.out.trim(), 'No open task in any project has been quiet for 7 days or more.', 'leading zeros were not read as 7');
+  assert.equal(stale.out.trim(), 'No open task in any project has been quiet for 7 days or more.\n' + LEFT.open, 'leading zeros were not read as 7');
   /* Review 1 (warning 3): the one-project --stale against the real board, so a URL that lost quietDays would show here
      (the stub board below ignores the URL). */
   const oneStale = await mac(['task', 'list', A, '--stale']);
   assert.equal(oneStale.code, 0, oneStale.out);
-  assert.equal(oneStale.out.trim(), 'No open task in ' + A + ' has been quiet for 7 days or more.');
+  assert.equal(oneStale.out.trim(), 'No open task in ' + A + ' has been quiet for 7 days or more.\nBuilt, held and finished tasks are not on this list: kosmos task list ' + A + ' --all');
   /* CONTROL: the one-project long list is unchanged. */
   const long = await mac(['task', 'list', A]);
   assert.match(long.out, /Task a-open/);
@@ -211,14 +251,14 @@ test('both: the same malformed forms are refused with the same words, before the
     [['--all', '--stale', '7', 'more'], /--stale takes one number of days at most/],
     [['--all', '--open', 'more'], /--open takes nothing after it/],
     // kosmos#8917: --all reads --state open|built|held; done has no --all group, and says where a project's done tasks are.
-    [['--all', '--state', 'done'], /--all lists the work still to be closed, so it has no done group\. A project's done tasks: kosmos task list <project-id> --state done/],
-    [['--all', '--state', 'later'], /--state after --all takes one of: open, built, held\./],
+    [['--all', '--state', 'done'], /--all has no done group of its own\. Every state, finished tasks too: kosmos task list --all --state every\. A project's done tasks: kosmos task list <project-id> --state done/],
+    [['--all', '--state', 'later'], /--state after --all takes one of: open, built, held, every\./],
     // #8917 review 1: words after the group are refused in the words typed, never as --blocked; and with --mine and no
     // agent token both CLIs refuse the token first, so the same input gets the same words.
     [['--all', '--state', 'held', '--stale', '3'], /--state held takes nothing after it: kosmos task list --all --state held/],
     [['--mine', '--state', 'done'], /--mine lists an agent's own tasks, so it needs an agent's token/],
     [[A, '--stale', '-3'], /--stale takes a whole number of days, 1 to 3650/],
-    [['--all', '', 'x'], /After --all: nothing \(open tasks\), --blocked, --built, --state open\|built\|held, or --stale/],   // review 1 (nit 4); #8917
+    [['--all', '', 'x'], /After --all: nothing \(open tasks\), --blocked, --built, --state open\|built\|held\|every, or --stale/],   // review 1 (nit 4); #8917
   ];
   for (const [args, re] of cases) {
     const w = await win(['task', 'list', ...args], 'http://127.0.0.1:9');   // nothing listens: a refusal must come first
@@ -252,9 +292,9 @@ test('kosmos#8917: with an agent token, --state refusals name the form typed, th
     });
   });
   for (const [args, re] of [
-    [['--mine', '--state', 'done'], /^--mine lists the work still to be closed, so it has no done group/],
-    [['--all', '--mine', '--state', 'later'], /^--state after --all --mine takes one of: open, built, held\./],
-    [['p1', '--mine', '--state', 'done'], /^<project-id> --mine lists the work still to be closed/],
+    [['--mine', '--state', 'done'], /^--mine has no done group of its own\. Every state, finished tasks too: kosmos task list --mine --state every/],
+    [['--all', '--mine', '--state', 'later'], /^--state after --all --mine takes one of: open, built, held, every\./],
+    [['p1', '--mine', '--state', 'done'], /^<project-id> --mine has no done group of its own/],
   ]) {
     const w = await winTok(['task', 'list', ...args]);
     assert.equal(w.code, 2, args.join(' ') + ': ' + w.err);

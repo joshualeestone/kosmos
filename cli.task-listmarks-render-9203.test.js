@@ -125,6 +125,9 @@ const FIXTURES = [
   // kosmos#11181: a quiet row's last message (the --stale rows print it), from an agent and from the person.
   { lastSaid: { text: 'waiting on review', by: 'otto' } },
   { lastSaid: { text: 'hold it', person: true } },
+  // kosmos#11664: the board sends the row's own group and its state words on every across row (engine/tasks.js listLabels).
+  // Empty here: a list of one state shows a label only when it differs from the list's own state, and these rows are rendered under every flag.
+  { group: 'open', labels: [] },
   // Every row has a last activity (unless it says otherwise), so the --all and --mine rows print what each waits on.
 ].map((f, i) => ({ number: i + 1, sentence: T, projectId: 'p', lastActivityAt: '2026-11-26T10:00:00.000Z', ...f }));
 
