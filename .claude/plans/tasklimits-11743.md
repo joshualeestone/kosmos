@@ -75,3 +75,10 @@ outside the repo that relied on group-first would see the change; the card asks 
   is (an emoji-heavy check is refused earlier). Not in either card.
 - The `kosmos task` help listing's done-when line says the limit too, on both CLIs, with its own limits-10148 row
   (review round 4).
+- **Trade-off, decided (review round 5):** on `--state every` a row's first word no longer names the group it is
+  counted under. A held task that is built and a built task in a paused project both read "built, held", so the
+  footer's "N built, N held" can no longer be matched row by row from the words alone. #11743 asks for exactly one
+  order, and keeping the group word first is the behaviour it reported, so the fixed order wins. Rejected: printing
+  the group separately (a new column, a wider change than either card asks). The help for `--state every` now says
+  "each row naming its states" (both CLIs), not "its own". What would change it: someone who counts the footer from
+  the rows; then a group column is the fix, not the old order.

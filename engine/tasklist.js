@@ -365,7 +365,7 @@ function acrossLines(body, flag, opts = {}) {
   if (stale && body.quietDays !== days) return older('--stale');
   if (body.listState !== group) return older(everyState ? '--state every' : '--' + flag);
   const label = stale ? 'open' : flag;
-  // kosmos#11664: on a list of every state each row names its own group, which its marks below follow.
+  // kosmos#11664: on a list of every state a row is counted under its group, which its marks below follow.
   const groupOf = (x) => (everyState ? (EVERY_GROUPS.includes(x.group) ? x.group : '?') : group);
   const wordOf = (x) => (everyState ? groupOf(x) : label);
   /* The board sends at most EVERY_DONE_SHOWN done rows and counts them all in doneCount (never fewer than it sent); the
