@@ -34,7 +34,7 @@ agent conversations.
 
 ## Data types to declare
 
-For every row: **linked to the person's identity: yes**, **used for tracking: no**. (UNSURE 6 proposes one row that is not linked, Search History, for Josh to decide.)
+For every row: **linked to the person's identity: yes**, **used for tracking: no**. (UNSURE 7 proposes one row that is not linked, Search History, for Josh to decide.)
 
 | Apple data type | What it is here | Purpose to tick | Where it is kept |
 |---|---|---|---|
@@ -76,9 +76,9 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   phone can turn speech into words on the phone itself (`Talk.swift` refuses to start otherwise). Plain dictation
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
-  where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 7). Neither sends
+  where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
   audio to us.
-- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): not collected by us; GIPHY receives them (UNSURE 6).**
+- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): not collected by us; GIPHY receives them (UNSURE 7).**
   The phone sends the words to the person's computer (their own Mac, or the Kosmos Cloud computer we host for them),
   which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G
   (kosmos-relay `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so, and
@@ -88,7 +88,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
 - **Contacts, health, fitness, financial info, browsing history, search history,
-  sensitive info.** None found by us; GIF search words reach GIPHY (above, and UNSURE 6).
+  sensitive info.** None found by us; GIF search words reach GIPHY (above, and UNSURE 7).
 - **Purchases made in the app.** None: nothing can be bought in the app
   (`CAN_BUY_HERE` is false, kosmos-relay `signin.html:930-969`), and Stripe is
   used on the website only. The website subscription's record is declared above
@@ -133,9 +133,10 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    disk-space calls (`CACurrentMediaTime`, which the chat list uses, is not one of Apple's), and its one
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
-6. **GIF search words as Search History (1.1, kosmos#11677).** We keep none of them; GIPHY, a partner, receives them,
-   and whether GIPHY keeps them is GIPHY's policy, which our code cannot show. Apple counts data a partner collects, so
-   "nothing of ours keeps it" is the only case for leaving the row off, and it does not cover GIPHY. The Google Play
+6. Telemetry: see "UNSURE 6, for Josh" in the section on the computer's own reports, below.
+7. **GIF search words as Search History (1.1, kosmos#11677).** We keep none of them; GIPHY, a partner, receives them,
+   and whether GIPHY keeps them is GIPHY's policy, which our code cannot show. Apple counts what a partner collects as
+   collected, so the fact that we keep nothing is not enough on its own to leave the row off. The Google Play
    packet already answers this: In-app search history, collected and shared with GIPHY, processed ephemerally
    (`docs/play-listing.md`, the In-app search history row). Recommended: declare Search History, **not linked** (GIPHY
    gets no id for the person), App Functionality, so the two stores say the same thing. Josh's call, because the label
@@ -146,7 +147,7 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time
    to the search. "Not linked" assumes GIPHY does not match the two, which our code cannot show. If Josh wants the
    cautious answer, it is Search History, linked.
-7. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1).** This label is written for a person whose
+8. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1).** This label is written for a person whose
    messages go to their own Mac. A Kosmos Cloud person's messages, files and recordings go to a computer we host,
    which keeps them for as long as the conversation exists, and the Google Play packet declares those rows as
    collected and not ephemeral (`docs/play-listing.md`, the paragraph after the sharing table). This label declares
