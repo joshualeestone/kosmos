@@ -2,11 +2,11 @@
 pre_challenge: true
 method: challenge-loop
 branch: agentmuteios-11485
-diff_hash: 0a65deab17a429c680282d1360f9936bad318afddd10f6ebc6bc7bf815d0c1d0
+diff_hash: 0dc3a0dac5370999cc4878e464687d87594fc99803b39459200b1722ffa596bf
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T00:05:19Z
-iterations: 3
+timestamp: 2026-12-22T03:17:31Z
+iterations: 4
 converged: true
 ---
 
@@ -94,3 +94,24 @@ passed; the ios job's result is recorded on the PR when it finishes.
 - toggleMute follows toggleStar's safety pattern: one save per agent, chatEpoch and shownMac checked around the await, forgetChats resets the mute state, each hold's expiry compares its own time
 - Logic tests with controls that can fail: the other agent's row untouched, the hold from both sides, the note staying while the list disagrees and clearing once it agrees
 - The wire contract matches the server half: PUT /api/agent-notify {name, notify}, answered {muted, ok}; an older Mac's rows read as not muted
+
+## Re-run after the design-shot commit (d782102986), 2026-12-21 21:12 CST
+
+The shots TitleMenuUITests takes are named "10800 ..." and run in the half of the UI suite that exports none, so the
+designer could not see the mute change. d782102986 adds DesignShotsUITests.testAMutedAgent (the muted agent's menu
+open on Unmute notifications, and its Agents row, light and dark) and moves the class count from 16 to 17.
+
+#### Iteration 4
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 0 WARNINGs, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 0 of the above
+**Converged:** no new actionable findings.
+- [NIT] ios/KosmosUITests/TitleMenuUITests.swift:60 - the comment calls its screenshots the design shots; the exported ones are DesignShotsUITests.testAMutedAgent.
+- [NIT] ios/KosmosUITests/DesignShotsUITests.swift:359 - "another agent's row has none" is checked in TitleMenuUITests, not in this test.
+- [NIT] .claude/plans/agentmuteios-11485.md:47 - the plan does not name KOSMOS_SAMPLE_MUTED or the design-shot test.
+- [NIT] ios/Kosmos/AgentsView.swift:880 - the plan quotes "Notifications muted"; the label says "notifications muted".
+- [STRENGTH] The count bump is exact (17 tests; ui-sample.sh sums them and counts passed, failed or skipped per class).
+- [STRENGTH] Each shot is guarded by a check of the screen it shows (Unmute notifications present; Dana's row says muted).
+
+Final validation: PASSED (stack=typescript, hash 0dc3a0dac537), subdir audit 0. ui-sample source tests all pass
+(shard-8453 4/4, shard-9582 6/6, and the rest), main-buttons-11550 2/2, ui-sample.sh syntax ok.
