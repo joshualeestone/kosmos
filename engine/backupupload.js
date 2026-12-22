@@ -835,4 +835,4 @@ async function eachLimited(items, n, fn) {
   if (failed) throw failed.err;
 }
 
-module.exports = { refusalOfAnswer, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
+module.exports = { allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, refusalOfAnswer, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
