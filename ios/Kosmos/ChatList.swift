@@ -337,15 +337,16 @@ struct ChatList: UIViewRepresentable {
             list.personScrolls?()
             switch mode {
             case "stepped", "stalled", "heldAsk":
+                // kosmos#9726: "heldAsk" holds the main thread 0.95 s in a block of its own, queued before the first move,
+                // longer than personScrollAsk, as CI run 50926025402's runner did (first move at 991 ms). The first move and
+                // the ask's release timer then both run late, and which runs first decides whether the ask still waits.
+                if mode == "heldAsk" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { Thread.sleep(forTimeInterval: 0.95) } }
                 for i in 1...30 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(i)) { [weak list] in
                         guard let list else { return }
                         // kosmos#8442: "stalled" holds the main thread 0.6 s (longer than personScrollQuiet) before the second
                         // move, as a busy phone or a slow Mac can, so the moves after it come late.
                         if mode == "stalled", i == 2 { Thread.sleep(forTimeInterval: 0.6) }
-                        // kosmos#9726: "heldAsk" holds it 0.95 s before the first move, longer than personScrollAsk, as CI run
-                        // 50926025402's runner did (first move at 991 ms).
-                        if mode == "heldAsk", i == 1 { Thread.sleep(forTimeInterval: 0.95) }
                         list.contentOffset = CGPoint(x: 0, y: max(-list.adjustedContentInset.top, list.contentOffset.y - 15))
                     }
                 }
@@ -689,9 +690,11 @@ struct ChatList: UIViewRepresentable {
             return personUntil > 0
         }
         // kosmos#9726: an ask waits until its release timer (personScrollStarted) has run, not until the clock passes
-        // personScrollAsk. A scroll's first move queued before that timer's deadline runs before it, so a main thread held
-        // longer than personScrollAsk (a busy phone, a slow CI Mac) still finds the ask waiting (CI run 50926025402: the first
-        // move at 991 ms, read by the clock as no ask, and no window opened).
+        // personScrollAsk. A first move queued on the main queue before that timer's deadline runs before it, so a main
+        // thread held longer than personScrollAsk still finds the ask waiting (CI run 50926025402: the first move at 991 ms,
+        // read by the clock as no ask, and no window opened). Not covered: an animated scroll (VoiceOver's, the scroll keys)
+        // moves on display frames, which are not ordered with the timer, so under such a stall its first frame may still
+        // come after the ask is let go, as before.
         // The cost, accepted: under such a stall an ask is kept past personScrollAsk, so a move nobody asked for that runs
         // before the overdue timer (a display frame is not ordered with asyncAfter blocks) is taken for the person's, and a
         // fling's or drag's end reported then keeps its window (scrolled(), fingerlessAhead). The
