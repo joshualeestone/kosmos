@@ -8,7 +8,7 @@ Test only; no product code changes. Hand-over stays off behind KOSMOS_ORG_HANDOV
 ## Built
 
 - Test `kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered, or names an object outside the
-  hand-over, is refused before anything is fetched` in `engine/handoverrecv-8710.test.js`. It packs for real, opens
+  hand-over, is refused before any chunk is fetched` in `engine/handoverrecv-8710.test.js`. It packs for real, opens
   the stored manifest with the successor's one-time key (`hr.readKey`), edits it, re-seals it with the packing key
   (`backupformat.sealManifest`) and records the new hash and size as the coordinator would. So the signature, the
   recorded hash and the packing-key history all pass, and only the manifest's content can refuse it.
