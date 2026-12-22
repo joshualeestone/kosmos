@@ -905,15 +905,15 @@ enum Board {
         }
         return "newest rows, height as last recorded (oldest first): " + each.joined(separator: ", ")
     }
-    // kosmos#9002 (Josh's Duo, 12-21 18:02): where the chat's column went when its list is short. The column's height and
-    // its own safe area, the window and its safe area, whether two panes show, the column split into what is above the
+    // kosmos#9002 (Josh's Duo, 12-21 18:02): where the chat's column went when its list is short. The column's height,
+    // the window and its safe area, whether two panes show, the column split into what is above the
     // list, the list and the composer stack below it (not the band under the home indicator), and what is left over
     // (the column less those three, as printed). A record, which decides nothing; a number that is not finite reads "?".
-    static func columnLine(column: Double, columnSafe: (top: Double, bottom: Double), window: (w: Double, h: Double),
+    static func columnLine(column: Double, window: (w: Double, h: Double),
                            safe: (top: Double, bottom: Double), twoPanes: Bool, above: Double, list: Double, strip: Double) -> String {
         func r(_ v: Double) -> Double { v.isFinite ? max(-1e15, min(1e15, v)).rounded() : .nan }
         func n(_ v: Double) -> String { v.isFinite ? String(Int(r(v))) : "?" }
-        return "column \(n(column)) (safe area \(n(columnSafe.top))/\(n(columnSafe.bottom))) in window \(n(window.w))x\(n(window.h)) "
+        return "column \(n(column)) in window \(n(window.w))x\(n(window.h)) "
             + "(safe area \(n(safe.top))/\(n(safe.bottom))), two panes \(twoPanes): "
             + "above the list \(n(above)), list \(n(list)), box strip \(n(strip)), left over \(n(r(column) - r(above) - r(list) - r(strip)))"
     }

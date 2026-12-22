@@ -271,7 +271,6 @@ struct ChatView: View {
     @State private var chatHeight = HeightBox()
     @State private var diagAbove = HeightBox()   // kosmos#9002: the list's top in the chat's column, for the diagnostic
     @State private var diagStrip = HeightBox()   // kosmos#9002: the box's strip below the list, for the diagnostic
-    @State private var diagColumnSafe = (top: HeightBox(), bottom: HeightBox())   // kosmos#9002: the column's own safe area, for the diagnostic
     private static let diagColumnSpace = "chatColumn"   // kosmos#9002: the column the diagnostic reads the list's top in
     @State private var pinLinesHeight: CGFloat = 0   // the strip's lines, measured, so it is as tall as they are
     // kosmos#11129: opening the strip goes to the pinned message when it is loaded (ChatList's goTo) and rings it for the
@@ -419,9 +418,6 @@ struct ChatView: View {
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width; chatHeight.value = g.size.height }.onChange(of: g.size.width) { contentWidth = $0 }
                 .onChange(of: g.size.height) { chatHeight.value = $0 }   // kosmos#11129: the pinned strip's cap
-                // kosmos#9002: the column's own safe area (in two panes, the pane's), read by the diagnostic
-                .onAppear { diagColumnSafe.top.value = g.safeAreaInsets.top; diagColumnSafe.bottom.value = g.safeAreaInsets.bottom }
-                .onChange(of: g.safeAreaInsets) { diagColumnSafe.top.value = $0.top; diagColumnSafe.bottom.value = $0.bottom }
         })
         // kosmos#7034 build 11 reviews 2 and 4: the header star's stars, asked again on a switch to another computer.
         .task(id: client.chatEpoch) { await client.readStarsIfUnknown() }
@@ -1094,7 +1090,7 @@ struct ChatView: View {
         let win = scene?.windows.first { $0.isKeyWindow && $0.windowLevel == .normal } ?? scene?.windows.first { !$0.isHidden && $0.windowLevel == .normal } ?? scene?.windows.first
         let size = win?.bounds.size ?? .zero
         let safe = win?.safeAreaInsets ?? .zero
-        return Board.columnLine(column: Double(chatHeight.value), columnSafe: (Double(diagColumnSafe.top.value), Double(diagColumnSafe.bottom.value)), window: (Double(size.width), Double(size.height)),
+        return Board.columnLine(column: Double(chatHeight.value), window: (Double(size.width), Double(size.height)),
                                 safe: (Double(safe.top), Double(safe.bottom)), twoPanes: twoPanes,
                                 above: Double(diagAbove.value), list: Double(diagViewport.height), strip: Double(diagStrip.value))
     }
