@@ -526,7 +526,8 @@ final class DesignShotsUITests: XCTestCase {
     }
 
     // kosmos#11662: the sign-in screen's email step of a copy restored onto another phone, with the line that says why it
-    // is signed out (the DEBUG "newphone" sample). Light only: the sample theme is applied on a sample board, not here.
+    // is signed out (the DEBUG "newphone" sample). Light only: the sample theme is applied on a sample board, not here, so
+    // the picture takes the simulator's own appearance and keep() fails it if that is not light.
     func testTheNewPhoneNoteOnSignIn() throws {
         try gate()
         let app = launch(["KOSMOS_SAMPLE_SIGNIN": "newphone"], dark: false, chat: false)
