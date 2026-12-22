@@ -2,7 +2,7 @@ import XCTest
 
 // kosmos#11677: on the iPhone Duo simulator itself (not the size-class stand-in DuoPanesUITests use), unfolded and upright,
 // the tabs stand in the trailing strip under the status, right of the agent list's rows, with no tab bar along the bottom;
-// and with a chat open nothing in that strip covers the message box. Sample agents only.
+// and with a chat open the message box lies in the window and can be tapped. Sample agents only.
 // Sideways is not checked here: the hosted simulator reports the turn but neither its window nor its screen rotates
 // (measured in runs 50974495910 and 50990105918), so only a real Duo can show it.
 // Run by .github/workflows/ios-duo.yml, which builds the app once per Xcode and runs this class on the Duo simulator:
@@ -90,14 +90,14 @@ final class DuoTabsUITests: XCTestCase {
         }
     }
 
-    // With a chat open, the message box lies inside the window and nothing is drawn over it.
-    func testUnfoldedChatNothingCoversTheBox() throws {
+    // With a chat open, the message box lies inside the window and XCUITest finds it hittable.
+    func testUnfoldedChatBoxInTheWindow() throws {
         let app = try launch(dark: false, open: true)
         keep(app, "chat-light")
         note(app, "chat")
         guard asserting else { return }
         let b = box(app).frame, w = app.windows.firstMatch.frame
         XCTAssertTrue(w.contains(b), "chat: the message box \(b) runs outside the window \(w)")
-        XCTAssertTrue(box(app).isHittable, "chat: something is drawn over the message box")
+        XCTAssertTrue(box(app).isHittable, "chat: the message box is not hittable")
     }
 }
