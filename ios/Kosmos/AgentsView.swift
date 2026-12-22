@@ -1116,7 +1116,7 @@ struct KosmosMark: View {
 private struct SortRead: Equatable { let sort: Board.AgentSort; let epoch: Int }
 
 // kosmos#11677 (Josh 12-22 10:52): on the unfolded Duo's single pane, sort and + stay in the top bar, right of the computer
-// picker (Splinter 12-22 11:06), where the system places a principal item beside the leading ones. Built with Xcode 27.2,
+// picker (Splinter 12-22 11:06), as the bar's principal item. Built with Xcode 27.2,
 // the system moves a bar's trailing items into the strip under the clock when the tabs stand there; a principal item stays
 // in the bar (hosted Duo, run 51118423528). There the strip already names the open tab, so the buttons take the heading's
 // place. Everywhere else (a phone, two panes, Xcode 27.0) the bar is as before.
@@ -1132,11 +1132,13 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
             ToolbarItem(placement: .principal) {
                 // The heading stays for VoiceOver (kosmos#7343): the strip's tab is a button, not the screen's heading.
                 if #available(iOS 26.0, *) {
-                    HStack(spacing: 20) { actions() }.padding(.horizontal, 14).frame(height: 44)
-                        .glassEffect(.regular.interactive(), in: .capsule)
+                    HStack(spacing: 20) { actions() }.padding(.horizontal, 14).frame(minHeight: 44)
+                        .glassEffect(.regular, in: .capsule)
                         .background(ScreenHeading(title: title))
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
                 } else {
                     HStack(spacing: 20) { actions() }.background(ScreenHeading(title: title))
+                        .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
                 }
             }
         } else {
