@@ -108632,7 +108632,8 @@ function presentingMask(s) {
   // allows those unencoded), or user:password@ with no scheme before it: the address pass hides the domain but
   // leaves the user name and the password's start. A bracketed host holding anything else (a zone id such as
   // [fe80::1%25en0], an IPvFuture literal), under two characters or over 45 is not taken, so its user name and
-  // password show, and an address on such a bracket shows in full.
+  // password show, and an address on such a bracket shows in full. A bracket with no name before its @ (see @[1.2.3.4],
+  // or a second @[::1] straight after a masked address) is not an address, so it shows; no name is in it.
   return s
     .replace(/(\b[a-z][a-z0-9+.-]{0,20}:\/\/)[^\s\/?#@:;,"'()<>[\]*]{0,128}:[^\s\/?#@:;,"'()<>[\]*]{1,256}@(?:\[(?:ipv6:)?[0-9a-f:.]{2,45}\][\p{L}\p{M}\p{N}_.-]*|[\p{L}\p{M}\p{N}_.-]+)/giu, '$1***:***@***')
     .replace(/[\p{L}\p{M}\p{N}._%+'&\/=!#?^{|}~-]{1,64}@[\p{L}\p{M}\p{N}-]{1,63}(?:\.[\p{L}\p{M}\p{N}-]{1,63}){0,8}\.(?:[xX][nN]--[\p{L}\p{M}\p{N}-]{1,59}|[\p{L}\p{M}]{2,24})/gu, (m) => [...m][0] + '***@***')
