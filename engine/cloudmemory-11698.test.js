@@ -80,6 +80,9 @@ test('the widened footer is only "enter to select · esc to close": a picker foo
   assert.equal(status.consentPrompt(picker.trimEnd()), null);
   const more = CLOUD_MEMORY.replace('enter to select · esc to close', 'enter to select · esc to close · tab to amend');
   assert.equal(status.consentPrompt(more.trimEnd()), null, 'a longer footer is some other screen');
+  const framed = CLOUD_MEMORY.replace('  enter to select · esc to close', '│ enter to select · esc to close │');
+  assert.notEqual(framed, CLOUD_MEMORY, 'the fixture edit took');
+  assert.equal(status.classify(pane(), framed).because, status.CLOUD_MEMORY_BECAUSE, 'a boxed footer row still reads as this question');
 });
 
 test('the heading alone labels nothing: quoted above an idle input box it is idle, and above an unknown dialog it lends no label', () => {
@@ -119,7 +122,7 @@ test('a just-started idle card behind the question: refused, nothing typed', asy
   await card(CLOUD_MEMORY, { neverTurned: true }, async (board, calls) => {
     const v = await chat.deliverAsync('casey', 'hello', board.agents);
     assert.equal(v.state, chat.DELIVERY.COULD_NOT, JSON.stringify(v));
-    assert.match(v.because, /memories into your Claude account; a message typed now would answer it/);
+    assert.match(v.because, /memories into its Claude account; a message typed now would answer it/);
     assert.deepEqual(calls.typed(), [], 'something was typed at the dialog');
   });
 });
