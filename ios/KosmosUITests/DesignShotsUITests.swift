@@ -352,6 +352,30 @@ final class DesignShotsUITests: XCTestCase {
         }
     }
 
+    // kosmos#11485: a muted agent, for the design review: its chat's "..." menu open on Unmute notifications, and the Agents
+    // list with its row's bell-slash (another agent's row has none). TitleMenuUITests checks the same in the half of the
+    // suite that exports no shots, so this is where they are kept.
+    func testAMutedAgent() throws {
+        try gate()
+        for dark in [false, true] {
+            let app = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_MUTED": "dana"], dark: dark)
+            let more = BarMenu.chatMore(app)
+            XCTAssertTrue(more.waitForExistence(timeout: 30), "the sample chat did not open")
+            more.tap()
+            XCTAssertTrue(app.buttons["Unmute notifications"].waitForExistence(timeout: 5), "a muted agent's menu has no Unmute notifications")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(app, "11485-muted-menu", dark: dark, side: false)   // the open menu dims the chat, so the top half is not the theme's
+            app.terminate()
+            let list = launch(["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_MUTED": "dana"], dark: dark, chat: false)
+            let rows = list.collectionViews.matching(identifier: "agents-list").firstMatch
+            let dana = rows.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Dana")).firstMatch
+            XCTAssertTrue(dana.waitForExistence(timeout: 30) && dana.label.contains("notifications muted"), "Dana's row does not say it is muted")
+            Thread.sleep(forTimeInterval: 1.0)
+            keep(list, "11485-muted-list", dark: dark)
+            list.terminate()
+        }
+    }
+
     // kosmos#11129: Pin tapped on the long-press sheet, in a room and in a direct conversation: the strip shows the pin, and
     // Undo puts back what Unpin took off.
     func testPinTapped() throws {
