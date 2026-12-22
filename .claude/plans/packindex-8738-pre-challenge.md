@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: packindex-8738
-diff_hash: abf1d7ed83e87b3a4df2e0ea5c61cbe57c55b37b0a776126ed1b938604890fb5
+diff_hash: 31bfc67a4348768802f8e142359a9d6548e29aaa789f05138eaa604d2023b406
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T21:13:47Z
+timestamp: 2026-12-22T21:19:07Z
 iterations: 8
 converged: false
 ---
@@ -14,14 +14,15 @@ converged: false
 
 **Iterations:** 8 (Splinter's cap)
 **Converged:** No: stopped at the 8-round cap. Round 8 found no BLOCKER; its 3 WARNINGs were fixed (14dcaf057e and the
-plan) and not reviewed again.
+plan) and not reviewed by a ninth round; one fresh blind reviewer then checked only those fixes (below).
 **Total findings:** 0 BLOCKERs, 20 WARNINGs, 0 CONVENTIONs, 26 NITs (counted from the per-round lines below)
 **Fixed:** all 20 WARNINGs and 23 NITs | **Deferred:** 3 NITs (below) | **Asked (awaiting user):** 0
 
 Stacked on walkyield-8738 (d1f7d9e6be, itself on sessionwhole-8738, PR #11724); each reviewer was given only this
 branch's commits (`d1f7d9e6be...HEAD`). The diff_hash is against origin/main and so covers all three; this proof is
 regenerated after the rebase onto main once #11724 and walkyield merge. Validation: hash abf1d7ed83e8, 1125 tests, 1123
-pass, 0 fail (log validation-packindex-8738-1508b.log), after one red on the #1732 Windows-coupling audit (readIndex's
+pass, 0 fail (log validation-packindex-8738-1508b.log); after the blind check's fixes, hash 31bfc67a4348, 1125 tests,
+1123 pass, 0 fail (validation-packindex-8738-1516c.log). The first run was red only on one red on the #1732 Windows-coupling audit (readIndex's
 undefined-safe O_NOFOLLOW, now a classified inventory row, 803f5bd430).
 
 Mid-loop scope change (Splinter 14:34): the next try HEADs each reused chunk first; that added the HEAD check, the
@@ -88,6 +89,17 @@ relay route it calls (kosmos-relay haveroute-8738, its own loop) and their tests
 - WARNING a check that confirmed nothing left gone entries in the file -> the file's bucket used, an all-gone file removed. FIXED 14dcaf057e
 - WARNING a stale index's cap cost understated -> stated. FIXED 14dcaf057e
 - Stopped: the 8-round cap. These fixes were not reviewed by a further round.
+
+#### Blind check of round 8's fixes (Splinter 15:14, as for relay#1118)
+**Reviewer model:** opus. Scope: f2d264dda2..803f5bd430 only.
+**Verdict:** findings: 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 3 NITs
+- [WARNING] the file's-bucket fallback in keepIndex had no test (a gone plus b 403) --> FIXED 5118549ad4 (a test that
+  goes red when the fallback is removed)
+- [NIT] "every entry seen gone" comment narrower than the code --> FIXED 5118549ad4
+- [NIT] the kept-file comment said a storeless try leaves it as it was --> FIXED 5118549ad4
+- [NIT] born across a bucket change --> FIXED 5118549ad4 (comment)
+- Strengths it named: the all-gone removal only after a check ran; the fallback cannot save under a wrong bucket; the
+  #1732 row accurate and new; the stale-index cost comment correct.
 
 ### Deferred (round 8's three NITs, judged acceptable, recorded on #8738)
 
