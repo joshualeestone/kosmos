@@ -34,7 +34,7 @@ agent conversations.
 
 ## Data types to declare
 
-For every row: **linked to the person's identity: yes**, **used for tracking: no**.
+For every row: **linked to the person's identity: yes**, **used for tracking: no**. (UNSURE 6 proposes one row that is not linked, Search History, for Josh to decide.)
 
 | Apple data type | What it is here | Purpose to tick | Where it is kept |
 |---|---|---|---|
