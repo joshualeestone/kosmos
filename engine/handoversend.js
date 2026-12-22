@@ -154,7 +154,8 @@ function sweepKept(now, root) {
     try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && now - st.mtimeMs >= KEPT_MAX_MS) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* left */ }
   }
 }
-/* Coordinator refusals that no retry can change, each said in this module's own words (never the coordinator's text). */
+/* Coordinator refusals that no retry can change, each said in this module's own words (never the coordinator's text).
+   Read from a result's `code` only (kosmos#8738): a result that carries no code is never final, whatever its sentence. */
 const FINAL_CODES = {
   handover_too_big: 'the agents are larger than one hand-over can carry',
   handover_wrong_state: 'the hand-over is no longer open',

@@ -86,6 +86,8 @@ test('kosmos#8738: refusalOfAnswer takes each field from the structured refusal,
   assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s, refusal: { status: 409, code: 'handover_wrong_state' } }), { status: 409, code: 'handover_wrong_state' });
   assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s, refusal: { status: 413, code: null } }), { status: 413, code: 'handover_too_big' });
   assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s }), { status: 413, code: 'handover_too_big' });
+  // Mixed: a structured status with no code beside a sentence naming another status: the structured status wins.
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s, refusal: { status: 400, code: null } }), { status: 400, code: 'handover_too_big' });
   assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: 'Kosmos+ did not answer' }), { status: null, code: null });
   assert.deepStrictEqual(up.refusalOfAnswer(null), { status: null, code: null });
 });
