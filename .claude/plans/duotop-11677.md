@@ -26,6 +26,24 @@ that way (`ToolbarItemGroup(placement: .navigationBarTrailing)`).
    frame, right of the computer picker; on the 27.0 arm (the control) the same holds, as it already does today.
 5. Shots from a 27.2 run: single pane, and two panes as the control, light and dark, as design shots on the card.
 
+## What the probes showed (hosted Duo, Xcode 27.2, single pane)
+
+- Run 51115609440 (probe 1, six placements on Agents): only `.principal` kept sort and + in the bar.
+- Run 51118423528 (probe 2): `.navigationBarLeading` with no spacer moves them into the strip as well (x 402, y 180 and
+  232, under a bar ending at y 82); `.principal` keeps them in the bar (y 33). The page sees a compact width and a
+  regular height, a page of 382 by 562 in a window of 466 by 678: the strip takes 84 points of width from the page.
+
+## What was built
+
+`KosmosBarHeading` (AgentsView.swift, beside KosmosBarLeading): when the tabs stand in the strip, the buttons go in one
+principal item in the heading's place (the strip already names the open tab); otherwise the heading and a trailing
+group, exactly as before. `TabStripReader` decides it: a compact width and a page more than 40 points narrower than its
+window. A phone's page is the window's width; two panes are a regular width. Agents, Projects and Tasks all use it.
+
+Call made: the heading gives way on the Duo's single pane. Rejected: keeping the heading and drawing the buttons in the
+page at the bar's height (no toolbar tap targets or glass). One trade-off accepted: in a principal item the two buttons
+share one toolbar item, where kosmos#7266 gave each its own full tap target; this applies only on the Duo's single pane.
+
 ## Weakest premise
 
 That a toolbar placement exists which 27.2 leaves in the bar. If none does, the fallback is drawing the two buttons in the
