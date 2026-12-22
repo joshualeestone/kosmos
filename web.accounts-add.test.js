@@ -133,7 +133,7 @@ test('kosmos#11098: on a cloud computer the acct-add button starts the sign-in w
   const click = PAGE.slice(clickAt, clickAt + 2600);
   const cloudLine = click.match(/\n\s*(const cloudHere = [^\n]*)/);
   const gateLine = click.match(/\n\s*if \((willInstall !== false[^)]*)\) \{/);
-  assert.ok(cloudLine && gateLine, 'the acct-add gate moved; restate this pin');
+  assert.ok(cloudLine && gateLine, 'the acct-add gate has no cloud check (kosmos#11098), or it moved; restate this pin');
   /* Run the two lines with each answer: the confirm shows off a cloud computer and not on one. */
   const asks = (cloud, willInstall) => new Function('onCloudMachine', 'willInstall',
     cloudLine[1] + '\nreturn ' + gateLine[1] + ';')(() => cloud, willInstall);
