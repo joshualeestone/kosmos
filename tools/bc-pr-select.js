@@ -66,9 +66,13 @@
  *              setAttribute calls. NOT CAUGHT: a row named in the hunk only as a selector string
  *              (querySelector('.row')); markup whose indentation does not follow its nesting; attributes after a
  *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`; an attribute in
- *              escaped quotes (class=\"a\" inside a JS string); and an element moved within one hunk, or a second
- *              copy of one, since one removed line with the same tag and names marks them all as changed. A diff
- *              that gives the page an id or class no other line has, and no check asks for, prints one stderr line
+ *              escaped quotes (class=\"a\" inside a JS string) or holding nested quotes (class="${on ? "a" : ""}"),
+ *              and any classList.add argument after the first; and an element moved within one hunk, or a second
+ *              copy of one, since one removed line with the same tag and names marks them all as changed. An
+ *              element whose parent cannot be found (more than 400 lines up, at column 0, or under a tag whose own
+ *              continuation lines are indented less than its children) falls back to `parent (hunk)` too. A diff
+ *              that gives the page an id or class no other line gives as an id or class, and no check's selectors
+ *              or surface tokens name, prints one stderr line
  *              naming them and the checks the parent route alone selected for the whole diff (not per name), so it
  *              is visible in the log.
  *
@@ -299,9 +303,21 @@ function parentNames(diff, lines) {
       if (l.kind !== '-') return;
       for (const g of [sig(minus, k), made(l.text) && `made ${made(l.text)}`]) if (g) gone.add(g);
     });
-    for (const [k, l] of plus.entries()) {
-      if (l.kind !== '+') continue;
-      if (ELEMENT_LINE.test(l.text)) {
+    const read = new Set();   // added-side indexes of the tags already handled
+    for (const [k0, l0] of plus.entries()) {
+      if (l0.kind !== '+') continue;
+      let k = k0;
+      // An added attribute line inside a tag that opens on an earlier line (a multi-line tag restyled on its class
+      // line) is that tag changing: the opening line, up to 10 lines back with no `>` between, stands for it.
+      if (!ELEMENT_LINE.test(l0.text) && /(?<![\w-])(?:id|class)\s*=/.test(l0.text)) {
+        for (let j = k0 - 1; j >= 0 && j >= k0 - 10 && !/>/.test(plusText[j]); j -= 1) {
+          if (ELEMENT_LINE.test(plusText[j])) { k = j; break; }
+        }
+      }
+      const l = plus[k];
+      if (k !== k0 || ELEMENT_LINE.test(l.text)) {
+        if (read.has(k)) continue;
+        read.add(k);
         if (gone.has(sig(plusText, k))) continue;
         const r = l.n >= 1 && l.n <= lines.length ? rowNames(lines, l.n) : null;
         if (r) for (const w of r) row.add(w); else fallback = true;
@@ -320,7 +336,8 @@ function surfaceTokens(src) {
 }
 
 /* The ids and classes the diff's added lines give the page (as attributes, or in script as parentNames' hunk fallback
-   reads them) that no other line gives: not another line of the head page, and not a line the diff removed, so an element
+   reads them) that no other line gives as an id or class (a CSS rule or a selector string does not
+   count): not another line of the head page, and not a line the diff removed, so an element
    whose text or position changed is not reported as new. */
 function introducedNames(diff, lines) {
   const added = new Set();

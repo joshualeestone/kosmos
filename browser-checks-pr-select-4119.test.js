@@ -568,3 +568,12 @@ test('kosmos#11681: two different multi-line tags in one hunk are not read as on
   assert.ok(parentOf11681(sel.select(hunk('zz-old-11681'), [], page)).includes('render-titletrunc-9608'), 'a different button replaced: its row is read');
   assert.deepEqual(parentOf11681(sel.select(hunk('zz-new-11681'), [], page)), [], 'CONTROL: the same button, its whole tag unchanged');
 });
+
+test('kosmos#11681: a multi-line tag restyled on its class line reads its row, and one changed only in text does not', () => {
+  const page = ['<section class="dbox" id="zz-box-11681">', '  <div class="d-talk-caprow">', '    <button', '      class="zz-new-11681" type="button">',
+    '      Hi</button>', '  </div>', '</section>', ''].join('\n');
+  const restyle = ['@@ -3,2 +3,2 @@', '     <button', '-      class="zz-old-11681" type="button">', '+      class="zz-new-11681" type="button">'].join('\n');
+  assert.ok(parentOf11681(sel.select(restyle, [], page)).includes('render-titletrunc-9608'), 'its class changed on the second line: the row is read');
+  const text = ['@@ -3,3 +3,3 @@', '     <button', '     class="zz-new-11681" type="button">', '-      Old</button>', '+      Hi</button>'].join('\n');
+  assert.deepEqual(parentOf11681(sel.select(text, [], page)), [], 'CONTROL: only its text changed');
+});
