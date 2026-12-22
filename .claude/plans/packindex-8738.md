@@ -16,7 +16,7 @@ once those merge.
   naming key (so the same content gets the same chunk names), the entries, the bucket. An index that fails any of
   those is removed as it is read.
 - Before a try uses an index, `stillStored` asks the coordinator for one presigned HEAD per reused object
-  (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each (never a
+  (`POST /v1/mac/org/handover/have`, the relay half, built separately) and sends a whole HEAD request to each (a 200 with the sealed size shows an object of that size is still stored under that key; keys are random per grant, so it is that chunk) (never a
   range request: a range answers 206 for a missing name). 200 with the sealed size: kept. 404: dropped and uploaded
   again. Anything else (no route on an older coordinator, a refusal, a 403, another length, no answer): no index at
   all, and the try packs whole. So the board half is safe to ship before the relay half: until the route exists,
@@ -39,14 +39,16 @@ once those merge.
   dropped on staleIndex, on success, on a final failure, on an answered manifest grant; another company's ignored.
 - Perturbations (each red): no keepIndex, no org check, no drop on final, no drop on manifest, mode not 0600, the old
   blanket refusal in the snapshot.
-
-## Tests
-
 - handoversend-8710 also: every reused object is HEADed; gone is uploaded again, both present kept, all gone keeps the
   naming key with no index, another length / a 403 / no route packs whole and removes the index; an index for another
   part (seal_pub or agent list), another member key, or older than a day is removed; a stale index is not offered
   again in the run. Perturbations, each red: no HEAD check, a 404 kept, no length check, a 403 accepted, no part-key
   check, no member-key check, no age check, the stale flag ignored.
+- Review 2: the check stops at HAVE_TOTAL_MS (2 minutes on its own clock) and packs whole, keeping the index; 8 HEADs at
+  once; only another length removes the index (a 403, no route, a 5xx or no answer may pass later); any manifest
+  resend drops it, answered or not; an index others can read is removed unread; both sweeps take `.index.json`.
+  Perturbations, each red: a lost manifest answer kept, no time limit, dropped on every unclear answer, never dropped,
+  no mode check, either sweep without `.index.json`.
 
 ## Weakest premise
 
