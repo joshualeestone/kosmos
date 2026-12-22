@@ -18,7 +18,7 @@ sentence (`refusalOf`); a structured code on the result would not drift with wor
   `code`.
 - `takeSnapshot`: the chunk-grant, over-allowance and manifest-grant failures carry `code` and `status`
   (`refusalFields`). The result's doc comment lists them.
-- `lostAnswer` reads `m.status`; `handoversend` reads `r.code` for the snapshot result and the kept-manifest resend.
+- `lostAnswer` reads `m.status`, and the sentence only for a result without one (an uploader given in deps); `handoversend` reads `r.code` for the snapshot result and the kept-manifest resend.
   The `/done` answer (a bare `macRequest` result) uses `refusalOfAnswer` too, so both places follow one rule.
 - Test fakes in `handoversend-8710.test.js` that stand for a failed snapshot or upload now carry `code` and `status`,
   as the real results do.
@@ -29,7 +29,9 @@ sentence (`refusalOf`); a structured code on the result would not drift with wor
   with no code on the result is an ordinary counted try.
 - `backupsnapshot-handover-8710.test.js`: a structured 429 with a neutral sentence gives code and status and keeps no
   manifest; a structured 409 beside a sentence saying 504 is decided by the 409; an older tunnel's sentence still
-  gives code and status; a lost answer has neither and keeps the manifest.
+  gives code and status; a structured refusal with no code takes the sentence's; a structured 409 with a neutral
+  sentence is not retryLater; the chunk grant's 413 reaches the result with its code and status; an uploader given
+  in deps that returns only a sentence's 504 still keeps the manifest; a lost answer has neither and keeps it.
 - `backupupload.test.js`: `refusalOfAnswer` field by field (structured, disagreeing, structured without a code,
   sentence only, nothing).
 - Controls: the two behaviour tests fail against main's three product files; taking the sentence fallback out for a
@@ -37,6 +39,7 @@ sentence (`refusalOf`); a structured code on the result would not drift with wor
 
 ## Weakest premise
 
-That every refusal reaching these deciders passes through `askSigned` (both upload paths `Object.assign` its `out`).
-A future failure path built elsewhere with only a sentence would now read as "no code". Would change it: a refusal
-source that bypasses `askSigned`.
+That every refusal reaching the sender's final-or-retry decision passes through `askSigned` (both upload paths
+`Object.assign` its `out`). A future failure path built elsewhere with only a sentence would read as "no code", an
+ordinary counted try. `lostAnswer` keeps a sentence fallback for exactly that case; the sender does not, by design
+(the card asks that its decision not follow wording). Would change it: a refusal source that bypasses `askSigned`.
