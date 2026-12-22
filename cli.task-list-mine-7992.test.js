@@ -431,3 +431,28 @@ test('kosmos#9477: on both CLIs --all omits a project the agent is not on, and -
     }
   }
 });
+
+/* kosmos#11664: --mine --state every and <project-id> --mine --state every, the forms the one-state lists now point at,
+   list every state of the caller's own tasks, on both CLIs, from the real board. */
+test('kosmos#11664: --mine --state every and <project> --mine --state every list every state of your own tasks', async () => {
+  const ready = '  built  mara  Task a-mara-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)';
+  const cases = [
+    [['--mine', '--state', 'every'], [A + '  #' + N['a-mara'] + '  open  mara  Task a-mara  (' + ACT() + ')', B + '  #' + N['b-mara'] + '  open  mara  Task b-mara  (' + ACT() + ')',
+      A + '  #' + N['a-mara-ready'] + ready, '3 tasks of yours across 2 projects: 2 open, 1 built.']],
+    [[A, '--mine', '--state', 'every'], ['#' + N['a-mara'] + '  open  mara  Task a-mara  (' + ACT() + ')', '#' + N['a-mara-ready'] + ready,
+      '2 tasks of yours in ' + A + ': 1 open, 1 built.']],
+  ];
+  for (const [args, want] of cases) {
+    const w = await win(['task', 'list', ...args], 'mara');
+    assert.equal(w.code, 0, w.err);
+    assert.deepEqual(unstamp(w.out), want, 'Windows ' + args.join(' '));
+    if (!SKIP_POSIX_SHELL) {
+      const m = await mac(['task', 'list', ...args], 'mara');
+      assert.equal(m.code, 0, m.out);
+      assert.deepEqual(unstamp(m.out.trimEnd().split('\n')), want, 'Mac ' + args.join(' '));
+    }
+  }
+  /* CONTROL: otto's own list in the same project is otto's, so the rows above are mara's and not the project's. */
+  const otto = await win(['task', 'list', A, '--mine', '--state', 'every'], 'otto');
+  assert.deepEqual(otto.out, ['#' + N['a-otto'] + '  open  otto  Task a-otto  (' + ACT() + ')', '1 task of yours in ' + A + ': 1 open.']);
+});

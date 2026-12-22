@@ -392,7 +392,8 @@ test('#9203 the fixtures set every field the list printers read', () => {
   };
   // Review 3: the scan follows the name x, so each printer's row loop must still call its task x (a rename goes red
   // here instead of blinding the scan).
-  const loops = { 'engine/tasklist.js (compact and across)': [/const lines = tasks\.map\(\(x\) =>/g, 2], 'tools/windows/kosmos-cli.js taskList': [/for \(const x of tasks\)/g, 1],
+  // acrossLines' loop runs over shownRows (kosmos#11664: a list of every state caps its done rows); its task is still x.
+  const loops = { 'engine/tasklist.js (compact and across)': [/const lines = (?:tasks|shownRows)\.map\(\(x\) =>/g, 2], 'tools/windows/kosmos-cli.js taskList': [/for \(const x of tasks\)/g, 1],
     'install/kosmos long list': [/for\(const x of t\)/g, 1] };
   for (const [where, [re, n]] of Object.entries(loops)) {
     assert.equal((sources[where].match(re) || []).length, n, where + ': its row loop no longer names the task x, so the field scan below cannot follow it');

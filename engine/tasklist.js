@@ -312,12 +312,16 @@ function nextWords(x, now) {
    passed on this computer's calendar (localstamp.dayPassed), "due <date>, passed"; '' otherwise, so a row with no due
    date or one still to come prints as before. */
 function dueWords(x, now = Date.now()) {
-  return x && !x.isClosed && dayPassed(x.dueDate, now) ? 'due ' + one(x.dueDate) + ', passed' : '';
+  return x && !x.isClosed && x.group !== 'done' && dayPassed(x.dueDate, now) ? 'due ' + one(x.dueDate) + ', passed' : '';
 }
 /* kosmos#7151: ", left under closed task #N" for a task the board offers for retiring. */
 const leftWords = (x) => (Number.isSafeInteger(x.leftUnder) ? ', left under closed task #' + x.leftUnder : '');
 /* kosmos#11664: the order and words of the groups a list of every state counts, as the board sorts them. */
 const EVERY_GROUPS = ['open', 'built', 'held', 'done'];
+/* kosmos#11664 review 1: the most finished rows a list of every state prints. The board sends every finished task of
+   every project it read, which on a long-lived board is a history nobody asked to scroll; the footer still counts them
+   all, and a line after it says how many were left off and where a project's finished tasks are listed whole. */
+const EVERY_DONE_SHOWN = 20;
 /* kosmos#11664 (feedback: a row showed held when the task was held and built): the state words a row carries beside the
    one it is listed under (the board's labels, tasks.listLabels), as ", built"; '' when there are none or the board is
    older and sent none. Only the four words: anything else the board sent is left out. */
@@ -353,10 +357,14 @@ function acrossLines(body, flag, opts = {}) {
   // kosmos#11664: on a list of every state each row names its own group, which its marks below follow.
   const groupOf = (x) => (everyState ? (EVERY_GROUPS.includes(x.group) ? x.group : '?') : group);
   const wordOf = (x) => (everyState ? groupOf(x) : label);
-  const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + wordOf(x) + moreLabels(x, groupOf(x))
+  const doneRows = everyState ? tasks.filter((row) => row.group === 'done') : [];
+  const shownRows = doneRows.length > EVERY_DONE_SHOWN ? tasks.filter((row) => row.group !== 'done' || doneRows.indexOf(row) < EVERY_DONE_SHOWN) : tasks;
+  const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + wordOf(x) + moreLabels(x, groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
     + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
+  // The project the board answered for, as builtMineWords names it (as typed, the Windows CLI may have narrowed it).
+  const answeredFor = typeof body.project === 'string' && body.project ? body.project : opts.project;
   const named = everyState ? '' : label + ' ';   // "9 tasks", not "9 every tasks"
   // kosmos#11664: and the footer counts each group, so it can be checked against the rows.
   const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
@@ -376,8 +384,12 @@ function acrossLines(body, flag, opts = {}) {
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
         : 'No ' + named + 'tasks of yours in ' + one(opts.project) + '.'
           // The command names the project the board answered for (as typed, the Windows CLI may have narrowed it).
-          + (everyState ? '' : builtMineWords(body, label, typeof body.project === 'string' && body.project ? body.project : opts.project)))   // kosmos#8867
+          + (everyState ? '' : builtMineWords(body, label, answeredFor)))   // kosmos#8867
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
+  }
+  if (shownRows.length < n) {
+    lines.push('Showing the first ' + EVERY_DONE_SHOWN + ' of ' + doneRows.length + ' done tasks. All of one project\'s: kosmos task list '
+      + (every ? '<project-id>' : one(answeredFor)) + ' --state done');
   }
   /* kosmos#11664 (feedback: a one-state footer was read as a total): a list of one state says which states it leaves
      out, and the form that reads them all, so its count is never taken for every task. */
@@ -386,7 +398,7 @@ function acrossLines(body, flag, opts = {}) {
     const out = EVERY_GROUPS.filter((g) => g !== kept).map((g) => (g === 'done' ? 'finished' : g));
     // One project's own list (not --mine) already reads every state with --all; the across forms take --state every.
     const form = every ? (opts.every === true ? '--every-project' : mine ? '--mine' : '--all') + ' --state every'
-      : one(opts.project) + (mine ? ' --mine --state every' : ' --all');
+      : one(answeredFor) + (mine ? ' --mine --state every' : ' --all');
     lines.push(out[0][0].toUpperCase() + out[0].slice(1) + ', ' + out[1] + ' and ' + out[2] + ' tasks are not on this list: kosmos task list ' + form);
   }
   /* kosmos#7151: the tasks the board offers for retiring (leftUnder), with the rule, once. Nothing is retired for you. */
