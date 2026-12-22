@@ -19,6 +19,8 @@ object Talk {
     const val READ_MAX = 600
     /** Times in a row the microphone may end by itself with nothing heard before Talk ends (a phone left on a table). */
     const val QUIET_RESTARTS = 6
+    /** Listening this long with nothing said ends Talk too: Android 13's one session across pauses may never end by itself. */
+    const val QUIET_END_MS = 60_000L
 
     sealed class Phase {
         object Off : Phase()
@@ -162,9 +164,11 @@ object Talk {
      * Why Talk cannot start, in words; null when it can. Talk is on-device only (kosmos#11642): a phone with no on-device
      * recognition for its language is refused, never sent to a server.
      */
-    fun refusal(allowed: Boolean, recognizer: Boolean, onDevice: Boolean, voice: Boolean): String? = when {
-        !allowed -> "Talk needs the microphone. Allow it for Kosmos in Settings."
+    fun refusal(allowed: Boolean, recognizer: Boolean, onDevice: Boolean, voice: Boolean, newEnough: Boolean = true): String? = when {
+        // What the phone cannot do comes first: no microphone question for a phone that could never do Talk (review 3).
         !recognizer -> "Talk is not available on this phone."
+        !newEnough -> "Talk needs Android 12 or newer, for speech recognition on the phone itself."
+        !allowed -> "Talk needs the microphone. Allow it for Kosmos in Settings."
         !onDevice -> "Talk needs speech recognition on this phone itself, which it does not have for this language."
         !voice -> "Talk needs a voice on this phone to read replies aloud, and it has none for this language."
         else -> null
