@@ -81,11 +81,10 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   const stat = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
   const claude = { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 's1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl', 'stray/x.json'] };
   const codex = { name: 'sessions/x/codex', path: '/r/b', only: ['2026/12/01/rollout-1.jsonl', '2026/12/02/rollout-2.jsonl'] };
-  // Cap 30: memory (3), then s1 by its newest file (900), 45 more makes 48: over, skipped WHOLE (file by file, its 5-byte
-  // transcript would have been kept without the subagent file); rollout-2 (600) 13, s2 (500) 33: over; rollout-1 (400)
-  // 23; stray (50) 25.
+  // Cap 30: memory (3), then s1 by its newest file (900): 45 more would make 48, over, so its transcript alone (5) is
+  // kept, 8; rollout-2 (600) 18; s2 (500, 20) 38: over; rollout-1 (400) 28; stray (50) 30.
   assert.deepEqual(hs.trimSessions([claude, codex], 30, { stat }), [
-    { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 'stray/x.json'] },
+    { name: 'sessions/x/claude', path: '/r/a', only: ['memory/notes.md', 's1.jsonl', 'stray/x.json'] },
     { name: 'sessions/x/codex', path: '/r/b', only: ['2026/12/01/rollout-1.jsonl', '2026/12/02/rollout-2.jsonl'] },
   ]);
   // Room for s1: its transcript and subagent file come together, ahead of the newer-by-transcript s2.
@@ -102,10 +101,20 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   delete st9['a/s1.jsonl'];
   const stat9 = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st9[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
   assert.deepEqual(hs.trimSessions([gone], 25, { stat: stat9 })[0].only, ['s1/subagents/agent-1.jsonl', 's2.jsonl']);
-  // review 1: an over-cap newest SESSION is skipped while a smaller one fits, so a hand-over never grows by a whole
-  // session over the cap.
+  // review 1 and 3: a session over the room left is never kept whole over the cap; its transcript alone (5) is, then s2
+  // (20) makes 25.
   assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] }], 25, { stat })[0].only,
-    ['s2.jsonl']);
+    ['s1.jsonl', 's2.jsonl']);
+  // Never a subagent file without its transcript: file by file (main before #8738), the new 5-byte subagent file and u
+  // would be kept and the 30-byte transcript dropped. Here t (35) and its transcript (30) are both over 20: t is skipped.
+  const stf = { 'f/t.jsonl': [30, 100], 'f/t/subagents/a.jsonl': [5, 900], 'f/u.jsonl': [10, 500] };
+  const statf = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stf[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/f', only: ['t.jsonl', 't/subagents/a.jsonl', 'u.jsonl'] }], 20, { stat: statf })[0].only, ['u.jsonl']);
+  // A memory note over the whole cap is skipped when anything else fits, and kept alone when nothing does.
+  const stm = { 'm/memory/big.md': [50, 1], 'm/x.jsonl': [10, 500] };
+  const statm = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stm[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/m', only: ['memory/big.md', 'x.jsonl'] }], 20, { stat: statm })[0].only, ['x.jsonl']);
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/m', only: ['memory/big.md'] }], 20, { stat: statm })[0].only, ['memory/big.md']);
   // Nothing fits: ONE file, as before the grouping: the newest session's own transcript, not its subagent file.
   assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl'] }], 4, { stat })[0].only,
     ['s1.jsonl']);
@@ -116,7 +125,8 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   const stk = { 'k/w/s1/chat_history.jsonl': [5, 100], 'k/w/s1/summary.json': [1, 950], 'k/w/s1/events.jsonl': [20, 120], 'k/w/s2/chat_history.jsonl': [8, 500] };
   const statk = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stk[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
   const grok = { name: 'sessions/x/grok', path: '/r/k', only: ['w/s1/chat_history.jsonl', 'w/s1/events.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl'] };
-  assert.deepEqual(hs.trimSessions([grok], 20, { stat: statk })[0].only, ['w/s2/chat_history.jsonl'], 's1 (26 together) skipped whole, not its newest 1-byte summary alone');
+  // s1 (26 together) is over 20: its chat_history alone (5) is kept, never its newest 1-byte summary alone; s2 (8) 13.
+  assert.deepEqual(hs.trimSessions([grok], 20, { stat: statk })[0].only, ['w/s1/chat_history.jsonl', 'w/s2/chat_history.jsonl']);
   assert.deepEqual(hs.trimSessions([grok], 40, { stat: statk })[0].only, grok.only);
   // The same layout in a root that is not Grok's stands file by file.
   assert.deepEqual(hs.trimSessions([Object.assign({}, grok, { name: 'sessions/x/codex' })], 20, { stat: statk })[0].only, ['w/s1/chat_history.jsonl', 'w/s1/summary.json', 'w/s2/chat_history.jsonl']);
