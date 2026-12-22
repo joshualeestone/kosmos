@@ -8982,6 +8982,7 @@ html.has-hf .hfbtn { display: grid; }
 .hfbar { display: flex; align-items: center; gap: 12px; padding: 6px 4px; font-size: 13px; color: var(--k-ink-2); }
 .hfbar[hidden] { display: none; }
 .hfbar .hfline { flex: 1 1 auto; min-width: 0; }
+.hfbar button { white-space: nowrap; }   /* kosmos#11727: "How is it going?" on one line at a phone's width (design shots) */
 @media (pointer: coarse) {   /* Baron's design review: a finger's 44px on Talk's button and the bar's Cancel, Send and End */
   .hfbtn { width: 44px; height: 44px; }
   .hfbar button { min-height: 44px; min-width: 44px; }

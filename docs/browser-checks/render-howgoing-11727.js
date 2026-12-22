@@ -123,10 +123,14 @@ const working = (page, on) => page.evaluate((w) => {
     chk(s.shown && s.inBar && s.beforeEnd, 'G1 the agent working: the button shows in Talk\u2019s bar, before End', JSON.stringify(s));
 
     const base = s.nonGet;
+    // Review 4: held, so the mic is seen closed BEFORE the answer (hfSpeak would close it anyway once it lands).
+    await page.evaluate(() => { window.__hold = new Promise((r) => { window.__release = r; }); });
     await page.click('#d-hfprog');
+    const asking = await state(page);
+    await page.evaluate(() => { window.__release(); window.__hold = null; });
     await page.waitForTimeout(150);
     s = await state(page);
-    chk(!s.listening && s.phase === 'reading' && s.progCalls.length === 1 && s.progCalls[0].url.endsWith('/api/agent/april/progress')
+    chk(asking.phase === 'progress' && !asking.listening && /^Asking how April is doing/.test(asking.line) && !s.listening && s.phase === 'reading' && s.progCalls.length === 1 && s.progCalls[0].url.endsWith('/api/agent/april/progress')
       && s.nonGet === base && s.posts === 0 && s.spoken.join(' ') === SENTENCE && s.line === 'Reading how April is doing',
     'G2 a press closes the mic, reads the route once with a GET, sends nothing else, and speaks its sentence (the bar says what is read)', JSON.stringify(s));
 
@@ -188,6 +192,7 @@ const working = (page, on) => page.evaluate((w) => {
     await page.evaluate(() => window.__endReading());
     await page.waitForTimeout(100);
     await tick(9000);
+    await page.waitForTimeout(2800);   // review 4: a send waits up to 2.5 s for the recognizer's stop
     s = await state(page);
     const p8 = await posts();
     chk(g8read.spoken.join(' ') === SENTENCE && s.phase === 'typing' && p8 === 0 && (await page.evaluate(() => document.getElementById('d-say').value)) === 'my own words',
@@ -207,6 +212,7 @@ const working = (page, on) => page.evaluate((w) => {
     await page.evaluate(() => { DM_CHOICES = null; hfFollow(); window.__release(); });
     await page.waitForTimeout(150);
     await tick(9000);
+    await page.waitForTimeout(2800);
     s = await state(page);
     const p9 = await posts();
     chk(g9ask.phase === 'ask' && p9 === 0 && s.phase === 'typing' && !s.spoken.includes(SENTENCE),
