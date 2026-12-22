@@ -332,13 +332,9 @@ function moreLabels(x, shown) {
   const more = labels.filter((w, i) => EVERY_GROUPS.includes(w) && w !== shown && labels.indexOf(w) === i);
   return more.length ? ', ' + more.join(', ') : '';
 }
-/* kosmos#11743 (feedback: most rows read "built, held" and one read "held, built"): a row's state words, the one it is
-   listed under and moreLabels' others, in one fixed order whatever the group, the order the help lists the states in
-   (EVERY_GROUPS), so text filtered for "built, held" finds every row that carries both. A task on hold that is built is
-   listed under held and a built task in a paused project under built; both now read "built, held". A word that is not
-   a state (--blocked's "blocked", or "?" for a group this printer does not know) stays first. So on --state every a
-   row's first word is no longer always the group the footer counts it under: a held and built row reads "built, held". `group`: the one the row is
-   listed under, which moreLabels leaves out as it did before (on --blocked, held). */
+/* kosmos#11743: a row's state words (the one it is listed under, then moreLabels' others) in one fixed order, the
+   order the help lists the states in (EVERY_GROUPS), so a task both built and held reads "built, held" whichever group
+   it is under. A word that is not a state ("blocked", "?") goes first. `group` is passed to moreLabels as before. */
 function rowStateWords(x, shown, group) {
   const more = moreLabels(x, group);
   const words = [shown].concat(more ? more.slice(2).split(', ') : []);

@@ -34,7 +34,7 @@ test('a task both held and built reads "built, held" under either group, with it
   }
 });
 
-test('a one-state list prints its own word first and the rest in the fixed order, whatever order they were sent in', () => {
+test('a one-state list prints its words in the fixed order, whatever order they were sent in', () => {
   for (const labels of [['held', 'built'], ['built', 'held']]) {
     assert.equal(words(oneState('built', { labels })), 'built, held', labels.join(','));
     // --blocked lists the held group; its own word is not a state name, so it stays first on every row.
