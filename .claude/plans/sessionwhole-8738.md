@@ -12,7 +12,10 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
   `<session>.jsonl` when that transcript is in the root's `only` list (the Claude layout, backupsessions
   `claudeOwned`). A group is kept or dropped whole, ordered by its newest file. Memory notes still come first.
   Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a folder with no
-  listed transcript) stands alone, as before. The first unit is still kept even alone over the cap.
+  listed transcript) stands alone, as before. A session is anchored only by a transcript that is still readable.
+  A unit over the room left is skipped while a smaller one fits; when nothing fits, ONE file is kept, as before:
+  the first unit's own transcript if it is a session, else its newest file (review 1: a whole session kept over
+  the cap could have pushed a hand-over to its final "too large").
 - Test `kosmos#8738: a Claude session is kept or dropped whole` in `engine/handoversend-8710.test.js`: a session
   whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
   are not grouped; a folder whose transcript is not listed stands alone; the first session over the cap is kept

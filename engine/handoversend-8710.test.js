@@ -90,12 +90,27 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   ]);
   // Room for s1: its transcript and subagent file come together, ahead of the newer-by-transcript s2.
   assert.deepEqual(hs.trimSessions([claude], 50, { stat })[0].only, ['memory/notes.md', 's1.jsonl', 's1/subagents/agent-1.jsonl', 'stray/x.json']);
-  // A session folder whose transcript is not listed is not a session: its files stand alone.
+  // A session folder whose transcript is not listed is not a session: its files stand alone, and the too-big newest
+  // one is skipped for the one that fits.
   const orphan = { name: 'sessions/x/claude', path: '/r/a', only: ['s1/subagents/agent-1.jsonl', 's2.jsonl'] };
-  assert.deepEqual(hs.trimSessions([orphan], 25, { stat })[0].only, ['s1/subagents/agent-1.jsonl'], 'the newest file alone, kept even over the cap');
-  // The first session is kept even alone over the cap, whole.
-  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl'] }], 10, { stat })[0].only,
-    ['s1.jsonl', 's1/subagents/agent-1.jsonl']);
+  assert.deepEqual(hs.trimSessions([orphan], 25, { stat })[0].only, ['s2.jsonl'], 'the over-cap newest file skipped for one that fits');
+  // A listed transcript that is gone anchors nothing: the folder's files stand alone, never a fragment kept as a session.
+  const gone = { name: 'sessions/x/claude', path: '/r/a', only: ['s9.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] };
+  const st9 = Object.assign({}, st, { 'a/s1/subagents/agent-1.jsonl': [10, 900] });
+  const stat9 = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st9[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  assert.deepEqual(hs.trimSessions([gone], 12, { stat: stat9 })[0].only, ['s1/subagents/agent-1.jsonl']);
+  // review 1: an over-cap newest SESSION is skipped while a smaller one fits, so a hand-over never grows by a whole
+  // session over the cap.
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] }], 25, { stat })[0].only,
+    ['s2.jsonl']);
+  // Nothing fits: ONE file, as before the grouping: the newest session's own transcript, not its subagent file.
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl'] }], 4, { stat })[0].only,
+    ['s1.jsonl']);
+  // Gemini keeps session-*.jsonl at the top with no session folders: each stands alone.
+  const stg = { 'g/session-1.jsonl': [10, 100], 'g/session-2.jsonl': [10, 200] };
+  const statg = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = stg[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
+  assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/gemini', path: '/r/g', only: ['session-1.jsonl', 'session-2.jsonl'] }], 15, { stat: statg })[0].only,
+    ['session-2.jsonl']);
 });
 
 test('only a send part in packing with a key is packed', () => {
