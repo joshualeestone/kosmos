@@ -911,6 +911,15 @@ enum Board {
         }
         return "newest rows, height as last recorded (oldest first): " + each.joined(separator: ", ")
     }
+    // kosmos#9002 (Josh's Duo, 12-21 18:02): where the chat's column went when its list is short. The column's height, the
+    // window and its safe area, whether two panes show, and the column split into what is above the list, the list and
+    // the box's strip below it. A record, which decides nothing; a number that is not finite reads "?".
+    static func columnLine(column: Double, window: (w: Double, h: Double), safe: (top: Double, bottom: Double), twoPanes: Bool,
+                           above: Double, list: Double, strip: Double) -> String {
+        func n(_ v: Double) -> String { v.isFinite ? String(Int(max(-1e15, min(1e15, v)).rounded())) : "?" }
+        return "column \(n(column)) in window \(n(window.w))x\(n(window.h)), safe area \(n(safe.top))/\(n(safe.bottom)), two panes \(twoPanes): "
+            + "above the list \(n(above)), list \(n(list)), box strip \(n(strip))"
+    }
     // The ids newestHeights reads: the last three message rows, day lines left out.
     static func newestRowIds(_ items: [ChatItem], count: Int = 3) -> [String] {
         Array(items.filter { if case .row = $0.kind { return true } else { return false } }.suffix(count).map(\.id))
