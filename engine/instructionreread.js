@@ -1176,9 +1176,8 @@ function rideNote(o, session, now = Date.now()) {
   } catch { return null; }
 }
 
-/* kosmos#11717: after the line carrying rideNote's note was typed (or not), with its delivery verdict. A PLACED one ends
-   the debt it named and records no turn of Kosmos's own (recordSent): the turn belongs to the line it rode on. Anything
-   else keeps the debt for the next line or the pass. Returns whether it ended the debt. Never throws. */
+/* kosmos#11717: after the line carrying rideNote's note was typed (or not), with its delivery verdict. Records no turn of
+   Kosmos's own (recordSent): the turn belongs to the line it rode on. Returns whether it ended the debt. Never throws. */
 function rideTold(o, ride, v) {
   if (!ride || typeof ride.session !== 'string' || !ride.session) return false;
   const s = ride.session;
@@ -1310,6 +1309,7 @@ async function passOnce(o) {
       }
       else {
         end(session, 'sent');
+        // n 1 is safe here only because this pass holds its marks until its write; rideTold writes debt.n + 1 instead.
         if (off.length) keep[session] = { at: debt.at, last: debt.last, n: 1, sections: off };
         if (typeof o.recordSent === 'function') { try { o.recordSent(session, sentAt); } catch { /* only the turn's label is lost */ } }
         noticeLanded(o, session, debt, on, c, v);
