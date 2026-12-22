@@ -15,7 +15,7 @@ tests the same thing stranded Compose's main dispatcher (#11726, fixed on the te
 
 The card's suggestion: every `SignInHttp` call is a `suspend fun`, and `request` does its I/O on `Dispatchers.IO` with
 a watcher coroutine (started UNDISPATCHED, so it is in place before anything is sent) that disconnects the connection
-when the call is cancelled. The blocked connect, write or read then fails at once. `guarded` lets a
+when the call is cancelled. A blocked write or read then fails at once (a connect does not; see below). `guarded` lets a
 `CancellationException` through, and checks `ensureActive()` before mapping an I/O error to an answer, so a cancelled
 call ends in the cancellation, never in "no answer" (-1) on a screen that has gone.
 
@@ -27,6 +27,18 @@ Rejected:
 
 The screen's callers (`NativeSignInScreen`) are unchanged: they already call from a coroutine inside
 `withContext(Dispatchers.IO)`, which is now redundant but harmless.
+
+## What it covers, and what it does not
+
+- A cancel while the call waits for the answer, or while it writes the body: the disconnect closes the socket and the
+  blocked read or write fails at once.
+- Not a cancel during the connect itself (or the DNS lookup before it). `disconnect()` has no socket to close yet, on the
+  JVM's HttpURLConnection and on Android's OkHttp-backed one, so that call still runs to its 15 s connect timeout. It
+  then ends in the cancellation, never an answer (`withContext` and `ensureActive()` see to that); only the promptness
+  is lost, on the slowest networks.
+- The test runs under Robolectric, which uses the JVM's HttpURLConnection, not Android's. On a phone,
+  `HttpURLConnection.disconnect()` is OkHttp's, which cancels the call; that is read from its behaviour, not measured on
+  a device here.
 
 ## Weakest premise
 
