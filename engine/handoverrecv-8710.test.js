@@ -1101,7 +1101,6 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     v.body = bf.sealManifest(kp.pk, c.sender.privateKey, ctx, m);
     c.rec.manifest = Object.assign({}, c.rec.manifest, { sha256: sha256b(v.body), size: v.body.length });
   };
-  // Another hand-over's prefix of the same length ('z' is no hex digit, so never this id), so the rest is a plain name.
   // The object the restore fetches LAST: the last chunk of the last file. A key outside the hand-over reaches a read
   // request only inside a batch built for another chunk (the read links refuse it alone), so a good chunk must come
   // first for that check to be able to fail.
@@ -1111,12 +1110,18 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     assert.ok(f, 'the pack holds a chunked file');
     return f.chunks[f.chunks.length - 1];
   };
+  // Another hand-over's prefix of the same length ('z' is no hex digit, so never this id), so the rest is a plain name.
   const other = (c) => c.prefix.replace(c.rec.id, 'h' + 'z'.repeat(c.rec.id.length - 1)) + 'c1';
   const cases = [
     ['a file names a chunk the pack does not hold', (m) => {
       const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length);
       assert.ok(f, 'the pack holds a chunked file to spoil');
       f.chunks = f.chunks.concat('c-not-held');
+    }, /names parts it does not hold/, null],
+    // A chunk entry that is not text: only the type half of the coverage rule catches it.
+    ['a file names a chunk that is not a name', (m) => {
+      const f = m.files.find((x) => x && Array.isArray(x.chunks) && x.chunks.length);
+      f.chunks = f.chunks.concat(7);
     }, /names parts it does not hold/, null],
     // One variant per half of the rule, each passing the other halves. Under another hand-over: only startsWith catches
     // it.
@@ -1153,8 +1158,9 @@ test('kosmos#8738: a validly signed pack whose manifest leaves a chunk uncovered
     assert.match(r.because || '', why, label);
     // Only the manifest was read: the refusal comes before any chunk is fetched.
     assert.deepEqual(b.gets.slice(gets), [c.rec.manifest.key], label + ': nothing but the manifest fetched');
-    // The store would never serve it anyway (the read links refuse such a key before any GET), so the check is on what
-    // this computer asks Kosmos+ to sign: no read request names it.
+    // A backstop behind the two checks above (with the rule gone they fail first): the store would never serve it anyway
+    // (the read links refuse such a key before any GET), so this checks what this computer asks Kosmos+ to sign: no read
+    // request names it. It also fails on its own when the rule is gone and the two checks above are taken out.
     if (outside) assert.equal(c.calls.some(([x, body]) => x === hr.READ_ROUTE && body && Array.isArray(body.keys) && body.keys.includes(outside(c))), false, label + ': the outside object is never asked for');
     assert.equal(c.calls.filter(([x, body]) => x === hr.DONE_ROUTE && body.ok === false).length, 1, label + ': ended as failed');
     assert.equal(worlds.readRegistry(base).worlds.some((x) => /^Handed over/.test(x.name) && !x.hiddenAt), false, label + ': no Kosmos on the list');
