@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,6 +110,26 @@ class ChatRotateFollowTest {
             rule.onAllNodesWithText("Note 40.", substring = true).fetchSemanticsNodes().isEmpty())
         turnTo(DpSize(300.dp, 380.dp))
         newestWhollyShown()
+    }
+
+    /** A reader a few messages up in landscape is not at the end, though the taller portrait list, before the bubbles
+     *  rewrap a frame later, shows the second newest: they stay where they were. Failed before a resize frame kept the
+     *  reading from before it (the second frame followed them). */
+    @Test fun aReaderAFewMessagesUpIsNotMovedByARotation() {
+        show((10..40).map { said(it) })
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(25)
+        rule.waitForIdle()
+        val before = topShown()
+        turnTo(DpSize(380.dp, 880.dp))
+        assertEquals("the reader stays where they were", before, topShown())
+    }
+
+    private fun topShown(): String {
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+        val top = rule.onAllNodesWithText("Note ", substring = true).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom > list.top && it.boundsInRoot.top < list.bottom }
+            .minBy { it.boundsInRoot.top }
+        return top.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("").substringBefore(". ") + "."
     }
 
     /** A reader part way up is left where they are: only a reader at the newest message is followed. */

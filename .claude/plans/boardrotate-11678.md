@@ -45,6 +45,11 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   a long newest message unfollowed. ChatRotateFollowTest pins this edge (its control, the width watch removed, left
   that reader where they were). Not pinned by a test: a first layout that comes after the screen width already
   changed; the first reading of each width is skipped (the != 0 guards), reasoned from the code.
+- **A resize keeps the reading from before it.** A rotation's two sizes (the list's, then the screen width a frame
+  later) gave a reader a few messages up a first frame where the taller list, its bubbles not yet rewrapped, showed the
+  second newest, so the second frame followed them. Measured: positions 25 and 26 of the test's conversation moved
+  before; a resize frame that does not follow now keeps the earlier reading, and ChatRotateFollowTest pins position 25.
+  The same rule lets the next resize frame try again after a drag refused a follow.
 - **Seen on the emulator (debug build, ChatFixtureActivity):** a long-press menu open on a message that stays on screen
   moves with its bubble through a rotation (landscape to portrait, the menu's left edge on the bubble's); one whose
   message leaves the screen closes, as the menu is built to. A reader at the newest message stays there.
