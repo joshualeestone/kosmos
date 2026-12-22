@@ -296,6 +296,9 @@ final class DesignShotsUITests: XCTestCase {
                               "KOSMOS_SAMPLE_SHEET": "1"], dark: dark, room: true)
             let pin = app.buttons["Pin to the top"]
             XCTAssertTrue(pin.waitForExistence(timeout: 30), "the sheet did not open with Pin to the top")
+            // kosmos#11700 probe: which rows the sheet offers, and the posts on screen, so a red names the post it opened on.
+            print("UI-NOTE sheet rows: " + app.buttons.allElementsBoundByIndex.map { $0.label }.filter { !$0.isEmpty }.joined(separator: " | "))
+            print("UI-NOTE sheet texts: " + app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.label }.joined(separator: " | "))
             // The sheet's last row: Delete on the person's own post, Block on another's. Whichever this post has must be
             // tappable, which it is not when the sheet's height leaves out a row (smallHeight).
             let delete = app.buttons["Delete message"]
