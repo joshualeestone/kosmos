@@ -124,6 +124,10 @@ import UIKit
             // typing while waiting is left alone.
             let now = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !now.isEmpty && now == lastSent { phase = .notSent }
+        case .askingProgress, .reading:
+            // Review 6: the same failure during the ask or its reading is remembered now, so a later edit cannot hide it.
+            guard phase == .askingProgress || progressReading || progressNote != nil else { break }
+            if Talk.progressReturn(afterProgress, box: text, lastSent: lastSent) == .notSent { afterProgress = .notSent }
         default: break
         }
     }
@@ -171,7 +175,7 @@ import UIKit
             asked.insert(id); read.insert(id); waitingOn = id
             // kosmos#11730: never back to the ask itself; review 2: a send that failed during the ask comes back Not sent.
             beforeAsk = Talk.beforeAsk(phase, afterProgress: Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent))
-            if phase == .askingProgress && beforeAsk != .notSent { startBox = box(); heardAt = nil }   // review 4 and 5: typing during the ask is not a turn
+            if phase == .askingProgress && beforeAsk == .listening { startBox = box(); heardAt = nil }   // review 4 to 6: typing during the ask is not a turn
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -360,8 +364,8 @@ import UIKit
             phase = Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent)
             // Review 4: nothing had been said when it was asked (the button needs that), so a fresh turn loses nothing,
             // and words typed during the ask or its reading wait for the person instead of counting down.
-            // Review 5: never on Not sent, where Cancel puts the box back to startBox (the words before the failed send).
-            if phase != .notSent { startBox = box(); heardAt = nil }
+            // Review 5 and 6: a fresh turn only when listening; waiting and Not sent keep startBox for Cancel.
+            if phase == .listening { startBox = box(); heardAt = nil }   // review 6: listening only; Cancel keeps a typed draft
             rowsChanged(rows)
             if phase == .listening { listen(rebase: false) }
             return
