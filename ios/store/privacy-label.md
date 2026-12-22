@@ -76,11 +76,12 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   phone can turn speech into words on the phone itself (`Talk.swift` refuses to start otherwise). Plain dictation
   uses Apple's speech recognition, which can be Apple's servers when the phone has no on-device model; that is
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
-  to the person's own Mac, end to end encrypted, like any other. No audio leaves the phone for us.
+  where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 7). Neither sends
+  audio to us.
 - **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): not collected by us; GIPHY receives them (UNSURE 6).**
   The phone sends the words to the person's computer (their own Mac, or the Kosmos Cloud computer we host for them),
   which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G
-  (kosmos-relay `coordinator/src/gifs.rs`). The coordinator logs and stores no search words (its header says so, and
+  (kosmos-relay `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so, and
   its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with no
   id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
   (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
@@ -141,6 +142,15 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    is public. If he declares it, four places change together: "The short answer", "Data types to declare" (as the one
    row that is not linked, so the "linked: yes" line above that table needs an exception), this item, and
    `PrivacyInfo.xcprivacy` (the manifest test compares it with the table).
+   Weakest point of "not linked": right after the search, the person's computer fetches the chosen picture from
+   GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time
+   to the search. "Not linked" assumes GIPHY does not match the two, which our code cannot show. If Josh wants the
+   cautious answer, it is Search History, linked.
+7. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1).** This label is written for a person whose
+   messages go to their own Mac. A Kosmos Cloud person's messages, files and recordings go to a computer we host,
+   which keeps them for as long as the conversation exists, and the Google Play packet declares those rows as
+   collected and not ephemeral (`docs/play-listing.md`, the paragraph after the sharing table). This label declares
+   neither. Josh's call whether the App Store answers follow the Play packet; it changes the public label, not code.
 
 ## What is not on this label: the computer's own reports (Josh, 09-14)
 
