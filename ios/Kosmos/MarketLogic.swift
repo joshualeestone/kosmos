@@ -304,8 +304,8 @@ enum Market {
         return ".!?".contains(last) ? t : t + "."
     }
 
-    /// kosmos#11589: a single agent as the Single agents side lists it: its line as a sentence. The Teams side keeps
-    /// the catalogue's own words, so this is a copy, not a change to the item.
+    /// kosmos#11589: a single agent as a list of single agents shows it (its category, Discover's Single agents
+    /// shelf): its line as a sentence. A copy, not a change to the item the catalogue read gave.
     static func sentenced(_ t: Item) -> Item {
         Item(key: t.key, label: t.label, blurb: roleBlurb(t.blurb), kind: t.kind, teamKind: t.teamKind, group: t.group, look: t.look,
              count: t.count, rank: t.rank, featured: t.featured, planned: t.planned, caution: t.caution, plus: t.plus)
@@ -348,7 +348,7 @@ enum Market {
         for sh in layout.shelves {
             let list: [Item]
             switch sh.kind {
-            case "modules": list = singles + roles
+            case "modules": list = singles.map(sentenced) + roles   // kosmos#11589: sentences, as in their categories
             case "top": list = teams.filter { $0.group == sh.group }.sorted(by: ordered)
             default:
                 let picked = sh.keys.compactMap { byKey[$0] }

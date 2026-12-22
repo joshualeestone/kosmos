@@ -14,20 +14,21 @@ real catalogue does not have.
 ## The change
 
 - Computer, `web/index.html`:
-  - `marketSingles` sends the catalogue agents' lines through `marketSentence`, on a copy, so the Teams side's shelves
-    keep the catalogue's words;
+  - `marketSingles` sends the catalogue agents' lines through `marketSentence`, on a copy, and so does
+    `marketShelfTeams` for Discover's Single agents shelf; the team shelves keep the catalogue's words;
   - `openMarketTeam` says a single agent's line as a sentence on its page; a team's page is unchanged.
 - iPhone, `ios/Kosmos/MarketLogic.swift`:
-  - `sentenced(_:)` copies an item with its line as a sentence; `singleSections` lists the single agents through it;
+  - `sentenced(_:)` copies an item with its line as a sentence; `singleSections` and `discover`'s Single agents shelf list the single agents through it;
   - `pageLine(_:)` is the line on an agent's page: a sentence for a single agent or a role, a team's as written.
     `MarketAgentView` shows it, so a single agent opened from a Discover shelf reads the same as from its category.
 - Checks:
   - `render-marketplace-10403.js`: the fixture's catalogue agent line loses its full stop, as the real catalogue's
     has none; the category check now proves both halves of the row; a new check reads the single agent's page.
-  - `ios/LogicTests/market`: a single agent's line in a category, under Other, and on its page; the Teams side keeps
-    the catalogue's words; a team's page line is as written.
+  - `render-marketplace-10403.js` also reads Discover's Single agents shelf: every line a sentence.
+  - `ios/LogicTests/market`: a single agent's line in a category, under Other, on the Discover shelf and on its page;
+    a team's page line is as written.
 
-Control: the new desktop check against origin/main's page fails exactly the four #11589 checks (both engines).
+Control: the new desktop check against origin/main's page fails exactly the six #11589 checks (three on each engine).
 
 ## Rejected
 
@@ -35,8 +36,9 @@ Control: the new desktop check against origin/main's page fails exactly the four
   role's tile and its page disagreeing, and the page has written these lines as sentences since #11593.
 - Changing the catalogue's own text. The catalogue is a separate published repository with its own release, and its
   lines also feed the Teams side, where team lines are not written as sentences.
-- Changing the Teams side's shelves. Team lines there are written without a full stop, and a single agent on the
-  Discover shelf sits among them.
+- Changing the team shelves (Featured, the top shelves, the picked ones). They hold only teams, whose lines are written
+  without a full stop. Discover's Single agents shelf is different: it holds single agents and roles, so it is changed
+  with the categories (review round 1 found it still mixed).
 
 ## Weakest premise
 
