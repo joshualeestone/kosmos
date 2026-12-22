@@ -8963,6 +8963,10 @@ html.has-hf .hfbtn { display: grid; }
 .hfbar { display: flex; align-items: center; gap: 12px; padding: 6px 4px; font-size: 13px; color: var(--k-ink-2); }
 .hfbar[hidden] { display: none; }
 .hfbar .hfline { flex: 1 1 auto; min-width: 0; }
+@media (pointer: coarse) {   /* Baron's design review: a finger's 44px on Talk's button and the bar's Cancel, Send and End */
+  .hfbtn { width: 44px; height: 44px; }
+  .hfbar button { min-height: 44px; min-width: 44px; }
+}
 /* #4409 slice 2: the mic inside a dialog's text box: top right of a textarea (clear of its resize grip), centred in a
    one-line input. The wrapper takes the box's place in its row (a .frow is a flex row that sized the input itself), so
    no box changes size where the mic is not drawn; the box gets room on the right only where it is (html.has-voice). */
