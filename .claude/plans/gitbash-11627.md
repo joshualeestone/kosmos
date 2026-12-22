@@ -20,8 +20,9 @@ bare push to main from there went through. Not measured on a Windows machine; th
 - `engine/kosmos-irreversible-hold.js`: on win32 every folder a command moves to (the starting folder, each `cd`, and
   `git -C`) goes through `windowsFolder(here, to, gitBash, home)`, which uses `path.win32`. Under Git Bash `/x/...` is
   drive X and any other leading `/` is null. Under PowerShell a leading `/` or `\` is the root of the current folder's
-  drive (null when that is unknown). A network share (`\\server\share`, `//server/share`) is used as written. `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
-  `~\` are the home folder; `~user` and a `$` variable are null. Elsewhere the code is main's, with `path.posix`
+  drive or share (null when that is unknown). A network share (`\\server\share`, `//server/share`) is used as written. `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
+  `~\` are the home folder; `~user` and a variable (`$X`, `${X}`, `$(...)`) are null, while a `$` that is part of a name (`\\srv\c$`) is kept; the starting
+  folder is always taken as written. Elsewhere the code is main's, with `path.posix`
   named explicitly and the home folder injectable. `answer` passes `shell: 'powershell'` for the PowerShell tool.
 - `engine/irreversiblehold-gitbash-11627.test.js` (new): Windows cases for both shells with a fake git recording the
   folder it is asked about, network shares included, and a Mac control.

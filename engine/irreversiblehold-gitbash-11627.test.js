@@ -90,6 +90,23 @@ test('Windows: a network share is used as it is, as a starting folder or a cd, i
   assert.deepEqual(h.asked, ['\\\\srv\\share\\repo', '\\\\srv\\share\\repo', '\\\\srv\\share\\sub', 'C:\\Users\\x']);
 });
 
+test('Windows: a $ that is part of a name is not a variable; the starting folder is taken as written', () => {
+  const h = on('win32');
+  assert.equal(h.run('git push', '\\\\srv\\c$\\repo'), PUSH);              // an administrative share, as main held it
+  assert.equal(h.run('git -C C:/Users/Bob$/repo push', 'C:\\work'), PUSH);
+  assert.equal(h.run('git -C $HOME/x push', 'C:\\work'), null);             // a variable is not guessed at
+  assert.equal(h.run('git -C ${X}/y push', 'C:\\work'), null);
+  assert.deepEqual(h.asked, ['\\\\srv\\c$\\repo', 'C:\\Users\\Bob$\\repo']);
+});
+
+test('Windows PowerShell: a leading \\ on a network share is the share\'s root', () => {
+  const asked = [];
+  const deps = { platform: 'win32', homedir: () => 'C:\\Users\\x', exec: (cmd, args) => { asked.push(args[1]); return 'main\n'; } };
+  const ask = (command, cwd) => answer({ tool_name: 'PowerShell', tool_input: { command }, cwd }, deps);
+  assert.ok(ask('cd \\foo; git push', '\\\\srv\\share\\a'), 'not held on the share');
+  assert.deepEqual(asked, ['\\\\srv\\share\\foo']);
+});
+
 test('Windows: a drive-relative folder is known only on the drive we are on', () => {
   const h = on('win32');
   assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C:'s own current folder, which only the shell knows
@@ -98,7 +115,7 @@ test('Windows: a drive-relative folder is known only on the drive we are on', ()
   assert.equal(h.run('git push', '/tmp'), null);                     // a Git Bash mount as the starting folder
   assert.equal(h.run('cd ~other && git push', 'C:\\work'), null);   // another user's home is not guessed at
   assert.deepEqual(h.asked, []);
-  assert.equal(h.run('cd c:repo && git push', 'C:\\work'), PUSH);  // the drive we are on (drive letters ignore case)
+  assert.equal(h.run('cd c:repo && git push', 'C:\\work'), PUSH);  // the drive we are on (letters ignore case; Node keeps the c: it was given)
   assert.deepEqual(h.asked, ['c:\\work\\repo']);
 });
 
