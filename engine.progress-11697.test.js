@@ -169,3 +169,39 @@ test('spoken durations and tool words', () => {
   assert.equal(progress.toolWords('mcp__'), 'a tool');
   assert.equal(progress.toolWords('mcp__kosmos-browser__browser_take_screenshot'), 'the browser take screenshot tool', 'said aloud: no underscores');
 });
+
+test('sharedReader: asks together share one build, a fresh result is reused, an old one is built again', async () => {
+  let clock = 1000;
+  let release;
+  const build = () => new Promise((resolve) => { release = resolve; });
+  const reader = progress.sharedReader({ reuseMs: 3000, giveUpMs: 60000, now: () => clock });
+  const asks = [reader.read(build), reader.read(build), reader.read(build)];
+  await new Promise((r) => setImmediate(r));   // the build starts on the next turn
+  assert.equal(reader.builds(), 1, 'three asks while the build runs start one build');
+  release('rows-1');
+  assert.deepEqual(await Promise.all(asks), ['rows-1', 'rows-1', 'rows-1']);
+  clock += 3000;
+  assert.equal(await reader.read(build), 'rows-1', 'reused at the window\u2019s edge');
+  assert.equal(reader.builds(), 1);
+  clock += 1;
+  const later = reader.read(build);
+  assert.equal(reader.builds(), 2, 'past the window it builds again');
+  await new Promise((r) => setImmediate(r));
+  release('rows-2');
+  assert.equal(await later, 'rows-2');
+});
+
+test('sharedReader: a failed build is not kept, and a build that never answers is given up on', async () => {
+  let n = 0;
+  const flaky = async () => { n += 1; if (n === 1) throw new Error('no'); return 'ok'; };
+  const failing = progress.sharedReader({ reuseMs: 3000, giveUpMs: 60000 });
+  await assert.rejects(failing.read(flaky));
+  assert.equal(await failing.read(flaky), 'ok', 'the next read builds again');
+  assert.equal(failing.builds(), 2);
+  let calls = 0;
+  const once = () => { calls += 1; return calls === 1 ? new Promise(() => {}) : 'back'; };
+  const hanging = progress.sharedReader({ reuseMs: 3000, giveUpMs: 20 });
+  await assert.rejects(hanging.read(once), /did not answer/);
+  assert.equal(await hanging.read(once), 'back', 'after giving up, the next read starts afresh');
+  assert.equal(hanging.builds(), 2);
+});

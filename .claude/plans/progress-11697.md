@@ -8,8 +8,10 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
   board's card word). Agent token 403, cross-site 403, unreadable name 400, unknown or two matches 404, the status
   body not readable 500, and a name not found while the board could not read every pane line (counts.notRunning null,
   agents/list's `partial`) 500. The rows are those GET /api/agents/list reads: removed agents already left out, and
-  the setup guide left out. A body from the last 3 s is reused (PROGRESS_REUSE_MS) and asks that arrive together
-  share one build, so asking often adds at most one build every 3 s. Sends nothing to the agent. GET and HEAD.
+  the setup guide left out. A body from the last 3 s is reused and asks that arrive together share one build,
+  given up on after 15 s so one hang cannot hold every later ask (engine/progress.js `sharedReader`, unit-tested with
+  slow, failing and hanging builds), so asking often adds at most one build every 3 s. Not taken (iteration 7 NIT):
+  reusing the status route's own last body, which would tie this route to that one's internals. Sends nothing to the agent. GET and HEAD.
 - `engine/progress.js`: `sentenceFor(row, { now })`. The sentence starts from the board's word (`cardWord`, from
   engine/cardlabel.js `labelOf`). Every word but Working and Idle is said as "<name>'s card says <word>.", so a crash
   loop, stuck messages, a restart not back yet, a reconnect, a screen-read limit and every other special case are said

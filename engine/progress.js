@@ -9,8 +9,9 @@
  * state is said in that word, so this file keeps no second copy of the page's rules for them.
  *
  * Only two words get more, from fields on the same row:
- *   - Working: one long step (`oneStep`), else the reported tool as last seen (`because` "running <tool>", the hook's
- *     heartbeat), else the turn's timer from a scraped spinner line (`stateEvidence`); then background jobs.
+ *   - Working: a wait on background work it started (`stateBackgroundWait`), else one long step (`oneStep`), else
+ *     the reported tool as last seen (`because` "running <tool>", the hook's heartbeat), else the turn's timer from a
+ *     scraped spinner line (`stateEvidence`); then background jobs.
  *   - Idle: when it last worked (`lastWorked`), then background jobs.
  * No detail on a Windows row (`reachedByChannel`), and none from a held reading (`stateRead` or `screenRead`
  * 'remembered'). The spinner line's verb is never spoken.
@@ -36,7 +37,8 @@ const TOOL_WORDS = {
 };
 
 /* A tool as a noun phrase that reads after "running": a known tool by its plain meaning, a full MCP id
-   (mcp__<server>__<tool>) by its own last part with spaces for _ and -, and any other name as "a tool". */
+   (mcp__<server>__<tool>) by its own last part with spaces for _ and -, and any other name as "a tool". A full MCP id
+   comes only from a reported tool: oneStep keeps the last part alone, which reads as "a tool". */
 function toolWords(name) {
   if (typeof name !== 'string' || !name) return 'a tool';
   if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, name)) return TOOL_WORDS[name];
@@ -161,4 +163,31 @@ function cardFor(rows, name) {
   return found.length === 1 ? found[0] : null;
 }
 
-module.exports = { sentenceFor, cardFor, cardsFor, spokenDuration, turnMsOf, toolWords, reportedTool };
+/**
+ * A reader that shares one build: `read(build)` answers the last result while it is under `reuseMs` old, else starts
+ * `build()` (an async function, passed on each read: the caller's may be declared per request) unless one is already in flight, and every caller waits on that one. A build that
+ * fails is not kept, and one that has not answered after `giveUpMs` is given up on (its callers get an error and the
+ * next read starts afresh), so one hang cannot hold every later read. `builds()` counts builds started.
+ */
+function sharedReader({ reuseMs, giveUpMs, now = () => Date.now() }) {
+  let kept = null;
+  let keptAt = 0;
+  let pending = null;
+  let started = 0;
+  async function read(build) {
+    if (kept && now() - keptAt <= reuseMs) return kept;
+    if (!pending) {
+      started += 1;
+      let timer = null;
+      const gaveUp = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the build did not answer')), giveUpMs); });
+      const mine = Promise.race([Promise.resolve().then(build), gaveUp])
+        .then((value) => { kept = value; keptAt = now(); return value; })
+        .finally(() => { clearTimeout(timer); if (pending === mine) pending = null; });
+      pending = mine;
+    }
+    return pending;
+  }
+  return { read, builds: () => started, reset: () => { kept = null; keptAt = 0; pending = null; } };
+}
+
+module.exports = { sentenceFor, wordOf, sharedReader, cardFor, cardsFor, spokenDuration, turnMsOf, toolWords, reportedTool };
