@@ -24,6 +24,13 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   in place they would stay in the old look. So a light/dark switch still makes the activity again, and the page goes
   back to its first page as before. That half of the card stays open, said on the card.
 - fontScale, density and locale are left to recreation as well: SweepDots reads fontScale when made.
+- **The debug fixtures in the app's theme handle the same changes** (Agents, AgentsHost, Chat, Rooms fixtures), so a
+  rotation checked through them is a rotation as the app takes it. The recreation path (kosmos#10334's restore) is now
+  reached by a light/dark switch, in the app and in the fixtures, so earlier rotation evidence taken through the
+  fixtures stands for that path. ActivityConfigTest pins MainActivity and the four fixtures.
+- **Comments and the README that named a rotation as a recreation now name a light/dark switch**, or say a recreation,
+  since a rotation no longer makes the activity again. Comments that say a rotation keeps something are left: that is
+  still what happens.
 
 ## Weakest part
 

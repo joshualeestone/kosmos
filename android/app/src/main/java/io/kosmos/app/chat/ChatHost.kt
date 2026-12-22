@@ -53,7 +53,7 @@ object ChatDrafts {
 fun rememberChatPoller(mac: String, session: String): ChatPoller {
     // reopen() runs in composition on purpose: it must clear a flag left from last time BEFORE the host first reads the
     // state, or the hand-back below fires on it. It runs once per opening, not on every recomposition, and not on a
-    // recreation of the activity with the chat still open (a rotation, dark mode: kosmos#10334), which keeps the earlier
+    // recreation of the activity with the chat still open (a light/dark switch: kosmos#10334), which keeps the earlier
     // pages, the reader's place and an armed choice, as the iPhone's view outlives a rotation. A signed-out flag is kept
     // too: the hand-back follows from it, or, if the read loop has cleared it first, at the next read that finds the
     // session ended. After the process ended in the background the poller is a new one (ChatPollers starts empty),
@@ -238,7 +238,7 @@ fun ChatHost(
     val context = LocalContext.current.applicationContext
     val activity = LocalContext.current.findHostActivity()
     // Its own scope per chat, ended when the chat closes or another agent's chat takes its place, so a fetch
-    // for one chat is never handed over in the next. A recreation (rotation, a dark-mode switch) is not a close: the
+    // for one chat is never handed over in the next. A recreation (a dark-mode switch) is not a close: the
     // opener and its scope are kept across it (ChatOpeners), so a file on its way still opens (shell-to-main review).
     val kept = remember(poller, mac) {
         ChatOpeners.get(poller, mac) { scope, isForeground ->
@@ -252,7 +252,7 @@ fun ChatHost(
             )
         }
     }
-    // The kept opener asks this composition's lifecycle (the activity on screen now, never one a rotation replaced).
+    // The kept opener asks this composition's lifecycle (the activity on screen now, never one a recreation replaced).
     kept.foreground = { lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     DisposableEffect(kept) {
         onDispose {

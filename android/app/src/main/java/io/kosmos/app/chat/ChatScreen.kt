@@ -707,17 +707,17 @@ private fun Conversation(
     // the anchor step asks nothing, so it cannot cancel it (a request cancels a scroll in progress).
     var opened by rememberSaveable(state.chatOpening, key = "chat-opened-" + state.chatOpening) { mutableStateOf(false) }
     val seen = remember { Seen() }
-    // kosmos#10334: the list saves its place by index, and an earlier page can land during a rotation (it runs in the
+    // kosmos#10334: the list saves its place by index, and an earlier page can land during a recreation (it runs in the
     // poller's scope, which outlives the activity), which would move that index under the reader. So the first message
     // on screen is saved by its key as well, read from the layout at the moment of saving, and put back on the first
     // composition after a restore (below). Keyed on the opening, as opened is.
     // Saved with it: whether the reader was at the newest message (then they are put back there, however the new shape
-    // cuts the lines) and the newest message shown (one that came during the rotation is then offered with the capsule).
+    // cuts the lines) and the newest message shown (one that came during the recreation is then offered with the capsule).
     val looseSkip = remember(state.chatOpening) { LooseSkip() }
     val place = rememberSaveable(state.chatOpening, key = "chat-place-" + state.chatOpening, saver = androidx.compose.runtime.saveable.Saver<Place, ArrayList<Any?>>(
         save = { held ->
             val info = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { list.layoutInfo }
-            // Saved again before a layout (a second rotation at once): nothing on screen to read, so what was held stands.
+            // Saved again before a layout (a second recreation at once): nothing on screen to read, so what was held stands.
             if (info.totalItemsCount == 0) return@Saver held.saved()
             val at = anchorItem(info.visibleItemsInfo.map { AnchorItem(it.key, it.index, it.offset, it.size) }, info.viewportStartOffset)
             // The follow-down's own (loose) test: a reader it would follow down is followed back after the restore.
@@ -733,7 +733,7 @@ private fun Conversation(
             val had = seen.lines
             seen.lines = lines
             val info = list.layoutInfo
-            // Back after a rotation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
+            // Back after a recreation: the reader's message, by key, wherever lines that came meanwhile have put it. Asked
             // again at each new lines until lines change after a layout exists (a page landing before it moves the key's
             // index).
             if (had == null && opened && !place.atEnd) seen.restoreKey = place.key
@@ -820,7 +820,7 @@ private fun Conversation(
     var newestShown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(follow) {
         if (lines.isEmpty()) return@LaunchedEffect
-        // Back after a rotation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
+        // Back after a recreation (opened is saved, the bookkeeping is not): the restored place is the reader's, so this
         // run counts what is shown and follows nothing down, unless they were at the newest message (followed there).
         // A message newer than the one shown before it came meanwhile: offered with the capsule.
         if (opened && seen.endKey == null) {
@@ -907,7 +907,7 @@ private fun Conversation(
         }
     }
     // The capsule clears when either test turns true, each on its own (the strict one after a follow that a scroll took
-    // over, while the loose one already reads true), and only from a layout: before the first one (as after a rotation)
+    // over, while the loose one already reads true), and only from a layout: before the first one (as after a recreation)
     // both read "at the end" for want of any line. The loose one also skips the first layout after a restore, so a
     // reader near (not at) the end keeps a saved capsule.
     // Keyed on the opening, so each reads the state of the opening it serves.
@@ -1536,7 +1536,7 @@ private fun CopyMenu(
     // One shape with or without a menu, so a row whose text comes or goes keeps its bubble's state.
     val menu = rememberMenu(key)
     // More's sheet (the iPhone's sheet at full height): opened from the menu's quick row, or by TalkBack's action, and
-    // held by the chat (LocalOpenMore). Not kept through a rotation, as the long-press menu is not either.
+    // held by the chat (LocalOpenMore). Not kept through a recreation (a light/dark switch), as the long-press menu is not either.
     val moreSheet = LocalOpenMore.current
     // Offered when any item is: a message of only files has nothing to copy but takes Reply and the reactions (E1's
     // follow-up). A row that loses all of them closes its menu, so it does not come back by itself.
@@ -2048,7 +2048,7 @@ private fun Composer(
     var typeAsk by remember { mutableIntStateOf(0) }
     // The selection as it was when the panel opened: the box losing focus collapses it to a cursor (foundation 1.7.3's
     // deselect), but a pick replaces it, as on the iPhone and the board. After a pick it is the cursor after the glyph.
-    // Not kept through a rotation, nor is the box's cursor (both go to the end of the words), as before this change.
+    // Not kept through a recreation (a light/dark switch), nor is the box's cursor (both go to the end of the words), as before this change.
     var kept by remember { mutableStateOf<TextRange?>(null) }
     // However the panel closes (the keyboard symbol, a tap in the box, Back, a new opening), the kept place goes with it.
     LaunchedEffect(emojiOpen) { if (!emojiOpen) kept = null }
