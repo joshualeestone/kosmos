@@ -176,33 +176,37 @@ function resolveNames(labels, rows) {
   return { ok: true, names };
 }
 
-/* Keep one agent's memory notes, then its newest sessions, across all its session roots, up to `cap` bytes; the first
-   is kept even alone over it. A file that cannot be read is dropped. Roots left with no files are dropped.
+/* Keep one agent's memory notes, then its newest sessions, across all its session roots, up to `cap` bytes. A file that
+   cannot be read is dropped. Roots left with no files are dropped.
    kosmos#8738: a Claude session is its <session>.jsonl plus the files under <session>/ (backupsessions claudeOwned), and
    it is kept or dropped whole, never as a transcript without its subagent files or the other way round. Any other file
-   (memory notes, Gemini and Codex transcripts) stands alone, as before. */
+   (memory notes, Gemini and Codex transcripts) stands alone, as before. A unit over the room left is skipped while a
+   smaller one may still fit. When nothing fits at all, ONE file is kept, as before this grouping, so a hand-over is
+   never larger for it: the first unit's own transcript when it is a session, else its newest file. */
 function trimSessions(roots, cap, deps) {
   const stat = (deps && deps.stat) || ((p) => fs.statSync(p));
   const units = [];
   for (const r of roots) {
-    const only = r.only || [];
-    const tops = new Set(only.filter((rel) => !rel.includes('/') && rel.endsWith('.jsonl')).map((rel) => rel.slice(0, -'.jsonl'.length)));
+    const files = [];
+    for (const rel of r.only || []) {
+      try { const s = stat(path.join(r.path, rel)); if (s.isFile()) files.push({ rel, size: s.size, mtime: s.mtimeMs }); } catch { /* gone */ }
+    }
+    // A session is anchored by a transcript that is still there: a folder whose .jsonl is gone stands file by file.
+    const tops = new Set(files.filter((f) => !f.rel.includes('/') && f.rel.endsWith('.jsonl')).map((f) => f.rel.slice(0, -'.jsonl'.length)));
     const bySession = new Map();
-    for (const rel of only) {
-      let s;
-      try { s = stat(path.join(r.path, rel)); } catch { continue; /* gone */ }
-      if (!s.isFile()) continue;
+    for (const f of files) {
+      const rel = f.rel;
       const head = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : rel.endsWith('.jsonl') ? rel.slice(0, -'.jsonl'.length) : null;
       const session = head !== null && head !== 'memory' && tops.has(head) ? head : null;
       let u = session !== null ? bySession.get(session) : null;
       if (!u) {
-        u = { r, rels: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel };
+        u = { r, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
         units.push(u);
         if (session !== null) bySession.set(session, u);
       }
-      u.rels.push(rel);
-      u.size += s.size;
-      u.mtime = Math.max(u.mtime, s.mtimeMs);
+      u.files.push(f);
+      u.size += f.size;
+      u.mtime = Math.max(u.mtime, f.mtime);
       if (rel < u.first) u.first = rel;
     }
   }
@@ -211,12 +215,18 @@ function trimSessions(roots, cap, deps) {
   // newest file in each.
   units.sort((a, b) => (a.memory ? 0 : 1) - (b.memory ? 0 : 1) || b.mtime - a.mtime || (a.first < b.first ? -1 : 1));
   const keep = new Map();
+  const take = (r, rels) => { if (!keep.has(r)) keep.set(r, []); keep.get(r).push(...rels); };
   let used = 0;
   for (const u of units) {
-    if (keep.size && used + u.size > cap) continue;   // a smaller older one may still fit
+    if (used + u.size > cap) continue;   // a smaller older one may still fit
     used += u.size;
-    if (!keep.has(u.r)) keep.set(u.r, []);
-    keep.get(u.r).push(...u.rels);
+    take(u.r, u.files.map((f) => f.rel));
+  }
+  if (!keep.size && units.length) {
+    const u = units[0];
+    const one = (u.session !== null && u.files.find((f) => f.rel === u.session + '.jsonl'))
+      || u.files.slice().sort((a, b) => b.mtime - a.mtime || (a.rel < b.rel ? -1 : 1))[0];
+    take(u.r, [one.rel]);
   }
   return roots.filter((r) => keep.has(r)).map((r) => Object.assign({}, r, { only: keep.get(r).sort() }));
 }
