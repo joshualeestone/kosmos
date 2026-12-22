@@ -475,3 +475,77 @@ test('through select(): server.js or web/sw.js selects the list, no server chang
   const edited = sel.select('', ['server-reads.txt'], '', []);
   for (const n of listed) assert.ok(edited.has(n), `editing server-reads.txt did not run ${n}`);
 });
+
+/* kosmos#11681: an element added to a row selects the checks that measure the row (route `parent`). */
+const FOUR_11681 = ['render-convmode-5624', 'render-dm-sideways-3969', 'render-dm-chatfirst-718', 'render-titletrunc-9608'];
+
+test('#11492 replay (kosmos#11681): the bell added to the chat header row selects the four checks that measure the row', () => {
+  // #11492 was rebase-merged as 18 commits ending at 4af43260b9. Before #11681 this range selected 62 checks and none
+  // of these four (measured 12-21): the bell used only new names, and no route read the row it went into.
+  const head = '4af43260b9';
+  needCommit(head);
+  const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
+  const out = execFileSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+  const got = rows(out);
+  for (const c of FOUR_11681) assert.match(got.get(c) || '', /(^|; )parent [^;]*\b(d-talk-caprow|d-talk-label|d-talk-search-wrap|d-conv)\b/, `${c} must be selected by the row`);
+});
+
+/* A small page with one row, and a hunk that adds a button as the row's last child. */
+function rowPage11681(rowClass) {
+  return ['<section class="dbox" id="zz-box-11681">', `  <div class="${rowClass}">`, '    <h3 id="zz-label-11681"></h3>',
+    '    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>', '  </div>', '</section>', ''].join('\n');
+}
+const rowHunk11681 = (removed = []) => ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html',
+  `@@ -2,${2 + removed.length} +2,3 @@`, `   <div class="ROW">`, '     <h3 id="zz-label-11681"></h3>', ...removed.map((l) => `-${l}`),
+  '+    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>'].join('\n');
+
+test('kosmos#11681: a new element selects the checks that ask for its row, and a row no check names selects none', () => {
+  const parentOf = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n).sort();
+  const named = sel.select(rowHunk11681(), [], rowPage11681('d-talk-caprow'));
+  for (const c of ['render-convmode-5624', 'render-dm-sideways-3969', 'render-titletrunc-9608']) {
+    assert.match((named.get(c) || []).join('; '), /(^|; )parent d-talk-caprow\b/, `${c} asks for d-talk-caprow, the new button's row`);
+  }
+  const unnamed = sel.select(rowHunk11681(), [], rowPage11681('zz-row-11681'));
+  assert.deepEqual(parentOf(unnamed), [], 'CONTROL: the same button in a row no check names selects nothing by parent');
+  assert.deepEqual(unnamed.unnamed, { names: ['zz-new-11681', 'zz-newbtn-11681'], byParent: [] }, 'its new names are reported, with no check picked');
+  assert.ok(!FOUR_11681.some((c) => unnamed.has(c)), 'CONTROL: none of the four is reached any other way');
+});
+
+test('kosmos#11681: an element only changed, same tag and names, does not read its row; a class added to it does', () => {
+  const page = rowPage11681('d-talk-caprow');
+  const parentOf = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n);
+  const same = sel.select(rowHunk11681(['    <button class="zz-new-11681" id="zz-newbtn-11681" type="button">Old</button>']), [], page);
+  assert.deepEqual(parentOf(same), [], 'the button was there before with the same names, so its own names are its reach');
+  const restyled = sel.select(rowHunk11681(['    <button id="zz-newbtn-11681" type="button"></button>']), [], page);
+  assert.ok(parentOf(restyled).includes('render-titletrunc-9608'), 'CONTROL: a class added to it is a change the row can feel');
+});
+
+test('kosmos#11681: an element with no markup parent (a template in a function, or createElement) reads its whole hunk', () => {
+  const page = ['function zzCard11681() {', '  return `<div class="d-talk-caprow">', '  <b class="zz-x-11681"></b>', '  <i class="zz-y-11681"></i>`;', '}', ''].join('\n');
+  const hunk = ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html', '@@ -2,2 +2,3 @@',
+    '   return `<div class="d-talk-caprow">', '   <b class="zz-x-11681"></b>', '+  <i class="zz-y-11681"></i>`;'].join('\n');
+  assert.match((sel.select(hunk, [], page).get('render-titletrunc-9608') || []).join('; '), /(^|; )parent \(hunk\) d-talk-caprow\b/);
+  assert.equal(sel.rowNames(page.split('\n'), 4), null, 'its parent is the function line, not markup');
+  const made = ['@@ -1,1 +1,2 @@', ' const zzHost11681 = document.querySelector(".d-talk-caprow");', '+const zzB11681 = document.createElement("button");'].join('\n');
+  assert.deepEqual([...sel.parentNames(made, ['const zzHost11681 = document.querySelector(".d-talk-caprow");', 'const zzB11681 = document.createElement("button");']).hunk], [],
+    'a hunk naming its row only as a selector string gives no attribute or script name: a known gap, said in the header');
+  const named = ['@@ -1,1 +1,2 @@', ' zzHost.className = "d-talk-caprow";', '+zzHost.append(document.createElement("button"));'].join('\n');
+  assert.deepEqual([...sel.parentNames(named, ['zzHost.className = "d-talk-caprow";', 'zzHost.append(document.createElement("button"));']).hunk], ['d-talk-caprow']);
+});
+
+test('kosmos#11681: rowNames takes the parent tag and its direct children\'s own tags, not what is nested or written inside them', () => {
+  const lines = ['<div class="zz-row-11681" id="zz-rowid-11681">', '  <span class="zz-wrap-11681"><button class="zz-inner-11681"></button></span>',
+    '  <div class="zz-kid-11681"', '       id="zz-kidid-11681">', '    <em class="zz-deep-11681"></em>', '  </div>', '  <b class="zz-new-11681"></b>', '</div>'];
+  assert.deepEqual([...sel.rowNames(lines, 7)].sort(), ['zz-kid-11681', 'zz-kidid-11681', 'zz-new-11681', 'zz-row-11681', 'zz-rowid-11681', 'zz-wrap-11681']);
+});
+
+test('kosmos#11681: main() says the new names no check asks for, and the checks their rows picked, on stderr only', () => {
+  const head = '4af43260b9';
+  needCommit(head);
+  const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
+  const r = require('node:child_process').spawnSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', maxBuffer: 64 << 20 });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks picked by the row they land in: .*\brender-dm-sideways-3969\b/m,
+    'if every name #11492 added is asked for by some check now, pick another replay for this arm');
+  assert.doesNotMatch(r.stdout, /new ids or classes/, 'the stdout list stays one check per line');
+});
