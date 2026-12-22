@@ -1140,6 +1140,8 @@ struct KosmosBarHeading<A: View>: ToolbarContent {
                         .background(ScreenHeading(title: title).accessibilitySortPriority(1))
                         .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
                 } else {
+                    // Before iOS 26: no glass. The tabs only stand in the strip under the 27 SDK's own tab view, so this is
+                    // the compile-time fallback the deployment target needs, not a layout any device is known to show.
                     HStack(spacing: 4) { actions() }.environment(\.kosmosBarInStrip, true)
                         .background(ScreenHeading(title: title).accessibilitySortPriority(1))
                         .accessibilityElement(children: .contain).accessibilityIdentifier("kosmos-bar-strip")
@@ -1181,22 +1183,25 @@ struct TabStripReader: ViewModifier {
     @Environment(\.verticalSizeClass) private var vClass
     @State private var page: CGFloat = 0
     @State private var window: CGFloat = 0
+    // The size classes are kept in state and every path reads them from there: on iOS 16 the closure that runs can belong
+    // to the view from before a change (TasksView), so a captured value could be the old one, and a phone turned sideways
+    // would read as the strip. Each onChange stores the new value it is handed.
+    @State private var h: UserInterfaceSizeClass?
+    @State private var v: UserInterfaceSizeClass?
 
     func body(content: Content) -> some View {
         content
             .background(GeometryReader { g in
                 Color.clear
-                    .onAppear { page = g.size.width; update(h: hClass, v: vClass) }
-                    .onChange(of: g.size.width) { page = $0; update(h: hClass, v: vClass) }
+                    .onAppear { h = hClass; v = vClass; page = g.size.width; update() }
+                    .onChange(of: g.size.width) { page = $0; update() }
             })
-            .background(WindowWidthReader { window = $0; update(h: hClass, v: vClass) })
-            // The new size class is passed in: on iOS 16 the closure that runs can belong to the view from before the change
-            // (TasksView), so a captured value could be the old one, and a phone turned sideways would read as the strip.
-            .onChange(of: hClass) { update(h: $0, v: vClass) }
-            .onChange(of: vClass) { update(h: hClass, v: $0) }
+            .background(WindowWidthReader { window = $0; update() })
+            .onChange(of: hClass) { h = $0; update() }
+            .onChange(of: vClass) { v = $0; update() }
     }
 
-    private func update(h: UserInterfaceSizeClass?, v: UserInterfaceSizeClass?) {
+    private func update() {
         let now = h == .compact && v == .regular && window > 0 && page > 0 && window - page > 40
         if now != showing { showing = now }
     }
