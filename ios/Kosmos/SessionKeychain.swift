@@ -210,17 +210,16 @@ enum NewPhone {
                       session: FreshInstall.Held = .absent, newMark: () -> String = { UUID().uuidString }) -> Outcome {
         let h = held()
         if h == .unknown || session == .unknown { return .locked }
+        if session == .present { d.removeObject(forKey: noteKey) }
         let current = h == .present ? load() : nil
         if h == .present, current == nil { return .unreadable }   // held but unreadable: decide at the next launch
-        if session == .present { d.removeObject(forKey: noteKey) }
         let saved = d.string(forKey: markKey)
         if let saved, current == saved { return .same }
         let mark = newMark()
         guard save(mark) else { return .unsaved }
+        if saved != nil, session != .present { d.set(true, forKey: noteKey) }   // before the mark, so a stop between keeps it
         d.set(mark, forKey: markKey)
-        if saved == nil { return .marked }
-        if session != .present { d.set(true, forKey: noteKey) }
-        return .moved
+        return saved == nil ? .marked : .moved
     }
 
     /// The app's own check, after FreshInstall.run.
@@ -233,6 +232,9 @@ enum NewPhone {
 
     /// Whether the sign-in screen says why this phone is signed out.
     static func noteDue(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: noteKey) }
+
+    /// A session issued on the sign-in screen answers the note at once.
+    static func sessionIssued(_ d: UserDefaults = .standard) { d.removeObject(forKey: noteKey) }
 
     /// Whether the sign-in screen shows the note.
     static func shows(issued: String?, _ d: UserDefaults = .standard) -> Bool { issued == nil && noteDue(d) }
