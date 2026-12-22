@@ -47,7 +47,20 @@ updateParameters does not touch them). Measured on af3d17c564, signed out, the c
 switch, Android 14 and 15: light to dark left dark icons on the near-black bar (clock 0 to 9 on 0 to 9), dark to light
 left white icons on the light scrim (clock 169 to 255 on 169). Fixed by SheetBarsFollowTheMode inside both sheets: it
 finds the sheet's own window (its layout is a DialogWindowProvider) and sets both bars' icons from the mode now, on
-every composition, so the sheet stays open and is not made again. Rejected: making the sheet again on a switch (keyed on
+every composition, so the sheet stays open and is not made again.
+
+Seen after the fix (577422b20b, signed out, the More sheet open through each switch):
+
+| Android | light to dark | dark to light |
+|---|---|---|
+| 14 | clock 9..255 on bar 9 (white icons) | clock 67..169 on bar 169 (dark icons) |
+| 15 | clock 0..255 on bar 0 (white icons) | clock 69..173 on bar 173 (dark icons) |
+
+The sheet stayed open in every case. On Android 15 the navigation bar's handle is not drawn 4 seconds after a switch
+to dark (0..0) and is back by 10 seconds (0..235), in two runs. Before the fix it read 0..235 at 4 seconds, so this
+may be the system fading it in after the icons are set again; it ends right. One of three Android 15 runs counted 2
+lines in the crash log, which was not kept; the next run kept it and it was empty, with no FATAL for the app. Not
+explained. ChatSheetBarsTest holds the helper (a real sheet, switched each way) and both sheets to the call. Rejected: making the sheet again on a switch (keyed on
 the mode), which replays its slide in; closing it on a switch, which loses what the person was doing.
 
 ## The wiring test starts MainActivity created only
