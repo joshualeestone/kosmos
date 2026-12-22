@@ -12,7 +12,9 @@
  * the latch AND a coordinator-signed claim AND a Linux build. Nothing on the board grants or refuses anyone on the
  * strength of this answer. kosmos#7277: it does stop two actions that would cut a cloud machine's only way in
  * (POST /api/remote/forget, and PUT /api/remote with on:false), so a wrong "yes" hides those two on a Linux box
- * carrying the latch (the safe direction: nobody is locked out); otherwise a wrong answer shows the wrong sentence.
+ * carrying the latch (the safe direction: nobody is locked out). kosmos#11098 (3): it also lets Connect install Claude
+ * Code without the download question, so a wrong "yes" installs it on the press of Connect without asking first.
+ * Otherwise a wrong answer shows the wrong sentence.
  */
 const fs = require('fs');
 const path = require('path');
