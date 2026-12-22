@@ -22,13 +22,14 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 ## The change
 
 - `SignInNetwork.offForTests` (NativeSignInScreen.kt): when on, the email step does not ask for the review door. The
-  app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made.
+  app never sets it. `SignInNetwork.reviewDoorAsks` counts the asks made, `reviewDoorSkips` the ones the switch skipped.
 - `SignInOfflineRule` (test): turns the switch on for a test and off after it.
-- `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert no review-door ask was made
-  (the guard, which does not depend on the network) and no thread is running sign-in code; then a Compose test in the
+- `MainActivityLeavesNoWorkTest`: with the rule, resume, switch to dark, close; assert the email step was reached (a
+  skip was counted) and no review-door ask was made (the guard, which does not depend on the network) and no thread is running sign-in code; then a Compose test in the
   same class goes idle (the card's symptom, which failed only some of the time before).
-- `MainActivityTestsGoOfflineTest`: every test file that names MainActivity and starts an activity (buildActivity,
-  setupActivity, ActivityScenario, launchActivity, createAndroidComposeRule) registers the rule with `@get:Rule`.
+- `MainActivityTestsGoOfflineTest`: every test file that names MainActivity (`MainActivity::class` or `<MainActivity>`)
+  and starts an activity (buildActivity, setupActivity, ActivityScenario, launchActivity, createAndroidComposeRule), or
+  draws NativeSignInScreen, registers the rule with `@get:Rule` outside a comment. Its first test pins the matches.
   `OldHandoffNonceTest` (create only, never composes) registers it too, so the check needs no lifecycle rules.
 
 ## Rejected

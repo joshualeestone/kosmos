@@ -411,7 +411,8 @@ fun NativeSignInScreen(
     BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
 
     LaunchedEffect(screen) {
-        if (screen != NativeSignIn.Screen.Email || reviewAsked || SignInNetwork.offForTests) return@LaunchedEffect
+        if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
+        if (SignInNetwork.offForTests) { SignInNetwork.reviewDoorSkips.incrementAndGet(); return@LaunchedEffect }
         reviewAsked = true
         SignInNetwork.reviewDoorAsks.incrementAndGet()
         var open: Boolean? = null
@@ -835,16 +836,17 @@ fun NativeSignInScreen(
 }
 
 /**
- * kosmos#11726: on in the unit tests that start MainActivity (SignInOfflineRule), so the email step does not ask the
+ * kosmos#11726: on in the unit tests that start MainActivity or draw this screen (SignInOfflineRule), so the email step does not ask the
  * coordinator for the review door. That request is real network from a test. It cannot be cancelled, so it runs on after
  * the screen is gone until it is answered or times out, then resumes on the main thread; when that lands just as
  * Robolectric resets the main looper between tests, the dropped message leaves Compose's main dispatcher stuck, and every
  * later Compose test in the JVM fails with AppNotIdleException. Never set by the app. [reviewDoorAsks] counts the asks
- * made, so a test can check none was.
+ * made and [reviewDoorSkips] the ones the switch skipped, so a test can check the step was reached and asked nothing.
  */
 internal object SignInNetwork {
     @Volatile var offForTests = false
     val reviewDoorAsks = AtomicInteger()
+    val reviewDoorSkips = AtomicInteger()
 }
 
 /** A step as plain strings for rememberSaveable (NativeSignIn.save / restore, pinned by the JVM tests). */

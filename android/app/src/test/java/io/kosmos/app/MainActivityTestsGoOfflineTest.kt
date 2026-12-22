@@ -6,23 +6,38 @@ import org.junit.Test
 import java.io.File
 
 /**
- * kosmos#11726: every test file that names MainActivity and starts an activity (buildActivity, setupActivity,
- * ActivityScenario, launchActivity, createAndroidComposeRule) registers SignInOfflineRule with @get:Rule or @Rule. It
- * asks for the rule even where the activity is only created, which never composes: a cheap rule beats a guard that has
- * to know which lifecycle steps compose. Runs from the app module (Gradle's working directory for unit tests).
+ * kosmos#11726: every test file that starts MainActivity (it names `MainActivity::class` or `<MainActivity>` and calls
+ * buildActivity, setupActivity, launchActivity, ActivityScenario or createAndroidComposeRule), or draws
+ * NativeSignInScreen, registers SignInOfflineRule with @get:Rule or @Rule outside a // comment. A file that only creates
+ * the activity is asked for the rule too: a cheap rule beats a check that has to know which lifecycle steps compose. Runs
+ * from the app module (Gradle's working directory for unit tests).
  */
 class MainActivityTestsGoOfflineTest {
-    private val launches = Regex("""\b(buildActivity|setupActivity|launchActivity)\(|\bActivityScenario\b|\bcreateAndroidComposeRule\b""")
+    private val names = Regex("""MainActivity::class|<\s*MainActivity\s*>""")
+    private val launches = Regex("""\b(buildActivity|setupActivity|launchActivity)\b|\bActivityScenario\b|\bcreateAndroidComposeRule\b""")
     private val registered = Regex("""@(get:)?Rule\s+val\s+\w+\s*=\s*SignInOfflineRule\(\)""")
+
+    private fun code(text: String) = text.lines().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+    private fun needsRule(text: String) =
+        (names.containsMatchIn(text) && launches.containsMatchIn(text)) || text.contains("NativeSignInScreen(")
+
+    @Test fun theMatchesCoverEveryWayOfStartingTheApp() {
+        for (t in listOf("Robolectric.buildActivity(MainActivity::class.java).setup()", "launchActivity<MainActivity>()",
+            "ActivityScenario.launch(MainActivity::class.java)", "createAndroidComposeRule<MainActivity>()",
+            "rule.setContent { NativeSignInScreen(origin = o) }")) assertTrue(t, needsRule(t))
+        assertTrue("an intent alone is not a start", !needsRule("Intent(ctx, MainActivity::class.java)"))
+        assertTrue("a commented rule is not registered", !registered.containsMatchIn(code("    // @get:Rule val x = SignInOfflineRule()")))
+        assertTrue("a registered rule is", registered.containsMatchIn(code("    @get:Rule val offline = SignInOfflineRule()")))
+    }
 
     @Test fun everyTestThatStartsTheAppRegistersTheRule() {
         val root = File("src/test/java")
         assertTrue("run from the app module: ${root.absolutePath}", root.isDirectory)
         val starting = root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "MainActivityTestsGoOfflineTest.kt" }
-            .filter { f -> f.readText().let { it.contains("MainActivity::class") && launches.containsMatchIn(it) } }.toList()
+            .filter { needsRule(code(it.readText())) }.toList()
         assertTrue("finds both known files, so the match still works: ${starting.map { it.name }}",
             starting.map { it.name }.containsAll(listOf("MainActivityLeavesNoWorkTest.kt", "OldHandoffNonceTest.kt")))
-        assertEquals("start MainActivity without registering SignInOfflineRule", emptyList<String>(),
-            starting.filterNot { registered.containsMatchIn(it.readText()) }.map { it.name })
+        assertEquals("start MainActivity or draw NativeSignInScreen without registering SignInOfflineRule", emptyList<String>(),
+            starting.filterNot { registered.containsMatchIn(code(it.readText())) }.map { it.name })
     }
 }
