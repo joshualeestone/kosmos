@@ -4,7 +4,7 @@ Stacked on mutehead-11485; goes in after it.
 
 ## Finished looks like
 
-- render-titletrunc-9608 passes, including two new checks: in the 440 px row (a wide window beside My Agents) and
+- render-titletrunc-9608 passes, including four new assertions: in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
   8 px for one reading), so a font or locale a little wider does not cut it with nothing red.
 - In those rows the search gives way first, down to a floor of the magnifier and the pill's padding (34 px; 44 px for
@@ -34,6 +34,8 @@ bell; the hover cursor is the text cursor.
 - Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is mutehead's.
 - Wider than these two rows too: at any desktop width, a name too long for its row now takes the search down to the
   magnifier (before, it kept a 5.5rem "Search" pill). That follows #9608's order (the search gives way before the
-  title) and is put to Baron as part of option (a).
+  title). Baron, 12-21 20:41: keep it ("a Search pill beside a cut name is the worse trade"; scoping to short names
+  would be a rule nobody could predict).
+- A search in force keeps its pill at 8rem even when not focused, so a long name is cut more while filtering.
 - The placeholder query counts the pill's 20 px of padding and border at a 16 px root; at another root size the
   placeholder hides a little above or below 5.5rem.
