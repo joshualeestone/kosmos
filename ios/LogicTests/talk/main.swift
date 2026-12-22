@@ -133,6 +133,8 @@ check(Talk.barText(.counting(2), agent: "Ana", progressReading: false, note: fai
 check(Talk.barText(.notSent, agent: "Ana", progressReading: false, note: fail).hasPrefix("Not sent") && Talk.barText(.tapToAnswer, agent: "Ana", progressReading: false, note: fail).contains("asking permission"), "nor Not sent, nor a card")
 check(Talk.barText(.askingProgress, agent: "Ana", progressReading: false, note: fail) == "Asking how Ana is doing\u{2026}", "nor the next ask")
 check(Talk.barText(.reading, agent: "Ana", progressReading: false, note: fail) == "Reading Ana\u{2019}s reply", "nor a reply being read")
+check(Talk.barText(.waiting, agent: "Ana", progressReading: false, note: nil, choseWait: true) == "Tap Talk when you are ready.", "a wait Talk chose never says Sent")
+check(Talk.barText(.waiting, agent: "Ana", progressReading: false, note: nil).hasPrefix("Sent"), "control: a real wait still says Sent")
 check(Talk.beforeAsk(.askingProgress, afterProgress: Talk.progressReturn(.waiting, box: "deploy it", lastSent: "deploy it")) == .notSent, "a card during the ask, after a send came back: Not sent once answered")
 check(Talk.progressRequest(mac: mac, session: "a/b?c")?.url?.absoluteString.contains("a%2Fb%3Fc/progress") == true, "a session is one path segment")
 check(Talk.progressRequest(mac: mac, session: "") == nil, "no session, no read")
