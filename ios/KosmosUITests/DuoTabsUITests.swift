@@ -69,10 +69,9 @@ final class DuoTabsUITests: XCTestCase {
     }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
-        // As PNG data: export-design-shots.sh copies only .png attachments, and the screenshot initializer's own type
-        // was skipped by it on the hosted Xcode (run 50974495910).
-        let a = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
-        a.name = "design-shot-11677-" + (env["KOSMOS_DUO_ARM"] ?? "duo") + "-" + name
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        // No dot in the name: the result bundle takes everything after the first dot as the file's extension.
+        a.name = "design-shot-11677-" + (env["KOSMOS_DUO_ARM"] ?? "duo").replacingOccurrences(of: ".", with: "_") + "-" + name
         a.lifetime = .keepAlways
         add(a)
     }
