@@ -32,9 +32,11 @@
  * 43,348 after slice 6 (the colleagues block's eleven-minutes anecdote);
  * 42,837 after slice 5 (held, react, moved-to); 42,440 after slice 7 (the PM's new-role steps
  * to `kosmos agent --how`); 42,485 by 12-12 (rules added since); 42,300 after kosmos#11005 (two descriptions in the
- * reaction sections, doctrine 67); 42,390 after kosmos#11182 (the hour rule names `kosmos remind`, doctrine 68).
+ * reaction sections, doctrine 67); 42,390 after kosmos#11182 (the hour rule names `kosmos remind`, doctrine 68);
+ * 42,436 after kosmos#11672 (the colleagues block names an FYI task line, in one parenthesis).
  * MARGIN, DECIDED (kosmos#11005): after that cut CEILING was NOT lowered, against the ratchet above, so a sentence added
- * to the working rules had about 200 characters before it failed in the Mac form (110 after kosmos#11182); at 15, the next one failed somebody's
+ * to the working rules had about 200 characters before it failed in the Mac form (110 after kosmos#11182, 64 after
+ * kosmos#11672: the next sentence needs a cut beside it); at 15, the next one failed somebody's
  * unrelated change. Measured on PR #11016's CI for one commit: pm 42,300 on a Mac and Linux, 42,402 on Windows, the 102
  * being the Files block's Windows-only attach sentence, now in PLATFORM_DELTA, so all three judge 42,300. A real
  * Windows agent's brief is that 102 longer, so its own room under Claude Code's notice is smaller.
