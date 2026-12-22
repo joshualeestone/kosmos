@@ -85,3 +85,11 @@ test('the sole holder with a subtask still unfinished is told what a colleague\'
   const t = lineFor([parent({ parts: solo }), sub(2, { who: 'bo', ...built('bo') }), sub(3, { who: 'ann' })]);
   assert.ok(t.includes(' 1 of its 2 subtasks is built by bo, waiting for the person; 1 is not finished. ' + COVERS), t);
 });
+
+test('a subtask the person marked after an agent did is not said to be built by that agent', () => {
+  const t = lineFor([parent(), sub(2, { who: 'bo', builtAt: ago(100), builtBy: null, builtWho: ['bo'], builtByPerson: true, builtFreesAll: true })]);
+  assert.ok(t.includes('(1 is built, waiting for the person to check and close it)'), t);
+  // CONTROL: the same subtask with only bo's mark names bo.
+  const c = lineFor([parent(), sub(2, { who: 'bo', ...built('bo') })]);
+  assert.ok(c.includes('(1 is built by bo, waiting'), c);
+});
