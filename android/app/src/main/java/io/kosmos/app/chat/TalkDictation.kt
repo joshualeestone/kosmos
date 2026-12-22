@@ -26,6 +26,8 @@ class TalkDictation(private val context: Context) {
     private var write: (String) -> Unit = {}
     private var ended: (refusal: String?) -> Unit = {}
 
+    private var segmented = false
+
     /** The microphone is open. */
     var busy = false
         private set
@@ -73,6 +75,7 @@ class TalkDictation(private val context: Context) {
         this.ended = onEnd
         base = current()
         lastWritten = base
+        segmented = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         r.setRecognitionListener(listenerFor(r))
         recognizer = r
         busy = true
@@ -82,7 +85,7 @@ class TalkDictation(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             // Android 13+: one session across pauses (review 3: a recognizer that ends at each breath loses the first
             // words after it). Each pause commits a segment; the session ends only when stopped.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (segmented) {
                 putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
             }
@@ -90,7 +93,8 @@ class TalkDictation(private val context: Context) {
         return true
     }
 
-    /** Stops the microphone; what is in the box stays. Calls nothing back. */
+    /** Stops the microphone; what is in the box stays (the last partial words: cancel drops a final correction, as the
+     *  iPhone's stop does). Calls nothing back. */
     fun stop() {
         val r = recognizer ?: return
         recognizer = null
@@ -125,7 +129,8 @@ class TalkDictation(private val context: Context) {
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}
         override fun onPartialResults(partialResults: Bundle?) { if (live()) heard(partialResults) }
-        override fun onResults(results: Bundle?) { if (live()) { heard(results); finish(null) } }
+        // A segmented session's words arrive by segment; an engine that also sends whole-session results would repeat them.
+        override fun onResults(results: Bundle?) { if (live()) { if (!segmented) heard(results); finish(null) } }
         override fun onError(error: Int) { if (live()) finish(refusalFor(error)) }
         override fun onSegmentResults(segmentResults: Bundle) { if (live()) heard(segmentResults, commit = true) }
         override fun onEndOfSegmentedSession() { if (live()) finish(null) }

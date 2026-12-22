@@ -149,7 +149,7 @@ class TalkMode(private val context: Context) {
 
     /** Ends Talk: leaving the conversation, pressing End, or the app going away. What is in the box stays there. */
     fun end(saying: String? = null) {
-        if (waitingStart != null) { waitingStart = null; note = saying }
+        if (waitingStart != null) { waitingStart = null; note = null; return }   // never started: nothing ended (review 4)
         if (phase == Talk.Phase.Off) return
         main.removeCallbacks(ticker)
         main.removeCallbacks(reopenNow)
@@ -308,7 +308,8 @@ class TalkMode(private val context: Context) {
         refusalNow(allowed = true)?.let { end(it); return }
         typedPause = false
         if (phase != Talk.Phase.Listening) phase = Talk.Phase.Listening
-        if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox; listeningSince = now() }
+        if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox }
+        listeningSince = now()   // every return to listening restarts the quiet clock, a tapped answer included (review 4)
         main.removeCallbacks(reopenNow)
         main.postDelayed(reopenNow, if (touchExploration()) 1500 else 0)
     }
@@ -319,8 +320,10 @@ class TalkMode(private val context: Context) {
 
     /** The microphone again, in the same turn: the base is the box now, so new words are added after the old ones. */
     private val reopenNow = Runnable {
-        if ((phase == Talk.Phase.Listening || phase is Talk.Phase.Counting) && !dictation.busy)
-            dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }
+        if ((phase == Talk.Phase.Listening || phase is Talk.Phase.Counting) && !dictation.busy &&
+            !dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }) {
+            end(refusalNow(allowed = true) ?: "Talk stopped: the phone's speech recognition is not available.")   // review 4
+        }
     }
     private fun reopen() {
         main.removeCallbacks(reopenNow)
