@@ -15,6 +15,8 @@ name: ios-duo
 # The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere that breaks it
 # is seen on the next ready pull request touching one of them.
 on:
+  push:   # probe branch only, never merged
+    branches: ["duotop-11677-probe"]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths:
