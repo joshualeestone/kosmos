@@ -41,6 +41,10 @@
  *   H26 a choice card with no request id is still asked aloud and answered by a click, with the mic closed (review 4)
  *   H27 a thread repaint during the countdown keeps its number ("Sending in 2", never "undefined") (review 4)
  *   H28 Enter in an empty box during Talk is left to the page: no "Not sent" (review 4)
+ *   H29 another microphone opened during Talk ends Talk; Talk never takes it back, nothing is sent (review 5)
+ *   H30 words typed while a card is read stay typed after it is answered: no countdown, no send (review 5)
+ *   H31 a card that comes up during the stop is asked first; the words are not sent into it (review 5)
+ *   H32 a search filter ends Talk (a card could be hidden from it) (review 5)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -386,6 +390,62 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     await quiet(page, 300);
     const h28 = await state(page);
     chk(h28.phase !== 'notsent' && h28.phase !== 'sending', 'H28 Enter in an empty box is left to the page, no Not sent', JSON.stringify({ phase: h28.phase }));
+
+    // H30: typing during a card.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; if (VOICE.btn !== document.getElementById('d-mic')) hfListen(true); });
+    const h30b = (await state(page)).posts.length;
+    await page.evaluate(() => {
+      DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], asked: 'Proceed?', head: 'Proceed?', request: 'd'.repeat(64), gen: 102 };
+      hfFollow();
+    });
+    await page.focus('#d-say');
+    await page.keyboard.type('use the other folder');
+    await page.evaluate(() => { window.__endReading(); DM_CHOICES = null; hfFollow(); });
+    await quiet(page, 6000);
+    const h30 = await state(page);
+    chk(h30.phase === 'typing' && h30.posts.length === h30b && !h30.listening, 'H30 words typed during a card stay typed after it is answered', JSON.stringify({ phase: h30.phase, posts: h30.posts.length - h30b }));
+    await page.evaluate(() => { document.getElementById('d-say').value = ''; });
+    await page.click('#d-hftalk');
+
+    // H31: a card comes up during the stop.
+    await hear(page, 'deploy to staging');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    const h31s = await state(page);
+    await page.evaluate(() => {
+      DM_CHOICES = { session: 'april', options: [{ n: 1, label: 'Yes' }, { n: 2, label: 'No' }], asked: 'Allow deploy?', head: 'Allow deploy?', request: 'e'.repeat(64), gen: 103 };
+      window.kosmosVoiceEvent({ kind: 'stopped' });
+    });
+    await page.waitForTimeout(150);
+    const h31 = await state(page);
+    chk(h31s.phase === 'sending' && h31.phase === 'ask' && h31.posts.length === h31s.posts.length && h31.box === 'deploy to staging' && !h31.listening,
+      'H31 a card that comes up during the stop is asked first; the words are kept, not sent into it', JSON.stringify({ s: h31s.phase, phase: h31.phase, posts: h31.posts.length - h31s.posts.length, box: h31.box }));
+    await page.evaluate(() => { window.__endReading(); DM_CHOICES = null; hfFollow(); document.getElementById('d-say').value = ''; });
+
+    // H32: a search filter.
+    await page.evaluate(() => { if (HF.phase === 'off') hfStart(); document.getElementById('d-talk-search').value = 'deploy'; });
+    await quiet(page, 300);
+    const h32 = await state(page);
+    await page.evaluate(() => { document.getElementById('d-talk-search').value = ''; });
+    chk(h32.phase === 'off', 'H32 a search filter ends Talk', JSON.stringify({ phase: h32.phase }));
+
+    // H29: another microphone during Talk.
+    await page.click('#d-hf');
+    const h29b = (await state(page)).posts.length;
+    const h29 = await page.evaluate(async () => {
+      // A field mic of the check's own (a dialog field's, as the page has), kept by reference, not by a page id.
+      const box = document.createElement('textarea'); box.id = 'zzother' + 'box'; document.body.appendChild(box);
+      const mic = document.createElement('button'); mic.className = 'micbtn'; mic.setAttribute('data-voice-for', box.id); document.body.appendChild(mic);
+      window.__otherMic = mic; window.__otherBox = box;
+      voiceToggle(mic);
+      await new Promise((r) => setTimeout(r, 50));
+      return { phase: HF.phase, other: VOICE.btn === mic };
+    });
+    await quiet(page, 1500);
+    const h29after = await page.evaluate(() => ({ other: VOICE.btn === window.__otherMic, phase: HF.phase, posts: window.__posts.length }));
+    chk(h29.phase === 'off' && h29.other && h29after.other === true && h29after.posts === h29b, 'H29 another microphone ends Talk, which never takes it back', JSON.stringify({ h29, h29after }));
+    await page.evaluate(() => { voiceCancel(); window.__otherMic.remove(); window.__otherBox.remove(); });
+    await page.click('#d-hf');
 
     await page.click('#d-hfend');
     s = await state(page);
