@@ -96,14 +96,14 @@ jobs:
           # a stray hyphen into a runtime's name). Every runtime and Duo is printed, so a refusal says what was there.
           # Its pose is the image's default (unfolded: a 466-point window under 27.2); this job does not set it.
           xcrun simctl list -j runtimes | python3 -c 'import json,sys; [print("runtime:", x.get("identifier"), x.get("version"), x.get("buildversion"), "available" if x.get("isAvailable") else "unavailable") for x in json.load(sys.stdin)["runtimes"]]'
-          # The phone arm takes an ordinary iPhone of the same runtime: the newest-named Pro if there is one (no Max, Plus, Air,
-          # SE or Duo).
+          # The phone arm takes an ordinary iPhone of the same runtime: the newest Pro if there is one, else the
+          # newest plain model (only names of the form "iPhone <n>" or "iPhone <n> Pro").
           pick="$(xcrun simctl list -j devices available | ARM="$ARM" python3 -c '
           import json, os, re, sys
           ds = [(rt, d["name"], d["udid"]) for rt, l in json.load(sys.stdin)["devices"].items() for d in l if ".iOS-27-2" in rt]
           if os.environ["ARM"] == "phone":
-              ok = [x for x in ds if x[1].startswith("iPhone ") and not re.search(r"Duo|Max|Plus|Air|SE|\d+e\b", x[1])]
-              ok.sort(key=lambda x: x[1], reverse=True); ok.sort(key=lambda x: "Pro" not in x[1])
+              ok = [x for x in ds if re.fullmatch(r"iPhone \d+( Pro)?", x[1])]
+              ok.sort(key=lambda x: ("Pro" in x[1], int(x[1].split()[1])), reverse=True)
           else:
               ok = sorted((x for x in ds if x[1] == "iPhone Duo"), reverse=True)
           for x in ds: print("device:", *x, file=sys.stderr)
