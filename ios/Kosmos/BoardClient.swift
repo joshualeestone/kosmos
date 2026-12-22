@@ -1188,9 +1188,10 @@ final class BoardClient: ObservableObject {
     }
 
     // kosmos#11730: Talk's "How is it going?": the Mac's one sentence on what this agent is doing (the body, any status:
-    // Talk.progressSentence reads only a good one), or nil with no answer.
-    func readProgress(_ session: String) async -> Data? {
-        await throughMac { Talk.progressRequest(mac: $0, session: session) }?.0
+    // the caller reads only a good one), or nil with no answer. The caller builds the request (Talk.progressRequest), so
+    // this file names nothing of Talk's: the logic-test runners compile it without TalkLogic.swift.
+    func readProgress(_ request: (URL) -> URLRequest?) async -> Data? {
+        await throughMac(request)?.0
     }
 
     #if DEBUG

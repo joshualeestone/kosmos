@@ -1957,7 +1957,7 @@ struct ChatView: View {
                 // kosmos#11730: "How is it going?" while the agent works (the chat's own working state).
                 TalkBar(talk: talk, agent: shown.name, progress: talk.on && talk.progressOffered(working: working)) {
                     let session = shown.session
-                    talk.askProgress(working: working) { await client.readProgress(session) }
+                    talk.askProgress(working: working) { await client.readProgress { Talk.progressRequest(mac: $0, session: session) } }
                 }
             }
             // Radius 24, at least 48 pt, the card colour with a soft shadow and a hairline edge (Mona Lisa's spec).
