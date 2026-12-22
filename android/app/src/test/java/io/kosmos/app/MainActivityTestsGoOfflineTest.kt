@@ -40,7 +40,7 @@ class MainActivityTestsGoOfflineTest {
             .filter { needsRule(code(it.readText())) }.toList()
         assertTrue("finds both known files, so the match still works: ${starting.map { it.name }}",
             starting.map { it.name }.containsAll(listOf("MainActivityLeavesNoWorkTest.kt", "OldHandoffNonceTest.kt")))
-        assertEquals("start MainActivity or draw NativeSignInScreen without registering SignInOfflineRule", emptyList<String>(),
+        assertEquals("start MainActivity or draw NativeSignInScreen or BoardApp without registering SignInOfflineRule", emptyList<String>(),
             starting.filterNot { registered.containsMatchIn(code(it.readText())) }.map { it.name })
     }
 }
