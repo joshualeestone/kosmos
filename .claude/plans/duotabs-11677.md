@@ -76,9 +76,12 @@ other's files, and moving the bar changes the bottom inset under the chat, so An
   page's own buttons in the pill under the status, so the 27.2 layout matches. Step 3's fallback and 4 are not needed.
 - **What this branch carries:** the ios-duo workflow (advisory; pull requests that touch it, the test, or the files that place the tabs) and DuoTabsUITests with
   two checks, run on the app built by each Xcode: the list's tabs stand in one column right of the rows with no bottom
-  tab bar (asserted for 27.2, recorded for 27.0), and with a chat open the message box lies in the window and is hittable.
+  tab bar (asserted for 27.2; the 27.0 arm must show the opposite, a bottom tab bar with the tabs side by side), and with a chat open the message box lies in the window and is hittable.
 - **Dropped in review:** the standard iPhone's UIKit half under 27.2. It cost a 90-minute hosted-Mac job on every iOS
   pull request with no end date, and it needed #11712's runtime fix. Comparing the standard iPhone's shots across the
   SDK move belongs with #11695, if anywhere. The trigger is also narrowed to the files that decide where the tabs stand.
 - **Not done here:** the 55-point band under the message box is Angel's card (#11707). Josh's look at the first 27.2
   TestFlight build is the real check, and it waits on the device (the card is parked needs-device).
+- **Cost, after review:** the job runs only on a pull request of this repo's own code that carries ui-ready, the same gate
+  as ios.yml's UI jobs (kosmos#9889). ContentView.swift changes on most iPhone pull requests, so without the gate nearly
+  every one would have started two hosted-Mac jobs (about 27 minutes per push, run 51077615664).
