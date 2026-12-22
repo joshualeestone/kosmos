@@ -27,10 +27,12 @@ The 0.8.71 cut waits on this.
 - Each check the push gate named was run with the change (counts in the commit trailers; render-convmode-5624 in the iteration 4 commit's), except
   render-detail-signedout-8662, which needs a live board.
 
-## Not in this branch
+## Folded in: the title fix (titlebell-11485)
 
-- render-titletrunc-9608 fails 9 times on main, the same with and without this branch: the bell's 34 px cuts a short
-  name in the 440 and 500 px desktop rows. Its fix is a design call put to Baron; it goes in a second PR.
+- render-titletrunc-9608 fails on main, with and without the mute bell: the bell's 34 px cuts a short name in the 440
+  and 500 px desktop rows. Its fix (the search gives way to the magnifier) was built as titlebell-11485 and folded into
+  this branch on Baron's word (m17725), so the pool takes one PR that can go green. Its plan is
+  .claude/plans/titlebell-11485.md.
 
 ## Known limits
 
