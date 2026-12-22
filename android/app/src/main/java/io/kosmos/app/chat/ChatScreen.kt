@@ -278,8 +278,9 @@ fun ChatScreen(
     val context = LocalContext.current
     // Taken again on a locale change. The 12/24-hour setting and the time zone are not configuration changes: they apply
     // when the chat is next opened.
-    val configuration = LocalConfiguration.current
-    val timeFormat = remember(context, configuration) { android.text.format.DateFormat.getTimeFormat(context) }
+    // Keyed on the languages alone: a rotation, handled in place since kosmos#11678, gives a new configuration too.
+    val locales = LocalConfiguration.current.locales
+    val timeFormat = remember(context, locales) { android.text.format.DateFormat.getTimeFormat(context) }
     // One function per format, so the rows taking it can skip recomposing while the person types.
     val time: (Long) -> String = remember(timeFormat) { { ms: Long -> timeFormat.format(java.util.Date(ms)) } }
     var blocked by rememberSaveable { mutableStateOf<String?>(null) }   // kept across a rotation, as the draft is
