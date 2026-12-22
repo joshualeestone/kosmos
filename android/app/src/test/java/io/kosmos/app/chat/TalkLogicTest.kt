@@ -102,7 +102,7 @@ class TalkLogicTest {
         assertEquals("Listening. Talk, then pause to send.", Talk.barLine(Talk.Phase.Listening, "Ada"))
         assertEquals("Sending in 2", Talk.barLine(Talk.Phase.Counting(2), "Ada"))
         assertEquals("Sent. Waiting for Ada.", Talk.barLine(Talk.Phase.Waiting, "Ada"))
-        for (p in phases) assertFalse(p.toString(), Talk.barLine(p, "Ada").contains('—'))
+        for (p in phases) assertFalse(p.toString(), Talk.barLine(p, "Ada").contains(0x2014.toChar()))
     }
 
     @Test fun talkIsRefusedWithoutOnDeviceRecognitionOrAVoice() {
