@@ -20,8 +20,9 @@ import java.net.URL
  *
  * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
- * unreachable line. Each call suspends and does its I/O on Dispatchers.IO, and cancelling the caller disconnects the
- * request (kosmos#11731): a call whose screen is gone ends in the cancellation, never in an answer.
+ * unreachable line. Each call suspends and does its network I/O on Dispatchers.IO, and cancelling the caller
+ * disconnects the request (kosmos#11731): a call whose screen is gone ends in the cancellation, never in an answer. The
+ * key and signing work before a request runs on the caller's dispatcher, so callers still call from Dispatchers.IO.
  *
  * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
  */
@@ -130,7 +131,9 @@ class SignInHttp(
         // kosmos#11731: HttpURLConnection blocks and ignores cancellation, so a watcher disconnects it when this call is
         // cancelled. UNDISPATCHED, so the watcher is in place before anything is sent.
         val stop = launch(start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { connection.disconnect() }
+            // The one place that disconnects: two threads in HttpURLConnection.disconnect() at once can throw. A throw
+            // here would fail the call, so it is caught.
+            try { awaitCancellation() } finally { runCatching { connection.disconnect() } }
         }
         try {
             // A connect that times out never sent anything, so it is "no answer" (-1), never TIMED_OUT, which says the
@@ -152,8 +155,8 @@ class SignInHttp(
             val read = stream?.use { it.readNBytesCapped(MAX_BODY + 1) } ?: ByteArray(0)
             if (read.size > MAX_BODY) Reply(status, null) else Reply(status, parse(read.toString(Charsets.UTF_8)))
         } finally {
+            // withContext waits for the watcher, so its disconnect has run before this call returns.
             stop.cancel()
-            connection.disconnect()
         }
     }
 

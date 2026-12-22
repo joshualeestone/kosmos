@@ -26,7 +26,13 @@ Rejected:
   making the calls suspend, and every call site would have to remember to use it.
 
 The screen's callers (`NativeSignInScreen`) are unchanged: they already call from a coroutine inside
-`withContext(Dispatchers.IO)`, which is now redundant but harmless.
+`withContext(Dispatchers.IO)`. Keep it: the key and signing work in `start`, `verify` and `review` runs before
+`request` moves to Dispatchers.IO, so it runs on the caller's dispatcher.
+
+Only the watcher disconnects (round 3 review): on a finished call `stop.cancel()` runs the watcher's `finally` on
+another thread, and a second `disconnect()` from the request thread at the same moment can throw inside the JVM's
+HttpURLConnection. The watcher's call is wrapped in `runCatching`, since a throw from a child would fail the call and
+turn a real answer into "no answer".
 
 ## What it covers, and what it does not
 
