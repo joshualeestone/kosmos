@@ -19,8 +19,8 @@
  *                       its folder and brief, as a restore does.
  *   sessions/<seg>/...  its transcripts, from backuptick.inputsHere().sessions (the backup's builder), trimmed to the
  *                       files up to SESSION_BYTES per agent: its memory notes first, whatever their age, then the
- *                       newest transcripts that fit. The first file is taken even alone over the cap (the snapshot's own
- *                       MAX_FILE still applies to it).
+ *                       newest sessions that fit, a Claude or Grok session kept or dropped whole (trimSessions). When
+ *                       nothing fits, ONE file is taken alone over the cap (the snapshot's own MAX_FILE still applies).
  *   NOT carried: Antigravity conversations. The backup stages those live SQLite files into Kosmos's own data first
  *   (backuptick.startWorld, backupagy.stageAgy); a pack does not, so an Antigravity agent arrives without them.
  * Never the data root, credentials or provider sign-ins: an agent folder that holds or sits inside one of backuptick's
@@ -178,11 +178,13 @@ function resolveNames(labels, rows) {
 
 /* Keep one agent's memory notes, then its newest sessions, across all its session roots, up to `cap` bytes. A file that
    cannot be read is dropped. Roots left with no files are dropped.
-   kosmos#8738: a Claude session is its <session>.jsonl plus the files under <session>/ (backupsessions claudeOwned), and
-   it is kept or dropped whole, never as a transcript without its subagent files or the other way round. Any other file
-   (memory notes, Gemini and Codex transcripts) stands alone, as before. A unit over the room left is skipped while a
-   smaller one may still fit. When nothing fits at all, ONE file is kept, as before this grouping, so a hand-over is
-   never larger for it: the first unit's own transcript when it is a session, else its newest file. */
+   kosmos#8738: a session is kept or dropped whole, never as a transcript without its other files or the other way round.
+   A Claude session is its <session>.jsonl plus the files under <session>/ (backupsessions claudeOwned); a Grok session
+   is the files of one <folder>/<session id>/ in a Grok root (backupsessions grokRoot). Any other file (memory notes,
+   Gemini, Codex and Muse transcripts) stands alone, as before. A unit over the room left is skipped while a smaller one
+   may still fit, so a memory note over the whole cap is skipped too when anything else fits. When nothing fits at all,
+   ONE file is kept, as before this grouping, so a hand-over is never larger for it: a Claude session's own transcript,
+   else the unit's newest file. */
 function trimSessions(roots, cap, deps) {
   const stat = (deps && deps.stat) || ((p) => fs.statSync(p));
   const units = [];
@@ -193,11 +195,14 @@ function trimSessions(roots, cap, deps) {
     }
     // A session is anchored by a transcript that is still there: a folder whose .jsonl is gone stands file by file.
     const tops = new Set(files.filter((f) => !f.rel.includes('/') && f.rel.endsWith('.jsonl')).map((f) => f.rel.slice(0, -'.jsonl'.length)));
+    const grok = /\/grok[^/]*$/.test(String(r.name || ''));
     const bySession = new Map();
     for (const f of files) {
       const rel = f.rel;
       const head = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : rel.endsWith('.jsonl') ? rel.slice(0, -'.jsonl'.length) : null;
-      const session = head !== null && head !== 'memory' && tops.has(head) ? head : null;
+      const parts = rel.split('/');
+      const session = head !== null && head !== 'memory' && tops.has(head) ? head
+        : grok && parts.length === 3 ? `grok:${parts[0]}/${parts[1]}` : null;
       let u = session !== null ? bySession.get(session) : null;
       if (!u) {
         u = { r, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
@@ -225,7 +230,7 @@ function trimSessions(roots, cap, deps) {
   if (!keep.size && units.length) {
     const u = units[0];
     const one = (u.session !== null && u.files.find((f) => f.rel === u.session + '.jsonl'))
-      || u.files.slice().sort((a, b) => b.mtime - a.mtime || (a.rel < b.rel ? -1 : 1))[0];
+      || u.files.slice().sort((a, b) => b.mtime - a.mtime || (a.rel < b.rel ? -1 : 1))[0];   // a Grok session: its newest file
     take(u.r, [one.rel]);
   }
   return roots.filter((r) => keep.has(r)).map((r) => Object.assign({}, r, { only: keep.get(r).sort() }));
