@@ -55,6 +55,12 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*min-width: 34px;/);
   assert.match(inside, /@media \(pointer: coarse\) \{ #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{ min-width: 2\.75rem; \} \}/);
   assert.match(inside, /#d-talk-search-wrap:is\(:focus-within, :has\(#d-talk-search:not\(:placeholder-shown\)\)\) \{ min-width: 8rem; \}/);
+  // Its placeholder is hidden, not cut, below 5.5rem: the pill is the query container and the rule reads it.
+  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*overflow: hidden;[^}]*container-type: inline-size;/);
+  assert.match(inside, /@container \(width < 4\.25rem\) \{ #d-talk-box \.d-talk-caprow #d-talk-search::placeholder \{ color: transparent; \} \}/);
+  // A click on the pill opens the field, and pressing it does not take focus from an open one.
+  assert.match(HTML, /getElementById\('d-talk-search-wrap'\)\.addEventListener\('click', talkSearchOpen\)/);
+  assert.match(HTML, /getElementById\('d-talk-search-wrap'\)\.addEventListener\('mousedown', \(e\) => \{\n  if \(e\.button === 0 && e\.target !== document\.getElementById\('d-talk-search'\)\) e\.preventDefault\(\);/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
   assert.match(inside, /\n  #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{/, 'the search rule is not look-scoped, so the classic look gives way the same (review 7)');

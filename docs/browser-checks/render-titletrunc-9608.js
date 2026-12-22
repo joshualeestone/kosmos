@@ -117,7 +117,14 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const op2 = await ow();
           await page.evaluate(() => document.activeElement.blur());
           const op3 = await ow();
+          // A search in force keeps its pill open after the field loses focus, so the filter stays readable.
+          p = await mag(); await page.mouse.click(p.x, p.y); await page.keyboard.type('zz');
+          await page.evaluate(() => document.activeElement.blur());
+          const op4 = await ow();
+          await page.evaluate(() => { const i = document.getElementById('d-talk-search'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+          const op5 = await ow();
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
+          chk(!op4.focused && op4.w >= 128 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus, and clearing it closes the pill', JSON.stringify({ op4, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
           chk(clear(op0.ph) && !clear(op1.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder, and the open field shows it', JSON.stringify({ narrow: op0.ph, open: op1.ph }));
           const nl = await measure(LONG);
