@@ -1,0 +1,103 @@
+import XCTest
+
+// kosmos#11677: on the iPhone Duo simulator itself (not the size-class stand-in DuoPanesUITests use), unfolded and turned
+// sideways, the tabs stand in the trailing column beside the clock: right of both panes, over neither the agent list nor
+// the message box. Upright, whatever bar the system draws covers neither. Sample agents only.
+// Run by .github/workflows/ios-duo.yml, which builds the app once per Xcode and runs this class on the Duo simulator:
+//   KOSMOS_UI_DUO=1           run at all (skipped everywhere else: an ordinary iPhone has no such column)
+//   KOSMOS_DUO_EXPECT=side    assert the side column; =record only notes the frames and keeps the shots (the arm built
+//                             with an older Xcode, kept as the control that shows what the check sees when the app is
+//                             not given the column)
+//   KOSMOS_DUO_ARM=<name>     names the shots, so the arms' pictures do not collide
+final class DuoTabsUITests: XCTestCase {
+    private var env: [String: String] { ProcessInfo.processInfo.environment }
+    private var asserting: Bool { env["KOSMOS_DUO_EXPECT"] == "side" }
+    private let tabNames = ["Agents", "Projects", "Tasks", "Settings"]
+
+    override func setUp() { super.setUp(); continueAfterFailure = true }
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }
+
+    private func launch(dark: Bool) throws -> XCUIApplication {
+        guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_DUO=1 (the ios-duo workflow does)") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana",
+                                 "KOSMOS_SAMPLE_THEME": dark ? "dark" : "light"]
+        app.launch()
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the open chat's message box never appeared")
+        return app
+    }
+
+    private func box(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+    }
+    private func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
+
+    // The tab buttons the app has (Tasks is earned, so it may be absent), wherever the system put them.
+    private func tabs(_ app: XCUIApplication) -> [(String, CGRect)] {
+        tabNames.compactMap { name in
+            let b = app.tabBars.buttons[name].firstMatch
+            return b.exists && b.frame.width > 0 ? (name, b.frame) : nil
+        }
+    }
+
+    // The agent list's rows on screen: the cells left of the message box.
+    private func listRows(_ app: XCUIApplication) -> [CGRect] {
+        let edge = box(app).frame.minX
+        return app.cells.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 && $0.maxX <= edge + 1 }
+    }
+
+    private func note(_ app: XCUIApplication, _ what: String) {
+        let screen = XCUIScreen.main.screenshot().image
+        print("UI-NOTE duo \(what): window \(app.frame), screen \(screen.size) at scale \(screen.scale), "
+              + "box \(box(app).frame), first row \(row(app).frame), tabs \(tabs(app)), tab bars \(app.tabBars.count)")
+    }
+
+    private func keep(_ app: XCUIApplication, _ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = "design-shot-11677-" + (env["KOSMOS_DUO_ARM"] ?? "duo") + "-" + name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func checkSideways(_ app: XCUIApplication, _ label: String) {
+        note(app, label)
+        guard asserting else { return }
+        let b = box(app).frame, r = row(app).frame
+        XCTAssertTrue(b.width > 0 && r.width > 0 && b.minX > r.maxX, "\(label): the list and the chat are not side by side")
+        let found = tabs(app)
+        XCTAssertTrue(found.contains { $0.0 == "Agents" } && found.contains { $0.0 == "Settings" },
+                      "\(label): the Agents and Settings tabs were not found (\(found))")
+        let rows = listRows(app)
+        for (name, f) in found {
+            XCTAssertGreaterThanOrEqual(f.minX, b.maxX, "\(name) is not right of the chat pane: \(f) against the box \(b)")
+            XCTAssertFalse(f.intersects(b), "\(name) covers the message box")
+            for cell in rows { XCTAssertFalse(f.intersects(cell), "\(name) covers a row of the agent list (\(cell))") }
+        }
+    }
+
+    func testUnfoldedSidewaysTabsInTheTrailingColumn() throws {
+        let app = try launch(dark: false)
+        checkSideways(app, "sideways, light")
+        keep(app, "sideways-light")
+    }
+
+    func testUnfoldedSidewaysDark() throws {
+        let app = try launch(dark: true)
+        checkSideways(app, "sideways, dark")
+        keep(app, "sideways-dark")
+    }
+
+    // Upright, Apple keeps a bar along the bottom; it must still leave the message box clear.
+    func testUnfoldedUprightNothingCoversTheBox() throws {
+        let app = try launch(dark: false)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(box(app).waitForExistence(timeout: 10), "the message box went away on turning upright")
+        sleep(2)   // the rotation's animation; frames read mid-turn describe neither layout
+        note(app, "upright")
+        keep(app, "upright-light")
+        guard asserting else { return }
+        let b = box(app).frame
+        for (name, f) in tabs(app) { XCTAssertFalse(f.intersects(b), "upright: \(name) covers the message box") }
+    }
+}
