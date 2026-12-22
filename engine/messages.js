@@ -4854,6 +4854,13 @@ function blockBody(sessionName) {
     '',
     '    ' + cli + ' msg --no-reply <their-name> "what you want to tell them"',
     '',
+    /* kosmos#11672: a task message can carry the same marker since #11665 (`kosmos task message --no-reply`); its line
+       then ends with the marker where it would say how to reply in the task. */
+    'A task message can be marked the same way (task message --no-reply): its',
+    'line then ends "FYI, no reply requested" where it would say how to reply',
+    'in the task. It expects no answer, though you can still answer it in the',
+    'task when something needs saying.',
+    '',
     'If one of these commands fails in your shell, tell your operator in',
     'your own words rather than staying silent. The message never arrived,',
     'and a command that never ran leaves no trace for anyone to find.',
