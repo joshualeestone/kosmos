@@ -10,6 +10,7 @@
 - A locked phone at launch changes nothing and shows nothing.
 - The decision (NewPhone.check, NewPhone.shows) is covered by logic tests with controls (same phone, first time, reinstall, locked, a keychain write
   that fails), and a UI test shows the line on the sign-in screen through a DEBUG sample.
+- A design shot of that screen (DesignShotsUITests, light only) is kept by the hosted iPhone run, for design review.
 
 ## How the app tells a moved copy
 
