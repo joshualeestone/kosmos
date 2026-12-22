@@ -106,7 +106,7 @@ struct AgentsView: View {
             Picker("Sort agents", selection: Binding(get: { sortChoice.rawValue }, set: { agentSort = $0 })) {
                 ForEach(Board.AgentSort.allCases, id: \.rawValue) { s in Text(Board.agentSortLabel(s)).tag(s.rawValue) }
             }
-        } label: { SortButtonLabel(pressed: sortChoice != Board.agentSortDefault) }
+        } label: { SortButtonLabel(pressed: sortChoice != Board.agentSortDefault).kosmosBarTarget() }
         .accessibilityLabel(Board.sortButtonLabel(Board.agentSortLabel(sortChoice)))
         .accessibilityAddTraits(sortChoice != Board.agentSortDefault ? .isSelected : [])
     }
@@ -142,7 +142,7 @@ struct AgentsView: View {
             .toolbar {
                 KosmosBarLeading(switcher: MacSwitcher(client: client))
                 KosmosBarHeading(title: "Agents", inStrip: tabStrip) {
-                    agentSortMenu.kosmosBarTarget()
+                    agentSortMenu
                     Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
                         .accessibilityLabel("Add agent")
                 }
@@ -1202,16 +1202,18 @@ struct TabStripReader: ViewModifier {
         content
             .background(GeometryReader { g in
                 Color.clear
-                    .onAppear { page = g.size.width; update() }
-                    .onChange(of: g.size.width) { page = $0; update() }
+                    .onAppear { page = g.size.width; update(h: hClass, v: vClass) }
+                    .onChange(of: g.size.width) { page = $0; update(h: hClass, v: vClass) }
             })
-            .background(WindowWidthReader { window = $0; update() })
-            .onChange(of: hClass) { _ in update() }
-            .onChange(of: vClass) { _ in update() }
+            .background(WindowWidthReader { window = $0; update(h: hClass, v: vClass) })
+            // The new size class is passed in: on iOS 16 the closure that runs can belong to the view from before the change
+            // (TasksView), so a captured value could be the old one, and a phone turned sideways would read as the strip.
+            .onChange(of: hClass) { update(h: $0, v: vClass) }
+            .onChange(of: vClass) { update(h: hClass, v: $0) }
     }
 
-    private func update() {
-        let now = hClass == .compact && vClass == .regular && window > 0 && page > 0 && window - page > 40
+    private func update(h: UserInterfaceSizeClass?, v: UserInterfaceSizeClass?) {
+        let now = h == .compact && v == .regular && window > 0 && page > 0 && window - page > 40
         if now != showing { showing = now }
     }
 }
