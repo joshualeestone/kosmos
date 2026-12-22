@@ -12,15 +12,16 @@ Test only; no product code changes. Hand-over stays off behind KOSMOS_ORG_HANDOV
   the stored manifest with the successor's one-time key (`hr.readKey`), edits it, re-seals it with the packing key
   (`backupformat.sealManifest`) and records the new hash and size as the coordinator would. So the signature, the
   recorded hash and the packing-key history all pass, and only the manifest's content can refuse it.
-- Cases: a file naming a chunk the pack does not hold (`names parts it does not hold`), and three objects outside
-  this hand-over (`names files outside this hand-over`), one per half of that rule (review 1): another hand-over's
-  prefix of the same length (only `startsWith` catches it), this prefix then a path out of it (only the plain-name
-  test), and a value that is not text (only the type test). Each asserts the refusal, that only the manifest was read
-  (no chunk fetched), for the two
-  prefix variants that no read request this computer sends names the outside object (the store would refuse it
-  anyway, so a GET log cannot show it; the outside object is the last one the restore fetches, so a good chunk's batch
-  comes first and removing the rule turns this check red), that the hand-over is ended as failed once, and
-  that no "Handed over" Kosmos is listed.
+- Cases: two for the coverage rule, one per half: a file naming a chunk the pack does not hold, and a chunk entry
+  that is not text (`names parts it does not hold`). Three for the outside-object rule, one per half: another
+  hand-over's prefix of the same length (only `startsWith` catches it), this prefix then a path out of it (only the
+  plain-name test), and a value that is not text (only the type test) (`names files outside this hand-over`).
+- Every refused case asserts: the refusal's sentence; that only the manifest was fetched from the store (no chunk);
+  that the hand-over is ended as failed once; and that no "Handed over" Kosmos is listed.
+- The two prefix variants also assert that no read request this computer sends names the outside object. That is a
+  backstop: with the rule gone, the sentence and manifest-only checks fail first. It fails on its own too (checked with
+  those two taken out), because the outside object is the last one the restore fetches, so a good chunk's batch, which
+  lists every planned key, is asked for first.
 - A control case re-seals the manifest unchanged and is received, so a refusal is the content's, not the re-seal's.
 
 ## Checks
