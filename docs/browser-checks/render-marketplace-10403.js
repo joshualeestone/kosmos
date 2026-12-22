@@ -780,7 +780,7 @@ const screen = (page) => page.evaluate(() => {
           keys: [...document.querySelectorAll('#mk-list .mk-tile')].map((t) => t.dataset.key).join(), msg: document.getElementById('mk-msg').textContent })); };
       const fin = await open('c:Finance');
       chk(fin.title === 'Finance' && fin.keys === 'csv-cleaner,role:books1' && fin.sub === '2 to choose from.' && fin.bar && !fin.msg, `${name}: #11471 a category lists its agents, with no workflow filter`, JSON.stringify(fin));
-      // kosmos#11589: a role's menu line ends with a full stop beside the single agents' sentences, and a line that has one keeps one.
+      // kosmos#11589: every line in a category ends with a full stop: a role's menu line and a single agent's catalogue line.
       const lines = await p.evaluate(() => [...document.querySelectorAll('#mk-list .mk-tile')].map((x) => { const d = x.querySelector('.mk-desc, i'); return d ? d.textContent : ''; }).join('|'));
       // The single agent's line is written without one, as the catalogue's are, so both halves of the row are proved.
       chk(lines === 'Messy in, clean out.|Keeps the books.', `${name}: #11589 every line in a category ends with a full stop, a role's and a single agent's`, lines);
@@ -1030,6 +1030,8 @@ const screen = (page) => page.evaluate(() => {
       await mp.click('#mk-side [data-side="discover"]');
       await mp.waitForTimeout(100);
       chk(/^1 agent/.test(meta) && /Comes with Kosmos\+/.test(meta), `${name}: #10432 its tile says 1 agent and Comes with Kosmos+`, JSON.stringify(meta));
+      const shelfLines = await mp.evaluate(() => [...document.querySelectorAll('#mk-list .mk-modules .mk-tile')].map((x) => (x.querySelector('.mk-desc') || {}).textContent || ''));
+      chk(shelfLines.includes('Messy in, clean out.') && shelfLines.every((l) => /[.!?]$/.test(l)), `${name}: #11589 the Discover shelf of single agents says every line as a sentence, as their categories do`, JSON.stringify(shelfLines));
       chk((await mp.evaluate(() => window.__listUrls || [])).some((u) => u.includes('modules=1')), `${name}: #10432 the marketplace asks the board for the modules`);
       await mp.click('#mk-list .mk-modules .mk-tile[data-key="csv-cleaner"]');
       await mp.waitForTimeout(300);

@@ -75041,7 +75041,11 @@ function marketShown() {
 function marketShelfTeams(sh, teams, modules, wfOnly) {
   /* kosmos#11471: the row of six is the agents with a face, as in Josh's pictures. The first ready-made role of each
      category fills it only when there are fewer. The workflow filter is about planned work, which a ready-made role does not carry. */
-  if (sh.kind === 'modules') return wfOnly ? modules : modules.concat(marketSingleCats(modules).flatMap((c) => marketSingles(c, []).slice(0, 1)));
+  if (sh.kind === 'modules') {
+    // kosmos#11589: this shelf is single agents and roles, so its lines are sentences too, as in their categories.
+    const mods = modules.map((t) => Object.assign({}, t, { blurb: marketSentence(t.blurb) }));
+    return wfOnly ? mods : mods.concat(marketSingleCats(modules).flatMap((c) => marketSingles(c, []).slice(0, 1)));
+  }
   if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort(marketOrder);
   const byKey = new Map(teams.map((t) => [t.key, t]));
   const picked = (sh.keys || []).map((k) => byKey.get(k)).filter(Boolean);

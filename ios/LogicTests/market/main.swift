@@ -121,6 +121,7 @@ let finance = rows.first { $0.kind == "top" }
 check(finance?.items.map(\.key) == ["cash-and-collections", "month-end-close", "payroll-prep"], "a top shelf: planned work first, then rank")
 check(finance?.title == "Three for Finance", "its title counts in words")
 check(rows.first { $0.kind == "modules" }?.title == "Single agents", "the single agents shelf")
+check(rows.first { $0.kind == "modules" }?.items.first { $0.key == "invoice-reader" }?.blurb == "Reads invoices.", "kosmos#11589: the single agents shelf says a single agent's line as a sentence, as its category does")
 check(!rows.contains { $0.items.isEmpty }, "an empty shelf is not shown")
 
 section("the Teams side")
@@ -140,7 +141,6 @@ check(fin?.items.last?.caution == "Not an accountant." && fin?.items.last?.creat
 check(fin?.items.last?.blurb == "Keeps the books.", "kosmos#11589: a role's menu line ends with a full stop, as a single agent's line does")
 check(singles.last?.categories.first?.items.first?.blurb == "Reads the stars!", "kosmos#11589: a role's line that already ends a sentence gets no second stop")
 check(fin?.items.first?.blurb == "Reads invoices.", "kosmos#11589: a single agent's line ends with a full stop too, as its role neighbours' do")
-check(items.first { $0.key == "invoice-reader" }?.blurb == "Reads invoices", "kosmos#11589: the Teams side keeps the catalogue's own words")
 check(singles.last?.categories.last?.items.last?.blurb == "b.", "kosmos#11589: a single agent under Other gets its full stop too")
 let reader = items.first { $0.key == "invoice-reader" }!, team = items[0]
 check(M.pageLine(reader) == "Reads invoices." && M.pageLine(team) == team.blurb, "kosmos#11589: an agent's page says its line as a sentence, a team's page as written")
