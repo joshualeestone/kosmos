@@ -94,3 +94,8 @@ test('a subtask the person marked after an agent did is not said to be built by 
   const c = lineFor([parent(), sub(2, { who: 'bo', ...built('bo') })]);
   assert.ok(c.includes('(1 is built by bo, waiting'), c);
 });
+
+test('an unnamed mark made after a colleague\'s is not said to be the colleague\'s', () => {
+  const t = lineFor([parent(), sub(2, { who: 'bo', builtAt: ago(100), builtBy: null, builtWho: ['bo'] })]);
+  assert.ok(t.includes('(1 is built, waiting for the person to check and close it)'), t);
+});
