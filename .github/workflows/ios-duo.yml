@@ -9,9 +9,11 @@
 name: ios-duo
 
 # Hosted-Mac minutes are the fleet's tightest resource (ios.yml, kosmos#11018), so like ios.yml's UI jobs (kosmos#9889)
-# this runs only on a pull request of this repo's own code that carries the label ui-ready, and putting the label on
-# starts it (when a person or an app puts it on: a label put on with the workflow token starts nothing). The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere
-# that breaks it is seen on the next ready pull request touching one of them.
+# this runs only on a pull request of this repo's own code that carries the label ui-ready. Putting the label on starts
+# it, when a person or an app does; a label put on with the workflow token starts nothing. Any other label starts a run
+# whose job is skipped: it leaves one skipped line under the job's unexpanded name and cannot touch the two real lines.
+# The paths are what decides where the tabs stand or the sample launch the check uses; a change elsewhere that breaks it
+# is seen on the next ready pull request touching one of them.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
