@@ -283,9 +283,10 @@ else echo "FAIL  an Xcode that names no iOS SDK: rc=$rc [$out]"; fail=1; fi
 old=$(FAKE_SDK=iphoneos27.0 fakearchive "$work/old" 1.1 1.1)
 "$pb" -c "Set :CFBundleVersion 999999" "$work/old/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/Info.plist"
 "$pb" -c "Set :CFBundleVersion 999999" "$work/old/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosNotice.appex/Info.plist"
+"$pb" -c "Set :CFBundleVersion 999999" "$work/old/src/Kosmos.xcarchive/Products/Applications/Kosmos.app/PlugIns/KosmosWidget.appex/Info.plist"
 COPYFILE_DISABLE=1 tar -cf "$old" -C "$work/old/src" commit Kosmos.xcarchive; shasum -a 256 "$old" > "$old.sha256"
 rm -f "$work/xcodebuild.args"
-out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE='Kosmos App Store' KOSMOS_IOS_NOTICE_PROFILE='Kosmos Notice App Store' "$here/archive.sh" --build 999999 --from-archive "$old" 2>&1); rc=$?
+out=$(unset ASC_KEY_PATH ASC_KEY_ID ASC_ISSUER_ID; PATH="$work/bin:$PATH" KOSMOS_IOS_PROFILE='Kosmos App Store' KOSMOS_IOS_NOTICE_PROFILE='Kosmos Notice App Store' KOSMOS_IOS_WIDGET_PROFILE='Kosmos Widget App Store' "$here/archive.sh" --build 999999 --from-archive "$old" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "built against 'iphoneos27.0'" && [ ! -e "$work/xcodebuild.args" ]; then echo "PASS  --from-archive refuses an archive built against the iOS 27.0 SDK before xcodebuild runs"
 else echo "FAIL  --from-archive with a 27.0 archive: rc=$rc [$out] xcodebuild=[$(cat "$work/xcodebuild.args" 2>/dev/null)]"; fail=1; fi
 [ "$fail" -eq 0 ] && echo "VERDICT: PASS" || echo "VERDICT: FAIL"
