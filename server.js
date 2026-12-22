@@ -22873,6 +22873,11 @@ const server = http.createServer(async (req, res) => {
            this card is about. */
         if ('installConfirmed' in body && typeof body.installConfirmed !== 'boolean') { sendJson(res, 400, { error: 'installConfirmed must be true or false' }); return null; }
         const installConfirmed = body.installConfirmed === true;
+        /* kosmos#11098 (3): a Kosmos+ Cloud computer does not ask before it installs Claude Code. The question guards a
+           download onto a person's own computer; on a cloud computer the disk is one Kosmos set up for them, and their
+           press of Connect is the agreement. Read per request from the installer's latch (engine/cloudmachine.js),
+           the same fact that stamps the page. Every other board still requires the confirm. */
+        const requireInstallConfirm = !cloudMachine.isCloudMachine();
         /* #1937: the "Sign in again" button sends `reauth: true`, an explicit
            signal that the person is repairing a login the file may still call
            good. Validated like its siblings so a mangled value is a 400 rather
@@ -23010,7 +23015,7 @@ const server = http.createServer(async (req, res) => {
              and it is not fixed here.** */
           return connect.start({
             configDir: known.isDefault ? null : known.dir,
-            requireInstallConfirm: true,
+            requireInstallConfirm,
             installConfirmed,
             remoteStarted: isRemoteRequest(req),   // kosmos#8728: no browser on this computer's screen
             reauth,
@@ -23040,7 +23045,7 @@ const server = http.createServer(async (req, res) => {
             sendJson(res, 500, { error: 'we could not set up the new account to share this computer\'s memory, so we did not start the sign-in' });
             return null;
           }
-          return connect.start({ configDir: prep.dir, requireInstallConfirm: true, installConfirmed, remoteStarted: isRemoteRequest(req) });
+          return connect.start({ configDir: prep.dir, requireInstallConfirm, installConfirmed, remoteStarted: isRemoteRequest(req) });
         }
         /* #3326: the DEFAULT sign-up start forwards the request's reauth as-is (the sign-up
            client always sends true) and no probe gates it, so sign-up always runs a fresh
@@ -23052,7 +23057,7 @@ const server = http.createServer(async (req, res) => {
            by connect.js's expiryMoved, which assumes a real login moves refreshTokenExpiresAt
            (not yet measured for `auth login` over a working credential). It does not cover
            other platforms, or a forced login the person abandons. See the plan's weakest premise. */
-        return connect.start({ requireInstallConfirm: true, installConfirmed, reauth, remoteStarted: isRemoteRequest(req) });
+        return connect.start({ requireInstallConfirm, installConfirmed, reauth, remoteStarted: isRemoteRequest(req) });
       })
       .then((st) => { if (st) sendJson(res, 200, st); })
       .catch((err) => sendJson(res, 500, {

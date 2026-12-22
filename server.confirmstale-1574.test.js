@@ -115,6 +115,29 @@ test('control: the same request WITH the flag is not refused, so the flag is wha
     'the confirming client was refused too, so the refusal is not caused by the missing flag and these tests measure nothing');
 });
 
+/* kosmos#11098 (3): a Kosmos+ Cloud computer asks nothing before Claude Code installs, so the SAME unconfirmed
+   request that every test above refuses goes through when the board is a cloud computer. The latch reader is
+   replaced for the test (as server.cloudowndevice-7285.test.js does); the CONTROL is the same request with it
+   answering false, which must still be refused, so the latch is what lets it through. */
+test('kosmos#11098: on a cloud computer an unconfirmed start is not refused; elsewhere it still is', async () => {
+  const cm = require('./engine/cloudmachine');
+  const real = cm.isCloudMachine;
+  try {
+    await reset();
+    cm.isCloudMachine = () => true;
+    const cloud = await post({});
+    assert.equal(cloud.status, 200);
+    assert.notEqual(cloud.json.needsInstallConfirm, true, 'a cloud computer still asked before installing Claude Code');
+    await reset();
+    cm.isCloudMachine = () => false;
+    const mac = await post({});
+    assert.equal(mac.json.needsInstallConfirm, true, 'CONTROL: off a cloud computer the unconfirmed start was not refused');
+  } finally {
+    cm.isCloudMachine = real;
+    await reset();
+  }
+});
+
 /* The route's own validation, matching how its siblings treat a mangled field:
    a 400, never a silent falsy that would read as "did not confirm" and refuse. */
 test('#1574: a non-boolean installConfirmed is a 400, not a silent falsy', async () => {

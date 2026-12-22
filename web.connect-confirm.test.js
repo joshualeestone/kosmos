@@ -59,6 +59,22 @@ test('NO caller can reach the download without passing the confirm gate', () => 
     'the one confirmed:true bypass is not in the Confirm handler, so something else is skipping the gate');
 });
 
+test('kosmos#11098: a cloud computer skips the download question, and only there', () => {
+  const entry = CODE.slice(CODE.indexOf('async function frConnectStart(opts)'), CODE.indexOf('async function frConnectStart(opts)') + 700);
+  /* Run the entry's gate with each answer: the confirm opens off a cloud computer and not on one. */
+  const gate = entry.match(/\n\s*(if \(!confirmed[^\n]*)/);
+  assert.ok(gate, 'the gate line moved');
+  const run = (cloud, needed) => {
+    const fn = new Function('confirmed', 'onCloudMachine', 'frClaudeInstallNeeded', 'frClaudeConfirmOpen', 'opts', gate[1]);
+    let asked = false;
+    fn(false, () => cloud, () => needed, () => { asked = true; }, {});
+    return asked;
+  };
+  assert.equal(run(false, true), true, 'CONTROL: off a cloud computer an install no longer asks');
+  assert.equal(run(true, true), false, 'a cloud computer still asks before installing Claude Code');
+  assert.equal(run(false, false), false, 'nothing to install, yet it asked');
+});
+
 test('the confirm states a magnitude, and does not assert an install it cannot confirm', () => {
   const box = PAGE.match(/<div id="fr-claude-confirm"[\s\S]*?<\/div>\s*<\/div>/);
   assert.ok(box, 'the confirm panel is gone');

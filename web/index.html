@@ -104154,7 +104154,8 @@ let FR_SUB_LOGIN_VERIFIED = false;
    call that would start the download - whether a confirm was actually required. */
 async function frConnectStart(opts) {
   const confirmed = (opts && opts.confirmed === true) || FR_CONN_CONFIRMED;
-  if (!confirmed && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
+  /* kosmos#11098 (3): a Kosmos+ Cloud computer installs without asking (the server requires no confirm there). */
+  if (!confirmed && !onCloudMachine() && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
   if (confirmed) FR_CONN_CONFIRMED = true;
   /* kosmos#11324: a press of Claude's Connect is the person coming to Claude, so another provider's form closes here too, as it
      does when the download question opens. A form that is open when the answer lands was opened after this press.
