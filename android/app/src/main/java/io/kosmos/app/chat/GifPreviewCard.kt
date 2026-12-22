@@ -57,7 +57,7 @@ class GifColors(val card: Color, val edge: Color, val primary: Color, val second
 
 
 /**
- * kosmos#11478: an open preview's words, kept when the screen is made again (a light/dark switch): /giphy cleared the box, so
+ * kosmos#11478: an open preview's words, kept when the screen is made again (a text-size change): /giphy cleared the box, so
  * without this a recreation would drop the preview and the person's words with it. Recreated, the preview opens again
  * for the same words (a fresh search, as the desktop's /giphy). [key] names the conversation, so another one starts
  * with none.

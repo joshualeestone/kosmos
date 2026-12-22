@@ -34,6 +34,12 @@ import java.util.TimeZone
  * only, never words.
  */
 class RoomsFixtureActivity : ComponentActivity() {
+    // As MainActivity (kosmos#11678): a light/dark switch is handled in place, so the bars are set again here.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        io.kosmos.app.NightBars.follow(this, newConfig)
+    }
+
 
     private class FakeMac(private val delayMs: Long, private val corrects: Boolean = false) {
         private val rows = mutableListOf<Map<String, Any?>>()

@@ -24,7 +24,7 @@ object NativeSignIn {
 
     /**
      * kosmos#8046: [token] the session the board runs with now; [webRoute] the person chose the web sign-in page (kept
-     * across a recreation, so a light/dark switch does not put the native screen back); [savedAtStart] this activity found a
+     * across a recreation, so a text-size change does not put the native screen back); [savedAtStart] this activity found a
      * saved session when it started. A chat comes back only for [savedAtStart]: an activity that started at a sign-in
      * (native, or the web route, which never saves a session, so this stays false for it on every recreation) comes
      * after whatever session the saved chat was open under, perhaps another account's (Raiden, #10290).

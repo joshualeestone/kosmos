@@ -106,7 +106,8 @@ launch; tapDesc "Add an emoji"; sleep 1; snap large-open
 echo "large:"; has large-open "😀"; has large-open "Back to the keyboard"
 "${ADB[@]}" shell settings put system font_scale 1.0
 # Since kosmos#11678 a rotation no longer makes the activity again, so on a later build this step no longer reaches the
-# saved-state path it was written for; a light/dark switch (cmd uimode night yes, then no) does.
+# saved-state path it was written for, and nor does a light/dark switch; a system text-size change does
+# (settings put system font_scale 1.3, then 1.0).
 "${ADB[@]}" shell settings put system user_rotation 1; "${ADB[@]}" shell settings put system accelerometer_rotation 0; sleep 3
 snap rotated; echo "rotated:"; has rotated "Back to the keyboard"
 # A 3-button bar in landscape sits at the side: the box and the panel keep clear of it.
