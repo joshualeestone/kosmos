@@ -199,9 +199,13 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   for (const c of ['git push origin HEAD', 'git push -u origin @', 'git push 2>&1', 'git push > log.txt']) {
     assert.ok(hold.heldBecause(c, '/tmp', onBranch('main')), 'not held on main: ' + c);
   }
+  // kosmos#11708: `cd` folders go through path.resolve, which on Windows puts an absolute POSIX folder on the current
+  // drive (D:\work\other on the runner). Git for Windows reads both spellings as the same folder, so the expected value
+  // is resolved the same way: on a Mac it is exactly '/work/other'.
+  const OTHER = path.resolve('/work/other');
   let seen = null;
   hold.heldBecause('cd /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'feature'; } });
-  assert.equal(seen, '/work/other', 'a bare push after cd asked about the wrong folder');
+  assert.equal(seen, OTHER, 'a bare push after cd asked about the wrong folder');
   hold.heldBecause('cd ~/work/site && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
   assert.equal(seen, path.join(os.homedir(), 'work/site'), 'cd ~ was not expanded');
   assert.ok(hold.heldBecause('cd ~/work/site && git push', '/tmp', onBranch('main')));
@@ -211,7 +215,7 @@ test('#11627 a bare push is held only when the checkout is on main or master', (
   hold.heldBecause('git -C ~/site push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
   assert.equal(seen, path.join(os.homedir(), 'site'), 'git -C ~ was not expanded');
   hold.heldBecause('cd -P /work/other && git push', '/tmp', { exec: (cmd, args) => { seen = args[1]; return 'main'; } });
-  assert.equal(seen, '/work/other', 'cd -P read the option as the folder');
+  assert.equal(seen, OTHER, 'cd -P read the option as the folder');
   let dir = null;
   hold.heldBecause('git -C /work/site push', '/tmp', { exec: (cmd, args) => { dir = args[1]; return 'main'; } });
   assert.equal(dir, '/work/site', 'git -C was not the folder asked about');
@@ -241,13 +245,17 @@ test('#11627 the real script, as Claude Code runs it: deny JSON for a held comma
   assert.equal(g.stdout, '');
 });
 
+// kosmos#11708: the darwin calls give Mac-style script paths. Left to their defaults they are this machine's own paths,
+// and on the Windows runner those are D:\... paths, which the darwin command form refuses, so the text came back null.
+const MAC = { node: '/usr/bin/node', platform: 'darwin', script: '/opt/kosmos/engine/kosmos-permission-allow.js', holdScript: '/opt/kosmos/engine/kosmos-irreversible-hold.js' };
+
 test('#11627 the settings file carries the hold only while it is on', () => {
-  const on = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: true }));
+  const on = JSON.parse(ap.settingsText({ ...MAC, hold: true }));
   assert.equal(on.hooks.PreToolUse.length, 1);
   assert.equal(on.hooks.PreToolUse[0].matcher, '^(Bash|PowerShell)$');
-  assert.ok(on.hooks.PreToolUse[0].hooks[0].command.includes(ap.HOLD_SCRIPT), on.hooks.PreToolUse[0].hooks[0].command);
+  assert.ok(on.hooks.PreToolUse[0].hooks[0].command.includes(MAC.holdScript), on.hooks.PreToolUse[0].hooks[0].command);
   assert.equal(on.hooks.PermissionRequest.length, 1, 'the allow hook went missing');
-  const off = JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin', hold: false }));
+  const off = JSON.parse(ap.settingsText({ ...MAC, hold: false }));
   assert.equal(off.hooks.PreToolUse, undefined, 'CONTROL: the hold was there with the switch off');
   const win = JSON.parse(ap.settingsText({ node: 'C:\\node.exe', platform: 'win32', hold: true }));
   assert.deepEqual(win.hooks.PreToolUse[0].hooks[0].args, [ap.HOLD_SCRIPT]);
@@ -255,10 +263,10 @@ test('#11627 the settings file carries the hold only while it is on', () => {
 
 test('#11627 the switch: off when never set, read from its file, ON when the file cannot be read', () => {
   assert.equal(setting.read().on, false, 'never configured should read off');
-  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse, undefined, 'the default carried the hold');
+  assert.equal(JSON.parse(ap.settingsText(MAC)).hooks.PreToolUse, undefined, 'the default carried the hold');
   assert.deepEqual(setting.write({ on: true }), { ok: true });
   assert.deepEqual(setting.read(), { on: true, ok: true });
-  assert.equal(JSON.parse(ap.settingsText({ node: '/usr/bin/node', platform: 'darwin' })).hooks.PreToolUse[0].matcher, '^(Bash|PowerShell)$', 'the switch did not reach the settings file');
+  assert.equal(JSON.parse(ap.settingsText(MAC)).hooks.PreToolUse[0].matcher, '^(Bash|PowerShell)$', 'the switch did not reach the settings file');
   fs.writeFileSync(setting.FILE, '{not json');
   assert.deepEqual(setting.read(), { on: true, ok: false }, 'an unreadable switch lifted the hold');
   fs.writeFileSync(setting.FILE, JSON.stringify({ on: 'yes' }));
