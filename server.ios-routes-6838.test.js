@@ -79,6 +79,9 @@ const SITES = [
   // kosmos#11478: /giphy's Send copies the GIF into an agent's chat or a project's room.
   { file: 'ios/Kosmos/ComposerLogic.swift', text: 'var r = URLRequest(url: url)', method: 'POST',
     routes: ['POST /api/agent/x/gif', 'POST /api/project/x/gif'], pins: ['let url = URL(string: "/api/\\(scope.rawValue)/\\(name)/gif"', 'enum Scope: String { case agent, project }'] },
+  // kosmos#11730: Talk's "How is it going?" reads the Mac's sentence on what the agent is doing; the session is percent-encoded first.
+  { file: 'ios/Kosmos/TalkLogic.swift', text: 'var r = URLRequest(url: url)', method: 'GET',
+    routes: ['GET /api/agent/x/progress'], pins: ['URL(string: "/api/agent/\\(seg)/progress"'] },
   // kosmos#10161: Leave it for a missed run; the project id is percent-encoded before the URL is built.
   { file: 'ios/Kosmos/TasksLogic.swift', text: 'var r = URLRequest(url: url.absoluteURL)', method: 'POST',
     routes: ['POST /api/project/x/task/1/missed-leave'], pins: ['URL(string: "/api/project/\\(id)/task/\\(number)/missed-leave"'] },
