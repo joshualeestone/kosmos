@@ -18,8 +18,8 @@ The sheet itself behaves the same under both SDKs. The direct-message sheet's sh
 
 ## Change
 
-1. **ios/Kosmos/ComposerExtras.swift (debug builds only):** KOSMOS_SAMPLE_SHEET=mine waits for a post the person can delete. The values 1 and more behave as before.
-2. **DesignShotsUITests.testARoomPostSheetWithPin:** uses mine, and checks that Delete is there and can be tapped. The Block arm is gone, because on the person's own post Block can never appear.
+1. **ios/Kosmos/ComposerExtras.swift (debug builds only):** KOSMOS_SAMPLE_SHEET=own waits for a post the person can delete. The values 1 and more behave as before.
+2. **DesignShotsUITests.testARoomPostSheetWithPin:** uses own, and checks that Delete is there and can be tapped. The Block arm is gone, because on the person's own post Block can never appear. (Named own, not mine: KOSMOS_SAMPLE_MINE already means the person's own reaction.)
 3. **ios/tools/ui-sample.sh:** the runtime pick reads whole identifiers and keeps only general runtimes. The xcode-27 image carries iOS-27-2-iPhone19-4, the Duo's runtime. The old pattern read it as "iOS-27-2-", which sorts after "iOS-27-2", so it took the Duo runtime whenever the image carried it, and then no simulator could be made (probe run 50991034322). Runs that escaped were on runners whose image lacked it.
    - New test: ios.ui-sample-device-runtime-11700.test.js, with a stand-in simctl listing the image's real runtimes. Against the old script, its two device-runtime arms fail.
 4. **.github/workflows/ios-sheetprobe.yml** was temporary and is deleted before review.
