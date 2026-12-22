@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: talkandroid-11691
-diff_hash: ff93ba5459bd9c422ec7bc55b971af6f9e6fa30c151dbdafd5041690c5c31cf1
+diff_hash: 62d169747b5faf68b3ed493c586ff61cb876dac97fb5650bc68e7e460213b373
 validation: focused
 subdir_audit: passed
-timestamp: 2026-12-22T05:04:49Z
+timestamp: 2026-12-22T05:06:23Z
 iterations: 8
 converged: true
 ---
@@ -17,8 +17,10 @@ converged: true
 **Total findings:** 2 BLOCKERs, 18 SHOULD-FIX, about 30 NITs across rounds 1 to 8.
 **Fixed:** all BLOCKERs and SHOULD-FIX. NITs fixed except where noted below. | **Deferred:** 0 | **Asked (awaiting user):** 0
 
+**Rebased clean, no line changed:** onto origin/main b0d1eaf517 (which handles a rotation in place, #11678, so Talk now survives one). The changed lines are identical before and after (`git diff -U0` without hunk headers compared equal); only context and line numbers moved, so the hash changed. The tests below were run again on the rebased head.
+
 **Validation (focused, as Splinter asked on 11-30; CI runs the whole suite):**
-- `:app:testDebugUnitTest` on `io.kosmos.app.chat.*`, `io.kosmos.app.Chat*` and `io.kosmos.app.*Guard*`: 41 classes, 417 tests, 0 failures, 0 errors. The count was read from the JUnit XML, not the exit code.
+- `:app:testDebugUnitTest` on `io.kosmos.app.chat.*`, `io.kosmos.app.Chat*` and `io.kosmos.app.*Guard*`: 42 classes, 423 tests, 0 failures, 0 errors on the rebased head (41 and 417 before the rebase; main added ChatRotateFollowTest). The count was read from the JUnit XML, not the exit code.
 - TalkLogicTest: 13 tests. TalkDictationTest: 2 tests.
 - `:app:assembleRelease -PkosmosNoPush` (R8 and lint, as CI's android.yml runs it): rc 0.
 - Node tests that read android/: `android.needswhy-11213`, `android.play-upload-4090` and `tools.no-mac-shell-9889`, 14 of 14 pass.
