@@ -69,7 +69,8 @@ class ActivityConfigTest {
         for (fixture in themed) {
             val src = File(app(), "src/debug/java/" + fixture.replace('.', '/') + ".kt")
             assertTrue("$fixture's source at ${src.path}", src.isFile)
-            assertTrue("$fixture calls $call", src.readText().contains(call))
+            val code = src.readLines().filterNot { it.trim().let { l -> l.startsWith("//") || l.startsWith("*") } }
+            assertTrue("$fixture calls $call", code.any { it.contains(call) })
         }
     }
 
