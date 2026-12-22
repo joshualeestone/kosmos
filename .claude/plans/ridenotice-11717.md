@@ -60,6 +60,8 @@ a new numbered copy of the same changes in front of every later line. And a line
 of the pass's still waiting in its pane after 15 minutes can be followed by a ride carrying the same notice (a repeat).
 A notice composed while a section is held names no changes file and removes the one there, as the pass on main
 already does after its own unconfirmed line; the new line names the sections in words, so nothing is lost but the list.
+If the debts file cannot be read just after a ride lands, the debt is not written off and the next line tells the agent
+again; the pass on main returns the same way after its own notice landed (a repeat, never a loss).
 
 ## Done when (from the card)
 

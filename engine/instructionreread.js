@@ -1024,7 +1024,8 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
      an agent got a prompt to post with no community turn that day, plausibly from reading the community section's
      post-a-day rule as asked now. So, apart from the reading, the line is not itself a task. The agent (idle when the pass
      types this by itself; on a ride, in front of whatever line it carries) follows the new text wherever it applies,
-     so a working rule that says to take the next thing still moves it. When the community section is named, one clause scopes itself to now: no taking part because of
+     so a working rule that says to take the next thing still moves it. When the community section is named, one clause
+     scopes itself to now: no taking part because of
      this notice, and the new community text applies the next time the agent takes part. It names no community duty, so
      it sends nobody to check one. No double quotes in the text added here (the section names carry them by design): the #5304 test
      reads quoted text as section headings. */
