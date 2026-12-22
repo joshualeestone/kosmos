@@ -350,7 +350,8 @@ jobs:
       # every commit and tree, and a PAST file's contents fetched only when something reads them. Measured
       # 2026-12-07 (the card): the full clone took 110 to 126 s of each Linux job, the partial one about 40 s.
       # What reads past contents here, each a handful of files (about 7 s in all on a real partial clone):
-      #   node: browser-checks-pr-select-4119, web.change-dialog, tools.whats-new-pool-sync-5713 and -win-8924
+      #   node: browser-checks-pr-select-4119, web.change-dialog, tools.whats-new-pool-sync-5713 and -win-8924,
+      #         tools.whats-new-window-pool-11703
       #   shell: tools/test-light-side-4911.sh; and the surface gate in run-tests.sh (the step below)
       # A SHALLOW clone would be wrong: the first to fail is browser-checks-pr-select-4119 (its needCommit).
       - uses: actions/checkout@v4
