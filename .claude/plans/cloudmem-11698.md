@@ -6,7 +6,8 @@ Card: kosmos#11698 (product half). The fleet half (restart-bot.sh naming the dia
 
 - An agent the Kosmos runner restarted on Claude Code 2.1.354 came up on a new startup dialog,
   "Turn on cloud memory for local sessions?", with "Yes, turn on" highlighted and "Not now" below it.
-  Its footer is "enter to select · esc to close" (captured from the pane; the CLI holds that footer string once).
+  Its footer is "enter to select · esc to close" (captured from the pane). Whether any other Claude Code screen draws
+  the same footer is not measured: the binary holds "esc to close" once, but the footer is assembled from parts.
 - Fed that screen, `status.classify` said unknown ("nothing on its screen says what it is doing") and
   `startupMenuIn` / `startupDialogIn` said null. So `chat.js`'s typing refusal (kosmos#9948) did not fire, and a
   message typed into the agent would press Enter on "Yes, turn on", sending the account's memories to the cloud.
@@ -34,6 +35,9 @@ Card: kosmos#11698 (product half). The fleet half (restart-bot.sh naming the dia
 - `CLAUDE_CODE_DISABLE_AUTO_MEMORY`: documented to turn auto memory off entirely, which agents rely on.
 
 ## Weakest premise
+
+That this footer belongs only to this question. Another screen drawing it over a highlighted row would now read
+needs_you (generic reason) and refuse typing: the safe side, and deliberate.
 
 That the footer is drawn the same in a narrow pane. A wrapped footer reads as no dialog (the CONTROL test shows that
 direction), which is the old behaviour, not a new harm.

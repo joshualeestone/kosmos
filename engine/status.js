@@ -3215,10 +3215,12 @@ const TRUST_PROMPT_MARKER = /^[\s>│├└─*❯›]*Quick safety check:/;
  * row and carries no confirm/option pair, so an idle agent in bypass mode stays idle.
  * That negative case is a REQUIRED test, not a hope (see status.test.js #1919).
  */
-/* kosmos#11698: and the footer Claude Code 2.1.354 draws under its cloud memory question, "enter to select · esc to close".
+/* kosmos#10763: "Enter to confirm" is lower case in the newer layout, hence /i.
+   kosmos#11698: and the footer Claude Code 2.1.354 draws under its cloud memory question, "enter to select · esc to close".
    Only that exact pair: an "enter to select" footer that ends "esc to cancel" is one of Claude Code's own pickers, which
-   their own readers below take. */
-const CONSENT_PROMPT_CONFIRM = /^(?:Enter to confirm|enter to select\s*·\s*esc to close\s*$)/i;   // kosmos#10763: lower case in the newer layout
+   their own readers below take. Any other screen drawing this footer over a highlighted row reads as a question too, on
+   purpose: needs_you, and nothing typed into it. */
+const CONSENT_PROMPT_CONFIRM = /^(?:Enter to confirm|enter to select\s*·\s*esc to close\s*$)/i;
 const CONSENT_PROMPT_EXIT = /^No, exit$/;          // the destructive default, shared with trust
 const CONSENT_PROMPT_ACCEPT = /^Yes\b/;            // "Yes, I accept" / "Yes, continue" / ...
 /* kosmos#9948: the highlighted row of a selection dialog: the selector glyph, a PLAIN space, then the option. Matched on
@@ -3234,7 +3236,7 @@ const CONSENT_PROMPT_SELECTED_REACH = 8;
    from the CLI's own strings (2.1.337), not a capture: the rollout that shows it did not reach this Mac's accounts. */
 const AUTOCOMPACT_BECAUSE = 'it is asking whether to keep its old setting for when a long conversation is compacted';
 /* kosmos#11698: the label for Claude Code's question about moving an account's memories into the account. */
-const CLOUD_MEMORY_BECAUSE = 'it is asking whether to move its memories into your Claude account';
+const CLOUD_MEMORY_BECAUSE = 'it is asking whether to move its memories into its Claude account';
 /* kosmos#8039: the label for Claude Code's external imports question (in the list below). */
 const IMPORTS_BECAUSE = 'it is asking whether its instructions may import files from outside its folder';
 /* Headings that LABEL a recognised dialog for evidence + `because`. NOT the detection
