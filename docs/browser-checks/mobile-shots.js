@@ -242,6 +242,28 @@ async function marketStub10403(page) {
   });
 }
 
+/* kosmos#11116: the plain Team-step shots need the marketplace OFF on the board itself, not only in the page: since
+   kosmos#11111 a board with no saved setting reads ON, and its team list (/api/teams/seeded) then carries the
+   catalogue's workflow teams. go saves it off through the person's own route (the page is the person; an agent token
+   is refused there) and checks the board reads it; after puts back the position it read first, so the marketplace
+   shots keep reading on. A board that had no saved setting gets {on:true} back, which reads the same. */
+async function marketOffOnBoard11116(page, data) {
+  const call = (method, body) => page.evaluate(([m, b]) => fetch('/api/marketplace-setting', { method: m,
+    headers: b ? { 'Content-Type': 'application/json' } : {}, body: b || undefined }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })), [method, body]);
+  const was = await call('GET');
+  if (was.status !== 200 || !was.body || typeof was.body.on !== 'boolean') throw new Error('could not read the marketplace setting: ' + JSON.stringify(was));
+  data.marketWas11116 = was.body.on;
+  const off = await call('PUT', '{"on":false}');
+  if (off.status !== 200 || !off.body || off.body.on !== false) throw new Error('the board did not take the marketplace off: ' + JSON.stringify(off));
+}
+async function marketBackOnBoard11116(page, data) {
+  if (typeof data.marketWas11116 !== 'boolean') return;
+  const st = await page.evaluate((on) => fetch('/api/marketplace-setting', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }) }).then((r) => r.status), data.marketWas11116);
+  if (st !== 200) throw new Error('could not put the marketplace setting back after the shot (' + st + ')');
+  data.marketWas11116 = null;
+}
+
 /* kosmos#11093: the store's screens with the real catalogue's teams (as GET /api/teams/seeded?modules=1 lists them on a board
    that holds it), Month-End Close's page, and its five published portraits, from fixtures/market-11093. */
 async function marketStub11093(page) {
@@ -4102,8 +4124,8 @@ const SCREENS = [
     await page.click('#cstep-kind [data-path="single"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-role', { state: 'visible', timeout: 5000 });
   } },
-  { name: 'create-team', owner: 'Angel', noServiceWorker: true, go: async (page) => {
-    await marketOff11111(page);
+  { name: 'create-team', owner: 'Angel', after: marketBackOnBoard11116, go: async (page, data) => {
+    await marketOffOnBoard11116(page, data);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
     await page.waitForSelector('#cstep-team', { state: 'visible', timeout: 5000 });
@@ -4180,8 +4202,8 @@ const SCREENS = [
     await marketOpen11093(page, 'team'); await marketScroll11093(page, '#mk-team-members');
   } },
   /* #4470: Create a Team in the new look, for the side by side with 'create-team'. */
-  { name: 'nl-create-team', owner: 'Mona Lisa', noServiceWorker: true, go: async (page) => {
-    await marketOff11111(page);
+  { name: 'nl-create-team', owner: 'Mona Lisa', after: marketBackOnBoard11116, go: async (page, data) => {
+    await marketOffOnBoard11116(page, data);
     await newLook(page);
     await page.click('#new-agent', { timeout: 5000 });
     await page.click('#cstep-kind [data-path="team"]', { timeout: 5000 });
