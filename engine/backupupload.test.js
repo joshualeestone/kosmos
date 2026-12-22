@@ -80,6 +80,16 @@ function coordinator(b, opts) {
 const deps = (c, extra) => Object.assign({ macRequest: c.macRequest, fetch, sleep: async () => {} }, extra || {});
 const keyN = (n) => `org1/acct1/1/2026-W41/k${n}`;
 
+test('kosmos#8738: refusalOfAnswer takes each field from the structured refusal, else from the sentence', () => {
+  const s = 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)';
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: 'refused', refusal: { status: 429, code: 'rate_limited' } }), { status: 429, code: 'rate_limited' });
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s, refusal: { status: 409, code: 'handover_wrong_state' } }), { status: 409, code: 'handover_wrong_state' });
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s, refusal: { status: 413, code: null } }), { status: 413, code: 'handover_too_big' });
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: s }), { status: 413, code: 'handover_too_big' });
+  assert.deepStrictEqual(up.refusalOfAnswer({ ok: false, because: 'Kosmos+ did not answer' }), { status: null, code: null });
+  assert.deepStrictEqual(up.refusalOfAnswer(null), { status: null, code: null });
+});
+
 test('refusalOf reads the status and code from the tunnel text, and nothing from other text', () => {
   assert.deepStrictEqual(up.refusalOf('refused: over the allowance (HTTP 429 on /v1/org/backup/grant, code backup_quota)'), { status: 429, code: 'backup_quota' });
   assert.deepStrictEqual(up.refusalOf('refused: x (HTTP 404 on /v1/org/backup/grant)'), { status: 404, code: null });

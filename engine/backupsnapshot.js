@@ -181,6 +181,7 @@ function keyProblem(key, ctx) {
    coordinator carrying it: unique per hand-over, so another hand-over's pack cannot pass as this one's. */
 /* kosmos#8738: a failed manifest grant whose answer may have been lost: no status (and not refused on this board) or a 5xx. */
 function lostAnswer(m) {
+  // The status comes only from askSigned's refusal (both upload paths carry its fields onto their result).
   const status = Number.isInteger(m.status) ? m.status : null;
   return status === null ? m.retryLater === true : status >= 500;
 }

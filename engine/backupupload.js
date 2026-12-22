@@ -179,6 +179,18 @@ function refusalOf(because) {
   return m ? { status: Number(m[1]), code: m[2] || null } : { status: null, code: null };
 }
 
+/* kosmos#8738: the status and refusal code of a failed macRequest answer. Each field from the tunnel's structured
+   refusal (remote.macRequest's `refusal`) when it has one, else from the sentence: an older tunnel prints no structured
+   refusal, and the tunnel leaves out a code that fails its own rule. */
+function refusalOfAnswer(r) {
+  const said = refusalOf(r && r.because);
+  const ref = r && r.refusal && typeof r.refusal === 'object' ? r.refusal : {};
+  return {
+    status: Number.isInteger(ref.status) ? ref.status : said.status,
+    code: typeof ref.code === 'string' && ref.code ? ref.code : said.code,
+  };
+}
+
 /* A header map's value for a name, case-insensitively, or undefined. */
 function headerOf(headers, name) {
   const want = name.toLowerCase();
@@ -558,9 +570,7 @@ async function askSigned(macRequest, route, makeBody, parse) {
         p.otherEpoch !== undefined ? { otherEpoch: p.otherEpoch } : {}) };
     }
     const because = (r && r.because) || 'Kosmos+ did not answer';
-    // kosmos#8738: the tunnel's structured refusal when it printed one (remote.macRequest's `refusal`); the sentence
-    // only for an older tunnel that prints none.
-    const { status, code } = r && r.refusal ? { status: r.refusal.status, code: r.refusal.code || null } : refusalOf(because);
+    const { status, code } = refusalOfAnswer(r);
     if (code === 'replayed' && i === 0) continue;   // a fresh nonce makes a new body; one retry
     // No status at all: the request did not get an answer (network, timeout, the tunnel), so a later run may work.
     // (r.notSent is the board refusing before sending: not enrolled, or busy; that is not "later" by itself.)
@@ -824,4 +834,4 @@ async function eachLimited(items, n, fn) {
   if (failed) throw failed.err;
 }
 
-module.exports = { allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
+module.exports = { refusalOfAnswer, allowHttpForTests, GRANT_ROUTE, MANIFEST_ROUTE, HANDOVER_GRANT_ROUTE, HANDOVER_MANIFEST_ROUTE, MAX_PER_GRANT, MIN_OBJECT, MAX_OBJECT, MAX_MANIFEST, MAX_REGRANTS, INITIAL_BATCH, BACKOFF_MAX_MS, grantBody, refusalOf, expiryMs, parseGrant, parseManifestGrant, putOne, uploadChunks, uploadManifest, isKeyEpoch };
