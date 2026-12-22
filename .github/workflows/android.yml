@@ -13,8 +13,9 @@
 #
 # WHAT GREEN CERTIFIES: the app (the native shell since #8046; the TWA before it) still
 # configures, assembles a debug APK and passes its JVM unit tests under a clean JDK-21
-# toolchain, and that a release build reads a google-services.json into its Firebase settings (a made-up file,
-# not a real project). It does NOT certify a signed release (that is the
+# toolchain, and that a release build reads a google-services.json into its
+# Firebase settings (a made-up file, not a real project). It does NOT certify a
+# signed release (that is the
 # conditional release STEP below -- one step in this single build job, inert until
 # signing secrets exist), the Play listing, or behavior on a device.
 #
@@ -195,13 +196,14 @@ jobs:
 
       # #8046: the one part of a push-enabled release that the unsigned release step cannot reach. Every release build here passes
       # -PkosmosNoPush, so the branch of app/build.gradle that reads google-services.json (KOSMOS_FIREBASE_CONFIG) into the
-      # FIREBASE_* BuildConfig fields and the google_app_id resources would otherwise first run on the day the real file
+      # FIREBASE_* BuildConfig fields and the four Firebase resources would otherwise first run on the day the real file
       # arrives. This step writes an obviously made-up file into $RUNNER_TEMP (never under android/; it is not a Firebase
       # project and nothing is uploaded), builds the release WITHOUT -PkosmosNoPush, and fails unless the generated
       # BuildConfig and resources carry exactly the made-up io.kosmos.app values and none of the decoy app listed before it.
       # Control: a file holding only the decoy app must make the build refuse with build.gradle's own "has no Android app
       # io.kosmos.app" message, which shows the package filter refuses a file with no matching app. It runs AFTER the unit
-      # tests, so a red here never hides their result. It costs a second release build (the settings change, so nothing is
+      # tests, so a red here never hides their result (it does skip the signed release step after it, which is inert until
+      # signing secrets exist). It costs a second release build (the settings change, so nothing is
       # up to date); that build is kept because only it shows the release guard lets a release through once settings exist.
       # The made-up files live in $RUNNER_TEMP and are removed on a green run; a red one leaves them on the throwaway runner.
       - name: Firebase settings are read from a made-up google-services.json
@@ -245,12 +247,15 @@ jobs:
           res=$(grep -rlF 'name="google_app_id"' app/build/generated --include='*.xml' || true)
           res=$(printf '%s\n' "$res" | grep release || true)
           test "$(printf '%s\n' "$res" | grep -c .)" = 1 || { echo "expected one generated release resource defining google_app_id, found: $res"; exit 1; }
-          grep -F 'name="google_app_id"' "$res" | grep -qF '1:100000008046:android:ci0made0up0not0real' \
-            || { echo "google_app_id in $res is not the made-up value"; grep -F google_ "$res"; exit 1; }
+          for pair in 'google_app_id=1:100000008046:android:ci0made0up0not0real' 'google_api_key=CI-MADE-UP-KEY-NOT-REAL-8046' \
+                      'project_id=ci-made-up-not-a-firebase-project' 'gcm_defaultSenderId=100000008046'; do
+            grep -F "name=\"${pair%%=*}\"" "$res" | grep -qF ">${pair#*=}<" \
+              || { echo "resource ${pair%%=*} in $res is not the made-up value"; grep -F '<string' "$res"; exit 1; }
+          done
           if grep -rqF -e 'CI-DECOY-KEY-NOT-REAL' -e 'ci0decoy0not0real' "$bc" "$res"; then
             echo "the decoy app's values were used"; exit 1
           fi
-          echo "made-up file read: four BuildConfig fields and google_app_id carry its io.kosmos.app values"
+          echo "made-up file read: four BuildConfig fields and four resources carry its io.kosmos.app values"
           if KOSMOS_FIREBASE_CONFIG="$decoy" ./gradlew :app:generateReleaseBuildConfig --no-daemon \
                -Dorg.gradle.java.installations.paths="$JAVA_HOME" > "$RUNNER_TEMP/decoy-build.log" 2>&1; then
             echo "CONTROL: a file with no io.kosmos.app app built anyway"; exit 1
@@ -259,6 +264,8 @@ jobs:
             || { echo "CONTROL: the decoy build failed for another reason"; tail -40 "$RUNNER_TEMP/decoy-build.log"; exit 1; }
           echo "control: a file with no io.kosmos.app app is refused"
           rm -f "$fake" "$decoy"
+          # Backstop against a later edit that writes the made-up file under android/ (it is gitignored, so it would not
+          # show in a diff).
           left=$(find . -name '*google-services*.json')
           test -z "$left" || { echo "a google-services file is under android/: $left"; exit 1; }
 
