@@ -114,3 +114,11 @@ check removed) runs once on a throwaway branch and must fail.
 - The Duo arms now assert the strip layout's identifier both ways (present on 27.2, absent on 27.0), so the phone arm's
   absence check is known to be able to see it.
 - ios-duo.yml also starts on a change to ProjectsView.swift or TasksView.swift, whose bars it now checks.
+
+## Review round 6 (sonnet)
+
+- TabStripReader keeps both size classes in state, set on appear and by each onChange, and every path reads them from
+  there, so a width change in the same pass as a rotation cannot hand it a captured old class.
+- The pre-iOS 26 branch is commented as the compile-time fallback it is.
+- The return tap to Agents is guarded like the other tab taps.
+- Not changed: the fixed sleeps after tab taps and the rotation. inBar's own settle wait covers the bar checks.
