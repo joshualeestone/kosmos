@@ -37,12 +37,14 @@ that way (`ToolbarItemGroup(placement: .navigationBarTrailing)`).
 
 `KosmosBarHeading` (AgentsView.swift, beside KosmosBarLeading): when the tabs stand in the strip, the buttons go in one
 principal item in the heading's place (the strip already names the open tab); otherwise the heading and a trailing
-group, exactly as before. `TabStripReader` decides it: a compact width and a page more than 40 points narrower than its
-window. A phone's page is the window's width; two panes are a regular width. Agents, Projects and Tasks all use it.
+group, exactly as before. `TabStripReader` decides it: a compact width, a regular height, and a page more than 40 points
+narrower than its own window (review round 1). A phone upright has a page the window's width, a phone sideways has a
+compact height, and two panes are a regular width. Agents, Projects and Tasks all use it.
 
 Call made: the heading gives way on the Duo's single pane. Rejected: keeping the heading and drawing the buttons in the
-page at the bar's height (no toolbar tap targets or glass). One trade-off accepted: in a principal item the two buttons
-share one toolbar item, where kosmos#7266 gave each its own full tap target; this applies only on the Duo's single pane.
+page at the bar's height (no toolbar tap targets or glass). In a principal item the two buttons share one toolbar item,
+where kosmos#7266 gave each its own; each is given a 44-point target itself (kosmosBarTarget, only in that item, review
+round 3).
 
 ## Weakest premise
 
@@ -52,7 +54,8 @@ page itself at the bar's height, which loses the toolbar's own tap targets and g
 ## Not in scope
 
 The chat's and the room's own trailing button (ChatView, RoomView), and Files' sort: the ruling names the Add and Sort pair
-on the lists. Sideways: the hosted simulator does not rotate.
+on the lists. The Duo held sideways: the hosted Duo simulator does not rotate (an ordinary iPhone held sideways is checked;
+see below).
 
 ## Review round 1 (opus)
 
@@ -82,3 +85,11 @@ check removed) runs once on a throwaway branch and must fail.
 - The test waits up to 5 s for each button to settle in the bar before it asserts, and opens Tasks too when its tab shows.
 - Not changed: an empty capsule when Tasks has neither a picker nor a new-task button. The screen always passes newTask
   (TasksView.swift:48), so that happens only in a preview.
+
+## Review round 3 (opus)
+
+- Each button in the Duo's one item gets a 44-point tap target (an environment flag set only there, so the bar elsewhere
+  is unchanged); the capsule's padding and spacing shrink so it keeps about the same size as in the approved shots.
+- VoiceOver reads the heading first in strip mode (sort priority).
+- The phone test's heading check guards against the heading being removed; the strip's absence and the position of Add
+  agent are what tell the layouts apart. The workflow's messages name the arm, and the phone pick takes the newest Pro.

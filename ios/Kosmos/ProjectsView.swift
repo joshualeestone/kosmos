@@ -1062,8 +1062,8 @@ struct ProjectsView: View {
                 // kosmos#7266 review 1: two items, not one HStack, so each keeps the toolbar's full tap target (the
                 // Duo's single pane alone puts them in one principal item, kosmos#11677).
                 KosmosBarHeading(title: "Projects", inStrip: tabStrip) {
-                    sortMenu
-                    Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
+                    sortMenu.kosmosBarTarget()
+                    Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
                         .accessibilityLabel("Add project")   // the board's own button says Add Project
                 }
             }
