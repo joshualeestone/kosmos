@@ -545,7 +545,17 @@ test('kosmos#11681: main() says the new names no check asks for, and the checks 
   const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
   const r = require('node:child_process').spawnSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', maxBuffer: 64 << 20 });
   assert.equal(r.status, 0);
-  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks picked by the row they land in: .*\brender-dm-sideways-3969\b/m,
+  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks only the row they land in selected: .*\brender-(dm-chatfirst-718|titletrunc-9608|dm-sideways-3969|convmode-5624)\b/m,
     'if every name #11492 added is asked for by some check now, pick another replay for this arm');
   assert.doesNotMatch(r.stdout, /new ids or classes/, 'the stdout list stays one check per line');
+});
+
+test('kosmos#11681: an element whose text changed, or a name added by script, is reported only when it is really new', () => {
+  const page = rowPage11681('zz-row-11681');
+  const textOnly = sel.select(rowHunk11681(['    <button class="zz-new-11681" id="zz-newbtn-11681" type="button">Old</button>']), [], page);
+  assert.equal(textOnly.unnamed, null, 'the removed line had both names, so nothing is new');
+  const lines = ['const zzEl11681 = document.createElement("b");', 'zzEl11681.className = "zz-made-11681";', ''];
+  const made = ['@@ -1,1 +1,2 @@', ' const zzEl11681 = document.createElement("b");', '+zzEl11681.className = "zz-made-11681";'].join('\n');
+  assert.deepEqual(sel.introducedNames(made, lines), ['zz-made-11681'], 'a class set in script counts as introduced');
+  assert.deepEqual(sel.introducedNames(made, [...lines, '<i class="zz-made-11681"></i>']), [], 'CONTROL: not when another line already has it');
 });
