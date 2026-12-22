@@ -40,9 +40,12 @@ turn a real answer into "no answer".
   blocked read or write fails at once.
 - Not a cancel during the connect itself (or the DNS lookup before it). `disconnect()` has no socket to close yet, on the
   JVM's HttpURLConnection and on Android's OkHttp-backed one, so the connect runs on (up to its 15 s timeout). An
-  `ensureActive()` right after `connect()` (round 2 review) then ends the call before the request is written, so a code
-  or a text is not sent for a screen that has gone; it ends in the cancellation. Only the promptness is lost, on the
-  slowest networks. A cancel between that check and the write is caught by the watcher's disconnect, like any other.
+  `ensureActive()` right after `connect()` (round 2 review) ends a call cancelled by then before the request is
+  written.
+- Not a cancel that lands after that check and before the request is written. On the JVM's HttpURLConnection,
+  `disconnect()` there leaves the connection unconnected, and the next stream call connects again and sends the
+  request (round 5 review). Android's OkHttp-backed one cancels the call instead, read from its behaviour and not
+  measured. The window is a few instructions wide and is not closed here.
   No test drives a cancel into the connect: holding a connect open needs a peer that never answers the handshake,
   which a unit test cannot make reliably.
 - The disconnect runs in the watcher's `finally`, which is dispatched on Dispatchers.IO like any other work, so on a
@@ -51,11 +54,18 @@ turn a real answer into "no answer".
   `HttpURLConnection.disconnect()` is OkHttp's, which cancels the call; that is read from its behaviour, not measured on
   a device here.
 
+## Which calls are cancelled today
+
+Only the two tied to the screen: the review-door check (`reviewDoor`, a `LaunchedEffect`) and the Allow poll (`me`).
+Every POST (`start`, `verify`, `setupEmail`, `second`, `enrol`, `confirm`, `review`) runs in `SignInFlight`'s app-level
+scope, built to outlive the screen, so leaving the screen does not cancel it (round 5 review). The change makes the two
+screen-tied GETs end when their screen does; for the POSTs it changes nothing today.
+
 ## Weakest premise
 
-That disconnecting a POST that is already sent is harmless. The request may already have reached Kosmos+ and been
-acted on (a code sent, a text sent); disconnecting only drops the answer, which the gone screen would have discarded
-anyway. A fixed-length body still cannot be replayed. Nothing a person can still see depends on the dropped answer.
+That disconnecting a request that is already sent is harmless. For the two GETs that are cancelled today it only drops
+an answer the gone screen would have discarded. If a future caller cancels a POST, the request may already have reached
+Kosmos+ and been acted on; a fixed-length body still cannot be replayed.
 
 ## Checks
 

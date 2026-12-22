@@ -21,7 +21,7 @@ import java.net.URL
  * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
  * unreachable line. Each call suspends and does its network I/O on Dispatchers.IO, and cancelling the caller
- * disconnects the request (kosmos#11731): a call whose screen is gone ends in the cancellation, never in an answer. The
+ * disconnects the request (kosmos#11731). The
  * key and signing work before a request runs on the caller's dispatcher, so callers still call from Dispatchers.IO.
  *
  * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
@@ -143,7 +143,6 @@ class SignInHttp(
             } catch (e: java.net.SocketTimeoutException) {
                 throw java.io.IOException("connect timed out", e)
             }
-            // A cancel during the connect finds no socket to close, so check here, before the request is sent.
             ensureActive()
             if (bytes != null) {
                 connection.outputStream.use { it.write(bytes) }
