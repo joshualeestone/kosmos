@@ -410,7 +410,7 @@ fun NativeSignInScreen(
     BackHandler(enabled = NativeSignIn.back(screen) != null) { back() }
 
     LaunchedEffect(screen) {
-        if (screen != NativeSignIn.Screen.Email || reviewAsked) return@LaunchedEffect
+        if (screen != NativeSignIn.Screen.Email || reviewAsked || SignInNetwork.offForTests) return@LaunchedEffect
         reviewAsked = true
         var open: Boolean? = null
         try {
@@ -830,6 +830,18 @@ fun NativeSignInScreen(
             }
         }
     }
+}
+
+/**
+ * kosmos#11726: on in the unit tests that start MainActivity, so the email step does not ask the coordinator for the
+ * review door. That request is real network from a test. A cancelled one still runs to its timeout, then resumes on the
+ * main thread; when that lands just as Robolectric resets the main looper between tests, the dropped message leaves
+ * Compose's main dispatcher stuck, and every later Compose test in the JVM fails with AppNotIdleException. Never set by
+ * the app. The screen's other requests wait for a tap, a company's sign-in page coming back, or a later step, none of
+ * which a test that only starts the app reaches.
+ */
+internal object SignInNetwork {
+    @Volatile var offForTests = false
 }
 
 /** A step as plain strings for rememberSaveable (NativeSignIn.save / restore, pinned by the JVM tests). */
