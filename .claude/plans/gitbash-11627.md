@@ -22,7 +22,7 @@ bare push to main from there went through. Not measured on a Windows machine; th
   drive X and any other leading `/` is null. Under PowerShell a leading `/` or `\` is the root of the current folder's
   drive or share (null when that is unknown). A network share (`\\server\share`, `//server/share`) is used as written. `C:` or `C:repo` resolves only when the current folder is on that drive. `~` and
   `~\` are the home folder; `~user` and a variable (`$X`, `${X}`, `$(...)`) are null, while a `$` that is part of a name (`\\srv\c$`) is kept; the starting
-  folder is always taken as written. Elsewhere the code is main's, with `path.posix`
+  folder skips the variable check (a `$` in it is part of a name) but is read the same way as any other folder. Elsewhere the code is main's, with `path.posix`
   named explicitly and the home folder injectable. `answer` passes `shell: 'powershell'` for the PowerShell tool.
 - `engine/irreversiblehold-gitbash-11627.test.js` (new): Windows cases for both shells with a fake git recording the
   folder it is asked about, network shares included, and a Mac control.
@@ -38,6 +38,9 @@ bare push to main from there went through. Not measured on a Windows machine; th
   folder; `CD` and `Git` in capitals and `git.exe` are not matched; and in PowerShell a trailing `\` before `;` is read
   as an escape. In each case a bare push is not held; a push naming main still is, except for the capitalised `Git`, the
   `git.exe` and the `\;` spellings, which are not seen at all.
+- A starting folder that is not a full path (relative, or a Git Bash `/x` that is not a drive letter) is unknown
+  on Windows; main used it as written. Claude Code sends a full Windows folder, so this is not expected in use, and
+  using a relative one as written would read it against the hook's own folder, the misreading this change removes.
 - Shapes origin/main held, mostly by reading some folder rather than the right one, that this branch deliberately
   does not guess at: a drive-relative folder on another drive (`cd C:repo` from `D:\work`; only that drive's shell
   knows its current folder), and a rooted path with no starting folder given (PowerShell `cd /Users/x/repo` with no
