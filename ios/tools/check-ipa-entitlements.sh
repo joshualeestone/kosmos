@@ -86,9 +86,6 @@ if [ -n "$team" ]; then
   fi
 fi
 
-# kosmos#6487: the notification extension (KosmosNotice) rides inside the app and is signed on its own: the same team,
-# its own identifier (<bundle>.notice), never a development signature, and the keychain group it shares with the app.
-# Without it the phone shows every notice plainly, so a store build missing it is refused too.
 # The group the app, the extension and the widget must all hold (SessionKeychain's shared group).
 want_group="${appid%%.*}.$bundle.shared"
 # kosmos#11095: the app's first keychain group must be that one. SessionKeychain.save falls back to the default group,
@@ -96,6 +93,9 @@ want_group="${appid%%.*}.$bundle.shared"
 first_group=$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' "$ents" 2>/dev/null || true)
 if [ "$first_group" = "$want_group" ]; then echo "ok       the app's first keychain group is $want_group"
 else echo "WRONG    the app's first keychain group is ${first_group:-<absent>} (must be $want_group)"; fail=1; fi
+# kosmos#6487: the notification extension (KosmosNotice) rides inside the app and is signed on its own: the same team,
+# its own identifier (<bundle>.notice), never a development signature, and the keychain group it shares with the app.
+# Without it the phone shows every notice plainly, so a store build missing it is refused too.
 appex="$app/PlugIns/KosmosNotice.appex"
 xents="$work/notice-entitlements.plist"
 if [ ! -d "$appex" ]; then

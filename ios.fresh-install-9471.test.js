@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /* kosmos#9471: what ios/LogicTests cannot reach, read from the source: the fresh-install check runs FIRST in the app's init
-   (the mark it looks for is written right after it, so the other order never clears anything), and on both kept items. */
+   (the mark it looks for is written right after it, so the other order never clears anything), and on every kept item. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
