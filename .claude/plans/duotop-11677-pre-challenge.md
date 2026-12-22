@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: duotop-11677
-diff_hash: c51e63feb6e31acb69bd47dd42cb950262de1b1fb083c2c3377f6122d10ce798
+diff_hash: 8e6d519384042a92bf63b7bb5db113eb7947c3814d99c6e1a382fe0c9015d37f
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T21:15:38Z
+timestamp: 2026-12-22T22:59:56Z
 iterations: 8
 converged: false
 ---
@@ -95,3 +95,19 @@ Also in 90e95d4993, asked by Splinter: the sideways-iPhone CI arm.
 - [STRENGTH] One shared KosmosBarHeading for Agents, Projects and Tasks; outside strip mode the old toolbar exactly.
 - [STRENGTH] Three-condition detection on the view's own window; phones, iPads and two panes keep their bars.
 - [STRENGTH] Arms check each other: strip identifier present on 27.2, absent on 27.0 and on the phone; the phone arm fails if it does not turn.
+
+### After the cap
+
+- **Fresh reviewer 1 (opus), Splinter's rule:** read the post-cap commit and round 8's three deferrals. APPROVE, with
+  two plan wording corrections, both made (f3c86fd8a8). Verdict posted on PR #11734.
+- **Rebase:** onto main at 3f9393efd0 together with #11714's commits, so one CI run covers both. The rebase was clean,
+  and the branch's own changes have the same patch-id before and after (7ebe4865138e). This proof's diff_hash is for
+  the combined diff against origin/main.
+- **Fresh reviewer 2 (sonnet), on the rebased combined branch:** no BLOCKER. The branch merges cleanly with main's
+  recent iOS work. Its four WARNINGs are risks already recorded or follow-ups, now in the plan; none changes code, so
+  the iOS tree CI tests is unchanged.
+  - [WARNING] DuoTabsUITests.swift:92/:190/:184: no-wait reads --> DEFERRED (already recorded, round 8)
+  - [WARNING] AgentsView.swift TabStripReader: iPad split views, first-frame jump --> DEFERRED (recorded as follow-ups)
+  - [WARNING] ios-duo.yml: asserted mark printed inside a conditional --> DEFERRED (follow-up; safe today)
+  - [WARNING] AgentsView.swift: VoiceOver comment states intent as fact --> DEFERRED (soften on the next touch)
+- Validation after the rebase: 554 tests, 0 failures, audit rc 0.
