@@ -105,6 +105,13 @@ final class DuoTabsUITests: XCTestCase {
             // 27.0 arm is the control (its bar keeps them already); on the 27.2 arm the old placement put them at y 180
             // and 232, under a bar ending at y 82 (run 51118423528).
             if expect == "side" || expect == "bottom" {
+                // The Duo's one-item layout is on exactly when the tabs stand in the strip: present on 27.2, absent on 27.0.
+                let strip = app.descendants(matching: .any)["kosmos-bar-strip"]
+                if expect == "side" {
+                    XCTAssertTrue(strip.waitForExistence(timeout: 5), "\(label): the bar's strip layout is not on")
+                } else {
+                    XCTAssertFalse(strip.exists, "\(label): the bar's strip layout is on with a bottom tab bar")
+                }
                 inBar(app, label, ["Add agent", "Sort: "])
                 if !dark {
                     // Projects shares the bar code; its tab is a button in the strip (27.2) or the bottom bar (27.0).
@@ -164,9 +171,9 @@ final class DuoTabsUITests: XCTestCase {
         guard expect == "phone" else { throw XCTSkip("KOSMOS_DUO_EXPECT=phone only (the ios-duo workflow's phone arm)") }
         let app = try launch(dark: false, open: false)
         XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         sleep(3)
         keep(app, "phone-sideways")
-        defer { XCUIDevice.shared.orientation = .portrait }
         let window = app.windows.firstMatch.frame
         print("UI-NOTE duo phone sideways: window \(window)")
         XCTAssertGreaterThan(window.width, window.height, "the phone did not turn sideways (\(window))")
