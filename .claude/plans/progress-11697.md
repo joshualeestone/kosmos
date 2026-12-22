@@ -20,7 +20,8 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
     background jobs.
   - Idle: when it last worked; then background jobs.
   - No detail on a Windows row or from a held (remembered) reading.
-- `cardsFor` / `cardFor`: our own agent by board name (exact, then case ignored), then display name; never a stranger's
+- `cardsFor` / `cardFor`: our own agent by board name exactly through projects.ourCard (one-derivation #4183: the
+  exact-name permit has one home), then board name with case ignored, then display name; never a stranger's
   session, never a removed agent; two matches is refused.
 
 ## Decisions

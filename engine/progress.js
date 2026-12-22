@@ -141,18 +141,20 @@ function sentenceFor(row, o = {}) {
 
 /**
  * The rows for a name from the URL: our own agents (isNamedOurs; a stranger's session that shares a name is not the
- * agent), matched by board name (sessionName) exactly, else by sessionName or display name with case ignored. Removed
- * agents are not here to match: the status body leaves them out. Answers every row the first matching step found, so a caller
- * can tell none from two. Never throws.
+ * agent), matched by board name exactly through the board's one exact-name rule (projects.ourCard; board names are
+ * unique, so that step finds one or none), else by board name or display name with case ignored. Removed agents are not
+ * here to match: the status body leaves them out. Answers every row the first matching step found, so a caller can tell
+ * none from two. Never throws.
  */
 function cardsFor(rows, name) {
   try {
     if (typeof name !== 'string' || !name) return [];
-    const ours = (Array.isArray(rows) ? rows : []).filter((a) => a && a.isNamedOurs === true && typeof a.sessionName === 'string');
-    const exact = ours.filter((a) => a.sessionName === name);
-    if (exact.length) return exact;
+    const list = Array.isArray(rows) ? rows : [];
+    const exact = require('./projects').ourCard(name, list);
+    if (exact) return [exact];
+    const ours = list.filter((a) => a && a.isNamedOurs === true);
     const low = name.toLowerCase();
-    const bySession = ours.filter((a) => a.sessionName.toLowerCase() === low);
+    const bySession = ours.filter((a) => String(a.sessionName || '').toLowerCase() === low);
     if (bySession.length) return bySession;
     return ours.filter((a) => typeof a.name === 'string' && a.name.toLowerCase() === low);
   } catch { return []; }
