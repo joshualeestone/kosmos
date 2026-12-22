@@ -18,8 +18,9 @@ added when the nudged task is itself marked.
 2. `nudgeText`, the subtask line: after "built" it says by whom: "by you", "by bo", "by you and bo" (at most three
    names, then "and N more"), only when every built subtask's mark names someone: with one unnamed mark among
    them, "by" would claim more than is known, so it is left out. When someone else built any and the task itself
-   carries no mark (`part.marked`, whose own line already says what a mark covers), one sentence, except in the
-   sole holder's arm, which already tells the agent its own part is open: "A mark on a subtask covers that subtask only, so your
+   carries no mark (`part.marked`, whose own line already says what a mark covers), one sentence, except when
+   every subtask is closed or built and the agent holds the task alone (that ending already tells it to mark its
+   own part when done): "A mark on a subtask covers that subtask only, so your
    own part of this task is still open."
 3. Unchanged: the counts, which arm applies, the commands offered, the repeating-task and held-only arms.
 

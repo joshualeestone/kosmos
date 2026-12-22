@@ -296,7 +296,7 @@ function nudgeText(part) {
         + (left > 0 ? '; ' + left + are(left) + ' not finished' : '') + '.';
       /* kosmos#11671: by whom (only when every built subtask's mark names someone), and (unless the task's own mark
          line follows, which says what a mark covers) that a colleague's mark on a subtask is not this agent's part of
-         the task. The sole holder's arm below leaves that sentence out: it already says the agent's own part is open. */
+         the task. */
       const others = Array.isArray(s.builtOthers) ? s.builtOthers.map((n) => plainWords(n, 80)).filter(Boolean) : [];
       const names = others.slice(0, 3).concat(others.length > 3 ? [(others.length - 3) + ' more'] : []);
       const whom = (Number(s.builtMine) > 0 ? ['you'] : []).concat(names);

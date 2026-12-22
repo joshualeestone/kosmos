@@ -79,3 +79,9 @@ test('the sole holder of the parent is told its own part is open, without the co
   assert.ok(t.includes('so when your own part of it is done'), 'fixture: not the sole-holder arm: ' + t);
   assert.ok(!t.includes(COVERS), t);
 });
+
+test('the sole holder with a subtask still unfinished is told what a colleague\'s mark covers', () => {
+  const solo = [{ id: 1, who: 'ann', sentence: 'Ship the release', createdAt: ago(200) }];
+  const t = lineFor([parent({ parts: solo }), sub(2, { who: 'bo', ...built('bo') }), sub(3, { who: 'ann' })]);
+  assert.ok(t.includes(' 1 of its 2 subtasks is built by bo, waiting for the person; 1 is not finished. ' + COVERS), t);
+});
