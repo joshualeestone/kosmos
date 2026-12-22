@@ -93,3 +93,13 @@ check removed) runs once on a throwaway branch and must fail.
 - VoiceOver reads the heading first in strip mode (sort priority).
 - The phone test's heading check guards against the heading being removed; the strip's absence and the position of Add
   agent are what tell the layouts apart. The workflow's messages name the arm, and the phone pick takes the newest Pro.
+
+## Review round 4 (sonnet)
+
+- The bar's frame is read again inside the settle wait, not once before it (a tab switch can leave the old page's bar).
+- The phone pick is an allow-list ("iPhone <n>" or "iPhone <n> Pro"), sorted by number, so a new model family cannot be
+  taken by accident.
+- Known limit, not built: the buttons are the bar's centred principal item. With a very long computer name or the
+  largest type sizes the picker and the capsule share a 466-point bar and the system may shorten the picker's name.
+  No sample computer has a long name; a person on a real Duo would see it first.
+- Not changed: when the Tasks tab is absent its bar is not checked, and the run says so in a UI-NOTE line.
