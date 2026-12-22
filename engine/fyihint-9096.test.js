@@ -27,11 +27,15 @@ test('a member is taught --no-reply for closing notes, on both post and msg, as 
   const text = projects.blockBody(P, 'writer');
   const at = text.indexOf(RULE);
   assert.ok(at >= 0, 'the rule is missing from the member block');
-  const rest = text.slice(at, at + 600);
+  // The rule runs to its closing sentence, not a fixed width: each command carries the CLI's full path, and the
+  // release cut's install path is about 120 characters, which pushed the third command past a 600-character slice.
+  const END = 'nobody is asked to answer it, so name only who must see it.';
+  const stop = text.indexOf(END, at);
+  assert.ok(stop > at, 'the rule has lost its closing sentence');
+  const rest = text.slice(at, stop + END.length);
   assert.match(rest, /`\S*kosmos post --no-reply <project-id> \.\.\.`/);
   assert.match(rest, /`\S*kosmos msg --no-reply <agent> \.\.\.`/);
   assert.match(rest, /`\S*kosmos task message --no-reply <project-id> <task-number> \.\.\.`/);   // kosmos#11665
-  assert.match(rest, /nobody is asked to answer it, so name only who must see it\./);
 });
 
 test('control: a block with no member (no session name) does not carry it, as the other member rules', () => {
