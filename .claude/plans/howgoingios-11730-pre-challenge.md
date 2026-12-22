@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: howgoingios-11730
-diff_hash: f3ebfb13232be6887a13afe1c527ff9a975b93da87ff9a2e207e6258b8c156d6
+diff_hash: 584689f0a58cc46b1030f9e6cfa36076623108782976c879946fcc6bc32e5267
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-22T21:59:47Z
@@ -21,7 +21,7 @@ converged: false
 
 **Validation (focused; CI runs the iOS jobs), on the rebased head 588d32750e:**
 - The rebase onto origin/main (after #11701 merged) left all 9 code commits patch-identical (`git range-diff`: 9 `=`); the plan file was added after it.
-- `bash ios/LogicTests/run-talk.sh`: VERDICT PASS 102/102.
+- `bash ios/LogicTests/run-talk.sh`: VERDICT PASS 102/102. CI then found that 18 runners compile BoardClient.swift without TalkLogic.swift; readProgress now takes the request builder, and all 18 runners pass.
 - Simulator SDK build of the Kosmos target (as CI's step, CODE_SIGNING_ALLOWED=NO): BUILD SUCCEEDED after every round.
 - No UI test: Talk cannot start in the simulator (microphone and speech permission), as for #11644. Recorded on the card.
 
