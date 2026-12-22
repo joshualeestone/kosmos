@@ -51,7 +51,7 @@ test('task detail, message, reopen reason, done-when check and part title: each 
     `each done-when check has to be ${tasks.DONE_CHECK_MAX} characters or fewer (check 1); this one was ${tasks.DONE_CHECK_MAX + 1}`);
   assert.equal(tasks.doneWhenProblem(['fine', ' ']), 'each done-when check has to say something (check 2)');
   assert.equal(tasks.doneWhenProblem(['fine', 'fine', 'a\nb']), 'each done-when check has to be one line of plain text (check 3)');
-  // Editing one check alone (kosmos task done-when <p> <n> 3 ...) names that check's own number, not 1.
+  // Editing one check alone (kosmos task done-when <p> <n> --check 3 ...) names that check's own number, not 1.
   const edit = freshTask('Limits edit');
   assert.match(refusal(() => tasks.setDoneWhenCheck(edit.id, edit.n, 3, 'z'.repeat(tasks.DONE_CHECK_MAX + 4))),
     new RegExp(`characters or fewer \\(check 3\\); this one was ${tasks.DONE_CHECK_MAX + 4}$`));
@@ -100,6 +100,7 @@ const ROWS = [
   ['task edit (detail)', /kosmos task edit <project-id>[^\n]*the detail: up to (\d+)\)/, tasks.DETAIL_MAX],
   ['task add (detail)', /kosmos task add <project-id>[^\n]*\(the detail: up to (\d+) characters;/, tasks.DETAIL_MAX],
   ['task add (--done)', /kosmos task add <project-id>[^\n]*each --done check: up to (\d+)\)/, tasks.DONE_CHECK_MAX],
+  ['task done-when', /kosmos task done-when <project-id>[^\n]*each check: up to (\d+) characters, one line\)/, tasks.DONE_CHECK_MAX],   // kosmos#11744
   ['post', /kosmos post \[--no-reply\][^\n]*<what you want to tell the room>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['msg', /kosmos msg \[--no-reply\][^\n]*<agent>(?:\[,<agent>\.\.\.\])? <what you want to tell them>  \(up to (\d+) characters\)/, messages.MAX_BODY],
   ['reply', /kosmos reply \[--stdin\](?: \[--pin\])? <what you want to tell them>   \(up to (\d+) characters;/, chat.MAX_TEXT],   // [--pin]: kosmos#11115

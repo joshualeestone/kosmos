@@ -9259,7 +9259,7 @@ cmd_task() {
       [ "$_wantdone" != 1 ] || { say "--done needs a check, in quotes: what will be true when the task is finished."; exit 2; } ;;
     done-when)
       # #5152: <project> <task-number> then 1 to 3 checks, or --clear alone. Checked before the board, as built is.
-      local _dusage="Usage: kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]   (or --clear, or --check <number> \"<wording>\" to change one)"
+      local _dusage="Usage: kosmos task done-when <project-id> <task-number> \"<check>\" [\"<check>\" [\"<check>\"]]   (or --clear, or --check <number> \"<wording>\" to change one; each check: up to 200 characters, one line)"
       # Review 3: three arguments at least; an empty check is refused below with its own words, as on Windows.
       { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ "$#" -ge 3 ]; } || { say "$_dusage"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
