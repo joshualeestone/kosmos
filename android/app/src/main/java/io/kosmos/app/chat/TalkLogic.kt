@@ -1,5 +1,7 @@
 package io.kosmos.app.chat
 
+import io.kosmos.app.board.Chat
+
 /**
  * kosmos#11691 (slice 1 of kosmos#11642, Android): Talk mode's decisions, kept apart from the microphone and the voice so
  * they are tested on the JVM (TalkLogicTest). The same loop and the same words as the iPhone's TalkLogic.swift
@@ -83,6 +85,25 @@ object Talk {
         val row = rows.lastOrNull { it.fromAgent && !it.asking && it.id !in read } ?: return Next.None
         val said = spoken(row.text)
         return if (said.isEmpty()) Next.None else Next.Read(row.id, said)
+    }
+
+    /**
+     * The chat's rows as Talk reads them, as the iPhone's ChatView.talkRows: a permission still waiting is answered by a
+     * tap only (newest ask row, live buttons or the agent waiting on the person). [buttons] is set only where the phone
+     * draws a Yes: a No-only request is answered on the computer.
+     */
+    fun rows(thread: Chat.Thread?, waiting: Boolean, approval: Boolean): List<Row> {
+        val rows = thread?.rows ?: return emptyList()
+        val newestAsk = rows.lastOrNull { it.wayThrough == Chat.WayThrough.QUESTION || it.wayThrough == Chat.WayThrough.PERMISSION }?.id
+        val choices = Chat.liveChoices(thread)
+        val live = choices != null
+        val yesHere = live && choices?.denyOnly != true
+        return rows.map { row ->
+            val permission = row.wayThrough == Chat.WayThrough.PERMISSION ||
+                (row.wayThrough == Chat.WayThrough.QUESTION && (row.permission != null || row.denyOnly != null || approval))
+            val asks = asking(permission && !row.reported, row.id == newestAsk, live, waiting)
+            Row(row.id, row.who == Chat.Who.AGENT, row.text, asks, asks && yesHere)
+        }
     }
 
     /** Whether the permission row Talk is waiting on has been answered (or has gone): then Talk waits for the reply. */

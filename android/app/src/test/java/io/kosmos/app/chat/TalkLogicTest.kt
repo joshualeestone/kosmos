@@ -1,5 +1,6 @@
 package io.kosmos.app.chat
 
+import io.kosmos.app.board.Chat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -111,5 +112,27 @@ class TalkLogicTest {
         assertEquals("Talk is not available on this phone.", Talk.refusal(true, false, false, true))
         assertTrue(Talk.refusal(true, true, false, true)!!.contains("on this phone itself"))
         assertTrue(Talk.refusal(true, true, true, false)!!.contains("a voice on this phone"))
+    }
+
+    private fun row(id: String, who: Chat.Who, way: Chat.WayThrough? = null, reported: Boolean = false) =
+        Chat.Row(id, null, null, "words $id", who, wayThrough = way, reported = reported)
+
+    @Test fun theChatsRowsMarkOnlyTheNewestWaitingPermission() {
+        val t = Chat.Thread(listOf(
+            row("a", Chat.Who.AGENT, Chat.WayThrough.PERMISSION),
+            row("b", Chat.Who.PERSON),
+            row("c", Chat.Who.AGENT, Chat.WayThrough.PERMISSION),
+        ), 0)
+        val waiting = Talk.rows(t, waiting = true, approval = false)
+        assertEquals(listOf(false, false, true), waiting.map { it.asking })
+        assertEquals(listOf(true, false, true), waiting.map { it.fromAgent })
+        assertFalse("no buttons on the phone: answered on the computer", waiting[2].buttons)
+        assertEquals("not waiting and no buttons: nothing asks", listOf(false, false, false), Talk.rows(t, false, false).map { it.asking })
+        val q = Chat.Thread(listOf(row("q", Chat.Who.AGENT, Chat.WayThrough.QUESTION)), 0)
+        assertFalse("a plain question is not a permission", Talk.rows(q, true, false)[0].asking)
+        assertTrue("a question while approval is pending is one", Talk.rows(q, true, true)[0].asking)
+        val rep = Chat.Thread(listOf(row("r", Chat.Who.AGENT, Chat.WayThrough.PERMISSION, reported = true)), 0)
+        assertFalse("the agent's own report of a question never asks", Talk.rows(rep, true, true)[0].asking)
+        assertEquals(emptyList<Talk.Row>(), Talk.rows(null, true, true))
     }
 }
