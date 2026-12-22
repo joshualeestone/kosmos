@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  * kosmos#11726: a test may resume MainActivity, switch it to dark and close it, and the Compose tests after it in the
  * same JVM still go idle. Before, the email step's review-door request (real network) could still be running when such a
  * test ended; when it came back just as Robolectric reset the main looper, Compose's main dispatcher was left waiting on
- * a dropped message, and 13 later Compose tests failed with AppNotIdleException.
+ * a dropped message, and later Compose tests failed with AppNotIdleException.
  *
  * The method names fix the order (NAME_ASCENDING): b_ checks the Compose test that runs right after a_, so keep the a_ and
  * b_ prefixes if either is renamed.

@@ -34,9 +34,9 @@ class MainActivityTestsGoOfflineTest {
     }
 
     @Test fun everyTestThatStartsTheAppRegistersTheRule() {
-        val root = File("src/test/java")
+        val root = File("src/test")
         assertTrue("run from the app module: ${root.absolutePath}", root.isDirectory)
-        val starting = root.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name != "MainActivityTestsGoOfflineTest.kt" }
+        val starting = root.walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") && it.name != "MainActivityTestsGoOfflineTest.kt" }
             .filter { needsRule(code(it.readText())) }.toList()
         assertTrue("finds both known files, so the match still works: ${starting.map { it.name }}",
             starting.map { it.name }.containsAll(listOf("MainActivityLeavesNoWorkTest.kt", "OldHandoffNonceTest.kt")))
