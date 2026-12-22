@@ -37,7 +37,7 @@ ended "; this one was N".
   opening words are unchanged because the New task form (web/index.html) matches "done-when check has to be" to say
   the refusal in the field's own words; the number goes after the rule and before "; this one was N", which
   limits-10148 requires at the end.
-- Editing one check alone (`kosmos task done-when <p> <n> 3 "..."`, `setDoneWhenCheck`) validates it as a one-item
+- Editing one check alone (`kosmos task done-when <p> <n> --check 3 "..."`, `setDoneWhenCheck`) validates it as a one-item
   list, so `doneWhenProblem` takes the number of its first check (default 1) and that path passes the check's own
   number; without it the refusal would name check 1 whichever was edited (review round 1).
 - A refused role says how long it was: "keep the role to 60 characters or fewer; this one was 61", counted by
@@ -68,3 +68,8 @@ outside the repo that relied on group-first would see the change; the card asks 
 - Every word on a row is sorted, the list's own word included. A one-state list still prints its own word first only
   because the board never sends a label that ranks before it (open is never beside built or held); that is not
   guarded, so the code comment no longer claims it (review round 2).
+- `kosmos task done-when` (both CLIs) named no limit in its usage, though it is where checks are replaced or edited
+  later; its usage now says "each check: up to 200 characters, one line" (review round 3). The 200 is written out, as
+  task add's help already does, and limits-10148 ties the help numbers to DONE_CHECK_MAX.
+- A done-when check is counted in UTF-16 units and a role by character; that predates this branch and is left as it
+  is (an emoji-heavy check is refused earlier). Not in either card.

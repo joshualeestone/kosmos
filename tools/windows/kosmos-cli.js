@@ -3321,7 +3321,7 @@ async function taskEdit(ctx, args) {
 
 /* #5152 slice 1, as install/kosmos cmd_task done-when: set what finished means for a task (1 to 3 checks, each one
    argument), or take them off with --clear. The agent token names who changed it. */
-const DONE_WHEN_USAGE = 'Usage: kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]   (or --clear, or --check <number> "<wording>" to change one)';
+const DONE_WHEN_USAGE = 'Usage: kosmos task done-when <project-id> <task-number> "<check>" ["<check>" ["<check>"]]   (or --clear, or --check <number> "<wording>" to change one; each check: up to 200 characters, one line)';
 async function taskDoneWhen(ctx, args) {
   const [project, num] = args;
   if (!project || !num || args.length < 3) { ctx.err(DONE_WHEN_USAGE); return 2; }
