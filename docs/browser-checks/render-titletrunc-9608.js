@@ -73,7 +73,10 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           const cs = getComputedStyle(el);
           const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
           const row = el.parentElement, wOf = (s) => { const x = row && row.querySelector(s); return x && x.getClientRects().length ? Math.round(x.getBoundingClientRect().width) : 0; };
-          const why = { sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), conv: wOf('#d-conv'), flex: cs.flex };
+          // kosmos#11485: whether the row would still fit the title whole with 8 px more of it (a font or locale a little
+          // wider): the title is padded by 8 px for one reading.
+          el.style.paddingRight = '8px'; const spare8 = el.scrollWidth <= el.clientWidth; el.style.paddingRight = '';
+          const why = { spare8, sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), conv: wOf('#d-conv'), flex: cs.flex };
           return { why, conv: why.conv, back: why.back, lead: why.lead, search: why.search, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
             cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
         }, { f: FX, n: name, lk: look });
@@ -97,6 +100,19 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => { const r = document.querySelector('#d-talk-box .d-talk-caprow'); r.style.width = '440px'; r.style.flex = 'none'; });
           const ns = await measure('Ada');
           chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
+          // kosmos#11485 (Baron 12-21): the mute bell joined this row; the short name keeps 8 px to spare, so a font or locale
+          // a little wider still fits it, and the search is what gave way (the magnifier alone, 34 px).
+          chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name has 8 px to spare', JSON.stringify(ns.why));
+          const op = await page.evaluate(() => {
+            const w = document.getElementById('d-talk-search-wrap'), r = w.getBoundingClientRect();
+            const before = Math.round(r.width);
+            w.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + 10, clientY: r.top + r.height / 2 }));
+            const opened = document.activeElement && document.activeElement.id === 'd-talk-search';
+            const after = Math.round(w.getBoundingClientRect().width);
+            document.activeElement.blur();
+            return { before, opened, after, back: Math.round(w.getBoundingClientRect().width) };
+          });
+          chk(op.before <= 40 && op.opened && op.after >= 128 && op.back <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, and a click opens its field wide enough to type in', JSON.stringify(op));
           const nl = await measure(LONG);
           chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
           // With read-aloud on, its button joins the row. At 440 px the row is truly too short for the title (Back, the
@@ -109,6 +125,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
           const cs2 = await measure('Ada');
           chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));
+          chk(cs2.why.spare8, at + ' (500 px, read-aloud on): the short name has 8 px to spare', JSON.stringify(cs2.why));
           await page.evaluate(() => { document.documentElement.classList.remove('has-speak', 'conv-on'); document.querySelector('#d-talk-box .d-talk-caprow').style.width = '440px'; });
           // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
           await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });
