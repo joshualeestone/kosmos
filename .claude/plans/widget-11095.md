@@ -15,7 +15,7 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
 
 - The app writes a small JSON team (`WidgetSnapshot`, version 1) into the shared keychain group on every
   board read, through a closure hook `BoardClient.teamShown` set at launch (a closure so the 18 logic test
-  runners that compile BoardClient.swift need no new file). Written only when the count or agents changed.
+  runners that compile BoardClient.swift need no new file). Written when the count or agents changed, and again once the kept team is 15 minutes old, so its "As of" time stays current.
 - Forgotten on: a board forget with clearIcon (another account or computer), a Sign out
   (`PushNotificationManager.take` calls `WidgetSnapshot.forget`), and a fresh install at its first launch (FreshInstall items; see the known gap below).
 - New target KosmosWidget (`<bundle>.widget`), embedded beside KosmosNotice, deployment 16.0,
