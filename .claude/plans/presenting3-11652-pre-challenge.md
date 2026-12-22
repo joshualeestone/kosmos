@@ -2,13 +2,15 @@
 pre_challenge: true
 method: challenge-loop
 branch: presenting3-11652
-diff_hash: 55e1fcb8edd1814544fd8a4ff2207280ed5c9fa099b2ec3f65a7e19b1f46647c
+diff_hash: cdc388fe67a823a1a084f23e137cf17bdc06c5d519934079b0e9007a6d7fd4e8
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-21T22:56:02Z
+timestamp: 2026-12-22T22:32:55Z
 iterations: 8
 converged: false
 ---
+
+**Rebased 2026-12-22 onto current main** (the stacked branch below it merged); hash regenerated. Validation after the rebase: passed, hash cdc388fe67a8 (validation-presenting3-11652-1614b.log).
 
 ## [CHALLENGE-LOOP] Summary
 
