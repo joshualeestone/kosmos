@@ -10,7 +10,7 @@ once those merge.
   sealed to this pack's member key (`staleIndex` otherwise). A backup's epoch and lock rules move into
   `backupEntryProblem`, asked only of a backup. Unchanged: the bucket check, one key per chunk, one owner.
 - `handoversend`: after a failed try, `keepIndex` writes `send-<id>.index.json` (owner-only, `writeSecret` 0600): the
-  part key, the company, the member key id, when the first try wrote it (`born`, unchanged by later tries), the try's
+  part key, the company, the member key id, the tick time at the start of the first try that stored chunks (`born`, unchanged by later tries, so no later than the oldest object it names), the try's
   naming key, the bucket, and every chunk stored by this try and the index it was given, each with its sealed size.
   The next try of the same part, company and member key, within a day of `born`, reads it in `packAfterTie`: the same
   naming key (so the same content gets the same chunk names), the entries, the bucket. An index that fails any of
@@ -73,6 +73,9 @@ once those merge.
 - Review 7: a 150-chunk index is asked in two coordinator calls (100 and 50), with at most 8 HEADs in flight, and all
   150 are reused; comments on a throw (the real snapshot never throws), the naming key after a drop, and Windows
   links. Perturbations, each red: no limit on HEADs at once, a batch of 200, a batch loop that skips a key.
+- Review 8 (the cap): an index whose every entry was seen gone is removed; a try whose check confirmed nothing still
+  rewrites the file under its own bucket; comments on when `born` is taken and on what a stale index costs. Not
+  reviewed again (8 rounds, Splinter's cap): the proof says converged: false. Perturbation, red: the all-gone file kept.
 
 ## Weakest premise
 
