@@ -34,7 +34,7 @@ agent conversations.
 
 ## Data types to declare
 
-For every row: **linked to the person's identity: yes**, **used for tracking: no**. (UNSURE 7 proposes one row that is not linked, Search History, for Josh to decide.)
+For every row: **linked to the person's identity: yes**, **used for tracking: no**.
 
 | Apple data type | What it is here | Purpose to tick | Where it is kept |
 |---|---|---|---|
@@ -44,7 +44,15 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
 | Identifiers > **Device ID** | A random id the sign-in page makes for each phone or browser, used to approve devices. The APNs push token and bundle id are stored with it | App Functionality | `devices` (`db.rs:213-221`), `apns_tokens` (`db.rs:307-314`) |
 | Purchases > **Purchase History** | The account's Stripe customer id and billing standing, from the Kosmos+ subscription bought on the website. Nothing is bought in the app. Declared to match the canonical Google Play packet (`docs/play-listing.md`), which declares it too (Liu Kang, #3984) | App Functionality | `accounts` (`db.rs:108,187`) |
 | User Content > **Other User Content** | The names of agents and projects, carried in notification events and push text (e.g. "Leo needs you on Spring catalogue"). No message text is included | App Functionality | `notifications` (`db.rs:270-283`); payload shape `apns.rs:228-250` |
-| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`); Josh, 12-22 (UNSURE 7) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`); GIPHY receives them |
+| Search History > **Search History** | The words typed after /giphy (up to 50 characters). Our coordinator passes them to GIPHY with our key and keeps none of them; GIPHY receives them. Declared to match the Google Play packet's In-app search history (`docs/play-listing.md`); waiting on Josh's answer (UNSURE 7) | App Functionality | Not kept by us (kosmos-relay `coordinator/src/gifs.rs`); GIPHY receives them |
+
+How the Search History words travel (`/giphy`, 1.1, kosmos#10648, #11478). The phone sends the words to the
+person's computer (their own Mac, or the Kosmos Cloud computer we host for them), which sends them on to our
+coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G (kosmos-relay
+`coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so,
+and its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with
+no id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
+(`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 
 ## Not collected (and why), so the reviewer's questions have answers
 
@@ -79,18 +87,10 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
   Apple's service, not ours or a partner's. Either way only the words reach the message box, and a sent message goes
   where any other message goes (the person's own Mac, or the Kosmos Cloud computer: see UNSURE 8). Neither sends
   audio to us.
-- **GIF search words (`/giphy`, 1.1, kosmos#10648, #11478): waiting on Josh (UNSURE 7), because GIPHY receives them.**
-  We keep none of them.
-  The phone sends the words to the person's computer (their own Mac, or the Kosmos Cloud computer we host for them),
-  which sends them on to our coordinator, which adds our GIPHY key and asks GIPHY for one result at rating G
-  (kosmos-relay `coordinator/src/gifs.rs`, read at 02068bb34c). The coordinator logs and stores no search words (its header says so, and
-  its access log keeps the path, never the query, `access_log.rs`). GIPHY receives the words from our server, with no
-  id for the person. The person's computer fetches the picture from GIPHY's media host and passes it to the phone
-  (`ios/Kosmos/ComposerLogic.swift`, the board's `/api/gifs/image`), so the phone never contacts GIPHY.
 - **Location.** None. The relay and web server logs keep IP addresses (see
   UNSURE 2), but nothing turns them into a location.
-- **Contacts, health, fitness, financial info, browsing history, search history,
-  sensitive info.** None found by us; GIF search words reach GIPHY (above, and UNSURE 7).
+- **Contacts, health, fitness, financial info, browsing history,
+  sensitive info.** None found. (Search history is declared above.)
 - **Purchases made in the app.** None: nothing can be bought in the app
   (`CAN_BUY_HERE` is false, kosmos-relay `signin.html:930-969`), and Stripe is
   used on the website only. The website subscription's record is declared above
@@ -136,21 +136,16 @@ For every row: **linked to the person's identity: yes**, **used for tracking: no
    `creationDate` is a photo's date from the Photos library, not a file's. Xcode's
    privacy report itself was not run (it is a window in Xcode with no command-line form).
 6. Telemetry: see "UNSURE 6, for Josh" in the section on the computer's own reports, below.
-7. **GIF search words as Search History (1.1, kosmos#11677).** We keep none of them; GIPHY, a partner, receives them,
-   and whether GIPHY keeps them is GIPHY's policy, which our code cannot show. Apple counts what a partner collects as
-   collected, so the fact that we keep nothing is not enough on its own to leave the row off. The Google Play
-   packet already answers this: In-app search history, collected and shared with GIPHY, processed ephemerally
-   (`docs/play-listing.md`, the In-app search history row). Recommended: declare Search History, **not linked** (GIPHY
-   gets no id for the person), App Functionality, so the two stores say the same thing. Josh's call, because the label
-   is public. If he declares it, these change together: a row in "Data types to declare"; the GIF bullet and the
-   "search history" line under "Not collected" (they move to that table); this item; `PrivacyInfo.xcprivacy`; and,
-   if the row is not linked, the "linked: yes" line above the table and `ios.privacy-manifest-7352.test.js`, which
-   today requires every manifest entry to be linked and refuses a table row that mentions linking. ("The short
-   answer" stays as it is.)
-   Weakest point of "not linked": right after the search, the person's computer fetches the chosen picture from
-   GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time
-   to the search. "Not linked" assumes GIPHY does not match the two, which our code cannot show. If Josh wants the
-   cautious answer, it is Search History, linked.
+7. **GIF search words as Search History (1.1, kosmos#11677). Built, waiting on Josh.** We keep none of them; GIPHY,
+   a partner, receives them, and Apple counts what a partner collects as collected. The Google Play packet already
+   declares them (In-app search history, shared with GIPHY, processed ephemerally, `docs/play-listing.md`). The row
+   above and `PrivacyInfo.xcprivacy` declare Search History, linked, App Functionality: the cautious answer
+   (Splinter's pick, 12-22), because right after the search the person's computer fetches the chosen picture from
+   GIPHY's media host, and for someone on their own Mac that request comes from their home address, close in time to
+   the search. The other answer is not linked (GIPHY gets no id for the person). If Josh picks it, three things
+   change: the manifest entry's `NSPrivacyCollectedDataTypeLinked` becomes false, the "linked: yes" line above the
+   table gets an exception, and `ios.privacy-manifest-7352.test.js` (which requires every entry to be linked and
+   refuses a table row that mentions linking) learns the exception.
 8. **Kosmos Cloud people (found 12-22, kosmos#11677; older than 1.1).** This label is written for a person whose
    messages go to their own Mac. A Kosmos Cloud person's messages, files and recordings go to a computer we host,
    which keeps them for as long as the conversation exists, and the Google Play packet declares those rows as
