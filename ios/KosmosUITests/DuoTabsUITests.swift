@@ -19,12 +19,14 @@ final class DuoTabsUITests: XCTestCase {
 
     private func launch(dark: Bool) throws -> XCUIApplication {
         guard env["KOSMOS_UI_DUO"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_DUO=1 (the ios-duo workflow does)") }
-        XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana",
                                  "KOSMOS_SAMPLE_THEME": dark ? "dark" : "light"]
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the open chat's message box never appeared")
+        // Turned once the app is up: set before the launch, run 50974495910 stayed upright in both arms.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)   // the rotation's animation
         return app
     }
 
@@ -60,7 +62,7 @@ final class DuoTabsUITests: XCTestCase {
 
     private func note(_ app: XCUIApplication, _ what: String) {
         let screen = XCUIScreen.main.screenshot().image
-        print("UI-NOTE duo \(what): window \(app.windows.firstMatch.exists ? "\(app.windows.firstMatch.frame)" : "absent"), "
+        print("UI-NOTE duo \(what): orientation \(XCUIDevice.shared.orientation.rawValue), window \(app.windows.firstMatch.exists ? "\(app.windows.firstMatch.frame)" : "absent"), "
               + "screen \(screen.size) at scale \(screen.scale), box \(where_(box(app))), first row \(where_(row(app))), "
               + "cells \(app.cells.count), tabs \(tabs(app)), tab bars \(app.tabBars.count), "
               + "below the box to the window's bottom \(gapBelowBox(app))")
