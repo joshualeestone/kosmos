@@ -10,9 +10,10 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
 
 - `engine/handoversend.js` `trimSessions`: within one root, a file under `<session>/` goes in one group with
   `<session>.jsonl` when that transcript is in the root's `only` list (the Claude layout, backupsessions
-  `claudeOwned`). A group is kept or dropped whole, ordered by its newest file. Memory notes still come first.
-  Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a folder with no
-  listed transcript) stands alone, as before. A session is anchored only by a transcript that is still readable.
+  `claudeOwned`), and the files of one `<folder>/<session id>/` in a Grok root (backupsessions `grokRoot`, review
+  2) are one group too. A group is kept or dropped whole, ordered by its newest file. Memory notes still come first.
+  Anything else (memory, a Gemini `session-*.jsonl`, a Codex rollout under `<yyyy>/<mm>/<dd>/`, a Muse
+  `session.jsonl`, a folder with no readable transcript) stands alone, as before. The module header says the same. A session is anchored only by a transcript that is still readable.
   A unit over the room left is skipped while a smaller one fits; when nothing fits, ONE file is kept, as before:
   the first unit's own transcript if it is a session, else its newest file (review 1: a whole session kept over
   the cap could have pushed a hand-over to its final "too large").
@@ -20,7 +21,9 @@ hand-over store, which gates switching hand-over on, not this code. Hand-over st
   whose subagent file is big and new is skipped whole at a tight cap and kept whole with room; Codex date folders
   are not grouped; a folder whose transcript is not listed or is gone stands alone; an over-cap session is
   skipped for a smaller one, and when nothing fits ONE file (the transcript) is kept; Gemini files stand
-  alone. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
+  alone; Codex is checked at a cap where grouping would differ; a Grok session is kept whole, and the same layout
+  in another root is not. Perturbations each turn one assertion red: anchoring on listed names instead of readable
+  files, no Grok grouping, Grok grouping in every root. Control: fails against main's trimSessions (file by file kept `s1.jsonl` without its subagent file).
 
 ## Decided, not built
 
