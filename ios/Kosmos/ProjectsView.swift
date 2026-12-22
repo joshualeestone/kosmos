@@ -1032,6 +1032,7 @@ struct ProjectsView: View {
     /// Where Sign in and Back go when the computer is not there (BoardStates), as on the Agents tab.
     let openBoard: () -> Void
     @AppStorage("kosmos.projects.sort") private var sortRaw = Board.projectSortDefault.rawValue
+    @State private var tabStrip = false   // kosmos#11677: the tabs stand in the strip beside this page (KosmosBarHeading)
     @State private var openProject: Board.ProjectRow?
     // A notification's room was not in the list: it has had its one fresh read.
     @State private var listReread = false
@@ -1057,15 +1058,16 @@ struct ProjectsView: View {
             .navigationBarTitleDisplayMode(.inline)   // kosmos#7343: the shared bar, no big title
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
             .toolbar {
-                ToolbarItem(placement: .principal) { ScreenHeading(title: "Projects") }
                 KosmosBarLeading(switcher: MacSwitcher(client: client))
-                // kosmos#7266 review 1: two items, not one HStack, so each keeps the toolbar's full tap target.
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                // kosmos#7266 review 1: two items, not one HStack, so each keeps the toolbar's full tap target (the
+                // Duo's single pane alone puts them in one principal item, kosmos#11677).
+                KosmosBarHeading(title: "Projects", inStrip: tabStrip) {
                     sortMenu
                     Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
                         .accessibilityLabel("Add project")   // the board's own button says Add Project
                 }
             }
+            .readsTabStrip($tabStrip)
             .background(Palette.ground.ignoresSafeArea())
     }
 

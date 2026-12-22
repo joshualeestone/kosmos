@@ -29,6 +29,7 @@ struct AgentsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @TwoPanes private var twoPanes
+    @State private var tabStrip = false   // kosmos#11677: the tabs stand in the strip beside this page (KosmosBarHeading)
     @State private var visible = false
     @Environment(\.requestReview) private var requestReview   // kosmos#10691: Apple's own rating sheet
     #if DEBUG
@@ -139,14 +140,14 @@ struct AgentsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
             .toolbar {
-                ToolbarItem(placement: .principal) { ScreenHeading(title: "Agents") }
                 KosmosBarLeading(switcher: MacSwitcher(client: client))
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                KosmosBarHeading(title: "Agents", inStrip: tabStrip) {
                     agentSortMenu
                     Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)) }
                         .accessibilityLabel("Add agent")
                 }
             }
+            .readsTabStrip($tabStrip)
             .background(Palette.ground.ignoresSafeArea())
     }
 
@@ -1113,6 +1114,52 @@ struct KosmosMark: View {
 // fixed gap starts a new pill for the switcher. Before iOS 26 there is no pill and the two simply sit side by side.
 // kosmos#7421: what the Agents list's sort read is keyed on.
 private struct SortRead: Equatable { let sort: Board.AgentSort; let epoch: Int }
+
+// kosmos#11677 (Josh 12-22 10:52): on the unfolded Duo's single pane, sort and + stay in the top bar, across from the mark and
+// the computer picker. Built with Xcode 27.2, the system moves a bar's trailing items into the strip under the clock when
+// the tabs stand there; a principal item stays in the bar (hosted Duo, run 51118423528). There the strip already names the
+// open tab, so the buttons take the heading's place. Everywhere else (a phone, two panes, Xcode 27.0) the bar is as before.
+struct KosmosBarHeading<A: View>: ToolbarContent {
+    let title: String
+    let inStrip: Bool
+    @ViewBuilder let actions: () -> A
+
+    var body: some ToolbarContent {
+        if inStrip {
+            ToolbarItem(placement: .principal) { HStack { Spacer(); actions() }.frame(maxWidth: .infinity) }
+        } else {
+            ToolbarItem(placement: .principal) { ScreenHeading(title: title) }
+            ToolbarItemGroup(placement: .navigationBarTrailing) { actions() }
+        }
+    }
+}
+
+// Whether the tabs stand in the strip beside this page: the strip takes its width from the page, so the page is narrower
+// than its window. A phone's page is the window's width, and two panes are a regular width, so neither reads as the strip.
+struct TabStripReader: ViewModifier {
+    @Binding var showing: Bool
+    @Environment(\.horizontalSizeClass) private var hClass
+
+    func body(content: Content) -> some View {
+        content.background(GeometryReader { g in
+            Color.clear
+                .onAppear { update(g.size.width) }
+                .onChange(of: g.size.width) { update($0) }
+                .onChange(of: hClass) { _ in update(g.size.width) }
+        })
+    }
+
+    private func update(_ page: CGFloat) {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        let window = (windows.first { $0.isKeyWindow } ?? windows.first)?.bounds.width ?? page
+        let now = hClass == .compact && window - page > 40
+        if now != showing { showing = now }
+    }
+}
+
+extension View {
+    func readsTabStrip(_ showing: Binding<Bool>) -> some View { modifier(TabStripReader(showing: showing)) }
+}
 
 struct KosmosBarLeading<S: View>: ToolbarContent {
     let switcher: S?

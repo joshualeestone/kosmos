@@ -184,6 +184,7 @@ struct TasksView: View {
     var switcher: AnyView? = nil
 
     @Binding var project: String?   // the picked project, TasksTab's: a fold makes this list again (kosmos#9002)
+    @State private var tabStrip = false   // kosmos#11677: the tabs stand in the strip beside this page (KosmosBarHeading)
     @State private var shown: [Tasks.Section] = []
     @State private var laidOutFor: String? = "\u{0}"   // the project the layout was made for (never a real id at first)
     @State private var pulls = 0          // pulls to refresh that have been read; each lays the list out
@@ -201,9 +202,8 @@ struct TasksView: View {
             .navigationBarTitleDisplayMode(.inline)
             .kosmosSolidTopBar()   // kosmos#7346 (Josh 10-27 20:21): no row shows behind the top bar
             .toolbar {
-                ToolbarItem(placement: .principal) { ScreenHeading(title: "Tasks") }
                 KosmosBarLeading(switcher: switcher)
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                KosmosBarHeading(title: "Tasks", inStrip: tabStrip) {
                     if let read, !read.tasks.isEmpty { picker }
                     // Not gated on the Tasks read: the sheet reads its own projects, so a failed list does not stop a new task.
                     if let newTask {
@@ -212,6 +212,7 @@ struct TasksView: View {
                     }
                 }
             }
+            .readsTabStrip($tabStrip)
             .background(Palette.ground.ignoresSafeArea())
             .onAppear { completedOpen = Self.sampleCompletedOpen; layOut(listInput) }
             .onChange(of: listInput) { now in
