@@ -18,9 +18,9 @@ test('#10787 slice 3: a dated title of two marks and two words is plain (CONTROL
     '2026-06-29-PCH-500mi-Big-Opportunities',
     'PCH_500mi_Big_Opportunities_2026-06-29',
     'Garden/Tools/2026-06-29/PCH-500mi',                   // the dash date between slashes
-    // The admitted shape in any order, with / or a compact timestamp (the residual the plan states):
+    // The admitted shape in any order and with / (the residual the plan states):
     'Opportunities-QX-1m-Big-2026-06-29',
-    'Big/XKQZP/Opportunities/99mi/20260629T235959Z',
+    'Big/XKQZP/Opportunities/99mi/20260629',
   ]) {
     assert.deepEqual(kinds(t, PLAIN), [], t);
     assert.ok(kinds(t).includes('long_token'), 'CONTROL, non-plain rule: ' + t);
@@ -44,6 +44,12 @@ test('#10787 slice 3: random marks beside two words and a full date are still re
     'QXZKP-WMRTV-Big-Opportunities-2026-06-29',                 // two acronyms
     'QXZKP-4821qzx-Big-Opportunities-2026-06-29',               // an acronym and a number with no unit
     '500mi-640km-Big-Opportunities-2026-06-29',                 // two units
+    // The equal case takes nothing else free or counted:
+    'QXZKP-4821mi-9306-Big-Opportunities-2026-06-29',            // another number
+    'QXZKP-4821mi-Big-Opportunities-20380119T031407Z',           // a timestamp, not a bare date
+    'QXZKP/99mi/482193077/Big/Opportunities/2026-06-29',          // a site id
+    'QXZKP/99mi/tree/9f3c2a7be41d08c6f5a3e2d17b90c4e8a6f2d153/Big/Opportunities/2026-06-29',   // a commit id
+    'QXZKP-99mi-Big482-Opportunities937-2026-06-29',             // digits on the words
   ]) assert.ok(kinds(t, PLAIN).includes('long_token'), t);
   // Seeded random pairs in the shapes marks take: none passes. Before the shape limit, 138 of 3000 mixed-case pairs
   // did; before the one-acronym, one-unit limit, every pair of 5 capitals did.
