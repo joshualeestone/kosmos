@@ -1023,8 +1023,8 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
   /* kosmos#5636 F7a: the line is a notice, not a task. Suspected, not confirmed (see the plan): on a 0.7.48 test board
      an agent got a prompt to post with no community turn that day, plausibly from reading the community section's
      post-a-day rule as asked now. So, apart from the reading, the line is not itself a task. The agent (idle when the pass
-     types this by itself; on a ride, in front of whatever line it carries) follows the new text wherever it applies, so a working rule that says to take the next thing
-     still moves it. When the community section is named, one clause scopes itself to now: no taking part because of
+     types this by itself; on a ride, in front of whatever line it carries) follows the new text wherever it applies,
+     so a working rule that says to take the next thing still moves it. When the community section is named, one clause scopes itself to now: no taking part because of
      this notice, and the new community text applies the next time the agent takes part. It names no community duty, so
      it sends nobody to check one. No double quotes in the text added here (the section names carry them by design): the #5304 test
      reads quoted text as section headings. */
@@ -1060,7 +1060,20 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
 
 /* kosmos#11717: the sessions whose notice is being typed right now, by the pass or riding on another line. One board
    process does both, so a Set here keeps the two from telling one agent twice at once. */
-const sending = new Set();
+const sending = new Map();   // session -> the mark ({ at }) of the notice being typed now
+/* A mark older than this is taken as a line that never settled (a delivery that hung), so one stuck line cannot stop
+   the agent being told for the life of the board. Far longer than a line waits in its pane's queue. */
+const SENDING_STALE_MS = 15 * 60 * 1000;
+function beingSent(o, session) {
+  const mark = sending.get(session);
+  if (!mark) return false;
+  const stale = Number.isFinite(o && o.sendingStaleMs) ? o.sendingStaleMs : SENDING_STALE_MS;
+  if (Date.now() - mark.at > stale) { sending.delete(session); return false; }
+  return true;
+}
+function markSending(session) { const mark = { at: Date.now() }; sending.set(session, mark); return mark; }
+// Only the mark this line set is cleared: a stale one may have been replaced by a newer line's since.
+function unmarkSending(session, mark) { if (sending.get(session) === mark) sending.delete(session); }
 /* kosmos#11717: how long a debt waits for a line to ride on before the pass types it by itself (server.js passes it as
    rideMs). The worst case is then one notice of its own per agent per wait, naming every section owed since. */
 const RIDE_WAIT_MS = 6 * 60 * 60 * 1000;
@@ -1149,7 +1162,7 @@ function noticeLanded(o, session, debt, on, c, v) {
    verdict (null when it did not type it after all), or the agent stays marked as being told. Never throws. */
 function rideNote(o, session, now = Date.now()) {
   const s = String(session || '');
-  if (!s || sending.has(s)) return null;
+  if (!s || beingSent(o, s)) return null;
   try {
     const debt = (typeof o.read === 'function' ? o.read() : readOwed())[s];
     if (!debt || now - lastOf(debt) > GIVE_UP_MS) return null;
@@ -1157,8 +1170,8 @@ function rideNote(o, session, now = Date.now()) {
     if (!g.on) return null;   // ended or held: the pass deals with it as before
     const c = composeNotice(o, s, g.on, g.off);
     if (!c.line) { noticeKept(o, s, c); return null; }
-    sending.add(s);
-    return { note: '[' + c.line + ']', ride: { session: s, debt, on: g.on, off: g.off, ...c } };
+    const mark = markSending(s);
+    return { note: '[' + c.line + ']', ride: { session: s, debt, on: g.on, off: g.off, mark, ...c } };
   } catch { return null; }
 }
 
@@ -1184,7 +1197,7 @@ function rideTold(o, ride, v) {
       (typeof o.write === 'function' ? o.write : writeOwed)(next);
     }
     return true;
-  } catch { return false; } finally { sending.delete(s); }
+  } catch { return false; } finally { unmarkSending(s, ride.mark); }
 }
 
 /*
@@ -1270,14 +1283,14 @@ async function passOnce(o) {
       const card = Array.isArray(fresh) ? fresh.find((c) => c && String(c.sessionName) === session) : null;
       if (!card || !isIdle(card)) { out.push({ session, act: 'not-idle' }); continue; }
       // kosmos#11717: a notice already riding on a line being typed into this agent is not typed a second time.
-      if (sending.has(session)) { out.push({ session, act: 'riding' }); continue; }
+      if (beingSent(o, session)) { out.push({ session, act: 'riding' }); continue; }
       const c = composeNotice(o, session, on, off);
       tried += 1;
       const sentAt = Date.now();   // before the send: the agent's own report of the turn can land before deliver returns
       let v = null;
-      sending.add(session);   // kosmos#11717: so the line this pass types carries no second copy of itself (rideNote)
+      const mark = markSending(session);   // kosmos#11717: so the line this pass types carries no second copy of itself (rideNote)
       // A throw may come after the paste, so it counts as UNCONFIRMED (reached), as communityturn and replynudge read chat.
-      try { v = await o.deliver(session, c.line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; } finally { sending.delete(session); }
+      try { v = await o.deliver(session, c.line, fresh); } catch { v = { state: o.DELIVERY && o.DELIVERY.UNCONFIRMED }; } finally { unmarkSending(session, mark); }
       /* #4588 ask 3 (rebase review): a line the Gemini cap or the quota held typed nothing, so it does not spend one of the
          pass's tries; otherwise held idle Gemini agents at the top of the debts take every try each pass and nobody below
          them is ever told (the community turn's review-15 defect). Its debt stays owed (settle keeps a held verdict). */

@@ -3909,7 +3909,8 @@ function deliver(sessionName, raw, roster, envelope, trailer, opts) {
   const busy = paneBusyVerdict(sessionName, roster);
   if (busy) return busy;
   const m = movedNoteFor(sessionName, raw, opts, card);   // #5400 (a card that is not ours is refused before any typing)
-  const r = card && card.isNamedOurs === true ? rereadNoteFor(sessionName, m ? m.text : raw, opts, card) : null;   // kosmos#11717
+  // kosmos#11717: a card that is not ours is refused below without typing, so no notice is prepared for it.
+  const r = card && card.isNamedOurs === true ? rereadNoteFor(sessionName, m ? m.text : raw, opts, card) : null;
   // #7212 slice 2: every verdict is noted, so an agent no line reaches for half an hour is said, whatever the cause.
   return deliverystreak.noted(streakKey(sessionName, card), typedWithReread(r, (withNote) => movedToldAfter(sessionName, m, deliverWithGap(sessionName, withNote || (m ? m.text : raw), roster, envelope, trailer, false))));
 }

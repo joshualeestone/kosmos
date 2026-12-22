@@ -199,6 +199,23 @@ test('one agent is told once at a time: a second ride, or the pass, waits while 
   assert.equal(p2.sent.length, 1, 'CONTROL: once the ride gave the debt back, the pass did not type it');
 });
 
+test('review 2: a ride whose line never settled stops holding the agent once its mark is stale; a late settle clears no newer mark', () => {
+  const r = readers({ ida: debt(['rules']) });
+  const hung = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(hung);
+  assert.equal(ir.rideNote(r.o, 'ida', T + 1000), null, 'CONTROL: a fresh mark holds the agent');
+  const stale = { ...r.o, sendingStaleMs: -1 };
+  const next = ir.rideNote(stale, 'ida', T + 1000);
+  assert.ok(next, 'a mark from a line that never settled held the agent past its time');
+  // The hung line settles late (refused): it must not clear the newer ride's mark.
+  ir.rideTold(r.o, hung.ride, { state: D.COULD_NOT });
+  assert.equal(ir.rideNote(r.o, 'ida', T + 1000), null, 'a late settle cleared the newer ride\'s mark');
+  ir.rideTold(r.o, next.ride, null);
+  const again = ir.rideNote(r.o, 'ida', T + 1000);
+  assert.ok(again, 'the newer ride\'s own settle did not free the agent');
+  ir.rideTold(r.o, again.ride, null);
+});
+
 test('the pass\'s own line carries no second copy: while it is typed, rideNote gives null', async () => {
   const r = readers({ ida: debt(['rules']) });
   let during = 'not called';
