@@ -7608,17 +7608,17 @@ do {
     check(Board.newestHeights(["a"], heights: ["a": 140], kept: false) == "newest rows: heights not recorded (keyboard hold off)", "nothing recording is never reported as a row with no height")
     check(Board.newestHeights(["a"], heights: ["a": .infinity]) == "newest rows, height as last recorded (oldest first): no height recorded", "a height that is not a number is not claimed")
     // kosmos#9002: the column line says where a short list's room went.
-    check(Board.columnLine(column: 600.4, columnSafe: (0, 20.6), window: (1046, 700), safe: (24, 20.6), twoPanes: true, above: 40, list: 23, strip: 437)
-          == "column 600 (safe area 0/21) in window 1046x700 (safe area 24/21), two panes true: above the list 40, list 23, box strip 437, left over 100",
+    check(Board.columnLine(column: 600.4, window: (1046, 700), safe: (24, 20.6), twoPanes: true, above: 40, list: 23, strip: 537)
+          == "column 600 in window 1046x700 (safe area 24/21), two panes true: above the list 40, list 23, box strip 537, left over 0",
           "each part, rounded, and what the three parts leave")
-    check(Board.columnLine(column: 600, columnSafe: (0, 0), window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 480, strip: 80)
-          != Board.columnLine(column: 600, columnSafe: (0, 0), window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 80), "CONTROL: a squeezed list and a full one read differently")
-    check(Board.columnLine(column: .nan, columnSafe: (0, 0), window: (.infinity, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column ? (safe area 0/0) in window ?x1"), "a number that is not finite is not claimed")
-    check(Board.columnLine(column: .nan, columnSafe: (0, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasSuffix("left over ?"), "nor is what it leaves")
-    check(Board.columnLine(column: 600.4, columnSafe: (0, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 40.4, list: 23.4, strip: 437.4).hasSuffix("above the list 40, list 23, box strip 437, left over 100"),
+    check(Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 480, strip: 80)
+          != Board.columnLine(column: 600, window: (1046, 700), safe: (24, 20), twoPanes: false, above: 40, list: 23, strip: 80), "CONTROL: a squeezed list and a full one read differently")
+    check(Board.columnLine(column: .nan, window: (.infinity, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column ? in window ?x1"), "a number that is not finite is not claimed")
+    check(Board.columnLine(column: .nan, window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasSuffix("left over ?"), "nor is what it leaves")
+    check(Board.columnLine(column: 600.4, window: (1, 1), safe: (0, 0), twoPanes: false, above: 40.4, list: 23.4, strip: 437.4).hasSuffix("above the list 40, list 23, box strip 437, left over 100"),
           "what is left is the printed parts' difference, so the line adds up as read")
-    check(Board.columnLine(column: 1e300, columnSafe: (-3, 0), window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column 1000000000000000 (safe area -3/0)"),
-          "a huge number is clamped, never a crash, and a negative one is said as it is")
+    check(Board.columnLine(column: 1e300, window: (1, 1), safe: (0, 0), twoPanes: false, above: 0, list: 0, strip: 0).hasPrefix("column 1000000000000000 in window 1x1 (safe area 0/0), two panes false: above the list 0, list 0, box strip 0, left over 1000000000000000"),
+          "a huge number is clamped, never a crash")
     let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "m1", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
                       Board.ChatItem(id: "d2", kind: .day("Now")), Board.ChatItem(id: "m2", kind: .row(Board.ChatRow(id: "m2", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true))]
     check(Board.newestRowIds(dayAndRows) == ["m1", "m2"], "the newest rows are message rows: a day line takes no place")
@@ -8661,7 +8661,9 @@ do {
           "the strip's cap reads the chat's height from a reference, so measuring it never redraws the conversation")
     // kosmos#9002: the column line is in the report, and each measurement reaches its own label.
     check(chatView.contains("Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),\n                     diagColumnLine(),")
-          && chatView.contains("Board.columnLine(column: Double(chatHeight.value), columnSafe: (Double(diagColumnSafe.top.value), Double(diagColumnSafe.bottom.value)), window: (Double(size.width), Double(size.height)),")
+          && chatView.contains("Board.columnLine(column: Double(chatHeight.value), window: (Double(size.width), Double(size.height)),")
+          && chatView.contains("Color.clear.onAppear { diagStrip.value = g.size.height }.onChange(of: g.size.height) { diagStrip.value = $0 }")
+          && chatView.contains(".onChange(of: g.frame(in: .named(Self.diagColumnSpace)).minY) { diagAbove.value = $0 }")
           && chatView.contains("safe: (Double(safe.top), Double(safe.bottom)), twoPanes: twoPanes,")
           && chatView.contains("above: Double(diagAbove.value), list: Double(diagViewport.height), strip: Double(diagStrip.value))"),
           "the report carries the column line, with the column, window, above, list and strip each in its own place")

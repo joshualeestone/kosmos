@@ -3,7 +3,7 @@
 ## Finished looks like
 
 - The next "no message on screen" report from a phone carries one more line: the chat column's height, the window and
-  its safe area, the column's own safe area, whether two panes show, the column split into what is above the list, the list itself and the box's
+  its safe area, whether two panes show, the column split into what is above the list, the list itself and the box's
   strip below it, and what those three leave of the column. On Josh's Duo report of 12-21 18:02 the list went 107, 57, 23 pt tall after the app came back from the
   background with the keyboard down, and nothing in the report says what took the room; this line will.
 - Board.columnLine is covered by the logic suite (rounding, the left-over sum, a squeezed list against a full one, a huge number clamped, numbers that are not
@@ -20,7 +20,7 @@ The report Josh's phone already sends is the instrument; this slice makes it nam
 2. The new measurements (above the list, the strip, the column's safe area) are kept in HeightBox references, as chatHeight
    already is, so they cause no redraws; the list's height is the report's existing diagViewport.
 3. The window is the app's active scene's key window, else its first shown window at the normal level (not the keyboard's),
-   else its first: the app is iPhone-only, one scene. The column's own safe area is read too, as SwiftUI gives it.
+   else its first: the app is iPhone-only, one scene.
 
 ## Split with Renet (#11677)
 
@@ -33,7 +33,8 @@ line reports, so the two can be read together.
 - It reports; it does not fix. A fix is the next slice, once a report shows which part grew.
 - "above the list" is the list's top in the chat's column, so it includes the banner, the pinned strip and the search bar
   together, not each one, and the diagnostic's own line once a report is showing.
-- The column's safe area is not yet measured on any device, so read it against a report from a normal open, not alone.
+- "left over" is expected near 0 on a normal layout (reasoned from the strip's inset ending the list above it, not measured):
+  read a Duo report against one from a normal open before taking a number as the cause.
 - The list and above-the-list numbers come from the conversation's list; with no conversation open they are stale, but
   the no-message report needs messages, so it is made only with one open.
 - "box strip" is the composer stack; the band under the home indicator is the window's bottom safe area.
