@@ -8,8 +8,11 @@ docs/play-listing.md is the source Josh enters the Play data safety form from. I
 
 - Review round 1: the Firebase facts move out of the Crash logs bullet into their own collection note (what the app declares, the libraries it brings in, Firebase Installations' ID, what each notification carries); the permissions note says the merged manifest adds what firebase-messaging declares and that the form takes its permissions from the signed build; attestation 1 names Apple and Google for phone notifications; the Update checklist gets the privacy policy item for Google.
 
+- Review round 2: the notification note lists every field the message carries, from `message()` and `notice_text()` in the coordinator, and cites `apns.rs` for the iPhone side; the merged-manifest permission is marked as reasoned.
+
 ## Sources
 - `android/app/build.gradle` lines 175 to 177: firebase-bom and firebase-messaging, with the comment "FCM only (no Analytics)".
+- `coordinator/src/fcm.rs` `message()`, `coordinator/src/push.rs` `notice_text()` and `coordinator/src/apns.rs` `payload()`: the fields a phone notification carries.
 - docs/play-listing.md, Device or other IDs row: "notification tokens are stored by coordinator/src/db.rs".
 
 ## Out of scope
