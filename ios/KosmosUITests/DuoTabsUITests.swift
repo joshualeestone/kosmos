@@ -3,10 +3,12 @@ import XCTest
 // kosmos#11677: on the iPhone Duo simulator itself (not the size-class stand-in DuoPanesUITests use), unfolded and upright,
 // the tabs stand in the trailing strip under the status, right of the agent list's rows, with no tab bar along the bottom;
 // and with a chat open the message box lies in the window and can be tapped. Sample agents only.
-// Sideways is not checked here: the hosted simulator reports the turn but neither its window nor its screen rotates
-// (measured in runs 50974495910 and 50990105918), so only a real Duo can show it.
-// Run by .github/workflows/ios-duo.yml, which builds the app once per Xcode and runs this class on the Duo simulator:
-//   KOSMOS_UI_DUO=1           run at all (skipped everywhere else: an ordinary iPhone has no such strip)
+// The Duo sideways is not checked: the hosted simulator reports the turn but neither its window nor its screen rotates
+// (measured in runs 50974495910 and 50990105918), so only a real Duo can show it. An ordinary iPhone does rotate, and
+// testPhoneSidewaysKeepsTheBar turns one.
+// Run by .github/workflows/ios-duo.yml, which builds the app once per Xcode and runs this class on the Duo simulator, and
+// once more on an ordinary iPhone for the phone test:
+//   KOSMOS_UI_DUO=1           run at all (skipped in every other test run)
 //   KOSMOS_DUO_EXPECT=side    assert the strip; =bottom assert the opposite, a bottom tab bar with the tabs side by side
 //                             (the arm built with an older Xcode: the control that shows the strip check can tell the two)
 //                             =phone runs only testPhoneSidewaysKeepsTheBar, on an ordinary iPhone simulator
@@ -154,7 +156,6 @@ final class DuoTabsUITests: XCTestCase {
         }
     }
 
-    // With a chat open, the message box lies inside the window and XCUITest finds it hittable.
     // An ordinary iPhone held sideways is not the Duo: its bar keeps the heading and the trailing sort and +. A phone in
     // landscape is a compact width with a page narrower than its window (the safe area), which once read as the strip.
     func testPhoneSidewaysKeepsTheBar() throws {
@@ -170,7 +171,8 @@ final class DuoTabsUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["kosmos-bar-strip"].exists, "the Duo's strip layout showed on a phone held sideways")
         let heading = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Agents'"))
             .allElementsBoundByIndex.filter { $0.exists && $0.elementType != .button }
-        XCTAssertFalse(heading.isEmpty, "no Agents heading in the bar")
+        // Not what tells the layouts apart (the strip keeps the heading too, for VoiceOver): it fails if the heading goes.
+        XCTAssertFalse(heading.isEmpty, "no Agents heading")
         let bar = app.navigationBars.firstMatch.frame
         let add = app.buttons["Add agent"].firstMatch
         XCTAssertTrue(add.exists, "no Add agent button")
@@ -180,6 +182,7 @@ final class DuoTabsUITests: XCTestCase {
         }
     }
 
+    // With a chat open, the message box lies inside the window and XCUITest finds it hittable.
     func testUnfoldedChatBoxInTheWindow() throws {
         let app = try launch(dark: false, open: true)
         keep(app, "chat-light")
