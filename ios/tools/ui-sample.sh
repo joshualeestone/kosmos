@@ -446,8 +446,10 @@ cap="$(printf '%s' "${sdk:-999}" | tr . -)"
 # kosmos#9932 review 1: --oldest never goes below the app's own minimum (IPHONEOS_DEPLOYMENT_TARGET, the highest any target
 # sets): xcodebuild refuses a simulator older than that before any test starts.
 floor="$(sed -n 's/.*IPHONEOS_DEPLOYMENT_TARGET = \([0-9.]*\);.*/\1/p' "$here/../Kosmos.xcodeproj/project.pbxproj" 2>/dev/null | sort -V | tail -1 | tr . -)"
-runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\).*/\1/p' \
-  | sort -V | awk -v cap="$cap" -v oldest="$oldest" -v floor="${floor:-0}" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) { last = $0; if (first == "" && cmp(v, floor) >= 0) first = $0 } }
+# Whole identifiers only, then only the general ones: a runtime made for one device (the xcode-27 image carries
+# iOS-27-2-iPhone19-4, the Duo's) cannot make the phones below, and a pattern stopping at the digits read it as "iOS-27-2-".
+runtime="$(xcrun simctl list runtimes available | sed -n 's/.*\(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9A-Za-z-]*\).*/\1/p' \
+  | grep -E '[.]iOS-[0-9]+(-[0-9]+)*$' | sort -V | awk -v cap="$cap" -v oldest="$oldest" -v floor="${floor:-0}" '{ v = $0; sub(/.*iOS-/, "", v); if (cmp(v, cap) <= 0) { last = $0; if (first == "" && cmp(v, floor) >= 0) first = $0 } }
       function cmp(a, b,   x, y, i, n) { n = split(a, x, "-"); split(b, y, "-"); for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) return -1; if (x[i] + 0 > y[i] + 0) return 1 } return 0 }
       END { print (oldest == 1 ? first : last) }')"
 [ -n "$runtime" ] || { echo "FAIL  ui-sample: no iOS simulator runtime at or below the iphonesimulator SDK ${sdk:-?}" >&2; exit 1; }
