@@ -47,13 +47,13 @@ class ProbeInPlaceTest {
     @Test fun c_aRoomScreenAfterwardsGoesIdle() {
         say("next test")
         val box = androidx.compose.runtime.mutableStateOf(io.kosmos.app.board.RoomsPoller.Box())
-        rule.setContent {
+        try { rule.setContent {
             io.kosmos.app.rooms.RoomScreen(project = io.kosmos.app.board.Rooms.parseProjects(mapOf("projects" to listOf(mapOf("id" to "spring", "name" to "Spring"))))!!.projects[0],
                 state = io.kosmos.app.board.Rooms.RoomState("spring"), onBack = {}, onLoadOlder = {}, draft = "", returned = null, onReturnedTaken = {}, onDraft = {},
                 box = box.value, onPost = {}, onOpenBoard = {})
         }
         box.value = io.kosmos.app.board.RoomsPoller.Box(line = "Not posted. No.")
-        try { rule.onNodeWithText("Not posted. No.").assertIsDisplayed() } catch (e: Throwable) {
+        rule.onNodeWithText("Not posted. No.").assertIsDisplayed() } catch (e: Throwable) {
             println("probe11726 FAILED " + e.javaClass.simpleName + " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges() +
                 " recomposers=" + androidx.compose.runtime.Recomposer.runningRecomposers.value.map { it.hasPendingWork })
             android.os.Looper.getMainLooper().dump({ line -> println("probe11726 fqueue " + line) }, "")
