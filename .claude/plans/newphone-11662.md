@@ -58,9 +58,10 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
   too (the marks differ). When that leftover is still a sign-in, no note is set; when it is not, the note shows, which
   is right: the person is signed out on a phone the settings came from elsewhere.
 - "From a backup" is slightly loose for a phone-to-phone transfer (Quick Start); it still reads correctly.
-- Not covered by a test: the sign-in screen's wiring (its first value, the re-read when it starts over, the issued
-  hook). It calls NewPhone.shows and NewPhone.sessionIssued, which are tested; the UI test sets the note through the
-  sample, so it shows the line is drawn, not the wiring.
+- The sign-in screen's wiring (its first value, the read when a session is issued, the re-read when it starts over) is
+  pinned by source reads in ios.fresh-install-9471.test.js, not exercised: the UI tests set the flag through the sample.
+- A session issued by Kosmos+ answers the note (decided above), so a sign-in abandoned after that point, or an app
+  stopped in that moment, comes back to the email step without it.
 - The keychain is read twice at launch (the sign-in and the mark); if either cannot answer (before the first unlock),
   the launch decides nothing.
 - The check runs once per launch of the app, like FreshInstall's: a launch in the background before the first unlock
