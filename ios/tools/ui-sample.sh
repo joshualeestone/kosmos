@@ -309,8 +309,9 @@ if [ "$uikit" = 1 ]; then
   #   with Pin), kept as design shots (UI_SAMPLE_SHOTS above). This arm only: only its jobs set UI_SAMPLE_SHOTS.
   #   kosmos#11129: Pin tapped in both places; kosmos#11028: Leave it on a scrolled row, refused and left, and a pull;
   #   kosmos#10691: the rating ask's whole screen; kosmos#11478: the /giphy preview above a chat's box;
-  #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons.
-  classes="$classes DesignShotsUITests:16"
+  #   kosmos#10153: a project row that says Missed run; kosmos#11550: the invite step's and the lock screen's main buttons;
+  #   kosmos#11662: the sign-in screen's new-phone note.
+  classes="$classes DesignShotsUITests:17"
   # kosmos#11471: MarketplaceUITests (1), New agent's marketplace from the sample (Teams, Single agents, a category, an
   #   agent's page with its caution above Add, Add opening Set up, the Teams page's foot), light and dark, kept as design shots. This arm only,
   #   in 1/2 with DesignShotsUITests, since only that half exports shots.

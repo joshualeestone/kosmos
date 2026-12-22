@@ -524,4 +524,16 @@ final class DesignShotsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Not Now"].exists, "Apple's sheet is not up")
         app.terminate()
     }
+
+    // kosmos#11662: the sign-in screen's email step of a copy restored onto another phone, with the line that says why it
+    // is signed out (the DEBUG "newphone" sample). Light only: the sample theme is applied on a sample board, not here.
+    func testTheNewPhoneNoteOnSignIn() throws {
+        try gate()
+        let app = launch(["KOSMOS_SAMPLE_SIGNIN": "newphone"], dark: false, chat: false)
+        let note = app.staticTexts["signin-new-phone"]
+        XCTAssertTrue(note.waitForExistence(timeout: 30), "the sign-in screen does not show the new-phone note")
+        XCTAssertTrue(app.textFields["Email address"].exists, "the note is not on the email step")
+        keep(app, "11662-signin-new-phone", dark: false)
+        app.terminate()
+    }
 }
