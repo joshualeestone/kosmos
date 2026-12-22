@@ -28,6 +28,10 @@ jobs:
           set -o pipefail
           sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
           xcodebuild -version
-          UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" ios/tools/ui-sample.sh --uikit --only DesignShotsUITests | tee "$RUNNER_TEMP/ui-sample.log"
+          mkdir -p "$RUNNER_TEMP/uis"
+          TMPDIR="$RUNNER_TEMP/uis" UI_SAMPLE_SHOTS="$RUNNER_TEMP/design-shots" ios/tools/ui-sample.sh --keep --uikit --only DesignShotsUITests | tee "$RUNNER_TEMP/ui-sample.log" || true
           grep -E 'UI-NOTE|Test Case .*(passed|failed)' "$RUNNER_TEMP/ui-sample.log" || true
+          echo "== xcodebuild errors =="
+          find "$RUNNER_TEMP/uis" -name xcodebuild.log -exec grep -n -E 'error:|Testing failed|Failing tests|Test session results|xcodebuild: error|code: 65|Early unexpected exit|failed to|Unable to' {} + | head -60 || true
+          find "$RUNNER_TEMP/uis" -name xcodebuild.log -exec tail -30 {} + || true
           grep -q '^PASS  ui-sample:' "$RUNNER_TEMP/ui-sample.log"
