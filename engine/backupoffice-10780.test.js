@@ -443,10 +443,12 @@ test('#10780 attack 6: a key id split between a bookmark name and its text, or o
 const PLAIN_TEXT = [
   'https://github.com/GardenTools/garden-tools-contracts/commit/109778c17c7020618ea4e035efb9f0f9b82d43ca',
   'https://github.com/GardenTools/garden-tools-contracts/tree/f6fea85717b1a09300c7a783554696a0d6f3df12/contracts',
-  'how-to-plan-a-garden-for-small-spaces-and-tight-budgets-2026-06-29',
+  // A dated news link and a slug the random-run rule refuses without the option (measured), as secretmask-10787 pins.
+  'https://example.com/2026/06/17/garden-club-closes-38m-funding-round-help-companies-automate-repetitive-work/',
+  'r03-testing-and-fuzzing-opportunities-phase-1',
 ];
 const RANDOM_RUN = 'https://github.com/someone/project/tree/' + 'aZ9kQ2mX7pL4wR8t' + 'Y1uI6oP3sD5fG0hJ';
-test('#10787 an office file with a commit link, a tree link or a long slug is taken (CONTROL: a random run in the same place is refused)', () => {
+test('#10787 an office file with a commit link, a tree link, a dated news link or a slug is taken (CONTROL: a random run in the same place is refused)', () => {
   for (const text of PLAIN_TEXT) {
     for (const [ext, buf] of [['docx', docx(docXml('See ' + text))], ['xlsx', xlsx([text])], ['pptx', pptx(text)], ['odt', odt(text)]]) {
       taken(bs.scanFile('a/notes.' + ext, buf), buf);
@@ -456,4 +458,8 @@ test('#10787 an office file with a commit link, a tree link or a long slug is ta
     refused(bs.scanFile('a/notes.' + ext, buf), bo.WHY.secret);
   }
   refused(bs.scanFile('a/notes.docx', docx(docXml('See ' + PLAIN_TEXT[0] + ' ' + KEY))), bo.WHY.secret);   // a named key still refuses
+  // Part names are read with the option too: a slug-named part is taken, a random-run name is refused.
+  const named = (n) => docx(docXml('Plain'), [{ name: 'customXml/' + n + '.xml', data: '<x/>' }]);
+  taken(bs.scanFile('a/named.docx', named(PLAIN_TEXT[3])), named(PLAIN_TEXT[3]));
+  refused(bs.scanFile('a/named.docx', named('aZ9kQ2mX7pL4wR8tY1uI6oP3sD5fG0hJ')), bo.WHY.secret);
 });
