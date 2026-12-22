@@ -782,8 +782,9 @@ async function snapshotInner(input, deps, added, state, fail) {
   const periodOnly = (key) => !ho && onlyPeriodDiffers(key, ctx);
 
   // The index: every entry this period's, with a lock end, under one named bucket. Checked before anything is read.
+  // kosmos#8738: a hand-over's index is the chunks an earlier try of the SAME hand-over stored: each under its prefix,
+  // unlocked (as every hand-over chunk is), sealed to this pack's member key. No period, epoch or lock applies.
   const index = input.index instanceof Map ? input.index : new Map();
-  if (ho && index.size) return fail('a hand-over pack is always taken whole, with no index of earlier chunks');
   const mkid = memberKeyIdOf(memberPk);
   if (index.size) {
     if (typeof input.bucket !== 'string' || !input.bucket) return fail('an index of earlier chunks needs the bucket they are stored under', { staleIndex: true });
@@ -792,23 +793,28 @@ async function snapshotInner(input, deps, added, state, fail) {
       // kosmos#7746: a turn for the event loop every 50,000 entries (the top plan's index is 600,000).
       if (++checked % 50000 === 0) await new Promise((resolve) => setImmediate(resolve));
       const why = typeof name !== 'string' || !/^[0-9a-f]{64}$/.test(name) || !e ? 'malformed'
-        : keyProblem(e.key, ctx) || (Buffer.byteLength(e.key) > MAX_KEY_LEN ? `a key longer than ${MAX_KEY_LEN} characters` : null)
+        : keyOf(e.key) || (Buffer.byteLength(e.key) > MAX_KEY_LEN ? `a key longer than ${MAX_KEY_LEN} characters` : null)
           || (e.memberKeyId !== mkid ? 'sealed to another member key' : null)
+          || (ho ? (e.lockedUntilMs !== null ? 'locked, which no hand-over chunk is' : null) : backupEntryProblem(e));
+      if (why) return fail(`the index holds an entry this snapshot cannot name (${why})`, { staleIndex: true });
+    }
+    state.bucket = input.bucket;
+  }
+  /* Why a backup's index entry cannot be named under this context's epoch and locks (never asked of a hand-over's). */
+  function backupEntryProblem(e) {
+    return (
           /* kosmos#7156 (option a): an entry stored under another key epoch than this snapshot's is stale too: this run stops
              as staleIndex before anything is granted, withRun drops the index, and the NEXT run seals and stores
              everything again under its epoch. One snapshot, one epoch: restore opens it with one member
              key, and the read route (kosmos-relay, #5686 c) grants one epoch per request. A registered key never changes epoch today
              (backupmemberkey moves only an unregistered one, and the coordinator refuses a key reused for another epoch),
              so an entry under another epoch also has another memberKeyId; this says so here instead of resting on that. */
-          || (epochOfKey(e.key) !== String(ctx.epoch) ? 'stored under another key epoch' : null)
+          (epochOfKey(e.key) !== String(ctx.epoch) ? 'stored under another key epoch' : null)
           || (!Number.isSafeInteger(e.lockedUntilMs) || e.lockedUntilMs < LOCK_FLOOR_MS || e.lockedUntilMs > t + LOCK_MAX_MS + 3600 * 1000 ? 'a lock end no grant could set' : null)
           // A lock that ends before any manifest granted now would (period end + 30 days + the window; at least now + 30
           // days + 15 min): uploadManifest would refuse it as outlasting it. Mirrors the coordinator's
           // RETAIN_AFTER_PERIOD_SECS (30 days) and GRANT_SECS (15 minutes) in backup.rs retain_until_for.
-          || (e.lockedUntilMs < ctxManifestLock ? 'a lock that ends before this snapshot\'s manifest would' : null);
-      if (why) return fail(`the index holds an entry this snapshot cannot name (${why})`, { staleIndex: true });
-    }
-    state.bucket = input.bucket;
+          || (e.lockedUntilMs < ctxManifestLock ? 'a lock that ends before this snapshot\'s manifest would' : null));
   }
   // Every key this snapshot names, so none is ever named for two chunks (a repeat across batches, or of an
   // index key, would point two names at one object; on a versioned bucket restore could only open one of them).
