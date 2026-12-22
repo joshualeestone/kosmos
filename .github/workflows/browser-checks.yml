@@ -175,6 +175,8 @@ on:
       - 'tools/lib/browser-check-surface-lib.sh'
       # kosmos#9889: the split decides which OS runs each check.
       - 'tools/bc-mac-only.js'
+      # kosmos#11683: the shards decide which job runs each Linux check.
+      - 'tools/bc-shard.js'
       # kosmos#10327: these two decide what the page is sent (headers, policy, read answers, what the worker lets
       # through), and #10048 broke three checks through them alone. A change here runs the allowlist plus the
       # checks in docs/browser-checks/server-reads.txt (tools/bc-pr-select.js), not the whole layer.
@@ -210,6 +212,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       linux: ${{ steps.split.outputs.linux }}
+      linux_shards: ${{ steps.shards.outputs.linux_shards }}
       mac: ${{ steps.split.outputs.mac }}
       select_failed: ${{ steps.selected.outputs.select_failed }}
     steps:
@@ -338,32 +341,43 @@ jobs:
         run: |
           set -o pipefail
           node tools/bc-mac-only.js split "$KOSMOS_BC_CI_ALLOWLIST" "${KOSMOS_BC_PR_SELECTED:-}" | tee -a "$GITHUB_OUTPUT"
+      # kosmos#11683: the Linux list in shards, one per 100 checks (at most 6), so a diff that selects nearly every check
+      # still finishes inside each job's limit (#11653 selected 353 and one job ran past 143 minutes). An empty list
+      # makes bc-shard.js fail this job, as above.
+      - name: 'the Linux checks in shards (tools/bc-shard.js, #11683)'
+        id: shards
+        env:
+          LINUX_CHECKS: ${{ steps.split.outputs.linux }}
+        run: |
+          set -o pipefail
+          node tools/bc-shard.js "$LINUX_CHECKS" | tee -a "$GITHUB_OUTPUT"
 
-  browser-checks:
+  # kosmos#11683: the Linux checks, one job per shard of the select job's list. The verdict a reader looks for is the
+  # browser-checks job below, which needs every shard.
+  browser-checks-shard:
+    name: browser-checks-shard (${{ matrix.shard }})
     needs: select
-    # kosmos#9889: runs even when select failed (not when the run was cancelled), so this name goes red rather
-    # than showing a skip.
-    if: ${{ !cancelled() }}
+    # Only with a list to run: when select failed there is no matrix, and browser-checks below goes red for it.
+    if: ${{ !cancelled() && needs.select.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.linux_shards) }}
     # kosmos#9889: ubuntu-latest. The Mac-only checks (docs/browser-checks/mac-only.txt) run in
     # browser-checks-macos below; every other check this PR runs is green on Linux (measured on #9889).
     runs-on: ubuntu-latest
     # #4119: 60, then 120 (2026-10-08, a page diff selecting 146 checks was cut at 60:27), then 150
     # (2026-12-01, #9548 selected 338 checks and run 46581951378 was cut at 120:22). A selection near the whole
-    # layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
+    # layer ran past 150 as one job, so since kosmos#11683 each shard (100 checks at most) has this limit.
     timeout-minutes: 150
     steps:
       # An empty list is refused too: browser-checks.sh reads an empty KOSMOS_BC_CI_ALLOWLIST as "run every check".
-      - name: 'the select job succeeded and named Linux checks (#9889)'
+      - name: 'this shard names Linux checks (#9889, #11683)'
         env:
-          SELECT_RESULT: ${{ needs.select.result }}
-          LINUX_CHECKS: ${{ needs.select.outputs.linux }}
+          SHARD_CHECKS: ${{ matrix.checks }}
         run: |
-          if [ "$SELECT_RESULT" != success ]; then
-            echo "::error::browser-checks-select did not succeed ($SELECT_RESULT), so no check list exists for this PR"
-            exit 1
-          fi
-          if [ -z "$LINUX_CHECKS" ]; then
-            echo "::error::browser-checks-select named no Linux checks, and an empty list would run every check"
+          if [ -z "$SHARD_CHECKS" ]; then
+            echo "::error::this shard names no Linux checks, and an empty list would run every check"
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -443,16 +457,46 @@ jobs:
       # forward, so it is now headless-ROBUST and rejoins the DOM-state subset.
       - name: 'the page layer, headless DOM-state subset (tools/browser-checks.sh, #39/#2445)'
         env:
-          # kosmos#9889: the select job's Linux share of the fixed allowlist plus this diff's checks.
-          KOSMOS_BC_CI_ALLOWLIST: ${{ needs.select.outputs.linux }}
+          # kosmos#9889: the select job's Linux share of the fixed allowlist plus this diff's checks; kosmos#11683: this
+          # shard's part of it.
+          KOSMOS_BC_CI_ALLOWLIST: ${{ matrix.checks }}
           KOSMOS_BC_PR_SELECT_FAILED: ${{ needs.select.outputs.select_failed }}
         run: |
-          echo "running on Linux: $KOSMOS_BC_CI_ALLOWLIST"
+          echo "running on Linux, shard ${{ matrix.shard }}: $KOSMOS_BC_CI_ALLOWLIST"
           KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
           if [ "${KOSMOS_BC_PR_SELECT_FAILED:-0}" = 1 ]; then
             echo "::error::the checks this diff touches were NOT selected (tools/bc-pr-select.js failed in the select job); only the allowlist ran"
             exit 1
           fi
+
+  # kosmos#11683: the one verdict for the Linux checks, under the name this job always had. Red unless select succeeded and
+  # every shard passed; it runs whatever they did (not when the run was cancelled), so the name goes red rather than
+  # showing a skip (kosmos#9889).
+  browser-checks:
+    needs: [select, browser-checks-shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 'select succeeded and every Linux shard passed (#9889, #11683)'
+        env:
+          SELECT_RESULT: ${{ needs.select.result }}
+          SHARDS_RESULT: ${{ needs.browser-checks-shard.result }}
+          SELECT_FAILED: ${{ needs.select.outputs.select_failed }}
+        run: |
+          if [ "$SELECT_RESULT" != success ]; then
+            echo "::error::browser-checks-select did not succeed ($SELECT_RESULT), so no check list exists for this PR"
+            exit 1
+          fi
+          if [ "$SHARDS_RESULT" != success ]; then
+            echo "::error::not every browser-checks shard passed ($SHARDS_RESULT); the red shard's log names the check"
+            exit 1
+          fi
+          if [ "${SELECT_FAILED:-0}" = 1 ]; then
+            echo "::error::the checks this diff touches were NOT selected (tools/bc-pr-select.js failed in the select job); only the allowlist ran"
+            exit 1
+          fi
+          echo "every Linux shard passed"
 
   # kosmos#9889: the checks measured red on Linux and green on a Mac, each with its cause in
   # docs/browser-checks/mac-only.txt, run here and only when this PR runs one of them (as of 2026-12-04 every PR
