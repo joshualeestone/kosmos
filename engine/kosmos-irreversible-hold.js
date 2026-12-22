@@ -261,10 +261,10 @@ function packageHeld(p, args) {
    ${X}, $(...)), or ~user, is not guessed at; the starting folder is always taken as written. */
 function windowsFolder(here, to, gitBash, home, literal) {
   const path = require('node:path').win32;
-  if (!literal && /\$[A-Za-z_{(]/.test(to)) return null;   // a variable; a $ before \ or / is part of a name (\\srv\c$)
+  if (!literal && /\$(?![\\/]|$)/.test(to)) return null;   // a variable ($X, $1, ${X}, $(...)); a $ before \ or / or at the end is part of a name (\\srv\c$)
   let t = to.replace(/^~(?=$|[\\/])/, () => home());   // a function, so a $ in the home path is not a pattern
   if (t.startsWith('~')) return null;
-  if (/^[\\/]{2}[^\\/]/.test(t)) return path.resolve(t);   // a network share (\\server\share), in either shell
+  if (/^[\\/]{2}/.test(t)) return /^[\\/]{2}[^\\/]+[\\/][^\\/]/.test(t) ? path.resolve(t) : null;   // a network share (\\server\share), in either shell; a server with no share is unknown
   if (gitBash && t.startsWith('/')) {
     const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(t);
     if (!m) return null;
@@ -296,10 +296,10 @@ function heldBecause(command, cwd, deps = {}) {
       if (!w.length) continue;
       const p = w[0];
       if (p === 'cd') {
-        // ~ is the home folder; a folder named by a variable, `cd -` or a bare cd (home) is unknown, and a bare push
-        // from an unknown folder is not guessed at.
+        // ~ and a bare cd are the home folder; a folder named by a variable, or `cd -`, is unknown, and a bare push
+        // from an unknown folder is not guessed at. On Windows windowsFolder decides what a $ is.
         const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
-        if (!to || to === '-' || to.includes('$')) here = to ? null : (win ? windowsFolder(null, home(), gitBash, home) : home());
+        if (!to || to === '-' || (!win && to.includes('$'))) here = to ? null : (win ? windowsFolder(null, home(), gitBash, home, true) : home());
         else if (win) here = windowsFolder(here, to, gitBash, home);
         else if (here !== null || to.startsWith('/') || to.startsWith('~')) here = path.resolve(here || '/', to.replace(/^~(?=$|\/)/, home()));
       } else if (p === 'git') {
