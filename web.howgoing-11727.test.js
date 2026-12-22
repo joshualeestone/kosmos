@@ -6,7 +6,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * agent.
  *
  * The pure rules are EXECUTED, lifted out of the page as web.talkmac-11651.test.js lifts its own. The wiring is read
- * from source, each read naming the failure it guards.
+ * from source, each read naming the failure it guards. Those reads are SOURCE PINS: they catch the line being removed
+ * or reworded, not a broken equivalent. The behaviour (focus, the mic, nothing sent, cards, typing, late answers, the
+ * 8 s give-up) is proved by docs/browser-checks/render-howgoing-11727.js G0 to G13.
  *
  *   node --test web.howgoing-11727.test.js
  */
@@ -80,7 +82,8 @@ test('#11727: a press reads the progress route and sends nothing to the agent', 
   const cancel = src.indexOf('voiceCancel()');
   assert.ok(cancel !== -1 && cancel < src.indexOf('fetch('), 'the microphone is not closed before the ask');
   // A late answer, after Talk ended, another ask, or a move to another conversation, says nothing.
-  assert.match(src, /mine !== HF\.progSeq \|\| HF\.phase !== 'progress' \|\| HF\.where !== where \|\| !hfPlaceOk\(\)/, 'a late answer can still be spoken, or spoken in another conversation');
+  assert.match(src, /mine !== HF\.progSeq \|\| HF\.phase !== 'progress' \|\| HF\.where !== where\) return;/, 'a late answer can still be spoken');
+  assert.match(src, /if \(!hfPlaceOk\(\)\) \{ hfEnd\('Talk ended when this conversation was left'\); return; \}/, 'an answer in a left conversation leaves Talk asking with the mic closed');
   assert.match(src, /HF\.manual = true;\s*\n\s*hfSpeak\(text, 'reading', true\)/, 'the reading does not go back to the person\u2019s turn when it ends');
   assert.match(src, /const failed = \(\) => say\(/, 'a failure is not spoken through the same way back');
 });

@@ -95569,7 +95569,6 @@ function hfComposerSend() {
   hfGo(true);
   return true;
 }
-/* A bar button that hid itself on the press hands focus to End (or the Talk button), never to the page. */
 /* kosmos#11727: ask the Mac how the agent is doing and speak the one sentence. It only READS: nothing is sent to the
    agent (the route refuses an agent's token and sends nothing). The microphone closes first, so the sentence is never
    typed into the box; when the reading ends Talk goes back to the turn it was on, as a message read on request does. */
@@ -95587,7 +95586,10 @@ function hfProgress() {
      closed while it plays, and hfFinished returns to the turn it was on). A failure is spoken too, since the bar has no
      live region and the person may not be looking. */
   const say = (text, note) => {
-    if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where || !hfPlaceOk()) return;   // Talk ended, a newer ask, or another conversation (review 2: hfPlaceOk, since HF.where moves only with a new Talk)
+    if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where) return;   // Talk ended, or a newer ask
+    /* Review 2, 3: left the conversation (HF.where moves only with a new Talk). End Talk, as every other path does: a
+       bare return would leave it asking with the mic closed, since hfTick does not look past `progress`. */
+    if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
     if (note) { HF.progNote = text; HF.progNoteEnds = Date.now() + HF_PROG_NOTE_MS; }
     HF.manual = true;
     hfSpeak(text, 'reading', true);
@@ -95612,6 +95614,8 @@ function hfFocusLine() {
   if (!l.hasAttribute('tabindex')) l.setAttribute('tabindex', '-1');
   try { l.focus({ preventScroll: true }); } catch { /* not focusable */ }
 }
+/* A bar button that hid itself on the press hands focus to End (or the Talk button), never to the page; "How is it
+   going?" hands it to the bar's line (#11727). */
 function hfFocusBack(t) {
   if (!t || !t.hidden) return;
   if (t.id === 'd-hfprog') { if (document.activeElement === t || document.activeElement === document.body) hfFocusLine(); return; }

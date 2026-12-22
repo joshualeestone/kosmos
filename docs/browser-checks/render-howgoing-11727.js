@@ -19,6 +19,7 @@
  *   G10 a failure is spoken too (the bar has no live region), then Talk listens again (review 1)
  *   G11 a route that never answers: Talk gives up after 8 s, says so aloud, and listens again (review 1)
  *   G12 no button while dictated words wait in the box; a keyboard press hands focus to the bar's line, not End (review 2)
+ *   G13 the conversation is left (the box hidden) while the answer is on its way: Talk ends, nothing is read (review 3)
  *   G7 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-howgoing-11727.js
@@ -259,6 +260,18 @@ const working = (page, on) => page.evaluate((w) => {
       'G12 no button over dictated words; a keyboard press speaks and hands focus to the bar\u2019s line, not End', JSON.stringify({ dictating: dictating.shown, clear: clear.shown, focus, spokeIt }));
     await page.evaluate(() => window.__endReading());
     await page.click('#d-hfend');
+
+    // G13: the box hidden while the answer is on its way (no tick runs in between).
+    await clean();
+    await page.click('#d-hf');
+    await working(page, true);
+    await page.evaluate(() => { window.__hold = new Promise((r) => { window.__release = r; }); });
+    await page.click('#d-hfprog');
+    await page.evaluate(() => { document.getElementById('d-sec-talk').hidden = true; window.__release(); });
+    await page.waitForTimeout(150);
+    s = await state(page);
+    await page.evaluate(() => { document.getElementById('d-sec-talk').hidden = false; });
+    chk(s.phase === 'off' && s.spoken.length === 0 && !s.listening, 'G13 the conversation left while the answer is on its way: Talk ends, nothing is read', JSON.stringify({ phase: s.phase, spoken: s.spoken }));
   } finally {
     await browser.close();
   }
