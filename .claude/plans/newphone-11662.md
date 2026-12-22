@@ -19,12 +19,13 @@ and the same value in UserDefaults. At launch, after FreshInstall.run():
 
 - keychain unreadable (locked), or the sign-in itself unclear: nothing is changed (`locked`).
 - no mark in UserDefaults: a first install, a reinstall (iOS deletes UserDefaults with the app), or the first launch of
-  this build. Write a new mark to both (`marked`).
+  this build. Keep the keychain's mark if it has one (a reinstall, or settings that read empty), otherwise write a new
+  one; store it in both (`marked`).
 - the two marks match: the same phone (`same`).
 - a mark in UserDefaults and none, or another, in the keychain: the settings came across without the keychain, so this
   copy was restored onto another phone or an erased one (`moved`). Write a new mark to both and set the note.
 - a keychain write that fails sets nothing, so the next launch decides again (`unsaved`).
-- a mark the keychain says it holds but cannot read changes nothing (`unreadable`).
+- a mark the keychain says it holds but cannot read: the mark is left alone (`unreadable`).
 - a sign-in already held at launch (a moved copy onto a phone whose old sign-in survived) sets no note and clears an
   old one, so a sign-out weeks later does not show it.
 
@@ -57,9 +58,10 @@ Not changed: ThisDeviceOnly on every sign-in (the card rules it out; it is a del
   is right: the person is signed out on a phone the settings came from elsewhere.
 - "From a backup" is slightly loose for a phone-to-phone transfer (Quick Start); it still reads correctly.
 - Not covered by a test: the sign-in screen's wiring (its first value, the re-read when it starts over, the issued
-  hook) goes through NewPhone.shows, which is tested; the wiring itself has the UI test only.
-- The keychain is read twice at launch (the sign-in and the mark); a lock between the two reads leaves the launch
-  undecided.
+  hook). It calls NewPhone.shows and NewPhone.sessionIssued, which are tested; the UI test sets the note through the
+  sample, so it shows the line is drawn, not the wiring.
+- The keychain is read twice at launch (the sign-in and the mark); if either cannot answer (before the first unlock),
+  the launch decides nothing.
 - The check runs once per launch of the app, like FreshInstall's: a launch in the background before the first unlock
   decides nothing, and the note waits for the next launch, not for the unlock.
 - A mark the app can no longer read (never written by this app in practice) stops the check for good on that phone.
