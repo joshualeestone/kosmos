@@ -61,10 +61,12 @@
  *              from the head page. #11492 put a button with new names into the chat header row, and the four
  *              checks that measure the row were selected by nothing. `parent (hunk)`: the element's parent is not
  *              markup (a template in a function) or it is built by createElement, so the names come from the
- *              whole hunk's id and class attributes and its .id / .className / classList / setAttribute calls.
- *              NOT CAUGHT: a row named in the hunk only as a selector string (querySelector('.row')), and markup
- *              whose indentation does not follow its nesting. A diff adding an id or class no check asks for also
- *              prints one stderr line naming them and the checks their rows picked, so it is visible in the log.
+ *              whole hunk (its removed lines too): id and class attributes, and .id / .className / classList /
+ *              setAttribute calls. NOT CAUGHT: a row named in the hunk only as a selector string
+ *              (querySelector('.row')); markup whose indentation does not follow its nesting; and attributes after a
+ *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`. A diff that gives
+ *              the page an id or class no other line has, and no check asks for, prints one stderr line naming them
+ *              and the checks only their rows selected, so it is visible in the log.
  *
  * 🔑 NOT browser-checks-selectors.test.js's idsAskedFor, on purpose. That reads ids only and
  * skips lines asserting an id is ABSENT. #3985 reached render-talk through CLASSES alone, so an
@@ -299,15 +301,25 @@ function surfaceTokens(src) {
   return new Set(m ? m[1].trim().split(/\s+/).filter(Boolean) : []);
 }
 
-/* The ids and classes the diff's added lines give the page that no other line of the head page gives: names this
-   PR introduces. */
+/* The ids and classes the diff's added lines give the page (as attributes, or in script as rowNames' fallback reads
+   them) that no other line gives: not another line of the head page, and not a line the diff removed, so an element
+   whose text or position changed is not reported as new. */
 function introducedNames(diff, lines) {
   const added = new Set();
   const mine = new Set();
-  for (const h of pageHunks(diff)) for (const l of h) if (l.kind === '+') { added.add(l.n); for (const w of attrNames(l.text)) mine.add(w); }
+  const before = new Set();
+  const namesIn = (t) => [...attrNames(t), ...scriptNames(t)];
+  for (const h of pageHunks(diff)) {
+    for (const l of h) {
+      if (l.kind === '+') { added.add(l.n); for (const w of namesIn(l.text)) mine.add(w); }
+      else if (l.kind === '-') for (const w of namesIn(l.text)) before.add(w);
+    }
+  }
   if (!mine.size) return [];
-  const elsewhere = new Set();
-  lines.forEach((l, i) => { if (!added.has(i + 1) && /(id|class)\s*=/.test(l)) for (const w of attrNames(l)) elsewhere.add(w); });
+  const elsewhere = new Set(before);
+  lines.forEach((l, i) => {
+    if (!added.has(i + 1) && /(?:id|class|className)\s*=|classList|setAttribute/.test(l)) for (const w of namesIn(l)) elsewhere.add(w);
+  });
   return [...mine].filter((w) => !elsewhere.has(w)).sort();
 }
 
@@ -494,9 +506,11 @@ function select(diff, changedChecks = [], page = null, serverChanged = []) {
     if (why.has(n) && !why.get(n).includes('changed')) { skipped.set(n, `${why.get(n).join('; ')} -- LEFT OUT, known red: ${reason}`); why.delete(n); }
   }
   why.skipped = skipped;
-  // kosmos#11681: names the PR introduces that no check asks for, and the checks its rows selected (after the
-  // known-red removal above, so a check left out is not named as picked). null when nothing is unnamed.
-  why.unnamed = unnamed && unnamed.names.length ? { names: unnamed.names, byParent: unnamed.byParent.filter((n) => why.has(n)) } : null;
+  // kosmos#11681: names the PR introduces that no check asks for, and the checks ONLY a row selected, so the line says
+  // what the parent route added (after the known-red removal above, so a check left out is not named). null when
+  // nothing is unnamed.
+  const rowOnly = (n) => why.has(n) && why.get(n).every((r) => r.startsWith('parent'));
+  why.unnamed = unnamed && unnamed.names.length ? { names: unnamed.names, byParent: unnamed.byParent.filter(rowOnly) } : null;
   return why;
 }
 
@@ -587,7 +601,7 @@ function main(argv) {
   // kosmos#11681: a new name no check measures is said in the run log, never silent.
   if (why.unnamed) {
     process.stderr.write(`bc-pr-select: new ids or classes no check asks for: ${why.unnamed.names.join(' ')}; `
-      + `checks picked by the row they land in: ${why.unnamed.byParent.join(' ') || 'none'}\n`);
+      + `checks only the row they land in selected: ${why.unnamed.byParent.join(' ') || 'none'}\n`);
   }
   return 0;
 }

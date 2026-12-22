@@ -47,8 +47,22 @@ a big container on every page change.
 ## Weakest premise
 
 That the page's markup is indented by nesting. A line indented wrongly gives the wrong parent: too few checks (a
-miss, as before this change) or too many (PR time, never a wrong verdict). Measured below on the last month of page
-PRs.
+miss, as before this change) or too many (PR time, never a wrong verdict).
+
+## The replay (Baron's test, run 12-21 on e7c3681f55)
+
+The 300 newest PRs merged into main since 11-21 (the search API stops at 1000 of the month's 1476), each replayed
+over its own range (merge commit back by its commit count, all rebase-merged); 71 touch the page.
+
+| | per page PR |
+|---|---|
+| checks selected, all routes | 55.6 on average |
+| added only by `parent` | 3.4 on average; 18 of 71 PRs add any |
+| most added | 43, #11380 (a provider form), mostly through generic classes in its rows (`vh` alone 12) |
+
+The suite has 513 checks, so this is far from "most of the suite every time". Not built: leaving generic utility
+classes out of row names, the cheap tuning if PR time ever matters. #11492 itself: 62 before, 77 after, the four
+among them.
 
 ## What would change my mind
 
