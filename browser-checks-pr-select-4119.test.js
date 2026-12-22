@@ -477,13 +477,14 @@ test('through select(): server.js or web/sw.js selects the list, no server chang
 });
 
 /* kosmos#11681: an element added to a row selects the checks that measure the row (route `parent`). */
+const parentOf11681 = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n).sort();
 const FOUR_11681 = ['render-convmode-5624', 'render-dm-sideways-3969', 'render-dm-chatfirst-718', 'render-titletrunc-9608'];
 
 test('#11492 replay (kosmos#11681): the bell added to the chat header row selects the four checks that measure the row', () => {
   // #11492 was rebase-merged as 18 commits ending at 4af43260b9. Before #11681 this range selected 62 checks and none
   // of these four (measured 12-21): the bell used only new names, and no route read the row it went into.
   const head = '4af43260b9';
-  needCommit(head);
+  needCommit(head); needCommit(`${head}~18`);   // the whole range, not only its head (a shallow clone has one, not the other)
   const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
   const out = execFileSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
   const got = rows(out);
@@ -500,24 +501,22 @@ const rowHunk11681 = (removed = []) => ['diff --git a/web/index.html b/web/index
   '+    <button class="zz-new-11681" id="zz-newbtn-11681" type="button"></button>'].join('\n');
 
 test('kosmos#11681: a new element selects the checks that ask for its row, and a row no check names selects none', () => {
-  const parentOf = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n).sort();
   const named = sel.select(rowHunk11681(), [], rowPage11681('d-talk-caprow'));
   for (const c of ['render-convmode-5624', 'render-dm-sideways-3969', 'render-titletrunc-9608']) {
     assert.match((named.get(c) || []).join('; '), /(^|; )parent d-talk-caprow\b/, `${c} asks for d-talk-caprow, the new button's row`);
   }
   const unnamed = sel.select(rowHunk11681(), [], rowPage11681('zz-row-11681'));
-  assert.deepEqual(parentOf(unnamed), [], 'CONTROL: the same button in a row no check names selects nothing by parent');
+  assert.deepEqual(parentOf11681(unnamed), [], 'CONTROL: the same button in a row no check names selects nothing by parent');
   assert.deepEqual(unnamed.unnamed, { names: ['zz-new-11681', 'zz-newbtn-11681'], byParent: [] }, 'its new names are reported, with no check picked');
   assert.ok(!FOUR_11681.some((c) => unnamed.has(c)), 'CONTROL: none of the four is reached any other way');
 });
 
 test('kosmos#11681: an element only changed, same tag and names, does not read its row; a class added to it does', () => {
   const page = rowPage11681('d-talk-caprow');
-  const parentOf = (why) => [...why.entries()].filter(([, r]) => r.some((x) => x.startsWith('parent'))).map(([n]) => n);
   const same = sel.select(rowHunk11681(['    <button class="zz-new-11681" id="zz-newbtn-11681" type="button">Old</button>']), [], page);
-  assert.deepEqual(parentOf(same), [], 'the button was there before with the same names, so its own names are its reach');
+  assert.deepEqual(parentOf11681(same), [], 'the button was there before with the same names, so its own names are its reach');
   const restyled = sel.select(rowHunk11681(['    <button id="zz-newbtn-11681" type="button"></button>']), [], page);
-  assert.ok(parentOf(restyled).includes('render-titletrunc-9608'), 'CONTROL: a class added to it is a change the row can feel');
+  assert.ok(parentOf11681(restyled).includes('render-titletrunc-9608'), 'CONTROL: a class added to it is a change the row can feel');
 });
 
 test('kosmos#11681: an element with no markup parent (a template in a function, or createElement) reads its whole hunk', () => {
@@ -541,7 +540,7 @@ test('kosmos#11681: rowNames takes the parent tag and its direct children\'s own
 
 test('kosmos#11681: main() says the new names no check asks for, and the checks their rows picked, on stderr only', () => {
   const head = '4af43260b9';
-  needCommit(head);
+  needCommit(head); needCommit(`${head}~18`);   // the whole range, not only its head (a shallow clone has one, not the other)
   const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
   const r = require('node:child_process').spawnSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', maxBuffer: 64 << 20 });
   assert.equal(r.status, 0);

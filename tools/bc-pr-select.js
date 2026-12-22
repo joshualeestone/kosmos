@@ -56,17 +56,20 @@
  *              render-fields never names and no selector could ever connect to it.
  *   `parent`   kosmos#11681: an added line opens a NEW element (no removed line in its hunk opens the same tag
  *              with the same ids and classes), and the check asks for the row it lands in: the parent element's
- *              ids and classes, or those of the parent's other direct children, by its own selectors or its
+ *              ids and classes, or those of the elements at the new element's own indentation inside the parent
+ *              (its siblings, when the page is indented by nesting), by its own selectors or its
  *              Browser-check-surface tokens. The parent is the nearest line above with less indentation, read
  *              from the head page. #11492 put a button with new names into the chat header row, and the four
  *              checks that measure the row were selected by nothing. `parent (hunk)`: the element's parent is not
  *              markup (a template in a function) or it is built by createElement, so the names come from the
  *              whole hunk (its removed lines too): id and class attributes, and .id / .className / classList /
  *              setAttribute calls. NOT CAUGHT: a row named in the hunk only as a selector string
- *              (querySelector('.row')); markup whose indentation does not follow its nesting; and attributes after a
- *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`. A diff that gives
- *              the page an id or class no other line has, and no check asks for, prints one stderr line naming them
- *              and the checks only their rows selected, so it is visible in the log.
+ *              (querySelector('.row')); markup whose indentation does not follow its nesting; attributes after a
+ *              `>` inside a tag (in a value or a ${a > b}), since a tag is read to its first `>`; an attribute in
+ *              escaped quotes (class=\"a\" inside a JS string); and an element moved within one hunk, or a second
+ *              copy of one, since one removed line with the same tag and names marks them all as changed. A diff
+ *              that gives the page an id or class no other line has, and no check asks for, prints one stderr line
+ *              naming them and the checks only their rows selected, so it is visible in the log.
  *
  * 🔑 NOT browser-checks-selectors.test.js's idsAskedFor, on purpose. That reads ids only and
  * skips lines asserting an id is ABSENT. #3985 reached render-talk through CLASSES alone, so an
@@ -206,9 +209,10 @@ function pageHunks(diff) {
    name the row and its other members, not the new element. #11492 put a button with new names (d-mute, mutebtn)
    into the chat header row; four checks measure that row, none was selected, and main went red. So each added line
    that opens an element selects the checks that ask for its ROW: its parent element's ids and classes, and those of
-   the parent's other direct children. The parent is read from the HEAD page by indentation (the nearest line above
-   with less), never from the diff, so a hunk cut anywhere still finds it. One level only: climbing to the panel
-   would select every check that names a big container on any change inside it.
+   the elements at its own indentation inside the parent (its siblings, where the page is indented by nesting).
+   The parent is read from the HEAD page by indentation (the nearest line above with less), never from the diff, so
+   a hunk cut anywhere still finds it. One level only: climbing to the panel would select every check that names a
+   big container on any change inside it.
    When the line's parent is not markup (a template literal inside a function, as card() is) or the line builds an
    element in script (createElement), there is no row to read, and the names come from the whole hunk instead. */
 const ELEMENT_LINE = /^\s*<([A-Za-z][\w-]*)(?=[\s>/]|$)/;
