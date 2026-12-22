@@ -16,7 +16,7 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
   engine/cardlabel.js `labelOf`). Every word but Working and Idle is said as "<name>'s card says <word>.", so a crash
   loop, stuck messages, a restart not back yet, a reconnect, a screen-read limit and every other special case are said
   in the page's own word, with no second copy of its rules.
-  - Working: one long step (`oneStep`), else the reported tool as last seen, else the scraped spinner timer; then
+  - Working: a wait on background work it started (`stateBackgroundWait`), else one long step (`oneStep`), else the reported tool as last seen, else the scraped spinner timer; then
     background jobs.
   - Idle: when it last worked; then background jobs.
   - No detail on a Windows row or from a held (remembered) reading.
@@ -37,6 +37,8 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
 - onestep stores an MCP tool's last part only, so a long step on an unknown name is said as "a tool". DEFERRED
   (iteration 5 NIT): an MCP tool whose last part is a built-in name (mcp__x__Read) is said as the built-in; onestep
   keeps no more than the last part, so it cannot be told apart here.
+- DEFERRED (iteration 8 NIT): a working agent with a standing question is said in its card's word (Question), without
+  "still working"; the sentence follows the board's word by design, and the board's second line is the page's to word.
 - Agent tokens: refused (as the receipts route does). It is the person's read.
 
 ## Not in this card
