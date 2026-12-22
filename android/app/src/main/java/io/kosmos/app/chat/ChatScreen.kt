@@ -1779,7 +1779,7 @@ internal fun SheetBarsFollowTheMode() {
     val view = LocalView.current
     val dark = isSystemInDarkTheme()
     SideEffect {
-        var at: android.view.ViewParent? = view.parent
+        var at: android.view.ViewParent? = view as? android.view.ViewParent ?: view.parent
         while (at != null && at !is DialogWindowProvider) at = at.parent
         val window = (at as? DialogWindowProvider)?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, window.decorView).apply {
