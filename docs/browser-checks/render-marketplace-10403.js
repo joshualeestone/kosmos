@@ -70,6 +70,7 @@ const DETAIL = {
 /* kosmos#10432: a catalogue module, listed by the board only when the list is asked with ?modules=1. Only the arms that
    pass { modules: true } get it, so every other arm reads the same list as before. */
 const MODULES = [
+  // kosmos#11589: no full stop on purpose, as the real catalogue's single agent lines have none; the page adds it.
   { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
 ];
 DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true, lead: 'module',
