@@ -31,6 +31,9 @@ The detail line separates them on the next miss without anyone rerunning anythin
   chmod, which stays exactly as on main and is pinned by the existing test), then 5 s more, and prints
   `download selftest wait detail (kosmos#11713): 5s after the download folder was writable again it holds [...]`.
   Listings show only file names starting `denied`. Paths and file names only: request heads are never printed.
+  A refused file whose click has not happened yet reads `(not clicked yet)`, not `no` (review round 2). The later
+  listing prints once; if it is still waiting when the rows begin, it prints then instead, so an early exit cannot
+  lose it.
 - `native-app.download-5167.test.js`, the kosmos#8879 test: the detail line is printed inside `ranOut`, after the ran-out
   line, and contains none of the bundle build's case-arm tokens (read from the script, like the ran-out line), so it
   cannot take the build's verdict.

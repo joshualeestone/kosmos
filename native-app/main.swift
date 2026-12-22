@@ -9980,19 +9980,23 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
         func cannotCreate() -> Int { told.filter({ $0.contains("Cannot create file") }).count }
         /* kosmos#11713: the 0.8.71 cut's third refusal never came, and its output could not say whether the click was
            lost or the download began late. Paths and file names only, never a request head; decides nothing. */
-        var listing = false
+        var listing = false, listed = false
         func holds(_ u: URL) -> String { ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).filter({ $0.hasPrefix("denied") }).sorted().joined(separator: ", ") }
+        func listNow(_ when: String) {
+            guard listing && !listed else { return }
+            listed = true
+            print("download selftest wait detail (kosmos#11713): " + when + " [" + holds(dl) + "]")
+        }
         func listLater() {
             let mode = (try? FileManager.default.attributesOfItem(atPath: dl.path)[.posixPermissions] as? Int) ?? 0o700
             if mode & 0o200 == 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { listLater() }; return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-                print("download selftest wait detail (kosmos#11713): 5s after the download folder was writable again it holds [" + holds(dl) + "]")
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { listNow("5s after the download folder was writable again it holds") }
         }
         func ranOut(_ n: Int, _ began: TimeInterval) {
             print("download selftest WAIT RAN OUT (kosmos#8879): waited \(Int(now8879() - began))s without \"Cannot create file\" number \(n) (seen \(cannotCreate()))")
             if !listing { listing = true; listLater() }
-            let asked = ["/denied.txt", "/denied2.txt", "/denied-att"].map { $0 + (heads[$0] == nil ? " no" : " yes") }
+            let asked = ["/denied.txt", "/denied2.txt", "/denied-att"].enumerated().map { i, p in
+                p + (i >= n ? " (not clicked yet)" : heads[p] == nil ? " no" : " yes") }
             print("download selftest wait detail (kosmos#11713): the test server was asked for " + asked.joined(separator: ", ")
                   + "; the Save-panel folder holds [" + holds(elsewhere) + "]")
         }
@@ -10017,6 +10021,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
                mark(true) { web.evaluateJavaScript("document.getElementById('deniedatt').click()") { _, _ in }; whenDenied { mark(false) {
         mark(true) { click("same", expect: "same.txt") { mark(false) { click("att", expect: "att.txt") { click("redir2", expect: "ok2.txt") { click("missing") { click("empty") { click("gone") { click("signin") { click("zip", expect: "pack.zip") { click("attstar", expect: "\u{6587}.txt") { click("foreignzip") { mark(true) { click("frames") { mark(false) { notBoard { click("redir") { click("foreign") { click("foreignatt") { click("last", expect: "last.txt") { mark(true) { click("startvoid") { click("refused") { click("htmlpage") { mark(false) { click("busyzip") { mark(true) { askArm { mark(false) { modalArm { settled {
             var bad = 0, ran = 0
+            listNow("when the rows began the download folder holds")
             func row(_ ok: Bool, _ why: String) { ran += 1; if !ok { bad += 1 }; print((ok ? "PASS  " : "FAIL  ") + why) }
             // The per-computer question (a Kosmos+ name's holder runs its tunnel), driven directly: no Kosmos+
             // computer can be served here. Its answers are held in memory only.
