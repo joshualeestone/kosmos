@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#11677: the TestFlight archive is built with an Xcode whose iOS SDK the iPhone Duo gives its whole inner display
 // to (27.1 or later), and the workflow refuses an archive built against an older one.
 const test = require('node:test');
@@ -28,4 +29,21 @@ test('the archive workflow selects Xcode 27.1 or later and checks the archived a
   const check = code.indexOf('ios/tools/archive-sdk-ok.sh "$sdk"');
   assert.ok(archive > 0 && check > archive, 'the SDK check runs after the archive');
   assert.match(code, /DTSDKName raw "\$RUNNER_TEMP\/out\/Kosmos\.xcarchive\/Products\/Applications\/Kosmos\.app\/Info\.plist"/);
+});
+
+test('archive.sh checks the archive it signs with archive-sdk-ok before the export, on both routes', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'ios/tools/archive.sh'), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const check = src.search(/"\$here\/archive-sdk-ok\.sh" "\$sdk" \|\| \{[^\n]*exit 1; \}/);
+  const read = src.indexOf('plutil -extract DTSDKName raw "$archive/Products/Applications/Kosmos.app/Info.plist"');
+  const exp = src.indexOf('xcodebuild -exportArchive');
+  assert.ok(read > -1 && check > read, 'archive.sh does not read the archive\'s own SDK and check it');
+  assert.ok(exp > check, 'the SDK check must come before the export');
+  const fromIf = src.indexOf('if [ -z "$from" ]; then\n  echo "== archive');
+  assert.ok(fromIf > -1 && fromIf < check, 'the check must sit after the compile, outside the compile-here branch, so both routes reach it');
+});
+
+test('the workflow names an unreadable SDK as unreadable, not as too old', () => {
+  const wf = fs.readFileSync(path.join(__dirname, '.github/workflows/ios-archive.yml'), 'utf8');
+  assert.match(wf, /\[ "\$rc" -ne 1 \] \|\| \{ echo "::error::built against \$sdk:/);
+  assert.match(wf, /\[ "\$rc" -eq 0 \] \|\| \{ echo "::error::the archived app names no iOS SDK/);
 });
