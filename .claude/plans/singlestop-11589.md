@@ -13,32 +13,33 @@ real catalogue does not have.
 
 ## The change
 
-- Computer, `web/index.html`:
-  - `marketSingles` sends the catalogue agents' lines through `marketSentence`, on a copy, and so does
-    `marketShelfTeams` for Discover's Single agents shelf; the team shelves keep the catalogue's words;
-  - `openMarketTeam` says a single agent's line as a sentence on its page; a team's page is unchanged.
-- iPhone, `ios/Kosmos/MarketLogic.swift`:
-  - `sentenced(_:)` copies an item with its line as a sentence; `singleSections` and `discover`'s Single agents shelf list the single agents through it;
-  - `pageLine(_:)` is the line on an agent's page: a sentence for a single agent or a role, a team's as written.
-    `MarketAgentView` shows it, so a single agent opened from a Discover shelf reads the same as from its category.
+A single agent's catalogue line is said as a sentence once, where the catalogue is read, so every place that lists
+or shows single agents gets it: a category, Discover's Single agents shelf, an agent's own page, "More single
+agents" on that page, and the iPhone's Discover row. Teams' lines stay as the catalogue writes them.
+
+- Computer, `web/index.html`: `openMarketplace` builds `MARKET_MODULES` with each line through `marketSentence`, on a
+  copy of the catalogue row.
+- iPhone, `ios/Kosmos/MarketLogic.swift`: `parseItems` gives a single agent's item its line through `roleBlurb`.
 - Checks:
   - `render-marketplace-10403.js`: the fixture's catalogue agent line loses its full stop, as the real catalogue's
-    has none; the category check now proves both halves of the row; a new check reads the single agent's page.
-  - `render-marketplace-10403.js` also reads Discover's Single agents shelf: every line a sentence.
-  - `ios/LogicTests/market`: a single agent's line in a category, under Other, on the Discover shelf and on its page;
-    a team's page line is as written.
+    has none. The category check now proves both halves of the row; new checks read the single agent's page and
+    Discover's Single agents shelf.
+  - `ios/LogicTests/market`: a single agent's line as read, in a category, under Other and on the Discover shelf; a
+    team's line as written.
 
-Control: the new desktop check against origin/main's page fails exactly the six #11589 checks (three on each engine).
+Control: the desktop check against origin/main's page fails exactly the six #11589 checks (three on each engine).
 
 ## Rejected
 
+- Sentencing at each list (the first two rounds of this branch). Review round 2 found two lists it missed (the
+  iPhone's Discover row, which replaces the shelf's items, and the computer's "More single agents"); doing it where
+  the catalogue is read cannot miss a list.
 - Taking the full stop off the roles instead (one line each side). It also makes a category consistent, but leaves a
   role's tile and its page disagreeing, and the page has written these lines as sentences since #11593.
 - Changing the catalogue's own text. The catalogue is a separate published repository with its own release, and its
   lines also feed the Teams side, where team lines are not written as sentences.
 - Changing the team shelves (Featured, the top shelves, the picked ones). They hold only teams, whose lines are written
-  without a full stop. Discover's Single agents shelf is different: it holds single agents and roles, so it is changed
-  with the categories (review round 1 found it still mixed).
+  without a full stop.
 
 ## Weakest premise
 
@@ -50,5 +51,7 @@ it is.
 ## Tests
 
 - `NODE_PATH=<pw-runtime>/node_modules node docs/browser-checks/render-marketplace-10403.js`: all checks pass;
-  against origin/main's page, the four #11589 checks fail.
+  against origin/main's page, the six #11589 checks fail.
+- Not covered by a check: "More single agents" on a single agent's page (the fixture holds one single agent, so that
+  list is empty there). It reads `MARKET_MODULES`, which is where the line is made a sentence.
 - `ios/LogicTests/market` runs in CI (no Swift builds on the fleet Mac).

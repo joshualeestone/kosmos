@@ -280,7 +280,10 @@ enum Market {
             let look = (t["look"] as? [String: Any]).map { Look(icon: $0["icon"] as? String ?? "", colour: $0["colour"] as? String ?? "") }
             let wf = t["workflow"] as? [String: Any]
             let single = (t["module"] as? Bool) == true || (t["kind"] as? String) == "module"
-            return Item(key: key, label: label, blurb: t["blurb"] as? String ?? "", kind: single ? .single : .team,
+            // kosmos#11589: a single agent's catalogue line is said as a sentence, as a role's is, wherever single
+            // agents are listed or shown; done once, here, so no list can miss it. A team's line stays as written.
+            let blurb = t["blurb"] as? String ?? ""
+            return Item(key: key, label: label, blurb: single ? roleBlurb(blurb) : blurb, kind: single ? .single : .team,
                         teamKind: single ? nil : (t["kind"] as? String),
                         group: (t["group"] as? String).flatMap { NewProject.trimmed($0).isEmpty ? nil : $0 },
                         look: look, count: t["count"] as? Int ?? 0, rank: t["rank"] as? Int ?? 0,
@@ -296,24 +299,13 @@ enum Market {
     }
 
     /// kosmos#11589: a role's blurb is a menu line with no full stop ("Categorizes transactions, ..."), and so is a
-    /// catalogue single agent's ("Fixes messy exports in one pass"); the Single agents side ends every line with one,
-    /// as the desktop's marketSentence does. A line that already ends in . ! or ? is left as it is.
+    /// catalogue single agent's ("Fixes messy exports in one pass"); the marketplace ends both with one, as the
+    /// desktop's marketSentence does. A line that already ends in . ! or ? is left as it is.
     static func roleBlurb(_ s: String) -> String {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = t.last else { return "" }
         return ".!?".contains(last) ? t : t + "."
     }
-
-    /// kosmos#11589: a single agent as a list of single agents shows it (its category, Discover's Single agents
-    /// shelf): its line as a sentence. A copy, not a change to the item the catalogue read gave.
-    static func sentenced(_ t: Item) -> Item {
-        Item(key: t.key, label: t.label, blurb: roleBlurb(t.blurb), kind: t.kind, teamKind: t.teamKind, group: t.group, look: t.look,
-             count: t.count, rank: t.rank, featured: t.featured, planned: t.planned, caution: t.caution, plus: t.plus)
-    }
-
-    /// kosmos#11589: the line under an agent's name on its own page: a sentence for a single agent or a role, wherever
-    /// it was opened from (a Discover shelf lists single agents in the catalogue's words), a team's as written.
-    static func pageLine(_ t: Item) -> String { t.kind == .team ? t.blurb : roleBlurb(t.blurb) }
 
     /// The catalogue names every team "<name> Team"; the store shows the name, as its art does.
     static func name(_ t: Item) -> String {
@@ -348,7 +340,7 @@ enum Market {
         for sh in layout.shelves {
             let list: [Item]
             switch sh.kind {
-            case "modules": list = singles.map(sentenced) + roles   // kosmos#11589: sentences, as in their categories
+            case "modules": list = singles + roles
             case "top": list = teams.filter { $0.group == sh.group }.sorted(by: ordered)
             default:
                 let picked = sh.keys.compactMap { byKey[$0] }
@@ -407,7 +399,7 @@ enum Market {
     /// then the ready-made roles of its sections. A role section no category names is listed last, under More, by the
     /// catalogue's own name; a single agent no category names goes under Other, so a newer catalogue loses nothing.
     static func singleSections(_ layout: Layout, items: [Item], roles: [NewAgent.Role]) -> [Section] {
-        let singles = items.filter { $0.kind == .single }.map(sentenced)
+        let singles = items.filter { $0.kind == .single }
         let named = Set(layout.singleCategories.flatMap(\.groups))
         let placed = Set(layout.singleCategories.flatMap(\.modules))
         func category(_ c: SingleCategory) -> Category {

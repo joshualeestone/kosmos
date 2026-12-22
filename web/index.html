@@ -75041,11 +75041,7 @@ function marketShown() {
 function marketShelfTeams(sh, teams, modules, wfOnly) {
   /* kosmos#11471: the row of six is the agents with a face, as in Josh's pictures. The first ready-made role of each
      category fills it only when there are fewer. The workflow filter is about planned work, which a ready-made role does not carry. */
-  if (sh.kind === 'modules') {
-    // kosmos#11589: this shelf is single agents and roles, so its lines are sentences too, as in their categories.
-    const mods = modules.map((t) => Object.assign({}, t, { blurb: marketSentence(t.blurb) }));
-    return wfOnly ? mods : mods.concat(marketSingleCats(modules).flatMap((c) => marketSingles(c, []).slice(0, 1)));
-  }
+  if (sh.kind === 'modules') return wfOnly ? modules : modules.concat(marketSingleCats(modules).flatMap((c) => marketSingles(c, []).slice(0, 1)));
   if (sh.kind === 'top') return teams.filter((t) => t.group === sh.group).sort(marketOrder);
   const byKey = new Map(teams.map((t) => [t.key, t]));
   const picked = (sh.keys || []).map((k) => byKey.get(k)).filter(Boolean);
@@ -75106,10 +75102,7 @@ function marketSentence(s) {
 /* The single agents in one category: its modules (with their faces) first, then the ready-made roles of its sections, each
    drawn in the category's look as a team without art is. Role keys carry "role:" so they never meet a team's key. */
 function marketSingles(cat, modules) {
-  /* kosmos#11589: every line in a category ends with a full stop, the catalogue's single agents' too: their lines are
-     written without one ("Fixes messy exports in one pass"), so only the roles' had one. A copy, so the teams' shelves
-     keep the catalogue's own words. */
-  const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key)).map((t) => Object.assign({}, t, { blurb: marketSentence(t.blurb) }));
+  const mods = (modules || []).filter((t) => (cat.modules || []).includes(t.key));
   const roles = (ROLES || []).filter((r) => cat.groups.includes(r.group || ''))
     .map((r) => ({ key: 'role:' + r.key, label: r.label, blurb: marketSentence(r.blurb), look: cat.look, kind: 'role' }));
   return mods.concat(roles);
@@ -75363,7 +75356,10 @@ async function openMarketplace(focusOn) {
       const all = list.filter((t) => t && typeof t.key === 'string' && typeof t.label === 'string');
       const teams = all.filter((t) => t.kind !== 'module');
       SEEDED_TEAMS = teams.length ? teams : null;
-      MARKET_MODULES = all.filter((t) => t.kind === 'module');
+      // kosmos#11589: a single agent's catalogue line ("Fixes messy exports in one pass") is said as a sentence, as a
+      // role's is, wherever single agents are listed or shown. Done once, here, so no list can miss it; the teams'
+      // lines stay as the catalogue writes them.
+      MARKET_MODULES = all.filter((t) => t.kind === 'module').map((t) => Object.assign({}, t, { blurb: marketSentence(t.blurb) }));
       SEEDED_FAILED = '';
       // The board downloads the catalogue for the teams, but not for the agents within ten minutes of a failed try: now that it is in, ask for them once more.
       if (!ROLES_COMPLETE) MARKET_ROLES_ASKED = false;
@@ -75683,8 +75679,7 @@ async function openMarketTeam(key) {
   document.getElementById('mk-team-icon').innerHTML = marketApp(t);
   document.getElementById('mk-team-title').textContent = marketName(t);
   document.getElementById('mkd-by').textContent = 'Made by Kosmos' + (t.kind === 'module' ? ' \u00b7 Single agent' : (typeof t.group === 'string' && t.group ? ' \u00b7 ' + marketWord(t.group) : ''));
-  // kosmos#11589: a single agent's page says its line as a sentence, as its row and a role's page do; a team's stays as written.
-  document.getElementById('mk-team-blurb').textContent = t.kind === 'module' ? marketSentence(t.blurb) : (t.blurb ? String(t.blurb).trim() : '');
+  document.getElementById('mk-team-blurb').textContent = t.blurb ? String(t.blurb).trim() : '';
   document.getElementById('mk-team-blurb').hidden = false;
   document.getElementById('mkd-plus').hidden = t.plus !== true;
   document.getElementById('mk-team-purpose').textContent = '';

@@ -371,7 +371,7 @@ struct MarketAgentView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Market.name(item)).font(.title2.weight(.bold)).foregroundColor(Palette.primary).accessibilityAddTraits(.isHeader)
                         Text(by).font(.subheadline).foregroundColor(Palette.secondary)
-                        if !Market.pageLine(item).isEmpty { Text(Market.pageLine(item)).foregroundColor(Palette.primary) }
+                        if !item.blurb.isEmpty { Text(item.blurb).foregroundColor(Palette.primary) }
                     }
                 }
                 if item.plus {
