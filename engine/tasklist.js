@@ -320,7 +320,8 @@ const leftWords = (x) => (Number.isSafeInteger(x.leftUnder) ? ', left under clos
 const EVERY_GROUPS = ['open', 'built', 'held', 'done'];
 /* kosmos#11664 review 1: the most finished rows a list of every state prints. The board sends every finished task of
    every project it read, which on a long-lived board is a history nobody asked to scroll; the footer still counts them
-   all, and a line after it says how many were left off and where a project's finished tasks are listed whole. */
+   all, and a line after it says how many were left off and where a project's finished tasks are listed whole. The
+   board sends them newest first (server.js), so the rows kept are the latest finished. */
 const EVERY_DONE_SHOWN = 20;
 /* kosmos#11664 (feedback: a row showed held when the task was held and built): the state words a row carries beside the
    one it is listed under (the board's labels, tasks.listLabels), as ", built"; '' when there are none or the board is
@@ -388,8 +389,10 @@ function acrossLines(body, flag, opts = {}) {
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
   }
   if (shownRows.length < n) {
-    lines.push('Showing the first ' + EVERY_DONE_SHOWN + ' of ' + doneRows.length + ' done tasks. All of one project\'s: kosmos task list '
-      + (every ? '<project-id>' : one(answeredFor)) + ' --state done');
+    // The board sends the done group newest first, so these are the latest finished. A project's own done list is
+    // everyone's, so on the --mine forms it says so.
+    lines.push('Showing the ' + EVERY_DONE_SHOWN + ' most recently finished of ' + doneRows.length + ' done tasks. All of a project\'s'
+      + (mine ? ', everyone\'s, not only yours' : '') + ': kosmos task list ' + (every ? '<project-id>' : one(answeredFor)) + ' --state done');
   }
   /* kosmos#11664 (feedback: a one-state footer was read as a total): a list of one state says which states it leaves
      out, and the form that reads them all, so its count is never taken for every task. */

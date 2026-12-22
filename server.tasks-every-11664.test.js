@@ -79,6 +79,7 @@ function withProjects(t) {
       { number: 3, sentence: 'only built', state: 'open', createdAt: ago(8), builtAt: ago(1), builtBy: 'someone-else' },
       { number: 4, sentence: 'finished', state: 'closed', isClosed: true, createdAt: ago(20), closedAt: ago(10), who: 'member-11664' },
       { number: 5, sentence: 'only held', state: 'open', createdAt: ago(5), onHold: true },
+      { number: 6, sentence: 'finished long ago', state: 'closed', isClosed: true, createdAt: ago(40), closedAt: ago(30) },
     ] },
     { id: 'other11664', name: 'Other', agents: ['someone-else'], tasks: [
       { number: 1, sentence: 'nobody here is on it', state: 'open', createdAt: ago(4) },
@@ -105,6 +106,9 @@ test('board: state=every lists every group in one read, each row with its group 
   assert.deepEqual(look('only built'), ['built', ['built']]);
   assert.deepEqual(look('finished'), ['done', ['done']]);
   assert.deepEqual(look('only held'), ['held', ['held']]);
+  // Finished rows come newest first on this list: #4 closed ten days ago, #6 thirty, so #4 leads whatever order the tasks
+  // are stored or numbered in.
+  assert.deepEqual(r.json.tasks.filter((x) => x.group === 'done' && x.projectId === 'every11664').map((x) => x.sentence), ['finished', 'finished long ago']);
   // In the board's list order: open, built, held, done.
   const order = r.json.tasks.filter((x) => x.projectId === 'every11664').map((x) => x.group);
   assert.deepEqual(order, [...order].sort((a, b) => tasklist.EVERY_GROUPS.indexOf(a) - tasklist.EVERY_GROUPS.indexOf(b)), 'rows out of group order: ' + order);
@@ -138,7 +142,7 @@ test('board: a member and a non-member read the same rows for a project both can
   const outsider = await call('/api/tasks?all=1&order=state&state=every&every=1', asBoth('outsider-11664'));
   assert.equal(member.code, 200, member.text.slice(0, 160));
   assert.equal(outsider.code, 200, outsider.text.slice(0, 160));
-  assert.equal(shape(member).length, 5, 'the member did not read the project: ' + JSON.stringify(shape(member)));
+  assert.equal(shape(member).length, 6, 'the member did not read the project: ' + JSON.stringify(shape(member)));
   assert.deepEqual(shape(outsider), shape(member));
   // Only the mark differs: the non-member's rows say so, the member's do not.
   assert.ok(outsider.json.tasks.filter((x) => x.projectId === 'every11664').every((x) => x.notMember === true));
@@ -220,7 +224,7 @@ test('engine: a list of every state prints at most 20 done rows, counts them all
   assert.ok(rows.some((l) => l.startsWith('web  #1  open')) && rows.some((l) => l.startsWith('web  #2  held')), 'a row of another state was dropped');
   assert.ok(rows.some((l) => l.startsWith('web  #119  ')) && !rows.some((l) => l.startsWith('web  #120  ')), 'not the first 20 done rows');
   assert.deepEqual(lines.slice(-2), ['27 tasks across 1 project: 1 open, 1 held, 25 done.',
-    'Showing the first 20 of 25 done tasks. All of one project\'s: kosmos task list <project-id> --state done']);
+    'Showing the 20 most recently finished of 25 done tasks. All of a project\'s: kosmos task list <project-id> --state done']);
   assert.ok(!lines.some((l) => /The board counted/.test(l)), 'the cap was read as rows the board did not send');
   /* CONTROL: 20 done rows print whole, with no line about the rest. */
   const twenty = many.filter((x) => x.group !== 'done' || x.number < 120);
@@ -229,5 +233,5 @@ test('engine: a list of every state prints at most 20 done rows, counts them all
   assert.ok(!all20.some((l) => /^Showing/.test(l)));
   /* One project's --mine list names that project. */
   const one = tasklist.acrossLines({ mine: true, project: 'web', listState: 'every', count: many.length, tasks: many }, 'every', { project: 'web', mine: true }).lines;
-  assert.equal(one.at(-1), 'Showing the first 20 of 25 done tasks. All of one project\'s: kosmos task list web --state done');
+  assert.equal(one.at(-1), 'Showing the 20 most recently finished of 25 done tasks. All of a project\'s, everyone\'s, not only yours: kosmos task list web --state done');
 });

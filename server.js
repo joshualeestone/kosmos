@@ -29019,7 +29019,15 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { tasks: quiet, count: quiet.length, project: projectScope, listState: 'open', quietDays: days, ...(allProjects ? { all: true } : {}), ...keptSaid, ...(mineCaller ? { mine: true } : {}) });
         return;
       }
-      const rows = listOrder || listOnly ? tasks.inListOrder(scoped, listOnly, readerWho) : scoped;   // #5705; kosmos#10640: the reader's groups
+      const ordered = listOrder || listOnly ? tasks.inListOrder(scoped, listOnly, readerWho) : scoped;   // #5705; kosmos#10640: the reader's groups
+      /* kosmos#11664 review 2: on the list of every state the done group comes newest first, so the done rows a CLI
+         prints when it caps them are the latest finished, not the oldest stored. Only that list: a done list of its own
+         keeps the order it always had. A task with no closing time sorts last. */
+      const closedMs = (t) => { const ms = Date.parse(tasks.closedAtOf(t) || ''); return Number.isFinite(ms) ? ms : -Infinity; };
+      const rows = everyState && listOrder
+        ? ordered.filter((t) => tasks.listGroup(t, readerWho) !== 'done')
+          .concat(ordered.filter((t) => tasks.listGroup(t, readerWho) === 'done').sort((x, y) => closedMs(y) - closedMs(x)))
+        : ordered;
       /* #5705 review 1: say which group was kept, so a command can tell a filtered answer from an older board that
          ignored the filter and listed everything. kosmos#7057: and that every project was read (all). */
       /* kosmos#7875 item 3: on the built list only, when the person last viewed each task (engine/taskseen.js, #6947), so
