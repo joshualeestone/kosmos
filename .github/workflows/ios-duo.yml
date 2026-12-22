@@ -15,7 +15,6 @@ on:
     # one of these paths.
     paths:
       - ".github/workflows/ios-duo.yml"
-      - ".github/workflows/ios-archive.yml"
       - "ios/KosmosUITests/DuoTabsUITests.swift"
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
@@ -80,10 +79,11 @@ jobs:
           import json, sys
           duos = [(rt, d["udid"]) for rt, ds in json.load(sys.stdin)["devices"].items() for d in ds if d.get("name") == "iPhone Duo"]
           for rt, u in duos: print("duo:", rt, u, file=sys.stderr)
-          want = [x for x in duos if ".iOS-27-2" in x[0]] or [x for x in duos if ".iOS-27-" in x[0]]
-          print(sorted(want)[-1][1] if want else "")
+          want = sorted(x for x in duos if ".iOS-27-2" in x[0])
+          if want: print("picked:", *want[-1], file=sys.stderr)
+          print(want[-1][1] if want else "")
           ')"
-          [ -n "$pick" ] || { echo "::error::no iPhone Duo simulator on this image"; exit 1; }
+          [ -n "$pick" ] || { echo "::error::no iPhone Duo simulator on iOS 27.2 on this image"; exit 1; }
           udid="$pick"
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null
@@ -98,7 +98,12 @@ jobs:
           # Both tests must have run (a skip or a filter that matched nothing would also exit 0).
           n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"
           echo "passed: $n of 2"
-          [ "$rc" -eq 0 ] && [ "$n" -eq 2 ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
+          # The 27.2 arm must have asserted, not only recorded: this line is printed only when KOSMOS_DUO_EXPECT=side.
+          asserted=yes
+          if [ "$expect" = side ] && ! grep -q "the list's rows end at" "$RUNNER_TEMP/duo.log"; then
+            echo "::error::the 27.2 arm passed without asserting (KOSMOS_DUO_EXPECT did not reach the test)"; asserted=no
+          fi
+          [ "$rc" -eq 0 ] && [ "$n" -eq 2 ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 
       - name: Keep the design shots
         if: always()
