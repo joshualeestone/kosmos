@@ -181,8 +181,13 @@ function keyProblem(key, ctx) {
    coordinator carrying it: unique per hand-over, so another hand-over's pack cannot pass as this one's. */
 /* kosmos#8738: a failed manifest grant whose answer may have been lost: no status (and not refused on this board) or a 5xx. */
 function lostAnswer(m) {
-  const status = require('./backupupload').refusalOf(m.because).status;
+  const status = Number.isInteger(m.status) ? m.status : null;
   return status === null ? m.retryLater === true : status >= 500;
+}
+/* kosmos#8738: the uploader's refusal code and HTTP status, carried onto a failed snapshot's result so a caller decides
+   on them rather than on the wording of `because`. */
+function refusalFields(r) {
+  return Object.assign({}, r && typeof r.code === 'string' && r.code ? { code: r.code } : {}, r && Number.isInteger(r.status) ? { status: r.status } : {});
 }
 function handoverContext(org, id) { return { org, member: id, epoch: 'handover', period: 'handover', snapshot: id }; }
 const plainSegment = (x) => typeof x === 'string' && /^[A-Za-z0-9._:-]+$/.test(x) && x !== '.' && x !== '..';
@@ -697,7 +702,7 @@ function upperBound(f, maxFile) {
  *   deps: { macRequest, fetch?, now?, sleep?, fs?, uploadChunks?, uploadManifest?, batchBytes?, maxFile?, maxManifestJson?, planGb?, checkpoint?, planExpectNothing? (tests only: skips the expectation, to reach the measured stop) }
  *     planGb       a personal backup's plan in GB of files: sizes the run to it (see PLAN_BYTES_PER_GB)
  * Resolves { ok: true, manifestKey, files, skipped, skippedList (at most SKIPS_REPORTED { path, why }), uploaded, reused, added, bucket } or
- * { ok: false, because, retryLater?, newPeriod?, grantedPeriod?, staleIndex?, tooLarge?, overAllowance?, grantSpent?, unsure?, otherEpoch?, added, bucket }.
+ * { ok: false, because, code?, status? (an upload's refusal code and HTTP status), retryLater?, newPeriod?, grantedPeriod?, staleIndex?, tooLarge?, overAllowance?, grantSpent?, unsure?, otherEpoch?, added, bucket }.
  *   otherEpoch: a grant named another key epoch than ctx.epoch (the uploaders' otherEpoch): nothing was sent under it.
  *   overAllowance: the week's backup allowance would be passed (refused before anything is spent), or is used up
  *     (backup_quota, which can arrive after some batches were stored: they are in `added`): not this period.
@@ -962,8 +967,8 @@ async function snapshotInner(input, deps, added, state, fail) {
     if (wrongPeriod.length) return fail(`a chunk was granted in period ${wrongPeriod[0]}, not ${ctx.period} (a period boundary passed); start again in the new period (chunks granted there are not kept: they stay stored, unnamed, until their lock ends)`, Object.assign({ newPeriod: true, grantedPeriod: wrongPeriod[0] }, spent));
     // backup_quota: this period's allowance is spent (by earlier runs, or anything signing as this computer): not a
     // retry this period.
-    if (r && r.code === 'backup_quota') return fail(`the period's backup allowance is used up: ${r.because || 'backup_quota'}`, Object.assign({ overAllowance: true }, r.unsure ? { unsure: r.unsure } : {}, spent));
-    if (!r || !r.ok) return fail(`chunks could not be uploaded: ${(r && r.because) || 'no answer'}`, Object.assign({}, r && r.retryLater ? { retryLater: true } : {}, r && r.unsure ? { unsure: r.unsure } : {},
+    if (r && r.code === 'backup_quota') return fail(`the period's backup allowance is used up: ${r.because || 'backup_quota'}`, Object.assign({ overAllowance: true }, refusalFields(r), r.unsure ? { unsure: r.unsure } : {}, spent));
+    if (!r || !r.ok) return fail(`chunks could not be uploaded: ${(r && r.because) || 'no answer'}`, Object.assign({}, refusalFields(r), r && r.retryLater ? { retryLater: true } : {}, r && r.unsure ? { unsure: r.unsure } : {},
       r && r.otherEpoch !== undefined ? { otherEpoch: r.otherEpoch } : {}, spent));
     for (const name of pending.keys()) if (!objects[name]) return fail('the uploader reported success without a key for every chunk', spent);
     uploaded += pending.size;
@@ -1096,7 +1101,7 @@ async function snapshotInner(input, deps, added, state, fail) {
     // run's chunks are in the abandoned bucket, so none is handed back to be kept as an index.
     // With or without an index, every chunk this run stored is in that bucket: none is handed back, and no bucket is named.
     if (m && m.otherBucket) { added.clear(); state.bucket = null; }
-    return fail(`the manifest could not be uploaded: ${(m && m.because) || 'no answer'}`, Object.assign({},
+    return fail(`the manifest could not be uploaded: ${(m && m.because) || 'no answer'}`, Object.assign({}, refusalFields(m),
       // backup_quota on the manifest grant is the period's allowance, as on chunks: not this period, never a retry.
       m && m.code === 'backup_quota' ? { overAllowance: true } : (m && m.retryLater ? { retryLater: true } : {}),
       m && m.unsure ? { unsure: m.unsure } : {},

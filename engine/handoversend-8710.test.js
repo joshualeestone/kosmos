@@ -195,7 +195,7 @@ test('a coordinator refusal no retry can change is final, in this module\'s word
   const w = world();
   try {
     let clock = 0;
-    let answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)' };
+    let answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)', code: 'handover_too_big', status: 413 };
     const parts = [part({ id: 'ho1' }, 0)];
     const d = depsFor(w, { org: () => 'org1', now: () => clock,
       macRequest: async () => ({ ok: true, data: { handovers: parts } }),
@@ -324,7 +324,7 @@ test('round 3: retryLater is not counted; "too big" after a try that uploaded sa
     assert.equal(st.attempts.get('ho9'), 1);
     st = fresh();   // a restart
     clock += hs.RETRY_MS + 1;
-    answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)' };
+    answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)', code: 'handover_too_big', status: 413 };
     await hs.tick(st, d);
     assert.equal(st.attempts.get('ho9'), 2, 'the count came back from disk');
     assert.match(hs.notice(st).stopped, /an earlier try used up the room/);
@@ -393,7 +393,7 @@ test('round 5: too big after an uncounted try that uploaded says the earlier try
     const st = hs.newSendState();
     await hs.tick(st, d);
     clock += hs.SOFT_RETRY_MS + 1;
-    answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)' };
+    answer = { ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)', code: 'handover_too_big', status: 413 };
     await hs.tick(st, d);
     assert.equal(st.attempts.get('hspent'), 1, 'the first counted try');
     assert.match(hs.notice(st).stopped, /an earlier try used up the room/);
@@ -409,7 +409,7 @@ test('round 6: wrong state after a try that uploaded says the pack may be half s
     const st = hs.newSendState();
     await hs.tick(st, d);
     clock += hs.RETRY_MS + 1;
-    answer = { ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)' };
+    answer = { ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)', code: 'handover_wrong_state', status: 409 };
     await hs.tick(st, d);
     assert.match(hs.notice(st).stopped, /may have left the pack half sent/);
     // CONTROL: with nothing granted before, it is the hand-over that is no longer open.
@@ -433,7 +433,7 @@ test('round 7: a try the board stopped part way counts, and may have used the ro
     // The board dies inside take: the tick's catch stands in for the process ending.
     await hs.tick(hs.newSendState(), d);
     const after = hs.newSendState();   // a restart
-    const d2 = Object.assign({}, d, { takeSnapshot: async () => ({ ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)' }) });
+    const d2 = Object.assign({}, d, { takeSnapshot: async () => ({ ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)', code: 'handover_too_big', status: 413 }) });
     await hs.tick(after, d2);
     assert.equal(after.attempts.get('hdied'), 2, 'the stopped try counted');
     assert.match(hs.notice(after).stopped, /an earlier try used up the room/);
@@ -807,7 +807,7 @@ test('kosmos#8738: a kept manifest is sent at most MAX_RESEND times, never for a
       let r2 = [q];
       let n2 = 0;
       const d2 = Object.assign({}, depsFor(w2), { org: () => 'org1', now: () => clock, macRequest: async () => ({ ok: true, data: { handovers: r2 } }),
-        takeSnapshot: d.takeSnapshot, uploadManifest: async () => { n2++; return { ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)' }; } });
+        takeSnapshot: d.takeSnapshot, uploadManifest: async () => { n2++; return { ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)', code: 'handover_wrong_state', status: 409 }; } });
       const s2 = hs.newSendState();
       await hs.tick(s2, d2);
       r2 = [Object.assign({}, q, { state: 'packed' })];
@@ -1104,5 +1104,23 @@ test('kosmos#8738 review 7: a gateway 5xx keeps the manifest and sends it within
       await hs.tick(s2, d2);
       assert.equal(n2, 1, 'the kept manifest is still sent');
     } finally { fs.rmSync(w2.base, { recursive: true, force: true }); }
+  } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+test('kosmos#8738: the final-or-retry decision reads the snapshot\'s refusal code, never the wording of its sentence', async () => {
+  const w = world();
+  try {
+    const parts = [part({ id: 'hcode' }, 0)];
+    const via = (answer, root) => depsFor(w, { org: () => 'org1', now: () => 0, root: path.join(w.base, root),
+      macRequest: async () => ({ ok: true, data: { handovers: parts } }), takeSnapshot: async () => answer });
+    // The code alone, in a sentence that names no code: final.
+    const s1 = hs.newSendState();
+    await hs.tick(s1, via({ ok: false, because: 'the agents could not be packed', code: 'handover_too_big', status: 413 }, 'd1'));
+    assert.equal(hs.notice(s1).stopped, 'the agents are larger than one hand-over can carry');
+    // A sentence that names a final code, with no code on the result: an ordinary counted try, not final.
+    const s2 = hs.newSendState();
+    await hs.tick(s2, via({ ok: false, because: 'Kosmos+ refused (HTTP 413 on /v1/mac/org/handover/grant, code handover_too_big)' }, 'd2'));
+    assert.equal(hs.notice(s2).stopped, undefined);
+    assert.equal(s2.attempts.get('hcode'), 1);
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
 });

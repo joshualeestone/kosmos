@@ -387,7 +387,7 @@ async function tick(state, deps) {
       const later = Boolean(r && r.retryLater);
       const tries = kept.tries + (later ? 0 : 1);
       const soft = later ? (Number.isSafeInteger(kept.soft) ? kept.soft : 0) + 1 : 0;
-      const code = r && (r.code || require('./backupupload').refusalOf(r.because).code);
+      const code = r && r.code;
       // A record that cannot be written cannot count its sends: given up rather than sent without a ceiling.
       const saved = !(tries >= MAX_RESEND || soft >= MAX_SOFT || FINAL_CODES[code]) && saveResend(part.id, d.root, { key, org, bucket: kept.bucket, chunks: kept.chunks, tries, soft, at: now });
       if (!saved) {
@@ -468,7 +468,7 @@ async function tick(state, deps) {
         const tries = (state.attempts.get(part.id) || 0) + (r.retryLater ? 0 : 1);
         if (!r.retryLater) state.soft.delete(part.id);   // the retryLater run is IN A ROW: a counted failure ends it
         state.attempts.set(part.id, tries);
-        const code = r.code || require('./backupupload').refusalOf(r.because).code;
+        const code = r.code;
         // Every grant counts against the pack's cap on the coordinator and a new try uploads again, so "too big" after a
         // try that uploaded is the earlier try's bytes, not the agents' size.
         let said = FINAL_CODES[code];
