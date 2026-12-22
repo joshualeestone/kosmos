@@ -655,6 +655,8 @@ test('#10939: the nudge names the latest missed run, not one still in its grace;
 });
 
 /* #6421 (10-17 feedback): a delivered parent whose subtasks were built, not closed, was nudged with no reason. */
+// kosmos#11671: a built child is marked by someone-else, so the parent's line says "built by someone-else" and, with no
+// mark on the parent, that a mark on a subtask is not this agent's part.
 function childOf(w, parent, sentence, built) {
   const c = tasks.create(w.pid, { sentence, parent, made: { via: 'screen' } });
   assert.ok(c && c.number, 'fixture: child refused: ' + JSON.stringify(c));
@@ -673,7 +675,7 @@ test('#6421: a parent whose subtasks are all built says they wait for the person
     childOf(w, n, 'cut the build', true);
     const { calls } = pass(w);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].text, /Every subtask under it is closed or built \(2 are built, waiting for the person to check and close them\)/, calls[0].text);
+    assert.match(calls[0].text, /Every subtask under it is closed or built \(2 are built by someone-else, waiting for the person to check and close them\)/, calls[0].text);
     assert.ok(calls[0].text.includes('(kosmos task built ' + w.pid + ' ' + n + ').'), 'no checks, so no note asked for: ' + calls[0].text);
   } finally { w.restore(); }
 });
@@ -686,7 +688,7 @@ test('#6421: a parent with some subtasks built and some not says how many of eac
     childOf(w, n, 'cut the build', false);
     const { calls } = pass(w);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].text, /1 of its 2 subtasks is built, waiting for the person; 1 is not finished\./, calls[0].text);
+    assert.match(calls[0].text, /1 of its 2 subtasks is built by someone-else, waiting for the person; 1 is not finished\. A mark on a subtask covers that subtask only, so your own part of this task is still open\./, calls[0].text);
     assert.ok(!calls[0].text.includes('kosmos task built'), 'named marking built while a subtask is unfinished: ' + calls[0].text);
   } finally { w.restore(); }
 });
@@ -711,7 +713,7 @@ test('#6421: one built subtask and one closed reads as every subtask closed or b
     const closed = tasks.close(w.pid, c);
     assert.ok(closed && closed.closedAt, 'fixture: close refused: ' + JSON.stringify(closed));   // close returns the task
     const { calls } = pass(w);
-    assert.match(calls[0].text, /closed or built \(1 is built, waiting for the person to check and close it\), so when your own part/, calls[0].text);
+    assert.match(calls[0].text, /closed or built \(1 is built by someone-else, waiting for the person to check and close it\), so when your own part/, calls[0].text);
   } finally { w.restore(); }
 });
 
@@ -755,7 +757,7 @@ test('#6421: plural counts, a held built subtask is said as on hold (kosmos#8140
     assert.ok(tasks.isOnHold(tasks.byNumber(projects.readAll().find((x) => x.id === w.pid), held)), 'fixture: the subtask is not held');
     const { calls } = pass(w);
     // kosmos#8140: the held one is said apart; an agent is never told to finish what is on hold.
-    assert.match(calls[0].text, /2 of its 4 subtasks are built, waiting for the person; 1 is not finished, 1 is on hold\./, calls[0].text);
+    assert.match(calls[0].text, /2 of its 4 subtasks are built by someone-else, waiting for the person; 1 is not finished, 1 is on hold\. A mark on a subtask covers that subtask only, so your own part of this task is still open\./, calls[0].text);
     const w2 = world([{ name: 'parentspare' }]);
     try {
       const m = taskOn(w2, w2.key.parentspare, 'ship a sixth release');
@@ -778,7 +780,7 @@ test('kosmos#8140: built plus held subtasks, nothing else open: "N is on hold", 
     const held = childOf(w, n, 'sign the build', false);
     tasks.setOnHold(w.pid, held, true);
     const t = pass(w).calls[0].text;
-    assert.match(t, /1 of its 2 subtasks is built, waiting for the person; 1 is on hold\./, t);
+    assert.match(t, /1 of its 2 subtasks is built by someone-else, waiting for the person; 1 is on hold\. A mark on a subtask covers that subtask only, so your own part of this task is still open\./, t);
     assert.doesNotMatch(t, /Every subtask under it/, t);
   } finally { w.restore(); }
 });
