@@ -23,16 +23,21 @@ const P = [{ id: 'p1', name: 'Henderson lease', folder: '/tmp/henderson', agents
 // kosmos#9240: "or tests delivery" is gone: a delivery check sends nothing, it reads msg --status (probe-9240.test.js).
 const RULE = 'When a post or message only closes a thread (thanks, nothing needed), put --no-reply first:';
 
-test('a member is taught --no-reply for closing notes, on both post and msg, as a leading flag', () => {
+const END = 'nobody is asked to answer it, so name only who must see it.';
+// The rule's text, from its first line to its closing sentence. Not a fixed width: each command carries the CLI's
+// full path, which is about 120 characters in the release cut. The bound keeps the slice inside this one rule.
+function ruleText() {
   const text = projects.blockBody(P, 'writer');
   const at = text.indexOf(RULE);
   assert.ok(at >= 0, 'the rule is missing from the member block');
-  // The rule runs to its closing sentence, not a fixed width: each command carries the CLI's full path, and the
-  // release cut's install path is about 120 characters, which pushed the third command past a 600-character slice.
-  const END = 'nobody is asked to answer it, so name only who must see it.';
   const stop = text.indexOf(END, at);
   assert.ok(stop > at, 'the rule has lost its closing sentence');
-  const rest = text.slice(at, stop + END.length);
+  assert.ok(stop - at < 2000, 'the closing sentence found is ' + (stop - at) + ' characters after the rule');
+  return text.slice(at, stop + END.length);
+}
+
+test('a member is taught --no-reply for closing notes, on both post and msg, as a leading flag', () => {
+  const rest = ruleText();
   assert.match(rest, /`\S*kosmos post --no-reply <project-id> \.\.\.`/);
   assert.match(rest, /`\S*kosmos msg --no-reply <agent> \.\.\.`/);
   assert.match(rest, /`\S*kosmos task message --no-reply <project-id> <task-number> \.\.\.`/);   // kosmos#11665
@@ -53,8 +58,5 @@ test('the taught flag is one both CLIs take as a leading flag on post and msg', 
 });
 
 test('no em dash in the new lines', () => {
-  const text = projects.blockBody(P, 'writer');
-  const at = text.indexOf(RULE);
-  assert.ok(at >= 0);
-  assert.ok(!/[—]|&mdash;|&#8212;|&#x2014;/i.test(text.slice(at, at + 600)));
+  assert.ok(!/[—]|&mdash;|&#8212;|&#x2014;/i.test(ruleText()));
 });
