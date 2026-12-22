@@ -240,6 +240,18 @@ test('kosmos#8738: a failed manifest grant carries its refusal code and status; 
     const nc = await via({ ok: false, because: 'Kosmos+ refused (HTTP 409 on /v1/mac/org/handover/manifest, code handover_wrong_state)', refusal: { status: 409, code: null } });
     assert.equal(nc.code, 'handover_wrong_state');
     assert.equal(nc.status, 409);
+    // A structured refusal with a neutral sentence is a refusal, not a lost answer: no retryLater.
+    const fx = await via({ ok: false, because: 'Kosmos+ refused the request', refusal: { status: 409, code: 'handover_wrong_state' } });
+    assert.equal(fx.code, 'handover_wrong_state');
+    assert.equal(fx.retryLater, undefined);
+    assert.equal(fx.resend, undefined);
+    // The chunk grant, where "too big" is answered: its refusal's code and status reach the snapshot's result too.
+    const big = await snap.takeSnapshot(packInput(keys(), w.root), { macRequest: async (mth, route, body) => (route === up.HANDOVER_GRANT_ROUTE ? { ok: false, because: 'Kosmos+ refused the request', refusal: { status: 413, code: 'handover_too_big' } } : c.macRequest(mth, route, body)), fetch, sleep: async () => {} });
+    assert.equal(big.ok, false);
+    assert.match(big.because, /chunks could not be uploaded/, 'it failed at the chunk grant');
+    assert.equal(big.code, 'handover_too_big');
+    assert.equal(big.status, 413);
+    assert.equal(big.retryLater, undefined);
     // A lost answer (no refusal, no status): no code or status, and the manifest is kept.
     const lost = await via({ ok: false, because: 'Kosmos+ did not answer' });
     assert.equal(lost.code, undefined);

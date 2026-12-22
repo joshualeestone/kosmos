@@ -47,8 +47,8 @@
  *  - MD5 is used only because S3 checks it as an integrity header. Chunk names and restore verification stay
  *    backupformat.js's HMAC and AEAD.
  *
- * Refusals reach the board as the tunnel's typed text, "... (HTTP <status> on <path>, code <code>)"; refusalOf()
- * reads the status and code back. Retry-After does not survive that text, so a quota refusal ends the run with
+ * A refusal's status and code come from the tunnel's structured refusal when it prints one, else from its typed
+ * text, "... (HTTP <status> on <path>, code <code>)" (refusalOfAnswer, refusalOf). Retry-After does not survive that text, so a quota refusal ends the run with
  * retryLater and the caller waits on its own clock.
  */
 const crypto = require('crypto');
@@ -409,7 +409,7 @@ function clockSkew(nowMs, expiresAtMs) {
    key epoch the chunks were sealed under (a context id, '1'); a grant naming another epoch is refused (#5744).
    Resolves { ok: true, keys, lockedUntil, bucket }: keys a Map from each chunk's name to the key it is stored under,
    lockedUntil a Map from each name to its lock's end (ms), bucket the bucket path they are all under. Or
-   { ok: false, because, code?, retryLater?, grantSpent?, keys, lockedUntil, bucket } with the chunks stored so far,
+   { ok: false, because, code?, status?, retryLater?, grantSpent?, keys, lockedUntil, bucket } with the chunks stored so far,
    their lock ends and bucket (null if none was granted), so a later manifest can name them without uploading them
    again. grantSpent has uploadManifest's three states: true when any grant in this run answered (its allowance is
    spent); false when the run refused before asking for any; absent when a grant request failed or was refused (it
@@ -556,7 +556,7 @@ async function uploadInner(deps, objects, opts, keys, run) {
 }
 
 /* One signed request for a grant, with one fresh-nonce retry for a replayed body. `makeBody()` builds a body with a
-   new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, retryLater } }. */
+   new nonce; `parse(data)` checks the answer. { ok: true, ... } or { ok: false, out: { because, code, status, retryLater } }. */
 async function askSigned(macRequest, route, makeBody, parse) {
   for (let i = 0; i < 2; i++) {
     let r;
@@ -657,7 +657,7 @@ function ownerOf(key) {
    one), and putTimeoutMs, as uploadChunks; by default one PUT may take a minute plus its bytes at 16 KB/s, so a black-holed
    PUT of a 192 MiB manifest holds the call about 3.5 hours before it ends retryLater. The bytes are copied on entry,
    so a caller reusing its buffer meanwhile cannot change what is sent. Resolves { ok: true, key, sha256,
-   lockedUntilMs } or { ok: false, because, code?, retryLater?, unsure?, outlastsChunks?, grantSpent?, otherEpoch? }, unsure being
+   lockedUntilMs } or { ok: false, because, code?, status?, retryLater?, unsure?, outlastsChunks?, grantSpent?, otherEpoch? }, unsure being
    [{ key }] when a write may have landed. Three states of grantSpent: true on every refusal made after a grant
    answered (its allowance is spent; a manifest's hash is recorded); false on every refusal made before a grant was
    asked for; absent when the grant request itself failed or was refused (no answer, a refusal, an error), which
