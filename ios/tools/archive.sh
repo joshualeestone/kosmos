@@ -202,6 +202,12 @@ if [ -n "$from" ]; then
 else
   version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION = \(.*\);$/\1/p' "$ios/Kosmos.xcodeproj/project.pbxproj" | sort -u)
 fi
+# kosmos#11677: compiling here with an Xcode whose iOS SDK is older than 27.1 is refused before the compile and before
+# App Store Connect is asked; the archive itself is checked again before the export (below), on both routes.
+if [ -z "$from" ]; then
+  here_sdk="iphoneos$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+  "$here/archive-sdk-ok.sh" "$here_sdk" || { echo "archive.sh: refused before compiling, this computer's Xcode builds against '$here_sdk'; build it with the ios-archive workflow (Xcode 27.2) and pass --from-archive, or select Xcode 27.1 or later here" >&2; exit 1; }
+fi
 if [ "$upload" -eq 1 ]; then
   echo "== ask App Store Connect about $version ($build)"
   node "$here/asc-open.js" "$ASC_KEY_PATH" "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$bundle" "$version" "$build"
