@@ -35,7 +35,7 @@ As planned on 12-21; the Outcome section below says which were moved, dropped or
    artifact, for Mona Lisa's review.
 3. **Josh, 2026-12-22 04:57 CST, from his Duo: the strip is wanted in the single-pane view too.** Native apps on his
    unfolded Duo put the tab bar as a vertical pill in the trailing strip under the status, with no bottom tab bar, in
-   single pane as well as two. Measured first (DuoTabsUITests.testUnfoldedUprightListTabs: the agent list upright, no chat
+   single pane as well as two. Measured first (DuoTabsUITests.testUnfoldedUprightListTabs, now testUnfoldedListTabsInTheTrailingStrip: the agent list upright, no chat
    open, every element named after a tab with its kind and frame). The earlier upright check had a chat open, where the
    app hides the bar, so it never saw the tabs; it did show 27.2 moving the chat's own toolbar buttons into the strip by
    itself. If the 27.2 build puts the tabs in the strip by itself, nothing is built. If not, the app hides the system bar
