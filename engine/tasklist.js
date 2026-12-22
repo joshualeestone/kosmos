@@ -358,20 +358,24 @@ function acrossLines(body, flag, opts = {}) {
   // kosmos#11664: on a list of every state each row names its own group, which its marks below follow.
   const groupOf = (x) => (everyState ? (EVERY_GROUPS.includes(x.group) ? x.group : '?') : group);
   const wordOf = (x) => (everyState ? groupOf(x) : label);
-  const doneRows = everyState ? tasks.filter((row) => row.group === 'done') : [];
-  const shownRows = doneRows.length > EVERY_DONE_SHOWN ? tasks.filter((row) => row.group !== 'done' || doneRows.indexOf(row) < EVERY_DONE_SHOWN) : tasks;
+  /* The board sends at most EVERY_DONE_SHOWN done rows and counts them all in doneCount (never fewer than it sent); the
+     printer keeps the same cap on what it is sent, so the rows shown never exceed it either way. */
+  let doneSeen = 0;
+  const shownRows = everyState ? tasks.filter((row) => row.group !== 'done' || ++doneSeen <= EVERY_DONE_SHOWN) : tasks;
+  const doneSent = everyState ? doneSeen : 0;
+  const doneTotal = everyState && Number.isInteger(body.doneCount) && body.doneCount >= doneSent ? body.doneCount : doneSent;
   const lines = shownRows.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + wordOf(x) + moreLabels(x, groupOf(x))
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + titleDateWords(x, now) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + lastSaidWords(x) + ')' : '')
     + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (groupOf(x) === 'built' ? seenWords(x) : '') + (groupOf(x) === 'built' || groupOf(x) === 'held' ? inputWords(x, groupOf(x)) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
-  const n = tasks.length;
+  const n = tasks.length + (doneTotal - doneSent);   // every task the list covers, the done ones the board did not send too
   // The project the board answered for, as builtMineWords names it (as typed, the Windows CLI may have narrowed it).
   const answeredFor = typeof body.project === 'string' && body.project ? body.project : opts.project;
   const named = everyState ? '' : label + ' ';   // "9 tasks", not "9 every tasks"
   // kosmos#11664: and the footer counts each group, so it can be checked against the rows.
-  const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
+  const tally = everyState && n ? ': ' + EVERY_GROUPS.map((g) => [g, g === 'done' ? doneTotal : tasks.filter((x) => x.group === g).length]).filter(([, c]) => c).map(([g, c]) => c + ' ' + g).join(', ') : '';
   const what = n + ' ' + named + 'task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
-    const p = new Set(tasks.map((x) => x.projectId)).size;
+    const p = new Set(tasks.map((x) => x.projectId)).size;   // the projects of the rows sent (a project with only unsent done rows is not counted)
     // An empty list of an agent's own projects is not "nothing open anywhere": it says how to look wider.
     const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
     const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
@@ -388,10 +392,10 @@ function acrossLines(body, flag, opts = {}) {
           + (everyState ? '' : builtMineWords(body, label, answeredFor)))   // kosmos#8867
         : 'No open task in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.');
   }
-  if (shownRows.length < n) {
+  if (doneTotal > EVERY_DONE_SHOWN) {
     // The board sends the done group newest first, so these are the latest finished. A project's own done list is
     // everyone's, so on the --mine forms it says so.
-    lines.push('Showing the ' + EVERY_DONE_SHOWN + ' most recently finished of ' + doneRows.length + ' done tasks. All of a project\'s'
+    lines.push('Showing the ' + EVERY_DONE_SHOWN + ' most recently finished of ' + doneTotal + ' done tasks. All of a project\'s'
       + (mine ? ', everyone\'s, not only yours' : '') + ': kosmos task list ' + (every ? '<project-id>' : one(answeredFor)) + ' --state done');
   }
   /* kosmos#11664 (feedback: a one-state footer was read as a total): a list of one state says which states it leaves
@@ -414,8 +418,8 @@ function acrossLines(body, flag, opts = {}) {
     lines.push('Only offered when an agent did everything on it so far: never one the person added, set up or touched,'
       + ' one being reviewed or on hold, or one whose agent is waiting on the person.');
   }
-  if (Number.isInteger(body.count) && body.count !== n) {
-    lines.push('The board counted ' + body.count + ' but sent ' + n + ': list again to see them all.');
+  if (Number.isInteger(body.count) && body.count !== tasks.length) {
+    lines.push('The board counted ' + body.count + ' but sent ' + tasks.length + ': list again to see them all.');
   }
   return { lines, rc: 0 };
 }
@@ -1146,4 +1150,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, EVERY_GROUPS, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, EVERY_GROUPS, EVERY_DONE_SHOWN, compactLines, acrossLines, titleDatesOf, titleDateWords, lastSaidWords, finishedNote, showLines, filesLines, beforeAcceptOf, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, inputWords, builtSinceWords, builtTag, STALE_DAYS_DEFAULT: 7 };

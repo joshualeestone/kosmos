@@ -161,6 +161,30 @@ test('board: one project with mine=1 and state=every lists every state of the ca
   assert.equal((await call('/api/tasks?project=every11664&order=state&state=every', asBoth('member-11664'))).code, 400);
 });
 
+test('board: a list of every state sends the newest 20 done tasks and counts them all; a done list sends every one', async (t) => {
+  const realAll = projectsEngine.readAll;
+  // 23 done tasks, stored oldest-closed LAST, so only the sort puts #23..#4 first; and one open.
+  const done = Array.from({ length: 23 }, (_, i) => ({ number: i + 1, sentence: 'done ' + (i + 1), state: 'closed', isClosed: true,
+    createdAt: ago(100), closedAt: ago(50 - (i + 1)) }));
+  projectsEngine.readAll = () => [{ id: 'cap11664', name: 'Cap', agents: ['member-11664'], tasks: done.concat([{ number: 99, sentence: 'open one', state: 'open', createdAt: ago(1) }]) }];
+  t.after(() => { projectsEngine.readAll = realAll; });
+  const r = await call('/api/tasks?all=1&order=state&state=every', asBoard);
+  assert.equal(r.code, 200, r.text.slice(0, 200));
+  const sent = r.json.tasks.filter((x) => x.projectId === 'cap11664');
+  assert.deepEqual(sent.filter((x) => x.group === 'done').map((x) => x.number), Array.from({ length: 20 }, (_, i) => 23 - i));
+  assert.equal(r.json.doneCount, 23);
+  assert.equal(r.json.count, r.json.tasks.length, 'count is the rows sent, so the printer never reads the cap as rows lost');
+  // The printer says how many there are and where the rest are, and counts all 23 in the footer.
+  const lines = tasklist.acrossLines(r.json, 'every', {}).lines;
+  assert.ok(lines.includes('24 tasks across 1 project: 1 open, 23 done.'), lines.join('\n'));
+  assert.ok(lines.includes('Showing the 20 most recently finished of 23 done tasks. All of a project\'s: kosmos task list <project-id> --state done'), lines.join('\n'));
+  assert.ok(!lines.some((l) => /The board counted/.test(l)), lines.join('\n'));
+  /* CONTROL: the done list of its own still sends all 23, and no doneCount. */
+  const d = await call('/api/tasks?all=1&order=state&state=done', asBoard);
+  assert.equal(d.json.tasks.filter((x) => x.projectId === 'cap11664').length, 23);
+  assert.equal(d.json.doneCount, undefined);
+});
+
 test('engine: listLabels names every state a task is in, and always the group the row is listed under', () => {
   assert.deepEqual(tasks.listLabels({ number: 1 }), ['open']);
   assert.deepEqual(tasks.listLabels({ onHold: true, builtAt: '2026-12-20T00:00:00Z' }), ['held', 'built']);

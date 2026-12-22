@@ -29023,10 +29023,12 @@ const server = http.createServer(async (req, res) => {
       /* kosmos#11664 review 2: on the list of every state the done group comes newest first, so the done rows a CLI
          prints when it caps them are the latest finished, not the oldest stored. Only that list: a done list of its own
          keeps the order it always had. A task with no closing time sorts last. */
+      /* Review 3: and only the newest EVERY_DONE_SHOWN of them are sent, with doneCount saying how many there are, so a
+         long-lived board does not build and send its whole history for rows the CLI would not print. */
       const closedMs = (t) => { const ms = Date.parse(tasks.closedAtOf(t) || ''); return Number.isFinite(ms) ? ms : -Infinity; };
-      const rows = everyState && listOrder
-        ? ordered.filter((t) => tasks.listGroup(t, readerWho) !== 'done')
-          .concat(ordered.filter((t) => tasks.listGroup(t, readerWho) === 'done').sort((x, y) => closedMs(y) - closedMs(x)))
+      const doneAll = everyState && listOrder ? ordered.filter((t) => tasks.listGroup(t, readerWho) === 'done').sort((x, y) => closedMs(y) - closedMs(x)) : null;
+      const rows = doneAll
+        ? ordered.filter((t) => tasks.listGroup(t, readerWho) !== 'done').concat(doneAll.slice(0, require('./engine/tasklist').EVERY_DONE_SHOWN))
         : ordered;
       /* #5705 review 1: say which group was kept, so a command can tell a filtered answer from an older board that
          ignored the filter and listed everything. kosmos#7057: and that every project was read (all). */
@@ -29119,7 +29121,7 @@ const server = http.createServer(async (req, res) => {
          before it reads the built rows as it always did. The paths stay: task files opens them, as it does builtFiles'. */
       const deliveredRows = closedFilesAsked && listOnly === 'built' ? (({ rows: d, more }) => ({ closedDelivered: d, ...(more ? { closedDeliveredMore: more } : {}) }))(tasks.deliveredRows(scoped)) : {};
       const builtMine = mineCaller && listOnly === 'open' ? { builtMine: tasks.inListOrder(scoped, 'built', mineWho).length } : {};
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(holdShownOf).map(labelsOf).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(everyState ? { listState: 'every' } : listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(readerMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(holdShownOf).map(labelsOf).map((t) => { const r = activityOf(inputOf(t)); builtRead.clear(); return r; }), count: rows.length, project: projectScope, ...deliveredRows, ...(everyState ? { listState: 'every' } : listOnly ? { listState: listOnly } : {}), ...(doneAll ? { doneCount: doneAll.length } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}), ...builtMine });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives
