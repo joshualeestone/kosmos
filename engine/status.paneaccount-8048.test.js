@@ -95,6 +95,16 @@ test('on Windows there is no pane to read: the agent is on no Claude login, as b
   assert.deepEqual(await status.paneAccountRead('ada:0.0'), { none: true });
 });
 
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function waitGone(pids) {
+  const deadline = Date.now() + 10000;
+  while (pids.some(alive) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+}
+/* Dead pids leave the cleanup list, so after() cannot SIGKILL a process that has since reused one. */
+function forget(pids) {
+  for (const pid of pids) { const i = kids.findIndex((k) => k.pid === pid); if (i >= 0 && !alive(pid)) kids.splice(i, 1); }
+}
+
 test('kosmos#11715: a run cut short leaves no fake process: killing the launcher\'s parent ends launcher and agent', { skip }, async () => {
   /* The middle process stands in for a test run that is killed (SIGKILL), so after() never runs for it. */
   const mid = `const p=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(launcherSrc('/fake/bin/claude', PATH_ONLY))},String(process.pid)],{stdio:['ignore','pipe','ignore']});`
@@ -107,13 +117,23 @@ test('kosmos#11715: a run cut short leaves no fake process: killing the launcher
     m.on('exit', () => reject(new Error('middle process exited early')));
   });
   kids.push({ pid: launcherPid }, { pid: agentPid });
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   assert.ok(alive(launcherPid) && alive(agentPid), 'control: both are running before the parent is killed');
+  const reaped = new Promise((r) => m.on('exit', r));
   m.kill('SIGKILL');
-  const deadline = Date.now() + 10000;
-  while ((alive(launcherPid) || alive(agentPid)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-  /* Dead pids leave the cleanup list, so after() cannot SIGKILL a process that has since reused one. */
-  for (const pid of [m.pid, launcherPid, agentPid]) { const i = kids.findIndex((k) => k.pid === pid); if (i >= 0 && !alive(pid)) kids.splice(i, 1); }
+  await reaped;
+  await waitGone([launcherPid, agentPid]);
+  forget([m.pid, launcherPid, agentPid]);
   assert.equal(alive(launcherPid), false, 'the launcher outlived its killed parent');
   assert.equal(alive(agentPid), false, 'the fake agent outlived its killed launcher');
+});
+
+test('kosmos#11715: a launcher killed outright leaves no fake agent: the agent watches its own parent', { skip }, async () => {
+  const { pane, agent } = await launcher('/fake/bin/claude', PATH_ONLY);
+  assert.ok(alive(pane) && alive(agent), 'control: both are running before the launcher is killed');
+  const reaped = new Promise((r) => kids.find((k) => k.pid === pane).on('exit', r));
+  process.kill(pane, 'SIGKILL');
+  await reaped;
+  await waitGone([agent]);
+  forget([pane, agent]);
+  assert.equal(alive(agent), false, 'the fake agent outlived its killed launcher');
 });
