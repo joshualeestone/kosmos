@@ -6,7 +6,9 @@ Built on mutehead-11485 and folded into it (Baron m17725): the two ship as one P
 
 - render-titletrunc-9608 passes, including six new assertions: in the 440 px row (a wide window beside My Agents) and
   the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
-  8 px for one reading), so a font or locale a little wider does not cut it with nothing red.
+  8 px for one reading), so a font or locale a little wider does not cut it with nothing red. The 8 px may come from
+  slack or from the crumb lead shrinking toward its 3rem floor (the agreed order: search, then lead, then title), so a
+  wider font can cut "All agents /" before the name. The 3rem-floor control was red in both Chromium and WebKit.
 - In those rows the search gives way first, down to a floor of the magnifier and the pill's padding (34 px; 44 px for
   a coarse pointer). Narrower than 5.75rem its placeholder is hidden (a container query, sized for "Search" at a touch screen's 16 px) rather than cut mid-word, and the magnifier is centred. A
   click anywhere on the pill opens the field (at least 8rem while it has focus or holds a search, so typing and a

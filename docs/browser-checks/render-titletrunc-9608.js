@@ -104,7 +104,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
           // kosmos#11485 (Baron 12-21): the mute bell joined this row; the short name keeps 8 px to spare, so a font or locale
           // a little wider still fits it, and the search is what gave way (the magnifier alone, 34 px).
-          chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name has 8 px to spare', JSON.stringify(ns.why));
+          chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name keeps 8 px to spare (from slack, or from the crumb lead before its 3rem floor)', JSON.stringify(ns.why));
           // A real click at the magnifier (hit-tested, so nothing may sit over it) opens the field; a second click there, with
           // the field open and empty, keeps it open. op0.w <= 40 is also what shows the search is at its floor, so the 8 px
           // check above is not the search's spare room (it can still come from the crumb lead, which is near its floor here).
@@ -142,7 +142,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           await page.evaluate(() => { document.querySelector('#d-talk-box .d-talk-caprow').style.width = '500px'; });
           const cs2 = await measure('Ada');
           chk(!cs2.cut, at + ' (500 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs2.why));
-          chk(cs2.why.spare8 && cs2.search <= 40, at + ' (500 px, read-aloud on): the short name has 8 px to spare, the search at its floor (so the 8 px is not the search\'s)', JSON.stringify(cs2.why));
+          chk(cs2.why.spare8 && cs2.search <= 40, at + ' (500 px, read-aloud on): the short name keeps 8 px to spare with the search at its floor (from slack, or from the crumb lead before its 3rem floor)', JSON.stringify(cs2.why));
           await page.evaluate(() => { document.documentElement.classList.remove('has-speak', 'conv-on'); document.querySelector('#d-talk-box .d-talk-caprow').style.width = '440px'; });
           // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
           await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });
