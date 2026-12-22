@@ -5,8 +5,10 @@ Card: kosmos#11098 item (3) (Mona Lisa's open list, issuecomment-7967649470). De
 ## What changes
 - server.js, POST /api/connect/start: `requireInstallConfirm` is `!cloudMachine.isCloudMachine()`, read per request,
   in all three `connect.start` calls (it was `true`). Off a cloud computer nothing changes.
-- web/index.html, frConnectStart: the confirm opens only when `!onCloudMachine()` (the page's stamp of the same latch).
-  FR_CONN_CONFIRMED still means a person pressed Confirm; on a cloud computer it stays false and the server needs none.
+- web/index.html, the page's two entries into /api/connect/start, each asking only off a cloud computer (`onCloudMachine()`,
+  the page's stamp of the same latch, called in the file's guarded form): first-run Connect (frConnectStart) and Settings,
+  Accounts, "Start the sign-in" (the acct-add click). Both then reach the server unconfirmed; FR_CONN_CONFIRMED still
+  means a person pressed Confirm. A stale page is safe either way: a `needsInstallConfirm` answer reopens the confirm.
 - engine/cloudmachine.js: its header lists what a wrong "yes" from the latch now also does.
 
 ## Rejected
@@ -19,8 +21,9 @@ Card: kosmos#11098 item (3) (Mona Lisa's open list, issuecomment-7967649470). De
   with the latch answering false is refused.
 - web.connect-confirm.test.js: the entry's gate run with each answer: asks off a cloud computer, not on one, not when
   nothing is to install.
+- web.accounts-add.test.js: the acct-add gate run the same way (review 1 found this second entry still asking).
 - Perturbations, each red: the server always requiring the confirm; never requiring it; the page always asking; the
-  page asking only on a cloud computer.
+  page asking only on a cloud computer; the acct-add button always asking.
 
 ## Weakest premise
 That a cloud buyer never wants to decline the install. It happens only on their press of Claude's Connect, so someone
