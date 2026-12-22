@@ -47,6 +47,8 @@
  *   H32 a search filter ends Talk (a card could be hidden from it) (review 5)
  *   H33 a read-aloud press on a message outside the conversation ends Talk first, so nothing plays into its mic (review 6)
  *   H34 a write to the box that dictation did not make (an emoji, a draft) is typing: no countdown, no send (review 6)
+ *   H35 a send the board keeps in the thread as failed (the box empties) says Not sent, kept above, never "Sent. Waiting" (review 7)
+ *   H36 Try again shows only while the box holds the words that did not go, and hides at once on an edit (review 6, 7)
  *   H10 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-talkmode-11651.js
@@ -101,6 +103,7 @@ function harness() {
     window.fetch = async (url, init) => {
       if (init && init.method === 'POST' && String(url).includes('/thread')) {
         window.__posts.push(JSON.parse(init.body).text);
+        if (window.__nextSend) { const r = window.__nextSend; window.__nextSend = null; return enc(r); }   // one send's own answer
         return enc({ recorded: true, delivery: { state: 'placed', paneState: 'idle' } });
       }
       return String(url).includes('/thread') ? enc(window.__fx) : enc({});
@@ -472,6 +475,36 @@ const quiet = (page, ms) => page.evaluate((m) => { window.__adv(m); hfTick(); },
     await page.evaluate(() => { window.__otherRow.remove(); });
     chk(h33.before.listening && h33.phase === 'off' && !h33.listening, 'H33 read aloud on a message elsewhere ends Talk first', JSON.stringify(h33));
     await page.click('#d-hf');
+
+    // H35: kept in the thread as failed.
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); if (HF.phase === 'off') hfStart(); else hfListen(true);
+      window.__nextSend = { recorded: true, retryable: true, delivery: { state: 'could_not', because: 'the pane was busy' } }; });
+    await hear(page, 'please retry this');
+    await quiet(page, 1600);
+    await quiet(page, 2100);
+    await page.evaluate(() => { window.kosmosVoiceEvent({ kind: 'stopped' }); });
+    await page.waitForTimeout(300);
+    await quiet(page, 300);
+    const h35 = await state(page);
+    chk(h35.posts.includes('please retry this') && h35.phase === 'notsent' && /kept above/.test(h35.line) && h35.box === '',
+      'H35 a send kept in the thread as failed says Not sent, kept above', JSON.stringify({ phase: h35.phase, line: h35.line, box: h35.box }));
+    await page.click('#d-hfcancel');
+
+    // H36: Try again follows the box.
+    const h36 = await page.evaluate(() => {
+      const b = document.getElementById('d-say');
+      b.value = 'the words that did not go'; HF.lastSent = 'the words that did not go'; HF.kept = false;
+      hfSet('notsent');
+      const shown = !document.getElementById('d-hfsend').hidden;
+      b.value = 'the words that did not go, edited'; b.dispatchEvent(new Event('input', { bubbles: true }));
+      const afterEdit = !document.getElementById('d-hfsend').hidden;
+      HF.lastSent = ''; b.value = 'words Talk never sent'; hfSet('notsent');
+      const ownNotSent = !document.getElementById('d-hfsend').hidden;
+      return { shown, afterEdit, ownNotSent };
+    });
+    chk(h36.shown && !h36.afterEdit && h36.ownNotSent, 'H36 Try again shows only while the box holds the words, and hides on an edit', JSON.stringify(h36));
+    await page.click('#d-hfcancel');
+    await page.evaluate(() => { const b = document.getElementById('d-say'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); });
 
     await page.click('#d-hfend');
     s = await state(page);

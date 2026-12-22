@@ -52322,6 +52322,11 @@ async function sendTalk(text, attachment, opts) {
     if (!res.ok) throw new Error(body.error || 'we could not send that');
     const d = body.delivery || {};
     delivered = d.state === 'placed' || (body.recorded === true && d.state !== 'could_not');
+    /* kosmos#11651: the verdict, kept for Talk, which cannot see it once the board's kept row replaces the pending one
+       (a kept failure or a kept unconfirmed send both empty the box). */
+    TALK_VERDICT[sentName] = { text, at: Date.now(),
+      kind: (d.state === 'placed' || (d.state === 'held' && body.recorded === true) || (d.duplicateOf && body.recorded === true)) ? 'sent'
+        : d.state === 'unconfirmed' ? 'unsure' : 'notsent' };
     /* The kept row takes over from the drawn one once the thread holds it. One the
        board did not keep stays drawn, as not sent, unless it reached the agent: then
        the line below says it was not kept, and the bubble goes. */
@@ -94876,12 +94881,13 @@ document.addEventListener('click', (e) => {
    Nothing here changes Conversation mode (still held); Talk drives the dictation from outside, with one switch in it
    (voiceToggle's `quiet`: no focus and no spoken "Listening" line, which an open microphone would type into the box).
    The countdown is shown, never announced (no live region), for the same reason (the iPhone's review 1). */
+const TALK_VERDICT = Object.create(null);   // session -> { text, at, kind } of the last send's verdict (sendTalk writes it)
 const HF_QUIET_MS = 1500;
 const HF_COUNT = 2;
 const HF_QUIET_RESTARTS = 6;
 const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
   beforeAsk: 'listening', lastSent: '', timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0,
-  micId: '', selfSend: false, micGoneAt: 0, typed: false, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
+  micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
 /* PURE: words said since the microphone opened (a draft already in the box never starts a send by itself). */
 function hfAdded(box, start) {
   const now = String(box || '').trim();
@@ -94918,7 +94924,9 @@ function hfPermissionLine(agent, said) {
   return agent + ' is asking permission.' + (said ? ' ' + said : '') + ' Answer with a click on the screen.';
 }
 /* PURE: the bar's words. */
-function hfBarLine(phase, agent, left) {
+function hfBarLine(phase, agent, left, kept) {
+  if (kept && phase === 'notsent') return 'Not sent. It is kept above with Try again. Press Cancel to talk again.';
+  if (kept && phase === 'unsure') return 'This may not have reached ' + agent + '. It is kept above. Press Cancel to talk again.';
   switch (phase) {
     case 'listening': return 'Listening. Talk, then pause to send.';
     case 'counting': return 'Sending in ' + left;
@@ -94953,14 +94961,15 @@ function hfPaint(left) {
   const bar = document.getElementById('d-hfbar');
   if (!bar) return;
   if (!hfOn() && HF.note && viewKey() !== HF.where) HF.note = '';   // review 5: an end note belongs to its conversation, once
-  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left) : (HF.note && viewKey() === HF.where ? HF.note : '');
+  const line = hfOn() ? hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left, HF.kept) : (HF.note && viewKey() === HF.where ? HF.note : '');
   bar.hidden = !line;
   const t = document.getElementById('d-hfline');
   if (t) t.textContent = line;
   const show = (id, on) => { const b = document.getElementById(id); if (b) b.hidden = !on; };
   show('d-hfcancel', HF.phase === 'counting' || HF.phase === 'notsent' || HF.phase === 'confirm' || HF.phase === 'unsure');
   const hb = hfBox();
-  const retry = HF.phase === 'notsent' && !!HF.lastSent && ((hb && hb.value) || '').trim() === HF.lastSent;   // review 6
+  const hv = ((hb && hb.value) || '').trim();
+  const retry = HF.phase === 'notsent' && !HF.kept && (HF.lastSent ? hv === HF.lastSent : !!hv);   // review 6, 7: Talk's own Not sent too
   show('d-hfsend', HF.phase === 'counting' || retry || HF.phase === 'confirm');
   const send = document.getElementById('d-hfsend');
   if (send) send.textContent = HF.phase === 'notsent' ? 'Try again' : 'Send';
@@ -95002,6 +95011,9 @@ function hfExtras() {
 /* The words of the last send came back to the box. `unsure`: the board could not tell whether it arrived. */
 function hfCameBack(val) {
   if (!HF.lastSent || hfSending()) return '';
+  /* Review 7: the verdict sendTalk gave this send, when it is this send's (same words, given after it was clicked). */
+  const v = CURRENT ? TALK_VERDICT[CURRENT.sessionName] : null;
+  if (v && v.at >= HF.sentAt && String(v.text || '').trim() === HF.lastSent && v.kind !== 'sent') { HF.kept = !String(val || '').trim(); return v.kind; }
   const p = typeof TALK_PENDING !== 'undefined' && CURRENT ? TALK_PENDING[CURRENT.sessionName] : null;
   /* Review 5: a send the board kept in the thread as failed clears the box, but did not go either. */
   const failedKept = !!(p && p.failed && String(p.text || '').trim() === HF.lastSent);
@@ -95067,7 +95079,7 @@ function hfListen(rebase) {
   if (VOICE.btn && VOICE.btn !== hfMic()) { hfEnd('Talk ended when another microphone was used'); return; }   // review 5: never take it back
   HF.phase = 'listening';
   const box = hfBox();
-  if (rebase) { HF.startBox = (box && box.value) || ''; HF.heardAt = 0; }
+  if (rebase) { HF.startBox = (box && box.value) || ''; HF.heardAt = 0; HF.typed = false; HF.kept = false; }
   const mic = hfMic();
   if (mic && VOICE.btn !== mic) {
     voiceToggle(mic, true);
@@ -95088,8 +95100,8 @@ function hfTick() {
     if (back) { if (VOICE.btn === hfMic()) voiceCancel(); hfStopVoice(); hfSet(back); return; }
     if (val.trim() !== HF.lastSent) HF.lastSent = '';
   }
-  if (HF.phase === 'unsure' && !hfSending() && !val.trim()) { hfSet('waiting'); return; }   // it went after all
-  if (HF.phase === 'notsent' && !val.trim()) { HF.lastSent = ''; hfSet('typing'); return; }   // review 5: emptied by hand, nothing was sent
+  if (HF.phase === 'unsure' && !hfSending() && !val.trim() && !HF.kept) { hfSet('waiting'); return; }   // it went after all
+  if (HF.phase === 'notsent' && !val.trim() && !HF.kept) { HF.lastSent = ''; hfSet('typing'); return; }   // review 5: emptied by hand, nothing was sent
   if (HF.phase === 'typing' && !val.trim() && !hfSending() && !HF.lastSent) { HF.typed = false; hfListen(true); return; }   // review 6: nothing typed is left
   if (HF.phase !== 'listening' && HF.phase !== 'counting') return;
   if (hfAsk()) { HF.phase = 'listening'; hfFollow(); if (HF.phase === 'listening') hfHoldForCard(); return; }   // review 5: a card first
@@ -95109,6 +95121,7 @@ function hfTick() {
    themselves, or press Talk to talk again (review 2). */
 function hfTyped() {
   if (HF.selfWrite || !hfOn()) return;
+  if (HF.phase === 'notsent') { hfPaint(); return; }   // review 7: Try again follows the box at once
   if (VOICE.btn === hfMic()) {
     const box = hfBox();
     if (!box || box.value === VOICE.last) return;   // dictation's own write (it records what it left in the box)
@@ -95167,7 +95180,7 @@ function hfSend(asked) {
      stay in the box and go once it is answered. */
   if (hfAsk()) { HF.phase = 'listening'; hfFollow(); if (HF.phase === 'listening') hfHoldForCard(); return; }
   if (!text || !send || send.disabled) { hfSet('notsent'); return; }
-  HF.lastSent = text; HF.quietEnds = 0; HF.typed = false;
+  HF.lastSent = text; HF.quietEnds = 0; HF.typed = false; HF.sentAt = Date.now(); HF.kept = false;
   HF.phase = 'waiting';   // review 3: before the click, whose repaint runs hfFollow (a card read there must keep its phase)
   HF.selfSend = true;
   try { send.click(); } finally { HF.selfSend = false; }
@@ -95322,7 +95335,7 @@ try {
      through Talk, which closes the microphone first. */
   /* Review 2: the page starts and stops the mic on pointerdown, before any click, so Talk takes that press first. */
   window.addEventListener('pointerdown', (e) => {
-    if (hfOn() && e.button === 0 && !e.ctrlKey && e.target && e.target.closest && e.target.closest('#d-mic')) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); HF.eatMicClick = Infinity; }
+    if (hfOn() && e.button === 0 && !e.ctrlKey && e.target && e.target.closest && e.target.closest('#d-mic')) { e.stopImmediatePropagation(); e.preventDefault(); hfEnd(); HF.eatMicClick = Infinity; setTimeout(() => { if (HF.eatMicClick === Infinity) HF.eatMicClick = 0; }, 15000); }
   }, true);
   /* Review 6: the press may be held (the page's hold-to-talk); its click comes just after the release. */
   const micPressEnds = () => { if (HF.eatMicClick === Infinity) HF.eatMicClick = Date.now() + 1000; };

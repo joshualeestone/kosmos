@@ -91,7 +91,7 @@ test('#11651: a permission says it is answered by a click, and the bar says each
   assert.equal(hfBarLine('waiting', 'Angel'), 'Sent. Waiting for Angel.');
   assert.equal(hfBarLine('notsent', 'Angel'), 'Not sent. Check the words, then try again or cancel.');
   assert.equal(hfBarLine('off', 'Angel'), '', 'off draws no bar');
-  for (const p of ['listening', 'counting', 'sending', 'waiting', 'reading', 'ask', 'notsent']) {
+  for (const p of ['listening', 'counting', 'sending', 'waiting', 'reading', 'ask', 'notsent', 'unsure', 'confirm', 'typing']) {
     assert.ok(!hfBarLine(p, 'A', 1).includes(String.fromCharCode(0x2014)), p + ' line has an em dash');
   }
 });
