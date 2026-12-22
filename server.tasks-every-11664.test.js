@@ -218,7 +218,7 @@ test('engine: the every list names each row\'s group, its other labels, and coun
   ] };
   assert.deepEqual(tasklist.acrossLines(body, 'every', {}).lines, [
     'web  #1  open  ada  Fix it',
-    'web  #2  held, built  ada  Fix it',
+    'web  #2  built, held  ada  Fix it',   // kosmos#11743: one fixed order (open, built, held, done), whatever the group
     'shop  #3  done  ada  Fix it',
     'web  #4  held  ada  Fix it',
     '4 tasks across 2 projects: 1 open, 2 held, 1 done.',

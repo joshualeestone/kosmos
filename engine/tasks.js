@@ -90,8 +90,13 @@ function doneWhenProblem(doneWhen) {
      first one, so a quoted word would cut the sentence there (review round 1). */
   if (!Array.isArray(doneWhen)) return 'the done-when checks have to be a list';
   if (doneWhen.length > DONE_WHEN_MAX) return `a task holds up to ${DONE_WHEN_MAX} done-when checks`;
-  for (const c of doneWhen) {
-    if (typeof c !== 'string' || !c.trim()) return 'each done-when check has to say something';
+  /* kosmos#11744 (feedback: an agent refused at 205 and then 201 characters could not tell which check it was): each
+     refusal of one check names it by its place, counted from 1 as the checks were given, after the rule and before
+     wasLong. The rule's words stay as they were: the New task form (web/index.html) matches "done-when check has to be"
+     to say it in the field's own words. */
+  for (const [i, c] of doneWhen.entries()) {
+    const which = ' (check ' + (i + 1) + ')';
+    if (typeof c !== 'string' || !c.trim()) return 'each done-when check has to say something' + which;
     /* One line, and nothing a terminal acts on or that makes it show other words than are stored: every control
        character, the Unicode line and paragraph breaks (review round 1), and the direction overrides and invisible
        characters (review round 2: kosmos task list prints a check as it is stored). */
@@ -100,8 +105,8 @@ function doneWhenProblem(doneWhen) {
        reads), private use, unassigned and lone surrogates, line and paragraph separators, and the blank Hangul fillers.
        Except U+200C (zero-width non-joiner), which Persian and several Indic scripts need to spell a word (review 6):
        it joins nothing and carries no words. */
-    if (NOT_ONE_LINE_RE.test(c)) return 'each done-when check has to be one line of plain text';
-    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer` + wasLong(c.trim().length);
+    if (NOT_ONE_LINE_RE.test(c)) return 'each done-when check has to be one line of plain text' + which;
+    if (c.trim().length > DONE_CHECK_MAX) return `each done-when check has to be ${DONE_CHECK_MAX} characters or fewer` + which + wasLong(c.trim().length);
   }
   return null;
 }
