@@ -180,6 +180,15 @@ enum Talk {
         return afterProgress
     }
 
+    // Review 2: the bar's line. While the answer is read: the failure line, or "Reading how X is doing". A held failure
+    // line only while it is the person's turn with nothing under way (listening or waiting): a countdown, a send, Not sent
+    // and a card always say their own words.
+    static func barText(_ phase: Phase, agent: String, progressReading: Bool, note: String?) -> String {
+        if progressReading { return note ?? barLine(phase, agent: agent, progress: true) }
+        if let note, phase == .listening || phase == .waiting { return note }
+        return barLine(phase, agent: agent)
+    }
+
     // How long a failure line stays in the bar after it was read (as the Mac's, #11727).
     static let progressNoteFor: TimeInterval = 6
 

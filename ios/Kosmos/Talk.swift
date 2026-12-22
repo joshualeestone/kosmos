@@ -168,7 +168,8 @@ import UIKit
         case .askTap(let id, let text):
             guard phase != .reading else { return }
             asked.insert(id); read.insert(id); waitingOn = id
-            beforeAsk = Talk.beforeAsk(phase, afterProgress: afterProgress)   // kosmos#11730: never back to the ask itself
+            // kosmos#11730: never back to the ask itself; review 2: a send that failed during the ask comes back Not sent.
+            beforeAsk = Talk.beforeAsk(phase, afterProgress: Talk.progressReturn(afterProgress, box: box(), lastSent: lastSent))
             speak(text, then: .tapToAnswer)
         case .read(let id, let text):
             let idle = phase == .waiting || (phase == .listening && !Talk.added(box: box(), start: startBox))
@@ -180,6 +181,7 @@ import UIKit
 
     // The bar's buttons.
     func cancelSend() {
+        clearProgressNote()
         guard isCounting || phase == .notSent else { return }
         dictation?.stop()
         setBox(startBox)   // review 2: the spoken words go; a draft typed before the microphone opened stays
@@ -198,7 +200,7 @@ import UIKit
         } else { stopVoice() }
     }
     // While waiting for the agent: talk again now (another message goes; the agent sees both).
-    func talkNow() { if phase == .waiting { phase = .listening; listen() } }
+    func talkNow() { if phase == .waiting { clearProgressNote(); phase = .listening; listen() } }
 
     // kosmos#11730: whether the bar offers "How is it going?" now (`working`: the chat's own working state).
     func progressOffered(working: Bool) -> Bool {
@@ -244,10 +246,11 @@ import UIKit
         if left == 0 { go(); return }
         // Review 1: the countdown is shown, never announced: VoiceOver through the speaker would be heard by the open
         // microphone and typed into the box (Dictation's own warning).
-        if phase != .counting(left) { phase = .counting(left) }
+        if phase != .counting(left) { clearProgressNote(); phase = .counting(left) }   // review 2: the countdown is never hidden
     }
 
     private func go() {
+        clearProgressNote()
         heardAt = nil
         let words = box().trimmingCharacters(in: .whitespacesAndNewlines)
         if send() {
@@ -303,7 +306,15 @@ import UIKit
             try session.setActive(true)
             speakingActivated = true
         } catch {
-            if progress { showProgressNote(text); progressReading = false; UIAccessibility.post(notification: .announcement, argument: text) }   // review 1: not heard, so shown
+            if progress {
+                // Review 1: not heard, so shown. Review 2: VoiceOver says it through the speaker, which an open microphone
+                // would type into the box: then Talk waits (the person taps Talk) instead of listening again.
+                showProgressNote(text); progressReading = false
+                if UIAccessibility.isVoiceOverRunning {
+                    if afterProgress == .listening { afterProgress = .waiting }
+                    UIAccessibility.post(notification: .announcement, argument: text)
+                }
+            }
             finishedSpeaking()   // nothing can be heard: the words are on screen; a reply goes on, a permission waits
             return
         }
@@ -374,10 +385,7 @@ struct TalkBar: View {
     var askProgress: () -> Void = {}
     // kosmos#11730: while the answer is read, the bar says so (or the failure line); a failure line stays a while after.
     private var line: String {
-        guard talk.on else { return talk.note ?? "" }
-        if talk.progressReading { return talk.progressNote ?? Talk.barLine(talk.phase, agent: agent, progress: true) }
-        if let n = talk.progressNote, talk.phase != .askingProgress { return n }
-        return Talk.barLine(talk.phase, agent: agent)
+        talk.on ? Talk.barText(talk.phase, agent: agent, progressReading: talk.progressReading, note: talk.progressNote) : (talk.note ?? "")
     }
     var body: some View {
         HStack(spacing: 8) {
@@ -403,8 +411,10 @@ struct TalkBar: View {
                 // Review 1: End and Talk keep their room; at a large text size the button becomes an icon with the same name.
                 ViewThatFits(in: .horizontal) {
                     Button("How is it going?") { askProgress() }.lineLimit(1).fixedSize()
-                    Button { askProgress() } label: { Image(systemName: "questionmark.bubble") }
-                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("How is it going?")
+                    Button { askProgress() } label: {
+                        Image(systemName: "questionmark.bubble").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())   // review 2: the whole 44 pt takes the tap
+                    }
+                    .accessibilityLabel("How is it going?")
                 }
                 .accessibilityIdentifier("talk-progress")
             }
