@@ -28,7 +28,9 @@ at for three days.
 - `engine/blockedconfirm-11722.test.js` (new): refreshed block carries `confirmedAt`, keeps `askedAt`, is still
   reminded from the run start, and the reminder says the confirmation; CONTROL a block reported once (exact
   reminder text, as before); a block re-set on something else; another state between two blocks; an automatic
-  block and a repeated question carry none. All 5 fail with main's `selfreport.js` (measured).
+  block and a repeated question carry none; a block written by a person or with no writer recorded carries none.
+  All 6 fail with main's `selfreport.js` (measured). For the null checks that failure is only the field being
+  absent; the ones that test the run logic itself are the re-set and the state-between cases.
 - `server.report-readback-2709.test.js`: the route, reported once reads "Set" and no confirmation; reported
   twice reads "Last confirmed", and the JSON `confirmedAt` equals `at`.
 
