@@ -407,8 +407,8 @@ struct ChatView: View {
             }
         }
         // kosmos#8045: the tray holds the keyboard's room while it is open (AttachMenu.swift, PhotoTrayFollowsKeyboard).
-        .coordinateSpace(name: "chatColumn")   // kosmos#9002: the diagnostic reads the list's top in this column
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
+        .coordinateSpace(name: "chatColumn")   // kosmos#9002: the diagnostic reads the list's top in this column
         .background(Palette.chatGround.ignoresSafeArea())
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
         .hidesTabBarInOneColumn()
@@ -1104,7 +1104,7 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
 
-    // kosmos#9002: the column line, from this chat's window (its scene's key window, else the first).
+    // kosmos#9002: the column line, from the app's active scene (else its first) and that scene's key window (else its first).
     private func diagColumnLine() -> String {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
             ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
