@@ -52385,9 +52385,12 @@ async function sendTalk(text, attachment, opts) {
     delivered = d.state === 'placed' || (body.recorded === true && d.state !== 'could_not');
     /* kosmos#11651: the verdict, kept for Talk, which cannot see it once the board's kept row replaces the pending one
        (a kept failure or a kept unconfirmed send both empty the box). */
-    TALK_VERDICT[sentName] = { text, at: Date.now(),
-      kind: (d.state === 'placed' || (d.state === 'held' && body.recorded === true) || (d.duplicateOf && body.recorded === true)) ? 'sent'
-        : d.state === 'unconfirmed' ? 'unsure' : 'notsent' };
+    if (!answer) {   // a card answer is not a turn of Talk's (review 8)
+      /* In the order of the arms below (review 8), so the page's line and Talk's verdict never disagree. */
+      const rec = body.recorded === true;
+      TALK_VERDICT[sentName] = { text, at: Date.now(),
+        kind: (d.state === 'placed' || (d.state === 'held' && rec)) ? 'sent' : d.state === 'unconfirmed' ? 'unsure' : (d.duplicateOf && rec) ? 'sent' : 'notsent' };
+    }
     /* The kept row takes over from the drawn one once the thread holds it. One the
        board did not keep stays drawn, as not sent, unless it reached the agent: then
        the line below says it was not kept, and the bubble goes. */
@@ -94995,7 +94998,7 @@ const HF_COUNT = 2;
 const HF_QUIET_RESTARTS = 6;
 const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
   beforeAsk: 'listening', lastSent: '', timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0,
-  micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
+  micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, verdictAt: 0, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0 };
 /* PURE: words said since the microphone opened (a draft already in the box never starts a send by itself). */
 function hfAdded(box, start) {
   const now = String(box || '').trim();
@@ -95121,7 +95124,10 @@ function hfCameBack(val) {
   if (!HF.lastSent || hfSending()) return '';
   /* Review 7: the verdict sendTalk gave this send, when it is this send's (same words, given after it was clicked). */
   const v = CURRENT ? TALK_VERDICT[CURRENT.sessionName] : null;
-  if (v && v.at >= HF.sentAt && String(v.text || '').trim() === HF.lastSent && v.kind !== 'sent') { HF.kept = !String(val || '').trim(); return v.kind; }
+  /* Review 8: read once. After Cancel the same verdict must not bring the bar straight back. */
+  if (v && v.at >= HF.sentAt && v.at > HF.verdictAt && String(v.text || '').trim() === HF.lastSent && v.kind !== 'sent') {
+    HF.verdictAt = v.at; HF.kept = !String(val || '').trim(); return v.kind;
+  }
   const p = typeof TALK_PENDING !== 'undefined' && CURRENT ? TALK_PENDING[CURRENT.sessionName] : null;
   /* Review 5: a send the board kept in the thread as failed clears the box, but did not go either. */
   const failedKept = !!(p && p.failed && String(p.text || '').trim() === HF.lastSent);
@@ -95209,6 +95215,11 @@ function hfTick() {
     if (val.trim() !== HF.lastSent) HF.lastSent = '';
   }
   if (HF.phase === 'unsure' && !hfSending() && !val.trim() && !HF.kept) { hfSet('waiting'); return; }   // it went after all
+  /* Review 8: the kept row's own Try again went: a newer verdict says sent, so Talk waits for the reply. */
+  if ((HF.phase === 'notsent' || HF.phase === 'unsure') && HF.kept && CURRENT) {
+    const nv = TALK_VERDICT[CURRENT.sessionName];
+    if (nv && nv.kind === 'sent' && nv.at > HF.verdictAt) { HF.kept = false; HF.lastSent = ''; hfSet('waiting'); return; }
+  }
   if (HF.phase === 'notsent' && !val.trim() && !HF.kept) { HF.lastSent = ''; hfSet('typing'); return; }   // review 5: emptied by hand, nothing was sent
   if (HF.phase === 'typing' && !val.trim() && !hfSending() && !HF.lastSent) { HF.typed = false; hfListen(true); return; }   // review 6: nothing typed is left
   if (HF.phase !== 'listening' && HF.phase !== 'counting') return;
@@ -95422,6 +95433,7 @@ function hfStopReading() {
 }
 function hfCancel() {
   if (HF.phase !== 'counting' && HF.phase !== 'notsent' && HF.phase !== 'confirm' && HF.phase !== 'unsure') return;
+  if (HF.phase === 'notsent' || HF.phase === 'unsure') { HF.lastSent = ''; HF.kept = false; }   // review 8: that send's watch is over
   if (VOICE.btn === hfMic()) voiceCancel();
   const box = hfBox();
   /* Cancel takes back the words of this turn: what the box held before it (a draft from before Talk stays). */
