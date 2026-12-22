@@ -21,8 +21,8 @@ import java.net.URL
  * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
  * unreachable line. Each call suspends and does its network I/O on Dispatchers.IO, and cancelling the caller
- * disconnects the request (kosmos#11731). The
- * key and signing work before a request runs on the caller's dispatcher, so callers still call from Dispatchers.IO.
+ * disconnects the request (kosmos#11731). The key and signing work before a request runs on the caller's dispatcher,
+ * so callers still call from Dispatchers.IO.
  *
  * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
  */
