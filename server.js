@@ -12589,9 +12589,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   /* kosmos#11697 (Talk mode slice 2, step 1): one plain sentence on what this agent is doing now (engine/progress.js),
-     for "How is it going?" while it works. READ-ONLY: it reads the board's own card and sends nothing to the agent.
-     The card comes from snapshotUnheld, as GET /api/status reads it, so the board's thread is not held. Only one of our
-     own agents, matched by its board name, and not a removed one (the board hides those, so this does too). */
+     for "How is it going?" while it works. READ-ONLY: it sends nothing to the agent. Its row is one of GET /api/status's
+     agents, built by the same buildStatusBody (running cards and the offline rows, each with the board's card word),
+     so it says what the board shows. Only one of our own agents, matched by its board name, and not a removed one. */
   const agentProgress = pathname.match(/^\/api\/agent\/([^/]+)\/progress$/);
   if (agentProgress && (req.method === 'GET' || req.method === 'HEAD')) {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { ok: false, because: 'how an agent is doing is for the person, not for agents' }); return; }
@@ -12599,21 +12599,17 @@ const server = http.createServer(async (req, res) => {
     if (refusedRead) { sendJson(res, 403, { ok: false, because: refusedRead }); return; }
     const name = decodeSegment(agentProgress[1]);
     if (name === null) { sendJson(res, 400, { ok: false, because: 'that is not a name we can read' }); return; }
-    let snap;
-    try { snap = await snapshotUnheld(); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
+    let rows;
+    try {
+      const whole = JSON.parse((await buildStatusBody()).body);
+      rows = (Array.isArray(whole.agents) ? whole.agents : []).filter((a) => a && a.isGuide !== true);
+    } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
     let gone;
     try { gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name)); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
     const progress = require('./engine/progress');
-    const found = progress.cardsFor((snap && snap.agents) || [], name, gone);
-    if (found.length === 0) {
-      // One of our agents with no pane (stopped, or running where this board cannot see): no card to read.
-      let known = null;
-      try { known = progress.knownWithoutCard(register.survey(), name); } catch { known = null; }
-      if (known) { sendJson(res, 200, { ok: true, name: known.shownAs, state: null, sentence: progress.notSeenSentence(known.shownAs) }); return; }
-    }
-    const card = found.length === 1 ? found[0] : null;
-    if (!card) { sendJson(res, 404, { ok: false, because: 'we could not find one agent by that name on this computer' }); return; }
-    sendJson(res, 200, { ok: true, name: card.name || card.sessionName, state: card.state || null, sentence: progress.sentenceFor(card) });
+    const row = progress.cardFor(rows, name, gone);
+    if (!row) { sendJson(res, 404, { ok: false, because: 'we could not find one agent by that name on this computer' }); return; }
+    sendJson(res, 200, { ok: true, name: row.name || row.sessionName, state: row.state || null, word: row.cardWord || null, sentence: progress.sentenceFor(row) });
     return;
   }
 

@@ -66,6 +66,7 @@ test('a working agent: one sentence from its card, and nothing sent to it', asyn
   assert.equal(r.status, 200);
   assert.equal(r.json.ok, true);
   assert.equal(r.json.state, 'working');
+  assert.equal(r.json.word, 'Working', 'the board\u2019s own word for the card');
   assert.equal(r.json.sentence, 'mara is working, 3 minutes into its current turn.');
   assert.deepEqual(sends, [], 'asking how it is going reached the chat runner, which types into an agent\u2019s session');
   // The control: the same runner DOES record a real message to mara, so the empty list above can fail.
@@ -130,17 +131,20 @@ test('a name that cannot be read answers 400, and HEAD is answered like GET', as
   assert.equal(head.status, 200);
 });
 
-test('one of our agents with no pane: Kosmos says it cannot see it running, not that it does not exist', async (t) => {
+test('one of our agents with no pane: its offline row, in the board\u2019s word, never a 404 about an agent that exists', async (t) => {
   board(t);
-  assert.equal((await ask('nora')).status, 404, 'the control: unknown before its profile exists');
+  assert.equal((await ask('nora')).status, 404, 'the control: unknown before it exists');
   fs.mkdirSync(store.PROFILES, { recursive: true });
   const profile = path.join(store.PROFILES, 'nora.json');
   fs.writeFileSync(profile, JSON.stringify({}));
-  t.after(() => { try { fs.rmSync(profile, { force: true }); } catch { /* best effort */ } });
+  assert.equal((await ask('nora')).status, 404, 'a bare profile with no folder and no job is not on the board, so not here either');
+  const folder = require('./engine/create').workerDir('nora');   // the board lists an agent with a folder or a job
+  fs.mkdirSync(folder, { recursive: true });
+  t.after(() => { for (const p of [profile, folder]) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* best effort */ } } });
   const r = await ask('nora');
   assert.equal(r.status, 200);
-  assert.equal(r.json.state, null);
-  assert.equal(r.json.sentence, 'Kosmos cannot see nora running right now.');
+  assert.equal(r.json.word, 'Not running');
+  assert.equal(r.json.sentence, 'nora\u2019s card says Not running.');
 });
 
 test('tmux not answering: 500, never a confident 404 about an agent that may well exist', async (t) => {
