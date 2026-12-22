@@ -257,10 +257,11 @@ function packageHeld(p, args) {
    reviewer on #11708). Any other leading / under Git Bash may be one of its mounts (/tmp, /usr) and is not guessed at.
    Under PowerShell a leading / or \ is the root of the current drive. C: or C:repo is that drive's current folder:
    known only when it is the drive we are on. A network share (\\server\share or //server/share) is used as it is.
-   A folder named by a variable, or ~user, is not guessed at. */
-function windowsFolder(here, to, gitBash, home) {
+   A leading / or \ with no drive is the root of the drive or share we are on. A folder named by a variable ($X,
+   ${X}, $(...)), or ~user, is not guessed at; the starting folder is always taken as written. */
+function windowsFolder(here, to, gitBash, home, literal) {
   const path = require('node:path').win32;
-  if (to.includes('$')) return null;
+  if (!literal && /\$[A-Za-z_{(]/.test(to)) return null;   // a variable; a $ before \ or / is part of a name (\\srv\c$)
   let t = to.replace(/^~(?=$|[\\/])/, () => home());   // a function, so a $ in the home path is not a pattern
   if (t.startsWith('~')) return null;
   if (/^[\\/]{2}[^\\/]/.test(t)) return path.resolve(t);   // a network share (\\server\share), in either shell
@@ -275,7 +276,7 @@ function windowsFolder(here, to, gitBash, home) {
     return hereDrive && hereDrive[1].toUpperCase() === drive[1].toUpperCase() ? path.resolve(here, t) : null;
   }
   if (drive) return path.resolve(t);
-  if (path.isAbsolute(t)) return hereDrive ? path.resolve(here, t) : null;
+  if (path.isAbsolute(t)) return here ? path.resolve(here, t) : null;   // the root of the drive or the share we are on
   return here === null ? null : path.resolve(here, t);
 }
 
@@ -289,7 +290,7 @@ function heldBecause(command, cwd, deps = {}) {
   const path = require('node:path').posix;
   const home = deps.homedir || require('node:os').homedir;
   try {
-    let here = !cwd ? null : win ? windowsFolder(null, cwd, gitBash, home) : cwd;   // no folder given: a bare push is not judged
+    let here = !cwd ? null : win ? windowsFolder(null, cwd, gitBash, home, true) : cwd;   // no folder given: a bare push is not judged
     for (const piece of pieces(command)) {
       const w = words(piece);
       if (!w.length) continue;
