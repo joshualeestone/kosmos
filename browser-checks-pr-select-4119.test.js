@@ -488,7 +488,7 @@ test('#11492 replay (kosmos#11681): the bell added to the chat header row select
   const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
   const out = execFileSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
   const got = rows(out);
-  for (const c of FOUR_11681) assert.match(got.get(c) || '', /(^|; )parent [^;]*\b(d-talk-caprow|d-talk-label|d-talk-search-wrap|d-conv)\b/, `${c} must be selected by the row`);
+  for (const c of FOUR_11681) assert.match(got.get(c) || '', /(^|; )parent [^;]*(?<![\w-])(d-talk-caprow|d-talk-label|d-talk-search-wrap|d-conv)(?![\w-])/, `${c} must be selected by the row`);
 });
 
 /* A small page with one row, and a hunk that adds a button as the row's last child. */
@@ -532,10 +532,11 @@ test('kosmos#11681: an element with no markup parent (a template in a function, 
   assert.deepEqual([...sel.parentNames(named, ['zzHost.className = "d-talk-caprow";', 'zzHost.append(document.createElement("button"));']).hunk], ['d-talk-caprow']);
 });
 
-test('kosmos#11681: rowNames takes the parent tag and its direct children\'s own tags, not what is nested or written inside them', () => {
+test('kosmos#11681: rowNames takes the parent tag and its siblings\' own tags, not what is nested inside them or the new element itself', () => {
   const lines = ['<div class="zz-row-11681" id="zz-rowid-11681">', '  <span class="zz-wrap-11681"><button class="zz-inner-11681"></button></span>',
     '  <div class="zz-kid-11681"', '       id="zz-kidid-11681">', '    <em class="zz-deep-11681"></em>', '  </div>', '  <b class="zz-new-11681"></b>', '</div>'];
-  assert.deepEqual([...sel.rowNames(lines, 7)].sort(), ['zz-kid-11681', 'zz-kidid-11681', 'zz-new-11681', 'zz-row-11681', 'zz-rowid-11681', 'zz-wrap-11681']);
+  assert.deepEqual([...sel.rowNames(lines, 7)].sort(), ['zz-kid-11681', 'zz-kidid-11681', 'zz-row-11681', 'zz-rowid-11681', 'zz-wrap-11681'],
+    'the new element\'s own name (zz-new-11681) is not its row: `selector` reads it');
 });
 
 test('kosmos#11681: main() says the new names no check asks for, and the checks their rows picked, on stderr only', () => {
@@ -544,7 +545,7 @@ test('kosmos#11681: main() says the new names no check asks for, and the checks 
   const base = execFileSync('git', ['rev-parse', `${head}~18`], { cwd: __dirname, encoding: 'utf8' }).trim();
   const r = require('node:child_process').spawnSync('node', [TOOL, base, head], { cwd: __dirname, encoding: 'utf8', maxBuffer: 64 << 20 });
   assert.equal(r.status, 0);
-  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks only the row they land in selected: .*\brender-(dm-chatfirst-718|titletrunc-9608|dm-sideways-3969|convmode-5624)\b/m,
+  assert.match(r.stderr, /^bc-pr-select: new ids or classes no check asks for: \S.*; checks only the parent route selected: .*\brender-(dm-chatfirst-718|titletrunc-9608|dm-sideways-3969|convmode-5624)\b/m,
     'if every name #11492 added is asked for by some check now, pick another replay for this arm');
   assert.doesNotMatch(r.stdout, /new ids or classes/, 'the stdout list stays one check per line');
 });

@@ -56,7 +56,7 @@
  *              render-fields never names and no selector could ever connect to it.
  *   `parent`   kosmos#11681: an added line opens a NEW element (no removed line in its hunk opens the same tag
  *              with the same ids and classes), and the check asks for the row it lands in: the parent element's
- *              ids and classes, or those of the elements at the new element's own indentation inside the parent
+ *              ids and classes, and those of the other elements at the new element's own indentation inside the parent
  *              (its siblings, when the page is indented by nesting), by its own selectors or its
  *              Browser-check-surface tokens. The parent is the nearest line above with less indentation, read
  *              from the head page. #11492 put a button with new names into the chat header row, and the four
@@ -69,7 +69,8 @@
  *              escaped quotes (class=\"a\" inside a JS string); and an element moved within one hunk, or a second
  *              copy of one, since one removed line with the same tag and names marks them all as changed. A diff
  *              that gives the page an id or class no other line has, and no check asks for, prints one stderr line
- *              naming them and the checks only their rows selected, so it is visible in the log.
+ *              naming them and the checks the parent route alone selected for the whole diff (not per name), so it
+ *              is visible in the log.
  *
  * 🔑 NOT browser-checks-selectors.test.js's idsAskedFor, on purpose. That reads ids only and
  * skips lines asserting an id is ABSENT. #3985 reached render-talk through CLASSES alone, so an
@@ -251,7 +252,8 @@ function tagText(lines, i) {
   return end < 0 ? t : t.slice(0, end + 1);
 }
 
-/* The names of the row the element on head line n sits in, or null when its parent is not markup. */
+/* The names of the row the element on head line n sits in, not counting that element's own (which `selector` already
+   reads), or null when its parent is not markup. */
 function rowNames(lines, n) {
   const own = indentOf(lines[n - 1]);
   let p = -1;
@@ -266,7 +268,8 @@ function rowNames(lines, n) {
     if (lines[i].trim() === '') continue;
     const d = indentOf(lines[i]);
     if (d <= top) break;
-    if (d === own && ELEMENT_LINE.test(lines[i])) for (const w of attrNames(tagText(lines, i))) out.add(w);
+    if (i === n - 1 || d !== own || !ELEMENT_LINE.test(lines[i])) continue;
+    for (const w of attrNames(tagText(lines, i))) out.add(w);
   }
   return out;
 }
@@ -301,7 +304,7 @@ function parentNames(diff, lines) {
 /* A check's `// Browser-check-surface:` tokens, read as tools/lib/browser-check-surface-lib.sh's bc_surface_tokens_of
    reads them: the first such line anywhere in the file, the key in any case. */
 function surfaceTokens(src) {
-  const m = /^[ \t]*\/\/[ \t]*browser-check-surface:[ \t]*(.*)$/im.exec(src);
+  const m = /^[^\S\n]*\/\/[^\S\n]*browser-check-surface:[^\S\n]*(.*)$/im.exec(src);   // [[:space:]] on one line
   return new Set(m ? m[1].trim().split(/\s+/).filter(Boolean) : []);
 }
 
@@ -510,9 +513,9 @@ function select(diff, changedChecks = [], page = null, serverChanged = []) {
     if (why.has(n) && !why.get(n).includes('changed')) { skipped.set(n, `${why.get(n).join('; ')} -- LEFT OUT, known red: ${reason}`); why.delete(n); }
   }
   why.skipped = skipped;
-  // kosmos#11681: names the PR introduces that no check asks for, and the checks ONLY a row selected, so the line says
-  // what the parent route added (after the known-red removal above, so a check left out is not named). null when
-  // nothing is unnamed.
+  // kosmos#11681: names the PR introduces that no check asks for, and, for the whole diff, the checks only the parent
+  // route selected (after the known-red removal above, so a check left out is not named). null when nothing is
+  // unnamed.
   const rowOnly = (n) => why.has(n) && why.get(n).every((r) => r.startsWith('parent'));
   why.unnamed = unnamed && unnamed.names.length ? { names: unnamed.names, byParent: unnamed.byParent.filter(rowOnly) } : null;
   return why;
@@ -605,7 +608,7 @@ function main(argv) {
   // kosmos#11681: a new name no check measures is said in the run log, never silent.
   if (why.unnamed) {
     process.stderr.write(`bc-pr-select: new ids or classes no check asks for: ${why.unnamed.names.join(' ')}; `
-      + `checks only the row they land in selected: ${why.unnamed.byParent.join(' ') || 'none'}\n`);
+      + `checks only the parent route selected: ${why.unnamed.byParent.join(' ') || 'none'}\n`);
   }
   return 0;
 }
