@@ -6,6 +6,13 @@
     <!-- POST_NOTIFICATIONS is required from Android 13 (API 33) so the TWA can
          surface web-push notifications delegated from the PWA. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- kosmos#11691: Talk mode's microphone, asked at the first press of Talk. Recognition is on-device only. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Android 11+ hides other apps' services unless declared: the speech recognizer and the voice Talk reads with. -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
 
     <application
         android:label="@string/appName"

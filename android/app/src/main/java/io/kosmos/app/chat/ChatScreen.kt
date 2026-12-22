@@ -352,11 +352,34 @@ fun ChatScreen(
     var emojiOpen by rememberSaveable(state.chatOpening, key = "chat-emoji-" + state.chatOpening) { mutableStateOf(false) }
     BackHandler(enabled = emojiOpen) { emojiOpen = false }
 
+    // The Composer's Send, named so Talk mode (kosmos#11691) sends through exactly the same path.
+    val sendTyped: () -> Unit = {
+        // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
+        // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
+        // to the send itself happens inside this tap.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            // kosmos#11478: "/giphy <words>" opens the private preview instead of sending (Gifs.typed, tested).
+            if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(currentDraft())) {
+                io.kosmos.app.board.Gifs.Typed.Words -> {}
+                is io.kosmos.app.board.Gifs.Typed.Line -> { blocked = typed.text; return@launch }
+                is io.kosmos.app.board.Gifs.Typed.Open -> { if (gif.open(typed.words)) { onDraft(""); blocked = null }; return@launch }
+            }
+            // The search's line only for a message that really went (ChatSearch.sending, tested).
+            Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
+                ChatSearch.sending(searching, { sentWhileSearching = it }) {
+                    Chat.sendAnswering(text, replying?.atRaw, currentDraft, { replyingAt }, { replyingAt = it }, onSend)
+                }
+            }?.let { blocked = it }
+        }
+    }
+    // kosmos#11691: Talk mode, only in an agent's direct conversation (as the iPhone).
+    val talkHost = if (agent != null) rememberTalk(session, state.thread, waiting, approval, draft, currentDraft, { onDraft(it); blocked = null }, sendTyped) { blocked != null } else null
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)
         // Nothing to search before a conversation is read.
-        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute)
+        TopBar(name, header, p, onBack, onSearch = if (state.thread != null) ({ searchOpen = true; searchFocus++ }) else null, mute = mute,
+            talk = talkHost?.let { h -> TalkToggle(h.talk.on) { h.toggle(name) } })
         // The live region is the box, composed while there is a bell, so a note arrives as a change inside it.
         if (mute != null) Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
             mute.note?.let { MuteNoteLine(it, p, mute.onDismissNote) }
@@ -431,6 +454,7 @@ fun ChatScreen(
             onSend = { gif.send(blocked = { false }) { id, text -> onSendGif(id, text).also { if (ChatSearch.gifSentWhileSearching(searchingNow.value, it)) sentWhileSearching = true } } },
             onCancelled = { runCatching { field.requestFocus() } },
         )
+        talkHost?.talk?.let { t -> if (t.on || t.note != null) TalkBar(t, name, p) }
         Composer(
             // The search's own line comes last, so a refusal or a press line is never hidden behind it (ChatView).
             name = name, draft = draft, p = p, note = note ?: state.pressLine ?: ChatSearch.sentWhileSearching.takeIf { sentWhileSearching },
@@ -438,31 +462,16 @@ fun ChatScreen(
             replying = replying?.let { Chat.replyingLine(it, name, session) }, onStopReplying = { replyingAt = null }, field = field,
             emojiOpen = emojiOpen, onEmojiOpen = { emojiOpen = it }, currentDraft = currentDraft,
             onDraft = { onDraft(it); blocked = null },
-            onSend = {
-                // Chat.submit (tested): the box as it is now, not as this composition drew it, so a second tap in the
-                // same frame finds it already emptied and one message goes once. Started undispatched, so everything up
-                // to the send itself happens inside this tap.
-                scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    // kosmos#11478: "/giphy <words>" opens the private preview instead of sending (Gifs.typed, tested).
-                    if (gif != null) when (val typed = io.kosmos.app.board.Gifs.typed(currentDraft())) {
-                        io.kosmos.app.board.Gifs.Typed.Words -> {}
-                        is io.kosmos.app.board.Gifs.Typed.Line -> { blocked = typed.text; return@launch }
-                        is io.kosmos.app.board.Gifs.Typed.Open -> { if (gif.open(typed.words)) { onDraft(""); blocked = null }; return@launch }
-                    }
-                    // The search's line only for a message that really went (ChatSearch.sending, tested).
-                    Chat.submit(currentDraft, { onDraft(it) }, onHoldForPress) { text ->
-                        ChatSearch.sending(searching, { sentWhileSearching = it }) {
-                            Chat.sendAnswering(text, replying?.atRaw, currentDraft, { replyingAt }, { replyingAt = it }, onSend)
-                        }
-                    }?.let { blocked = it }
-                }
-            },
+            onSend = sendTyped,
         )
     }
 }
 
+/** kosmos#11691: the top bar's Talk button, on or off, and its press. */
+internal class TalkToggle(val on: Boolean, val onClick: () -> Unit)
+
 @Composable
-private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?, mute: ChatMute? = null) {
+private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onBack: () -> Unit, onSearch: (() -> Unit)?, mute: ChatMute? = null, talk: TalkToggle? = null) {
     // At least 52 dp, and taller when large text needs it for the name and the status under it (measured: at 1.5x the
     // word reached the divider in a fixed 52 dp).
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -480,6 +489,7 @@ private fun TopBar(name: String, header: Agents.ChatHeader?, p: ChatPalette, onB
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         // kosmos#11485: before the magnifier, so search stays at the edge where it was.
+        if (talk != null) TalkButton(p, talk.on, talk.onClick)
         if (mute != null) MuteButton(p, mute)
         if (onSearch != null) SearchButton(p, onSearch)
     }
@@ -2281,7 +2291,7 @@ private object KeyboardHolds {
     fun forWindow(window: android.view.Window): KeyboardHold = byWindow.getOrPut(window) { KeyboardHold() }
 }
 
-private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+internal tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null

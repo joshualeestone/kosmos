@@ -136,6 +136,7 @@ class TalkMode(private val context: Context) {
 
     /** The box changed (dictated words, or typing). Typing pauses Talk: typed words are never sent by themselves. */
     fun boxChanged(text: String) {
+        if (sending) return   // the chat's own send emptied the box: not typing
         val typed = text != wrote && text != startBox
         when (val ph = phase) {
             Talk.Phase.Listening, is Talk.Phase.Counting -> {
@@ -150,6 +151,8 @@ class TalkMode(private val context: Context) {
 
     /** Typing paused Talk: it waits with the microphone closed; the person sends it themselves, or presses Talk. */
     private var typedPause = false
+    /** Between the send and the look at whether it went. */
+    private var sending = false
 
     /** New rows from the chat's read (and again after a reading or a refused send, so none is skipped). */
     fun rowsChanged(fresh: List<Talk.Row>) {
@@ -219,9 +222,12 @@ class TalkMode(private val context: Context) {
         dictation.stop()
         val words = box().trim()
         if (words.isEmpty()) { phase = Talk.Phase.Listening; listen(); return }
+        sending = true
         send()
         // The chat's own send empties the box when the message goes, or leaves a line saying why it did not.
         main.post {
+            sending = false
+            if (phase == Talk.Phase.Off) return@post
             if (refused() || box().trim() == words) { phase = Talk.Phase.NotSent; return@post }
             lastSent = words
             quietEnds = 0
