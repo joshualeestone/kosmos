@@ -33,9 +33,12 @@ The screen's callers (`NativeSignInScreen`) are unchanged: they already call fro
 - A cancel while the call waits for the answer, or while it writes the body: the disconnect closes the socket and the
   blocked read or write fails at once.
 - Not a cancel during the connect itself (or the DNS lookup before it). `disconnect()` has no socket to close yet, on the
-  JVM's HttpURLConnection and on Android's OkHttp-backed one, so that call still runs to its 15 s connect timeout. It
-  then ends in the cancellation, never an answer (`withContext` and `ensureActive()` see to that); only the promptness
-  is lost, on the slowest networks.
+  JVM's HttpURLConnection and on Android's OkHttp-backed one, so the connect runs on (up to its 15 s timeout). An
+  `ensureActive()` right after `connect()` (round 2 review) then ends the call before the request is written, so a code
+  or a text is not sent for a screen that has gone; it ends in the cancellation. Only the promptness is lost, on the
+  slowest networks. A cancel between that check and the write is caught by the watcher's disconnect, like any other.
+  No test drives a cancel into the connect: holding a connect open needs a peer that never answers the handshake,
+  which a unit test cannot make reliably.
 - The test runs under Robolectric, which uses the JVM's HttpURLConnection, not Android's. On a phone,
   `HttpURLConnection.disconnect()` is OkHttp's, which cancels the call; that is read from its behaviour, not measured on
   a device here.

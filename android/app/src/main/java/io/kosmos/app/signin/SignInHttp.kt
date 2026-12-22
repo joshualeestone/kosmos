@@ -140,6 +140,8 @@ class SignInHttp(
             } catch (e: java.net.SocketTimeoutException) {
                 throw java.io.IOException("connect timed out", e)
             }
+            // A cancel during the connect finds no socket to close, so check here, before the request is sent.
+            ensureActive()
             if (bytes != null) {
                 connection.outputStream.use { it.write(bytes) }
             }
