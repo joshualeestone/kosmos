@@ -166,12 +166,14 @@ function startedSince(rows, at) {
   return rows.some((r) => r && r.state === 'started' && Number.isFinite(r.at) && r.at > at);
 }
 
-/* Pure: the file's debts after a pass, given what the pass ended: { session: n } (the `n` of the debt it ended). A debt
-   owed again during the pass has a larger `n`, so it survives. */
+/* Pure: the file's debts after a pass, given what the pass ended: { session: n } (the `n` of the debt it ended), or
+   { session: { n, at } }. A debt owed again during the pass has a larger `n`, so it survives. kosmos#11717: a debt ended
+   elsewhere meanwhile (a ride) and owed afresh starts again at n 1, so `at`, when given, must match too. */
 function mergeCleared(latest, cleared) {
   const next = { ...latest };
-  for (const [session, n] of Object.entries(cleared || {})) {
-    if (next[session] && next[session].n === n) delete next[session];
+  for (const [session, was] of Object.entries(cleared || {})) {
+    const want = was && typeof was === 'object' ? was : { n: was };
+    if (next[session] && next[session].n === want.n && (want.at === undefined || next[session].at === want.at)) delete next[session];
   }
   return next;
 }
@@ -1020,8 +1022,8 @@ function lineFor(sections, { communityStopped = false, changesAt = null, notice 
   const what = list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1];
   /* kosmos#5636 F7a: the line is a notice, not a task. Suspected, not confirmed (see the plan): on a 0.7.48 test board
      an agent got a prompt to post with no community turn that day, plausibly from reading the community section's
-     post-a-day rule as asked now. So, apart from the reading, the line is not itself a task. The agent (idle when this
-     is typed, passOnce) follows the new text wherever it applies, so a working rule that says to take the next thing
+     post-a-day rule as asked now. So, apart from the reading, the line is not itself a task. The agent (idle when the pass
+     types this by itself; on a ride, in front of whatever line it carries) follows the new text wherever it applies, so a working rule that says to take the next thing
      still moves it. When the community section is named, one clause scopes itself to now: no taking part because of
      this notice, and the new community text applies the next time the agent takes part. It names no community duty, so
      it sends nobody to check one. No double quotes in the text added here (the section names carry them by design): the #5304 test
@@ -1140,8 +1142,9 @@ function noticeLanded(o, session, debt, on, c, v) {
 
 /* kosmos#11717: the notice an agent is owed, to ride at the front of a line Kosmos is about to type into it, so it costs
    the agent no turn of its own (engine/chat.js, setRereadTell). `o` holds the pass's own readers (history, stoodDown,
-   trueSections, sectionOn, communityStopped, prepareChanges, ...), so a ride passes every check a notice of its own
-   would. null when nothing is owed, or the debt is for the pass to end or hold, or another copy is being typed now.
+   trueSections, sectionOn, communityStopped, prepareChanges, ...), so a ride passes the same checks on the debt (gateDebt).
+   It is not gated on live execution, the brake or the agent being idle (the pass's allowed and isIdle): it adds to a
+   line that is being typed anyway and wakes nobody. null when nothing is owed, or the debt is for the pass to end or hold, or another copy is being typed now.
    Otherwise { note, ride }: the caller types `note` in front of its line and then MUST call rideTold with `ride` and the
    verdict (null when it did not type it after all), or the agent stays marked as being told. Never throws. */
 function rideNote(o, session, now = Date.now()) {
@@ -1159,22 +1162,23 @@ function rideNote(o, session, now = Date.now()) {
   } catch { return null; }
 }
 
-/* kosmos#11717: after the line carrying rideNote's note was typed (or not), with its delivery verdict. A landed one ends
-   the debt it named, as a notice of its own would, except that it records no turn of Kosmos's own (recordSent): the
-   turn belongs to the line it rode on. Anything else keeps the debt for the next line or the pass. Returns whether it
-   landed. Never throws. */
+/* kosmos#11717: after the line carrying rideNote's note was typed (or not), with its delivery verdict. A PLACED one ends
+   the debt it named and records no turn of Kosmos's own (recordSent): the turn belongs to the line it rode on. Anything
+   else keeps the debt for the next line or the pass. Returns whether it ended the debt. Never throws. */
 function rideTold(o, ride, v) {
   if (!ride || typeof ride.session !== 'string' || !ride.session) return false;
   const s = ride.session;
   try {
-    // settle's reading of a landed verdict, without its give-up clause: a line that failed never ends an old debt.
+    /* Only a line known to be typed (PLACED) ends the debt, as the moved-part note reads it (engine/chat.js
+       movedToldAfter): an UNCONFIRMED line may never have been submitted, and a ride goes on any line, not only into a
+       pane seen idle twice. A notice said twice is harmless where one lost is not. */
     const D = o.DELIVERY;
-    const landed = Boolean(D) && v != null && (v.state === D.PLACED || v.state === D.UNCONFIRMED) && v.held !== true && v.busy !== true;
+    const landed = Boolean(D) && v != null && v.state === D.PLACED && v.held !== true && v.busy !== true;
     if (!landed) { noticeKept(o, s, ride); return false; }
     noticeLanded(o, s, ride.debt, ride.on, ride, v);
     const cur = typeof o.read === 'function' ? o.read() : readOwedStrict();
     if (cur !== null) {
-      const next = mergeCleared(cur, { [s]: ride.debt.n });
+      const next = mergeCleared(cur, { [s]: { n: ride.debt.n, at: ride.debt.at } });
       // A debt owed again while the line was typed already names every section, so a held one is kept only when there is none.
       if (ride.off.length && !next[s]) next[s] = { at: ride.debt.at, last: ride.debt.last, n: 1, sections: ride.off };
       (typeof o.write === 'function' ? o.write : writeOwed)(next);
@@ -1195,10 +1199,12 @@ function rideTold(o, ride, v) {
  *   stoodDown(s)              replynudge.stoodDown over the projects (optional): true holds the debt
  *   sectionOn(section)        false holds that section (the line names only the others; it stays owed)
  *   trueSections(s, sections) kosmos#8416: the sections still worth naming (trueSectionsFor); none ends the debt with no line
+ *   rideMs                    kosmos#11717: a debt younger than this (from its first owe) is left to ride on another line
  *   markRead(s, sections, text) / readText(s) / forgetMarks(s, sections)   kosmos#8416: a PLACED line moves the named
  *                             sections' marks; an unconfirmed one drops them
  *   read()/write(owed)        the debt file (readOwed / writeOwed by default)
- * Returns [{ session, act }] for the log: 'sent' | 'kept' | 'not-idle' | 'stood-down' | 'section-off' | 'missing' | 'restarted' | 'gone' | 'expired' | 'unchanged'.
+ * Returns [{ session, act }] for the log: 'sent' | 'kept' | 'not-idle' | 'stood-down' | 'section-off' | 'missing' | 'restarted' | 'gone' | 'expired' | 'unchanged'
+ * | 'riding' (left to ride, or riding now) | 'moved' (ended or replaced by a ride while this pass ran).
  */
 async function passOnce(o) {
   const out = [];
@@ -1224,7 +1230,7 @@ async function passOnce(o) {
     const keep = {};
     let tried = 0;
     const end = (session, act) => {
-      cleared[session] = owed[session].n;
+      cleared[session] = { n: owed[session].n, at: owed[session].at };
       out.push({ session, act });
       // Review 3: a debt that ends without a line leaves no changes file behind.
       if (act !== 'sent' && typeof o.dropChanges === 'function') { try { o.dropChanges(session); } catch { /* the next start removes it */ } }
@@ -1232,6 +1238,11 @@ async function passOnce(o) {
     const ours = new Set(roster.filter((c) => c && c.isNamedOurs === true).map((c) => String(c.sessionName)));
     for (const session of Object.keys(owed)) {
       const debt = owed[session];
+      /* kosmos#11717: the pass awaits each line it types, and a ride can end or replace a debt meanwhile; one no longer
+         as this pass read it is left alone (its changes file and marks are the ride's now). */
+      let live = null;
+      try { live = (typeof o.read === 'function' ? read() : readOwed())[session] || null; } catch { live = null; }
+      if (!live || live.n !== debt.n || live.at !== debt.at) { out.push({ session, act: 'moved' }); continue; }
       if (now - lastOf(debt) > GIVE_UP_MS) { end(session, 'expired'); continue; }
       if (!ours.has(session)) {
         /* Gone only when it was missing at the previous pass too (a caller without the set: at once), so one partial
