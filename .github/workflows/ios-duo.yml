@@ -21,6 +21,7 @@ on:
       - "ios/Kosmos/ContentView.swift"
       - "ios/Kosmos/TwoPanes.swift"
       - "ios/Kosmos/AgentsView.swift"
+      - "ios/Kosmos/BoardClient.swift"
       - "ios/Kosmos/ChatView.swift"
       - "ios/Kosmos/SettingsView.swift"
       - "ios/Kosmos.xcodeproj/**"
@@ -98,7 +99,7 @@ jobs:
           [ -n "$pick" ] || { echo "::error::no iPhone Duo simulator on iOS 27.2 on this image"; exit 1; }
           udid="$pick"
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
-          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl bootstatus "$udid" -b > /dev/null || { echo "::error::the iPhone Duo simulator did not finish booting"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           expect=side; [ "$XCODE" != "27.0" ] || expect=bottom
