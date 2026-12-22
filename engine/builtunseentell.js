@@ -118,7 +118,7 @@ function tellText(item) {
     const x = list[0];
     return 'Kosmos: task #' + x.n + where + quoted(x.sentence, 160) + ', was marked built ' + x.days + ' days ago, ' + none + 'it since. '
       /* kosmos#11671: a reviewer is told whose mark it is and that it does not cover the reviewer's own part. */
-      + (x.review ? (x.markedBy ? 'It was marked built by ' + plain(x.markedBy, 80) + ', and that mark does not cover your own part. ' : '')
+      + (x.review ? (x.markedBy ? 'That mark is ' + plain(x.markedBy, 80) + '\'s and does not cover your own part. ' : '')
         + 'It waits on a review and you are on it: review it, or say on the task who should. '
         : 'If it still needs their look, tell them in one line what to check. '
           + (x.waits ? '' : 'If it is in use until a known date within a year, give it that date (kosmos task wake ' + id + ' ' + x.n + ' --at "YYYY-MM-DD HH:MM"): on that day Kosmos reminds whoever holds it. '))

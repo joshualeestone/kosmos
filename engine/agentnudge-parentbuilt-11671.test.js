@@ -58,3 +58,24 @@ test('an unnamed mark names nobody; CONTROL: a parent with no built subtask is a
   const plain = lineFor([parent(), sub(2, { who: 'bo' })]);
   assert.ok(!/subtask/.test(plain), 'a parent with nothing built or held got a subtask line: ' + plain);
 });
+
+test('a named mark beside an unnamed one says by nobody, since the count would claim too much', () => {
+  const t = lineFor([parent(), sub(2, { who: 'bo', ...built('bo') }), sub(3, { who: 'ann', builtAt: ago(100) })]);
+  assert.ok(t.includes('(2 are built, waiting for the person to check and close them)'), t);
+  assert.ok(t.includes(COVERS), 'bo built one, so the reader still needs telling: ' + t);
+});
+
+test('builtBy alone names the builder; one mark naming two holders names both', () => {
+  const t = lineFor([parent(), sub(2, { who: 'bo', builtAt: ago(100), builtBy: 'bo' })]);
+  assert.ok(t.includes('(1 is built by bo, waiting'), t);
+  const two = lineFor([parent(), sub(2, { who: 'bo', builtAt: ago(100), builtBy: 'bo', builtWho: ['ann', 'bo'] })]);
+  assert.ok(two.includes('(1 is built by you and bo, waiting'), two);
+});
+
+test('the sole holder of the parent is told its own part is open, without the coverage sentence', () => {
+  const solo = [{ id: 1, who: 'ann', sentence: 'Ship the release', createdAt: ago(200) }];
+  const t = lineFor([parent({ parts: solo }), sub(2, { who: 'bo', ...built('bo') })]);
+  assert.ok(t.includes('(1 is built by bo, waiting'), t);
+  assert.ok(t.includes('so when your own part of it is done'), 'fixture: not the sole-holder arm: ' + t);
+  assert.ok(!t.includes(COVERS), t);
+});
