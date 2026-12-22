@@ -347,8 +347,8 @@
 				INFOPLIST_FILE = "Kosmos-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Kosmos uses the camera so you can take a photo or video to send to an agent or use as a picture.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Kosmos uses Face ID to unlock your board.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kosmos uses the microphone when you dictate a message or record a video to attach.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kosmos turns what you say into words in the message box when you press the microphone. Your message is not sent until you send it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kosmos uses the microphone when you dictate a message or record a video to attach, and in Talk mode, when you talk with an agent hands free.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kosmos turns what you say into words in the message box when you press the microphone or turn on Talk mode. With the microphone, nothing is sent until you send it. In Talk mode, your words are sent when you pause, after a short countdown that talking again stops.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Kosmos saves images you choose to your Photos.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Kosmos shows your recent photos when you tap + so you can add one to a message. Only the photos you tap leave your iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -381,8 +381,8 @@
 				INFOPLIST_FILE = "Kosmos-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Kosmos uses the camera so you can take a photo or video to send to an agent or use as a picture.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Kosmos uses Face ID to unlock your board.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kosmos uses the microphone when you dictate a message or record a video to attach.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kosmos turns what you say into words in the message box when you press the microphone. Your message is not sent until you send it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Kosmos uses the microphone when you dictate a message or record a video to attach, and in Talk mode, when you talk with an agent hands free.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Kosmos turns what you say into words in the message box when you press the microphone or turn on Talk mode. With the microphone, nothing is sent until you send it. In Talk mode, your words are sent when you pause, after a short countdown that talking again stops.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Kosmos saves images you choose to your Photos.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Kosmos shows your recent photos when you tap + so you can add one to a message. Only the photos you tap leave your iPhone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
