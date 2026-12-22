@@ -128,6 +128,11 @@ final class A11yScrollUITests: XCTestCase {
     func testAScrollHeldBeforeItsFirstMoveIsStillThePersons() throws {
         let r = try scrollUp(mode: "heldAsk")
         XCTAssertTrue(r.window, "the held scroll's first move did not open the person's-scroll window: \(r.label)")
+        // The hold took effect: the move that opened the window ran after personScrollAsk (0.5 s) by the clock, so the ask
+        // was still waiting only because its release timer had not run.
+        let events = r.label.components(separatedBy: "events ").last?.components(separatedBy: ",").first ?? ""
+        let opener = events.split(separator: "/").first { $0.hasPrefix("mv:a@") }
+        XCTAssertGreaterThan(opener.flatMap { Int($0.dropFirst(5)) } ?? -1, 500, "CONTROL: the window opened before the hold ended, so this did not test a held ask: \(r.label)")
         XCTAssertEqual(r.pins, 0, "the list put itself back at the end during the held scroll: \(r.label)")
         XCTAssertGreaterThan(r.moved, 300, "the held scroll was stopped short: \(r.label)")
         XCTAssertFalse(r.atEnd, "the reader is still counted at the newest after scrolling up: \(r.label)")
