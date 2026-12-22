@@ -891,7 +891,7 @@ private fun Conversation(
     // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
     // A change of width (a rotation or a split-screen resize, handled in place since kosmos#11678) wraps every message
     // again, so a reader at the end is followed there too: the list's width, and the screen's, which sets a bubble's
-    // widest and can change a frame after the list's. ChatRotateFollowTest.
+    // widest. ChatRotateFollowTest.
     val screenWide by rememberUpdatedState(LocalConfiguration.current.screenWidthDp)
     LaunchedEffect(list, state.chatOpening) {
         var viewportWas = 0
