@@ -33,6 +33,9 @@ JVM still goes idle. A test pins that, and fails if the cause comes back.
 
 ## Rejected
 
+- A seam (an injectable review-door call on the screen) instead of a switch and counters in production code: cleaner,
+  but it changes the screen's signature and every caller for a test-only need. The switch is internal and off by
+  default.
 - A JVM-wide network block or an instant fake: the coroutine still resumes from another thread, so the race only
   narrows.
 - Reaching into Compose internals to un-stick the dispatcher between tests.
