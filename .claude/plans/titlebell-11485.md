@@ -1,0 +1,33 @@
+# titlebell-11485: the agent's name keeps room beside the mute bell (kosmos#11485 follow-up)
+
+Stacked on mutehead-11485; goes in after it.
+
+## Finished looks like
+
+- render-titletrunc-9608 passes, including two new checks: in the 440 px row (a wide window beside My Agents) and
+  the 500 px row with read-aloud on, a short agent name still fits whole with 8 px more of it (the title is padded by
+  8 px for one reading), so a font or locale a little wider does not cut it with nothing red.
+- In those rows the search gives way first: below 5.5rem it is the magnifier alone (34 px), and a click anywhere on
+  its pill opens the field (at least 8rem while it has focus or holds a search, so typing and a filter in force stay
+  readable).
+
+## Decision (Baron, 12-21 20:04)
+
+Option (a): the search's floor drops, keeping #9608's order (the search gives way before the title). Rejected: (b)
+accept the cut and repin the check (cuts the one thing a person reads in that row); (c) move the bell out of the row
+on desktop (hides the mute state where you mute). Baron's condition: a real margin, not 1 px; if a 3rem floor
+cannot give 8 px, the search drops to the magnifier alone.
+
+## Evidence
+
+- Measured: a 3rem floor fails the 8 px check (and so does main's 5.5rem); the magnifier floor passes.
+- The magnifier-and-click check fails with either wider floor (the pill is wider than 40 px).
+
+## Weakest premise
+
+That a magnifier alone is still found as the search. render-convmode-5624 keeps pinning that it sits right after the
+bell; the hover cursor is the text cursor.
+
+## Known limits
+
+- Only the desktop rows reach the new floor (the rule sits in the non-phone block); the phone layout is mutehead's.
