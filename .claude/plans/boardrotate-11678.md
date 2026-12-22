@@ -23,7 +23,8 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   light-bar flags are read when the activity is made, and the page's own light or dark look follows the theme; handled
   in place they would stay in the old look. So a light/dark switch still makes the activity again, and the page goes
   back to its first page as before. That half of the card stays open, said on the card.
-- fontScale, density and locale are left to recreation as well: SweepDots reads fontScale when made.
+- fontScale, density and locale are left to recreation as well, as before: this card is about rotation, and handling
+  them in place was not looked into.
 - **The debug fixtures in the app's theme handle the same changes** (Agents, AgentsHost, Chat, Rooms fixtures), so a
   rotation checked through them is a rotation as the app takes it. The recreation path (kosmos#10334's restore) is now
   reached by a light/dark switch, in the app and in the fixtures, so earlier rotation evidence taken through the
@@ -32,8 +33,14 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
   restore no longer runs on a rotation, and the viewport watch only followed a shrink in height. Measured under
   Robolectric before the fix: narrowing the chat at the same height (a split-screen resize) left the newest message off
   screen; landscape to portrait passed only because the extra height covered it. The watch now follows on any width
-  change too, for a reader who was at the end (the same loose test as before). ChatRotateFollowTest holds the narrow
-  case, the rotation case and a reader part way up who is not moved.
+  change too, for a reader who was at the end (the same loose test as before), and on a change of the screen's width
+  (LocalConfiguration.screenWidthDp sets a bubble's widest, and on a device it can arrive a frame after the list's own
+  size). Measured: the screen width changing alone left the newest message's end below the list before that second
+  watch, and passes with it. ChatRotateFollowTest holds the narrow case, the screen-width case, the rotation case (size
+  first, the screen width a frame later) and a reader part way up who is not moved.
+- **Seen on the emulator (debug build, ChatFixtureActivity):** a long-press menu open on a message that stays on screen
+  moves with its bubble through a rotation (landscape to portrait, the menu's left edge on the bubble's); one whose
+  message leaves the screen closes, as the menu is built to. A reader at the newest message stays there.
 - **Comments and the README that named a rotation as a recreation now name a light/dark switch**, or say a recreation,
   since a rotation no longer makes the activity again. Comments that say a rotation keeps something are left: that is
   still what happens.
@@ -41,7 +48,7 @@ Card: kosmos#11678, found in the #8046 dry-run device check (main bdbc822329). O
 ## Weakest part
 
 Handling rotation in place is a change for every screen, not only the WebView. Nothing found in main reads the
-configuration outside Compose except SweepDots (fontScale, still recreated) and LinkPreviewCard (a no-op
+configuration outside Compose except SweepDots (it reads the text and display size as it measures) and LinkPreviewCard (a no-op
 onConfigurationChanged). The chat's rotation code (kosmos#10334) restores from saved state, which now simply is not
 needed for a rotation. Checked on the emulator: a rotation in the Kosmos+ page; what would change my mind is a screen
 that lays out wrongly after a rotation without being made again.

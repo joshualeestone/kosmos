@@ -2,10 +2,12 @@ package io.kosmos.app.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,6 +17,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.kosmos.app.board.Chat
 import io.kosmos.app.board.ChatPoller
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +27,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * kosmos#11678: a rotation no longer makes the activity again, so the chat stays composed and only its size changes.
- * A reader at the newest message must still see it after the width changes and the same words wrap onto more lines.
+ * A reader at the newest message must still see all of it after the width changes and the same words wrap onto more
+ * lines. On a device the list's new size and the new configuration (whose width sets a bubble's widest) can arrive a
+ * frame apart, so each case changes the size first and the configuration in the next frame.
  */
 /* Native graphics: the default measures every letter as 1 px, so no words would ever wrap. */
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -36,6 +41,7 @@ class ChatRotateFollowTest {
 
     private val now = 1_765_000_000_000L
     private var size by mutableStateOf(DpSize(880.dp, 380.dp))   // landscape
+    private var screenWidth by mutableStateOf(880)
 
     private fun said(n: Int) = mapOf(
         "at" to "2026-12-05T09:${n.toString().padStart(2, '0')}:00.000Z", "from" to "dana",
@@ -43,37 +49,60 @@ class ChatRotateFollowTest {
     )
 
     private fun show(rows: List<Map<String, Any?>>) = rule.setContent {
-        Box(Modifier.requiredSize(size)) {
-            ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), olderCount = 0)),
-                draft = "", onDraft = {}, onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {},
-                onOpenBoard = {}, onBack = {}, currentDraft = { "" }, now = now, clock = { now }, session = "dana")
+        val base = LocalConfiguration.current
+        val conf = android.content.res.Configuration(base).apply { screenWidthDp = screenWidth }
+        CompositionLocalProvider(LocalConfiguration provides conf) {
+            Box(Modifier.requiredSize(size)) {
+                ChatScreen(name = "Dana", state = ChatPoller.State(thread = Chat.Thread(Chat.parseRows(rows), olderCount = 0)),
+                    draft = "", onDraft = {}, onSend = { _, _ -> true }, onRetryPending = {}, onRetryRow = {}, onDelete = {},
+                    onOpenBoard = {}, onBack = {}, currentDraft = { "" }, now = now, clock = { now }, session = "dana")
+            }
         }
     }
 
-    /** Passed before the width was watched too (the taller screen covers it): the narrowing test below is the guard. */
-    @Test fun aReaderAtTheNewestMessageStillSeesItAfterARotationToPortrait() {
-        show((10..40).map { said(it) })
-        rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed()
-        rule.runOnIdle { size = DpSize(380.dp, 880.dp) }   // portrait: narrower, so every message is taller
-        rule.waitForIdle()
-        rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed()
+    /** The newest message's last line is inside the list, not only its first. */
+    private fun newestWhollyShown() {
+        val newest = rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val list = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue("newest ends at ${newest.bottom}, the list at ${list.bottom}", newest.bottom <= list.bottom + 1f)
     }
 
-    /** Split screen made narrower, the height unchanged: the measured case that failed before the width was watched. */
-    @Test fun aReaderAtTheNewestMessageStillSeesItWhenTheWindowNarrows() {
-        show((10..40).map { said(it) })
-        rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed()
-        rule.runOnIdle { size = DpSize(300.dp, 380.dp) }
+    private fun turnTo(to: DpSize) {
+        rule.runOnIdle { size = to }
         rule.waitForIdle()
-        rule.onNodeWithText("Note 40.", substring = true).assertIsDisplayed()
+        rule.runOnIdle { screenWidth = to.width.value.toInt() }
+        rule.waitForIdle()
+    }
+
+    @Test fun aReaderAtTheNewestMessageSeesAllOfItAfterARotationToPortrait() {
+        show((10..40).map { said(it) })
+        newestWhollyShown()
+        turnTo(DpSize(380.dp, 880.dp))
+        newestWhollyShown()
+    }
+
+    /** The screen's width alone changing (the frame after the list's, on a device): bubbles narrow and grow taller. */
+    @Test fun aReaderAtTheNewestMessageSeesAllOfItWhenOnlyTheScreenWidthChanges() {
+        show((10..40).map { said(it) })
+        newestWhollyShown()
+        rule.runOnIdle { screenWidth = 300 }
+        rule.waitForIdle()
+        newestWhollyShown()
+    }
+
+    /** Split screen made narrower, the height unchanged. */
+    @Test fun aReaderAtTheNewestMessageSeesAllOfItWhenTheWindowNarrows() {
+        show((10..40).map { said(it) })
+        newestWhollyShown()
+        turnTo(DpSize(300.dp, 380.dp))
+        newestWhollyShown()
     }
 
     /** A reader part way up is left where they are: only a reader at the newest message is followed. */
     @Test fun aReaderPartWayUpIsNotMoved() {
         show((10..40).map { said(it) })
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
-        rule.runOnIdle { size = DpSize(380.dp, 880.dp) }
-        rule.waitForIdle()
+        turnTo(DpSize(380.dp, 880.dp))
         rule.onNodeWithText("Note 40.", substring = true).assertDoesNotExist()
     }
 }
