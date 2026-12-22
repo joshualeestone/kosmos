@@ -8,7 +8,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { heldBecause } = require('./kosmos-irreversible-hold');
+const { heldBecause, answer } = require('./kosmos-irreversible-hold');
 
 const PUSH = 'a push to a default branch';
 
@@ -61,6 +61,34 @@ test('Windows: any other leading / is inside Git\'s own folder and is not guesse
   assert.deepEqual(h.asked, [], 'git is never asked about a folder that cannot be known');
   // A push that names main is held whatever the folder, so the unknown folder only matters for a bare push.
   assert.equal(h.run('cd /tmp/repo && git push origin main', 'C:\\work'), PUSH);
+});
+
+test('Windows Git Bash: more folder shapes', () => {
+  const h = on('win32');
+  assert.equal(h.run('cd /c && git push', 'D:\\work'), PUSH);                       // a bare drive is its root
+  assert.equal(h.run('cd /C/Repo && git push', 'D:\\work'), PUSH);                  // an upper-case drive letter
+  assert.equal(h.run('cd /d/a && git -C sub push', 'C:\\x'), PUSH);                 // git -C relative to a drive folder
+  assert.equal(h.run('git -C ~/x push', 'D:\\work'), PUSH);                         // git -C under the home folder
+  assert.deepEqual(h.asked, ['C:\\', 'C:\\Repo', 'D:\\a\\sub', 'C:\\Users\\x/x']);
+});
+
+test('Windows: a drive-relative folder, or an unknowable starting folder, is not guessed at', () => {
+  const h = on('win32');
+  assert.equal(h.run('cd C: && git push', 'D:\\work'), null);      // C: is that drive's own current folder
+  assert.equal(h.run('cd C:repo && git push', 'D:\\work'), null);
+  assert.equal(h.run('git push', '/tmp'), null);                     // a Git Bash mount as the starting folder
+  assert.deepEqual(h.asked, []);
+});
+
+test('Windows PowerShell: a leading / is the root of the current drive, as Windows reads it', () => {
+  const asked = [];
+  const deps = { platform: 'win32', homedir: () => 'C:\\Users\\x', exec: (cmd, args) => { asked.push(args[1]); return 'main\n'; } };
+  const ask = (tool, command) => answer({ tool_name: tool, tool_input: { command }, cwd: 'C:\\work' }, deps);
+  assert.ok(ask('PowerShell', 'cd /Users/x/repo; git push'), 'PowerShell: held');
+  assert.ok(ask('PowerShell', 'git -C /c/repo push'), 'PowerShell: /c/repo is \\c\\repo on the current drive, used as written');
+  assert.ok(ask('Bash', 'cd /c/Users/x/repo && git push'), 'Bash through the same entry point: drive C');
+  assert.equal(ask('Bash', 'cd /Users/x/repo && git push'), null, 'Bash: /Users is a Git Bash mount, not guessed at');
+  assert.deepEqual(asked, ['C:\\Users\\x\\repo', '/c/repo', 'C:\\Users\\x\\repo']);
 });
 
 test('control: on a Mac the same folders are used as written', () => {

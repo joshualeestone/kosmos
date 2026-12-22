@@ -252,25 +252,31 @@ function packageHeld(p, args) {
 }
 
 /* A folder as the agent's shell writes it, made into one this process can hand to git, or null when it cannot be known.
-   On Windows the shell is Git Bash, where /c/Users/x is drive C and any other leading / lies inside Git's own install
-   folder. Node reads both onto the current drive (D:\c\Users\x), git then finds no checkout, and a push to main there
-   would go through unheld (kosmos#11627; found by Mona Lisa's reviewer on #11708). So /x/... is drive X, and any other
-   leading / is not guessed at. Everywhere else the folder is used as written. */
-function shellFolder(p, win) {
-  if (!win || !p.startsWith('/')) return p;
+   Only Windows needs this. There a drive-relative folder (C: or C:repo) means that drive's current folder, which only
+   the shell knows, so it is not guessed at. And under Git Bash (the Bash tool on Windows) /c/Users/x is drive C, while
+   Node would read it onto its own current drive (D:\c\Users\x); git then finds no checkout and a push to main there
+   would go through unheld (kosmos#11627; found by Mona Lisa's reviewer on #11708). So under Git Bash /x/... is drive X,
+   and any other leading / may be one of Git Bash's own mounts and is not guessed at. PowerShell reads a leading / as
+   the root of the current drive, which Node's Windows reading already does. */
+function shellFolder(p, win, gitBash) {
+  if (!win) return p;
+  if (/^[A-Za-z]:(?![\\/])/.test(p)) return null;
+  if (!gitBash || !p.startsWith('/')) return p;
   const m = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(p);
   return m ? m[1].toUpperCase() + ':' + (m[2] || '/') : null;
 }
 
 /** The listed act a command does, or null. cwd: the agent's folder (for a bare git push; a `cd <dir>` earlier in the
- * same line moves it). Never throws. */
+ * same line moves it). deps.shell: 'powershell' for the PowerShell tool, otherwise the command is read as Bash.
+ * Never throws. */
 function heldBecause(command, cwd, deps = {}) {
   const d = { exec: deps.exec || execFileSync };
   const win = (deps.platform || process.platform) === 'win32';
+  const gitBash = win && deps.shell !== 'powershell';
   const path = win ? require('node:path').win32 : require('node:path');
   const home = deps.homedir || require('node:os').homedir;
   try {
-    let here = cwd ? shellFolder(cwd, win) : null;   // no folder given: a bare push is not judged
+    let here = cwd ? shellFolder(cwd, win, gitBash) : null;   // no folder given: a bare push is not judged
     for (const piece of pieces(command)) {
       const w = words(piece);
       if (!w.length) continue;
@@ -281,15 +287,19 @@ function heldBecause(command, cwd, deps = {}) {
         const to = w.slice(1).find((a) => a === '-' || !a.startsWith('-'));   // cd -P dir: the folder is dir
         if (!to || to === '-' || to.includes('$')) here = to ? null : home();
         else {
-          const t = shellFolder(to.replace(/^~(?=$|\/)/, home()), win);
+          const t = shellFolder(to.replace(/^~(?=$|\/)/, home()), win, gitBash);
           if (t === null) here = null;
           else if (here !== null || path.isAbsolute(t) || t.startsWith('~')) here = path.resolve(here || '/', t);
         }
       } else if (p === 'git') {
         const g = gitVerb(w);
-        const gdir = g.dir ? shellFolder(g.dir.replace(/^~(?=$|\/)/, home()), win) : null;
-        const dir = !g.dir ? here : gdir === null ? null
-          : path.isAbsolute(gdir) ? gdir : (here === null || gdir.includes('$') ? null : path.resolve(here, gdir));
+        let dir = here;
+        if (g.dir) {
+          const gdir = shellFolder(g.dir.replace(/^~(?=$|\/)/, home()), win, gitBash);
+          if (gdir === null) dir = null;
+          else if (path.isAbsolute(gdir)) dir = gdir;
+          else dir = here === null || gdir.includes('$') ? null : path.resolve(here, gdir);
+        }
         if (g.verb === 'push' && pushIsHeld(g.rest, dir, d)) return 'a push to a default branch';
       } else if (p === 'gh') {
         const gp = positional(w.slice(1), ['-R', '--repo']);
@@ -314,7 +324,8 @@ function answer(input, deps) {
   if (!input || typeof input !== 'object' || !SHELL_TOOLS.has(input.tool_name)) return null;
   const command = input.tool_input && input.tool_input.command;
   if (typeof command !== 'string' || !command) return null;
-  const what = heldBecause(command, typeof input.cwd === 'string' ? input.cwd : null, deps);
+  const shell = input.tool_name === 'PowerShell' ? 'powershell' : 'bash';
+  const what = heldBecause(command, typeof input.cwd === 'string' ? input.cwd : null, { ...(deps || {}), shell });
   if (!what) return null;
   // kosmos#11627 slice 2: a grant the person made in Kosmos for exactly this command lets it through, once.
   // A throw in either step counts as no grant and nothing noted: a held command always ends in the refusal.
