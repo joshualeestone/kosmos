@@ -11,9 +11,13 @@
  *   G1 the agent working: the button shows in Talk's bar, before End
  *   G2 a press closes the microphone, reads the progress route once with a GET, posts nothing, and speaks its sentence
  *   G3 when the reading ends the microphone opens again (back to listening)
- *   G4 a refusal from the route speaks nothing and says so in the bar, then Talk listens again
+ *   G4 a refusal from the route reads no sentence of its own, says it could not find out, then Talk listens again
  *   G5 an answer that lands after End is not spoken
  *   G6 the agent stops working: the button goes at the next tick
+ *   G8 typing while the answer is on its way: after the reading the words stay typed, never counted down or sent (review 1)
+ *   G9 a card that comes during the ask: once answered, typed words are not sent, and the late answer is not read (review 1 BLOCKER)
+ *   G10 a failure is spoken too (the bar has no live region), then Talk listens again (review 1)
+ *   G11 a route that never answers: Talk gives up after 8 s, says so aloud, and listens again (review 1)
  *   G7 no page errors
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-howgoing-11727.js
@@ -133,8 +137,12 @@ const working = (page, on) => page.evaluate((w) => {
     await page.click('#d-hfprog');
     await page.waitForTimeout(150);
     s = await state(page);
-    chk(s.spoken.length === 0 && /Could not find out how April is doing/.test(s.line) && s.phase === 'listening' && s.listening,
-      'G4 a refusal speaks nothing, says so in the bar, and Talk listens again', JSON.stringify(s));
+    const g4 = s;
+    await page.evaluate(() => window.__endReading());
+    await page.waitForTimeout(100);
+    s = await state(page);
+    chk(!g4.spoken.includes(SENTENCE) && /Could not find out how April is doing/.test(g4.spoken.join(' ')) && /Could not find out how April is doing/.test(s.line) && s.phase === 'listening' && s.listening,
+      'G4 a refusal reads no sentence of its own, says it could not find out, and Talk listens again', JSON.stringify({ spoken: g4.spoken, line: s.line, phase: s.phase }));
 
     await page.evaluate((snt) => {
       window.__prog = { status: 200, body: { ok: true, sentence: snt } };
@@ -155,6 +163,82 @@ const working = (page, on) => page.evaluate((w) => {
     await working(page, false);
     s = await state(page);
     chk(on.shown && !s.shown, 'G6 the agent stops working: the button goes at the next tick', JSON.stringify({ before: on.shown, after: s.shown }));
+    await page.click('#d-hfend');
+
+    const clean = () => page.evaluate((snt) => {
+      window.__prog = { status: 200, body: { ok: true, sentence: snt } }; window.__spoken = []; window.__hold = null;
+      const b = document.getElementById('d-say'); b.value = '';
+    }, SENTENCE);
+    const type = (t) => page.evaluate((x) => { const b = document.getElementById('d-say'); b.value = x; b.dispatchEvent(new Event('input', { bubbles: true })); }, t);
+    const posts = () => page.evaluate(() => window.__calls.filter((x) => x.method !== 'GET' && /\/(thread|send|input|keys)/.test(x.url)).length);
+    const tick = (ms) => page.evaluate((m) => { const real = Date.now; const t0 = real(); Date.now = () => t0 + m; try { hfTick(); } finally { Date.now = real; } }, ms);
+
+    // G8: typing during the ask.
+    await clean();
+    await page.click('#d-hf');
+    await working(page, true);
+    await page.evaluate(() => { window.__hold = new Promise((r) => { window.__release = r; }); });
+    await page.click('#d-hfprog');
+    await type('my own words');
+    await page.evaluate(() => window.__release());
+    await page.waitForTimeout(150);
+    const g8read = await state(page);
+    await page.evaluate(() => window.__endReading());
+    await page.waitForTimeout(100);
+    await tick(9000);
+    s = await state(page);
+    const p8 = await posts();
+    chk(g8read.spoken.join(' ') === SENTENCE && s.phase === 'typing' && p8 === 0 && (await page.evaluate(() => document.getElementById('d-say').value)) === 'my own words',
+      'G8 typing during the ask stays typed after the reading: no countdown, no send', JSON.stringify({ phase: s.phase, posts: p8 }));
+    await page.click('#d-hfend');
+
+    // G9: a card during the ask, with typed words already in the box.
+    await clean();
+    await page.click('#d-hf');
+    await working(page, true);
+    await type('a typed draft');
+    await page.evaluate(() => { window.__hold = new Promise((r) => { window.__release = r; }); });
+    await page.click('#d-hfprog');
+    await page.evaluate(() => { DM_CHOICES = { session: 'april', request: 'r9', head: 'May I run the tests?' }; hfFollow(); });
+    const g9ask = await state(page);
+    await page.evaluate(() => window.__endReading());
+    await page.evaluate(() => { DM_CHOICES = null; hfFollow(); window.__release(); });
+    await page.waitForTimeout(150);
+    await tick(9000);
+    s = await state(page);
+    const p9 = await posts();
+    chk(g9ask.phase === 'ask' && p9 === 0 && s.phase === 'typing' && !s.spoken.includes(SENTENCE),
+      'G9 a card during the ask: typed words are not sent after it, and the late answer is not read', JSON.stringify({ ask: g9ask.phase, phase: s.phase, posts: p9, spoken: s.spoken }));
+    await page.click('#d-hfend');
+
+    // G10: a failure is spoken.
+    await clean();
+    await page.evaluate(() => { window.__prog = { status: 500, body: { ok: false, because: 'we could not read the agents just now' } }; });
+    await page.click('#d-hf');
+    await working(page, true);
+    await page.click('#d-hfprog');
+    await page.waitForTimeout(150);
+    const g10 = await state(page);
+    await page.evaluate(() => window.__endReading());
+    await page.waitForTimeout(100);
+    s = await state(page);
+    chk(/Could not find out how April is doing/.test(g10.spoken.join(' ')) && /Could not find out/.test(g10.line) && s.phase === 'listening' && s.listening,
+      'G10 a failure is spoken and shown, then Talk listens again', JSON.stringify({ spoken: g10.spoken, line: g10.line, after: s.phase }));
+    await page.click('#d-hfend');
+
+    // G11: a route that never answers.
+    await clean();
+    await page.evaluate(() => { window.__hold = new Promise(() => {}); });
+    await page.click('#d-hf');
+    await working(page, true);
+    await page.click('#d-hfprog');
+    await page.waitForTimeout(8400);
+    const g11 = await state(page);
+    await page.evaluate(() => window.__endReading());
+    await page.waitForTimeout(100);
+    s = await state(page);
+    chk(/Could not find out/.test(g11.spoken.join(' ')) && s.phase === 'listening' && s.listening,
+      'G11 a route that never answers: Talk gives up after 8 s, says so, and listens again', JSON.stringify({ spoken: g11.spoken, at8: g11.phase, after: s.phase }));
     await page.click('#d-hfend');
   } finally {
     await browser.close();

@@ -95003,6 +95003,8 @@ const TALK_VERDICT = Object.create(null);   // session -> { text, at, kind } of 
 const HF_QUIET_MS = 1500;
 const HF_COUNT = 2;
 const HF_QUIET_RESTARTS = 6;
+const HF_PROG_GIVEUP_MS = 8000;   // #11727: how long "How is it going?" waits for the Mac's answer
+const HF_PROG_NOTE_MS = 6000;   // #11727: how long a failed ask stays in the bar
 const HF = { phase: 'off', where: '', agent: '', startBox: '', heardAt: 0, read: new Set(), asked: new Set(), waitingOn: '',
   beforeAsk: 'listening', lastSent: '', timer: 0, quietEnds: 0, seq: 0, speaking: false, note: '', stopWait: 0, lastLeft: 0,
   micId: '', selfSend: false, micGoneAt: 0, typed: false, sentAt: 0, kept: false, verdictAt: 0, readWatch: 0, utts: [], manual: false, afterManual: '', selfWrite: false, sentStart: '', eatMicClick: 0, progNote: '', progNoteEnds: 0, progSeq: 0, progReading: false };
@@ -95094,7 +95096,7 @@ function hfPaint(left) {
   const bar = document.getElementById('d-hfbar');
   if (!bar) return;
   if (!hfOn() && HF.note && viewKey() !== HF.where) HF.note = '';   // review 5: an end note belongs to its conversation, once
-  const line = hfOn() ? ((HF.progNote && HF.phase !== 'progress' && HF.phase !== 'reading') ? HF.progNote : hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left, HF.kept, HF.progReading)) : (HF.note && viewKey() === HF.where ? HF.note : '');
+  const line = hfOn() ? ((HF.progNote && (['listening', 'waiting', 'typing'].includes(HF.phase) || (HF.phase === 'reading' && HF.progReading))) ? HF.progNote : hfBarLine(HF.phase, HF.agent, left === undefined ? HF.lastLeft : left, HF.kept, HF.progReading)) : (HF.note && viewKey() === HF.where ? HF.note : '');
   bar.hidden = !line;
   const t = document.getElementById('d-hfline');
   if (t) t.textContent = line;
@@ -95228,7 +95230,7 @@ function hfListen(rebase) {
 }
 function hfTick() {
   if (!hfOn()) return;
-  if (HF.progNote && Date.now() > HF.progNoteEnds) { HF.progNote = ''; hfPaint(); }
+  if (HF.progNote && Date.now() > HF.progNoteEnds && !(HF.phase === 'reading' && HF.progReading)) { HF.progNote = ''; hfPaint(); }
   const pb = document.getElementById('d-hfprog');   // #11727: the agent started or stopped working between draws
   if (pb && pb.hidden === hfProgressShown(HF.phase, hfAgentWorking(), HF.speaking)) hfPaint();
   if (!hfPlaceOk()) { hfEnd('Talk ended when this conversation was left'); return; }
@@ -95275,7 +95277,7 @@ function hfTyped() {
   }
   /* Review 5: typed while a card or a reading had the floor, or while waiting: remembered, so Talk comes back to
      "typing", never to a countdown over typed words. */
-  if (HF.phase === 'ask' || HF.phase === 'reading' || HF.phase === 'waiting') { HF.typed = true; return; }
+  if (HF.phase === 'ask' || HF.phase === 'reading' || HF.phase === 'waiting' || HF.phase === 'progress') { HF.typed = true; return; }   // #11727 review 1: and while asking how it is going
   if (HF.phase !== 'listening' && HF.phase !== 'counting' && HF.phase !== 'confirm' && HF.phase !== 'sending') return;
   clearTimeout(HF.stopWait); HF.stopWait = 0;   // review 3: a key during the stop abandons the send; the person sends it themselves
   HF.heardAt = 0;
@@ -95384,7 +95386,9 @@ function hfFollow(root) {
     if (HF.phase === 'reading' || HF.phase === 'sending') return;
     HF.asked.add(next.id); HF.waitingOn = next.id;
     hfRows(root).forEach((r) => HF.read.add(r.mid));   // review 2: the question's own row is not read again as a reply
-    HF.beforeAsk = HF.phase === 'counting' ? 'listening' : HF.phase;
+    /* #11727 review 1: a card during "How is it going?" goes back to the turn before the ask, never to a countdown
+       over typed words (the late answer is dropped: the phase is no longer `progress`). */
+    HF.beforeAsk = HF.phase === 'progress' ? HF.afterManual : HF.phase === 'counting' ? 'listening' : HF.phase;
     hfSpeak(next.text, 'ask');
   } else if (next.kind === 'read') {
     const box = hfBox();
@@ -95567,25 +95571,27 @@ function hfProgress() {
   const mine = ++HF.progSeq;
   const where = HF.where;
   hfSet('progress');
-  const back = (note) => {
-    if (note) { HF.progNote = note; HF.progNoteEnds = Date.now() + 6000; }
-    const was = HF.afterManual;
-    if (was === 'waiting' || was === 'typing') { hfSet(was); if (was === 'waiting') hfFollow(); return; }
-    HF.phase = 'listening'; hfFollow();
-    if (HF.phase === 'listening') hfResume(false);
-    hfPaint();
+  /* Review 1: one way back for an answer and for a failure: read aloud as a message read on request is (the mic stays
+     closed while it plays, and hfFinished returns to the turn it was on). A failure is spoken too, since the bar has no
+     live region and the person may not be looking. */
+  const say = (text, note) => {
+    if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where) return;   // Talk ended, a newer ask, or another conversation
+    if (note) { HF.progNote = text; HF.progNoteEnds = Date.now() + HF_PROG_NOTE_MS; }
+    HF.manual = true;
+    hfSpeak(text, 'reading', true);
   };
-  fetch('/api/agent/' + encodeURIComponent(name) + '/progress', { cache: 'no-store' })
+  const failed = () => say('Could not find out how ' + HF.agent + ' is doing just now.', true);
+  /* Review 1: a route that never answers must not leave Talk asking with the microphone closed. */
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const giveUp = setTimeout(() => { if (ac) ac.abort(); failed(); }, HF_PROG_GIVEUP_MS);
+  fetch('/api/agent/' + encodeURIComponent(name) + '/progress', ac ? { cache: 'no-store', signal: ac.signal } : { cache: 'no-store' })
     .then((res) => res.json().catch(() => null))
     .then((body) => {
-      /* Talk ended, another ask started, or the person left this conversation while it was on its way: say nothing. */
-      if (mine !== HF.progSeq || HF.phase !== 'progress' || HF.where !== where) return;
+      clearTimeout(giveUp);
       const said = hfProgressSentence(body);
-      if (!said) { back('Could not find out how ' + HF.agent + ' is doing just now.'); return; }
-      HF.manual = true;
-      hfSpeak(said, 'reading', true);
+      if (said) say(said, false); else failed();
     })
-    .catch(() => { if (mine === HF.progSeq && HF.phase === 'progress' && HF.where === where) back('Could not find out how ' + HF.agent + ' is doing just now.'); });
+    .catch(() => { clearTimeout(giveUp); failed(); });
 }
 function hfFocusBack(t) {
   if (!t || !t.hidden) return;
