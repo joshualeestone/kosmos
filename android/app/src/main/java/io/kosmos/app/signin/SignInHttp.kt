@@ -1,5 +1,13 @@
 package io.kosmos.app.signin
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -12,7 +20,9 @@ import java.net.URL
  *
  * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
  * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
- * unreachable line. Blocking: call it from Dispatchers.IO.
+ * unreachable line. Each call suspends and does its I/O on Dispatchers.IO; cancelling the caller disconnects the request
+ * at once (kosmos#11731), so a call whose screen is gone does not run on to its timeout, and it ends in the
+ * cancellation, never in an answer.
  *
  * Tested against a local server in SignInHttpTest (Robolectric supplies org.json).
  */
@@ -29,12 +39,12 @@ class SignInHttp(
      */
     data class Reply(val status: Int, val body: Map<String, Any?>?)
 
-    fun start(email: String): Reply = guarded {
+    suspend fun start(email: String): Reply = guarded {
         post(SignIn.startPath, SignIn.startBody(email = email, deviceID = keyOrFail().id, deviceName = deviceName))
     }
 
     /** [code] is the emailed code, or a company's pass; [terms] the version agreed for a first company sign-in. */
-    fun verify(email: String, code: String, terms: String? = null): Reply = guarded {
+    suspend fun verify(email: String, code: String, terms: String? = null): Reply = guarded {
         // Signing is the key's work too: a failure there is the key's, never "check your connection".
         val body = try {
             SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = keyOrFail(), terms = terms)
@@ -47,47 +57,50 @@ class SignInHttp(
     }
 
     /** POST /v1/setup-email: the setup steps for the computer, emailed to [email]. Nothing is created on the phone. */
-    fun setupEmail(email: String): Reply = guarded { post(setupEmailPath, mapOf("email" to email)) }
+    suspend fun setupEmail(email: String): Reply = guarded { post(setupEmailPath, mapOf("email" to email)) }
 
     /** POST /v1/signin/second: the second step's code for [challenge]. */
-    fun second(challenge: String, code: String): Reply = guarded { post(SignIn.secondPath, SignIn.secondBody(challenge, code)) }
+    suspend fun second(challenge: String, code: String): Reply = guarded { post(SignIn.secondPath, SignIn.secondBody(challenge, code)) }
 
     /**
      * POST /v1/second/enrol with the enrol-only [token]: an authenticator, or texts to [phone]. A text enrol waits
      * longer (SignIn.textSendTimeoutMs), since Kosmos+ answers only after its text provider has.
      */
-    fun enrol(token: String, phone: String? = null): Reply = guarded {
+    suspend fun enrol(token: String, phone: String? = null): Reply = guarded {
         val body = phone?.let { SignIn.enrolBody(it) } ?: SignIn.enrolBody()
         request("POST", SignIn.enrolPath, body, bearer = token, timeoutMs = if (phone != null) SignIn.textSendTimeoutMs else TIMEOUT_MS)
     }
 
     /** POST /v1/second/confirm with the enrol-only [token]: the new second step's first code. */
-    fun confirm(token: String, code: String): Reply = guarded {
+    suspend fun confirm(token: String, code: String): Reply = guarded {
         request("POST", SignIn.confirmPath, SignIn.confirmBody(code), bearer = token)
     }
 
     /** GET /v1/signin/review: only its status, which says whether App Review's password door is open (SignIn.reviewDoorOpen). */
-    fun reviewDoor(): Int = guarded { request("GET", SignIn.reviewPath, body = null, bearer = null) }.status
+    suspend fun reviewDoor(): Int = guarded { request("GET", SignIn.reviewPath, body = null, bearer = null) }.status
 
     /** POST /v1/signin/review: the review account's email and password. */
-    fun review(email: String, password: String): Reply = guarded {
+    suspend fun review(email: String, password: String): Reply = guarded {
         post(SignIn.reviewPath, SignIn.reviewBody(email = email, password = password, deviceName = deviceName))
     }
 
     /** GET /v1/account/me with the session token: the Allow the watch polls. */
-    fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }
+    suspend fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }
 
-    private fun post(path: String, body: Map<String, Any>): Reply = request("POST", path, body, bearer = null)
+    private suspend fun post(path: String, body: Map<String, Any>): Reply = request("POST", path, body, bearer = null)
 
-    // A key that cannot be made, or any I/O failure, is "no answer", never a crash on the sign-in screen.
-    private inline fun guarded(block: () -> Reply): Reply = try {
+    // A key that cannot be made, or any I/O failure, is "no answer", never a crash on the sign-in screen. A cancelled
+    // call is neither (kosmos#11731): the error its disconnect causes is not an answer, so the cancellation goes on up.
+    private suspend inline fun guarded(block: () -> Reply): Reply = try {
         block()
-    } catch (_: KeyFailed) {
-        Reply(KEY_NOT_KEPT, null)
-    } catch (_: java.net.SocketTimeoutException) {
-        Reply(TIMED_OUT, null)
-    } catch (_: Exception) {
-        Reply(-1, null)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        currentCoroutineContext().ensureActive()
+        when (e) {
+            is KeyFailed -> Reply(KEY_NOT_KEPT, null)
+            is java.net.SocketTimeoutException -> Reply(TIMED_OUT, null)
+            else -> Reply(-1, null)
+        }
     }
 
     /** This phone's key, or [KeyFailed]: a Keystore failure is its own answer (keyNotKept), not "unreachable". */
@@ -95,7 +108,9 @@ class SignInHttp(
 
     private fun keyOrFail(): SignIn.DeviceKey = try { key() } catch (_: Exception) { throw KeyFailed() }
 
-    private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?, timeoutMs: Int = TIMEOUT_MS): Reply {
+    private suspend fun request(
+        method: String, path: String, body: Map<String, Any>?, bearer: String?, timeoutMs: Int = TIMEOUT_MS,
+    ): Reply = withContext(Dispatchers.IO) {
         val bytes = body?.let { JSONObject(it).toString().toByteArray(Charsets.UTF_8) }
         val connection = (URL(origin.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -113,6 +128,12 @@ class SignInHttp(
                 setFixedLengthStreamingMode(bytes.size)
             }
         }
+        // kosmos#11731: HttpURLConnection blocks and ignores cancellation, so a watcher disconnects it when this call is
+        // cancelled; the blocked connect, write or read then fails at once instead of running on to its timeout.
+        // UNDISPATCHED, so the watcher is in place before anything is sent.
+        val stop = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { connection.disconnect() }
+        }
         try {
             // A connect that times out never sent anything, so it is "no answer" (-1), never TIMED_OUT, which says the
             // request went out and may have been acted on.
@@ -128,10 +149,10 @@ class SignInHttp(
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             // At most MAX_BODY bytes are read (round 8 review): a sign-in answer is a few hundred bytes, and a longer
             // one (a proxy's page, or worse) is no body rather than memory the app gives away.
-            val bytes = stream?.use { it.readNBytesCapped(MAX_BODY + 1) } ?: ByteArray(0)
-            if (bytes.size > MAX_BODY) return Reply(status, null)
-            return Reply(status, parse(bytes.toString(Charsets.UTF_8)))
+            val read = stream?.use { it.readNBytesCapped(MAX_BODY + 1) } ?: ByteArray(0)
+            if (read.size > MAX_BODY) Reply(status, null) else Reply(status, parse(read.toString(Charsets.UTF_8)))
         } finally {
+            stop.cancel()
             connection.disconnect()
         }
     }
