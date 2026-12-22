@@ -143,6 +143,10 @@ test('#11655: an address on a bracketed IP literal shows only its first letter, 
   assert.strictEqual(mask('jo@[IPV6:::1]'), 'j***@***');
   // Any short bracket of hex digits, colons and dots is taken, an IP or not: more is hidden, never less.
   assert.strictEqual(mask('jo@[dead]'), 'j***@***');
+  // An ordinary address just before one on a bracket keeps its mask: the bracket pass runs after the address pass.
+  assert.strictEqual(mask('pat@example.com/jo@[::1]'), 'p***@***/***@***');
+  assert.strictEqual(mask('pat@example.com?cc=jo@[1.2.3.4]'), 'p***@***?***@***');
+  assert.strictEqual(mask('pat@example.com, jo@[::1]'), 'p***@***, j***@***');
   // A URL's user:password on a bracketed host is still the URL pass's, so the scheme stays and the user goes.
   assert.strictEqual(mask('https://jo:pw@[::1]/x'), 'https://***:***@***/x');
   assert.strictEqual(mask('https://u:p@[IPv6:::1]/x'), 'https://***:***@***/x');
@@ -150,7 +154,8 @@ test('#11655: an address on a bracketed IP literal shows only its first letter, 
   // Controls: a bracket holding anything else, or a bracket with no address before it, is left as it was.
   assert.strictEqual(mask('jo@[fe80::1%25en0]'), 'jo@[fe80::1%25en0]', 'a known gap, in the comment\'s not-caught list');
   assert.strictEqual(mask('see @[1.2.3.4]'), 'see @[1.2.3.4]');
-  for (const s of ['mail jo@[1.2.3.4] now', 'jo@[::1]', 'jo@[IPv6:::1]', 'https://jo:pw@[::1]/x', 'https://u:p@[IPv6:::1]/x', 'jo@[1.2.3.4].corp.com']) assert.strictEqual(mask(mask(s)), mask(s), s);
+  for (const s of ['mail jo@[1.2.3.4] now', 'jo@[::1]', 'jo@[IPv6:::1]', 'https://jo:pw@[::1]/x', 'https://u:p@[IPv6:::1]/x', 'jo@[1.2.3.4].corp.com',
+    'JO@[FE80::1]', 'jo@[ipv6:::1]', 'jo@[IPV6:::1]', 'jo@[dead]', 'pat@example.com/jo@[::1]', 'pat@example.com?cc=jo@[1.2.3.4]']) assert.strictEqual(mask(mask(s)), mask(s), s);
 });
 
 test('#11643: text with no email and no dollar figure is left exactly as it was', () => {
