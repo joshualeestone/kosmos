@@ -6,7 +6,8 @@
 #   27.0  the Xcode the builds up to 93 were archived with: the control. It must show the opposite, a bottom tab bar with the
 #         tabs side by side (KOSMOS_DUO_EXPECT=bottom), so the strip check is shown to tell the two layouts apart
 # and once more on an ordinary iPhone simulator, built with 27.2 and held sideways (KOSMOS_DUO_EXPECT=phone): its bar must
-# keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip.
+# keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip. It is its own job,
+# at the cost of a second 27.2 build, so a phone failure is its own red line and its own shots, apart from the Duo's.
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
@@ -103,7 +104,7 @@ jobs:
           xcrun simctl list -j runtimes | python3 -c 'import json,sys; [print("runtime:", x.get("identifier"), x.get("version"), x.get("buildversion"), "available" if x.get("isAvailable") else "unavailable") for x in json.load(sys.stdin)["runtimes"]]'
           # The phone arm takes an ordinary iPhone of the same runtime: the newest Pro if there is one, else the
           # newest plain model (only names of the form "iPhone <n>" or "iPhone <n> Pro").
-          pick="$(xcrun simctl list -j devices available | ARM="$ARM" python3 -c '
+          pick="$(xcrun simctl list -j devices available | python3 -c '
           import json, os, re, sys
           ds = [(rt, d["name"], d["udid"]) for rt, l in json.load(sys.stdin)["devices"].items() for d in l if ".iOS-27-2" in rt]
           if os.environ["ARM"] == "phone":
