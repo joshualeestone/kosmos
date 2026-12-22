@@ -91,7 +91,7 @@ internal fun rememberTalk(
             else if (now.value.thread == null) talk.refuse("Talk starts once the conversation has loaded.")
             // What the phone cannot do, before asking for the microphone (review 3). A voice that failed is tried again
             // first, so one installed since is found (review 7).
-            else if (talk.prepare().let { talk.cannot() } != null) talk.refuse(talk.cannot()!!)
+            else if (talk.prepare().let { talk.cannot() }?.also { talk.refuse(it) } != null) Unit
             else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) begin(true, agent)
             else { pendingAgent = agent; ask.launch(Manifest.permission.RECORD_AUDIO) }
         }

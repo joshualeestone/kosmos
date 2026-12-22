@@ -228,12 +228,13 @@ class TalkMode(private val context: Context) {
             if (!Talk.answered(id, fresh)) return
             waitingOn = null
             stopVoice()
+            if (typedPause && box().isBlank()) typedPause = false   // typed and already sent by hand (review 8)
             when (beforeAsk) {
                 Talk.Phase.Waiting, Talk.Phase.Reading -> phase = Talk.Phase.Waiting
                 Talk.Phase.NotSent -> phase = Talk.Phase.NotSent
                 else -> when {
                     // Typed while the question was read or waited: typed words never go by themselves (review 2).
-                    box() != wrote && box() != startBox -> { typedPause = true; phase = Talk.Phase.Waiting }
+                    typedNow(box()) -> { typedPause = true; phase = Talk.Phase.Waiting }
                     else -> { phase = Talk.Phase.Listening; listen(rebase = false, afterAnswer = true); if (Talk.added(box(), startBox)) heardAtMs = now() }
                 }
             }
@@ -420,6 +421,7 @@ class TalkMode(private val context: Context) {
         if (phase == Talk.Phase.Reading) {
             // Anything that arrived during the reading first; only with nothing to say, the person's turn.
             phase = Talk.Phase.Waiting
+            if (typedPause && box().isBlank()) typedPause = false   // typed and already sent by hand: nothing left typed (review 8)
             if (typedPause) return   // typed during the reading: wait for the person, microphone closed
             rowsChanged(rows)
             if (phase == Talk.Phase.Waiting) listen()
