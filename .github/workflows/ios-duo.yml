@@ -5,6 +5,8 @@
 #         sideways is not checked: the hosted simulator does not rotate)
 #   27.0  the Xcode the builds up to 93 were archived with: the control. It must show the opposite, a bottom tab bar with the
 #         tabs side by side (KOSMOS_DUO_EXPECT=bottom), so the strip check is shown to tell the two layouts apart
+# and once more on an ordinary iPhone simulator, built with 27.2 and held sideways (KOSMOS_DUO_EXPECT=phone): its bar must
+# keep the heading and the trailing sort and +, since a phone in landscape once read as the Duo's strip.
 # ADVISORY like ios.yml: nothing here blocks a merge. Sample data only: no account, no real messages, no secret.
 name: ios-duo
 
@@ -45,7 +47,7 @@ env:
 
 jobs:
   duo:
-    name: Duo simulator (app built with Xcode ${{ matrix.xcode }})
+    name: ${{ matrix.arm == 'phone' && 'iPhone held sideways (app built with Xcode 27.2)' || format('Duo simulator (app built with Xcode {0})', matrix.xcode) }}
     if: >-
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -56,7 +58,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        xcode: ["27.0", "27.2"]
+        include:
+          - { xcode: "27.0", arm: duo }
+          - { xcode: "27.2", arm: duo }
+          - { xcode: "27.2", arm: phone }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,9 +87,10 @@ jobs:
           [ -n "$app" ] || { echo "::error::no Kosmos.app was built"; exit 1; }
           echo "the app's SDK: $(plutil -extract DTSDKName raw "$app/Info.plist")"
 
-      - name: DuoTabsUITests on the iPhone Duo simulator
+      - name: DuoTabsUITests on the ${{ matrix.arm == 'phone' && 'iPhone' || 'iPhone Duo' }} simulator
         env:
           XCODE: ${{ matrix.xcode }}
+          ARM: ${{ matrix.arm }}
         run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.2.app
@@ -93,35 +99,43 @@ jobs:
           # a stray hyphen into a runtime's name). Every runtime and Duo is printed, so a refusal says what was there.
           # Its pose is the image's default (unfolded: a 466-point window under 27.2); this job does not set it.
           xcrun simctl list -j runtimes | python3 -c 'import json,sys; [print("runtime:", x.get("identifier"), x.get("version"), x.get("buildversion"), "available" if x.get("isAvailable") else "unavailable") for x in json.load(sys.stdin)["runtimes"]]'
-          pick="$(xcrun simctl list -j devices available | python3 -c '
-          import json, sys
-          duos = [(rt, d["udid"]) for rt, ds in json.load(sys.stdin)["devices"].items() for d in ds if d.get("name") == "iPhone Duo"]
-          for rt, u in duos: print("duo:", rt, u, file=sys.stderr)
-          want = sorted(x for x in duos if ".iOS-27-2" in x[0])
-          if want: print("picked:", *want[-1], file=sys.stderr)
-          print(want[-1][1] if want else "")
+          # The phone arm takes an ordinary iPhone of the same runtime: a Pro if there is one (no Max, Plus, Air, SE or Duo).
+          pick="$(xcrun simctl list -j devices available | ARM="$ARM" python3 -c '
+          import json, os, re, sys
+          ds = [(rt, d["name"], d["udid"]) for rt, l in json.load(sys.stdin)["devices"].items() for d in l if ".iOS-27-2" in rt]
+          if os.environ["ARM"] == "phone":
+              ok = [x for x in ds if x[1].startswith("iPhone ") and not re.search(r"Duo|Max|Plus|Air|SE|\d+e\b", x[1])]
+              ok.sort(key=lambda x: ("Pro" not in x[1], x[1]))
+          else:
+              ok = sorted((x for x in ds if x[1] == "iPhone Duo"), reverse=True)
+          for x in ds: print("device:", *x, file=sys.stderr)
+          if ok: print("picked:", *ok[0], file=sys.stderr)
+          print(ok[0][2] if ok else "")
           ')"
-          [ -n "$pick" ] || { echo "::error::no iPhone Duo simulator on iOS 27.2 on this image"; exit 1; }
+          [ -n "$pick" ] || { echo "::error::no $ARM simulator on iOS 27.2 on this image"; exit 1; }
           udid="$pick"
           xcrun simctl boot "$udid" || true   # already booted is not a failure; bootstatus below decides
           xcrun simctl bootstatus "$udid" -b > /dev/null || { echo "::error::the iPhone Duo simulator did not finish booting"; exit 1; }
           run="$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 1 -name '*.xctestrun' -print -quit)"
           [ -n "$run" ] || { echo "::error::no .xctestrun was built"; exit 1; }
           expect=side; [ "$XCODE" != "27.0" ] || expect=bottom
+          only=KosmosUITests/DuoTabsUITests; want=2
+          if [ "$ARM" = phone ]; then expect=phone; only=KosmosUITests/DuoTabsUITests/testPhoneSidewaysKeepsTheBar; want=1; fi
           rc=0   # bash -e: a failing test run must reach the summary below, not end the step here
-          TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="xcode$XCODE" \
+          TEST_RUNNER_KOSMOS_UI_DUO=1 TEST_RUNNER_KOSMOS_DUO_EXPECT="$expect" TEST_RUNNER_KOSMOS_DUO_ARM="$ARM-xcode$XCODE" \
             xcodebuild test-without-building -xctestrun "$run" -destination "id=$udid" \
-            -only-testing:KosmosUITests/DuoTabsUITests -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?
+            -only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" > "$RUNNER_TEMP/duo.log" 2>&1 || rc=$?
           grep -E 'UI-NOTE|Test Case .*(passed|failed|skipped)|error:' "$RUNNER_TEMP/duo.log" || true
-          # Both tests must have run (a skip or a filter that matched nothing would also exit 0).
+          # Every test must have run (a skip or a filter that matched nothing would also exit 0).
           n="$(grep -c -E "Test Case .*DuoTabsUITests.* passed" "$RUNNER_TEMP/duo.log" || true)"
-          echo "passed: $n of 2"
+          echo "passed: $n of $want"
           # Each arm must have asserted, not only recorded: these lines are printed only under its KOSMOS_DUO_EXPECT.
           asserted=yes; mark="the list's rows end at"; [ "$expect" = side ] || mark="bottom bar checked"
+          [ "$expect" != phone ] || mark="UI-NOTE duo phone sideways: Add agent at"
           if ! grep -q "$mark" "$RUNNER_TEMP/duo.log"; then
             echo "::error::the $XCODE arm passed without asserting (KOSMOS_DUO_EXPECT=$expect did not reach the test)"; asserted=no
           fi
-          [ "$rc" -eq 0 ] && [ "$n" -eq 2 ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
+          [ "$rc" -eq 0 ] && [ "$n" -eq "$want" ] && [ "$asserted" = yes ] || { tail -60 "$RUNNER_TEMP/duo.log"; exit 1; }
 
       - name: Keep the design shots
         if: always()
@@ -133,7 +147,7 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: design-shots-duo-xcode${{ matrix.xcode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: design-shots-${{ matrix.arm }}-xcode${{ matrix.xcode }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/design-shots
           if-no-files-found: ignore
           retention-days: 14

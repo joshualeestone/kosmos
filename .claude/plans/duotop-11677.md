@@ -66,3 +66,19 @@ on the lists. Sideways: the hosted simulator does not rotate.
 - Not changed: the first frame. tabStrip is known only after a layout, so on the Duo the first frame may lay the buttons
   out the old way and the next one moves them. Not measured (the test waits before it looks); a seed before layout
   would need the window, which is not known yet either.
+
+## A phone held sideways, as a CI arm (Splinter 12-22 14:48)
+
+ios-duo.yml runs a third arm: the app built with Xcode 27.2 on an ordinary iPhone simulator (a Pro if the image has one),
+held sideways, running only testPhoneSidewaysKeepsTheBar. It asserts the window really turned (wider than tall, so the
+arm fails if the simulator does not rotate), the strip layout is absent (its capsule carries the identifier
+kosmos-bar-strip), the Agents heading is there, and Add agent is at the bar's trailing end. Its mutation (the regular-height
+check removed) runs once on a throwaway branch and must fail.
+
+## Review round 2 (sonnet)
+
+- The capsule is at least 44 high, not exactly 44, so a larger type size grows it.
+- Plain glass, not interactive glass, around the buttons: its own touch response could compete with theirs.
+- The test waits up to 5 s for each button to settle in the bar before it asserts, and opens Tasks too when its tab shows.
+- Not changed: an empty capsule when Tasks has neither a picker nor a new-task button. The screen always passes newTask
+  (TasksView.swift:48), so that happens only in a preview.
