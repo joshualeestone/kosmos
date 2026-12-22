@@ -65,3 +65,6 @@ ended "; this one was N".
 That nothing outside these files parses a list row's words in group-first order. Searched: every reader of
 `moreLabels`, the row format in both CLIs (one copy, engine/tasklist.js), and the tests that pin a row. A script
 outside the repo that relied on group-first would see the change; the card asks for exactly that change.
+- Every word on a row is sorted, the list's own word included. A one-state list still prints its own word first only
+  because the board never sends a label that ranks before it (open is never beside built or held); that is not
+  guarded, so the code comment no longer claims it (review round 2).
