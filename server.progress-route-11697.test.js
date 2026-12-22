@@ -26,6 +26,9 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const { start, server } = require('./server');
 const fleet = require('./test-support/fleet');
 const chatEngine = require('./engine/chat');
+const sendertoken = require('./engine/sendertoken');
+const messagesEngine = require('./engine/messages');
+const store = require('./engine/store');
 const POST_STATUS = 404;   // no route answers a POST here, so it gets the board's not-found
 
 test.before(async () => { await start(0); });
@@ -43,12 +46,17 @@ async function ask(name, headers) {
 function board(t) {
   const b = fleet.install([
     fleet.agent('mara', { state: 'working', screen: 'Reading the lease\n✻ Reticulating… (3m 10s · ↓ 1.2k tokens)\n' }),
+    fleet.agent('leo', { state: 'idle' }),
     fleet.stranger('zed', { state: 'idle' }),
   ]);
   const sends = [];
-  chatEngine.setRunner((args) => { sends.push(args); return { ran: true, spawnFailed: false, status: 0, out: '', err: '' }; });
+  chatEngine.setRunner((args) => {
+    sends.push(args);
+    if (args[0] === 'display-message') return { ran: true, spawnFailed: false, status: 0, out: '2.1.212\t\t0\n', err: '' };
+    return { ran: true, spawnFailed: false, status: 0, out: '', err: '' };
+  });
   chatEngine.setDryRun(false);
-  t.after(() => { chatEngine.setRunner(null); chatEngine.setDryRun(true); b.restore(); });
+  t.after(() => { messagesEngine.resetForTests(); chatEngine.setRunner(null); chatEngine.setDryRun(true); b.restore(); });
   return sends;
 }
 
@@ -60,6 +68,13 @@ test('a working agent: one sentence from its card, and nothing sent to it', asyn
   assert.equal(r.json.state, 'working');
   assert.equal(r.json.sentence, 'mara is working, 3 minutes into its current turn.');
   assert.deepEqual(sends, [], 'asking how it is going reached the chat runner, which types into an agent\u2019s session');
+  // The control: the same runner DOES record a real message to mara, so the empty list above can fail.
+  const msg = await fetch(`http://127.0.0.1:${server.address().port}/api/msg`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-kosmos-agent-token': sendertoken.mint('leo').token },
+    body: JSON.stringify({ to: 'mara', text: 'control', from_pane: '' }),
+  });
+  await msg.json();
+  assert.ok(sends.length > 0, 'the control: a real message reached the recording runner');
 });
 
 test('an unknown name and a stranger\u2019s session both answer 404', async (t) => {
@@ -96,4 +111,42 @@ test('only GET: a POST is not this route', async (t) => {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/mara/progress`, { method: 'POST' });
   await res.text();
   assert.equal(res.status, POST_STATUS);
+});
+
+test('an agent token is refused: how an agent is doing is for the person', async (t) => {
+  board(t);
+  const r = await ask('mara', { 'x-kosmos-agent-token': sendertoken.mint('leo').token });
+  assert.equal(r.status, 403);
+  assert.equal(r.json.ok, false);
+  assert.equal((await ask('mara')).status, 200, 'the control: the person\u2019s own read');
+});
+
+test('a name that cannot be read answers 400, and HEAD is answered like GET', async (t) => {
+  board(t);
+  const bad = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/%E0%A4%A/progress`);
+  await bad.text();
+  assert.equal(bad.status, 400);
+  const head = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/mara/progress`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+});
+
+test('one of our agents with no pane: Kosmos says it cannot see it running, not that it does not exist', async (t) => {
+  board(t);
+  assert.equal((await ask('nora')).status, 404, 'the control: unknown before its profile exists');
+  fs.mkdirSync(store.PROFILES, { recursive: true });
+  const profile = path.join(store.PROFILES, 'nora.json');
+  fs.writeFileSync(profile, JSON.stringify({}));
+  t.after(() => { try { fs.rmSync(profile, { force: true }); } catch { /* best effort */ } });
+  const r = await ask('nora');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.state, null);
+  assert.equal(r.json.sentence, 'Kosmos cannot see nora running right now.');
+});
+
+test('tmux not answering: 500, never a confident 404 about an agent that may well exist', async (t) => {
+  const dead = fleet.refuses();
+  t.after(() => dead.restore());
+  const r = await ask('mara');
+  assert.equal(r.status, 500);
+  assert.equal(r.json.ok, false);
 });

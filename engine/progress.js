@@ -17,8 +17,8 @@
  *   - `deliveryStall`: messages that have not reached it for half an hour are said after the state.
  * Not said: `crashLoop` ("Keeps stopping"), which GET /api/status adds and the snapshot card does not carry.
  * The spinner line's verb is never spoken: Claude Code picks it at random ("Reticulating"), so it says nothing true.
- * A Windows card (`reachedByChannel`) says its state only: its working evidence is read another way and was not
- * checked for this sentence.
+ * A Windows card (`reachedByChannel`) gets no working or idle detail, only its state and the stall note: its working
+ * evidence is read another way and was not checked for this sentence.
  *
  * Pure: sentenceFor(card, { now }) never throws and returns a string for any input.
  */
@@ -39,12 +39,13 @@ const TOOL_WORDS = {
   Task: 'a helper agent',
 };
 
-/* A tool as a noun phrase that reads after "running": a known tool by its plain meaning, any other by its own name. */
+/* A tool as a noun phrase that reads after "running": a known tool by its plain meaning, an MCP tool by its own last
+   part, and any other as "a tool" (an internal id such as TodoWrite means nothing said aloud). */
 function toolWords(name) {
   if (typeof name !== 'string' || !name) return 'a tool';
   if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, name)) return TOOL_WORDS[name];
-  const own = toolName(name);
-  return own === 'a tool' ? own : 'the ' + own + ' tool';
+  if (!/^mcp__[^_].*__[^_]/.test(name)) return 'a tool';
+  return 'the ' + toolName(name) + ' tool';
 }
 
 /* A length of time as it is said aloud: "less than a minute", "1 minute", "12 minutes", "2 hours", "1 hour 5 minutes". */
@@ -80,7 +81,7 @@ function reportedTool(because) {
 function cleanName(card) {
   const n = card && typeof card.name === 'string' && card.name.trim() ? card.name.trim()
     : card && typeof card.sessionName === 'string' && card.sessionName.trim() ? card.sessionName.trim() : '';
-  return n || 'This agent';
+  return n || 'this agent';
 }
 
 function workingSentence(who, card, now) {
@@ -117,7 +118,11 @@ function idleSentence(who, card, now) {
 
 /* A blocked card: Claude Code's own limit or sign-in report, a refused conversation, or what BLOCKED means. */
 function blockedSentence(who, card) {
-  if (card.limitReported === true) return who + ' is out of usage and is waiting for its limit to reset.';
+  if (card.limitReported === true) {
+    // The report stands until its next turn; a screen back at its prompt is the limit over (chat.limitReleased).
+    return card.screenState === 'idle' ? who + '\u2019s usage limit has reset, and it is ready for a message.'
+      : who + ' is out of usage and is waiting for its limit to reset.';
+  }
   if (card.conversationRefused === true) return who + ' cannot carry on this conversation; its page can start a new one.';
   if (/^it is waiting on provider api \(authentication_failed\)(?:,|$)/.test(String(card.because || ''))) return who + '\u2019s sign-in is not working, so it cannot carry on.';
   return who + ' is held up, waiting on something other than you.';
@@ -158,30 +163,59 @@ function sentenceFor(card, o = {}) {
     const who = cleanName(card);
     const stalled = card.deliveryStall && typeof card.deliveryStall === 'object'
       ? ' Messages to it have not been getting through for a while.' : '';
-    return stateSentence(who, card, now) + stalled;
+    const s = stateSentence(who, card, now) + stalled;
+    return s.startsWith('this agent') ? 'T' + s.slice(1) : s;   // only the fallback; a name keeps its own spelling
   } catch { return 'Kosmos cannot tell what this agent is doing right now.'; }
 }
 
 /**
  * The card for a name from the URL, or null: one of our own agents (isNamedOurs; a stranger's session that shares a
  * name is not the agent), matched by its board name (sessionName) exactly, else by sessionName or display name with
- * case ignored, and never one in `gone` (removed agents the board hides). When a step matches more than one card it
- * answers null. Never throws.
+ * case ignored, and never one in `gone` (removed agents the board hides). cardsFor answers every card the first
+ * matching step found (so a caller can tell none from two); cardFor answers the card only when there is exactly one.
+ * Never throws.
  */
-function cardFor(agents, name, gone) {
+function cardsFor(agents, name, gone) {
   try {
-    if (typeof name !== 'string' || !name) return null;
+    if (typeof name !== 'string' || !name) return [];
     const hidden = gone instanceof Set ? gone : new Set();
     const ours = (Array.isArray(agents) ? agents : []).filter((a) => a && a.isNamedOurs === true
       && typeof a.sessionName === 'string' && !hidden.has(a.sessionName));
-    const one = (list) => (list.length === 1 ? list[0] : null);   // two matches: refuse rather than describe the wrong agent
     const exact = ours.filter((a) => a.sessionName === name);
-    if (exact.length) return one(exact);
+    if (exact.length) return exact;
     const low = name.toLowerCase();
     const bySession = ours.filter((a) => a.sessionName.toLowerCase() === low);
-    if (bySession.length) return one(bySession);
-    return one(ours.filter((a) => typeof a.name === 'string' && a.name.toLowerCase() === low));
+    if (bySession.length) return bySession;
+    return ours.filter((a) => typeof a.name === 'string' && a.name.toLowerCase() === low);
+  } catch { return []; }
+}
+function cardFor(agents, name, gone) {
+  const found = cardsFor(agents, name, gone);
+  return found.length === 1 ? found[0] : null;   // two matches: refuse rather than describe the wrong agent
+}
+
+/**
+ * For a name with no card: one of our agents the board knows (register.survey) and has not removed, matched exactly
+ * or with case ignored, as { name, shownAs }, else null. Such an agent has no pane the board can read, so the route says
+ * only that Kosmos cannot see it running (GET /api/status also checks whether its job runs elsewhere; this does not).
+ * Never throws.
+ */
+function knownWithoutCard(survey, name) {
+  try {
+    if (!survey || survey.ok !== true || !Array.isArray(survey.agents) || typeof name !== 'string' || !name) return null;
+    const live = survey.agents.filter((x) => x && typeof x.name === 'string' && x.removed !== true);
+    const exact = live.filter((x) => x.name === name);
+    const low = name.toLowerCase();
+    const found = exact.length ? exact : live.filter((x) => x.name.toLowerCase() === low);
+    if (found.length !== 1) return null;
+    const x = found[0];
+    return { name: x.name, shownAs: typeof x.shownAs === 'string' && x.shownAs ? x.shownAs : x.name };
   } catch { return null; }
 }
 
-module.exports = { sentenceFor, cardFor, spokenDuration, turnMsOf, toolWords, reportedTool };
+/* The sentence for a known agent with no card. */
+function notSeenSentence(who) {
+  return 'Kosmos cannot see ' + who + ' running right now.';
+}
+
+module.exports = { sentenceFor, cardFor, cardsFor, knownWithoutCard, notSeenSentence, spokenDuration, turnMsOf, toolWords, reportedTool };

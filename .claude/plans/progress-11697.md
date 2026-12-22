@@ -9,12 +9,15 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
   agent's card by board name (exact, then case ignored), never a stranger's session and never a removed agent.
 - `GET /api/agent/:name/progress` in server.js: cross-site refused (403), unreadable name 400, unknown 404, else
   `{ ok, name, state, sentence }`. Reads `snapshotUnheld()` (does not hold the board's thread). Sends nothing to the agent.
+- One of our agents with no card (stopped, or running where this board cannot see; register.survey knows it and it is
+  not removed): 200 with state null and "Kosmos cannot see <name> running right now", never a 404 about an agent that
+  exists. Two cards for one name: 404. tmux not answering: 500.
 
 ## Not in this card
 - Polling. Each request takes a whole `snapshotUnheld()` (every pane captured) to describe one agent. A button press is
   fine; a client that polls it would cost what `/api/status` polling costs, so step 2 must ask only on a press.
 - The "How is it going?" button in the Talk bar (Mac after #11679, iPhone, Android): step 2.
-- Agent tokens: the route is not in AGENT_TOKEN_ROUTES; it is the person's read.
+- Agent tokens: refused with 403 (as the receipts route does), on any board, enforcing or not. It is the person's read.
 
 ## Decisions
 - The spinner verb is never spoken (Claude Code picks it at random); only its timer is used. A reported working card
@@ -23,6 +26,10 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
 - A blocked card says it waits on something other than the person (what BLOCKED means), or out of usage when it is
   Claude Code's own limit report (`limitReported`).
 - Two cards answering one name: 404, never a guess.
+- A limit report whose screen is back at its prompt (screenState idle) says the limit has reset.
+- Deferred: the Claude sign-in block is matched on its `because` alone; the card carries no `by` for a blocked state,
+  so an agent that reported exactly "provider api (authentication_failed)" itself would also hear the sign-in sentence.
+  Improbable, and the sentence is a prompt to check the sign-in, not an action.
 - A reported tool is said only when it is a tool name Kosmos knows or an MCP tool; an agent's own report words
   ("running tests") name no tool.
 - A limit or sign-in read off the screen (stateConfidence scraped) is said as "it looks like", as the page says it.
