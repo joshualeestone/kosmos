@@ -107,9 +107,11 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           chk(ns.why.spare8, at + ' (row pinned to 440 px): the short name has 8 px to spare', JSON.stringify(ns.why));
           // A real click at the magnifier (hit-tested, so nothing may sit over it) opens the field; a second click there, with
           // the field open and empty, keeps it open. op0.w <= 40 is also what shows the search is at its floor, so the 8 px
-          // check above is the row's margin, not the search's spare room.
+          // check above is not the search's spare room (it can still come from the crumb lead, which is near its floor here).
           const mag = () => page.evaluate(() => { const i = document.querySelector('#d-talk-search-wrap .tsearch-i').getBoundingClientRect(); return { x: i.left + i.width / 2, y: i.top + i.height / 2 }; });
           const ow = () => page.evaluate(() => ({ w: Math.round(document.getElementById('d-talk-search-wrap').getBoundingClientRect().width), focused: !!(document.activeElement && document.activeElement.id === 'd-talk-search'), ph: getComputedStyle(document.getElementById('d-talk-search'), '::placeholder').color }));
+          // The touch floor (44 px) has room to spare, so the magnifier must be centred in it: read with the pill held there.
+          const mag44 = await page.evaluate(() => { const wr = document.getElementById('d-talk-search-wrap'); const m0 = wr.style.minWidth, f0 = wr.style.flexBasis; wr.style.minWidth = '44px'; wr.style.flexBasis = '44px'; const w = wr.getBoundingClientRect(), i = wr.querySelector('.tsearch-i').getBoundingClientRect(); const out = { w: Math.round(w.width), off: Math.round(Math.abs((i.left + i.right) / 2 - (w.left + w.right) / 2)) }; wr.style.minWidth = m0; wr.style.flexBasis = f0; return out; });
           const op0 = await ow();
           let p = await mag(); await page.mouse.click(p.x, p.y);
           const op1 = await ow();
@@ -126,6 +128,7 @@ const MEDIUM = 'Ice Cream Kitty, Releases';
           chk(op0.w <= 40 && !op0.focused && op1.focused && op1.w >= 128 && op2.focused && op2.w >= 128 && op3.w <= 40, at + ' (row pinned to 440 px): the search is the magnifier alone, a click on it opens the field wide enough to type in, and a second click keeps it open', JSON.stringify({ op0, op1, op2, op3 }));
           chk(!op4.focused && op4.w >= 128 && op5.w <= 40, at + ' (row pinned to 440 px): a typed search keeps the pill open after the field loses focus, and clearing it closes the pill', JSON.stringify({ op4, op5 }));
           const clear = (c) => /^rgba\(.*,\s*0\)$|transparent/.test(c);
+          chk(mag44.w === 44 && mag44.off <= 2, at + ' (row pinned to 440 px): at the touch floor (44 px) the magnifier sits centred in its pill', JSON.stringify(mag44));
           chk(clear(op0.ph) && !clear(op1.ph), at + ' (row pinned to 440 px): the magnifier alone shows no cut-off placeholder, and the open field shows it', JSON.stringify({ narrow: op0.ph, open: op1.ph }));
           const nl = await measure(LONG);
           chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));

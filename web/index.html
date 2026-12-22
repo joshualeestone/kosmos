@@ -12701,15 +12701,16 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 @media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem), (max-width: 40rem) and (hover: hover) and (pointer: fine) {
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; }
   /* kosmos#11485 (Baron 12-21, option a): the mute bell joined this row, so the search gives more before the title loses
-     a letter: its floor is the magnifier and the pill's padding (34 px; 44 px for a finger). Narrower than 5.5rem its
-     placeholder is hidden rather than cut mid-word. A click on the pill opens the field (talkSearchOpen); while the field
+     a letter: its floor is the magnifier and the pill's padding (34 px; 44 px for a finger). Narrower than 5.75rem its
+     placeholder is hidden rather than cut mid-word (the query reads the content box, 20 px of padding and border less,
+     and leaves room for "Search" at a touch screen's 16 px), and the magnifier is centred. A click on the pill opens the field (talkSearchOpen); while the field
      has focus or holds a search it keeps 8rem, so what is typed and a filter in force stay readable. The containment
      (for the placeholder query) and the clipping apply at every width this block reaches; the pill's basis is a length,
      so its size does not come from its content. */
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 34px; cursor: text; overflow: hidden; container-type: inline-size; }
   @media (pointer: coarse) { #d-talk-box .d-talk-caprow #d-talk-search-wrap { min-width: 2.75rem; } }
   #d-talk-box .d-talk-caprow #d-talk-search-wrap:is(:focus-within, :has(#d-talk-search:not(:placeholder-shown))) { min-width: 8rem; }
-  @container (width < 4.25rem) { #d-talk-box .d-talk-caprow #d-talk-search::placeholder { color: transparent; } }
+  @container (width < 4.5rem) { #d-talk-box .d-talk-caprow #d-talk-search::placeholder { color: transparent; } #d-talk-box .d-talk-caprow #d-talk-search-wrap .tsearch-i { margin-inline: auto; } #d-talk-box .d-talk-caprow #d-talk-search { flex: 0 0 0; margin-left: -6px; } }
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }
