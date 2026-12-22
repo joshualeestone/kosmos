@@ -53,6 +53,16 @@ class ProbeInPlaceTest {
                 box = box.value, onPost = {}, onOpenBoard = {})
         }
         box.value = io.kosmos.app.board.RoomsPoller.Box(line = "Not posted. No.")
-        rule.onNodeWithText("Not posted. No.").assertIsDisplayed()
+        try { rule.onNodeWithText("Not posted. No.").assertIsDisplayed() } catch (e: Throwable) {
+            println("probe11726 FAILED " + e.javaClass.simpleName + " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges() +
+                " recomposers=" + androidx.compose.runtime.Recomposer.runningRecomposers.value.map { it.currentState.value.toString() + "/" + it.hasPendingWork })
+            android.os.Looper.getMainLooper().dump({ line -> println("probe11726 fqueue " + line) }, "")
+            for ((t, st) in Thread.getAllStackTraces()) {
+                val mine = st.filter { it.className.startsWith("io.kosmos") || it.className.startsWith("java.net") || it.className.startsWith("sun.nio") || it.className.contains("compose") }
+                if (mine.isEmpty()) continue
+                println("probe11726 fthread " + t.name + " " + t.state + " :: " + mine.take(10).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber })
+            }
+            throw e
+        }
     }
 }
