@@ -23,6 +23,12 @@ cannot be listed across projects at all, and a task both held and built shows on
    - Each row names its group (open, built, held, done), so a count can be checked against it. The footer counts per
      group: "9 tasks across 3 projects: 4 open, 1 built, 2 held, 2 done."
    - A one-project list already takes `--state done`; this form is the across lists' only way to see finished work.
+   - Finished history is capped (review rounds 1 to 4): the board sends the done group newest finished first, and only
+     the latest 20 (`tasklist.EVERY_DONE_SHOWN`), with `doneCount` (every done task the list covers) and
+     `projectCount` (the projects of every task it covers, unsent done ones too). `count` stays the rows sent. The
+     footer counts from those, and a line after it says "Showing the 20 most recently finished of N done tasks" and
+     names the one-project `--state done` form (on `--mine`, that it lists everyone's). The printer keeps the same cap
+     on what it is sent. A done list of its own is unchanged: every row, in the order it had.
 2. **The filtered across lists say what they leave out.** After the footer of `--all`, `--every-project`, `--mine`
    (open, built, held), one line: "Built, held and finished tasks are not on this list: kosmos task list --all
    --state every". `--stale` says it lists open tasks only, which its footer already names; it gets the same line.
