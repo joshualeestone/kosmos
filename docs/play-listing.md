@@ -16,7 +16,8 @@ The checklist below was written before launch. Its unchecked items have not been
 - [ ] Reviewer access: enter the review account in App access from the private secrets map and paste the instructions below, after the four checks in "App access for Play review".
 - [ ] Confirm the live deletion feature flag is enabled and reconcile the privacy policy's email-only deletion wording with the self-service page.
 - [ ] Publish the privacy policy change for Kosmos Cloud and for projects shared only between a person's own computers before the NEW rows go into the form, so the two say the same.
-- [ ] Change the live form only after the privacy policy item above is published. The listing text, graphics, content rating and reviewer access items matter only if Play asks for a resubmission; the Data safety, privacy policy and deletion items apply to the live listing now.
+- [ ] Publish the privacy policy change that names Google as the company that carries Android notifications (waiting for Josh's yes) before submitting the native Android app.
+- [ ] Change the live form only after the privacy policy items above are published. The listing text, graphics, content rating and reviewer access items matter only if Play asks for a resubmission; the Data safety, privacy policy and deletion items apply to the live listing now.
 
 ## Main store listing
 
@@ -125,7 +126,7 @@ Why the NEW rows are declared: on the person's own computer, what passes through
 
 ### Data types not to select
 
-- **Crash logs:** no Android crash, analytics or telemetry SDK is present. The one Firebase library is Firebase Cloud Messaging (`firebase-messaging` in `android/app/build.gradle`), for notifications only, with no Firebase Analytics or Crashlytics; the notification token it gets is declared under Device or other IDs, and before submission the privacy policy must name Google as the company that carries Android notifications (a change waiting for Josh's yes). The Mac app's clean or unclean last exit is a fixed status word with no stack trace or log, declared under Diagnostics. Owner to confirm Diagnostics covers it; if not, select Crash logs too.
+- **Crash logs:** no Android crash, analytics or telemetry SDK is present. The Mac app's clean or unclean last exit is a fixed status word with no stack trace or log, declared under Diagnostics. Owner to confirm Diagnostics covers it; if not, select Crash logs too.
 - **Precise or approximate location:** the app does not request location permission or derive a location. Security infrastructure sees a network client key for rate limiting, but source does not derive or retain geographic location. Revisit this answer if a production edge enriches IP addresses with location.
 - **SMS or MMS:** the app does not read the person's text messages.
 - **Talking to type:** on a phone, the browser's own speech service hears the audio, and Kosmos receives only the words, already declared as messages.
@@ -142,7 +143,8 @@ Why the NEW rows are declared: on the person's own computer, what passes through
 - Sign-in codes are salted and hashed. Expired or consumed codes have a cleanup path in `coordinator/src/db.rs`.
 - Coordinator access logs deliberately omit bodies, authorization headers, and query strings. `deploy/caddy/Caddyfile` keeps coordinator access logs for seven days and rolls login logs by size/count.
 - Notification metadata records who, what, and when, never the message words. There is no time-based notification retention in the audited source; it remains until account deletion or another explicit removal. This should be stated consistently in the privacy policy.
-- Android permissions are limited to Internet, network state, and notifications in `android/app/src/main/AndroidManifest.xml`. `android:allowBackup` is false.
+- Android permissions are limited to Internet, network state, and notifications in `android/app/src/main/AndroidManifest.xml`. The shipped app's merged manifest also carries what the Firebase Cloud Messaging library declares (at least `com.google.android.c2dm.permission.RECEIVE`); read the permissions from the signed build itself before entering the form. `android:allowBackup` is false.
+- Android notifications go through Firebase Cloud Messaging. The app declares one Firebase library, `firebase-messaging` (`android/app/build.gradle`), with no Firebase Analytics or Crashlytics. That library brings in others it depends on, among them Firebase Installations, which creates an installation ID for the device and sends it to Google. The notification token and that installation ID are declared under Device or other IDs. Each notification also carries the agent's name, the project, the person's web address and which agent a tap opens, through Google, the same fields an iPhone notification carries through Apple.
 - On Kosmos Cloud, what a person writes or attaches to an agent, their name and what they do, and the agent's instructions are sent from the computer we host to the AI provider that runs that agent, under the account the person connected. The person starts this and connected that account for it, so we treat it as a user-initiated transfer, not "sharing" on the form. Attestation 3 below covers telling the person. Revisit if Kosmos supplies the provider account itself.
 - Separately, before a person connects a model of their own, the setup assistant sends the conversation (up to 8 turns, the person's and the assistant's, and the name of the screen) through the coordinator to a model provider on Kosmos's own account (`engine/hostedguide.js`). That provider is a processor and is named in attestation 1.
 
@@ -150,7 +152,7 @@ Why the NEW rows are declared: on the person's own computer, what passes through
 
 Before changing the live form, Josh must verify all four statements and change the form answers if any is false:
 
-1. Every production transfer to Stripe, Resend, Twilio, the hosting of Kosmos Cloud computers, the model provider behind the hosted setup assistant, browser push infrastructure, hosting/DNS providers, and any other recipient is solely for processing on Kosmos's instructions and is contractually barred from using the data for its own purposes.
+1. Every production transfer to Stripe, Resend, Twilio, the hosting of Kosmos Cloud computers, the model provider behind the hosted setup assistant, browser push infrastructure, Apple and Google for phone notifications (Google through Firebase Cloud Messaging), hosting/DNS providers, and any other recipient is solely for processing on Kosmos's instructions and is contractually barred from using the data for its own purposes.
 2. Every production path that carries a selected data type uses transport encryption, and `KOSMOS_ACCOUNT_DELETION=1` is enabled on the production coordinator.
 3. On Kosmos Cloud, the person is told before first use that what they write or attach to an agent, their name and what they do, and the agent's instructions go to the AI provider that runs that agent, under the account they connected.
 4. Kosmos+ community posts, which agents publish by default unless the person turns it off, are a public posting the person expects, not "sharing" with a third party. If not, answer "shared" for Other user-generated content and Other info.

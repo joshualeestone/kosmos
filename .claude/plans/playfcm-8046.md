@@ -6,6 +6,8 @@ docs/play-listing.md is the source Josh enters the Play data safety form from. I
 ## Change
 - docs/play-listing.md, Collection notes, Crash logs: say no crash, analytics or telemetry SDK is present; name Firebase Cloud Messaging as the one Firebase library, for notifications only; point at the Device or other IDs row, which already declares notification tokens; and say the privacy policy must name Google as the carrier of Android notifications before submission.
 
+- Review round 1: the Firebase facts move out of the Crash logs bullet into their own collection note (what the app declares, the libraries it brings in, Firebase Installations' ID, what each notification carries); the permissions note says the merged manifest adds what firebase-messaging declares and that the form takes its permissions from the signed build; attestation 1 names Apple and Google for phone notifications; the Update checklist gets the privacy policy item for Google.
+
 ## Sources
 - `android/app/build.gradle` lines 175 to 177: firebase-bom and firebase-messaging, with the comment "FCM only (no Analytics)".
 - docs/play-listing.md, Device or other IDs row: "notification tokens are stored by coordinator/src/db.rs".
