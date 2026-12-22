@@ -2,13 +2,15 @@
 pre_challenge: true
 method: challenge-loop
 branch: packindex-8738
-diff_hash: 31bfc67a4348768802f8e142359a9d6548e29aaa789f05138eaa604d2023b406
+diff_hash: 8cb84faf1c7089fb3f3c0b1f8199dbca03d9664167b4dda49e0008dca8da38ee
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-22T21:19:07Z
+timestamp: 2026-12-22T23:26:05Z
 iterations: 8
 converged: false
 ---
+
+**Rebased 2026-12-22 onto current main** after walkyield-8738 (#11741) merged; hash regenerated. Validation after the rebase: passed, 1129 tests, 0 fail, hash 8cb84faf1c70 (validation-packindex-8738-1720r.log).
 
 ## [CHALLENGE-LOOP] Summary
 
