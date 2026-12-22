@@ -21,7 +21,9 @@
  *     mkdir -p "$SB/data/Kosmos"
  *     echo '{"completedAt":"2026-01-01T00:00:00.000Z"}' > "$SB/data/Kosmos/first-run.json"
  *
- * Run: see the README in this directory (same shape as render-found-undo.js).
+ * Run: see the README in this directory (same shape as render-found-undo.js), and also set AGENT_WORKFORCE_DATA to
+ * that board's sandbox data root: kosmos#11116 saves the marketplace off there, so it refuses a root that is not
+ * a sandbox.
  *
  * // Browser-check-surface: team-orgchart-open cstep-team orgchartpick orgchart-text orgchart-usenames orgchart-preview orgchart-preview-box orgchart-count orgchart-list orgchart-create orgchart-edit orgchart-msg orgchart-undo orgchart-undo-go orgchart-undo-keep create-tell orgchart-tell orgchart-tell-row
  */
@@ -31,6 +33,9 @@ const playwright = require('playwright');
 
 const BASE = process.argv[2] || 'http://127.0.0.1:4399';
 const HEADED = process.env.HEADED !== '0';
+// kosmos#11116: this check is about the plain Team step's org chart, so the marketplace is off on the board itself
+// (its team list included), not only in the page; put back when the run ends.
+require('./lib-marketplace-off.js').marketplaceOffForThisRun('render-orgchart-import-1280.js');
 
 const results = [];
 function check(name, pass, detail) {
@@ -41,9 +46,9 @@ function check(name, pass, detail) {
 (async () => {
   const browser = await playwright.chromium.launch({ headless: !HEADED });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
-  // kosmos#11111: the marketplace is on unless set off. This check is about the plain Team step's org chart, so its
-  // page reads the setting as off.
-  await ctx.route('**/api/marketplace-setting', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"on":false,"ok":true}' }));
+  const setting = await fetch(BASE + '/api/marketplace-setting').then((r) => r.json()).catch(() => null);
+  check('the board itself reads the marketplace off (kosmos#11116: the same data root as this run)',
+    setting && setting.on === false && setting.ok === true, JSON.stringify(setting));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message)));
