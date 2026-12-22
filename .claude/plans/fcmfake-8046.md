@@ -1,12 +1,12 @@
 # fcmfake-8046: CI reads a made-up google-services.json (kosmos#8046)
 
 ## Goal
-Splinter, 12-21 21:51: test the one part of the Android release path that can be tested before Josh's Firebase file
+Test the one part of the Android release path that can be tested before the real Firebase file
 lands. Every release build in CI passes -PkosmosNoPush, so the branch of android/app/build.gradle that reads
 KOSMOS_FIREBASE_CONFIG into the FIREBASE_* BuildConfig fields and the four Firebase resources has never run.
 
 ## Change
-One new step in .github/workflows/android.yml, after the unit tests (so a red here never hides their result):
+One new step at the end of the job in .github/workflows/android.yml (so a red here never skips or hides another step):
 - writes two obviously made-up files into $RUNNER_TEMP (project id ci-made-up-not-a-firebase-project), never under
   android/, never committed: one with a decoy app listed before io.kosmos.app, one with only the decoy;
 - builds :app:assembleRelease WITHOUT -PkosmosNoPush from the first, and fails unless the release BuildConfig.java
@@ -32,7 +32,7 @@ The header's "what green certifies" says the same in one line.
 - The YAML parses and the step is valid bash.
 - Dry run of the step against a stub gradlew that writes AGP's BuildConfig.java and gradleResValues.xml shapes:
   a stub that reads the file as build.gradle does passes; one that ignores the file fails; one that takes the first
-  app (the decoy) fails. The stub is a model of AGP's output paths, not AGP: the real paths are proven only by CI.
+  app (the decoy) fails. The stub is a model of AGP's output paths, not AGP: the step is unproven until its first CI run is green.
 
 ## Out of scope
 The real Firebase file, a signed build, and anything sent to Play.
