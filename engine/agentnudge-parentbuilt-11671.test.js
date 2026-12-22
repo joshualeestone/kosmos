@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#11671 (feedback 12-18 to 12-21): the idle nudge about a parent task says who built its subtasks, and, when a
    colleague did and the task itself carries no mark, that a mark on a subtask is not the reader's part of the task.
    Pure: openParts and nudgeText on fixture projects, nothing read from or written to a data folder. */
