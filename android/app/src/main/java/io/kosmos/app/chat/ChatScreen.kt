@@ -263,7 +263,7 @@ fun ChatScreen(
     onReact: (emoji: String, at: String) -> Unit = { _, _ -> },
     /** kosmos#8046 slice I: one read now, for a pull past the newest message; null offers no pull. The screen waits on
      *  it for the dots, in its own scope; the host runs the read itself in the poller's, so the chat closing or
-     *  rotating (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
+     *  a recreation (or a typed search word, which makes a new list) ends the wait, never a read that may already have shown
      *  a message and not yet marked it seen. An open search row with nothing typed turns the pull off through `loaded`. */
     onPull: (suspend () -> Unit)? = null,
     /** kosmos#11478: this chat's /giphy preview; null leaves /giphy to go as words (a preview without its host). */
@@ -890,16 +890,21 @@ private fun Conversation(
     // not-answering banner too), and a reader inside a last bubble taller than the screen lands at its end, by the box.
     // "At the end" is the loose test the follow-down uses, so a reader one line short of the end is brought down too.
     // A change of width (a rotation or a split-screen resize, handled in place since kosmos#11678) wraps every message
-    // again, so a reader at the end is followed there too. ChatRotateFollowTest.
+    // again, so a reader at the end is followed there too: the list's width, and the screen's, which sets a bubble's
+    // widest and can change a frame after the list's. ChatRotateFollowTest.
+    val screenWide by rememberUpdatedState(LocalConfiguration.current.screenWidthDp)
     LaunchedEffect(list, state.chatOpening) {
         var viewportWas = 0
         var widthWas = 0
+        var screenWas = 0
         var atEndWas = true
-        snapshotFlow { Triple(list.layoutInfo.viewportEndOffset, list.layoutInfo.viewportSize.width, atEnd) }
-            .collect { (viewport, width, end) ->
-                val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas)
+        snapshotFlow { Triple(list.layoutInfo.viewportEndOffset, list.layoutInfo.viewportSize.width, screenWide) to atEnd }
+            .collect { (sizes, end) ->
+                val (viewport, width, screen) = sizes
+                val resized = viewport < viewportWas || (widthWas != 0 && width != widthWas) ||
+                    (screenWas != 0 && screen != screenWas)
                 val endBefore = atEndWas
-                viewportWas = viewport; widthWas = width; atEndWas = end
+                viewportWas = viewport; widthWas = width; screenWas = screen; atEndWas = end
                 // A drag or fling refusing this scroll is caught in toTheEnd, so the watch carries on for the next shrink.
                 // After a follow the list is at the end, whatever was read before it: the keyboard's animation on Android
                 // 15 shrinks the list over several frames, and the later frames are followed too (after a refused follow,
@@ -2192,7 +2197,7 @@ private fun KeyboardLeftToTheChat() {
             window.decorView.removeCallbacks(set)
             // Posted for the same reason, and only once no chat holds it; the window's own handling then
             // comes back at the next view visibility change (below). When the activity is going away (a
-            // rotation, a finish) it may never run: that window is gone with its mode.
+            // recreation, a finish) it may never run: that window is gone with its mode.
             window.decorView.post {
                 val original = held.restoreDue()
                 if (original != null) {

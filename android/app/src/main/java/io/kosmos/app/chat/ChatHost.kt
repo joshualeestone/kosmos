@@ -292,7 +292,7 @@ fun ChatHost(
     ChatScreen(
         name = name, state = state, draft = draft,
         onDraft = { draft = it; ChatDrafts.put(mac, poller.session, it); poller.clearNote() },
-        // In the poller's own scope: the screen's await may be cancelled (closed, rotated), the send is not.
+        // In the poller's own scope: the screen's await may be cancelled (closed, a recreation), the send is not.
         onSend = { text, replyTo ->
             val scope = ChatPollers.scope(poller)
             // A chat left open across clear() (an account change) sends nothing: false puts the words back in the box.
@@ -306,7 +306,7 @@ fun ChatHost(
         // In the poller's own scope, as a send: a reaction in the air goes on if the chat closes.
         onReact = { emoji, at -> ChatPollers.scope(poller).launch { poller.react(emoji, at) } },
         // kosmos#8046 slice I: a pull's read, marked seen as the loop's are (a new message it brings is the reader's).
-        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, rotated, a search word typed),
+        // In the poller's own scope, as a send: the screen's wait may be cancelled (closed, a recreation, a search word typed),
         // the read is not, so a message it shows is marked seen too.
         onPull = { ChatPollers.scope(poller).async { poller.readOnce(markSeen = true) }.await() },
         onRetryRow = { row -> ChatPollers.scope(poller).launch { ChatHaptics.retryRow(view, poller, row) } },

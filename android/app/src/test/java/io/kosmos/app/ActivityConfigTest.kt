@@ -12,7 +12,7 @@ import org.w3c.dom.Element
  * handled in place, so the board WebView keeps its page (the Kosmos+ page's address step, a board page) and the words
  * typed there. A light/dark switch (uiMode), a text-size (fontScale) or a display-size (density) change and a language
  * change (locale) must still make the activity again: the bars' colours come from KosmosLauncherTheme when the window is
- * made, and SweepDots reads the text and display size when it is made. The debug fixtures that draw the app's screens in
+ * made, and the other three are left to Android as before. The debug fixtures that draw the app's screens in
  * its theme must handle the same changes, so a rotation through them is what a rotation in the app is.
  * TextSizeGalleryActivity is left out: it draws in a platform theme, only to look at layouts at a large text size.
  */
