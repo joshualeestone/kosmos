@@ -16,10 +16,17 @@ release timer (due at 550 ms) ran only at 1596 ms, after the moves queued ahead 
   clock passes personScrollAsk. Used at both places that read the ask: the move that opens the window
   (scrollViewDidScroll), and `fingerlessAhead` at a scroll's end.
 - DEBUG only: `KOSMOS_SAMPLE_ASKBYCLOCK=1` keeps the old clock read (the control arm), and sample mode `heldAsk`
-  ("stepped" with the main thread held 0.95 s before the first move).
+  ("stepped" with the main thread held 0.95 s by a block of its own queued before the first move, so the first move
+  and the ask's release timer both run late and their order decides the result, as in the CI run).
 - `A11yScrollUITests`: `testAScrollHeldBeforeItsFirstMoveIsStillThePersons` (window opens, no pins, moved over 300, not at
   the end) and its control `testWithTheAskByTheClockAHeldScrollOpensNoWindow` (no window). `ui-sample.sh`: the class
   count goes from 12 to 14.
+
+## What it covers
+
+Scrolls whose moves are main-queue blocks, which is every sample scroll and the CI failure. An animated scroll
+(VoiceOver's own, the scroll keys) moves on display frames, which are not ordered with the release timer, so a stall
+before its first frame can still let the ask go first, as before. That case is not covered and not claimed.
 
 ## Decided
 
@@ -43,5 +50,5 @@ all) is the assertion most at risk on that first run.
 ## Weakest premise
 
 That overdue main-queue `asyncAfter` blocks run in deadline order, so a move queued with an earlier deadline runs before the
-release timer. The failing run's log shows that order (moves at 991 and 1593 ms before `askgone` at 1596 ms), and the new
-held arm relies on it. A failure whose events show `askgone` before the first move would disprove it.
+release timer. The failing run's log shows that order (moves at 991 and 1593 ms before `askgone` at 1596 ms), and the held arm tests it: its hold is a block of its own, so the first move and the timer
+are both overdue when it ends. A failure whose events show `askgone` before the first move would disprove it.
