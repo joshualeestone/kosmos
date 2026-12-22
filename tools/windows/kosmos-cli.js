@@ -2744,6 +2744,8 @@ const TASK_MESSAGE_USAGE = 'Usage: kosmos task message [--no-reply] <project-id>
 const TASK_FILE_WORDS = { tooMany: 'More than 10 files, so nothing was sent. A task message carries up to 10; send the rest in another.', needsPath: '--file needs the path of the file to attach, so nothing was sent.\n' + TASK_MESSAGE_USAGE, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
 /* kosmos#11294: the command that gives the words on stdin, named in its refusals (as install/kosmos TASK_MSG_STDIN_HOW). */
 const TASK_MSG_STDIN_HOW = 'kosmos task message <project-id> <task-number> [--to <agent> ...] --stdin';
+// kosmos#11689, as install/kosmos's TASK_MSG_TOO_LONG_HOW (the same words; a test reads both).
+const TASK_MSG_TOO_LONG_HOW = 'To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message (with --file the words are optional).';
 /* kosmos#11665, as install/kosmos _take_no_reply_flag: `--no-reply` before `--`, wherever it sits among a task message's
    options (the leading form, before the project, is taken by taskMessage itself), marks it an FYI (reply_expected:false),
    as msg and post do (#7893, #2908); past `--` it is a word, and the word after --file is its path. Twice is once.
@@ -2881,7 +2883,11 @@ async function taskMessage(ctx, argsIn) {
     else if (/^ Nobody (else )?is assigned to it/.test(told)) ctx.out('To tell an agent anyway, name it: --to <agent>.');
     return 0;
   }
-  if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.'); keep(false); return 1; }
+  if (ctx.refusedBy(r)) {
+    ctx.err('Kosmos refused that message: ' + ctx.refusedBy(r) + '.');
+    if (/^keep the message to /.test(ctx.refusedBy(r))) ctx.err(TASK_MSG_TOO_LONG_HOW);   // kosmos#11689
+    keep(false); return 1;
+  }
   ctx.err('Kosmos gave an answer we could not read when sending that message.');
   keep(true);
   return 1;

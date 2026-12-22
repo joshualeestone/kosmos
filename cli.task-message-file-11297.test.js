@@ -228,3 +228,35 @@ for (const [label, run] of CLIS) {
     } finally { old.close(); }
   });
 }
+
+/* kosmos#11689: a message refused for its length says, in the refusal, how to send it anyway (attach the full text with
+   --file). Both refusing paths: the engine's (words alone) and the server's own check before files are copied. Another
+   refusal never carries the line. */
+const TOO_LONG_HOW = /To send it anyway, save the full text in a file and attach it with --file <path>, with a short summary as the message/;
+for (const [label, run] of CLIS) {
+  test(`${label}: kosmos#11689, a message refused as too long says to attach the text with --file`, async () => {
+    const n = make(label + ' long');
+    const long = 'x'.repeat(tasks.MESSAGE_MAX + 5);
+    const alone = await run(['task', 'message', projectId, String(n), long], token('mara'));
+    assert.equal(alone.code, 1, alone.text);
+    assert.match(alone.text, /Kosmos refused that message: keep the message to \d+ characters or fewer/, alone.text);
+    assert.match(alone.text, TOO_LONG_HOW, alone.text);
+    const withFile = await run(['task', 'message', projectId, String(n), '--file', put(label + '-long.txt', 'report'), long], token('mara'));
+    assert.equal(withFile.code, 1, withFile.text);
+    assert.match(withFile.text, /so that message was not recorded/, withFile.text);
+    assert.match(withFile.text, TOO_LONG_HOW, withFile.text);
+    assert.equal(said(n).length, 0, 'an over-long message was recorded');
+    const other = await run(['task', 'message', projectId, '99999', 'hello'], token('mara'));
+    assert.equal(other.code, 1, other.text);
+    assert.match(other.text, /Kosmos refused that message: /, other.text);
+    assert.doesNotMatch(other.text, TOO_LONG_HOW, 'the --file line went with a refusal that is not about length');
+  });
+}
+
+test('kosmos#11689: the Mac and Linux CLI and the Windows CLI say the same too-long line', () => {
+  const mac = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8').match(/^TASK_MSG_TOO_LONG_HOW="([^"]+)"$/m);
+  const win = fs.readFileSync(path.join(__dirname, 'tools', 'windows', 'kosmos-cli.js'), 'utf8').match(/^const TASK_MSG_TOO_LONG_HOW = '([^']+)';$/m);
+  assert.ok(mac && win, 'a CLI lost its TASK_MSG_TOO_LONG_HOW');
+  assert.equal(win[1], mac[1]);
+  assert.match(mac[1], TOO_LONG_HOW);
+});
