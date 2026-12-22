@@ -96,7 +96,7 @@ let listJSON = #"""
  {"key":"family-budget","label":"Family Budget Team","blurb":"b","group":"Money and paperwork","kind":"personal","count":3},
  {"key":"brand-new","label":"Brand New Team","blurb":"b","group":"A Newer Heading","kind":"business","count":2},
  {"key":"odd-kind","label":"Odd Team","blurb":"b","group":"Odd heading","kind":"community","count":2},
- {"key":"invoice-reader","label":"Invoice Reader","blurb":"b","kind":"module","module":true,"count":1,"plus":true},
+ {"key":"invoice-reader","label":"Invoice Reader","blurb":"Reads invoices","kind":"module","module":true,"count":1,"plus":true},
  {"key":"stray-module","label":"Stray","blurb":"b","kind":"module","module":true,"count":1},
  {"key":"BAD KEY","label":"Bad","count":1}
 ]}
@@ -139,6 +139,11 @@ check(fin?.items.map(\.key) == ["invoice-reader", "role:bookkeeper"], "a categor
 check(fin?.items.last?.caution == "Not an accountant." && fin?.items.last?.createKey == "bookkeeper", "a role keeps its caution and its own key")
 check(fin?.items.last?.blurb == "Keeps the books.", "kosmos#11589: a role's menu line ends with a full stop, as a single agent's line does")
 check(singles.last?.categories.first?.items.first?.blurb == "Reads the stars!", "kosmos#11589: a role's line that already ends a sentence gets no second stop")
+check(fin?.items.first?.blurb == "Reads invoices.", "kosmos#11589: a single agent's line ends with a full stop too, as its role neighbours' do")
+check(items.first { $0.key == "invoice-reader" }?.blurb == "Reads invoices", "kosmos#11589: the Teams side keeps the catalogue's own words")
+check(singles.last?.categories.last?.items.last?.blurb == "b.", "kosmos#11589: a single agent under Other gets its full stop too")
+let reader = items.first { $0.key == "invoice-reader" }!, team = items[0]
+check(M.pageLine(reader) == "Reads invoices." && M.pageLine(team) == team.blurb, "kosmos#11589: an agent's page says its line as a sentence, a team's page as written")
 check(M.roleBlurb("  ") == "" && M.roleBlurb(" Sorts mail ") == "Sorts mail." && M.roleBlurb("Why?") == "Why?", "kosmos#11589: an empty line stays empty, and spaces are trimmed")
 check(singles.last?.categories.map(\.name) == ["Stars and signs", "Other"], "a newer section under its own name, the rest under one Other")
 check(singles.last?.categories.last?.items.map(\.key) == ["role:loose", "stray-module"], "Other holds a role with no section and a single agent in no category")

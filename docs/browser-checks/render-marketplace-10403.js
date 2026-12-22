@@ -70,7 +70,7 @@ const DETAIL = {
 /* kosmos#10432: a catalogue module, listed by the board only when the list is asked with ?modules=1. Only the arms that
    pass { modules: true } get it, so every other arm reads the same list as before. */
 const MODULES = [
-  { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out.', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
+  { key: 'csv-cleaner', label: 'CSV Cleaner', kind: 'module', group: 'Modules', blurb: 'Messy in, clean out', count: 1, look: { icon: 'chart', colour: 'teal' }, workflow: WF(false), plus: true },
 ];
 DETAIL['csv-cleaner'] = { team: { key: 'csv-cleaner', label: 'CSV Cleaner', purpose: 'Messy in, clean out.', module: true, lead: 'module',
   workflow: { promise: 'Drop in a messy export and get back a tidy copy.', setup: [{ key: 'a' }, { key: 'b' }, { key: 'c', asked: 'later' }] } },
@@ -782,7 +782,8 @@ const screen = (page) => page.evaluate(() => {
       chk(fin.title === 'Finance' && fin.keys === 'csv-cleaner,role:books1' && fin.sub === '2 to choose from.' && fin.bar && !fin.msg, `${name}: #11471 a category lists its agents, with no workflow filter`, JSON.stringify(fin));
       // kosmos#11589: a role's menu line ends with a full stop beside the single agents' sentences, and a line that has one keeps one.
       const lines = await p.evaluate(() => [...document.querySelectorAll('#mk-list .mk-tile')].map((x) => { const d = x.querySelector('.mk-desc, i'); return d ? d.textContent : ''; }).join('|'));
-      chk(lines === 'Messy in, clean out.|Keeps the books.', `${name}: #11589 a role's line under its name ends with a full stop, as a single agent's does`, lines);
+      // The single agent's line is written without one, as the catalogue's are, so both halves of the row are proved.
+      chk(lines === 'Messy in, clean out.|Keeps the books.', `${name}: #11589 every line in a category ends with a full stop, a role's and a single agent's`, lines);
       const fresh = await open('c:New section');
       chk(fresh.keys === 'role:newone', `${name}: #11471 an agent in a section this page does not know is listed`, JSON.stringify(fresh));
       // See All: every agent, by category.
@@ -863,6 +864,8 @@ const screen = (page) => page.evaluate(() => {
       await p.evaluate(() => { window.__settingDelay = null; openCreate(); }); await p.waitForTimeout(250);
       await p.click('#mk-switch [data-mode="single"]'); await p.click('#mk-side [data-side="c:Finance"]');
       await p.click('#mk-list [data-key="csv-cleaner"]'); await p.waitForTimeout(250);
+      const csvLine = await p.evaluate(() => document.getElementById('mk-team-blurb').textContent);
+      chk(csvLine === 'Messy in, clean out.', `${name}: #11589 a single agent's page says its line as a sentence, as its row does`, csvLine);
       await p.click('#mk-add'); await p.waitForTimeout(400);
       const left = await p.evaluate(() => document.getElementById('cstep-marketteam').hidden);
       await p.evaluate(() => { const b = ['gs-back', 'tc-back'].map((i) => document.getElementById(i)).find((e) => e.offsetParent); b.click(); }); await p.waitForTimeout(300);
