@@ -69,7 +69,8 @@ test('#11727: the button sits in Talk\u2019s bar, before End, hidden until paint
 
 test('#11727: a press reads the progress route and sends nothing to the agent', () => {
   const src = fn('hfProgress');
-  assert.match(src, /fetch\('\/api\/agent\/' \+ encodeURIComponent\(name\) \+ '\/progress', \{ cache: 'no-store' \}\)/, 'it no longer asks the progress route');
+  assert.match(src, /fetch\('\/api\/agent\/' \+ encodeURIComponent\(name\) \+ '\/progress', ac \? \{ cache: 'no-store', signal: ac\.signal \} : \{ cache: 'no-store' \}\)/, 'it no longer asks the progress route');
+  assert.match(src, /setTimeout\(\(\) => \{ if \(ac\) ac\.abort\(\); failed\(\); \}, HF_PROG_GIVEUP_MS\)/, 'a route that never answers leaves Talk asking with the mic closed');
   assert.doesNotMatch(src, /method\s*:/, 'it sends a request other than a GET');
   assert.doesNotMatch(src, /d-send|sendTalk|\.click\(\)/, 'it goes near the composer\u2019s send');
   // The microphone closes before the sentence can be spoken into it.
@@ -77,10 +78,14 @@ test('#11727: a press reads the progress route and sends nothing to the agent', 
   assert.ok(cancel !== -1 && cancel < src.indexOf('fetch('), 'the microphone is not closed before the ask');
   // A late answer, after Talk ended, another ask, or a move to another conversation, says nothing.
   assert.match(src, /mine !== HF\.progSeq \|\| HF\.phase !== 'progress' \|\| HF\.where !== where/, 'a late answer can still be spoken');
-  assert.match(src, /HF\.manual = true;\s*\n\s*hfSpeak\(said, 'reading', true\)/, 'the reading does not go back to the person\u2019s turn when it ends');
+  assert.match(src, /HF\.manual = true;\s*\n\s*hfSpeak\(text, 'reading', true\)/, 'the reading does not go back to the person\u2019s turn when it ends');
+  assert.match(src, /const failed = \(\) => say\(/, 'a failure is not spoken through the same way back');
 });
 
 test('#11727: the click is wired, and a new Talk drops an earlier ask', () => {
+  // Review 1: a card or a keystroke during the ask goes back to the turn before it, never to a countdown over typed words.
+  assert.match(fn('hfFollow'), /HF\.beforeAsk = HF\.phase === 'progress' \? HF\.afterManual :/, 'a card during the ask can count typed words down');
+  assert.match(fn('hfTyped'), /HF\.phase === 'waiting' \|\| HF\.phase === 'progress'\) \{ HF\.typed = true; return; \}/, 'typing during the ask is forgotten');
   assert.match(PAGE, /closest\('#d-hf, #d-hfcancel, #d-hfsend, #d-hfstop, #d-hftalk, #d-hfprog, #d-hfend'\)/, 'the button\u2019s click is not caught');
   assert.match(PAGE, /else if \(t\.id === 'd-hfprog'\) hfProgress\(\);/, 'the button does nothing');
   assert.match(fn('hfStart'), /HF\.progSeq \+= 1;/, 'an answer from an earlier Talk could be read in this one');
