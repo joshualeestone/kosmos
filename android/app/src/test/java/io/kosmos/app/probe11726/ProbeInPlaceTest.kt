@@ -37,6 +37,7 @@ class ProbeInPlaceTest {
         val lp = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
         println("probe11726 left looperIdle=" + lp.isIdle + " nextTaskIn=" + (lp.nextScheduledTaskTime.toMillis() - android.os.SystemClock.uptimeMillis()) +
             " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges())
+        android.os.Looper.getMainLooper().dump({ line -> println("probe11726 queue " + line) }, "")
         for ((t, st) in Thread.getAllStackTraces()) {
             if (t.isDaemon && !t.name.startsWith("DefaultDispatcher")) continue
             println("probe11726 thread " + t.name + " " + t.state + " :: " + st.take(8).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName })
