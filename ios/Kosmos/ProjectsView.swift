@@ -1062,7 +1062,7 @@ struct ProjectsView: View {
                 // kosmos#7266 review 1: two items, not one HStack, so each keeps the toolbar's full tap target (the
                 // Duo's single pane alone puts them in one principal item, kosmos#11677).
                 KosmosBarHeading(title: "Projects", inStrip: tabStrip) {
-                    sortMenu.kosmosBarTarget()
+                    sortMenu
                     Button(action: create) { Image(systemName: "plus").font(.body.weight(.semibold)).kosmosBarTarget() }
                         .accessibilityLabel("Add project")   // the board's own button says Add Project
                 }
@@ -1153,7 +1153,7 @@ struct ProjectsView: View {
             Picker("Order", selection: $sortRaw) {
                 ForEach(Board.ProjectSort.allCases, id: \.rawValue) { s in Text(Board.projectSortLabel(s)).tag(s.rawValue) }
             }
-        } label: { SortButtonLabel(pressed: sort != Board.projectSortDefault) }
+        } label: { SortButtonLabel(pressed: sort != Board.projectSortDefault).kosmosBarTarget() }
         .accessibilityLabel(Board.sortButtonLabel(Board.projectSortLabel(sort)))
         .accessibilityAddTraits(sort != Board.projectSortDefault ? .isSelected : [])
     }

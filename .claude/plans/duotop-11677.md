@@ -61,7 +61,7 @@ see below).
 
 - The strip test now also needs a regular height. A phone held sideways is a compact width too, and its safe area
   narrows the page by more than 40 points, so without it an ordinary phone in landscape would have lost its heading.
-  The hosted simulator does not rotate, so no CI arm can show this; it rests on the size classes (the Duo's single pane
+  The hosted Duo simulator does not rotate (an ordinary iPhone does: see the phone arm below); it rests on the size classes (the Duo's single pane
   measured compact width and regular height, a phone in landscape is a compact height).
 - The window is this view's own (a small UIKit probe), not the key window: an iPad can show two Kosmos windows.
 - In strip mode the screen's heading stays, behind the buttons, so VoiceOver still hears the screen's name (kosmos#7343).
@@ -103,3 +103,14 @@ check removed) runs once on a throwaway branch and must fail.
   largest type sizes the picker and the capsule share a 466-point bar and the system may shorten the picker's name.
   No sample computer has a long name; a person on a real Duo would see it first.
 - Not changed: when the Tasks tab is absent its bar is not checked, and the run says so in a UI-NOTE line.
+
+## Review round 5 (opus)
+
+- The 44-point target sits inside each menu's label (sort, the Tasks filter), as it does inside each + button's label:
+  outside a Menu it grows the frame without growing what can be tapped.
+- TabStripReader is handed the new size class from each onChange, not the captured one: on iOS 16 the closure that runs
+  can belong to the view from before the change (the trap TasksView already notes), and a stale regular height on a
+  phone just turned sideways would bring back the round 1 bug.
+- The Duo arms now assert the strip layout's identifier both ways (present on 27.2, absent on 27.0), so the phone arm's
+  absence check is known to be able to see it.
+- ios-duo.yml also starts on a change to ProjectsView.swift or TasksView.swift, whose bars it now checks.
