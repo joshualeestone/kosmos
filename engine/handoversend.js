@@ -18,7 +18,8 @@
  *                       profile never takes off this computer (store.js, kosmos#5995). The receiver names an agent from
  *                       its folder and brief, as a restore does.
  *   sessions/<seg>/...  its transcripts, from backuptick.inputsHere().sessions (the backup's builder), trimmed to the
- *                       files up to SESSION_BYTES per agent: its memory notes first, whatever their age, then the
+ *                       files up to SESSION_BYTES per agent: its memory notes first, whatever their age (one over the
+ *                       whole cap loses to anything that fits), then the
  *                       newest sessions that fit, a Claude or Grok session kept or dropped whole (trimSessions). When
  *                       nothing fits, ONE file is taken alone over the cap (the snapshot's own MAX_FILE still applies).
  *   NOT carried: Antigravity conversations. The backup stages those live SQLite files into Kosmos's own data first
@@ -205,17 +206,19 @@ function trimSessions(roots, cap, deps) {
       const rel = f.rel;
       const head = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : rel.endsWith('.jsonl') ? rel.slice(0, -'.jsonl'.length) : null;
       const parts = rel.split('/');
-      // 'memory' is Claude's per-project memory folder (backupsessions claudeOwned), never a session.
-      const session = head !== null && head !== 'memory' && tops.has(head) ? head
-        : parts.length === 3 && grokTops.has(`${parts[0]}/${parts[1]}`) ? `grok:${parts[0]}/${parts[1]}` : null;
-      let u = session !== null ? bySession.get(session) : null;
+      // 'memory' is Claude's per-project memory folder (backupsessions claudeOwned), never a session: memory/... files,
+      // and a top-level memory.jsonl, stand alone.
+      const kind = head !== null && head !== 'memory' && tops.has(head) ? 'claude'
+        : parts.length === 3 && grokTops.has(`${parts[0]}/${parts[1]}`) ? 'grok' : null;
+      const session = kind === 'claude' ? head : kind === 'grok' ? `${parts[0]}/${parts[1]}` : null;
+      let u = session !== null ? bySession.get(`${kind}:${session}`) : null;
       if (!u) {
-        u = { r, ri, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
+        u = { r, ri, kind, files: [], size: 0, mtime: -Infinity, memory: rel === 'memory' || rel.startsWith('memory/'), first: rel, session };
         units.push(u);
-        if (session !== null) bySession.set(session, u);
+        if (session !== null) bySession.set(`${kind}:${session}`, u);
       }
       u.files.push(f);
-      if (session !== null && (rel === session + '.jsonl' || (session.startsWith('grok:') && parts[2] === 'chat_history.jsonl'))) u.core = f;
+      if ((kind === 'claude' && rel === session + '.jsonl') || (kind === 'grok' && parts[2] === 'chat_history.jsonl')) u.core = f;
       u.size += f.size;
       u.mtime = Math.max(u.mtime, f.mtime);
       if (rel < u.first) u.first = rel;
