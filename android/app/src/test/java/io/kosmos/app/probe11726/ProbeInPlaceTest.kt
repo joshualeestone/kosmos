@@ -33,6 +33,17 @@ class ProbeInPlaceTest {
         idle(); say("destroyed")
     }
 
+    @Test fun b_whatIsLeft() {
+        val lp = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        println("probe11726 left idling=" + androidx.test.espresso.IdlingRegistry.getInstance().resources.map { it.name } +
+            " looperIdle=" + lp.isIdle + " nextTaskIn=" + (lp.nextScheduledTaskTime.toMillis() - android.os.SystemClock.uptimeMillis()) +
+            " snapshotPending=" + androidx.compose.runtime.snapshots.Snapshot.current.hasPendingChanges())
+        for ((t, st) in Thread.getAllStackTraces()) {
+            if (t.isDaemon && !t.name.startsWith("DefaultDispatcher")) continue
+            println("probe11726 thread " + t.name + " " + t.state + " :: " + st.take(8).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName })
+        }
+    }
+
     @Test fun c_aRoomScreenAfterwardsGoesIdle() {
         say("next test")
         val box = androidx.compose.runtime.mutableStateOf(io.kosmos.app.board.RoomsPoller.Box())
