@@ -128,6 +128,22 @@ test('#1587: the acct-add button gates the sign-in behind the install confirm, l
   assert.match(reset, /flow\.hidden\)\s*btn\.disabled = false/, 'acctAddConfirmReset re-enables Start without gating on flow.hidden, reopening the double-submit window (close mid-flow, reopen, click Start again). If the guard was refactored, restate this pin against the new gate.');
 });
 
+test('kosmos#11098: on a cloud computer the acct-add button starts the sign-in without the download question', () => {
+  const clickAt = PAGE.indexOf("getElementById('acct-add').addEventListener");
+  const click = PAGE.slice(clickAt, clickAt + 2600);
+  const cloudLine = click.match(/\n\s*(const cloudHere = [^\n]*)/);
+  const gateLine = click.match(/\n\s*if \((willInstall !== false[^)]*)\) \{/);
+  assert.ok(cloudLine && gateLine, 'the acct-add gate moved; restate this pin');
+  /* Run the two lines with each answer: the confirm shows off a cloud computer and not on one. */
+  const asks = (cloud, willInstall) => new Function('onCloudMachine', 'willInstall',
+    cloudLine[1] + '\nreturn ' + gateLine[1] + ';')(() => cloud, willInstall);
+  assert.equal(asks(false, true), true, 'CONTROL: off a cloud computer the acct-add button no longer asks before an install');
+  assert.equal(asks(true, true), false, 'the acct-add button still asks on a cloud computer, unlike the first-run Connect');
+  assert.equal(asks(false, false), false, 'nothing to install, yet it asked');
+  /* The cloud path reaches the worker unconfirmed, so the server (which needs no confirm there) decides. */
+  assert.match(click, /acctAddStart\(false\)/, 'the unasked path no longer starts the sign-in');
+});
+
 test('the code row appears only when the flow awaits a code, and a reason empties it', () => {
   const at = PAGE.indexOf('function acctFlowPaint');
   assert.ok(at > -1, 'the flow painter moved; restate this pin');

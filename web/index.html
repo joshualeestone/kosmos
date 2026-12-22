@@ -37263,7 +37263,9 @@ document.getElementById('acct-add').addEventListener('click', async () => {
     conn = (fr && fr.connect) || null;
   } catch { conn = null; }
   const willInstall = conn && typeof conn.willInstall === 'boolean' ? conn.willInstall : true;
-  if (willInstall !== false) {
+  /* kosmos#11098 (3): a Kosmos+ Cloud computer installs without asking, as the first-run Connect does. */
+  const cloudHere = typeof onCloudMachine === 'function' && onCloudMachine();
+  if (willInstall !== false && !cloudHere) {
     const box = document.getElementById('acct-add-confirm');
     const t = document.getElementById('acct-add-confirm-t');
     const go = document.getElementById('acct-add-confirm-go');
@@ -104155,7 +104157,7 @@ let FR_SUB_LOGIN_VERIFIED = false;
 async function frConnectStart(opts) {
   const confirmed = (opts && opts.confirmed === true) || FR_CONN_CONFIRMED;
   /* kosmos#11098 (3): a Kosmos+ Cloud computer installs without asking (the server requires no confirm there). */
-  if (!confirmed && !onCloudMachine() && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
+  if (!confirmed && !(typeof onCloudMachine === 'function' && onCloudMachine()) && frClaudeInstallNeeded()) { frClaudeConfirmOpen(opts && opts.opener); return; }
   if (confirmed) FR_CONN_CONFIRMED = true;
   /* kosmos#11324: a press of Claude's Connect is the person coming to Claude, so another provider's form closes here too, as it
      does when the download question opens. A form that is open when the answer lands was opened after this press.
