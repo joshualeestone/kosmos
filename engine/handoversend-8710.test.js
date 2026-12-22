@@ -95,12 +95,13 @@ test('kosmos#8738: a Claude session is kept or dropped whole, its transcript wit
   const orphan = { name: 'sessions/x/claude', path: '/r/a', only: ['s1/subagents/agent-1.jsonl', 's2.jsonl'] };
   assert.deepEqual(hs.trimSessions([orphan], 25, { stat })[0].only, ['s2.jsonl'], 'the over-cap newest file skipped for one that fits');
   // A listed transcript that is gone anchors nothing: the folder's files stand alone, never a fragment kept as a session.
-  // (review 2: s1.jsonl IS listed and stat fails for it.)
-  const gone = { name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] };
-  const st9 = Object.assign({}, st, { 'a/s1/subagents/agent-1.jsonl': [10, 900] });
+  // (review 2: s1.jsonl IS listed and stat fails for it.) Alone, agent-1 (10) and s2 (10) fit at 25 and the old tool
+  // result (30) does not; anchored as one s1 session, its 40 would be skipped whole and only s2 kept.
+  const gone = { name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's1/tool-results/t.txt', 's2.jsonl'] };
+  const st9 = Object.assign({}, st, { 'a/s1/subagents/agent-1.jsonl': [10, 900], 'a/s1/tool-results/t.txt': [30, 50], 'a/s2.jsonl': [10, 500] });
   delete st9['a/s1.jsonl'];
   const stat9 = (p) => { const rel = path.relative('/r', p).split(path.sep).join('/'); const v = st9[rel]; if (!v) throw new Error('nope'); return { isFile: () => true, size: v[0], mtimeMs: v[1] }; };
-  assert.deepEqual(hs.trimSessions([gone], 12, { stat: stat9 })[0].only, ['s1/subagents/agent-1.jsonl']);
+  assert.deepEqual(hs.trimSessions([gone], 25, { stat: stat9 })[0].only, ['s1/subagents/agent-1.jsonl', 's2.jsonl']);
   // review 1: an over-cap newest SESSION is skipped while a smaller one fits, so a hand-over never grows by a whole
   // session over the cap.
   assert.deepEqual(hs.trimSessions([{ name: 'sessions/x/claude', path: '/r/a', only: ['s1.jsonl', 's1/subagents/agent-1.jsonl', 's2.jsonl'] }], 25, { stat })[0].only,
