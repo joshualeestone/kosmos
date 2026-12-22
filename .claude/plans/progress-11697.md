@@ -11,11 +11,18 @@ Card: #11697, under #11642. Decision: https://github.com/joshualeestone/kosmos/i
   `{ ok, name, state, sentence }`. Reads `snapshotUnheld()` (does not hold the board's thread). Sends nothing to the agent.
 
 ## Not in this card
+- Polling. Each request takes a whole `snapshotUnheld()` (every pane captured) to describe one agent. A button press is
+  fine; a client that polls it would cost what `/api/status` polling costs, so step 2 must ask only on a press.
 - The "How is it going?" button in the Talk bar (Mac after #11679, iPhone, Android): step 2.
 - Agent tokens: the route is not in AGENT_TOKEN_ROUTES; it is the person's read.
 
 ## Decisions
-- The spinner verb is never spoken (Claude Code picks it at random); only its timer is used.
+- The spinner verb is never spoken (Claude Code picks it at random); only its timer is used. A reported working card
+  (the usual Claude case) has no spinner line, so it gets no timer; its tool is said as last seen (the hook's heartbeat
+  is at most once a minute and kept five minutes), never as now.
+- A blocked card says it waits on something other than the person (what BLOCKED means), or out of usage when it is
+  Claude Code's own limit report (`limitReported`).
+- Two cards answering one name: 404, never a guess.
 - Only a REPORTED working state's `because` names a tool; a scraped one says nothing about tools.
 - The board's own `snapshotUnheld` card is the single source, so the sentence never says more than the board shows.
 

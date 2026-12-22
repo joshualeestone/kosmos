@@ -12588,9 +12588,6 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 405, { ok: false, because: verb ? ((verb === 'preview' || verb === 'download' || browsing) ? 'use GET for that' : 'use POST for that') : 'the Files list is read-only; use open, reveal, preview, download, reveal-file, browse or download-folder' });
     return;
   }
-  /* #5153 slice 3: an agent's change receipts, newest close first (engine/receipt.js forAgent): the closed tasks it held,
-     with its own part of each task's receipt. For the person's page, so an agent's token is refused, as on the task
-     receipt route. ?limit= (1..50, default 10); `more` says older ones exist. */
   /* kosmos#11697 (Talk mode slice 2, step 1): one plain sentence on what this agent is doing now (engine/progress.js),
      for "How is it going?" while it works. READ-ONLY: it reads the board's own card and sends nothing to the agent.
      The card comes from snapshotUnheld, as GET /api/status reads it, so the board's thread is not held. Only one of our
@@ -12603,14 +12600,18 @@ const server = http.createServer(async (req, res) => {
     if (name === null) { sendJson(res, 400, { ok: false, because: 'that is not a name we can read' }); return; }
     let snap;
     try { snap = await snapshotUnheld(); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
-    let gone = new Set();
-    try { gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name)); } catch { gone = new Set(); }
-    const card = require('./engine/progress').cardFor((snap && snap.agents) || [], name, gone);
-    if (!card) { sendJson(res, 404, { ok: false, because: 'there is no agent by that name on this computer' }); return; }
-    sendJson(res, 200, { ok: true, name: card.name || card.sessionName, state: card.state || null, sentence: require('./engine/progress').sentenceFor(card) });
+    let gone;
+    try { gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name)); } catch { sendJson(res, 500, { ok: false, because: 'we could not read the agents just now' }); return; }
+    const progress = require('./engine/progress');
+    const card = progress.cardFor((snap && snap.agents) || [], name, gone);
+    if (!card) { sendJson(res, 404, { ok: false, because: 'we could not find one agent by that name on this computer' }); return; }
+    sendJson(res, 200, { ok: true, name: card.name || card.sessionName, state: card.state || null, sentence: progress.sentenceFor(card) });
     return;
   }
 
+  /* #5153 slice 3: an agent's change receipts, newest close first (engine/receipt.js forAgent): the closed tasks it held,
+     with its own part of each task's receipt. For the person's page, so an agent's token is refused, as on the task
+     receipt route. ?limit= (1..50, default 10); `more` says older ones exist. */
   const agentReceipts = pathname.match(/^\/api\/agent\/([^/]+)\/receipts$/);
   if (agentReceipts && (req.method === 'GET' || req.method === 'HEAD')) {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'an agent\'s receipts are for the person, not for agents' }); return; }

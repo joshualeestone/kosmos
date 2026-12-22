@@ -26,6 +26,7 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const { start, server } = require('./server');
 const fleet = require('./test-support/fleet');
 const chatEngine = require('./engine/chat');
+const POST_STATUS = 404;   // no route answers a POST here, so it gets the board's not-found
 
 test.before(async () => { await start(0); });
 test.after(() => {
@@ -58,7 +59,7 @@ test('a working agent: one sentence from its card, and nothing sent to it', asyn
   assert.equal(r.json.ok, true);
   assert.equal(r.json.state, 'working');
   assert.equal(r.json.sentence, 'mara is working, 3 minutes into this task.');
-  assert.deepEqual(sends, [], 'asking how it is going typed something toward the agent');
+  assert.deepEqual(sends, [], 'asking how it is going reached the chat runner, which types into an agent\u2019s session');
 });
 
 test('an unknown name and a stranger\u2019s session both answer 404', async (t) => {
@@ -78,8 +79,21 @@ test('a request from another website is refused', async (t) => {
   assert.equal((await ask('mara', { 'sec-fetch-site': 'same-origin' })).status, 200, 'the control');
 });
 
+test('a removed agent the board hides answers 404 through the real route', async (t) => {
+  board(t);
+  assert.equal((await ask('mara')).status, 200, 'the control: present before the removal');
+  const removal = require('./engine/remove');
+  const removedFile = path.join(require('./engine/store').ROOT, 'removed.json');
+  fs.mkdirSync(path.dirname(removedFile), { recursive: true });
+  fs.writeFileSync(removedFile, JSON.stringify([{ name: 'mara', shownAs: 'mara', stopped: true }]));
+  t.after(() => { try { fs.rmSync(removedFile, { force: true }); } catch { /* best effort */ } });
+  assert.ok(removal.removedAgents().some((r) => r.name === 'mara' && removal.hidesCard(r)), 'the control: the engine sees the removal');
+  assert.equal((await ask('mara')).status, 404);
+});
+
 test('only GET: a POST is not this route', async (t) => {
   board(t);
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/agent/mara/progress`, { method: 'POST' });
-  assert.notEqual(res.status, 200);
+  await res.text();
+  assert.equal(res.status, POST_STATUS);
 });

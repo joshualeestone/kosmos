@@ -6,10 +6,13 @@
  * RULE-BASED, FROM THE CARD ALONE. No model call, and nothing is sent to the agent: asking must never interrupt it,
  * and a question typed into its session would be one more message it has to answer. Every fact used here is already
  * on the board's card (engine/status.js), so the sentence never says more than the board shows:
- *   - state, and `because` (a reported working state carries the hook's own words, "running <tool>");
- *   - `stateEvidence` (a scraped working state carries the spinner line, whose timer is how long this turn has run);
+ *   - state, and `because` (a REPORTED working state carries the hook's last heartbeat, "running <tool>", sent at
+ *     most once a minute and kept up to five minutes, so the tool is said as last seen, never as now);
+ *   - `stateEvidence` (a SCRAPED working state carries the spinner line, whose timer is how long this turn has run;
+ *     a reported card has none, so most Claude cards get no timer);
  *   - `oneStep` ({ tool, since }: one tool call running 5 minutes or more, engine/onestep.js);
- *   - `backgroundShells`, `stateBackgroundWait`, `lastWorked`, `limitReported`.
+ *   - `backgroundShells`, `stateBackgroundWait`, `lastWorked`, `neverTurned`, `limitReported` (a blocked card that is
+ *     Claude Code's own usage-limit report).
  * The spinner line's verb is never spoken: Claude Code picks it at random ("Reticulating"), so it says nothing true.
  * A Windows card (`reachedByChannel`) says its state only: its working evidence is read another way and was not
  * checked for this sentence.
@@ -20,20 +23,20 @@ const { toolName } = require('./onestep');
 
 const TOOL_WORDS = {
   Bash: 'a shell command',
-  Read: 'reading a file',
-  Edit: 'editing a file',
-  MultiEdit: 'editing a file',
-  Write: 'writing a file',
-  NotebookEdit: 'editing a notebook',
-  Grep: 'searching files',
-  Glob: 'looking for files',
-  WebFetch: 'reading a web page',
-  WebSearch: 'searching the web',
+  Read: 'a file read',
+  Edit: 'a file edit',
+  MultiEdit: 'a file edit',
+  Write: 'a file write',
+  NotebookEdit: 'a notebook edit',
+  Grep: 'a file search',
+  Glob: 'a file search',
+  WebFetch: 'a web page fetch',
+  WebSearch: 'a web search',
   Agent: 'a helper agent',
   Task: 'a helper agent',
 };
 
-/* What a tool is doing, in words a person hears: a known tool by its plain meaning, any other by its own name. */
+/* A tool as a noun phrase that reads after "running": a known tool by its plain meaning, any other by its own name. */
 function toolWords(name) {
   if (typeof name !== 'string' || !name) return 'a tool';
   if (Object.prototype.hasOwnProperty.call(TOOL_WORDS, name)) return TOOL_WORDS[name];
@@ -82,8 +85,7 @@ function workingSentence(who, card, now) {
   } else {
     const tool = card.stateReported === true ? reportedTool(card.because) : null;
     const turn = turnMsOf(card.stateEvidence);
-    if (tool && turn !== null) s = who + ' is working, on ' + toolWords(tool) + ' right now, ' + spokenDuration(turn) + ' into this task.';
-    else if (tool) s = who + ' is working, on ' + toolWords(tool) + ' right now.';
+    if (tool) s = who + ' is working. It was last seen running ' + toolWords(tool) + '.';
     else if (turn !== null) s = who + ' is working, ' + spokenDuration(turn) + ' into this task.';
     else s = who + ' is working.';
   }
@@ -118,7 +120,9 @@ function sentenceFor(card, o = {}) {
     }
     switch (state) {
       case 'needs_you': return who + ' is waiting for you.';
-      case 'blocked': return who + ' is stuck and needs a hand.';
+      case 'blocked': return card.limitReported === true
+        ? who + ' is out of usage and is waiting for its limit to reset.'
+        : who + ' is held up, waiting on something other than you.';
       case 'rate_limited': return who + ' is out of usage and is waiting for its limit to reset.';
       case 'auth_failed': return who + '\u2019s sign-in is not working, so it cannot carry on.';
       case 'connection_lost': return who + ' has lost its connection.';
@@ -132,7 +136,8 @@ function sentenceFor(card, o = {}) {
 /**
  * The card for a name from the URL, or null: one of our own agents (isNamedOurs; a stranger's session that shares a
  * name is not the agent), matched by its board name (sessionName) exactly, else by sessionName or display name with
- * case ignored, and never one in `gone` (removed agents the board hides). Never throws.
+ * case ignored, and never one in `gone` (removed agents the board hides). When a step matches more than one card it
+ * answers null. Never throws.
  */
 function cardFor(agents, name, gone) {
   try {
@@ -140,11 +145,13 @@ function cardFor(agents, name, gone) {
     const hidden = gone instanceof Set ? gone : new Set();
     const ours = (Array.isArray(agents) ? agents : []).filter((a) => a && a.isNamedOurs === true
       && typeof a.sessionName === 'string' && !hidden.has(a.sessionName));
-    const exact = ours.find((a) => a.sessionName === name);
-    if (exact) return exact;
+    const one = (list) => (list.length === 1 ? list[0] : null);   // two matches: refuse rather than describe the wrong agent
+    const exact = ours.filter((a) => a.sessionName === name);
+    if (exact.length) return one(exact);
     const low = name.toLowerCase();
-    return ours.find((a) => a.sessionName.toLowerCase() === low)
-      || ours.find((a) => typeof a.name === 'string' && a.name.toLowerCase() === low) || null;
+    const bySession = ours.filter((a) => a.sessionName.toLowerCase() === low);
+    if (bySession.length) return one(bySession);
+    return one(ours.filter((a) => typeof a.name === 'string' && a.name.toLowerCase() === low));
   } catch { return null; }
 }
 
