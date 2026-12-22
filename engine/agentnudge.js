@@ -143,8 +143,8 @@ function openParts(session, projects, now = Date.now(), seen = null) {
 }
 
 /* kosmos#11671 (feedback 12-18 to 12-21): who marked a parent's built subtasks (open, not on hold, marked built, as
-   tasks.treeOf counts them), so its line can say by whom and what that covers. builtMine: how many of them this agent's
-   mark covers (builtWho names it; builtBy when the mark names nobody else). builtOthers: every other name, once, in
+   tasks.treeOf counts them), so its line can say by whom and what that covers. builtMine: how many of them this agent
+   marked (builtWho names it; builtBy when builtWho is empty). builtOthers: every other name, once, in
    subtask order. builtNoName: how many built subtasks carry a mark that names nobody, or the person's (from the screen). */
 function builtByOf(tree, t, session, tasks) {
   let mine = 0;
@@ -152,7 +152,7 @@ function builtByOf(tree, t, session, tasks) {
   const others = [];
   for (const c of tree.under(t.number)) {
     if (!c || tasks.progressOf(c).closed || tasks.isOnHold(c) || typeof c.builtAt !== 'string' || !c.builtAt) continue;
-    // The person's mark (from the screen) frees every holder and names nobody, whatever builtWho kept from earlier.
+    // A mark the person has made (from the screen, now or before an agent marked it again) is not said to be any agent's.
     const names = c.builtByPerson === true || c.builtFreesAll === true ? []
       : Array.isArray(c.builtWho) && c.builtWho.length ? c.builtWho : (typeof c.builtBy === 'string' && c.builtBy ? [c.builtBy] : []);
     if (!names.length) noName++;

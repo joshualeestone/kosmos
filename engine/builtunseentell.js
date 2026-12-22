@@ -76,6 +76,10 @@ function owed(projects, now = Date.now(), o = {}) {
       if (parent && !tasks.progressOf(parent).closed) continue;
       const told = t.builtUnseenTold && t.builtUnseenTold.at === t.builtAt && Array.isArray(t.builtUnseenTold.who) ? t.builtUnseenTold.who : [];
       const builder = [t.builtBy].concat(Array.isArray(t.builtWho) ? t.builtWho : []).map(here).find(Boolean) || null;
+      /* kosmos#11671: the reviewer line names whose mark it is only when that is certain: the last marker (builtBy) is
+         the builder and no other member has marked it since the mark was set. */
+      const markedBy = builder && here(t.builtBy) === builder
+        && (Array.isArray(t.builtWho) ? t.builtWho : []).map(here).filter(Boolean).every((n) => n === builder) ? builder : null;
       const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
       const reviewers = t.builtWaitingOn === 'review'
         ? [...new Set(open.map((x) => here(x.who)).filter(Boolean))].filter((who) => who !== builder && !tasks.builtFor(t, (n) => memberNamed(members, n) === who)) : [];
@@ -91,7 +95,7 @@ function owed(projects, now = Date.now(), o = {}) {
         const shared = open.some((x) => memberNamed(members, x.who) !== who) || (parents.has(t.number) && require('./holdstale').othersBelow(p, t.number, who));
         if (!mine.has(who)) mine.set(who, []);
         mine.get(who).push({ n: t.number, sentence: wordsOf(t), builtAt: t.builtAt, days: Math.floor((now - at) / DAY_MS),
-          review: who !== builder, askPerson: shared, ...(who !== builder && builder ? { markedBy: builder } : {}),   // kosmos#11671: whose mark
+          review: who !== builder, askPerson: shared, ...(who !== builder && markedBy ? { markedBy } : {}),
           waits: !!(t.wake && (!t.wakeMet || t.wake.byPerson === true)) });   // a task holds one wake: a date would replace what it already waits for (or the person's)
       }
     }
