@@ -373,7 +373,8 @@ fun ChatScreen(
         }
     }
     // kosmos#11691: Talk mode, only in an agent's direct conversation (as the iPhone).
-    val talkHost = if (agent != null) rememberTalk(session, state.thread, waiting, approval, draft, currentDraft, { onDraft(it); blocked = null }, sendTyped) { blocked != null } else null
+    // Keyed on the session, not on the agent's row, so a moment without the row in the Agents list does not end Talk.
+    val talkHost = if (Agents.isAgentSession(session)) rememberTalk(session, state.thread, waiting, approval, draft, currentDraft, { onDraft(it); blocked = null }, sendTyped) { blocked != null } else null
     KeyboardLeftToTheChat()
     Column(modifier.fillMaxSize().background(p.ground).statusBarsPadding().imePadding()) {
         val header = Agents.chatHeader(agent, lost = state.notAnswering)

@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.kosmos.app.board.Chat
 
 /**
@@ -69,7 +69,7 @@ internal fun rememberTalk(
     LaunchedEffect(talk.on, draft) { if (talk.on) talk.boxChanged(draft) }
     val now = rememberUpdatedState(Triple(rows, send, refused))
     val begin: (Boolean, String) -> Unit = { allowed, agent ->
-        talk.start(allowed, agent, now.value.first, currentDraft, onDraft, { now.value.second() }, { now.value.third() }) { on ->
+        talk.start(allowed, agent, { now.value.first }, currentDraft, onDraft, { now.value.second() }, { now.value.third() }) { on ->
             if (on) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -122,8 +122,11 @@ internal fun TalkBar(talk: TalkMode, agent: String, p: ChatPalette) {
         Modifier.fillMaxWidth().background(p.banner).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Announced by TalkBack only while the microphone is closed: "Listening" or "Sending in 2" said through the
+        // speaker would be heard by the open microphone and typed into the box (review 1), so those are shown only.
+        val micOpen = talk.note == null && !talk.typing && (phase == Talk.Phase.Listening || phase is Talk.Phase.Counting)
         Text(line, color = p.primary, fontSize = 14.sp,
-            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            modifier = Modifier.weight(1f).semantics { if (!micOpen) liveRegion = LiveRegionMode.Polite })
         if (phase is Talk.Phase.Counting || phase == Talk.Phase.NotSent) {
             BarButton("Cancel", p) { talk.cancelSend() }
             BarButton(if (phase == Talk.Phase.NotSent) "Try again" else "Send", p, strong = true) { talk.sendNow() }

@@ -42,6 +42,9 @@ class TalkDictation(private val context: Context) {
         fun refusalFor(error: Int): String? = when (error) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> null
             SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Talk needs the microphone. Allow it for Kosmos in Settings."
+            // The on-device language pack is missing or not supported (API 31+; constants inlined).
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                "Talk needs speech recognition on this phone itself, which it does not have for this language."
             SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Talk stopped: the phone's speech recognition is busy with another app."
             else -> "Talk stopped: the phone's speech recognition had a problem."
         }

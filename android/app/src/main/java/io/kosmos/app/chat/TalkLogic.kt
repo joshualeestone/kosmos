@@ -106,6 +106,16 @@ object Talk {
         }
     }
 
+    /**
+     * The rows marked read when [id] is read: it and every agent reply before it, so an older reply that came during a
+     * reading is never read after the newer one ("only the newest", as the board's Conversation mode).
+     */
+    fun readThrough(rows: List<Row>, id: String): Set<String> {
+        val at = rows.indexOfFirst { it.id == id }
+        if (at < 0) return setOf(id)
+        return rows.subList(0, at + 1).filter { it.fromAgent && !it.asking }.map { it.id }.toSet() + id
+    }
+
     /** Whether the permission row Talk is waiting on has been answered (or has gone): then Talk waits for the reply. */
     fun answered(id: String, rows: List<Row>): Boolean = rows.firstOrNull { it.id == id }?.asking != true
 

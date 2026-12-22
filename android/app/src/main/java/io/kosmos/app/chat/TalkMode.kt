@@ -58,12 +58,30 @@ class TalkMode(private val context: Context) {
         override fun run() { if (phase != Talk.Phase.Off) { tick(); main.postDelayed(this, 250) } }
     }
 
+    /** The voice has answered (ready or not): until then a press of Talk waits for it instead of being refused. */
+    private var voiceKnown = false
+    private var waitingStart: (() -> Unit)? = null
+    private val voiceGaveUp = Runnable { voiceSettled(false) }
+
+    private fun voiceSettled(ready: Boolean) {
+        if (voiceKnown) return
+        main.removeCallbacks(voiceGaveUp)
+        voiceKnown = true
+        ttsReady = ready
+        waitingStart?.let { waitingStart = null; note = null; it() }
+    }
+
     /** The voice is prepared ahead (TextToSpeech starts asynchronously), so the first reply is not lost. */
     fun prepare() {
         if (tts != null) return
+        voiceKnown = false
+        main.postDelayed(voiceGaveUp, 8000)   // an engine that never answers is a phone with no voice
         tts = TextToSpeech(context) { status ->
             main.post {
-                ttsReady = status == TextToSpeech.SUCCESS && tts?.let { voiceOk(it) } == true
+                val t = tts ?: return@post
+                t.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                voiceSettled(status == TextToSpeech.SUCCESS && voiceOk(t))
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { main.post { if (id == utterance.toString()) finishedSpeaking() } }
@@ -74,12 +92,20 @@ class TalkMode(private val context: Context) {
         }
     }
 
-    /** An on-device voice for the phone's language (kosmos#11642: nothing read aloud is sent away). */
+    /**
+     * An on-device, installed voice for the phone's language (kosmos#11642: nothing read aloud is sent away). The engine's
+     * own choice for the language is kept when it qualifies; otherwise the phone's country first, then any of the language.
+     */
     private fun voiceOk(t: TextToSpeech): Boolean {
-        val lang = t.setLanguage(Locale.getDefault())
+        val want = Locale.getDefault()
+        val lang = t.setLanguage(want)
         if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) return false
-        val local = runCatching { t.voices?.filter { it.locale.language == Locale.getDefault().language && !it.isNetworkConnectionRequired } }.getOrNull()
-        local?.firstOrNull()?.let { t.voice = it } ?: return false
+        fun usable(v: android.speech.tts.Voice?) = v != null && !v.isNetworkConnectionRequired &&
+            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in v.features.orEmpty() && v.locale.language == want.language
+        if (usable(runCatching { t.voice }.getOrNull())) return true
+        val all = runCatching { t.voices?.filter { usable(it) } }.getOrNull().orEmpty()
+        val pick = all.firstOrNull { it.locale.country == want.country } ?: all.minByOrNull { it.name } ?: return false
+        t.voice = pick
         return true
     }
 
@@ -88,16 +114,23 @@ class TalkMode(private val context: Context) {
 
     /** Starts Talk, or says why it cannot. Rows on screen now are not read; a permission still asking is (it needs a tap). */
     fun start(
-        allowed: Boolean, agent: String, rows: List<Talk.Row>, box: () -> String, setBox: (String) -> Unit,
+        allowed: Boolean, agent: String, rows: () -> List<Talk.Row>, box: () -> String, setBox: (String) -> Unit,
         send: () -> Unit, refused: () -> Boolean, keepAwake: (Boolean) -> Unit,
     ) {
         if (phase != Talk.Phase.Off) return
         note = null
         prepare()
+        if (!voiceKnown) {
+            // The voice is still starting (a cold engine takes a second or more): start once it has answered.
+            waitingStart = { start(allowed, agent, rows, box, setBox, send, refused, keepAwake) }
+            note = "Getting the voice ready"
+            return
+        }
         refusalNow(allowed)?.let { note = it; return }
         this.agent = agent; this.box = box; this.setBox = setBox; this.send = send; this.refused = refused; this.keepAwake = keepAwake
-        this.rows = rows
-        read = rows.map { it.id }.toMutableSet()
+        val now = rows()
+        this.rows = now
+        read = now.map { it.id }.toMutableSet()
         asked = mutableSetOf()
         waitingOn = null
         quietEnds = 0
@@ -105,12 +138,13 @@ class TalkMode(private val context: Context) {
         phase = Talk.Phase.Listening
         startBox = box()
         main.removeCallbacks(ticker); main.postDelayed(ticker, 250)
-        rowsChanged(rows)   // a permission already asking is read now, before any microphone
+        rowsChanged(now)   // a permission already asking is read now, before any microphone
         if (phase == Talk.Phase.Listening) listen()
     }
 
     /** Ends Talk: leaving the conversation, pressing End, or the app going away. What is in the box stays there. */
     fun end(saying: String? = null) {
+        if (waitingStart != null) { waitingStart = null; note = saying }
         if (phase == Talk.Phase.Off) return
         main.removeCallbacks(ticker)
         phase = Talk.Phase.Off
@@ -125,9 +159,11 @@ class TalkMode(private val context: Context) {
     /** The chat is going away for good: let the voice go too. */
     fun release() {
         end()
+        main.removeCallbacks(voiceGaveUp)
         runCatching { tts?.shutdown() }
         tts = null
         ttsReady = false
+        voiceKnown = false
     }
 
     /** What Talk or its microphone last wrote into the box: any other text there was typed (or written by the chat). */
@@ -137,6 +173,7 @@ class TalkMode(private val context: Context) {
     /** The box changed (dictated words, or typing). Typing pauses Talk: typed words are never sent by themselves. */
     fun boxChanged(text: String) {
         if (sending) return   // the chat's own send emptied the box: not typing
+        if (text != box()) return   // a later change is on its way with its own call (review 1: a stale partial read as typing)
         val typed = text != wrote && text != startBox
         when (val ph = phase) {
             Talk.Phase.Listening, is Talk.Phase.Counting -> {
@@ -144,7 +181,11 @@ class TalkMode(private val context: Context) {
                 heardAtMs = if (Talk.added(text, startBox)) now() else null
                 if (ph is Talk.Phase.Counting) { phase = Talk.Phase.Listening; if (!dictation.busy) listen(rebase = false) }
             }
-            Talk.Phase.Waiting -> if (text.trim().isNotEmpty() && text.trim() == lastSent) phase = Talk.Phase.NotSent
+            Talk.Phase.Waiting -> when {
+                text.trim().isNotEmpty() && text.trim() == lastSent -> phase = Talk.Phase.NotSent
+                // Typed and then sent (or cleared) by hand: no longer typing, so the reply is read when it comes.
+                typedPause && text.isBlank() -> { typedPause = false; rowsChanged(rows) }
+            }
             else -> {}
         }
     }
@@ -180,7 +221,7 @@ class TalkMode(private val context: Context) {
             is Talk.Next.Read -> {
                 val idle = (phase == Talk.Phase.Waiting && !typedPause) || (phase == Talk.Phase.Listening && !Talk.added(box(), startBox))
                 if (!idle) return
-                read += next.id
+                read += Talk.readThrough(fresh, next.id)
                 speak(next.text, Talk.Phase.Reading)
             }
         }
@@ -194,14 +235,15 @@ class TalkMode(private val context: Context) {
         heardAtMs = null
         phase = Talk.Phase.Listening
         listen()
+        rowsChanged(rows)   // a reply that came during the countdown
     }
     fun sendNow() { if (phase is Talk.Phase.Counting || phase == Talk.Phase.NotSent) go() }
     fun stopReading() {
         if (!speaking) return
-        if (phase == Talk.Phase.Reading) { runCatching { tts?.stop() }; finishedSpeaking() } else stopVoice()
+        if (phase == Talk.Phase.Reading) { utterance += 1; runCatching { tts?.stop() }; finishedSpeaking() } else stopVoice()
     }
     /** While waiting for the agent (or paused by typing): talk again now. */
-    fun talkNow() { if (phase == Talk.Phase.Waiting) { typedPause = false; phase = Talk.Phase.Listening; listen() } }
+    fun talkNow() { if (phase == Talk.Phase.Waiting) { typedPause = false; phase = Talk.Phase.Listening; listen(); rowsChanged(rows) } }
     /** The line under the bar's state: typing paused Talk. */
     val typing: Boolean get() = typedPause && phase == Talk.Phase.Waiting
 
@@ -212,7 +254,11 @@ class TalkMode(private val context: Context) {
         val words = if (Talk.added(box(), startBox)) box() else ""
         val left = Talk.countdownLeft(words, heardAtMs, now())
         if (left == null) { if (phase is Talk.Phase.Counting) phase = Talk.Phase.Listening; return }
-        if (left == 0) { go(); return }
+        if (left == 0) {
+            // Typed at the last moment, before the box's change reached boxChanged: typed words never go by themselves.
+            if (box() != wrote && box() != startBox) { dictation.stop(); heardAtMs = null; typedPause = true; phase = Talk.Phase.Waiting; return }
+            go(); return
+        }
         // Shown, never announced: TalkBack through the speaker would be heard by the open microphone.
         if (phase != Talk.Phase.Counting(left)) phase = Talk.Phase.Counting(left)
     }
@@ -247,11 +293,23 @@ class TalkMode(private val context: Context) {
         }
     }
 
+    /** The microphone again, in the same turn: the base is the box now, so new words are added after the old ones. */
+    private fun reopen() {
+        if (!dictation.busy) dictation.start(box, { write(it) }) { refusal -> dictationEnded(refusal) }
+    }
+
     /** The microphone stopped by itself while Talk listens. */
     private fun dictationEnded(refusal: String?) {
-        if (phase != Talk.Phase.Listening) return
+        if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting) return
         if (refusal != null) { end(refusal); return }
-        if (Talk.added(box(), startBox)) { if (heardAtMs == null) heardAtMs = now(); return }
+        if (Talk.added(box(), startBox)) {
+            // Android's recognizer ends at each pause (the iPhone's keeps listening): open it again at once, adding to the
+            // box, so talking during the countdown is heard and cancels it. Not a quiet end.
+            if (heardAtMs == null) heardAtMs = now()
+            reopen()
+            return
+        }
+        if (phase != Talk.Phase.Listening) return
         quietEnds += 1
         if (quietEnds >= Talk.QUIET_RESTARTS) { end("Talk ended after a quiet while"); return }
         listen()
