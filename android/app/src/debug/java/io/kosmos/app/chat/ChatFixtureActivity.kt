@@ -193,11 +193,11 @@ class ChatFixtureActivity : ComponentActivity() {
                 Chat.Pending("f1", "Can you also check the invoice dates?", now - 60_000, Chat.PendingState.Failed("Dana is busy")),
             ))
         }
-        // Kept across a rotation, as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
+        // Kept across a recreation (a light/dark switch), as ChatPollers keeps the app's (kosmos#10334); a new launch makes a new one.
         val paging = if (show != "earlier") null
             else (if (savedInstanceState != null) keptPaging else null) ?: earlierPoller(now).also {
                 keptPaging = it
-                // Its pages run here, as the app's run in ChatPollers.scope: a page in the air goes on across a rotation.
+                // Its pages run here, as the app's run in ChatPollers.scope: a page in the air goes on across a recreation.
                 keptScope?.cancel(); keptScope = kotlinx.coroutines.MainScope()
             }
         setContent {
@@ -205,7 +205,7 @@ class ChatFixtureActivity : ComponentActivity() {
             AppTextSize {
             KosmosTheme {
                 val pagingScope = androidx.compose.runtime.rememberCoroutineScope()
-                // The app's own opening rule: reopened at the fixture's launch, kept on a rotation (it never reopens a closed chat).
+                // The app's own opening rule: reopened at the fixture's launch, kept on a recreation (it never reopens a closed chat).
                 if (paging != null) rememberChatOpening("earlier", poller = paging)
                 if (paging != null) androidx.compose.runtime.LaunchedEffect(paging) { paging.run() }
                 val shown = (paging?.state?.collectAsState()?.value ?: state).let { if (lost) it.copy(failures = Chat.failuresBeforeNotAnswering) else it }
