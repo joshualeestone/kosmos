@@ -3475,7 +3475,9 @@ async function taskCheck(ctx, args) {
       const rel = !/^[A-Za-z]:/.test(g.file) && !/^[\\/]/.test(g.file);
       ctx.err(whole !== null ? CHECK_FILE_CONTROL
         : rel && !here() ? 'The folder this command runs in could not be read, so ' + g.file + ' cannot be joined onto it and nothing was sent. Give the file\'s full path.'
-        : 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent.');
+        : shellAteSeparators(g.file)
+          ? 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/...), so nothing was sent.' + shellAteSeparatorsLine(g.file)
+          : 'Give the full path of the file for check ' + g.which + ' on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent.');
       return 2;
     }
     g.file = whole;

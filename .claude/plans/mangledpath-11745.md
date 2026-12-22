@@ -20,6 +20,9 @@ drive", also true and also silent about the cause.
 - `task built --file` ("cannot read that file") and `task review --file` ("cannot find that file", "cannot read that
   file") end with the same words as a sentence of their own (`shellAteSeparatorsLine`): review 3 found them, the other
   three places a typed Windows path is refused for this cause.
+- `task check --file`'s "needs a drive" refusal: the same, and like reply --file it then offers only `C:/...` (review 4).
+- Out of scope: `task ran --file`, `task wake --file` and `project who` send the path to the board, which refuses it in
+  its own words; this card is about the command line's own refusals.
 - Nothing is read differently and nothing is sent differently: it is words on a refusal only.
 
 The Mac CLI (install/kosmos) is not changed: Git Bash is Windows only, and a Mac path has no drive letter.
