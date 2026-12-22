@@ -7412,7 +7412,11 @@ do {
               "a moved copy with an unclear sign-in read writes nothing, so the next launch decides")
         check(run(movedDoubt, mdKC) == .moved && NewPhone.noteDue(movedDoubt), "CONTROL: the next launch, sign-in read clear, finds the move and sets the note")
         // What the sign-in screen shows.
-        check(NewPhone.shows(issued: nil, movedDoubt) && !NewPhone.shows(issued: "s", movedDoubt), "the note shows signed out, and hides while a session is issued")
+        // The order the app takes: signed out, the note shows; a session issued here signs in (FreshInstall.signedIn), and
+        // the note is gone, also once that session is dropped.
+        check(NewPhone.shows(issued: nil, movedDoubt), "a moved copy, signed out: the note shows")
+        FreshInstall.signedIn(movedDoubt)
+        check(!NewPhone.shows(issued: "s", movedDoubt) && !NewPhone.shows(issued: nil, movedDoubt), "after a session is issued here, the note is gone, dropped or not")
         check(!NewPhone.shows(issued: nil, sameHeld), "CONTROL: no note due, nothing shows")
         // A keychain that says it holds a mark but cannot read it decides nothing.
         let unread = suite(8); unread.set("mark-1", forKey: NewPhone.markKey)
