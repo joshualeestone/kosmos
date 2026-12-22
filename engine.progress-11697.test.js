@@ -43,7 +43,7 @@ test('the spinner timer becomes how long it has been on this task, and the spinn
   assert.equal(card.state, 'working');
   assert.match(String(card.stateEvidence), /12m 3s/, 'the control: the real card carries the timer');
   const s = progress.sentenceFor(card, { now: NOW });
-  assert.equal(s, 'mara is working, 12 minutes into this task.');
+  assert.equal(s, 'mara is working, 12 minutes into its current turn.');
   assert.doesNotMatch(s, /Reticulating/);
 });
 
@@ -72,7 +72,7 @@ test('background jobs and a background wait are said', (t) => {
   const card = cardOf(t, 'mara', { state: 'working' });
   assert.equal(progress.sentenceFor({ ...card, backgroundShells: 1 }, { now: NOW }), 'mara is working. One job is running in the background.');
   assert.equal(progress.sentenceFor({ ...card, backgroundShells: 3 }, { now: NOW }), 'mara is working. 3 jobs are running in the background.');
-  assert.equal(progress.sentenceFor({ ...card, stateBackgroundWait: true }, { now: NOW }), 'mara is waiting on a helper agent it started.');
+  assert.equal(progress.sentenceFor({ ...card, stateBackgroundWait: true }, { now: NOW }), 'mara is waiting on background work it started.');
 });
 
 test('an idle agent says when it last worked, and a never-started one says so', (t) => {
@@ -90,10 +90,18 @@ test('a waiting agent and the other states each get their own sentence', (t) => 
   assert.equal(asking.state, 'needs_you');
   assert.equal(progress.sentenceFor(asking, { now: NOW }), 'mara is waiting for you.');
   const limited = cardOf(t, 'leo', { state: 'rate_limited' });
-  assert.equal(progress.sentenceFor(limited, { now: NOW }), 'leo is out of usage and is waiting for its limit to reset.');
+  assert.equal(limited.stateConfidence, 'scraped', 'the control: a limit read off the screen');
+  assert.equal(progress.sentenceFor(limited, { now: NOW }), 'It looks like leo is out of usage until its limit resets.');
+  assert.equal(progress.sentenceFor({ ...limited, stateConfidence: 'structured' }, { now: NOW }), 'leo is out of usage and is waiting for its limit to reset.');
+  const signin = cardOf(t, 'kai', { state: 'auth_failed' });
+  assert.equal(progress.sentenceFor(signin, { now: NOW }), 'It looks like kai\u2019s sign-in is not working.');
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false }, { now: NOW }), 'mara is held up, waiting on something other than you.');
   assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: true }, { now: NOW }),
     'mara is out of usage and is waiting for its limit to reset.', 'Claude Code\u2019s own usage-limit report is a blocked card');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false, because: 'it is waiting on provider api (authentication_failed), which provider owns' }, { now: NOW }),
+    'mara\u2019s sign-in is not working, so it cannot carry on.', 'Claude Code\u2019s own sign-in report is a blocked card too');
+  assert.equal(progress.sentenceFor({ ...asking, state: 'blocked', limitReported: false, conversationRefused: true }, { now: NOW }),
+    'mara cannot carry on this conversation; its page can start a new one.');
   assert.equal(progress.sentenceFor({ ...asking, state: 'unknown' }, { now: NOW }), 'Kosmos cannot tell what mara is doing right now.');
 });
 
@@ -101,7 +109,7 @@ test('a Windows card says its state only, whatever detail it carries', (t) => {
   const card = cardOf(t, 'mara', { state: 'working', screen: TIMED });
   const win = { ...card, reachedByChannel: true, backgroundShells: 2, oneStep: { tool: 'Bash', since: new Date(NOW - 40 * 60000).toISOString() } };
   assert.equal(progress.sentenceFor(win, { now: NOW }), 'mara is working.');
-  assert.equal(progress.sentenceFor({ ...card, reachedByChannel: false }, { now: NOW }), 'mara is working, 12 minutes into this task.', 'the control');
+  assert.equal(progress.sentenceFor({ ...card, reachedByChannel: false }, { now: NOW }), 'mara is working, 12 minutes into its current turn.', 'the control');
 });
 
 test('a display name is what is said', (t) => {
@@ -142,4 +150,38 @@ test('spoken durations', () => {
   assert.equal(progress.turnMsOf('(1h 2m 3s · x'), 3723000);
   assert.equal(progress.turnMsOf('(45s)'), 45000);
   assert.equal(progress.turnMsOf('no timer'), null);
+});
+
+test('an agent\u2019s own words are not a tool, and a nameless tool is not "the a tool tool"', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working' });
+  const reported = { ...card, stateReported: true, stateEvidence: null };
+  assert.equal(progress.sentenceFor({ ...reported, because: 'running tests' }, { now: NOW }), 'mara is working.');
+  assert.equal(progress.sentenceFor({ ...reported, because: 'running Read' }, { now: NOW }), 'mara is working. It was last seen running a file read.', 'the control');
+  assert.equal(progress.toolWords(''), 'a tool');
+  assert.equal(progress.toolWords('mcp__'), 'the mcp__ tool');
+  assert.equal(progress.sentenceFor({ ...card, oneStep: { tool: '', since: new Date(NOW - 6 * 60000).toISOString() } }, { now: NOW }),
+    'mara has been running a tool for 6 minutes.');
+});
+
+test('an idle agent with jobs still running in the background says so', (t) => {
+  const card = cardOf(t, 'mara', { state: 'idle' });
+  assert.equal(progress.sentenceFor({ ...card, neverTurned: false, lastWorked: null, backgroundShells: 2 }, { now: NOW }),
+    'mara is not working on anything right now. 2 jobs are running in the background.');
+  assert.equal(progress.sentenceFor({ ...card, neverTurned: false, lastWorked: null, backgroundShells: 0 }, { now: NOW }),
+    'mara is not working on anything right now.', 'the control');
+});
+
+test('messages not getting through are said after the state', (t) => {
+  const card = cardOf(t, 'mara', { state: 'working' });
+  const stall = { since: new Date(NOW - 40 * 60000).toISOString(), count: 3, lastWhy: null };
+  assert.equal(progress.sentenceFor({ ...card, deliveryStall: stall }, { now: NOW }),
+    'mara is working. Messages to it have not been getting through for a while.');
+  assert.equal(progress.sentenceFor({ ...card, deliveryStall: null }, { now: NOW }), 'mara is working.', 'the control');
+});
+
+test('cardFor finds an agent by its display name', (t) => {
+  const board = fleet.install([fleet.agent('claudebot', { state: 'idle', displayName: 'Splinter', role: 'Project Manager' })]);
+  t.after(() => board.restore());
+  assert.equal(progress.cardFor(board.agents, 'splinter', new Set()).sessionName, 'claudebot');
+  assert.equal(progress.cardFor(board.agents, 'claudebot', new Set()).sessionName, 'claudebot', 'the control: the board name');
 });

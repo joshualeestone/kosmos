@@ -58,7 +58,7 @@ test('a working agent: one sentence from its card, and nothing sent to it', asyn
   assert.equal(r.status, 200);
   assert.equal(r.json.ok, true);
   assert.equal(r.json.state, 'working');
-  assert.equal(r.json.sentence, 'mara is working, 3 minutes into this task.');
+  assert.equal(r.json.sentence, 'mara is working, 3 minutes into its current turn.');
   assert.deepEqual(sends, [], 'asking how it is going reached the chat runner, which types into an agent\u2019s session');
 });
 
