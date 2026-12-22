@@ -27,6 +27,7 @@ class TalkDictation(private val context: Context) {
     private var ended: (refusal: String?) -> Unit = {}
 
     private var segmented = false
+    private var gotSegment = false
 
     /** The microphone is open. */
     var busy = false
@@ -76,6 +77,7 @@ class TalkDictation(private val context: Context) {
         base = current()
         lastWritten = base
         segmented = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        gotSegment = false
         r.setRecognitionListener(listenerFor(r))
         recognizer = r
         busy = true
@@ -130,9 +132,10 @@ class TalkDictation(private val context: Context) {
         override fun onEvent(eventType: Int, params: Bundle?) {}
         override fun onPartialResults(partialResults: Bundle?) { if (live()) heard(partialResults) }
         // A segmented session's words arrive by segment; an engine that also sends whole-session results would repeat them.
-        override fun onResults(results: Bundle?) { if (live()) { if (!segmented) heard(results); finish(null) } }
+        // Only when no segment came: an engine may ignore the segmented setting and answer per utterance (review 5).
+        override fun onResults(results: Bundle?) { if (live()) { if (!segmented || !gotSegment) heard(results); finish(null) } }
         override fun onError(error: Int) { if (live()) finish(refusalFor(error)) }
-        override fun onSegmentResults(segmentResults: Bundle) { if (live()) heard(segmentResults, commit = true) }
+        override fun onSegmentResults(segmentResults: Bundle) { if (live()) { gotSegment = true; heard(segmentResults, commit = true) } }
         override fun onEndOfSegmentedSession() { if (live()) finish(null) }
     }
 }

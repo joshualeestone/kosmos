@@ -21,6 +21,8 @@ object Talk {
     const val QUIET_RESTARTS = 6
     /** Listening this long with nothing said ends Talk too: Android 13's one session across pauses may never end by itself. */
     const val QUIET_END_MS = 60_000L
+    /** Nothing happening this long while waiting (an agent that never answers, a pause for typing) ends Talk too. */
+    const val IDLE_END_MS = 10 * 60_000L
 
     sealed class Phase {
         object Off : Phase()

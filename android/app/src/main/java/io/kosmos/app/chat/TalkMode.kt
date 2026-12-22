@@ -73,6 +73,7 @@ class TalkMode(private val context: Context) {
 
     /** The voice is prepared ahead (TextToSpeech starts asynchronously), so the first reply is not lost. */
     fun prepare() {
+        if (tts != null && voiceKnown && !ttsReady) { runCatching { tts?.shutdown() }; tts = null }   // failed: try again (review 5)
         if (tts != null) return
         voiceKnown = false
         main.postDelayed(voiceGaveUp, 8000)   // an engine that never answers is a phone with no voice
@@ -249,8 +250,9 @@ class TalkMode(private val context: Context) {
         dictation.stop()
         write(startBox)   // the spoken words go; a draft typed before the microphone opened stays
         heardAtMs = null
+        quietEnds = 0
         phase = Talk.Phase.Listening
-        listen()
+        listen(afterStop = true)
         rowsChanged(rows)   // a reply that came during the countdown
     }
     fun sendNow() { if (phase is Talk.Phase.Counting || phase == Talk.Phase.NotSent) go() }
@@ -266,8 +268,15 @@ class TalkMode(private val context: Context) {
     private fun now() = android.os.SystemClock.elapsedRealtime()
 
     private var listeningSince = 0L
+    /** When Talk last moved (any phase change): nothing happening for Talk.IDLE_END_MS ends it, so the screen can sleep. */
+    private var movedAt = 0L
+    private var lastPhase: Talk.Phase = Talk.Phase.Off
 
     private fun tick() {
+        if (phase != lastPhase) { lastPhase = phase; movedAt = now() }
+        if (!speaking && phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting && now() - movedAt > Talk.IDLE_END_MS) {
+            end("Talk ended after a quiet while"); return
+        }
         if (phase != Talk.Phase.Listening && phase !is Talk.Phase.Counting) return
         if (phase == Talk.Phase.Listening && !Talk.added(box(), startBox) && now() - listeningSince > Talk.QUIET_END_MS) {
             end("Talk ended after a quiet while"); return
@@ -288,7 +297,7 @@ class TalkMode(private val context: Context) {
         heardAtMs = null
         dictation.stop()
         val words = box().trim()
-        if (words.isEmpty()) { phase = Talk.Phase.Listening; listen(); return }
+        if (words.isEmpty()) { phase = Talk.Phase.Listening; listen(afterStop = true); return }
         sending = true
         send()
         // The chat's own send empties the box when the message goes, or leaves a line saying why it did not.
@@ -303,7 +312,7 @@ class TalkMode(private val context: Context) {
         }
     }
 
-    private fun listen(rebase: Boolean = true) {
+    private fun listen(rebase: Boolean = true, afterStop: Boolean = false) {
         if (phase == Talk.Phase.Off) return
         refusalNow(allowed = true)?.let { end(it); return }
         typedPause = false
@@ -311,7 +320,8 @@ class TalkMode(private val context: Context) {
         if (rebase) { startBox = box(); heardAtMs = null; wrote = startBox }
         listeningSince = now()   // every return to listening restarts the quiet clock, a tapped answer included (review 4)
         main.removeCallbacks(reopenNow)
-        main.postDelayed(reopenNow, if (touchExploration()) 1500 else 0)
+        // A recognizer destroyed in this same moment is not recreated at once: some engines answer busy (review 5).
+        main.postDelayed(reopenNow, if (touchExploration()) 1500 else if (afterStop) 300 else 0)
     }
 
     /** TalkBack on: what it says after a press or a change must end before the microphone opens (review 3). */
@@ -338,6 +348,7 @@ class TalkMode(private val context: Context) {
             // Android's recognizer ends at each pause (the iPhone's keeps listening): open it again at once, adding to the
             // box, so talking during the countdown is heard and cancels it. Not a quiet end.
             if (heardAtMs == null) heardAtMs = now()
+            quietEnds = 0   // words heard: the quiet count is for ends in a row
             reopen()
             return
         }
