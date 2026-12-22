@@ -760,4 +760,5 @@ test('#10787 a PDF with a commit link, a tree link, a dated news link or a slug 
     taken(scan(buf), buf);
   }
   refused(scan(page(words('https://github.com/someone/project/tree/' + 'aZ9kQ2mX7pL4wR8t' + 'Y1uI6oP3sD5fG0hJ'))), bp.WHY.secret);
+  refused(scan(page(words('https://github.com/GardenTools/garden-tools-contracts/commit/109778c17c7020618ea4e035efb9f0f9b82d43ca ' + GH))), bp.WHY.secret);   // a named key beside a plain link still refuses
 });
