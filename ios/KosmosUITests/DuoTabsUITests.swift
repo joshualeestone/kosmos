@@ -47,10 +47,14 @@ final class DuoTabsUITests: XCTestCase {
         return app.cells.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 && $0.maxX <= edge + 1 }
     }
 
+    // An element that is not on screen has no frame to read (reading it fails the test), so it is noted as absent.
+    private func where_(_ e: XCUIElement) -> String { e.exists ? "\(e.frame)" : "absent" }
+
     private func note(_ app: XCUIApplication, _ what: String) {
         let screen = XCUIScreen.main.screenshot().image
-        print("UI-NOTE duo \(what): window \(app.frame), screen \(screen.size) at scale \(screen.scale), "
-              + "box \(box(app).frame), first row \(row(app).frame), tabs \(tabs(app)), tab bars \(app.tabBars.count)")
+        print("UI-NOTE duo \(what): window \(app.windows.firstMatch.exists ? "\(app.windows.firstMatch.frame)" : "absent"), "
+              + "screen \(screen.size) at scale \(screen.scale), box \(where_(box(app))), first row \(where_(row(app))), "
+              + "cells \(app.cells.count), tabs \(tabs(app)), tab bars \(app.tabBars.count)")
     }
 
     private func keep(_ app: XCUIApplication, _ name: String) {
@@ -63,6 +67,8 @@ final class DuoTabsUITests: XCTestCase {
     private func checkSideways(_ app: XCUIApplication, _ label: String) {
         note(app, label)
         guard asserting else { return }
+        XCTAssertTrue(row(app).exists, "\(label): the agent list is not on screen beside the chat")
+        guard row(app).exists else { return }
         let b = box(app).frame, r = row(app).frame
         XCTAssertTrue(b.width > 0 && r.width > 0 && b.minX > r.maxX, "\(label): the list and the chat are not side by side")
         let found = tabs(app)
@@ -78,14 +84,14 @@ final class DuoTabsUITests: XCTestCase {
 
     func testUnfoldedSidewaysTabsInTheTrailingColumn() throws {
         let app = try launch(dark: false)
+        keep(app, "sideways-light")   // first, so a failing check still leaves the picture
         checkSideways(app, "sideways, light")
-        keep(app, "sideways-light")
     }
 
     func testUnfoldedSidewaysDark() throws {
         let app = try launch(dark: true)
-        checkSideways(app, "sideways, dark")
         keep(app, "sideways-dark")
+        checkSideways(app, "sideways, dark")
     }
 
     // Upright, Apple keeps a bar along the bottom; it must still leave the message box clear.
@@ -94,8 +100,8 @@ final class DuoTabsUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(box(app).waitForExistence(timeout: 10), "the message box went away on turning upright")
         sleep(2)   // the rotation's animation; frames read mid-turn describe neither layout
-        note(app, "upright")
         keep(app, "upright-light")
+        note(app, "upright")
         guard asserting else { return }
         let b = box(app).frame
         for (name, f) in tabs(app) { XCTAssertFalse(f.intersects(b), "upright: \(name) covers the message box") }
