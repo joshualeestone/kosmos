@@ -453,16 +453,19 @@ test('kosmos#8879: the refused-folder waits end by a clock, and one that runs ou
   const arms = [...BUILD.slice(BUILD.indexOf('--kosmos-app-download-selftest 2>&1')).split('esac')[0].matchAll(/^\s*\*"([^"]+)"\*\)/gm)].map((m) => m[1]);
   assert.ok(arms.length >= 4, 'read the bundle build\'s case arms for the download gate (found ' + arms.length + ')');
   for (const a of arms) assert.ok(!line.includes(a), 'the ran-out line contains the build arm "' + a + '"');
-  /* kosmos#11713: a wait that runs out also says whether the server was asked for each refused file and where the files
-     are, so the next miss tells a lost click from a late download. It is printed inside ranOut, after the ran-out line,
-     reaches none of the build's arms either, and never prints a request head. */
+  /* kosmos#11713: a wait that runs out also says whether the server was asked for each refused file, and the folder is
+     listed again 5s after it is writable, so the next miss tells a lost click from a late download. Neither line
+     reaches the build's arms or prints a request head. */
   const ranOut = (hatch.match(/func ranOut\([^\n]*\{\n([\s\S]*?)\n        \}/) || [])[1] || '';
+  const later = (hatch.match(/func listLater\(\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
   const detailAt = ranOut.indexOf('print("download selftest wait detail (kosmos#11713): ');
   assert.ok(detailAt > ranOut.indexOf('print("download selftest WAIT RAN OUT'), 'the wait detail is printed inside ranOut, after the ran-out line');
-  const detail = ranOut.slice(detailAt);
+  assert.ok(/if !listing \{ listing = true; listLater\(\) \}/.test(ranOut) && /if mode & 0o200 == 0 \{ DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.1\) \{ listLater\(\) \}; return \}/.test(later)
+    && /asyncAfter\(deadline: \.now\(\) \+ 5\.0\)[\s\S]*print\("download selftest wait detail \(kosmos#11713\): 5s after[^\n]*holds\(dl\)/.test(later),
+    'the download folder is listed 5s after it is writable again, only when a wait ran out');
   for (const p of ['"/denied.txt"', '"/denied2.txt"', '"/denied-att"']) assert.ok(ranOut.includes(p), 'the wait detail does not say whether ' + p + ' was asked for');
-  assert.ok(!/heads\[\$0\]\s*[^=\s!]/.test(ranOut) && !/print\([^\n]*heads\[/.test(ranOut), 'the wait detail prints a request head, not only whether there was one');
-  for (const a of arms) assert.ok(!detail.includes(a), 'the wait detail contains the build arm "' + a + '"');
+  assert.deepStrictEqual((ranOut + later).match(/heads\b[^\n]*/g), ['heads[$0] == nil ? " no" : " yes") }'], 'the wait detail reads only whether a request head exists, never one');
+  for (const a of arms) assert.ok(!ranOut.slice(detailAt).includes(a) && !later.includes(a), 'the wait detail contains the build arm "' + a + '"');
 });
 
 // kosmos#9093: macOS refusing Downloads in a window whose app was replaced on disk (an update while it was open) offers

@@ -5,8 +5,9 @@ Addresses #11713.
 ## Finished looks like
 
 When the #5167 download self-check's refused-folder wait runs out (kosmos#8879), the cut's output carries one more
-line saying, for each of the three refused requests, whether the test server was asked for it, and which files the
-download folder and the other place hold at that moment. Nothing that decides a row or the build's verdict changes.
+line saying, for each of the three refused requests, whether the test server was asked for it, and which refused files
+the Save-panel folder holds; and, 5 s after the download folder is writable again, one line saying which refused files
+it holds by then. Nothing that decides a row or the build's verdict changes.
 
 ## Why
 
@@ -25,8 +26,11 @@ The detail line separates them on the next miss without anyone rerunning anythin
 
 - `native-app/main.swift`, `ranOut` in the download self-check hatch: after the existing WAIT RAN OUT line (unchanged:
   `native-app.download-5167.test.js` pins it), print
-  `download selftest wait detail (kosmos#11713): the test server was asked for /denied.txt yes, /denied2.txt yes, /denied-att no; the download folder holds [...]; the other place holds [...]`.
-  Paths and file names only: the server's request heads are never printed.
+  `download selftest wait detail (kosmos#11713): the test server was asked for /denied.txt yes, /denied2.txt yes, /denied-att no; the Save-panel folder holds [...]`.
+  The first run-out also starts `listLater`, which waits until the download folder is writable again (whenDenied's
+  chmod, which stays exactly as on main and is pinned by the existing test), then 5 s more, and prints
+  `download selftest wait detail (kosmos#11713): 5s after the download folder was writable again it holds [...]`.
+  Listings show only file names starting `denied`. Paths and file names only: request heads are never printed.
 - `native-app.download-5167.test.js`, the kosmos#8879 test: the detail line is printed inside `ranOut`, after the ran-out
   line, and contains none of the bundle build's case-arm tokens (read from the script, like the ran-out line), so it
   cannot take the build's verdict.
@@ -41,9 +45,11 @@ The detail line separates them on the next miss without anyone rerunning anythin
 
 ## Weakest part
 
-The listing is taken at the moment the wait runs out. A download that starts at 15.2 s shows as "asked yes, folder
-empty", which reads like case 1 only if one ignores the asked flag; the asked flag is what separates the cases, the
-listing only adds where a file was by then.
+Review round 1 found that the first version listed the download folder while it was still 0500, so it could never
+show a late save; the listing now waits for the folder to be writable plus 5 s. A download that starts later than that
+5 s still reads as "asked yes, not saved". The asked flag remains what separates a lost click from a late one; the
+later listing only adds whether it landed by then. Measured with the 0.0 s control: the later line printed
+`[denied.txt, denied2.txt]`, the late-save case itself.
 
 ## Validation
 
