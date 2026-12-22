@@ -11,9 +11,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const SCRIPT = path.join(__dirname, 'ios', 'tools', 'ui-sample.sh');
-const POSIX = process.platform === 'win32' ? 'it runs a bash script with a stand-in xcrun on PATH' : false;
+const SKIP_ON_WIN32 = process.platform === 'win32' ? 'it runs a bash script with a stand-in xcrun on PATH' : false;
 
-/* The runtime lines below are the image's own (simctl's text form), as the Duo job printed them on 12-22. */
+/* The runtime ids below are the image's own, as the Duo job printed them on 12-22; the rest of each line is made up. */
 function standIn(runtimes) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-devrt-'));
   const lines = runtimes.map((r) => JSON.stringify(r)).join(' ');
@@ -32,19 +32,19 @@ esac
 const RT = (v, id) => `iOS ${v} (${v} - X) - com.apple.CoreSimulator.SimRuntime.${id}`;
 const GENERAL = [RT('27.0', 'iOS-27-0'), RT('27.1', 'iOS-27-1'), RT('27.2', 'iOS-27-2')];
 
-test('#11700: a runtime made for one device is never taken; the newest general one is', { skip: POSIX }, () => {
+test('#11700: a runtime made for one device is never taken; the newest general one is', { skip: SKIP_ON_WIN32 }, () => {
   const r = standIn([...GENERAL, RT('27.2', 'iOS-27-2-iPhone19-4')]);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'com.apple.CoreSimulator.SimRuntime.iOS-27-2 com.apple.CoreSimulator.SimDeviceType.iPhone-17e');
 });
 
-test('#11700: CONTROL, the same lists without the Duo runtime take the same runtime', { skip: POSIX }, () => {
+test('#11700: CONTROL, the same lists without the Duo runtime take the same runtime', { skip: SKIP_ON_WIN32 }, () => {
   const r = standIn(GENERAL);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'com.apple.CoreSimulator.SimRuntime.iOS-27-2 com.apple.CoreSimulator.SimDeviceType.iPhone-17e');
 });
 
-test('#11700: only device runtimes at or below the SDK is a refusal that says so, not a cut-off name', { skip: POSIX }, () => {
+test('#11700: only device runtimes at or below the SDK is a refusal that says so, not a cut-off name', { skip: SKIP_ON_WIN32 }, () => {
   const r = standIn([RT('27.2', 'iOS-27-2-iPhone19-4')]);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /no iOS simulator runtime at or below the iphonesimulator SDK 27\.2/);
