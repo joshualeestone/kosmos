@@ -306,7 +306,8 @@ function builtWaitPhrase(x) {
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
-  return '  (' + [activityWords(x.lastActivityAt, now), waitsWords(x, now), dueWords(x, now)].filter(Boolean).join('; ') + ')';
+  // kosmos#11664 review 5: a finished row waits on nothing (a paused project's rows all carry projectPaused).
+  return '  (' + [activityWords(x.lastActivityAt, now), x.group === 'done' || x.isClosed === true ? '' : waitsWords(x, now), dueWords(x, now)].filter(Boolean).join('; ') + ')';
 }
 /* kosmos#9436 item 2 (feedback: a task whose date had gone by still read as live): on an open task whose due date has
    passed on this computer's calendar (localstamp.dayPassed), "due <date>, passed"; '' otherwise, so a row with no due
