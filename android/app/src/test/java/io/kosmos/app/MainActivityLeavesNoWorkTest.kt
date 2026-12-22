@@ -54,8 +54,8 @@ class MainActivityLeavesNoWorkTest {
         idle()
         screen.pause().stop().destroy()
         idle()
-        assertTrue("the email step was reached", SignInNetwork.reviewDoorSkips.get() > skipsBefore)
         assertEquals("review-door asks", asksBefore, SignInNetwork.reviewDoorAsks.get())
+        assertTrue("the email step was reached", SignInNetwork.reviewDoorSkips.get() > skipsBefore)
         assertEquals("sign-in code still running", emptyList<String>(), signInWork())
     }
 
