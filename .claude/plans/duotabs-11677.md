@@ -59,3 +59,23 @@ other's files, and moving the bar changes the bottom inset under the chat, so An
   pass. The Duo simulator run in step 2 is what settles it, before any merge.
 - The fleet Mac's Xcode 27.0 must export and sign an archive built by 27.2 (step 5). If it refuses, signing has to move
   to a Mac with 27.2, which is a question for the release owner, not a reason to stay on 27.0.
+
+## Outcome, 2026-12-22 (what the runs showed, and what this branch now carries)
+
+- **Step 1 moved to its own branch:** PR #11695 (archivesdk-11677) pins the archive to Xcode 27.2 with the SDK check.
+  This branch does not touch ios-archive.yml.
+- **Sideways is not checkable on the hosted simulator.** It reports orientation 3 after the turn, but neither its window
+  nor its screen rotates (runs 50974495910, 50990105918). The sideways tests and the fold test are dropped; only Josh's
+  Duo can show those.
+- **Step 3 settled with no code.** Built with 27.2 and upright on the agent list, the system draws the four tabs as one
+  column of buttons in the trailing strip (x 396 of a 466-point window, y 444 to 652) with no tab bar, and the list's
+  rows end at x 382 (runs 51040309667, 51069178334). Built with 27.0, a bottom tab bar across a 386-point letterboxed
+  window. Splinter compared it with Josh's native examples: their tab pill also sits at the bottom of the strip, with the
+  page's own buttons in the pill under the status, so the 27.2 layout matches. Steps 3's fallback and 4 are not needed.
+- **What this branch carries:** the ios-duo workflow (advisory, pull requests touching ios/ only) and DuoTabsUITests with
+  two checks, run on the app built by each Xcode: the list's tabs stand in one column right of the rows with no bottom
+  tab bar (asserted for 27.2, recorded for 27.0), and with a chat open the message box lies in the window with nothing
+  drawn over it. It also runs the standard iPhone's UIKit half 1 under 27.2, which needs the runtime-pick fix from
+  #11712 (merged before this branch's PR).
+- **Not done here:** the 55-point band under the message box is Angel's card (#11707). Josh's look at the first 27.2
+  TestFlight build is the real check, and it waits on the device (the card is parked needs-device).
