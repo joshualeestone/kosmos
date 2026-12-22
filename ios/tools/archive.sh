@@ -214,8 +214,10 @@ fi
 # kosmos#11677: compiling here with an Xcode whose iOS SDK is older than 27.1 is refused before the compile and before
 # App Store Connect is asked; the archive itself is checked again before the export (below), on both routes.
 if [ -z "$from" ]; then
-  here_sdk="iphoneos$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
-  "$here/archive-sdk-ok.sh" "$here_sdk" || { echo "archive.sh: refused before compiling, this computer's Xcode builds against '$here_sdk'; build it with the ios-archive workflow (Xcode 27.2) and pass --from-archive, or select Xcode 27.1 or later here" >&2; exit 1; }
+  here_v=$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)
+  here_sdk="iphoneos$here_v"
+  shown="'$here_sdk'"; [ -n "$here_v" ] || shown="an iOS SDK it does not name"
+  "$here/archive-sdk-ok.sh" "$here_sdk" || { echo "archive.sh: refused before compiling, this computer's Xcode builds against $shown; build it with the ios-archive workflow (Xcode 27.2) and pass --from-archive, or select Xcode 27.1 or later here" >&2; exit 1; }
 fi
 if [ "$upload" -eq 1 ]; then
   echo "== ask App Store Connect about $version ($build)"

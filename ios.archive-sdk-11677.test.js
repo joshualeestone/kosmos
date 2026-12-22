@@ -52,7 +52,7 @@ test('the workflow names an unreadable SDK as unreadable, not as too old', () =>
 
 test('archive.sh refuses to compile here with an older SDK before the compile and before App Store Connect is asked', () => {
   const src = fs.readFileSync(path.join(__dirname, 'ios/tools/archive.sh'), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  const early = src.search(/here_sdk="iphoneos\$\(xcrun --sdk iphoneos --show-sdk-version[^\n]*\n\s*"\$here\/archive-sdk-ok\.sh" "\$here_sdk" \|\| \{[^\n]*exit 1; \}/);
+  const early = src.search(/here_v=\$\(xcrun --sdk iphoneos --show-sdk-version[^\n]*\n\s*here_sdk="iphoneos\$here_v"\n[^\n]*\n\s*"\$here\/archive-sdk-ok\.sh" "\$here_sdk" \|\| \{[^\n]*exit 1; \}/);
   assert.ok(early > -1, 'archive.sh does not check the selected Xcode\'s SDK');
   assert.ok(early < src.indexOf('node "$here/asc-open.js"'), 'the early check must come before App Store Connect is asked');
   assert.ok(early < src.indexOf('-archivePath "$archive"'), 'the early check must come before the compile');

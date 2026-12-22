@@ -21,5 +21,9 @@ by 27.2. The PR body carries what that run shows, standard iPhones included.
 
 ## Weakest premise
 
+Measured, not the weakest: the xcode-27 image's Xcode 27.2 carries an iOS 27.2 SDK. ios-duo run 50955702350 built the
+app with it on that image and the app read `iphonesimulator27.2`; the device SDK ships with the same Xcode. A real
+ios-archive run is the first thing to watch after merge, and the workflow's own check refuses an older SDK if not.
+
 The fleet Mac's Xcode 27.0 exports and signs the 27.2 archive (ios/tools/archive.sh --from-archive). If it refuses,
 signing moves to a Mac with 27.2; that is the release owner's call, not a reason to stay on 27.0.
