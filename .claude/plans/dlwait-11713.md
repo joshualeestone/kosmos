@@ -50,8 +50,8 @@ The detail line separates them on the next miss without anyone rerunning anythin
 
 Review round 1 found that the first version listed the download folder while it was still 0500, so it could never
 show a late save; the listing now waits for the folder to be writable plus 5 s. A download that starts later than that
-5 s still reads as "asked yes, not saved". The asked flag remains what separates a lost click from a late one; the
-later listing only adds whether it landed by then. Measured with the 0.0 s control: the later line printed
+5 s still reads as "asked yes, not saved". The later listing reads the asked flags again (review round 5), so a request
+that reached the server only after the wait ran out reads "yes" there; one that arrives later still reads "no". Measured with the 0.0 s control: the later line printed
 `[denied.txt, denied2.txt]`, the late-save case itself.
 
 ## Validation

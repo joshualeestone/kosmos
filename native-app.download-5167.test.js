@@ -454,24 +454,25 @@ test('kosmos#8879: the refused-folder waits end by a clock, and one that runs ou
   assert.ok(arms.length >= 4, 'read the bundle build\'s case arms for the download gate (found ' + arms.length + ')');
   for (const a of arms) assert.ok(!line.includes(a), 'the ran-out line contains the build arm "' + a + '"');
   /* kosmos#11713: a wait that runs out also says whether the server was asked for each refused file, and the folder is
-     listed again 5s after it is writable, so the next miss tells a lost click from a late download. Neither line
-     reaches the build's arms or prints a request head. */
-  const ranOut = (hatch.match(/func ranOut\([^\n]*\{\n([\s\S]*?)\n        \}/) || [])[1] || '';
-  const later = (hatch.match(/func listLater\(began: TimeInterval = now8879\(\)\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
-  const listNow = (hatch.match(/func listNow\(_ when: String\) \{\n([\s\S]*?)\n        \}/) || [])[1] || '';
+     listed again 5s after it is writable, with the asked flags read again then, so the next miss tells a lost click from
+     a late download. Neither line reaches the build's arms or prints a request head. */
+  const body = (name) => (hatch.match(new RegExp('func ' + name + '\\([^\\n]*\\{\\n([\\s\\S]*?)\\n        \\}')) || [])[1] || '';
+  const ranOut = body('ranOut'), later = body('listLater'), listNow = body('listNow'), askedFn = body('asked');
+  const holdsLine = (hatch.match(/func holds\([^\n]*/) || [''])[0];
   const detailAt = ranOut.indexOf('print("download selftest wait detail (kosmos#11713): ');
   assert.ok(detailAt > ranOut.indexOf('print("download selftest WAIT RAN OUT'), 'the wait detail is printed inside ranOut, after the ran-out line');
+  assert.ok(/the test server was asked for " \+ asked\(n\)/.test(ranOut), 'the wait detail says what the server was asked for when the wait ran out');
   assert.ok(/if !listing \{ listing = true; listLater\(\) \}/.test(ranOut) && /if now8879\(\) - began < 60 \{ DispatchQueue\.main\.asyncAfter\(deadline: \.now\(\) \+ 0\.1\) \{ listLater\(began: began\) \} \}/.test(later)
-    && /\.filter\(\{ \$0\.hasPrefix\("denied"\) \}\)/.test(hatch.match(/func holds\([^\n]*/)[0])
+    && /\.filter\(\{ \$0\.hasPrefix\("denied"\) \}\)/.test(holdsLine)
     && /asyncAfter\(deadline: \.now\(\) \+ 5\.0\) \{ listNow\("5s after the download folder was writable again it holds"\) \}/.test(later)
-    && /guard listing && !listed else \{ return \}\n\s*listed = true\n\s*print\("download selftest wait detail \(kosmos#11713\): " \+ when \+ " \[" \+ holds\(dl\) \+ "\]"\)/.test(listNow),
-    'the download folder is listed once (refused names only), 5s after it is writable again, only when a wait ran out, waiting at most 60s');
+    && /guard listing && !listed else \{ return \}\n\s*listed = true\n\s*print\("download selftest wait detail \(kosmos#11713\): " \+ when \+ " \[" \+ holds\(dl\) \+ "\]; by then the test server was asked for " \+ asked\(3\)\)/.test(listNow),
+    'the download folder is listed once (refused names only), 5s after it is writable again, only when a wait ran out, waiting at most 60s, with the asked flags read again');
   assert.match(hatch, /var bad = 0, ran = 0\n\s*listNow\("when the rows began the download folder holds"\)/,
     'a listing still waiting when the rows begin is printed then');
-  assert.match(ranOut, /i >= n \? " \(not clicked yet\)" : heads\[p\] == nil \? " no" : " yes"/,
+  assert.match(askedFn, /i >= n \? " \(not clicked yet\)" : heads\[p\] == nil \? " no" : " yes"/,
     'a refused file not clicked yet is not reported as a lost click');
-  for (const p of ['"/denied.txt"', '"/denied2.txt"', '"/denied-att"']) assert.ok(ranOut.includes(p), 'the wait detail does not say whether ' + p + ' was asked for');
-  assert.deepStrictEqual((ranOut + later + listNow).match(/heads\b[^\n]*/g), ['heads[p] == nil ? " no" : " yes") }'], 'the wait detail reads only whether a request head exists, never one');
+  for (const p of ['"/denied.txt"', '"/denied2.txt"', '"/denied-att"']) assert.ok(askedFn.includes(p), 'the wait detail says whether ' + p + ' was asked for');
+  assert.deepStrictEqual((ranOut + later + listNow + askedFn).match(/heads\b[^\n]*/g), ['heads[p] == nil ? " no" : " yes") }.joined(separator: ", ")'], 'the wait detail reads only whether a request head exists, never one');
   for (const a of arms) assert.ok(!ranOut.slice(detailAt).includes(a) && !later.includes(a) && !listNow.includes(a), 'the wait detail contains the build arm "' + a + '"');
 });
 

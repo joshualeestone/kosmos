@@ -9982,10 +9982,14 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
            lost or the download began late. Paths and file names only, never a request head; decides nothing. */
         var listing = false, listed = false
         func holds(_ u: URL) -> String { ((try? FileManager.default.contentsOfDirectory(atPath: u.path)) ?? []).filter({ $0.hasPrefix("denied") }).sorted().joined(separator: ", ") }
+        func asked(_ n: Int) -> String {
+            ["/denied.txt", "/denied2.txt", "/denied-att"].enumerated().map { i, p in
+                p + (i >= n ? " (not clicked yet)" : heads[p] == nil ? " no" : " yes") }.joined(separator: ", ")
+        }
         func listNow(_ when: String) {
             guard listing && !listed else { return }
             listed = true
-            print("download selftest wait detail (kosmos#11713): " + when + " [" + holds(dl) + "]")
+            print("download selftest wait detail (kosmos#11713): " + when + " [" + holds(dl) + "]; by then the test server was asked for " + asked(3))
         }
         func listLater(began: TimeInterval = now8879()) {
             let mode = (try? FileManager.default.attributesOfItem(atPath: dl.path)[.posixPermissions] as? Int) ?? 0o700
@@ -9998,9 +10002,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
         func ranOut(_ n: Int, _ began: TimeInterval) {
             print("download selftest WAIT RAN OUT (kosmos#8879): waited \(Int(now8879() - began))s without \"Cannot create file\" number \(n) (seen \(cannotCreate()))")
             if !listing { listing = true; listLater() }
-            let asked = ["/denied.txt", "/denied2.txt", "/denied-att"].enumerated().map { i, p in
-                p + (i >= n ? " (not clicked yet)" : heads[p] == nil ? " no" : " yes") }
-            print("download selftest wait detail (kosmos#11713): the test server was asked for " + asked.joined(separator: ", ")
+            print("download selftest wait detail (kosmos#11713): the test server was asked for " + asked(n)
                   + "; the Save-panel folder holds [" + holds(elsewhere) + "]")
         }
         func whenAsked(_ n: Int, began: TimeInterval = now8879(), _ then: @escaping () -> Void) {
