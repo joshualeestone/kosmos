@@ -32,4 +32,6 @@ The 0.8.71 cut waits on this.
 
 ## Known limits
 
+- The zero basis has no floor of its own: below about 300 px wide the search would get narrow rather than wrap
+  (C21b pins at least 120 px at 375).
 - Muting is not offered in the idle sideways phone row (the toggle is not either); turning the phone upright shows it.
