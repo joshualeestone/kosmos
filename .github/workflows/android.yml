@@ -15,9 +15,9 @@
 # configures, assembles a debug APK and passes its JVM unit tests under a clean JDK-21
 # toolchain, and that a release build reads a google-services.json into its
 # Firebase settings (a made-up file, not a real project). It does NOT certify a
-# signed release (that is the
-# conditional release STEP below -- one step in this single build job, inert until
-# signing secrets exist), the Play listing, or behavior on a device.
+# signed release (that is the conditional release STEP below, one step in this
+# single build job, inert until signing secrets exist), the Play listing, or
+# behavior on a device.
 #
 # JDK-21 PROVISIONING (the piece the README flagged). The module's daemon-JVM
 # criteria (toolchainVersion=21 in gradle/gradle-daemon-jvm.properties) need a JDK 21
@@ -194,6 +194,40 @@ jobs:
             grep -Eq '<testsuite [^>]*skipped="0"' "$r" || { echo "skipped tests in $r"; exit 1; }
           done
 
+      # Conditional signed release. Runs ONLY when the signing secrets exist (the
+      # presence flag is 'true'), so until a repo admin provisions them this step is
+      # skipped and the debug gate above is the whole value. Signed-vs-unsigned output
+      # is governed by android/app/build.gradle's own release signingConfig (added in
+      # the #718 signing PR, now on main): it signs only when the keystore AND both
+      # passwords are present, and otherwise stays unsigned with a WARN rather than
+      # failing. So this step can legitimately produce an unsigned APK on a partial
+      # secret set -- read build.gradle's WARN, not just this step's green.
+      #
+      # Expected secrets (names are the contract for whoever provisions them later):
+      #   KOSMOS_UPLOAD_KEYSTORE_BASE64  - the upload .jks, base64-encoded
+      #   KOSMOS_UPLOAD_STORE_PASSWORD   - store password
+      #   KOSMOS_UPLOAD_KEY_PASSWORD     - key password
+      #   KOSMOS_UPLOAD_KEY_ALIAS        - alias (optional; build.gradle defaults it)
+      - name: assembleRelease (only when signing secrets are present)
+        if: ${{ env.HAS_SIGNING_SECRETS == 'true' }}
+        working-directory: android
+        env:
+          KOSMOS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.KOSMOS_UPLOAD_KEYSTORE_BASE64 }}
+          KOSMOS_UPLOAD_STORE_PASSWORD: ${{ secrets.KOSMOS_UPLOAD_STORE_PASSWORD }}
+          KOSMOS_UPLOAD_KEY_PASSWORD: ${{ secrets.KOSMOS_UPLOAD_KEY_PASSWORD }}
+          KOSMOS_UPLOAD_KEY_ALIAS: ${{ secrets.KOSMOS_UPLOAD_KEY_ALIAS }}
+        run: |
+          # Decode the keystore to a runner-local file (never committed) with a
+          # here-string, so base64 is a standalone command whose non-zero exit on
+          # invalid input aborts the step under `set -e` (on in the run shell) before
+          # gradlew runs. Point build.gradle's KOSMOS_UPLOAD_KEYSTORE env var at it.
+          base64 --decode <<< "$KOSMOS_UPLOAD_KEYSTORE_BASE64" > "$RUNNER_TEMP/kosmos-upload.jks"
+          export KOSMOS_UPLOAD_KEYSTORE="$RUNNER_TEMP/kosmos-upload.jks"
+          # #8046: native push needs KOSMOS_FIREBASE_CONFIG (android/README.md, Push), which CI does not carry, so a
+          # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
+          echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
+          ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
       # #8046: the one part of a push-enabled release that the unsigned release step cannot reach. Every release build here passes
       # -PkosmosNoPush, so the branch of app/build.gradle that reads google-services.json (KOSMOS_FIREBASE_CONFIG) into the
       # FIREBASE_* BuildConfig fields and the four Firebase resources would otherwise first run on the day the real file
@@ -201,9 +235,8 @@ jobs:
       # project and nothing is uploaded), builds the release WITHOUT -PkosmosNoPush, and fails unless the generated
       # BuildConfig and resources carry exactly the made-up io.kosmos.app values and none of the decoy app listed before it.
       # Control: a file holding only the decoy app must make the build refuse with build.gradle's own "has no Android app
-      # io.kosmos.app" message, which shows the package filter refuses a file with no matching app. It runs AFTER the unit
-      # tests, so a red here never hides their result (it does skip the signed release step after it, which is inert until
-      # signing secrets exist). It costs a second release build (the settings change, so nothing is
+      # io.kosmos.app" message, which shows the package filter refuses a file with no matching app. It is the job's LAST
+      # step, so a red here never skips or hides another step's result. It costs a second release build (the settings change, so nothing is
       # up to date); that build is kept because only it shows the release guard lets a release through once settings exist.
       # The made-up files live in $RUNNER_TEMP and are removed on a green run; a red one leaves them on the throwaway runner.
       - name: Firebase settings are read from a made-up google-services.json
@@ -249,7 +282,7 @@ jobs:
           test "$(printf '%s\n' "$res" | grep -c .)" = 1 || { echo "expected one generated release resource defining google_app_id, found: $res"; exit 1; }
           for pair in 'google_app_id=1:100000008046:android:ci0made0up0not0real' 'google_api_key=CI-MADE-UP-KEY-NOT-REAL-8046' \
                       'project_id=ci-made-up-not-a-firebase-project' 'gcm_defaultSenderId=100000008046'; do
-            grep -F "name=\"${pair%%=*}\"" "$res" | grep -qF ">${pair#*=}<" \
+            grep -F "name=\"${pair%%=*}\"" "$res" | grep -F ">${pair#*=}<" > /dev/null \
               || { echo "resource ${pair%%=*} in $res is not the made-up value"; grep -F '<string' "$res"; exit 1; }
           done
           if grep -rqF -e 'CI-DECOY-KEY-NOT-REAL' -e 'ci0decoy0not0real' "$bc" "$res"; then
@@ -268,37 +301,3 @@ jobs:
           # show in a diff).
           left=$(find . -name '*google-services*.json')
           test -z "$left" || { echo "a google-services file is under android/: $left"; exit 1; }
-
-      # Conditional signed release. Runs ONLY when the signing secrets exist (the
-      # presence flag is 'true'), so until a repo admin provisions them this step is
-      # skipped and the debug gate above is the whole value. Signed-vs-unsigned output
-      # is governed by android/app/build.gradle's own release signingConfig (added in
-      # the #718 signing PR, now on main): it signs only when the keystore AND both
-      # passwords are present, and otherwise stays unsigned with a WARN rather than
-      # failing. So this step can legitimately produce an unsigned APK on a partial
-      # secret set -- read build.gradle's WARN, not just this step's green.
-      #
-      # Expected secrets (names are the contract for whoever provisions them later):
-      #   KOSMOS_UPLOAD_KEYSTORE_BASE64  - the upload .jks, base64-encoded
-      #   KOSMOS_UPLOAD_STORE_PASSWORD   - store password
-      #   KOSMOS_UPLOAD_KEY_PASSWORD     - key password
-      #   KOSMOS_UPLOAD_KEY_ALIAS        - alias (optional; build.gradle defaults it)
-      - name: assembleRelease (only when signing secrets are present)
-        if: ${{ env.HAS_SIGNING_SECRETS == 'true' }}
-        working-directory: android
-        env:
-          KOSMOS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.KOSMOS_UPLOAD_KEYSTORE_BASE64 }}
-          KOSMOS_UPLOAD_STORE_PASSWORD: ${{ secrets.KOSMOS_UPLOAD_STORE_PASSWORD }}
-          KOSMOS_UPLOAD_KEY_PASSWORD: ${{ secrets.KOSMOS_UPLOAD_KEY_PASSWORD }}
-          KOSMOS_UPLOAD_KEY_ALIAS: ${{ secrets.KOSMOS_UPLOAD_KEY_ALIAS }}
-        run: |
-          # Decode the keystore to a runner-local file (never committed) with a
-          # here-string, so base64 is a standalone command whose non-zero exit on
-          # invalid input aborts the step under `set -e` (on in the run shell) before
-          # gradlew runs. Point build.gradle's KOSMOS_UPLOAD_KEYSTORE env var at it.
-          base64 --decode <<< "$KOSMOS_UPLOAD_KEYSTORE_BASE64" > "$RUNNER_TEMP/kosmos-upload.jks"
-          export KOSMOS_UPLOAD_KEYSTORE="$RUNNER_TEMP/kosmos-upload.jks"
-          # #8046: native push needs KOSMOS_FIREBASE_CONFIG (android/README.md, Push), which CI does not carry, so a
-          # release signed here has no native push. Said on the run, so it is never uploaded to Play by mistake.
-          echo "::warning::This signed release has no native push (KOSMOS_FIREBASE_CONFIG is not set in CI). Do not upload it to Play."
-          ./gradlew :app:assembleRelease -PkosmosNoPush --no-daemon -Dorg.gradle.java.installations.paths="$JAVA_HOME"
