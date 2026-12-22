@@ -30,7 +30,7 @@ function compareVersions(a, b) {
 function refusal({ version, build, versions, builds }) {
   const approved = versions.filter((v) => !NOT_APPROVED.has(v.state)).map((v) => v.version).sort(compareVersions).pop();
   if (approved !== undefined && compareVersions(version, approved) <= 0) {
-    return `version ${version} is not above ${approved}, which Apple has already approved: raise MARKETING_VERSION in ios/Kosmos.xcodeproj/project.pbxproj (all four lines)`;
+    return `version ${version} is not above ${approved}, which Apple has already approved: raise MARKETING_VERSION in ios/Kosmos.xcodeproj/project.pbxproj, on every line that sets it`;
   }
   const newest = builds.map(Number).filter(Number.isFinite).reduce((m, n) => Math.max(m, n), 0);
   if (Number(build) <= newest) return `build ${build} is not above ${newest}, the newest build App Store Connect has: use ${newest + 1} or higher`;

@@ -39,7 +39,7 @@ tap-to-answer inbox widget come later. Recorded on the card (comment of 2026-12-
   names and states, never what an agent is doing or why it waits. The count stays: it says nothing private.
 - The widget learns of a sign-out when the app reloads it (every forget path does) or at its half-hourly backstop read.
 - A team older than an hour shows its count grey with its time and drops the agents' lines (it may outlive the
-  session it came from, as after a session expiry, which no forget path covers); the gallery's sample is stamped when drawn.
+  session it came from, as after a session that expires while the app is closed; an open app that reads a 401 forgets it); the gallery's sample is stamped when drawn.
 
 - Known gap, accepted: iOS keeps keychain items when the app is deleted, and only the app can tell a fresh install
   (FreshInstall at its first launch). Between a reinstall and the first open, the widget can show the last
